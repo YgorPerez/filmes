@@ -179,7 +179,9 @@ const merge = extendTailwindMerge({
 
 /** The classes, the later of two conflicting ones winning; falsy parts
  * drop out. */
-export const cx = (...classes: readonly (string | false | null | undefined)[]) => merge(...classes.filter((c): c is string => typeof c === 'string'))
+export const cx = (
+  ...classes: readonly (string | false | null | undefined)[]
+) => merge(...classes.filter((c): c is string => typeof c === 'string'))
 
 /** A `cva` that merges the caller's `className` last, so it replaces the
  * variant's classes it conflicts with. */

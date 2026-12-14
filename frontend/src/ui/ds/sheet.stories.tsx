@@ -1,10 +1,23 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test'
+import {
+  expect,
+  fireEvent,
+  fn,
+  userEvent,
+  waitFor,
+  within,
+} from 'storybook/test'
 import { Button } from './button'
 import { Sheet } from './sheet'
 import { scrollSheetTo } from './sheet-behaviour'
-import { dark, light, filterSample, SAMPLE_GROUPS, sampleLabel } from './theme-decorators'
+import {
+  dark,
+  light,
+  filterSample,
+  SAMPLE_GROUPS,
+  sampleLabel,
+} from './theme-decorators'
 import { FilterSheet, FilterBand } from './filter-sheet'
 import { EMPTY_FILTERS, type FilterState } from './filter-state'
 import { FilterFields } from './filter-fields'
@@ -38,7 +51,9 @@ export const SheetAuto: SheetStory = {
       name: 'Ordenar por',
     })
     await expect(dialog).toBeVisible()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Fechar' }))
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Fechar' }),
+    )
     await expect(args.onClose).toHaveBeenCalled()
   },
 }
@@ -80,15 +95,22 @@ export const SheetOpenAndClose: SheetStory = {
   decorators: [dark],
   render: () => <Opening />,
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Abrir' }))
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Abrir' }),
+    )
     const dialog = within(document.body).getByRole('dialog', {
       name: 'Quem está',
     })
     await expect(dialog).toBeVisible()
     // The sheet and the dimmed room behind it take the same 200ms, to
     // open and to close (#1178).
-    for (const part of [undefined, '::backdrop']) await expect(getComputedStyle(dialog, part).transitionDuration).toMatch(/^0\.2s(?:, 0\.2s)*$/u)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Fechar' }))
+    for (const part of [undefined, '::backdrop'])
+      await expect(getComputedStyle(dialog, part).transitionDuration).toMatch(
+        /^0\.2s(?:, 0\.2s)*$/u,
+      )
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Fechar' }),
+    )
     await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false))
   },
 }
@@ -98,26 +120,41 @@ export const SheetDescribed: SheetStory = {
   render: (args) => <sheetMeta.component {...args} />,
   parameters: sheetMeta.parameters,
   decorators: sheetMeta.decorators,
-  args: { ...sheetMeta.args, title: 'Bloquear Beto?', description: 'Vocês deixam de ver o Perfil um do outro.' },
+  args: {
+    ...sheetMeta.args,
+    title: 'Bloquear Beto?',
+    description: 'Vocês deixam de ver o Perfil um do outro.',
+  },
   play: async () => {
     const dialog = within(document.body).getByRole('dialog', {
       name: 'Bloquear Beto?',
     })
-    await expect(dialog).toHaveAccessibleDescription('Vocês deixam de ver o Perfil um do outro.')
+    await expect(dialog).toHaveAccessibleDescription(
+      'Vocês deixam de ver o Perfil um do outro.',
+    )
   },
 }
 
-const sheetNamed = (name: string) => within(document.body).getByRole('dialog', { name }) as HTMLDialogElement
+const sheetNamed = (name: string) =>
+  within(document.body).getByRole('dialog', { name }) as HTMLDialogElement
 
 /** Never taller than 85% of the screen (#1342). */
 export const SheetAtMost85: SheetStory = {
   render: (args) => <sheetMeta.component {...args} />,
   parameters: sheetMeta.parameters,
   decorators: sheetMeta.decorators,
-  args: { ...sheetMeta.args, title: 'Filme', size: 'tall', children: <p className="h-[300dvh]">Muito texto.</p> },
+  args: {
+    ...sheetMeta.args,
+    title: 'Filme',
+    size: 'tall',
+    children: <p className="h-[300dvh]">Muito texto.</p>,
+  },
   play: async () => {
     const dialog = sheetNamed('Filme')
-    if (window.innerWidth < 900) await expect(dialog.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight * 0.85 + 1)
+    if (window.innerWidth < 900)
+      await expect(dialog.getBoundingClientRect().height).toBeLessThanOrEqual(
+        window.innerHeight * 0.85 + 1,
+      )
   },
 }
 
@@ -130,7 +167,8 @@ export const SheetLongTitleScrolled: SheetStory = {
   decorators: sheetMeta.decorators,
   args: {
     ...sheetMeta.args,
-    title: 'Quem já viu O Discreto Charme da Burguesia e Outras Histórias de Domingo?',
+    title:
+      'Quem já viu O Discreto Charme da Burguesia e Outras Histórias de Domingo?',
     size: 'tall',
     children: (
       <>
@@ -144,11 +182,15 @@ export const SheetLongTitleScrolled: SheetStory = {
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
     const heading = within(dialog).getByRole('heading', { level: 2 })
     const lineHeight = Number.parseFloat(getComputedStyle(heading).lineHeight)
-    await expect(heading.getBoundingClientRect().height).toBeGreaterThan(lineHeight * 1.5)
+    await expect(heading.getBoundingClientRect().height).toBeGreaterThan(
+      lineHeight * 1.5,
+    )
     scrollSheetTo(document.getElementById('historia-alvo'))
     await expect(dialog.scrollTop).toBe(0)
     const close = within(dialog).getByRole('button', { name: 'Fechar' })
-    await expect(close.getBoundingClientRect().top).toBeGreaterThanOrEqual(dialog.getBoundingClientRect().top)
+    await expect(close.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      dialog.getBoundingClientRect().top,
+    )
     await expect(close).toBeVisible()
   },
 }
@@ -215,7 +257,9 @@ export const SheetCloseAfterScroll: SheetStory = {
     const dialog = sheetNamed('Filme')
     within(dialog).getByText('Fim.').scrollIntoView()
     const close = within(dialog).getByRole('button', { name: 'Fechar' })
-    await waitFor(() => expect(close.getBoundingClientRect().top).toBeGreaterThanOrEqual(0))
+    await waitFor(() =>
+      expect(close.getBoundingClientRect().top).toBeGreaterThanOrEqual(0),
+    )
     await expect(close).toBeVisible()
     await userEvent.click(close)
     await expect(args.onClose).toHaveBeenCalledOnce()
@@ -294,18 +338,28 @@ export const FilterSheetLiveCount: FilterSheetStory = {
   decorators: [dark],
   render: () => <Live />,
   play: async () => {
-    const sheet = within(within(document.body).getByRole('dialog', { name: 'Filtros' }))
-    await expect(sheet.getByRole('button', { name: 'Ver 15 filmes' })).toBeVisible()
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Filtros' }),
+    )
+    await expect(
+      sheet.getByRole('button', { name: 'Ver 15 filmes' }),
+    ).toBeVisible()
     const drama = sheet.getByRole('button', { name: /^Drama/ })
     await userEvent.click(drama)
-    await expect(sheet.getByRole('button', { name: 'Ver 10 filmes' })).toBeVisible()
+    await expect(
+      sheet.getByRole('button', { name: 'Ver 10 filmes' }),
+    ).toBeVisible()
     // A choice inside a sheet shows at once, with no transition (#1178).
     await expect(getComputedStyle(drama).transitionDuration).toBe('0s')
     await userEvent.click(sheet.getByRole('button', { name: /^Terror/ }))
     await userEvent.click(sheet.getByRole('button', { name: /^Terror/ }))
-    await expect(sheet.getByRole('button', { name: 'Ver 9 filmes' })).toBeVisible()
+    await expect(
+      sheet.getByRole('button', { name: 'Ver 9 filmes' }),
+    ).toBeVisible()
     await userEvent.click(sheet.getByRole('button', { name: 'Limpar tudo' }))
-    await expect(sheet.getByRole('button', { name: 'Ver 15 filmes' })).toBeVisible()
+    await expect(
+      sheet.getByRole('button', { name: 'Ver 15 filmes' }),
+    ).toBeVisible()
   },
 }
 
@@ -332,16 +386,26 @@ export const FilterSheetWithSearch: FilterSheetStory = {
         options: [],
         search: {
           label: 'Buscar diretor ou ator',
-          find: async (text: string) => PEOPLE.filter((p) => p.label.toLowerCase().includes(text.toLowerCase())),
+          find: async (text: string) =>
+            PEOPLE.filter((p) =>
+              p.label.toLowerCase().includes(text.toLowerCase()),
+            ),
         },
       },
     ],
     onFound: fn(),
   },
   play: async ({ args }) => {
-    const sheet = within(within(document.body).getByRole('dialog', { name: 'Filtros' }))
-    await userEvent.type(sheet.getByRole('searchbox', { name: 'Buscar diretor ou ator' }), 'fernanda')
-    await userEvent.click(await sheet.findByRole('button', { name: 'Fernanda Torres' }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Filtros' }),
+    )
+    await userEvent.type(
+      sheet.getByRole('searchbox', { name: 'Buscar diretor ou ator' }),
+      'fernanda',
+    )
+    await userEvent.click(
+      await sheet.findByRole('button', { name: 'Fernanda Torres' }),
+    )
     await expect(args.onFound).toHaveBeenCalledWith('person', PEOPLE[1])
     await expect(args.onChange).toHaveBeenCalledWith({
       person: { Q2: 'include' },
@@ -374,7 +438,9 @@ export const FilterBandActive: FilterBandStory = {
   decorators: filterBandMeta.decorators,
   args: filterBandMeta.args,
   play: async ({ args, canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Tirar sem Terror' }))
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Tirar sem Terror' }),
+    )
     await expect(args.onChange).toHaveBeenCalledWith({
       genre: { Drama: 'include' },
       country: { Brasil: 'include' },
@@ -397,7 +463,9 @@ export const FilterBandWithOthers: FilterBandStory = {
     onRemoveOther: fn(),
   },
   play: async ({ args, canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Tirar Nota 8+' }))
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Tirar Nota 8+' }),
+    )
     await expect(args.onRemoveOther).toHaveBeenCalledWith('nota')
   },
 }
@@ -450,10 +518,17 @@ export const FilterFieldsWithFilters: FilterFieldsStory = {
   play: async ({ canvasElement }) => {
     const form = canvasElement.querySelector('form')
     if (form === null) throw new Error('no form')
-    const sent = new URLSearchParams([...new FormData(form)].map(([k, v]) => [k, typeof v === 'string' ? v : v.name])).toString()
+    const sent = new URLSearchParams(
+      [...new FormData(form)].map(([k, v]) => [
+        k,
+        typeof v === 'string' ? v : v.name,
+      ]),
+    ).toString()
     await expect(sent).toBe('genre%7EDrama=so&genre%7ETerror=sem')
     const page = within(canvasElement)
-    await expect(page.getByRole('radio', { name: 'Excluir Terror' })).toBeChecked()
+    await expect(
+      page.getByRole('radio', { name: 'Excluir Terror' }),
+    ).toBeChecked()
     // The name is the way back to "tanto faz": its label takes the tap.
     const any = page.getByRole('radio', { name: 'Tanto faz Terror' })
     const label = any.closest('label')
@@ -500,9 +575,13 @@ export const ToastUndo: ToastStory = {
   args: toastMeta.args,
   play: async ({ args, canvasElement }) => {
     const region = within(canvasElement).getByRole('status')
-    await userEvent.click(within(region).getByRole('button', { name: 'Desfazer' }))
+    await userEvent.click(
+      within(region).getByRole('button', { name: 'Desfazer' }),
+    )
     await expect(args.onAction).toHaveBeenCalled()
-    await userEvent.click(within(region).getByRole('button', { name: 'Fechar aviso' }))
+    await userEvent.click(
+      within(region).getByRole('button', { name: 'Fechar aviso' }),
+    )
     await expect(args.onClose).toHaveBeenCalled()
   },
 }
@@ -510,6 +589,11 @@ export const ToastUndo: ToastStory = {
 export const ToastDone: ToastStory = {
   render: (args) => <toastMeta.component {...args} />,
   parameters: toastMeta.parameters,
-  args: { ...toastMeta.args, message: 'Nota salva.', tone: 'ok', action: undefined },
+  args: {
+    ...toastMeta.args,
+    message: 'Nota salva.',
+    tone: 'ok',
+    action: undefined,
+  },
   decorators: [dark],
 }

@@ -1,7 +1,14 @@
 import { PEOPLE_FOLDER } from '../../people/people.ts'
 import { SESSIONS_FOLDER } from '../../sessions/file.ts'
 import { Effect } from 'effect'
-import { accessOf, accountById, readAccounts, type Account, type PersonAccess, DataStore } from '../../data/DataStore.ts'
+import {
+  accessOf,
+  accountById,
+  readAccounts,
+  type Account,
+  type PersonAccess,
+  DataStore,
+} from '../../data/DataStore.ts'
 import { readHouseholds } from '../../households/Household.ts'
 import { zipStored } from '../../imports/zip.ts'
 import { AccountAccess, Run } from '../../runtime/Run.ts'
@@ -80,9 +87,12 @@ const FOLDER = `${SESSIONS_FOLDER}/`
 const sessions: MyDataKind = {
   kind: 'sessions',
   prefix: SESSIONS_FOLDER,
-  about: 'sessions/: as Sessões que você vê, com o pedido, as listas de cada versão, os Votos e o que cada um achou.',
+  about:
+    'sessions/: as Sessões que você vê, com o pedido, as listas de cada versão, os Votos e o que cada um achou.',
   owns: (path, mine) =>
-    path.startsWith(FOLDER) && path.endsWith('.md') && mine.sessions.has(path.slice(FOLDER.length, -'.md'.length)),
+    path.startsWith(FOLDER) &&
+    path.endsWith('.md') &&
+    mine.sessions.has(path.slice(FOLDER.length, -'.md'.length)),
 }
 
 // The Casas she is a member of (#485) and their Coleções (#656), filed by the Casa, not by her. The restore leaves
@@ -107,7 +117,8 @@ const HOUSEHOLD_KINDS: readonly MyDataKind[] = [
   {
     kind: 'household-collections',
     prefix: 'household-collections',
-    about: 'household-collections/: a Coleção de cada Casa sua, os filmes que ela tem em disco ou em arquivo.',
+    about:
+      'household-collections/: a Coleção de cada Casa sua, os filmes que ela tem em disco ou em arquivo.',
     owns: byHousehold('household-collections', '.json'),
   },
 ]
@@ -151,10 +162,19 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'programs',
     'os Programas que você salvou, com os Climas e as Restrições de cada um, e os Programas do app que você excluiu.',
   ),
-  personal('episodes', 'os episódios de série que cada Pessoa sua viu, com o dia, a Fonte e a nota de cada um.'),
+  personal(
+    'episodes',
+    'os episódios de série que cada Pessoa sua viu, com o dia, a Fonte e a nota de cada um.',
+  ),
   personal('favorites', 'os Favoritos de cada Pessoa sua, na ordem dela.'),
-  personal('push', 'os aparelhos que recebem os Avisos de cada Pessoa sua, com os tipos que cada um aceita.'),
-  personal('stremio', 'o add-on do Stremio de cada Pessoa sua (só o hash do link, que não abre nada) e os filmes abertos nele.'),
+  personal(
+    'push',
+    'os aparelhos que recebem os Avisos de cada Pessoa sua, com os tipos que cada um aceita.',
+  ),
+  personal(
+    'stremio',
+    'o add-on do Stremio de cada Pessoa sua (só o hash do link, que não abre nada) e os filmes abertos nele.',
+  ),
   sessions,
   ...HOUSEHOLD_KINDS,
   ...SOCIAL_KINDS,
@@ -194,8 +214,12 @@ const findAccount = (id: string) =>
     const account = accountById(db, id)
     if (account === null) return null
     const access = accessOf(db, id)
-    const alone = db.prepare('SELECT COUNT(*) AS n FROM person_access WHERE person = ?')
-    const people = access.filter((a) => a.role === 'self' || alone.get(a.person)?.['n'] === 1).map((a) => a.person)
+    const alone = db.prepare(
+      'SELECT COUNT(*) AS n FROM person_access WHERE person = ?',
+    )
+    const people = access
+      .filter((a) => a.role === 'self' || alone.get(a.person)?.['n'] === 1)
+      .map((a) => a.person)
     return { account, access, people: new Set(people) }
   })
 
@@ -230,7 +254,8 @@ const documentsOf = (mine: Mine) =>
     return documents
   })
 
-const json = (value: unknown) => new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`)
+const json = (value: unknown) =>
+  new TextEncoder().encode(`${JSON.stringify(value, null, 2)}\n`)
 
 const readme = (documents: readonly Document[]) => {
   const present = new Set(documents.map((d) => d.kind))
@@ -246,18 +271,27 @@ const readme = (documents: readonly Document[]) => {
 }
 
 /** The ZIP of everything the Conta `account` can call hers. */
-export const exportMyData = (input: MyDataInput): Effect.Effect<MyData, EngineError, EngineServices | Run> =>
+export const exportMyData = (
+  input: MyDataInput,
+): Effect.Effect<MyData, EngineError, EngineServices | Run> =>
   Effect.gen(function* () {
     const found = yield* findAccount(input.account)
-    if (found === null) return yield* engineError('invalid_usage', 'Conta desconhecida')
+    if (found === null)
+      return yield* engineError('invalid_usage', 'Conta desconhecida')
     const { today } = yield* Run
     const mine: Mine = {
       self: found.account.person,
       people: found.people,
       sessions: yield* visibleSessions(found),
-      households: new Set((yield* readHouseholds).filter((h) => h.members.includes(found.account.person)).map((h) => h.slug)),
+      households: new Set(
+        (yield* readHouseholds)
+          .filter((h) => h.members.includes(found.account.person))
+          .map((h) => h.slug),
+      ),
       comments: new Set(
-        (yield* readPublicComments).filter((c) => c.author === found.account.person).map((c) => commentPath(c.target, c.id)),
+        (yield* readPublicComments)
+          .filter((c) => c.author === found.account.person)
+          .map((c) => commentPath(c.target, c.id)),
       ),
     }
     const documents = yield* documentsOf(mine)

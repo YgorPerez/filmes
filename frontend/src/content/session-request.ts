@@ -1,11 +1,31 @@
 import type { FeedbackActionCommand, RequestCommand } from './session-mutations'
 import { within, oneOf } from './form-fields'
 import { sessionPath } from './paths'
-import { PROGRAM_SAVE_REFUSALS, ORIGIN_GROUPS, SESSION_PARAMS, TRI, fieldsOf, listFiltersOf, listStateOf, type ListState } from './gallery-search'
+import {
+  PROGRAM_SAVE_REFUSALS,
+  ORIGIN_GROUPS,
+  SESSION_PARAMS,
+  TRI,
+  fieldsOf,
+  listFiltersOf,
+  listStateOf,
+  type ListState,
+} from './gallery-search'
 import type { MutationFields } from '#/content/form-fields'
-import type { ListFilterField, ListFilters, BrowseCountRequest, ListFilter, HouseholdJson } from '@filmes/engine'
+import type {
+  ListFilterField,
+  ListFilters,
+  BrowseCountRequest,
+  ListFilter,
+  HouseholdJson,
+} from '@filmes/engine'
 import { mergeReadFields } from '@filmes/engine/merge-fields'
-import type { HouseholdCreateInput, HouseholdActionInput, HouseholdListInput, HouseholdCollectionInput } from '#/content/lists'
+import type {
+  HouseholdCreateInput,
+  HouseholdActionInput,
+  HouseholdListInput,
+  HouseholdCollectionInput,
+} from '#/content/lists'
 
 // What the Feedback form posts (`POST /feedback/<sessao>/enviar`) and what the form hears back in its query when
 // refused: `/sessoes/<sessao>/contar?erro=<refusal>`. Shared by the page and the server (`platform/sessions.ts`), so
@@ -26,10 +46,22 @@ export const REPORT_CHOICES = {
 type ReportChoice = keyof typeof REPORT_CHOICES
 
 /** The Notas the form offers: 1 to 10, as on the Cartaz's Já vi (#272). */
-const RATING_CHOICES = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] as const
+const RATING_CHOICES = [
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  '10',
+] as const
 
 /** A Nota of 1 to 10 on the engine's 0,5 to 5: 9 is "4,5". */
-const engineRating = (value: string) => String(Number(value) / 2).replace('.', ',')
+const engineRating = (value: string) =>
+  String(Number(value) / 2).replace('.', ',')
 
 /** A Presente's reaction, as the form says it. */
 export type FeedbackReaction =
@@ -73,12 +105,17 @@ const FEEDBACK_REFUSALS = [
 ] as const
 export type FeedbackRefusal = (typeof FEEDBACK_REFUSALS)[number]
 
-const isRating = (value: string) => (RATING_CHOICES as readonly string[]).includes(value)
-const isReport = (value: string): value is ReportChoice => Object.hasOwn(REPORT_CHOICES, value)
+const isRating = (value: string) =>
+  (RATING_CHOICES as readonly string[]).includes(value)
+const isReport = (value: string): value is ReportChoice =>
+  Object.hasOwn(REPORT_CHOICES, value)
 
 type FeedbackInput = FeedbackActionCommand['data']
-const response = (form: FeedbackInput, key: string) => form.responses[key]?.[0]?.trim() || undefined
-export const feedbackAttendees = (form: FeedbackInput) => [...new Set(form.attendees.map((person) => person.trim()).filter(Boolean))]
+const response = (form: FeedbackInput, key: string) =>
+  form.responses[key]?.[0]?.trim() || undefined
+export const feedbackAttendees = (form: FeedbackInput) => [
+  ...new Set(form.attendees.map((person) => person.trim()).filter(Boolean)),
+]
 
 const REACTION = 'reacao.'
 const COMMENT = 'comentario.'
@@ -87,7 +124,9 @@ const COMMENT = 'comentario.'
 function peopleIn(form: FeedbackInput): string[] {
   const people = new Set<string>()
   for (const key of Object.keys(form.responses))
-    for (const prefix of [REACTION, COMMENT]) if (key.startsWith(prefix) && key.length > prefix.length) people.add(key.slice(prefix.length))
+    for (const prefix of [REACTION, COMMENT])
+      if (key.startsWith(prefix) && key.length > prefix.length)
+        people.add(key.slice(prefix.length))
   return [...people]
 }
 
@@ -95,13 +134,18 @@ function peopleIn(form: FeedbackInput): string[] {
  * up, at most 200 characters, empty when nothing was typed; undefined when
  * the post sends the Feedback. */
 export const feedbackSearch = (form: FeedbackInput): string | undefined =>
-  form.searchCatalog === 'sim' || (form.key === 'enter' && form.search?.trim() && form.search.trim() !== form.searched?.trim())
+  form.searchCatalog === 'sim' ||
+  (form.key === 'enter' &&
+    form.search?.trim() &&
+    form.search.trim() !== form.searched?.trim())
     ? (form.search?.trim().slice(0, 200) ?? '')
     : undefined
 
 /** What each Presente had filled when the Dono searched the Catálogo: the
  * form comes back with it. */
-export type FeedbackDraft = Readonly<Record<string, { readonly reaction?: string; readonly comment?: string }>>
+export type FeedbackDraft = Readonly<
+  Record<string, { readonly reaction?: string; readonly comment?: string }>
+>
 
 /** The reactions and comments of the form as they are, refused or not. */
 export function feedbackDraftOf(form: FeedbackInput): FeedbackDraft {
@@ -122,10 +166,14 @@ type Parsed<A> = { ok: A } | { refused: FeedbackRefusal }
 
 /** One Presente's reaction: absent (a comment alone is refused), a Nota or
  * a Relato. */
-function reactionOf(form: FeedbackInput, person: string): Parsed<FeedbackReaction | null> {
+function reactionOf(
+  form: FeedbackInput,
+  person: string,
+): Parsed<FeedbackReaction | null> {
   const said = response(form, `${REACTION}${person}`)
   const comment = response(form, `${COMMENT}${person}`)
-  if (said === undefined) return comment === undefined ? { ok: null } : { refused: 'comentario' }
+  if (said === undefined)
+    return comment === undefined ? { ok: null } : { refused: 'comentario' }
   const sep = said.indexOf(':')
   const kind = said.slice(0, sep)
   const value = said.slice(sep + 1)
@@ -165,7 +213,8 @@ export function parseFeedback(form: FeedbackInput): Parsed<FeedbackForm> {
   const film = filmOf(form)
   if ('refused' in film) return film
   if (film.ok === null && reactions.length > 0) return { refused: 'nada' }
-  const upTo = film.ok === null ? undefined : response(form, `episodio.${film.ok}`)
+  const upTo =
+    film.ok === null ? undefined : response(form, `episodio.${film.ok}`)
   if (upTo !== undefined && !/^tt\d+$/.test(upTo)) return { refused: 'pedido' }
   const correct = form.correct?.trim() === 'sim'
   const attendees = feedbackAttendees(form)
@@ -185,7 +234,9 @@ export const isFeedbackRefusal = within(FEEDBACK_REFUSALS)
 /** A proposed group for a Feedback correction, carried by its form and search. */
 export function correctionAttendees(value: unknown): string[] | undefined {
   if (value === undefined) return undefined
-  return (Array.isArray(value) ? value : [value]).filter((slug): slug is string => typeof slug === 'string' && slug.length > 0)
+  return (Array.isArray(value) ? value : [value]).filter(
+    (slug): slug is string => typeof slug === 'string' && slug.length > 0,
+  )
 }
 
 // What the edit form of an open Session (#372, map #369) posts (`POST /sessoes/<id>/pedido/enviar`) and what its page
@@ -241,7 +292,11 @@ export const isSessionRequestRefusal = within(SESSION_REQUEST_REFUSALS)
 
 /** Why not, in `?erro=`: the form's own, and the Session that was told
  * meanwhile (`fechada`) or a Dono who was not there (`ausente`). */
-const SESSION_EDIT_REFUSALS = [...SESSION_REQUEST_REFUSALS, 'fechada', 'ausente'] as const
+const SESSION_EDIT_REFUSALS = [
+  ...SESSION_REQUEST_REFUSALS,
+  'fechada',
+  'ausente',
+] as const
 export type SessionEditRefusal = (typeof SESSION_EDIT_REFUSALS)[number]
 export const isSessionEditRefusal = within(SESSION_EDIT_REFUSALS)
 
@@ -291,7 +346,8 @@ type RequestInput = RequestCommand['data']
 
 /** The UI still reads the live form. Server commands already have named values. */
 function requestFields(input: MutationFields | RequestInput): RequestInput {
-  if (!(input instanceof FormData || input instanceof URLSearchParams)) return input
+  if (!(input instanceof FormData || input instanceof URLSearchParams))
+    return input
   return requestFromFilters(fieldsOf(input))
 }
 
@@ -306,8 +362,11 @@ function requestFromFilters(filters: Filters): RequestInput {
   }
 }
 
-const unique = (values: string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))]
-const field = (form: Filters, name: string) => form[name]?.[0]?.trim() || undefined
+const unique = (values: string[]) => [
+  ...new Set(values.map((value) => value.trim()).filter(Boolean)),
+]
+const field = (form: Filters, name: string) =>
+  form[name]?.[0]?.trim() || undefined
 const all = (form: Filters, name: string) => unique(form[name] ?? [])
 
 /** The sentence "Ler" read (#1071), next to `pedido`: Recomendar reads
@@ -332,7 +391,9 @@ export const SERIES_ORDER_CHOICES = {
 } as const
 type SeriesOrderChoice = keyof typeof SERIES_ORDER_CHOICES
 export const DEFAULT_SERIES_ORDER_CHOICE: SeriesOrderChoice = 'anterior'
-const seriesOrderChoices = Object.keys(SERIES_ORDER_CHOICES) as SeriesOrderChoice[]
+const seriesOrderChoices = Object.keys(
+  SERIES_ORDER_CHOICES,
+) as SeriesOrderChoice[]
 
 /** What the Session recommends, by its value in the form (#512): films
  * or Séries de TV, never both. `filme` is the default. */
@@ -397,7 +458,12 @@ class Refused extends Error {
 }
 
 /** A whole number in [min, max] or absent; anything else is `refusal`. */
-function integer(form: Filters, name: string, [min, max]: readonly [number, number], refusal: SessionRequestRefusal): number | undefined {
+function integer(
+  form: Filters,
+  name: string,
+  [min, max]: readonly [number, number],
+  refusal: SessionRequestRefusal,
+): number | undefined {
   const text = field(form, name)
   if (text === undefined) return undefined
   const value = /^\d+$/.test(text) ? Number(text) : Number.NaN
@@ -419,7 +485,11 @@ function list(form: Filters, name: string): string[] | undefined {
 const sheetOf = (form: Filters): ListState => listStateOf(form, SESSION_PARAMS)
 
 /** The values of a group on one side of the sheet; undefined when none. */
-const sideOf = (state: ListState, group: ListFilterField, side: 'include' | 'exclude'): string[] | undefined => {
+const sideOf = (
+  state: ListState,
+  group: ListFilterField,
+  side: 'include' | 'exclude',
+): string[] | undefined => {
   const values = Object.entries(state[group] ?? {})
     .filter(([, on]) => on === side)
     .map(([value]) => value)
@@ -427,7 +497,12 @@ const sideOf = (state: ListState, group: ListFilterField, side: 'include' | 'exc
 }
 
 /** The groups that are the Restrição `list_filters` as they are. */
-const FILTER_GROUPS = ['genres', 'decades', 'services', ...ORIGIN_GROUPS] as const satisfies ReadonlyArray<ListFilterField>
+const FILTER_GROUPS = [
+  'genres',
+  'decades',
+  'services',
+  ...ORIGIN_GROUPS,
+] as const satisfies ReadonlyArray<ListFilterField>
 
 /** The offers Onde assistir counts a service by (#1531), as the
  * Galeria's `oferta` names them. */
@@ -436,12 +511,18 @@ export const SESSION_OFFERS = {
   gratis: 'free',
   aluguel: 'rent',
   compra: 'buy',
-} as const satisfies Record<string, NonNullable<ListFilters['offerTypes']>[number]>
+} as const satisfies Record<
+  string,
+  NonNullable<ListFilters['offerTypes']>[number]
+>
 
 export type SessionOffer = keyof typeof SESSION_OFFERS
 
 /** What counts with no offer chosen: as the Galeria's default. */
-export const DEFAULT_SESSION_OFFERS: readonly SessionOffer[] = ['assinatura', 'gratis']
+export const DEFAULT_SESSION_OFFERS: readonly SessionOffer[] = [
+  'assinatura',
+  'gratis',
+]
 
 /** The badges of "Classificação indicativa" (#1531), as the Galeria's
  * "Classificação até". */
@@ -451,14 +532,23 @@ export const SESSION_AGE_RATINGS = ['L', '10', '12', '14', '16'] as const
  * the offers (`oferta`, repeated; only with a service, and not the
  * default ones), "Os 250 de maior nota" (`maior-nota=sim`) and the
  * "Classificação indicativa" (`classificacao`). */
-function galleryFiltersOf(form: Filters, state: ListState): Pick<ListFilters, 'offerTypes' | 'topRated' | 'maxAgeRating'> {
+function galleryFiltersOf(
+  form: Filters,
+  state: ListState,
+): Pick<ListFilters, 'offerTypes' | 'topRated' | 'maxAgeRating'> {
   const asked = new Set(form.oferta ?? [])
-  const offers = (Object.keys(SESSION_OFFERS) as SessionOffer[]).filter((offer) => asked.has(offer))
+  const offers = (Object.keys(SESSION_OFFERS) as SessionOffer[]).filter(
+    (offer) => asked.has(offer),
+  )
   const service = Object.keys(state.services ?? {}).length > 0
-  const plain = offers.length === 0 || offers.join() === DEFAULT_SESSION_OFFERS.join()
-  const rating = SESSION_AGE_RATINGS.find((badge) => badge === field(form, 'classificacao'))
+  const plain =
+    offers.length === 0 || offers.join() === DEFAULT_SESSION_OFFERS.join()
+  const rating = SESSION_AGE_RATINGS.find(
+    (badge) => badge === field(form, 'classificacao'),
+  )
   return {
-    ...(service && !plain && { offerTypes: offers.map((offer) => SESSION_OFFERS[offer]) }),
+    ...(service &&
+      !plain && { offerTypes: offers.map((offer) => SESSION_OFFERS[offer]) }),
     ...(field(form, 'maior-nota') === 'sim' && { topRated: true }),
     ...(rating !== undefined && { maxAgeRating: rating }),
   }
@@ -497,12 +587,18 @@ export const ONLY_THESE_MOODS = 'so-esses-climas'
 /** The Climas of the seats on one side. */
 const moodSeats = (form: Filters, side: 'include' | 'exclude') =>
   Object.entries(form)
-    .filter(([key, value]) => key.startsWith(MOOD_SEAT) && value.includes(TRI[side]))
+    .filter(
+      ([key, value]) => key.startsWith(MOOD_SEAT) && value.includes(TRI[side]),
+    )
     .map(([key]) => key.slice(MOOD_SEAT.length))
 
 /** The Climas asked for: the "Só de" ones pull the order too (#444). */
 const moodsOf = (form: Filters, moods: string[]): string[] => [
-  ...new Set([...unique(moods), ...moodSeats(form, 'include'), ...(sideOf(sheetOf(form), 'moods', 'include') ?? [])]),
+  ...new Set([
+    ...unique(moods),
+    ...moodSeats(form, 'include'),
+    ...(sideOf(sheetOf(form), 'moods', 'include') ?? []),
+  ]),
 ]
 
 /** The tag chips (#588): the "só" ones pull too, as `onlyTags` asks the
@@ -513,7 +609,8 @@ const tagsOf = (form: Filters) => {
   return { tags: tags.length > 0 ? tags : undefined, onlyTags: only }
 }
 
-const checked = (form: Filters, name: string) => form[name]?.[0] === 'sim' || undefined
+const checked = (form: Filters, name: string) =>
+  form[name]?.[0] === 'sim' || undefined
 
 /** The form field that says the "Só filmes que ninguém viu" chip was on
  * the form, so an unchecked chip is a "no" (#996). */
@@ -524,7 +621,11 @@ export const UNSEEN_SHOWN = 'sem-ja-visto-campo'
  * and the engine's default holds (a form without the chip that sends it,
  * as an old one, asks for it on). */
 const unseenOf = (form: Filters): boolean | undefined =>
-  Object.hasOwn(form, UNSEEN_SHOWN) ? (form['sem-ja-visto']?.[0] === 'sim' ? undefined : false) : checked(form, 'sem-ja-visto')
+  Object.hasOwn(form, UNSEEN_SHOWN)
+    ? form['sem-ja-visto']?.[0] === 'sim'
+      ? undefined
+      : false
+    : checked(form, 'sem-ja-visto')
 
 /** The marker the "por causa de" box sends when the form shows it
  * (#1116): its box unchecked is then the child Restrição off tonight. */
@@ -547,7 +648,9 @@ const childOf = (form: Filters): number | false | undefined => {
  * kept as a pick, so the box comes back checked and the pick in "Ajustar" empty. */
 const childDraftOf = (form: Filters): number | false | undefined => {
   const picked = childOf(form)
-  return picked === false || !Object.hasOwn(form, PRESENT_CHILD) ? picked : (integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca') ?? undefined)
+  return picked === false || !Object.hasOwn(form, PRESENT_CHILD)
+    ? picked
+    : (integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca') ?? undefined)
 }
 
 const IMDB_ID = /^tt\d+$/
@@ -569,7 +672,9 @@ function onlyOursOf(form: Filters): SessionRequestForm['onlyOurs'] {
 
 /** Só o que temos asked with no service: a refusal unless a Casa gives
  * them (`household`). */
-const missingServices = (asked: Pick<SessionRequestForm, 'onlyOurs' | 'household'>) =>
+const missingServices = (
+  asked: Pick<SessionRequestForm, 'onlyOurs' | 'household'>,
+) =>
   asked.onlyOurs !== undefined && !asked.onlyOurs.services && !asked.household
 
 function attendeesAndRule(data: RequestInput) {
@@ -604,7 +709,8 @@ function minRating(form: Filters): number | undefined {
 function years(form: Filters) {
   const since = integer(form, 'desde', YEARS, 'anos')
   const until = integer(form, 'ate', YEARS, 'anos')
-  if (since !== undefined && until !== undefined && since > until) throw new Refused('anos')
+  if (since !== undefined && until !== undefined && since > until)
+    throw new Refused('anos')
   return { since, until }
 }
 
@@ -640,8 +746,16 @@ const withSeats = (values: string[] | undefined, seats: string[]) => {
 function sheetFields(form: Filters, moods: string[]) {
   const state = sheetOf(form)
   return {
-    noMoods: withSeats(sideOf(state, 'moods', 'exclude'), moodSeats(form, 'exclude')),
-    onlyMoods: withSeats(sideOf(state, 'moods', 'include'), checked(form, ONLY_THESE_MOODS) ? [...unique(moods), ...moodSeats(form, 'include')] : []),
+    noMoods: withSeats(
+      sideOf(state, 'moods', 'exclude'),
+      moodSeats(form, 'exclude'),
+    ),
+    onlyMoods: withSeats(
+      sideOf(state, 'moods', 'include'),
+      checked(form, ONLY_THESE_MOODS)
+        ? [...unique(moods), ...moodSeats(form, 'include')]
+        : [],
+    ),
     filters: filtersOf(state, form),
   }
 }
@@ -650,18 +764,22 @@ function sheetFields(form: Filters, moods: string[]) {
  * engine applies by itself, or for a value the form does not offer. */
 function seriesOrder(form: Filters) {
   const choice = oneOf(seriesOrderChoices, field(form, 'serie'))
-  return choice === undefined || choice === DEFAULT_SERIES_ORDER_CHOICE ? undefined : SERIES_ORDER_CHOICES[choice]
+  return choice === undefined || choice === DEFAULT_SERIES_ORDER_CHOICE
+    ? undefined
+    : SERIES_ORDER_CHOICES[choice]
 }
 
 /** `show` when the form asks for Séries de TV; nothing for films. */
-const kindOf = (form: Filters) => (field(form, 'tipo') === 'serie' ? ('show' as const) : undefined)
+const kindOf = (form: Filters) =>
+  field(form, 'tipo') === 'serie' ? ('show' as const) : undefined
 
 const PANEL = 'painel-'
 const DEFAULT = '-padrao'
 
 /** The field of a slider's step, and the one of its default step. */
 export const panelField = (slider: string) => `${PANEL}${slider}`
-export const panelDefaultField = (slider: string) => `${PANEL}${slider}${DEFAULT}`
+export const panelDefaultField = (slider: string) =>
+  `${PANEL}${slider}${DEFAULT}`
 
 /** The Painel's steps off the default (#493); undefined when every
  * slider is at its default. A step outside 1 to 5 is `pedido`. */
@@ -678,10 +796,14 @@ function panelOf(form: Filters): Record<string, number> | undefined {
 }
 
 /** Whether the form has the Painel's sliders. */
-const hasPanel = (form: Filters) => Object.keys(form).some((name) => name.startsWith(PANEL))
+const hasPanel = (form: Filters) =>
+  Object.keys(form).some((name) => name.startsWith(PANEL))
 
 /** Drops the absent fields, so the request holds only what was asked. */
-const present = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
+const present = <T extends object>(value: T): T =>
+  Object.fromEntries(
+    Object.entries(value).filter(([, v]) => v !== undefined),
+  ) as T
 
 /** The request and the Restrições: what the form asks besides who and
  * the Regra. */
@@ -727,7 +849,9 @@ function read(data: RequestInput): SessionRequestForm {
 
 /** The form as the engine's request, or why the page refuses it. The
  * engine still checks what it alone knows (the Pessoas, the Catálogo). */
-export function parseSessionRequest(input: MutationFields | RequestInput): { ok: SessionRequestForm } | { refused: SessionRequestRefusal } {
+export function parseSessionRequest(
+  input: MutationFields | RequestInput,
+): { ok: SessionRequestForm } | { refused: SessionRequestRefusal } {
   const data = requestFields(input)
   try {
     return { ok: read(data) }
@@ -740,7 +864,9 @@ export function parseSessionRequest(input: MutationFields | RequestInput): { ok:
 /** The form's request and Restrições as they are, for the page to see
  * which Programa still holds (#1103); null while a field is refused (a
  * year half typed). */
-export function readSessionContext(input: MutationFields | RequestInput): SessionRequestEditForm | null {
+export function readSessionContext(
+  input: MutationFields | RequestInput,
+): SessionRequestEditForm | null {
   const data = requestFields(input)
   try {
     return contextOf(data)
@@ -753,7 +879,10 @@ export function readSessionContext(input: MutationFields | RequestInput): Sessio
 /** What the edit form of an open Session asks (#372): the request and the
  * Restrições, with no Presentes nor Regra (the engine's
  * `SessionRequestEdit`). */
-export type SessionRequestEditForm = Omit<SessionRequestForm, 'attendees' | 'rule' | 'by' | 'kind' | 'household'> & {
+export type SessionRequestEditForm = Omit<
+  SessionRequestForm,
+  'attendees' | 'rule' | 'by' | 'kind' | 'household'
+> & {
   /** The new group (#548); the current Presentes when left out. */
   attendees?: string[]
 }
@@ -769,7 +898,9 @@ function editAttendees(data: RequestInput): string[] | undefined {
 }
 
 /** The edit form as the engine's edit, or why the page refuses it. */
-export function parseSessionEdit(input: MutationFields | RequestInput): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
+export function parseSessionEdit(
+  input: MutationFields | RequestInput,
+): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
   const data = requestFields(input)
   try {
     const asked = present({
@@ -804,15 +935,24 @@ function loose<A>(value: () => A): A | undefined {
  * picked on its chips, else the "por causa de" box's (the youngest child
  * marked), else the Programa's own (`fallback`). One age, so the chips,
  * the box and the Cartaz agree. */
-export function presetChildAge(input: MutationFields | RequestInput, fallback: number): number {
+export function presetChildAge(
+  input: MutationFields | RequestInput,
+  fallback: number,
+): number {
   const form = requestFields(input).filters
-  const picked = loose(() => integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'))
+  const picked = loose(() =>
+    integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
+  )
   if (picked !== undefined) return picked
-  const box = Object.hasOwn(form, PRESENT_CHILD_SHOWN) ? loose(() => integer(form, PRESENT_CHILD, [0, MAX_CHILD_AGE], 'crianca')) : undefined
+  const box = Object.hasOwn(form, PRESENT_CHILD_SHOWN)
+    ? loose(() => integer(form, PRESENT_CHILD, [0, MAX_CHILD_AGE], 'crianca'))
+    : undefined
   return box ?? fallback
 }
 
-export function draftOf(input: MutationFields | RequestInput): Partial<SessionRequestForm> {
+export function draftOf(
+  input: MutationFields | RequestInput,
+): Partial<SessionRequestForm> {
   const data = requestFields(input)
   const form = data.filters
   return present({
@@ -823,7 +963,9 @@ export function draftOf(input: MutationFields | RequestInput): Partial<SessionRe
     count: loose(() => integer(form, 'quantos', [1, 50], 'quantos')),
     request: data.request?.trim() || undefined,
     maxDuration: loose(() => integer(form, 'duracao', [1, 1000], 'duracao')),
-    minDuration: loose(() => integer(form, 'duracao-min', [1, 1000], 'duracao-min')),
+    minDuration: loose(() =>
+      integer(form, 'duracao-min', [1, 1000], 'duracao-min'),
+    ),
     since: loose(() => integer(form, 'desde', YEARS, 'anos')),
     until: loose(() => integer(form, 'ate', YEARS, 'anos')),
     language: field(form, 'idioma'),
@@ -837,7 +979,9 @@ export function draftOf(input: MutationFields | RequestInput): Partial<SessionRe
     noSad: checked(form, 'sem-tristeza'),
     ...sheetFields(form, data.moods),
     minRating: loose(() => minRating(form)),
-    minVotes: loose(() => integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos')),
+    minVotes: loose(() =>
+      integer(form, 'votos-minimos', MIN_VOTES_RANGE, 'votos'),
+    ),
     watchlistOnly: checked(form, 'so-das-listas'),
     onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
@@ -850,8 +994,14 @@ export function draftOf(input: MutationFields | RequestInput): Partial<SessionRe
 
 /** The Restrições of a form, refusing what Nova Sessão refuses but Só o
  * que temos with no service: a Casa's Padrões (#500) take the Casa's. */
-export function parseRestrictions(input: MutationFields | Filters): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
-  const data = requestFromFilters(input instanceof FormData || input instanceof URLSearchParams ? fieldsOf(input) : input)
+export function parseRestrictions(
+  input: MutationFields | Filters,
+): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
+  const data = requestFromFilters(
+    input instanceof FormData || input instanceof URLSearchParams
+      ? fieldsOf(input)
+      : input,
+  )
   try {
     return { ok: contextOf(data) }
   } catch (error) {
@@ -872,7 +1022,15 @@ export type Uncounted = (typeof UNCOUNTED)[number]
 
 /** The steps whose fields the count reads, in Pedir filme's order: the
  * ones the warning of few films names to loosen. */
-const COUNTED_STEPS = ['clima', 'parecido', 'tempo', 'limites', 'genero', 'origem', 'tags'] as const
+const COUNTED_STEPS = [
+  'clima',
+  'parecido',
+  'tempo',
+  'limites',
+  'genero',
+  'origem',
+  'tags',
+] as const
 
 type CountedStep = (typeof COUNTED_STEPS)[number]
 
@@ -887,7 +1045,8 @@ export type RequestCount = {
 
 type Form = Partial<SessionRequestForm>
 
-const some = (values: readonly unknown[] | undefined) => values !== undefined && values.length > 0
+const some = (values: readonly unknown[] | undefined) =>
+  values !== undefined && values.length > 0
 
 /** `base`'s values and `more`'s, once each; absent when none. */
 const joined = <T>(base: readonly T[] | undefined, more: readonly T[] = []) => {
@@ -897,7 +1056,9 @@ const joined = <T>(base: readonly T[] | undefined, more: readonly T[] = []) => {
 
 /** The filter without its services, which the count cannot read. */
 const withoutServices = (filter: ListFilter | undefined): ListFilter =>
-  Object.fromEntries(Object.entries(filter ?? {}).filter(([field]) => field !== 'services')) as ListFilter
+  Object.fromEntries(
+    Object.entries(filter ?? {}).filter(([field]) => field !== 'services'),
+  ) as ListFilter
 
 /** The include side the count reads: the list filters', with the "Só
  * esses climas", "Com fulano" and "só" tags of the request on top (a film
@@ -918,27 +1079,47 @@ function includeOf(form: Form): ListFilter {
 /** What the form asks that the count leaves out. */
 function uncountedOf(form: Form): Uncounted[] {
   const left: Record<Uncounted, boolean> = {
-    services: form.onlyOurs !== undefined || some(form.filters?.include?.services) || some(form.filters?.exclude?.services),
+    services:
+      form.onlyOurs !== undefined ||
+      some(form.filters?.include?.services) ||
+      some(form.filters?.exclude?.services),
     child: typeof form.child === 'number',
-    themes: form.noSad === true || form.noSlow === true || form.noViolence === true || some(form.noMoods) || some(form.triggers),
+    themes:
+      form.noSad === true ||
+      form.noSlow === true ||
+      form.noViolence === true ||
+      some(form.noMoods) ||
+      some(form.triggers),
     lists: form.watchlistOnly === true,
     similar: some(form.similar),
   }
   return UNCOUNTED.filter((part) => left[part])
 }
 
-const anyValue = (filter: ListFilter, fields: readonly (keyof ListFilter)[]) => fields.some((field) => some(filter[field]))
+const anyValue = (filter: ListFilter, fields: readonly (keyof ListFilter)[]) =>
+  fields.some((field) => some(filter[field]))
 
 /** The steps set that the count reads, for the warning to name. */
-function narrowingOf(form: Form, include: ListFilter, exclude: ListFilter): CountedStep[] {
-  const either = (fields: readonly (keyof ListFilter)[]) => anyValue(include, fields) || anyValue(exclude, fields)
+function narrowingOf(
+  form: Form,
+  include: ListFilter,
+  exclude: ListFilter,
+): CountedStep[] {
+  const either = (fields: readonly (keyof ListFilter)[]) =>
+    anyValue(include, fields) || anyValue(exclude, fields)
   const on: Record<CountedStep, boolean> = {
     clima: either(['moods']),
     parecido: either(['people']),
     tempo: form.maxDuration !== undefined || form.minDuration !== undefined,
     limites: form.minRating !== undefined || form.minVotes !== undefined,
-    genero: either(['genres', 'decades']) || form.since !== undefined || form.until !== undefined,
-    origem: either(ORIGIN_GROUPS) || form.filters?.topRated === true || form.filters?.maxAgeRating !== undefined,
+    genero:
+      either(['genres', 'decades']) ||
+      form.since !== undefined ||
+      form.until !== undefined,
+    origem:
+      either(ORIGIN_GROUPS) ||
+      form.filters?.topRated === true ||
+      form.filters?.maxAgeRating !== undefined,
     tags: either(['tags']),
   }
   return COUNTED_STEPS.filter((step) => on[step])
@@ -977,14 +1158,28 @@ export function countRequestOf(form: Form): {
 }
 
 /** The steps, in order; the summary comes after the last. */
-export const STEPS = ['quem', 'tipo', 'clima', 'parecido', 'tempo', 'onde', 'limites', 'genero', 'origem', 'tags', 'painel', 'grupo'] as const
+export const STEPS = [
+  'quem',
+  'tipo',
+  'clima',
+  'parecido',
+  'tempo',
+  'onde',
+  'limites',
+  'genero',
+  'origem',
+  'tags',
+  'painel',
+  'grupo',
+] as const
 
 export type Step = (typeof STEPS)[number]
 
 /** A screen of the flow: a step, or the summary. */
 export type StepScreenId = Step | 'resumo'
 
-export const isStepScreen = (value: unknown): value is StepScreenId => value === 'resumo' || STEPS.includes(value as Step)
+export const isStepScreen = (value: unknown): value is StepScreenId =>
+  value === 'resumo' || STEPS.includes(value as Step)
 
 // What a Casa's chip does to Nova Sessão (#489): its members as the Presentes, its Padrões on top of what the Dono
 // had set (as a Programa), the Casa kept. The server's `usar-casa` (with no JavaScript) and the browser's tap (#1578)
@@ -999,8 +1194,14 @@ type HouseholdFill = {
 
 /** `draft` with the Casa's members as the Presentes, its defaults on top
  * and the Casa kept. */
-export const fillFromHousehold = (draft: Partial<SessionRequestForm>, household: HouseholdFill): Partial<SessionRequestForm> => ({
-  ...mergeReadFields({ ...draft, attendees: [...household.members] }, household.defaults),
+export const fillFromHousehold = (
+  draft: Partial<SessionRequestForm>,
+  household: HouseholdFill,
+): Partial<SessionRequestForm> => ({
+  ...mergeReadFields(
+    { ...draft, attendees: [...household.members] },
+    household.defaults,
+  ),
   household: household.household,
 })
 
@@ -1018,14 +1219,17 @@ export const NEW_HOUSEHOLD_PATH = `${HOUSEHOLDS_PATH}/nova`
 export const NEW_HOUSEHOLD_POST = `${NEW_HOUSEHOLD_PATH}/enviar`
 
 /** A Casa's page. */
-export const householdPath = (slug: string) => `${HOUSEHOLDS_PATH}/${encodeURIComponent(slug)}`
+export const householdPath = (slug: string) =>
+  `${HOUSEHOLDS_PATH}/${encodeURIComponent(slug)}`
 
 /** Where a Casa page's forms post. */
-export const householdActionPath = (slug: string) => `${householdPath(slug)}/acao`
+export const householdActionPath = (slug: string) =>
+  `${householdPath(slug)}/acao`
 
 /** Where the Progresso da Casa's forms post (#526): "Vimos", the marking
  * sheet and the undo. */
-export const householdShowsPath = (slug: string) => `${householdPath(slug)}/series`
+export const householdShowsPath = (slug: string) =>
+  `${householdPath(slug)}/series`
 
 /** Where the Casa's Continuar assistindo is on its page (#526): a marking
  * comes back there. */
@@ -1045,7 +1249,13 @@ export type HouseholdAction =
 const ACTIONS = ['renomear', 'por', 'tirar', 'excluir', 'servicos'] as const
 
 /** What a Casa page says after a form went through. */
-const HOUSEHOLD_NOTICES = ['criada', 'renomeada', 'posta', 'tirada', 'servicos'] as const
+const HOUSEHOLD_NOTICES = [
+  'criada',
+  'renomeada',
+  'posta',
+  'tirada',
+  'servicos',
+] as const
 export type HouseholdNotice = (typeof HOUSEHOLD_NOTICES)[number]
 const isHouseholdNotice = within(HOUSEHOLD_NOTICES)
 
@@ -1079,21 +1289,29 @@ export const isHouseholdRefusal = within(HOUSEHOLD_REFUSALS)
 
 /** What `/casas` says after a Casa was deleted, or when the Casa a form
  * was about is gone (another Dono deleted it, or took her out of it). */
-export const isHouseholdsNotice = (value: unknown): value is 'excluida' => value === 'excluida'
-export const isHouseholdsRefusal = (value: unknown): value is 'casa' => value === 'casa'
+export const isHouseholdsNotice = (value: unknown): value is 'excluida' =>
+  value === 'excluida'
+export const isHouseholdsRefusal = (value: unknown): value is 'casa' =>
+  value === 'casa'
 
 /** The new Casa, or why not. */
-export function parseNewHousehold(form: HouseholdCreateInput): NewHouseholdForm | HouseholdRefusal {
+export function parseNewHousehold(
+  form: HouseholdCreateInput,
+): NewHouseholdForm | HouseholdRefusal {
   const name = form.name?.trim() || undefined
   if (name === undefined) return 'nome'
   return {
     name,
-    members: [...new Set(form.members.map((value) => value.trim()).filter(Boolean))],
+    members: [
+      ...new Set(form.members.map((value) => value.trim()).filter(Boolean)),
+    ],
   }
 }
 
 /** The action of a Casa page's form, or why not. */
-export function parseHouseholdAction(form: HouseholdActionInput): HouseholdAction | HouseholdRefusal {
+export function parseHouseholdAction(
+  form: HouseholdActionInput,
+): HouseholdAction | HouseholdRefusal {
   const action = oneOf(ACTIONS, form.action?.trim() || undefined)
   if (action === 'excluir') return { kind: 'delete' }
   if (action === 'renomear') {
@@ -1101,8 +1319,12 @@ export function parseHouseholdAction(form: HouseholdActionInput): HouseholdActio
     return name === undefined ? 'nome' : { kind: 'rename', name }
   }
   if (action === 'servicos') {
-    const ids = [...new Set(form.services.map((value) => value.trim()).filter(Boolean))].map(Number)
-    return ids.every((id) => Number.isSafeInteger(id) && id > 0) ? { kind: 'services', services: ids } : 'servico'
+    const ids = [
+      ...new Set(form.services.map((value) => value.trim()).filter(Boolean)),
+    ].map(Number)
+    return ids.every((id) => Number.isSafeInteger(id) && id > 0)
+      ? { kind: 'services', services: ids }
+      : 'servico'
   }
   if (action === undefined) return 'acao'
   const person = form.person?.trim() || undefined
@@ -1122,7 +1344,8 @@ export const householdSearch = (search: Record<string, unknown>) => ({
 // back to (the Cartaz). Shared by the pages and the server, so nothing here imports the engine.
 
 /** Where a Dono's forms post. */
-export const householdListPath = (slug: string) => `${householdPath(slug)}/lista`
+export const householdListPath = (slug: string) =>
+  `${householdPath(slug)}/lista`
 
 /** Where a Presente's form posts, from the Link da Sessão. */
 export const LINK_LIST_PATH = '/participar/lista'
@@ -1136,13 +1359,20 @@ export type HouseholdListForm = {
 }
 
 /** A path of this site, never another site's (`//x`, `/\x`). */
-const isLocalPath = (path: string | undefined): path is string => path !== undefined && /^\/(?![/\\])/.test(path)
+const isLocalPath = (path: string | undefined): path is string =>
+  path !== undefined && /^\/(?![/\\])/.test(path)
 
 /** The form, or null when it is not one. */
-export function parseHouseholdListForm(form: HouseholdListInput): HouseholdListForm | null {
-  const action = oneOf(['por', 'tirar'] as const, form.action?.trim() || undefined)
+export function parseHouseholdListForm(
+  form: HouseholdListInput,
+): HouseholdListForm | null {
+  const action = oneOf(
+    ['por', 'tirar'] as const,
+    form.action?.trim() || undefined,
+  )
   const film = form.film?.trim() || undefined
-  if (action === undefined || film === undefined || !/^tt\d+$/.test(film)) return null
+  if (action === undefined || film === undefined || !/^tt\d+$/.test(film))
+    return null
   const back = form.back?.trim() || undefined
   return {
     add: action === 'por',
@@ -1152,7 +1382,8 @@ export function parseHouseholdListForm(form: HouseholdListInput): HouseholdListF
 }
 
 /** A Dono's "Pôr na lista" with no film picked from the search (#938). */
-export const noFilmPicked = (form: HouseholdListInput) => form.action?.trim() === 'por' && !form.film?.trim()
+export const noFilmPicked = (form: HouseholdListInput) =>
+  form.action?.trim() === 'por' && !form.film?.trim()
 
 /** What the Casa's page says after a list form (`?lista=`); `filme` is a
  * "Pôr na lista" with no film picked. */
@@ -1162,22 +1393,33 @@ export type HouseholdListNotice = (typeof LIST_NOTICES)[number]
 export const MY_LISTS = '/listas'
 
 /** Her editor of the Lista. */
-export const listEditorPath = (id: string) => `${MY_LISTS}/${encodeURIComponent(id)}`
+export const listEditorPath = (id: string) =>
+  `${MY_LISTS}/${encodeURIComponent(id)}`
 
 /** The Lista as anyone sees it, under her Perfil. */
-export const publicListPath = (handle: string, id: string) => `/u/${encodeURIComponent(handle)}/lista/${encodeURIComponent(id)}`
+export const publicListPath = (handle: string, id: string) =>
+  `/u/${encodeURIComponent(handle)}/lista/${encodeURIComponent(id)}`
 
 /** What a post did, in `?feito=`. */
 const LIST_DONE = ['criada', 'salva', 'copiada', 'excluida'] as const
 export type ListDone = (typeof LIST_DONE)[number]
 
 /** Why a post was refused, in `?erro=`. */
-const LIST_REFUSALS = ['titulo', 'longo', 'muitos', 'filme', 'falha', 'indisponivel'] as const
+const LIST_REFUSALS = [
+  'titulo',
+  'longo',
+  'muitos',
+  'filme',
+  'falha',
+  'indisponivel',
+] as const
 export type ListRefusal = (typeof LIST_REFUSALS)[number]
 
-export const listDone = (value: unknown): ListDone | undefined => (within(LIST_DONE)(value) ? value : undefined)
+export const listDone = (value: unknown): ListDone | undefined =>
+  within(LIST_DONE)(value) ? value : undefined
 
-export const listRefusal = (value: unknown): ListRefusal | undefined => (within(LIST_REFUSALS)(value) ? value : undefined)
+export const listRefusal = (value: unknown): ListRefusal | undefined =>
+  within(LIST_REFUSALS)(value) ? value : undefined
 
 /** A film on the editor: what it posts and what it shows. */
 export type EditorItem = {
@@ -1189,9 +1431,14 @@ export type EditorItem = {
 
 /** The films with the one at `index` moved `by` places (-1 up, 1 down);
  * the same films past either end. */
-export function reorderFilms<T>(items: readonly T[], index: number, by: -1 | 1) {
+export function reorderFilms<T>(
+  items: readonly T[],
+  index: number,
+  by: -1 | 1,
+) {
   const to = index + by
-  if (index < 0 || index >= items.length || to < 0 || to >= items.length) return [...items]
+  if (index < 0 || index >= items.length || to < 0 || to >= items.length)
+    return [...items]
   const next = [...items]
   const [item] = next.splice(index, 1)
   next.splice(to, 0, item!)
@@ -1214,7 +1461,8 @@ export function dropped<T>(items: readonly T[], from: number, to: number) {
 // engine.
 
 /** Where the Coleção forms post. */
-export const householdCollectionPath = (slug: string) => `${householdPath(slug)}/colecao`
+export const householdCollectionPath = (slug: string) =>
+  `${householdPath(slug)}/colecao`
 
 /** How a Casa has a film, as the form says it, and the engine's word. */
 const COLLECTION_FORMATS = {
@@ -1224,7 +1472,9 @@ const COLLECTION_FORMATS = {
 type CollectionFormField = keyof typeof COLLECTION_FORMATS
 
 /** What a Coleção form asks, with the engine's names. */
-export type CollectionAction = { kind: 'add'; film: string; format: 'disc' | 'file' } | { kind: 'remove'; film: string }
+export type CollectionAction =
+  | { kind: 'add'; film: string; format: 'disc' | 'file' }
+  | { kind: 'remove'; film: string }
 
 const NOTICES = ['posto', 'tirado'] as const
 export type CollectionNotice = (typeof NOTICES)[number]
@@ -1244,11 +1494,16 @@ const REFUSALS = [
 export type CollectionRefusal = (typeof REFUSALS)[number]
 
 /** The action of a Coleção form, or why not. */
-export function parseCollectionAction(form: HouseholdCollectionInput): CollectionAction | CollectionRefusal {
+export function parseCollectionAction(
+  form: HouseholdCollectionInput,
+): CollectionAction | CollectionRefusal {
   const film = form.film?.trim() || undefined
   if (film === undefined || !/^tt\d+$/.test(film)) return 'filme'
   if (form.action?.trim() === 'tirar') return { kind: 'remove', film }
-  const format = oneOf(Object.keys(COLLECTION_FORMATS) as CollectionFormField[], form.format?.trim() || undefined)
+  const format = oneOf(
+    Object.keys(COLLECTION_FORMATS) as CollectionFormField[],
+    form.format?.trim() || undefined,
+  )
   if (format === undefined) return 'formato'
   return { kind: 'add', film, format: COLLECTION_FORMATS[format] }
 }
@@ -1259,7 +1514,9 @@ const isRefusal = within(REFUSALS)
 /** The query the Casa page keeps for its Coleção. */
 export const householdCollectionSearch = (search: Record<string, unknown>) => ({
   colecao: isNotice(search.colecao) ? search.colecao : undefined,
-  'colecao-erro': isRefusal(search['colecao-erro']) ? search['colecao-erro'] : undefined,
+  'colecao-erro': isRefusal(search['colecao-erro'])
+    ? search['colecao-erro']
+    : undefined,
 })
 
 // A Casa's Padrões (#489): the Climas and Restrições a Session started from the Casa takes, the same fields as a
@@ -1270,13 +1527,25 @@ export const householdCollectionSearch = (search: Record<string, unknown>) => ({
 // nothing here imports the engine.
 
 /** Where the Padrões form posts. */
-export const householdDefaultsPath = (slug: string) => `${householdPath(slug)}/padroes`
+export const householdDefaultsPath = (slug: string) =>
+  `${householdPath(slug)}/padroes`
 
 /** A Casa's defaults, with the engine's names (`PresetFields`). */
 export type HouseholdDefaults = {
   readonly moods?: readonly string[]
   readonly noMoods?: readonly string[]
-} & Pick<SessionRequestEditForm, 'child' | 'maxDuration' | 'since' | 'until' | 'language' | 'unseen' | 'noSlow' | 'noSad' | 'panel'> & {
+} & Pick<
+  SessionRequestEditForm,
+  | 'child'
+  | 'maxDuration'
+  | 'since'
+  | 'until'
+  | 'language'
+  | 'unseen'
+  | 'noSlow'
+  | 'noSad'
+  | 'panel'
+> & {
     /** Só o que temos (#500), with the Casa's services: `{}`. */
     readonly onlyOurs?: { readonly services?: readonly number[] }
     /** A Casa's child has an age: off is a night's, never a default
@@ -1287,15 +1556,29 @@ export type HouseholdDefaults = {
 /** Why the form was refused, in `?padroes-erro=`: a field Nova Sessão
  * refuses the same way, the Clima or Restrição the engine refused
  * (`pedido`), or the engine's failure. */
-export type HouseholdDefaultsRefusal = Extract<SessionRequestRefusal, 'duracao' | 'anos' | 'crianca' | 'pedido' | 'indisponivel' | 'falha'>
+export type HouseholdDefaultsRefusal = Extract<
+  SessionRequestRefusal,
+  'duracao' | 'anos' | 'crianca' | 'pedido' | 'indisponivel' | 'falha'
+>
 
-const HOUSEHOLD_DEFAULTS_REFUSALS: ReadonlyArray<HouseholdDefaultsRefusal> = ['duracao', 'anos', 'crianca', 'pedido', 'indisponivel', 'falha']
+const HOUSEHOLD_DEFAULTS_REFUSALS: ReadonlyArray<HouseholdDefaultsRefusal> = [
+  'duracao',
+  'anos',
+  'crianca',
+  'pedido',
+  'indisponivel',
+  'falha',
+]
 
-export const isHouseholdDefaultsRefusal = (value: unknown): value is HouseholdDefaultsRefusal =>
+export const isHouseholdDefaultsRefusal = (
+  value: unknown,
+): value is HouseholdDefaultsRefusal =>
   HOUSEHOLD_DEFAULTS_REFUSALS.includes(value as HouseholdDefaultsRefusal)
 
 /** The query the Casa page keeps for the Padrões. */
 export const householdDefaultsSearch = (search: Record<string, unknown>) => ({
   padroes: search.padroes === 'salvos' ? ('salvos' as const) : undefined,
-  'padroes-erro': isHouseholdDefaultsRefusal(search['padroes-erro']) ? search['padroes-erro'] : undefined,
+  'padroes-erro': isHouseholdDefaultsRefusal(search['padroes-erro'])
+    ? search['padroes-erro']
+    : undefined,
 })

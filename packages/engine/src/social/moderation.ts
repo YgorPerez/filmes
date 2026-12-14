@@ -3,7 +3,11 @@ import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { AccountAccess, type ResultCache, Run } from '../runtime/Run.ts'
-import { type Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  type Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError, Connection } from '../sqlite/Sqlite.ts'
 import { dropFollow } from './profile.ts'
 import {
@@ -52,12 +56,18 @@ export const FLAG_TEXT_MAX = 1000
 
 type Services = DataStore | Environment | Sqlite | ResultCache | Run
 
-const notFound = (what: string) => engineError('not_found', `nada encontrado em '${what}'`)
+const notFound = (what: string) =>
+  engineError('not_found', `nada encontrado em '${what}'`)
 
 /** Her own Pessoa: only a Conta blocks, reports or moderates. */
 const self = Effect.gen(function* () {
   const access = yield* AccountAccess
-  if (access === null) return yield* engineError('invalid_usage', 'só quem entrou com a própria Conta faz isso', 'no_account')
+  if (access === null)
+    return yield* engineError(
+      'invalid_usage',
+      'só quem entrou com a própria Conta faz isso',
+      'no_account',
+    )
   return access.self
 })
 
@@ -65,23 +75,42 @@ const self = Effect.gen(function* () {
 const admin = Effect.gen(function* () {
   const slug = yield* self
   const person = yield* readPersonBySlug(slug)
-  if (!person.admin) return yield* engineError('invalid_usage', 'só um admin modera', 'not_admin')
+  if (!person.admin)
+    return yield* engineError(
+      'invalid_usage',
+      'só um admin modera',
+      'not_admin',
+    )
   return slug
 })
 
 // --- targets -----------------------------------------------------------------
 
 /** The kinds of item a Denúncia or an Oculto may name. */
-const TARGET_KINDS: readonly string[] = ['profile', 'diary', 'list', 'comment', 'seen', 'imports']
+const TARGET_KINDS: readonly string[] = [
+  'profile',
+  'diary',
+  'list',
+  'comment',
+  'seen',
+  'imports',
+]
 
 /** The item at `target`: a Perfil, found by the rule, or a Diário entry, a Lista, a Comentário público, a watched mark or an
  * import day (`socialTarget`). `invalid_target` for a target of no known kind, `not_found` for none there. */
-const findTarget = (rule: Visibility, target: string): Effect.Effect<SocialItem, EngineError | SqliteError, Services> =>
+const findTarget = (
+  rule: Visibility,
+  target: string,
+): Effect.Effect<SocialItem, EngineError | SqliteError, Services> =>
   Effect.gen(function* () {
     const match = /^([a-z]+):(.+)$/.exec(target)
     const kind = match?.[1] ?? ''
     if (match === null || !TARGET_KINDS.includes(kind))
-      return yield* engineError('invalid_usage', `alvo inválido: '${target}'`, 'invalid_target')
+      return yield* engineError(
+        'invalid_usage',
+        `alvo inválido: '${target}'`,
+        'invalid_target',
+      )
     const slug = match[2] ?? ''
     const item =
       kind === 'profile'
@@ -92,8 +121,17 @@ const findTarget = (rule: Visibility, target: string): Effect.Effect<SocialItem,
     return item ?? (yield* notFound(target))
   })
 
-const write = <A, R>(input: WrittenBy, message: string, use: Effect.Effect<A, PersonWriteError, R>) =>
-  Effect.flatMap(DataStore, (store) => store.transactionFiles({ author: input.author ?? ENGINE_AUTHOR, message }, () => use))
+const write = <A, R>(
+  input: WrittenBy,
+  message: string,
+  use: Effect.Effect<A, PersonWriteError, R>,
+) =>
+  Effect.flatMap(DataStore, (store) =>
+    store.transactionFiles(
+      { author: input.author ?? ENGINE_AUTHOR, message },
+      () => use,
+    ),
+  )
 
 // --- block -------------------------------------------------------------------
 
@@ -112,15 +150,27 @@ export interface BlockResult {
 
 /** She blocks the Perfil at `handle`, from today, and the follows between
  * the two go. Only a Perfil she sees; anything else is `not_found`. */
-export const block = (input: BlockInput): Effect.Effect<BlockResult, PersonWriteError, Services> =>
+export const block = (
+  input: BlockInput,
+): Effect.Effect<BlockResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* self
-    if (input.handle === me) return yield* engineError('invalid_usage', 'ninguém bloqueia o próprio Perfil', 'self_block')
+    if (input.handle === me)
+      return yield* engineError(
+        'invalid_usage',
+        'ninguém bloqueia o próprio Perfil',
+        'self_block',
+      )
     const blocks = yield* readBlocks(me)
     const result = { handle: input.handle, blocked: true }
-    if (blocks.some((b) => b.person === input.handle)) return { ...result, new: false }
+    if (blocks.some((b) => b.person === input.handle))
+      return { ...result, new: false }
     const rule = yield* visibilityFor(me)
-    if (!rule.canSeeProfile(input.handle)) return yield* engineError('not_found', `nenhum Perfil se chama '${input.handle}'`)
+    if (!rule.canSeeProfile(input.handle))
+      return yield* engineError(
+        'not_found',
+        `nenhum Perfil se chama '${input.handle}'`,
+      )
     const since = (yield* Run).today
     yield* Effect.flatMap(DataStore, (store) =>
       store.transactionFiles(
@@ -130,7 +180,10 @@ export const block = (input: BlockInput): Effect.Effect<BlockResult, PersonWrite
         },
         (db) =>
           Effect.gen(function* () {
-            yield* writeBlocks(me, [...(yield* readBlocks(me)), { person: input.handle, since }])
+            yield* writeBlocks(me, [
+              ...(yield* readBlocks(me)),
+              { person: input.handle, since },
+            ])
             yield* dropFollow(db, me, input.handle)
             yield* dropFollow(db, input.handle, me)
           }),
@@ -141,12 +194,15 @@ export const block = (input: BlockInput): Effect.Effect<BlockResult, PersonWrite
 
 /** She stops blocking `handle`; the follows do not come back. One she did
  * not block is no change. */
-export const unblock = (input: BlockInput): Effect.Effect<BlockResult, PersonWriteError, Services> =>
+export const unblock = (
+  input: BlockInput,
+): Effect.Effect<BlockResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* self
     const blocks = yield* readBlocks(me)
     const result = { handle: input.handle, blocked: false }
-    if (!blocks.some((b) => b.person === input.handle)) return { ...result, new: false }
+    if (!blocks.some((b) => b.person === input.handle))
+      return { ...result, new: false }
     yield* write(
       input,
       `desbloquear ${input.handle}`,
@@ -176,30 +232,60 @@ export interface FlagResult {
 const checkFlagText = (input: FlagInput) => {
   const text = (input.text ?? '').trim()
   if (!FLAG_REASONS.includes(input.reason))
-    return Effect.fail(engineError('invalid_usage', `motivo inválido: '${String(input.reason)}'`, 'invalid_reason'))
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        `motivo inválido: '${String(input.reason)}'`,
+        'invalid_reason',
+      ),
+    )
   if (input.reason === 'other' && text === '')
-    return Effect.fail(engineError('invalid_usage', 'o motivo "outro" pede um texto', 'text_required'))
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        'o motivo "outro" pede um texto',
+        'text_required',
+      ),
+    )
   if (text.length > FLAG_TEXT_MAX)
-    return Effect.fail(engineError('invalid_usage', `o texto passa de ${FLAG_TEXT_MAX} letras`, 'text_too_long'))
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        `o texto passa de ${FLAG_TEXT_MAX} letras`,
+        'text_too_long',
+      ),
+    )
   return Effect.succeed(text)
 }
 
 /** She reports a target she sees, not her own, to the admins. */
-export const flag = (input: FlagInput): Effect.Effect<FlagResult, PersonWriteError, Services> =>
+export const flag = (
+  input: FlagInput,
+): Effect.Effect<FlagResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* self
     const text = yield* checkFlagText(input)
     const rule = yield* visibilityFor(me)
     const item = yield* findTarget(rule, input.target)
     if (!rule.canSee(item)) return yield* notFound(input.target)
-    if (item.owner === me) return yield* engineError('invalid_usage', 'ninguém denuncia o que é dela', 'self_flag')
+    if (item.owner === me)
+      return yield* engineError(
+        'invalid_usage',
+        'ninguém denuncia o que é dela',
+        'self_flag',
+      )
     const on = (yield* Run).today
     return yield* write(
       input,
       `denunciar ${input.target}`,
       Effect.gen(function* () {
         const all = yield* readFlags
-        const open = all.find((f) => f.status === 'open' && f.reporter === me && f.target === input.target)
+        const open = all.find(
+          (f) =>
+            f.status === 'open' &&
+            f.reporter === me &&
+            f.target === input.target,
+        )
         if (open !== undefined) return { id: open.id, new: false }
         const last = all.reduce((n, f) => Math.max(n, Number(f.id) || 0), 0)
         const id = String(last + 1).padStart(6, '0')
@@ -224,7 +310,9 @@ export interface FlagsInput {
 }
 
 /** The Denúncias with that status, oldest first; admins only. */
-export const flags = (input: FlagsInput): Effect.Effect<readonly Flag[], EngineError, DataStore | Environment> =>
+export const flags = (
+  input: FlagsInput,
+): Effect.Effect<readonly Flag[], EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     yield* admin
     const status = input.status ?? 'open'
@@ -243,12 +331,15 @@ export interface DismissFlagResult {
 }
 
 /** An admin closes an open Denúncia without hiding anything. */
-export const dismissFlag = (input: DismissFlagInput): Effect.Effect<DismissFlagResult, PersonWriteError, Services> =>
+export const dismissFlag = (
+  input: DismissFlagInput,
+): Effect.Effect<DismissFlagResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* admin
     const found = (yield* readFlags).find((f) => f.id === input.id)
     if (found === undefined) return yield* notFound(flagFile(input.id))
-    if (found.status !== 'open') return { id: found.id, status: found.status, new: false }
+    if (found.status !== 'open')
+      return { id: found.id, status: found.status, new: false }
     const on = (yield* Run).today
     yield* write(
       input,
@@ -280,7 +371,9 @@ export interface HideResult {
 }
 
 /** An admin hides the target, and the open Denúncias on it are resolved. */
-export const hide = (input: HideInput): Effect.Effect<HideResult, PersonWriteError, Services> =>
+export const hide = (
+  input: HideInput,
+): Effect.Effect<HideResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* admin
     const rule = yield* visibilityFor(me)
@@ -319,7 +412,9 @@ export interface UnhideInput extends WrittenBy {
 }
 
 /** An admin shows the target again. */
-export const unhide = (input: UnhideInput): Effect.Effect<HideResult, PersonWriteError, Services> =>
+export const unhide = (
+  input: UnhideInput,
+): Effect.Effect<HideResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     yield* admin
     const result = { target: input.target, hidden: false }
@@ -336,7 +431,9 @@ export interface ProfileHideInput extends WrittenBy {
 }
 
 /** An admin hides the whole Perfil, and with it every item of hers. */
-export const profileHide = (input: ProfileHideInput): Effect.Effect<HideResult, PersonWriteError, Services> =>
+export const profileHide = (
+  input: ProfileHideInput,
+): Effect.Effect<HideResult, PersonWriteError, Services> =>
   hide({ ...input, target: profileTarget(input.handle) })
 
 // The social data of map #459 that names a Pessoa whose Conta is deleted (#606), in documents that are not hers.
@@ -364,7 +461,8 @@ const FOLLOWS_FOLDER = 'follows'
 const BLOCKS_FOLDER = 'blocks'
 
 /** The slug of `<folder>/<slug>.md`. */
-const fileSlug = (folder: string, path: string) => path.slice(folder.length + 1, -'.md'.length)
+const fileSlug = (folder: string, path: string) =>
+  path.slice(folder.length + 1, -'.md'.length)
 
 /** The target of a Lista, or of a Diário entry not yet moved into her Histórico (#1744), among her removed documents
  * (`lists/<slug>/<id>.md`, `diary/<slug>/<id>.md`). */
@@ -377,14 +475,21 @@ const itemTarget = (path: string): string[] => {
 }
 
 /** Whether the target goes: one of `items`, or a watched mark of hers. */
-const goneTarget = (target: string, slugs: ReadonlySet<string>, items: ReadonlySet<string>) =>
-  items.has(target) || slugs.has(historyTargetOwner(target) ?? '')
+const goneTarget = (
+  target: string,
+  slugs: ReadonlySet<string>,
+  items: ReadonlySet<string>,
+) => items.has(target) || slugs.has(historyTargetOwner(target) ?? '')
 
 /** Her Comentários públicos, and the others' on her items. */
-const goneComment = (said: PublicComment, slugs: ReadonlySet<string>, items: ReadonlySet<string>) =>
-  slugs.has(said.author) || goneTarget(said.target, slugs, items)
+const goneComment = (
+  said: PublicComment,
+  slugs: ReadonlySet<string>,
+  items: ReadonlySet<string>,
+) => slugs.has(said.author) || goneTarget(said.target, slugs, items)
 
-const anonymous = (slug: string, slugs: ReadonlySet<string>) => (slugs.has(slug) ? DELETED_SLUG : slug)
+const anonymous = (slug: string, slugs: ReadonlySet<string>) =>
+  slugs.has(slug) ? DELETED_SLUG : slug
 
 /** Takes the Pessoas out of the social documents of everyone else; inside
  * the deletion's transaction. Returns the paths it removed. */
@@ -430,15 +535,25 @@ export const forgetSocial = (
       if (kept.length !== blocks.length) yield* writeBlocks(blocker, kept)
     }
     for (const flag of yield* readFlags) {
-      if (slugs.has(flag.reporter) || slugs.has(flag.owner) || goneTarget(flag.target, slugs, gone)) {
+      if (
+        slugs.has(flag.reporter) ||
+        slugs.has(flag.owner) ||
+        goneTarget(flag.target, slugs, gone)
+      ) {
         yield* store.remove(flagFile(flag.id))
         removed.push(flagFile(flag.id))
       } else if (flag.resolvedBy !== undefined && slugs.has(flag.resolvedBy))
         yield* writeFlag({ ...flag, resolvedBy: DELETED_SLUG })
     }
     const hidden = [...(yield* readHidden).values()]
-    const marks = hidden.filter((m) => !goneTarget(m.target, slugs, gone)).map((m) => ({ ...m, by: anonymous(m.by, slugs) }))
-    if (marks.length !== hidden.length || marks.some((m, n) => m.by !== hidden[n]?.by)) yield* writeHidden(marks)
+    const marks = hidden
+      .filter((m) => !goneTarget(m.target, slugs, gone))
+      .map((m) => ({ ...m, by: anonymous(m.by, slugs) }))
+    if (
+      marks.length !== hidden.length ||
+      marks.some((m, n) => m.by !== hidden[n]?.by)
+    )
+      yield* writeHidden(marks)
     return removed
   })
 
@@ -467,9 +582,18 @@ const nameOf = (slug: string) =>
   )
 
 /** The Pessoas she blocks, by name; only her own Conta asks. */
-export const blocking: Effect.Effect<readonly BlockedPerson[], EngineError, DataStore> = Effect.gen(function* () {
+export const blocking: Effect.Effect<
+  readonly BlockedPerson[],
+  EngineError,
+  DataStore
+> = Effect.gen(function* () {
   const access = yield* AccountAccess
-  if (access === null) return yield* engineError('invalid_usage', 'só quem entrou com a própria Conta faz isso', 'no_account')
+  if (access === null)
+    return yield* engineError(
+      'invalid_usage',
+      'só quem entrou com a própria Conta faz isso',
+      'no_account',
+    )
   const blocks = yield* readBlocks(access.self)
   const people = yield* Effect.forEach(blocks, (b) =>
     Effect.map(nameOf(b.person), (name) => ({
@@ -482,7 +606,9 @@ export const blocking: Effect.Effect<readonly BlockedPerson[], EngineError, Data
 })
 
 /** `flags`, with the names; admins only. */
-export const flagQueue = (input: FlagsInput): Effect.Effect<readonly FlagView[], EngineError, DataStore | Environment> =>
+export const flagQueue = (
+  input: FlagsInput,
+): Effect.Effect<readonly FlagView[], EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     const found = yield* flags(input)
     return yield* Effect.forEach(found, (f) =>

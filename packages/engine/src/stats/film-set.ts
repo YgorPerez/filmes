@@ -7,7 +7,11 @@ import { casefold } from '../compat/text.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { AccountAccess } from '../runtime/Run.ts'
-import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
 import { readFilmList, readFilmLists, type FilmList } from '../social/lists.ts'
 import { visibilityFor, type SocialItem } from '../social/visibility.ts'
 
@@ -82,12 +86,14 @@ const allViewings = (
   year: number | null,
   open: number,
 ): Effect.Effect<ReadonlyArray<Viewing>, SqliteError> =>
-  Effect.map(db.all(VIEWINGS, person, year === null ? null : String(year), open), (rows) =>
-    rows.map((row) => ({
-      film: text(row, 'filme_id'),
-      date: text(row, 'data'),
-      repeat: num(row, 'reprise') === 1,
-    })),
+  Effect.map(
+    db.all(VIEWINGS, person, year === null ? null : String(year), open),
+    (rows) =>
+      rows.map((row) => ({
+        film: text(row, 'filme_id'),
+        date: text(row, 'data'),
+        repeat: num(row, 'reprise') === 1,
+      })),
   )
 
 /** Distinct films of the viewings, and every viewing after a film's first. */
@@ -113,7 +119,10 @@ export const filmSet = (
     const viewings = yield* allViewings(db, person, year, open)
     const base = { person, audience, year, viewings, within: null }
     if (year !== null) return { ...base, ...ofYear(viewings) }
-    const ids = (sql: string) => Effect.map(db.all(sql, person, open), (rows) => rows.map((row) => text(row, 'filme_id')))
+    const ids = (sql: string) =>
+      Effect.map(db.all(sql, person, open), (rows) =>
+        rows.map((row) => text(row, 'filme_id')),
+      )
     const [films, repeats] = yield* Effect.all([ids(SEEN), ids(REPEATS)], {
       concurrency: 'unbounded',
     })
@@ -122,7 +131,10 @@ export const filmSet = (
 
 /** The set with only `films`: a Lista's films she saw in the period, and
  * their viewings and repeats. */
-export const narrowTo = (set: FilmSet, films: ReadonlyArray<string>): FilmSet => {
+export const narrowTo = (
+  set: FilmSet,
+  films: ReadonlyArray<string>,
+): FilmSet => {
   const kept = new Set(films)
   return {
     ...set,
@@ -135,7 +147,8 @@ export const narrowTo = (set: FilmSet, films: ReadonlyArray<string>): FilmSet =>
 
 /** `films`, bound as one parameter for `IN (SELECT value FROM
  * json_each(?))`. */
-export const asJson = (films: ReadonlyArray<string>): string => JSON.stringify(films)
+export const asJson = (films: ReadonlyArray<string>): string =>
+  JSON.stringify(films)
 
 // "The 250 highest IMDb ratings of the Catalog" (#617) and the watchlist of the progress.
 
@@ -222,11 +235,15 @@ LIMIT ?2
 /** The films of the list, from the Catálogo alone: kept for as long as
  * the database file is the same (`Connection.memo`, #1085), since the
  * query reads every row of `filmes`. */
-const topRated = (db: Connection, tuning: RankingTuning): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
+const topRated = (
+  db: Connection,
+  tuning: RankingTuning,
+): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
   db.memo(
     `stats-top-rated:${tuning.top_rated_min_votes}:${tuning.top_rated_size}`,
-    Effect.map(db.all(TOP_RATED, tuning.top_rated_min_votes, tuning.top_rated_size), (rows) =>
-      rows.map((row) => text(row, 'id')),
+    Effect.map(
+      db.all(TOP_RATED, tuning.top_rated_min_votes, tuning.top_rated_size),
+      (rows) => rows.map((row) => text(row, 'id')),
     ),
   )
 
@@ -239,7 +256,12 @@ export const topRatedProgress = (
 ): Effect.Effect<TopRatedProgress, SqliteError> =>
   Effect.gen(function* () {
     const films = yield* topRated(db, tuning)
-    const result = yield* withProgress(db, set, [{ item: {}, films }], tuning.max_films)
+    const result = yield* withProgress(
+      db,
+      set,
+      [{ item: {}, films }],
+      tuning.max_films,
+    )
     return result[0]!
   })
 
@@ -285,7 +307,9 @@ interface ProgressList {
 
 /** The configs the progress reads, as `curated_lists` and `awards`. */
 export interface ProgressConfig {
-  readonly curatedLists: Readonly<Record<string, { readonly label: string; readonly top_prize?: string }>>
+  readonly curatedLists: Readonly<
+    Record<string, { readonly label: string; readonly top_prize?: string }>
+  >
   readonly awards: Readonly<Record<string, { readonly win: string }>>
 }
 
@@ -325,7 +349,10 @@ const counted = (
     return yield* withProgress(db, set, groups, maxFilms)
   })
 
-const listTargets = (key: string, topPrize: string | undefined): ReadonlyArray<Target> => [
+const listTargets = (
+  key: string,
+  topPrize: string | undefined,
+): ReadonlyArray<Target> => [
   [key, 'colecao', key],
   [key, 'competicao', key],
   ...(topPrize === undefined
@@ -337,7 +364,12 @@ const listTargets = (key: string, topPrize: string | undefined): ReadonlyArray<T
 ]
 
 /** The curated lists. */
-export const curatedListsProgress = (db: Connection, set: FilmSet, config: ProgressConfig, maxFilms: number) => {
+export const curatedListsProgress = (
+  db: Connection,
+  set: FilmSet,
+  config: ProgressConfig,
+  maxFilms: number,
+) => {
   const lists = Object.entries(config.curatedLists)
   return counted(
     db,
@@ -349,7 +381,12 @@ export const curatedListsProgress = (db: Connection, set: FilmSet, config: Progr
 }
 
 /** The winners of each award; a nomination is not a win. */
-export const awardsProgress = (db: Connection, set: FilmSet, config: ProgressConfig, maxFilms: number) => {
+export const awardsProgress = (
+  db: Connection,
+  set: FilmSet,
+  config: ProgressConfig,
+  maxFilms: number,
+) => {
   const awards = Object.entries(config.awards)
   return counted(
     db,
@@ -391,8 +428,13 @@ const canCount = (person: string) =>
   Effect.gen(function* () {
     const hers = yield* visibilityFor(person)
     const access = yield* AccountAccess
-    const asker = access === null || access.self === person ? null : yield* visibilityFor(access.self)
-    return (list: FilmList) => hers.canSee(itemOf(list)) && (asker === null || asker.canSee(itemOf(list)))
+    const asker =
+      access === null || access.self === person
+        ? null
+        : yield* visibilityFor(access.self)
+    return (list: FilmList) =>
+      hers.canSee(itemOf(list)) &&
+      (asker === null || asker.canSee(itemOf(list)))
   })
 
 /** A Lista in view, with its owner's name. */
@@ -405,7 +447,11 @@ export interface ListInView {
  * each part by title. */
 export const listsInView = (
   person: string,
-): Effect.Effect<ReadonlyArray<ListInView>, EngineError | SqliteError, DataStore | Environment | Sqlite> =>
+): Effect.Effect<
+  ReadonlyArray<ListInView>,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const followed = yield* (yield* Sqlite).read((db) =>
       Effect.map(
@@ -414,7 +460,10 @@ export const listsInView = (
       ),
     )
     const counts = yield* canCount(person)
-    const lists = (yield* readFilmLists()).filter((list) => (list.owner === person || followed.has(list.owner)) && counts(list))
+    const lists = (yield* readFilmLists()).filter(
+      (list) =>
+        (list.owner === person || followed.has(list.owner)) && counts(list),
+    )
     const names = new Map<string, string>()
     for (const owner of new Set(lists.map((list) => list.owner)))
       names.set(
@@ -436,11 +485,15 @@ export const listsInView = (
 
 /** The Lista a stats request narrows to, if she and the asker may see it;
  * any other is `not_found`, as one that does not exist. */
-export const listInView = (person: string, id: string): Effect.Effect<FilmList, EngineError, DataStore | Environment> =>
+export const listInView = (
+  person: string,
+  id: string,
+): Effect.Effect<FilmList, EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     const list = yield* readFilmList(id)
     const counts = yield* canCount(person)
-    if (list === null || !counts(list)) return yield* engineError('not_found', `nenhuma Lista '${id}'`)
+    if (list === null || !counts(list))
+      return yield* engineError('not_found', `nenhuma Lista '${id}'`)
     return list
   })
 
@@ -488,7 +541,9 @@ interface SeriesProgress {
 
 interface StatsSeries {
   readonly complete: ReadonlyArray<SeriesProgress>
-  readonly almostComplete: ReadonlyArray<SeriesProgress & { readonly missing: SeriesFilm }>
+  readonly almostComplete: ReadonlyArray<
+    SeriesProgress & { readonly missing: SeriesFilm }
+  >
 }
 
 const SERIES = `
@@ -516,7 +571,8 @@ interface Series {
   readonly missing: Array<SeriesFilm>
 }
 
-const byLabel = (a: SeriesProgress, b: SeriesProgress): number => a.label.localeCompare(b.label, 'pt-BR')
+const byLabel = (a: SeriesProgress, b: SeriesProgress): number =>
+  a.label.localeCompare(b.label, 'pt-BR')
 
 const progressOf = (series: Series, maxFilms: number): SeriesProgress => ({
   key: series.key,
@@ -537,12 +593,20 @@ const summary = (all: ReadonlyArray<Series>, maxFilms: number): StatsSeries => {
       .map((s) => progressOf(s, maxFilms))
       .toSorted(byLabel),
     almostComplete: started
-      .flatMap((s) => (s.missing.length === 1 ? [{ ...progressOf(s, maxFilms), missing: s.missing[0]! }] : []))
+      .flatMap((s) =>
+        s.missing.length === 1
+          ? [{ ...progressOf(s, maxFilms), missing: s.missing[0]! }]
+          : [],
+      )
       .toSorted(byLabel),
   }
 }
 
-export const seriesProgress = (db: Connection, set: FilmSet, maxFilms: number): Effect.Effect<StatsSeries, SqliteError> =>
+export const seriesProgress = (
+  db: Connection,
+  set: FilmSet,
+  maxFilms: number,
+): Effect.Effect<StatsSeries, SqliteError> =>
   Effect.map(db.all(SERIES, asJson(set.films), FILM_SERIES), (rows) => {
     const series = new Map<string, Series>()
     for (const row of rows) {
@@ -550,7 +614,8 @@ export const seriesProgress = (db: Connection, set: FilmSet, maxFilms: number): 
       // The rows come by year: the first is the series' first film.
       const entry: Series = series.get(key) ?? {
         key,
-        label: textOrNull(row, 'rotulo') ?? `${text(row, 'titulo')} e sequências`,
+        label:
+          textOrNull(row, 'rotulo') ?? `${text(row, 'titulo')} e sequências`,
         seen: [],
         missing: [],
       }

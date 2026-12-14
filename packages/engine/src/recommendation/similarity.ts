@@ -2,13 +2,31 @@ import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { Effect } from 'effect'
 import { ratingDecay } from '../evidence/wording.ts'
-import { MIN_TASTE_RATERS, ratingAtPercentile, ratingPercentile, type RatingScale } from '../evidence/ruler.ts'
+import {
+  MIN_TASTE_RATERS,
+  ratingAtPercentile,
+  ratingPercentile,
+  type RatingScale,
+} from '../evidence/ruler.ts'
 import { readRatingScale } from '../people/facts.ts'
 import type { Weights } from '../runtime/EngineError.ts'
-import { calibrate, fitCalibration, type Comparison, type PredictionCalibration, mean } from './prediction-calibration.ts'
+import {
+  calibrate,
+  fitCalibration,
+  type Comparison,
+  type PredictionCalibration,
+  mean,
+} from './prediction-calibration.ts'
 import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
-import { candidatesJson, scaleOf, type Round, hasGenomeSql, noGenomeSql, noNeighbourRowSql } from './preferences.ts'
+import {
+  candidatesJson,
+  scaleOf,
+  type Round,
+  hasGenomeSql,
+  noGenomeSql,
+  noNeighbourRowSql,
+} from './preferences.ts'
 import { compareTuple, pySum } from '../compat/text.ts'
 
 // Vizinhos de gosto [taste neighbours] and the Nota prevista [predicted rating] (#174), Criticker's Probable Score
@@ -134,7 +152,10 @@ interface Neighbourhood {
 }
 
 /** Every user who shares `minShared` of her films or more, the closest first, from his sums. */
-const ranked = (sums: ReadonlyMap<number, UserSums>, minShared: number): ReadonlyArray<TasteNeighbor> =>
+const ranked = (
+  sums: ReadonlyMap<number, UserSums>,
+  minShared: number,
+): ReadonlyArray<TasteNeighbor> =>
   [...sums]
     .filter(([, { shared }]) => shared >= minShared)
     .map(([user, { total, shared, decay }]) => ({
@@ -166,7 +187,8 @@ const leftOut = (
       return [
         {
           user: r.user,
-          distance: (sum.total - difference * mine.decay) / (sum.decay - mine.decay),
+          distance:
+            (sum.total - difference * mine.decay) / (sum.decay - mine.decay),
           shared,
           percentile: r.percentile,
         },
@@ -180,7 +202,10 @@ const leftOut = (
     while (i < everyone.length && moved.has(everyone[i]!.user)) i += 1
     const stayed = everyone[i]
     const rater = without[j]
-    if (rater !== undefined && (stayed === undefined || closer(rater, stayed) < 0)) {
+    if (
+      rater !== undefined &&
+      (stayed === undefined || closer(rater, stayed) < 0)
+    ) {
       chosen.push(rater.percentile)
       j += 1
     } else if (stayed !== undefined) i += 1
@@ -190,7 +215,10 @@ const leftOut = (
 }
 
 /** By neighbour, the decayed distance to `own` on the films both rated; by film, the neighbours' ratings of it. */
-const sharedRatings = (rows: ReadonlyArray<Row>, own: ReadonlyMap<string, OwnRating>) => {
+const sharedRatings = (
+  rows: ReadonlyArray<Row>,
+  own: ReadonlyMap<string, OwnRating>,
+) => {
   const sums = new Map<number, UserSums>()
   const byFilm = new Map<string, SharedRating[]>()
   for (const row of rows) {
@@ -218,7 +246,8 @@ const found = new WeakMap<Connection, Map<string, Neighbourhood>>()
 
 /** The memo's name for a neighbourhood: the MovieLens sample is the
  * file's, and the rest of what it depends on is in `key` (#1084). */
-const memoName = (key: string): string => `taste-neighbourhood:${createHash('sha256').update(key).digest('hex')}`
+const memoName = (key: string): string =>
+  `taste-neighbourhood:${createHash('sha256').update(key).digest('hex')}`
 
 /** The taste neighbours of `person`, read on her `scale`, and, for each
  * film she rated, what the neighbours chosen without it predict. */
@@ -251,7 +280,10 @@ const tasteNeighbourhood = (
     if (cached !== undefined) return cached
     // The pooled connections share it by the file (`Connection.memo`), so each of them does not read the sample again for
     // the same Notas: on the real one, a second and a half (#1084).
-    const result = yield* db.memo(memoName(key), neighbourhoodOf(db, own, k, min_shared))
+    const result = yield* db.memo(
+      memoName(key),
+      neighbourhoodOf(db, own, k, min_shared),
+    )
     cache.set(key, result)
     return result
   })
@@ -264,12 +296,22 @@ const neighbourhoodOf = (
   min_shared: number,
 ): Effect.Effect<Neighbourhood, SqliteError> =>
   Effect.gen(function* () {
-    const rows = own.size >= min_shared && k > 0 ? yield* db.all(SHARED, JSON.stringify([...own.keys()])) : []
+    const rows =
+      own.size >= min_shared && k > 0
+        ? yield* db.all(SHARED, JSON.stringify([...own.keys()]))
+        : []
     const { sums, byFilm } = sharedRatings(rows, own)
     const everyone = ranked(sums, min_shared)
     const comparisons: RatedComparison[] = []
     for (const [film, mine] of own) {
-      const predicted = leftOut(mine, byFilm.get(film) ?? [], everyone, sums, k, min_shared)
+      const predicted = leftOut(
+        mine,
+        byFilm.get(film) ?? [],
+        everyone,
+        sums,
+        k,
+        min_shared,
+      )
       if (predicted !== null)
         comparisons.push({
           predicted,
@@ -334,7 +376,13 @@ export const personPredictionError = (
       yield* db.all(OWN_RATINGS, person),
     ])
     if (errors.has(key)) return errors.get(key)!
-    const { comparisons } = yield* tasteNeighbourhood(db, person, scale, weights, today)
+    const { comparisons } = yield* tasteNeighbourhood(
+      db,
+      person,
+      scale,
+      weights,
+      today,
+    )
     const films = comparisons.length
     const error =
       films < Math.max(1, weights.rating_percentile.min_ratings)
@@ -347,7 +395,10 @@ export const personPredictionError = (
                   comparisons.filter((_, j) => j !== i),
                   weights.prediction_calibration.pseudo_count,
                 )
-                const value = onHerScale(scale, calibrate(calibration, predicted))!
+                const value = onHerScale(
+                  scale,
+                  calibrate(calibration, predicted),
+                )!
                 return Math.abs(value - 2 * rating)
               }),
             ),
@@ -387,7 +438,9 @@ export const predict = (
     freshness: mean(raters.map((r) => r.freshness)),
     value,
     raw,
-    deviation: deviation(percentiles.map((p) => onHerScale(scale, calibrate(calibration, p))!)),
+    deviation: deviation(
+      percentiles.map((p) => onHerScale(scale, calibrate(calibration, p))!),
+    ),
     residual,
   }
 }
@@ -408,7 +461,10 @@ const calibrationResidual = (
     const value = onHerScale(scale, calibrate(calibration, predicted))
     return value === null ? 0 : (value - 2 * rating) ** 2
   })
-  return Math.sqrt((n * mean(squares) + prior_raters * prior_deviation ** 2) / (n + prior_raters))
+  return Math.sqrt(
+    (n * mean(squares) + prior_raters * prior_deviation ** 2) /
+      (n + prior_raters),
+  )
 }
 
 /** Her taste neighbours on the round's Candidates: her scale, her Calibração, how many neighbours she has and, by film,
@@ -423,12 +479,19 @@ export interface RoundRaters {
 }
 
 /** What each of `neighbors` gave the round's Candidates, by film. */
-const ratedBy = (round: Round, neighbors: ReadonlyArray<TasteNeighbor>): Effect.Effect<Map<string, Rater[]>, SqliteError> =>
+const ratedBy = (
+  round: Round,
+  neighbors: ReadonlyArray<TasteNeighbor>,
+): Effect.Effect<Map<string, Rater[]>, SqliteError> =>
   Effect.gen(function* () {
     const byFilm = new Map<string, Rater[]>()
     if (neighbors.length === 0) return byFilm
     const byUser = new Map(neighbors.map((n) => [n.user, n]))
-    for (const row of yield* round.db.all(RATED, JSON.stringify([...byUser.keys()]), candidatesJson(round))) {
+    for (const row of yield* round.db.all(
+      RATED,
+      JSON.stringify([...byUser.keys()]),
+      candidatesJson(round),
+    )) {
       const film = text(row, 'filme_id')
       const raters = byFilm.get(film) ?? []
       const { shared, freshness } = byUser.get(num(row, 'usuario'))!
@@ -444,31 +507,57 @@ const ratedBy = (round: Round, neighbors: ReadonlyArray<TasteNeighbor>): Effect.
   })
 
 /** `person`'s taste neighbours on the round's Candidates. */
-export const roundRaters = (round: Round, person: string): Effect.Effect<RoundRaters, SqliteError> =>
+export const roundRaters = (
+  round: Round,
+  person: string,
+): Effect.Effect<RoundRaters, SqliteError> =>
   Effect.gen(function* () {
     const scale = scaleOf(round, person)
-    const { neighbors, comparisons } = yield* tasteNeighbourhood(round.db, person, scale, round.weights, round.today)
-    const calibration = fitCalibration(comparisons, round.weights.prediction_calibration.pseudo_count)
+    const { neighbors, comparisons } = yield* tasteNeighbourhood(
+      round.db,
+      person,
+      scale,
+      round.weights,
+      round.today,
+    )
+    const calibration = fitCalibration(
+      comparisons,
+      round.weights.prediction_calibration.pseudo_count,
+    )
     return {
       scale,
       calibration,
-      residual: calibrationResidual(scale, calibration, comparisons, round.weights),
+      residual: calibrationResidual(
+        scale,
+        calibration,
+        comparisons,
+        round.weights,
+      ),
       neighbors: neighbors.length,
       byFilm: yield* ratedBy(round, neighbors),
     }
   })
 
-const predictions = new WeakMap<Round, Map<string, ReadonlyMap<string, TastePrediction>>>()
+const predictions = new WeakMap<
+  Round,
+  Map<string, ReadonlyMap<string, TastePrediction>>
+>()
 
 /** What `person`'s taste neighbours say about each of the round's Candidates they rated, by film id. Computed once per round
  * and Pessoa: the signal makes Evidence of it, the recommendation shows the predicted rating. */
-export const predictRatings = (round: Round, person: string): Effect.Effect<ReadonlyMap<string, TastePrediction>, SqliteError> =>
+export const predictRatings = (
+  round: Round,
+  person: string,
+): Effect.Effect<ReadonlyMap<string, TastePrediction>, SqliteError> =>
   Effect.gen(function* () {
     const ofRound = predictions.get(round) ?? new Map()
     predictions.set(round, ofRound)
     const cached = ofRound.get(person)
     if (cached !== undefined) return cached
-    const { scale, calibration, residual, byFilm } = yield* roundRaters(round, person)
+    const { scale, calibration, residual, byFilm } = yield* roundRaters(
+      round,
+      person,
+    )
     const out = new Map<string, TastePrediction>()
     for (const [film, raters] of byFilm) {
       const prediction = predict(scale, calibration, raters, residual)
@@ -490,25 +579,44 @@ interface Vector {
 const readModels = (db: Connection) =>
   Effect.gen(function* () {
     const models = new Map<string, Float64Array>()
-    for (const row of yield* db.all('SELECT modelo, dimensoes, escalas FROM modelos_de_vetor')) {
+    for (const row of yield* db.all(
+      'SELECT modelo, dimensoes, escalas FROM modelos_de_vetor',
+    )) {
       const scales = row['escalas']
       const dims = num(row, 'dimensoes')
-      if (!(scales instanceof Uint8Array) || scales.byteLength !== dims * 4) continue
-      const bytes = new DataView(scales.buffer, scales.byteOffset, scales.byteLength)
+      if (!(scales instanceof Uint8Array) || scales.byteLength !== dims * 4)
+        continue
+      const bytes = new DataView(
+        scales.buffer,
+        scales.byteOffset,
+        scales.byteLength,
+      )
       models.set(
         text(row, 'modelo'),
-        Float64Array.from({ length: dims }, (_, i) => bytes.getFloat32(i * 4, true) ** 2),
+        Float64Array.from(
+          { length: dims },
+          (_, i) => bytes.getFloat32(i * 4, true) ** 2,
+        ),
       )
     }
     return models
   })
 
 /** One stored vector with its norm, or undefined when it does not fit its model or has no length. */
-const toVector = (bytes: unknown, squaredScales: Float64Array | undefined, hasGenome: boolean): Vector | undefined => {
-  if (!(bytes instanceof Uint8Array) || squaredScales?.length !== bytes.byteLength) return undefined
+const toVector = (
+  bytes: unknown,
+  squaredScales: Float64Array | undefined,
+  hasGenome: boolean,
+): Vector | undefined => {
+  if (
+    !(bytes instanceof Uint8Array) ||
+    squaredScales?.length !== bytes.byteLength
+  )
+    return undefined
   const values = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let squaredNorm = 0
-  for (let i = 0; i < values.length; i++) squaredNorm += values[i]! ** 2 * squaredScales[i]!
+  for (let i = 0; i < values.length; i++)
+    squaredNorm += values[i]! ** 2 * squaredScales[i]!
   if (!(squaredNorm > 0 && Number.isFinite(squaredNorm))) return undefined
   return { squaredScales, values, norm: Math.sqrt(squaredNorm), hasGenome }
 }
@@ -519,7 +627,9 @@ const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
     const models = yield* readModels(db)
     if (models.size === 0) return vectors
 
-    const limit = ids ? 'WHERE e.filme_id IN (SELECT value FROM json_each(?))' : ''
+    const limit = ids
+      ? 'WHERE e.filme_id IN (SELECT value FROM json_each(?))'
+      : ''
     for (const row of yield* db.all(
       `SELECT e.filme_id, e.modelo, e.vetor,
               ${hasGenomeSql('e.filme_id')} AS has_genome
@@ -527,7 +637,11 @@ const readVectors = (db: Connection, ids?: ReadonlyArray<string>) =>
         ORDER BY e.filme_id`,
       ...(ids ? [JSON.stringify(ids)] : []),
     )) {
-      const vector = toVector(row['vetor'], models.get(text(row, 'modelo')), num(row, 'has_genome') === 1)
+      const vector = toVector(
+        row['vetor'],
+        models.get(text(row, 'modelo')),
+        num(row, 'has_genome') === 1,
+      )
       if (vector) vectors.set(text(row, 'filme_id'), vector)
     }
     return vectors
@@ -543,9 +657,17 @@ function* cosines(
 ) {
   // In the cosine, the two dequantization factors give scale² per dimension. The common 1/127 factor cancels against the
   // norms. Fold the reference, scales and its norm together once, keeping the other vectors as int8.
-  const query = Float64Array.from(reference.values, (value, i) => (value * reference.squaredScales[i]!) / reference.norm)
+  const query = Float64Array.from(
+    reference.values,
+    (value, i) => (value * reference.squaredScales[i]!) / reference.norm,
+  )
   for (const [id, film] of vectors) {
-    if (id === referenceId || film.squaredScales !== reference.squaredScales || (among && !among.has(id))) continue
+    if (
+      id === referenceId ||
+      film.squaredScales !== reference.squaredScales ||
+      (among && !among.has(id))
+    )
+      continue
     const { values } = film
     let dot = 0
     for (let i = 0; i < query.length; i++) dot += query[i]! * values[i]!
@@ -559,7 +681,11 @@ function* cosines(
 
 /** Broad reads share the catalog file's vectors and norms. The small lists
  * in `evaluate` use a TEMP connection without that memo, so read by id. */
-const plotEmbeddingCosines = (db: Connection, referenceId: string, among: ReadonlySet<string> | undefined) =>
+const plotEmbeddingCosines = (
+  db: Connection,
+  referenceId: string,
+  among: ReadonlySet<string> | undefined,
+) =>
   Effect.gen(function* () {
     const vectors =
       among && among.size <= 50
@@ -658,17 +784,25 @@ const newPair = (): Pair => ({
   director: null,
 })
 
-const weightOf = (weights: Weights['similar']['weight'], source: SimilaritySource): number => {
+const weightOf = (
+  weights: Weights['similar']['weight'],
+  source: SimilaritySource,
+): number => {
   const weight = weights[source]
   if (weight === undefined) throw new TypeError(`KeyError: '${source}'`)
   return weight
 }
 
 /** The weighted mean of the pair's sources (`Par.valor`). */
-export const pairValue = (pair: Pair, weights: Weights['similar']['weight']): number => {
+export const pairValue = (
+  pair: Pair,
+  weights: Weights['similar']['weight'],
+): number => {
   const present = [...pair.sources]
   const total = pySum(present.map(([source]) => weightOf(weights, source)))
-  return total ? pySum(present.map(([source, v]) => weightOf(weights, source) * v)) / total : 0
+  return total
+    ? pySum(present.map(([source, v]) => weightOf(weights, source) * v)) / total
+    : 0
 }
 
 /** The heaviest tags in common: (tag, citation), at most `count` (`Par.temas_principais`). A TMDB keyword counts by its
@@ -683,11 +817,14 @@ export const mainThemes = (
     const label = keywordLabel(keyword)
     if (label !== undefined) setTheme(themes, label, theme.weight, theme)
   }
-  return [...themes].sort((a, b) => compareTuple([-a[1].weight, a[0]], [-b[1].weight, b[0]])).slice(0, count)
+  return [...themes]
+    .sort((a, b) => compareTuple([-a[1].weight, a[0]], [-b[1].weight, b[0]]))
+    .slice(0, count)
 }
 
 /** Ids as a JSON list, for `IN (SELECT value FROM json_each(?))` (`lista_json`; membership only, so the order is free). */
-const jsonList = (ids: Iterable<string>): string => JSON.stringify([...ids].sort())
+const jsonList = (ids: Iterable<string>): string =>
+  JSON.stringify([...ids].sort())
 
 type Pairs = Map<string, Pair>
 
@@ -701,7 +838,8 @@ const RECOMMENDATION_DATA: ReadonlyArray<SimilaritySource> = [
 
 /** Shared themes or neighbours, or the same director (`_tem_algo_em_comum`). */
 const hasSomethingInCommon = (pair: Pair): boolean =>
-  RECOMMENDATION_DATA.some((source) => (pair.sources.get(source) ?? 0) > 0) || pair.director !== null
+  RECOMMENDATION_DATA.some((source) => (pair.sources.get(source) ?? 0) > 0) ||
+  pair.director !== null
 
 interface WithDataParams {
   /** The films still without the source, as a JSON list. */
@@ -767,7 +905,8 @@ interface Among {
 }
 
 const amongOf = (films: Iterable<string> | undefined): Among => {
-  if (films === undefined) return { ids: undefined, sql: () => '', params: [], has: () => true }
+  if (films === undefined)
+    return { ids: undefined, sql: () => '', params: [], has: () => true }
   const set = new Set(films)
   return {
     ids: set,
@@ -795,14 +934,23 @@ const withPlots = (
   measured: Pairs,
 ) =>
   Effect.gen(function* () {
-    const pairs: Pairs = new Map([...measured].filter(([, pair]) => hasSomethingInCommon(pair)))
-    for (const { id, cosine, bothHaveGenome } of yield* plotEmbeddingCosines(db, reference, ids)) {
+    const pairs: Pairs = new Map(
+      [...measured].filter(([, pair]) => hasSomethingInCommon(pair)),
+    )
+    for (const { id, cosine, bothHaveGenome } of yield* plotEmbeddingCosines(
+      db,
+      reference,
+      ids,
+    )) {
       let pair = pairs.get(id)
       if (!pair && cosine > config.plot_embedding_min_cosine) {
         pair = measured.get(id) ?? newPair()
         pairs.set(id, pair)
       }
-      pair?.sources.set(bothHaveGenome ? 'plot_embedding' : 'plot_embedding_without_genome', cosine)
+      pair?.sources.set(
+        bothHaveGenome ? 'plot_embedding' : 'plot_embedding_without_genome',
+        cosine,
+      )
     }
     return pairs
   })
@@ -818,8 +966,15 @@ const zeroWithoutCommon = (
   Effect.gen(function* () {
     for (const { source, sql, params } of WITH_DATA) {
       if (!present.get(source)) continue
-      const missing = jsonList([...pairs].filter(([, pair]) => !pair.sources.has(source)).map(([filmId]) => filmId))
-      for (const row of yield* db.all(sql, ...params({ missing, reference, model })))
+      const missing = jsonList(
+        [...pairs]
+          .filter(([, pair]) => !pair.sources.has(source))
+          .map(([filmId]) => filmId),
+      )
+      for (const row of yield* db.all(
+        sql,
+        ...params({ missing, reference, model }),
+      ))
         pairs.get(text(row, 'filme_id'))?.sources.set(source, 0)
     }
   })
@@ -846,11 +1001,17 @@ export const measure = (
     }
     // A source the reference has: the film with data in it and nothing in common gets 0.
     const present = new Map<SimilaritySource, boolean>([
-      ['genome', yield* genome(db, reference, config, model, limit, pairOf, options)],
+      [
+        'genome',
+        yield* genome(db, reference, config, model, limit, pairOf, options),
+      ],
       ['movielens_tags', yield* tags(db, reference, config, limit, pairOf)],
       ['neighbors', yield* neighbors(db, reference, limit, pairOf)],
       ['tmdb_keywords', yield* keywords(db, reference, limit, pairOf)],
-      ['tmdb_recommendations', yield* tmdbRecommendations(db, reference, limit, pairOf)],
+      [
+        'tmdb_recommendations',
+        yield* tmdbRecommendations(db, reference, limit, pairOf),
+      ],
       ['people', yield* people(db, reference, limit, pairOf)],
     ])
     measured.delete(reference)
@@ -862,8 +1023,14 @@ export const measure = (
     return pairs
   })
 
-function setTheme(themes: Map<string, Theme>, tag: string, weight: number, cited: Cited): void {
-  if (weight > 0 && weight > (themes.get(tag)?.weight ?? 0)) themes.set(tag, { weight, source: cited.source, date: cited.date })
+function setTheme(
+  themes: Map<string, Theme>,
+  tag: string,
+  weight: number,
+  cited: Cited,
+): void {
+  if (weight > 0 && weight > (themes.get(tag)?.weight ?? 0))
+    themes.set(tag, { weight, source: cited.source, date: cited.date })
 }
 
 const cited = (row: Row): Cited => ({
@@ -883,7 +1050,12 @@ const byTag = (
       source,
       jsonList(tagList),
     )
-    .pipe(Effect.map((rows) => new Map(rows.map((row) => [text(row, 'tag'), num(row, 'valor')]))))
+    .pipe(
+      Effect.map(
+        (rows) =>
+          new Map(rows.map((row) => [text(row, 'tag'), num(row, 'valor')])),
+      ),
+    )
 
 const valueOf = (values: ReadonlyMap<string, number>, tag: string): number => {
   const value = values.get(tag)
@@ -957,10 +1129,17 @@ const genome = (
       ...limit.params,
     )) {
       const tag = text(row, 'tag')
-      const common = Math.min(valueOf(distinct, tag), Math.max(num(row, 'relevancia') - valueOf(mean, tag), 0))
+      const common = Math.min(
+        valueOf(distinct, tag),
+        Math.max(num(row, 'relevancia') - valueOf(mean, tag), 0),
+      )
       const pair = pairOf(text(row, 'filme_id'))
-      pair.sources.set('genome', (pair.sources.get('genome') ?? 0) + common / total)
-      if (num(row, 'modelo') === 0) setTheme(pair.themes, tag, common / total, cited(row))
+      pair.sources.set(
+        'genome',
+        (pair.sources.get('genome') ?? 0) + common / total,
+      )
+      if (num(row, 'modelo') === 0)
+        setTheme(pair.themes, tag, common / total, cited(row))
     }
     return true
   })
@@ -980,16 +1159,21 @@ const tagVector = (
 > =>
   Effect.gen(function* () {
     const ofReference = new Map(
-      (yield* db.all('SELECT tag, usuarios FROM tags_movielens WHERE filme_id = ? ORDER BY tag', reference)).map((row) => [
-        text(row, 'tag'),
-        num(row, 'usuarios'),
-      ]),
+      (yield* db.all(
+        'SELECT tag, usuarios FROM tags_movielens WHERE filme_id = ? ORDER BY tag',
+        reference,
+      )).map((row) => [text(row, 'tag'), num(row, 'usuarios')]),
     )
     if (ofReference.size === 0) return null
     // TF-IDF: log(1 + users) times the tag's rarity. "overrated" and "love"
     // are on thousands of films and say little; "writers" says more.
     const rarity = yield* byTag(db, 'tags_movielens', ofReference.keys())
-    const vector = new Map([...ofReference].map(([tag, users]) => [tag, Math.log1p(users) * valueOf(rarity, tag)] as const))
+    const vector = new Map(
+      [...ofReference].map(
+        ([tag, users]) =>
+          [tag, Math.log1p(users) * valueOf(rarity, tag)] as const,
+      ),
+    )
     const norm = Math.sqrt(pySum([...vector.values()].map((w) => w * w)))
     if (!norm) return null
     return { vector, rarity, norm }
@@ -1009,7 +1193,9 @@ const tags = (
     // Only the reference's heaviest tags look for films; the product uses them all.
     const search = new Set(
       [...vector.keys()]
-        .sort((a, b) => compareTuple([-valueOf(vector, a), a], [-valueOf(vector, b), b]))
+        .sort((a, b) =>
+          compareTuple([-valueOf(vector, a), a], [-valueOf(vector, b), b]),
+        )
         .slice(0, config.movielens_tags),
     )
     // The `+` keeps SQLite from looking up every (film, tag) pair of a vector of hundreds of tags: it reads each film's own
@@ -1030,9 +1216,15 @@ const tags = (
       if (!filmNorm) continue
       const filmId = text(row, 'filme_id')
       const tag = text(row, 'tag')
-      const w = (Math.log1p(num(row, 'usuarios')) * valueOf(rarity, tag)) / (norm * filmNorm)
-      products.set(filmId, (products.get(filmId) ?? 0) + valueOf(vector, tag) * w)
-      if (search.has(tag)) common.set(filmId, [...(common.get(filmId) ?? []), [row, w]])
+      const w =
+        (Math.log1p(num(row, 'usuarios')) * valueOf(rarity, tag)) /
+        (norm * filmNorm)
+      products.set(
+        filmId,
+        (products.get(filmId) ?? 0) + valueOf(vector, tag) * w,
+      )
+      if (search.has(tag))
+        common.set(filmId, [...(common.get(filmId) ?? []), [row, w]])
     }
     for (const [filmId, product] of products) {
       const pair = pairOf(filmId)
@@ -1066,7 +1258,9 @@ const keywords = (
     const norm = ofReference.length > 0 ? num(ofReference[0]!, 'norma') : 0
     if (!norm) return false
     const rarity = new Map(
-      ofReference.filter((row) => num(row, 'raridade') > 0).map((row) => [text(row, 'palavra'), num(row, 'raridade')] as const),
+      ofReference
+        .filter((row) => num(row, 'raridade') > 0)
+        .map((row) => [text(row, 'palavra'), num(row, 'raridade')] as const),
     )
     for (const row of yield* db.all(
       `SELECT k.filme_id, k.palavra, k.fonte, k.data, n.norma FROM palavras_chave_tmdb k
@@ -1082,7 +1276,10 @@ const keywords = (
       const keyword = text(row, 'palavra')
       const w = valueOf(rarity, keyword) ** 2 / (norm * filmNorm)
       const pair = pairOf(text(row, 'filme_id'))
-      pair.sources.set('tmdb_keywords', (pair.sources.get('tmdb_keywords') ?? 0) + w)
+      pair.sources.set(
+        'tmdb_keywords',
+        (pair.sources.get('tmdb_keywords') ?? 0) + w,
+      )
       setTheme(pair.keywords, keyword, w, cited(row))
     }
     return true
@@ -1126,7 +1323,9 @@ const neighbors = (
     const relative = new Map(
       [lift, cosine].flatMap((measure) => {
         const highest = Math.max(0, ...measure.values())
-        return highest ? [...measure].map(([id, v]) => [id, v / highest] as const) : []
+        return highest
+          ? [...measure].map(([id, v]) => [id, v / highest] as const)
+          : []
       }),
     )
     if (relative.size === 0) return false
@@ -1206,17 +1405,28 @@ const people = (
         ...limit.params,
       )) {
         const pair = pairOf(text(row, 'filme_id'))
-        pair.sources.set('people', Math.max(pair.sources.get('people') ?? 0, Math.min(num(row, 'comuns') / 3, 1)))
+        pair.sources.set(
+          'people',
+          Math.max(
+            pair.sources.get('people') ?? 0,
+            Math.min(num(row, 'comuns') / 3, 1),
+          ),
+        )
       }
     return directors.length > 0 || actors.length > 0
   })
 
-const genres = (db: Connection, reference: string, pairs: Pairs): Effect.Effect<void, SqliteError> =>
+const genres = (
+  db: Connection,
+  reference: string,
+  pairs: Pairs,
+): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     const ofReference = new Set(
-      (yield* db.all('SELECT genero FROM generos_imdb WHERE filme_id = ? ORDER BY genero', reference)).map((row) =>
-        text(row, 'genero'),
-      ),
+      (yield* db.all(
+        'SELECT genero FROM generos_imdb WHERE filme_id = ? ORDER BY genero',
+        reference,
+      )).map((row) => text(row, 'genero')),
     )
     if (ofReference.size === 0 || pairs.size === 0) return
     const byFilm = new Map<string, Set<string>>()
@@ -1225,7 +1435,10 @@ const genres = (db: Connection, reference: string, pairs: Pairs): Effect.Effect<
       jsonList(pairs.keys()),
     )) {
       const filmId = text(row, 'filme_id')
-      byFilm.set(filmId, new Set([...(byFilm.get(filmId) ?? []), text(row, 'genero')]))
+      byFilm.set(
+        filmId,
+        new Set([...(byFilm.get(filmId) ?? []), text(row, 'genero')]),
+      )
     }
     for (const [filmId, ofFilm] of byFilm) {
       const both = [...ofReference].filter((g) => ofFilm.has(g)).length

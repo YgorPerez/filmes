@@ -1,5 +1,10 @@
 import { Context, Effect, Layer, Ref, Deferred, Exit } from 'effect'
-import { type Connection, type SqliteError, type CacheScope, Sqlite } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type SqliteError,
+  type CacheScope,
+  Sqlite,
+} from '../sqlite/Sqlite.ts'
 import { Today, Environment, type EngineError } from './EngineError.ts'
 
 // The account of a request and the Pessoas it may see (#516, map #458, ADR 0010): the edge passes the Conta
@@ -18,9 +23,12 @@ export interface Access {
 }
 
 /** The request's Acesso, or `null` when it sees everything. */
-export const AccountAccess = Context.Reference<Access | null>('@filmes/engine/runtime/AccountAccess', {
-  defaultValue: () => null,
-})
+export const AccountAccess = Context.Reference<Access | null>(
+  '@filmes/engine/runtime/AccountAccess',
+  {
+    defaultValue: () => null,
+  },
+)
 
 // The Dono of a request (#76 §6.4): who "dono" is, who opens a Session, and who signs the filmes-dados commit, and
 // "Você" on the Cartaz. Several Pessoas may be Donos (#131): it is the one logged in to the app or the MCP, which
@@ -28,15 +36,22 @@ export const AccountAccess = Context.Reference<Access | null>('@filmes/engine/ru
 // stands in, as Python's single Dono did.
 
 /** The logged-in Pessoa's slug, or `null` when the request has none. */
-export const Owner = Context.Reference<string | null>('@filmes/engine/runtime/Owner', { defaultValue: () => null })
+export const Owner = Context.Reference<string | null>(
+  '@filmes/engine/runtime/Owner',
+  { defaultValue: () => null },
+)
 
 /** The request's Dono: the logged-in Pessoa, or else the database's first
  * Pessoa with `dono = 1`, or `null` when there is none. */
-export const ownerOf = (db: Connection): Effect.Effect<string | null, SqliteError> =>
+export const ownerOf = (
+  db: Connection,
+): Effect.Effect<string | null, SqliteError> =>
   Effect.gen(function* () {
     const owner = yield* Owner
     if (owner !== null) return owner
-    const row = yield* db.get('SELECT slug FROM pessoas WHERE dono = 1 ORDER BY slug')
+    const row = yield* db.get(
+      'SELECT slug FROM pessoas WHERE dono = 1 ORDER BY slug',
+    )
     return row ? String(row['slug']) : null
   })
 
@@ -68,7 +83,10 @@ export class Run extends Context.Service<
     readonly warnings: Effect.Effect<ReadonlyArray<string>>
     /** Switches a source (`omdb`, `ddd`, `tmdb`...) off until the request
      * ends; `failed` when it did not answer (not when it has no key). */
-    readonly disableSource: (source: string, failed?: boolean) => Effect.Effect<void>
+    readonly disableSource: (
+      source: string,
+      failed?: boolean,
+    ) => Effect.Effect<void>
     readonly isSourceDisabled: (source: string) => Effect.Effect<boolean>
     /** How many sources are off so far. */
     readonly disabledSources: Effect.Effect<number>
@@ -76,7 +94,10 @@ export class Run extends Context.Service<
     readonly failedSources: Effect.Effect<number>
     /** Counts one more failure of a recorded answer (`source`, `key`) and
      * gives how many there were before it. */
-    readonly countRecordedFailure: (source: string, key: string) => Effect.Effect<number>
+    readonly countRecordedFailure: (
+      source: string,
+      key: string,
+    ) => Effect.Effect<number>
   }
 >()('@filmes/engine/runtime/Run') {
   static readonly layer: Layer.Layer<Run, never, Today> = Layer.effect(
@@ -86,7 +107,9 @@ export class Run extends Context.Service<
       const warnings = yield* Ref.make<ReadonlyArray<string>>([])
       const disabled = yield* Ref.make<ReadonlySet<string>>(new Set())
       const failed = yield* Ref.make<ReadonlySet<string>>(new Set())
-      const recordedFailures = yield* Ref.make<ReadonlyMap<string, number>>(new Map())
+      const recordedFailures = yield* Ref.make<ReadonlyMap<string, number>>(
+        new Map(),
+      )
       return Run.of({
         today,
         warn: (text) => Ref.update(warnings, (list) => [...list, text]),
@@ -94,9 +117,12 @@ export class Run extends Context.Service<
         disableSource: (source, didFail = false) =>
           Effect.andThen(
             Ref.update(disabled, (set) => new Set([...set, source])),
-            didFail ? Ref.update(failed, (set) => new Set([...set, source])) : Effect.void,
+            didFail
+              ? Ref.update(failed, (set) => new Set([...set, source]))
+              : Effect.void,
           ),
-        isSourceDisabled: (source) => Effect.map(Ref.get(disabled), (set) => set.has(source)),
+        isSourceDisabled: (source) =>
+          Effect.map(Ref.get(disabled), (set) => set.has(source)),
         disabledSources: Effect.map(Ref.get(disabled), (set) => set.size),
         failedSources: Effect.map(Ref.get(failed), (set) => set.size),
         countRecordedFailure: (source, key) =>
@@ -112,9 +138,11 @@ export class Run extends Context.Service<
 
 /** Today as the request sees it (`YYYY-MM-DD`), for a screen that says
  * "hoje" or "ontem" without reading the clock itself. */
-export const requestToday: Effect.Effect<string, never, Run> = Effect.gen(function* () {
-  return (yield* Run).today
-})
+export const requestToday: Effect.Effect<string, never, Run> = Effect.gen(
+  function* () {
+    return (yield* Run).today
+  },
+)
 
 // The cache of heavy read results (#890, map #887): a Galeria page, the seed grid, the Lançamentos, the film and
 // name pages. The process keeps the results it computed, keyed on the operation, its input, what the database can
@@ -143,56 +171,67 @@ export class ResultCache extends Context.Service<
   {
     /** The result kept under `key`, if any. Read-only hits return the kept
      * reference directly unless `clone` is true. */
-    readonly get: (key: string, options?: { readonly clone?: boolean }) => { readonly value: unknown } | undefined
+    readonly get: (
+      key: string,
+      options?: { readonly clone?: boolean },
+    ) => { readonly value: unknown } | undefined
     /** Keeps `value` under `key`, when it fits. */
-    readonly set: (key: string, value: unknown, options?: { readonly clone?: boolean }) => void
+    readonly set: (
+      key: string,
+      value: unknown,
+      options?: { readonly clone?: boolean },
+    ) => void
     /** The computations of `sharedRead` still running, by key. */
     readonly running: Map<string, Deferred.Deferred<unknown, 'failed'>>
   }
 >()('@filmes/engine/runtime/ResultCache') {
-  static readonly layer: Layer.Layer<ResultCache, never, Environment> = Layer.effect(
-    ResultCache,
-    Effect.gen(function* () {
-      const limit = (yield* Environment).resultCacheBytes
-      // A Map keeps insertion order: the first key is the least recently
-      // used, as every hit moves its key to the end.
-      const entries = new Map<string, Entry>()
-      let used = 0
-      const drop = (key: string) => {
-        const entry = entries.get(key)
-        if (entry === undefined) return
-        entries.delete(key)
-        used -= entry.bytes
-      }
-      return ResultCache.of({
-        running: new Map(),
-        get: (key, options) => {
+  static readonly layer: Layer.Layer<ResultCache, never, Environment> =
+    Layer.effect(
+      ResultCache,
+      Effect.gen(function* () {
+        const limit = (yield* Environment).resultCacheBytes
+        // A Map keeps insertion order: the first key is the least recently
+        // used, as every hit moves its key to the end.
+        const entries = new Map<string, Entry>()
+        let used = 0
+        const drop = (key: string) => {
           const entry = entries.get(key)
-          if (entry === undefined) return undefined
+          if (entry === undefined) return
           entries.delete(key)
-          entries.set(key, entry)
-          return {
-            value: options?.clone ? structuredClone(entry.value) : entry.value,
-          }
-        },
-        set: (key, value, options) => {
-          if (limit === 0) return
-          const bytes = 2 * (key.length + (JSON.stringify(value)?.length ?? 0))
-          if (bytes > limit / LARGEST_SHARE) return
-          drop(key)
-          entries.set(key, {
-            value: options?.clone ? structuredClone(value) : value,
-            bytes,
-          })
-          used += bytes
-          for (const oldest of entries.keys()) {
-            if (used <= limit) break
-            drop(oldest)
-          }
-        },
-      })
-    }),
-  )
+          used -= entry.bytes
+        }
+        return ResultCache.of({
+          running: new Map(),
+          get: (key, options) => {
+            const entry = entries.get(key)
+            if (entry === undefined) return undefined
+            entries.delete(key)
+            entries.set(key, entry)
+            return {
+              value: options?.clone
+                ? structuredClone(entry.value)
+                : entry.value,
+            }
+          },
+          set: (key, value, options) => {
+            if (limit === 0) return
+            const bytes =
+              2 * (key.length + (JSON.stringify(value)?.length ?? 0))
+            if (bytes > limit / LARGEST_SHARE) return
+            drop(key)
+            entries.set(key, {
+              value: options?.clone ? structuredClone(value) : value,
+              bytes,
+            })
+            used += bytes
+            for (const oldest of entries.keys()) {
+              if (used <= limit) break
+              drop(oldest)
+            }
+          },
+        })
+      }),
+    )
 }
 
 interface CachedOptions {
@@ -221,15 +260,24 @@ export const cachedRead = <A, E, R>(
   input: unknown,
   options: CachedOptions,
   effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E | EngineError | SqliteError, R | ResultCache | Sqlite | Run> =>
+): Effect.Effect<
+  A,
+  E | EngineError | SqliteError,
+  R | ResultCache | Sqlite | Run
+> =>
   Effect.gen(function* () {
     const cache = yield* ResultCache
     const run = yield* Run
     const owner = yield* Owner
-    const rawScope: CacheScope = options.scope ?? (options.perViewer ? { all: true } : { catalog: true })
-    const version = yield* (yield* Sqlite).versionFor(resolveScope(rawScope, owner))
+    const rawScope: CacheScope =
+      options.scope ?? (options.perViewer ? { all: true } : { catalog: true })
+    const version = yield* (yield* Sqlite).versionFor(
+      resolveScope(rawScope, owner),
+    )
     const access = yield* AccountAccess
-    const viewer = options.perViewer ? [owner, access === null ? null : [access.account, access.self]] : null
+    const viewer = options.perViewer
+      ? [owner, access === null ? null : [access.account, access.self]]
+      : null
     const key = JSON.stringify([name, input, version, run.today, viewer])
     const clone = options.clone === true
     const kept = cache.get(key, { clone })
@@ -263,7 +311,11 @@ export const sharedRead = <A, E, R>(
   input: unknown,
   effect: Effect.Effect<A, E, R>,
   options: SharedOptions = {},
-): Effect.Effect<A, E | EngineError | SqliteError, R | ResultCache | Sqlite | Run> =>
+): Effect.Effect<
+  A,
+  E | EngineError | SqliteError,
+  R | ResultCache | Sqlite | Run
+> =>
   Effect.gen(function* () {
     const cache = yield* ResultCache
     const run = yield* Run
@@ -272,7 +324,8 @@ export const sharedRead = <A, E, R>(
     const running = cache.running.get(key)
     if (running !== undefined) {
       const joined = yield* Effect.exit(Deferred.await(running))
-      if (Exit.isSuccess(joined)) return (clone ? structuredClone(joined.value) : joined.value) as A
+      if (Exit.isSuccess(joined))
+        return (clone ? structuredClone(joined.value) : joined.value) as A
     }
     const kept = cache.get(key, { clone })
     if (kept !== undefined) return kept.value as A
@@ -282,7 +335,8 @@ export const sharedRead = <A, E, R>(
     return yield* effect.pipe(
       Effect.tap((value) =>
         Effect.gen(function* () {
-          if ((yield* run.failedSources) === before) cache.set(key, value, { clone })
+          if ((yield* run.failedSources) === before)
+            cache.set(key, value, { clone })
         }),
       ),
       Effect.onExit((exit) => settle(cache, key, deferred, exit, clone)),
@@ -295,10 +349,14 @@ const sharedKey = (name: string, input: unknown, options: SharedOptions) =>
   Effect.gen(function* () {
     const run = yield* Run
     const owner = yield* Owner
-    const version = yield* (yield* Sqlite).versionFor(resolveScope(options.scope ?? { all: true }, owner))
+    const version = yield* (yield* Sqlite).versionFor(
+      resolveScope(options.scope ?? { all: true }, owner),
+    )
     const perViewer = options.perViewer ?? true
     const access = yield* AccountAccess
-    const viewer = perViewer ? [owner, access === null ? null : [access.account, access.self]] : null
+    const viewer = perViewer
+      ? [owner, access === null ? null : [access.account, access.self]]
+      : null
     return JSON.stringify([name, input, version, run.today, viewer])
   })
 
@@ -317,7 +375,9 @@ const settle = <A, E>(
     return Deferred.done(
       deferred,
       Exit.isSuccess(exit)
-        ? Exit.succeed((clone ? structuredClone(exit.value) : exit.value) as unknown)
+        ? Exit.succeed(
+            (clone ? structuredClone(exit.value) : exit.value) as unknown,
+          )
         : Exit.fail('failed' as const),
     )
   })

@@ -174,7 +174,9 @@ export const SAMPLE_FILMS: readonly SampleFilm[] = [
 
 const GENRES = [...new Set(SAMPLE_FILMS.flatMap((f) => f.genres))].sort()
 const COUNTRIES = [...new Set(SAMPLE_FILMS.map((f) => f.country))].sort()
-const DECADES = [...new Set(SAMPLE_FILMS.map((f) => `${Math.floor(f.year / 10) * 10}`))].sort()
+const DECADES = [
+  ...new Set(SAMPLE_FILMS.map((f) => `${Math.floor(f.year / 10) * 10}`)),
+].sort()
 
 const decadeOf = (f: SampleFilm) => `${Math.floor(f.year / 10) * 10}`
 
@@ -201,7 +203,11 @@ export const SAMPLE_GROUPS: readonly FilterGroup[] = [
 ]
 
 const valuesOf = (f: SampleFilm, group: string): readonly string[] =>
-  group === 'genre' ? f.genres : group === 'decade' ? [decadeOf(f)] : [f.country]
+  group === 'genre'
+    ? f.genres
+    : group === 'decade'
+      ? [decadeOf(f)]
+      : [f.country]
 
 /** The films the filters leave: in each group, one of the included values
  * (when any), and none of the excluded. */
@@ -210,14 +216,25 @@ export function filterSample(filters: FilterState): SampleFilm[] {
     Object.entries(filters).every(([group, values]) => {
       const has = new Set(valuesOf(film, group))
       const entries = Object.entries(values)
-      const included = entries.filter(([, s]) => s === 'include').map(([v]) => v)
-      const excluded = entries.filter(([, s]) => s === 'exclude').map(([v]) => v)
-      return (included.length === 0 || included.some((v) => has.has(v))) && !excluded.some((v) => has.has(v))
+      const included = entries
+        .filter(([, s]) => s === 'include')
+        .map(([v]) => v)
+      const excluded = entries
+        .filter(([, s]) => s === 'exclude')
+        .map(([v]) => v)
+      return (
+        (included.length === 0 || included.some((v) => has.has(v))) &&
+        !excluded.some((v) => has.has(v))
+      )
     }),
   )
 }
 
 /** A value's name, as the sheet shows it. */
 export function sampleLabel(group: string, value: string): string {
-  return SAMPLE_GROUPS.find((g) => g.id === group)?.options.find((o) => o.value === value)?.label ?? value
+  return (
+    SAMPLE_GROUPS.find((g) => g.id === group)?.options.find(
+      (o) => o.value === value,
+    )?.label ?? value
+  )
 }

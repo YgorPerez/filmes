@@ -43,7 +43,14 @@ import {
   type SessionRecommendation,
 } from '../../src/index.ts'
 import { useFixture, type Fixture, suiteFixture, doc } from '../fixture.ts'
-import { engineRecommendation, titles, expectRanking, film, withoutPosterWarning, weightsWith } from './support.ts'
+import {
+  engineRecommendation,
+  titles,
+  expectRanking,
+  film,
+  withoutPosterWarning,
+  weightsWith,
+} from './support.ts'
 import { RECORDINGS } from '../sources/support.ts'
 import { zipOf } from '../imports/zip.ts'
 
@@ -68,30 +75,42 @@ describe('constraints', () => {
     })
 
   /** Leaves every film pending; a source answers for the ones in reach. */
-  const onDemand = (out: ReadonlyArray<string>, asked: string[]): Constraint => ({
+  const onDemand = (
+    out: ReadonlyArray<string>,
+    asked: string[],
+  ): Constraint => ({
     name: 'child',
     toJson: () => ({}),
     stored: () => ({ name: 'child' }),
     result: () => ({}),
-    evaluate: (_, films) => Effect.succeed(new Map([...films.keys()].map((id) => [id, 'pending' as const]))),
+    evaluate: (_, films) =>
+      Effect.succeed(
+        new Map([...films.keys()].map((id) => [id, 'pending' as const])),
+      ),
     resolve: (_, film: Candidate, consult) =>
       Effect.sync(() => {
         if (consult) asked.push(film.id)
-        return out.includes(film.id) ? drop('sem classificação') : pass([line(film.id, 'livre')])
+        return out.includes(film.id)
+          ? drop('sem classificação')
+          : pass([line(film.id, 'livre')])
       }),
-    listWarning: (found, count) => (found < count ? `só ${found} de ${count}` : null),
+    listWarning: (found, count) =>
+      found < count ? `só ${found} de ${count}` : null,
   })
 
   describe('the Restrições seam', () => {
     test('a Restrição that leaves a film pending must resolve it', async () => {
       const { resolve: _, ...cannot } = onDemand([], [])
-      const outcome = await useFixture().run(recommend({ attendees: ['dono'], constraints: [cannot] }))
+      const outcome = await useFixture().run(
+        recommend({ attendees: ['dono'], constraints: [cannot] }),
+      )
 
       expect(outcome.exitCode).toBe(1)
       expect(outcome.output).toEqual({
         error: {
           code: 'internal',
-          message: 'TypeError: the constraint child left a film pending and cannot resolve it',
+          message:
+            'TypeError: the constraint child left a film pending and cannot resolve it',
         },
       })
     })
@@ -120,13 +139,16 @@ describe('constraints', () => {
       }),
     )
 
-  const all = (fixture: Fixture) => engineRecommendation(fixture, { attendees: ['dono'], count: 100 })
+  const all = (fixture: Fixture) =>
+    engineRecommendation(fixture, { attendees: ['dono'], count: 100 })
 
   describe('a Veto to a tag group', () => {
     test('removed, it removes nothing', async () => {
       const fixture = useFixture()
       await vetoSillyComedy(fixture)
-      await fixture.ok(personRemove({ person: 'bruno', kind: 'veto', id: 'silly_comedy' }))
+      await fixture.ok(
+        personRemove({ person: 'bruno', kind: 'veto', id: 'silly_comedy' }),
+      )
 
       expect(titles(await all(fixture))).toContain('Turma do Recreio')
     })
@@ -134,7 +156,9 @@ describe('constraints', () => {
 
   describe('the IMDb rating bonus', () => {
     test('is no Fact but pulls the order among the guesses', async () => {
-      const guesses = (await all(useFixture())).films.filter((f) => f.onlyGuesses).map((f) => f.title)
+      const guesses = (await all(useFixture())).films
+        .filter((f) => f.onlyGuesses)
+        .map((f) => f.title)
 
       // Obra-Prima has only 1,000 votes, but the rating puts it first.
       expect(guesses[0]).toBe('Obra-Prima')
@@ -233,8 +257,13 @@ describe('constraints', () => {
   // engine's English names: the same maps as Python's (`python-names.ts`).
 
   test('every stored Tipo, link and tag group has its English name', () => {
-    for (const [pt, en] of Object.entries(names.KINDS)) expect(kindOf(pt)).toBe(en)
-    expect(Object.fromEntries(Object.entries(LINK_PREDICATE).map(([en, pt]) => [pt, en]))).toEqual({
+    for (const [pt, en] of Object.entries(names.KINDS))
+      expect(kindOf(pt)).toBe(en)
+    expect(
+      Object.fromEntries(
+        Object.entries(LINK_PREDICATE).map(([en, pt]) => [pt, en]),
+      ),
+    ).toEqual({
       ...names.LINKS,
       ...names.LATER_LINKS,
     })
@@ -243,7 +272,8 @@ describe('constraints', () => {
       ...names.LATER_LINKS,
     }))
       expect(linkOf(pt)).toBe(en)
-    for (const [pt, en] of Object.entries(names.TAG_GROUPS)) expect(targetOf(pt)).toBe(en)
+    for (const [pt, en] of Object.entries(names.TAG_GROUPS))
+      expect(targetOf(pt)).toBe(en)
   })
 
   test('an id is no tag group, and a predicate outside the links is none', () => {
@@ -258,7 +288,9 @@ describe('constraints', () => {
       .filter((name) => name !== 'sem_repetido')
       .sort()
     expect([...CONSTRAINT_ORDER]).toEqual([
-      ...pythonModules.map((name) => (names.CONSTRAINTS as Record<string, string>)[name]),
+      ...pythonModules.map(
+        (name) => (names.CONSTRAINTS as Record<string, string>)[name],
+      ),
       'no_mood',
       'only_mood',
       'series_order',
@@ -293,7 +325,11 @@ describe('availability', () => {
 
   const APPLE = 2
 
-  const withServices = (fixture: Fixture, services?: ReadonlyArray<number>, vars: Vars = TMDB) =>
+  const withServices = (
+    fixture: Fixture,
+    services?: ReadonlyArray<number>,
+    vars: Vars = TMDB,
+  ) =>
     engineRecommendation(
       fixture,
       {
@@ -318,7 +354,9 @@ describe('availability', () => {
     test('a film with no Brazilian offer, or that TMDB does not know, is out', async () => {
       const fixture = useFixture()
       const before = titles(await withServices(fixture))
-      expect(before).toEqual(expect.arrayContaining(['Sal & Ferrugem', 'Noite de Estreia']))
+      expect(before).toEqual(
+        expect.arrayContaining(['Sal & Ferrugem', 'Noite de Estreia']),
+      )
 
       const after = titles(await withServices(fixture, [NETFLIX, 73]))
 
@@ -335,15 +373,23 @@ describe('availability', () => {
       })
 
       expect(titles(out)).toEqual(before)
-      expect(out.warnings.join(' ')).toContain('Só o que temos não vale nesta Recomendação')
+      expect(out.warnings.join(' ')).toContain(
+        'Só o que temos não vale nesta Recomendação',
+      )
     })
   })
 
   test('the Session stores the services, and it reads "só no que vocês têm"', async () => {
-    const asked = await Effect.runPromise(readConstraints({ onlyOurs: { services: [NETFLIX, 337, NETFLIX] } }))
+    const asked = await Effect.runPromise(
+      readConstraints({ onlyOurs: { services: [NETFLIX, 337, NETFLIX] } }),
+    )
 
-    expect(storedConstraints(asked)).toEqual([{ name: 'only_ours', services: [NETFLIX, 337] }])
-    expect(constraintLabel({ name: 'only_ours', services: [NETFLIX] })).toBe('só no que vocês têm')
+    expect(storedConstraints(asked)).toEqual([
+      { name: 'only_ours', services: [NETFLIX, 337] },
+    ])
+    expect(constraintLabel({ name: 'only_ours', services: [NETFLIX] })).toBe(
+      'só no que vocês têm',
+    )
     const none = await Effect.runPromise(readConstraints({}))
     expect(none.map((c) => c.name)).not.toContain('only_ours')
   })
@@ -370,7 +416,9 @@ describe('availability', () => {
       const shown = await fixture.ok(billboardModel({ session: id }))
       expect(shown.request.parts).toContain('só no que vocês têm')
       // The Falta names it: Só o que temos is what emptied the list (#500).
-      expect(shown.shortfall).toBe('Só 1 filme no que vocês têm passou, dos 5 pedidos.')
+      expect(shown.shortfall).toBe(
+        'Só 1 filme no que vocês têm passou, dos 5 pedidos.',
+      )
 
       const redone = await open(fixture, { attendees: ['dono'], session: id })
       expect(redone.constraints['only_ours']).toMatchObject({
@@ -410,7 +458,12 @@ describe('availability', () => {
       importTrakt({
         person,
         original: `trakt-${person}.zip`,
-        content: zipOf([['trakt-export/watchlist.json', JSON.stringify(films.map((f, i) => onTrakt(f, i + 1)))]]),
+        content: zipOf([
+          [
+            'trakt-export/watchlist.json',
+            JSON.stringify(films.map((f, i) => onTrakt(f, i + 1))),
+          ],
+        ]),
         author: AUTHOR,
       }),
     )
@@ -433,7 +486,10 @@ describe('availability', () => {
     await fixture.ok(personSeen({ person: 'teo', film: JARDIM }))
     await fixture.ok(personSeen({ person: 'teo', film: FEIRA }))
 
-    expect(titles(await both(fixture)).toSorted()).toEqual(['Dia de Feira', 'Piada Pronta'])
+    expect(titles(await both(fixture)).toSorted()).toEqual([
+      'Dia de Feira',
+      'Piada Pronta',
+    ])
   })
 
   test('reads as "só das listas" and is stored', async () => {
@@ -459,11 +515,15 @@ describe('availability', () => {
     const cartaz = await fixture.ok(billboard({ session: first.session.id }))
 
     expect(first.shortfall).toMatchObject({ asked: 10, found: 3, lists: true })
-    expect(cartaz.billboard.shortfall).toBe('Só 3 filmes das listas passaram, dos 10 pedidos.')
+    expect(cartaz.billboard.shortfall).toBe(
+      'Só 3 filmes das listas passaram, dos 10 pedidos.',
+    )
     const redo = await fixture.ok(sessionRedoRequest(first.session.id))
     expect(redo.watchlistOnly).toBe(true)
     const again = await fixture.ok(recommendSession(redo))
-    expect(again.films.map((f) => f.title).toSorted()).toEqual(first.films.map((f) => f.title).toSorted())
+    expect(again.films.map((f) => f.title).toSorted()).toEqual(
+      first.films.map((f) => f.title).toSorted(),
+    )
   })
 })
 
@@ -488,9 +548,19 @@ describe('child', () => {
 
   const ONLY_L = new Set(['O Farol de Areia', 'Maré Baixa'])
 
-  const UP_TO_6 = new Set([...ONLY_L, 'Cidade de Vidro', 'A Volta do Mar', 'Asfalto Quente'])
+  const UP_TO_6 = new Set([
+    ...ONLY_L,
+    'Cidade de Vidro',
+    'A Volta do Mar',
+    'Asfalto Quente',
+  ])
 
-  const UP_TO_12 = new Set([...UP_TO_6, 'As Horas Lentas', 'Sal e Ferrugem', 'O Último Bonde'])
+  const UP_TO_12 = new Set([
+    ...UP_TO_6,
+    'As Horas Lentas',
+    'Sal e Ferrugem',
+    'O Último Bonde',
+  ])
 
   const WITH_OMDB = {
     FILMES_OMDB_CHAVE: 'chave-de-teste',
@@ -504,11 +574,21 @@ describe('child', () => {
     FILMES_GRAVACOES: '/nonexistent/recordings',
   } as const
 
-  const all = (fixture: Fixture, child: number, vars: Vars = {}): Promise<Recommendation> =>
-    engineRecommendation(fixture, { attendees: ['dono'], count: 100, child }, vars)
+  const all = (
+    fixture: Fixture,
+    child: number,
+    vars: Vars = {},
+  ): Promise<Recommendation> =>
+    engineRecommendation(
+      fixture,
+      { attendees: ['dono'], count: 100, child },
+      vars,
+    )
 
   const ratingLine = (out: Recommendation, title: string): EvidenceJson => {
-    const lines = film(out, title).filmLines.filter((e: EvidenceJson) => !e.text.endsWith(' no IMDb'))
+    const lines = film(out, title).filmLines.filter(
+      (e: EvidenceJson) => !e.text.endsWith(' no IMDb'),
+    )
     expect(lines).toHaveLength(1)
     for (const line of lines) expect(line.person).toBeNull()
     return lines[0] as EvidenceJson
@@ -540,9 +620,16 @@ describe('child', () => {
       const line = ratingLine(await all(fixture, 12), 'As Horas Lentas')
 
       expect(line.text).toBe('classificação 12 (ClassInd)')
-      expect([line.source, line.date, line.strength, line.kind]).toEqual(['Wikidata P3216', '2026-11-20', 'strong', 'metadata'])
+      expect([line.source, line.date, line.strength, line.kind]).toEqual([
+        'Wikidata P3216',
+        '2026-11-20',
+        'strong',
+        'metadata',
+      ])
       const { rows } = await fixture.ok(
-        consult("SELECT fato_id FROM classificacoes WHERE filme_id = 'tt9000104' AND propriedade = 'P3216'"),
+        consult(
+          "SELECT fato_id FROM classificacoes WHERE filme_id = 'tt9000104' AND propriedade = 'P3216'",
+        ),
       )
       expect(rows.map(([id]) => id)).toContain(line.factId)
     })
@@ -550,7 +637,9 @@ describe('child', () => {
 
   describe("OMDb's Rated, for a film with no local rating", () => {
     test('an adult film is out without asking OMDb', async () => {
-      expect(titles(await all(useFixture(), 17, WITH_OMDB))).not.toContain('Jardim Suspenso')
+      expect(titles(await all(useFixture(), 17, WITH_OMDB))).not.toContain(
+        'Jardim Suspenso',
+      )
     })
 
     test('without the key the film is out, with a warning', async () => {
@@ -573,12 +662,21 @@ describe('child', () => {
   })
 
   describe('what the Session keeps', () => {
-    const stored = (child: number) => Effect.runSync(readConstraints({ child }).pipe(Effect.map(storedConstraints)))
+    const stored = (child: number) =>
+      Effect.runSync(
+        readConstraints({ child }).pipe(Effect.map(storedConstraints)),
+      )
 
     test('the age and the highest rating, and how it reads', () => {
-      expect(stored(7)).toEqual([{ name: 'child', age: 7, max_age_rating: '6' }])
-      expect(stored(0)).toEqual([{ name: 'child', age: 0, max_age_rating: 'L' }])
-      expect(constraintLabel({ name: 'child', age: 7 })).toBe('com criança de 7 anos')
+      expect(stored(7)).toEqual([
+        { name: 'child', age: 7, max_age_rating: '6' },
+      ])
+      expect(stored(0)).toEqual([
+        { name: 'child', age: 0, max_age_rating: 'L' },
+      ])
+      expect(constraintLabel({ name: 'child', age: 7 })).toBe(
+        'com criança de 7 anos',
+      )
       expect(constraintLabel({ name: 'child', age: 0 })).toBe('com criança')
     })
   })
@@ -589,11 +687,23 @@ describe('child', () => {
       ['12, local chain only', 12, {}, 8, 'tt9000104'],
       ['10 with OMDb', 10, WITH_OMDB, 6, 'tt9000103'],
       ['17 with OMDb', 17, WITH_OMDB, 14, 'tt9000104'],
-      ['10 without the OMDb key', 10, { FILMES_GRAVACOES: RECORDINGS }, 5, 'tt9000103'],
+      [
+        '10 without the OMDb key',
+        10,
+        { FILMES_GRAVACOES: RECORDINGS },
+        5,
+        'tt9000103',
+      ],
     ]
 
     test.each(cases)('child %s', async (_, child, vars, size, first) => {
-      await expectRanking(size, first, useFixture(), { attendees: ['dono'], count: 100, child }, vars)
+      await expectRanking(
+        size,
+        first,
+        useFixture(),
+        { attendees: ['dono'], count: 100, child },
+        vars,
+      )
     })
   })
 
@@ -624,7 +734,11 @@ describe('child', () => {
     FILMES_GRAVACOES: RECORDINGS,
   } as const
 
-  const withTriggers = (fixture: Fixture, triggers: ReadonlyArray<string>, vars: Vars = WITH_DDD): Promise<Recommendation> =>
+  const withTriggers = (
+    fixture: Fixture,
+    triggers: ReadonlyArray<string>,
+    vars: Vars = WITH_DDD,
+  ): Promise<Recommendation> =>
     engineRecommendation(
       fixture,
       {
@@ -637,7 +751,9 @@ describe('child', () => {
 
   describe('a trigger', () => {
     test('an empty topic is invalid usage; a repeated one counts once', async () => {
-      const outcome = await useFixture().run(recommend({ attendees: ['dono'], triggers: [DOG, '  '] }))
+      const outcome = await useFixture().run(
+        recommend({ attendees: ['dono'], triggers: [DOG, '  '] }),
+      )
       expect(outcome.exitCode).toBe(2)
       expect(outcome.output).toEqual({
         error: { code: 'invalid_usage', message: '--gatilho vazio' },
@@ -696,7 +812,9 @@ describe('child', () => {
         }),
       )
 
-      expect(titles(await withPaceFilter(fixture))).not.toContain('Drama Juvenil')
+      expect(titles(await withPaceFilter(fixture))).not.toContain(
+        'Drama Juvenil',
+      )
     })
   })
 })
@@ -718,8 +836,16 @@ describe('list filters', () => {
 
   const HELENA_PRADO = 'Q9000001'
 
-  const all = (fixture: Fixture, request: Partial<RecommendRequest> = {}, vars = {}) =>
-    engineRecommendation(fixture, { attendees: ['dono'], count: 100, ...request }, vars)
+  const all = (
+    fixture: Fixture,
+    request: Partial<RecommendRequest> = {},
+    vars = {},
+  ) =>
+    engineRecommendation(
+      fixture,
+      { attendees: ['dono'], count: 100, ...request },
+      vars,
+    )
 
   describe('list filters', () => {
     test('an included service keeps only the film on it, and without the TMDB key it warns and removes nothing', async () => {
@@ -736,15 +862,23 @@ describe('list filters', () => {
 
     test('a value of the wrong shape or outside the vocabulary is invalid usage', async () => {
       const fixture = useFixture()
-      for (const filters of [{ exclude: { decades: [1985] } }, { exclude: { moods: ['xpto'] } }]) {
-        const outcome = await fixture.run(recommend({ attendees: ['dono'], filters }))
-        expect((outcome.output as { error: { code: string } }).error.code).toBe('invalid_usage')
+      for (const filters of [
+        { exclude: { decades: [1985] } },
+        { exclude: { moods: ['xpto'] } },
+      ]) {
+        const outcome = await fixture.run(
+          recommend({ attendees: ['dono'], filters }),
+        )
+        expect((outcome.output as { error: { code: string } }).error.code).toBe(
+          'invalid_usage',
+        )
       }
     })
   })
 
   describe('in a Session', () => {
-    const open = (fixture: Fixture, request: RecommendSessionRequest) => fixture.ok(recommendSession({ count: 5, ...request }))
+    const open = (fixture: Fixture, request: RecommendSessionRequest) =>
+      fixture.ok(recommendSession({ count: 5, ...request }))
 
     test('never relaxes: a short list stays short', async () => {
       const fixture = useFixture()
@@ -786,16 +920,28 @@ describe('list filters', () => {
     ).films.map((film) => film.id)
 
   const browsed = async (fixture: Fixture, request: BrowseRequest) =>
-    new Set((await fixture.ok(browseCatalog({ ...request, limit: 60 }))).films.map((film) => film.id))
+    new Set(
+      (await fixture.ok(browseCatalog({ ...request, limit: 60 }))).films.map(
+        (film) => film.id,
+      ),
+    )
 
   describe('the Galeria filters in the list filters', () => {
     test('distinguishes music and studio credits on the same film', async () => {
       const fixture = useFixture()
       const composers = ['Q9055805']
       const studios = ['Q9055807']
-      expect(await browsed(fixture, { include: { composers, studios } })).toEqual(new Set(['tt9055801']))
-      expect(await browsed(fixture, { include: { composers: studios } })).toEqual(new Set())
-      expect(await fixture.ok(browseCount({ include: { composers }, exclude: { studios } }))).toEqual({ total: 0 })
+      expect(
+        await browsed(fixture, { include: { composers, studios } }),
+      ).toEqual(new Set(['tt9055801']))
+      expect(
+        await browsed(fixture, { include: { composers: studios } }),
+      ).toEqual(new Set())
+      expect(
+        await fixture.ok(
+          browseCount({ include: { composers }, exclude: { studios } }),
+        ),
+      ).toEqual({ total: 0 })
     })
 
     test('the top 250 and the age rating keep what the Galeria keeps', async () => {
@@ -809,9 +955,13 @@ describe('list filters', () => {
       const ratedBrowsed = await browsed(fixture, { maxAgeRating: '12' })
       expect(top.length).toBeGreaterThan(0)
       expect(top.every((id) => topBrowsed.has(id))).toBe(true)
-      expect(everything.filter((id) => topBrowsed.has(id)).sort()).toEqual([...top].sort())
+      expect(everything.filter((id) => topBrowsed.has(id)).sort()).toEqual(
+        [...top].sort(),
+      )
       expect(rated.every((id) => ratedBrowsed.has(id))).toBe(true)
-      expect(everything.filter((id) => ratedBrowsed.has(id)).sort()).toEqual([...rated].sort())
+      expect(everything.filter((id) => ratedBrowsed.has(id)).sort()).toEqual(
+        [...rated].sort(),
+      )
     })
   })
 
@@ -824,7 +974,11 @@ describe('list filters', () => {
         offerTypes: ['buy'],
       }
 
-      const films = await engineRecommendation(fixture, { attendees: ['dono'], count: 100, filters }, tmdb)
+      const films = await engineRecommendation(
+        fixture,
+        { attendees: ['dono'], count: 100, filters },
+        tmdb,
+      )
 
       expect(films.films.map((film) => film.id)).toEqual([HOURS])
     })
@@ -833,15 +987,21 @@ describe('list filters', () => {
   describe('the Galeria filters in the list filters, kept and refused', () => {
     test('the offers alone are no filter, and a wrong one is invalid usage', async () => {
       const fixture = useFixture()
-      const none = await Effect.runPromise(readConstraints({ filters: { offerTypes: ['rent'] } }))
+      const none = await Effect.runPromise(
+        readConstraints({ filters: { offerTypes: ['rent'] } }),
+      )
       expect(storedConstraints(none)).toEqual([])
 
       for (const filters of [
         { include: { services: [8] }, offerTypes: ['lend'] },
         { maxAgeRating: '13' },
       ] as unknown as ListFilters[]) {
-        const outcome = await fixture.run(recommend({ attendees: ['dono'], filters }))
-        expect((outcome.output as { error: { code: string } }).error.code).toBe('invalid_usage')
+        const outcome = await fixture.run(
+          recommend({ attendees: ['dono'], filters }),
+        )
+        expect((outcome.output as { error: { code: string } }).error.code).toBe(
+          'invalid_usage',
+        )
       }
     })
   })
@@ -873,7 +1033,10 @@ describe('list filters', () => {
 })
 
 describe('local', () => {
-  const all = (fixture: Fixture, request: Partial<RecommendRequest> = {}): Promise<Recommendation> =>
+  const all = (
+    fixture: Fixture,
+    request: Partial<RecommendRequest> = {},
+  ): Promise<Recommendation> =>
     engineRecommendation(fixture, {
       attendees: ['dono'],
       count: 100,
@@ -896,14 +1059,21 @@ describe('local', () => {
     return lines
   }
 
-  const invalid = async (fixture: Fixture, request: Partial<RecommendRequest>) => {
-    const outcome = await fixture.run(recommend({ attendees: ['dono'], ...request }))
+  const invalid = async (
+    fixture: Fixture,
+    request: Partial<RecommendRequest>,
+  ) => {
+    const outcome = await fixture.run(
+      recommend({ attendees: ['dono'], ...request }),
+    )
     expect(outcome.exitCode).toBe(2)
     return outcome.output as { error: { code: string; message: string } }
   }
 
   describe('the maximum duration', () => {
-    const shortFilms = suiteFixture((fixture) => all(fixture, { maxDuration: 100 }))
+    const shortFilms = suiteFixture((fixture) =>
+      all(fixture, { maxDuration: 100 }),
+    )
 
     test('the answer repeats the Restrições asked and how many films each removed', async () => {
       const out = shortFilms()
@@ -924,7 +1094,9 @@ describe('local', () => {
   const unrestricted = suiteFixture((fixture) => all(fixture))
 
   describe('the original language', () => {
-    const portuguese = suiteFixture((fixture) => all(fixture, { language: 'pt' }))
+    const portuguese = suiteFixture((fixture) =>
+      all(fixture, { language: 'pt' }),
+    )
 
     test('a film in that language shows the language line', async () => {
       const fixture = useFixture()
@@ -940,7 +1112,9 @@ describe('local', () => {
         'metadata',
       ])
       const { rows } = await fixture.ok(
-        consult("SELECT fato_id FROM idiomas_originais WHERE filme_id = 'tt9000301' AND codigo = 'pt'"),
+        consult(
+          "SELECT fato_id FROM idiomas_originais WHERE filme_id = 'tt9000301' AND codigo = 'pt'",
+        ),
       )
       expect(rows.map(([id]) => id)).toContain(line?.factId)
     })
@@ -972,12 +1146,15 @@ describe('local', () => {
     const after = await all(fixture, { unseen: true })
     expect(titles(after)).not.toContain('Sal e Ferrugem')
     expect(after.constraints['unseen']).toEqual({
-      removed: (before.constraints['unseen'] as { removed: number }).removed + 1,
+      removed:
+        (before.constraints['unseen'] as { removed: number }).removed + 1,
     })
   })
 
   test('below 1 minute is invalid usage', async () => {
-    const outcome = await useFixture().run(recommend({ attendees: ['dono'], minDuration: 0 }))
+    const outcome = await useFixture().run(
+      recommend({ attendees: ['dono'], minDuration: 0 }),
+    )
 
     expect(outcome).toEqual({
       exitCode: 2,
@@ -1019,7 +1196,9 @@ describe('local', () => {
 
     expect(out.constraints['year']).toMatchObject({ since: 2016, until: null })
     const before = titles(without).filter((t) => !titles(out).includes(t))
-    expect(before).toEqual(expect.arrayContaining(['Maré Baixa', 'O Farol de Areia']))
+    expect(before).toEqual(
+      expect.arrayContaining(['Maré Baixa', 'O Farol de Areia']),
+    )
     expect(out.constraints['year']?.['removed']).toBe(before.length)
   })
 
@@ -1037,14 +1216,22 @@ describe('local', () => {
     })
   })
 
-  const failure = async (fixture: Fixture, request: Partial<RecommendRequest>) => {
-    const outcome = await fixture.run(recommend({ attendees: ['dono'], ...request }))
-    return (outcome.output as { error: { code: string; message: string } }).error
+  const failure = async (
+    fixture: Fixture,
+    request: Partial<RecommendRequest>,
+  ) => {
+    const outcome = await fixture.run(
+      recommend({ attendees: ['dono'], ...request }),
+    )
+    return (outcome.output as { error: { code: string; message: string } })
+      .error
   }
 
   describe('with a person', () => {
     test('an id that is not a Wikidata QID is invalid usage', async () => {
-      expect((await failure(useFixture(), { withPeople: ['Helena Prado'] })).code).toBe('invalid_usage')
+      expect(
+        (await failure(useFixture(), { withPeople: ['Helena Prado'] })).code,
+      ).toBe('invalid_usage')
     })
   })
 })
@@ -1060,7 +1247,16 @@ describe('series order', () => {
 
   const CAIS = 'tt9016501'
 
-  const SERIES_FILMS = ['Cais', 'Cais 2', 'Cais 3', 'Cais: Origens', 'Estelar', 'Estelar: Retorno', 'Lado A', 'Lado B']
+  const SERIES_FILMS = [
+    'Cais',
+    'Cais 2',
+    'Cais 3',
+    'Cais: Origens',
+    'Estelar',
+    'Estelar: Retorno',
+    'Lado A',
+    'Lado B',
+  ]
 
   /** The #165 films that come for `attendees`, in the fixture's order. */
   const seriesFilms = async (
@@ -1088,7 +1284,8 @@ describe('series order', () => {
         removed: 2,
       })
       // The rule writes no line on the films that pass.
-      for (const f of out.films) expect(f.filmLines.map((l) => l.text).join(' ')).not.toContain('série')
+      for (const f of out.films)
+        expect(f.filmLines.map((l) => l.text).join(' ')).not.toContain('série')
     })
 
     test('a Já visto recorded now counts, as any other', async () => {
@@ -1111,21 +1308,29 @@ describe('series order', () => {
       expect(outcome.exitCode).toBe(2)
       expect(outcome.output).toMatchObject({
         error: {
-          message: 'série na ordem: sometimes não é um modo (previous, all, off)',
+          message:
+            'série na ordem: sometimes não é um modo (previous, all, off)',
         },
       })
     })
   })
 
-  const open = (fixture: Fixture, request: RecommendSessionRequest): Promise<SessionRecommendation> =>
+  const open = (
+    fixture: Fixture,
+    request: RecommendSessionRequest,
+  ): Promise<SessionRecommendation> =>
     fixture.ok(recommendSession({ count: 100, ...request }))
 
   const stored = (fixture: Fixture, id: string) => {
     const text = fixture.docs.read(doc('sessions', `${id}.md`))
-    const front = yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as {
+    const front = yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as {
       context: { constraints?: Array<Record<string, unknown>> }
     }
-    return (front.context.constraints ?? []).filter((c) => c['name'] === 'series_order')
+    return (front.context.constraints ?? []).filter(
+      (c) => c['name'] === 'series_order',
+    )
   }
 
   describe('in a Session', () => {
@@ -1162,10 +1367,20 @@ describe('series order', () => {
 
   const ids = (out: Recommendation): string[] => out.films.map((f) => f.id)
 
-  const similarTo = (fixture: Fixture, similar: ReadonlyArray<string>, count?: number, vars?: Vars) =>
-    engineRecommendation(fixture, { attendees: ['dono'], similar, ...(count !== undefined && { count }) }, vars)
+  const similarTo = (
+    fixture: Fixture,
+    similar: ReadonlyArray<string>,
+    count?: number,
+    vars?: Vars,
+  ) =>
+    engineRecommendation(
+      fixture,
+      { attendees: ['dono'], similar, ...(count !== undefined && { count }) },
+      vars,
+    )
 
-  const candidates = (fixture: Fixture, n: number) => weightsWith(fixture, '\ncandidates = 50\n', `\ncandidates = ${n}\n`)
+  const candidates = (fixture: Fixture, n: number) =>
+    weightsWith(fixture, '\ncandidates = 50\n', `\ncandidates = ${n}\n`)
 
   test('a vetoed film takes no place in the cut', async () => {
     const fixture = useFixture()
@@ -1177,16 +1392,25 @@ describe('series order', () => {
       }),
     )
 
-    const out = await similarTo(fixture, [WRITING_LETTERS], 1, candidates(fixture, 1))
+    const out = await similarTo(
+      fixture,
+      [WRITING_LETTERS],
+      1,
+      candidates(fixture, 1),
+    )
 
     expect(ids(out)).toEqual([SUNDAY_TABLE])
   })
 
   describe('reading the request', () => {
     test('ids split on commas, stripped, without repeats', async () => {
-      const asked = await Effect.runPromise(readConstraints({ similar: [' tt1, tt2', 'tt1,,', ' '] }))
+      const asked = await Effect.runPromise(
+        readConstraints({ similar: [' tt1, tt2', 'tt1,,', ' '] }),
+      )
 
-      expect(asked.filter((c) => c.name === 'similar').map((c) => c.toJson())).toEqual([{ films: ['tt1', 'tt2'], titles: [] }])
+      expect(
+        asked.filter((c) => c.name === 'similar').map((c) => c.toJson()),
+      ).toEqual([{ films: ['tt1', 'tt2'], titles: [] }])
     })
   })
 
@@ -1234,7 +1458,11 @@ describe('series order', () => {
 
   test('the first request that makes no sense fails, in the modules order', async () => {
     // Year comes before duration, as `ano.py` before `duracao.py`.
-    expect(await useFixture().run(readConstraints({ maxDuration: 0, since: 2020, until: 2010 }))).toEqual({
+    expect(
+      await useFixture().run(
+        readConstraints({ maxDuration: 0, since: 2020, until: 2010 }),
+      ),
+    ).toEqual({
       exitCode: 2,
       output: {
         error: {

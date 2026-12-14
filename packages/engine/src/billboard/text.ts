@@ -97,18 +97,25 @@ export const NO_MOOD = 'nenhum'
 /** The Painel line's value when every slider is at its default. */
 export const DEFAULT_PANEL = 'padrão'
 
-const oneLine = (text: string | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim()
+const oneLine = (text: string | undefined): string =>
+  (text ?? '').replace(/\s+/g, ' ').trim()
 
 /** The text to paste in the chat, or to send (`textoDoCartaz`). */
 export const billboardText = (state: BillboardState): string => {
   const lines = [`#cartaz ${state.session} v${state.version}`]
   const addition = oneLine(state.addition)
   if (addition) lines.push(`acrescentar: ${addition}`)
-  if (state.moods) lines.push(`clima: ${state.moods.length > 0 ? state.moods.map(oneLine).join(', ') : NO_MOOD}`)
-  if (state.bringBack?.length) lines.push(`trazer: ${state.bringBack.join(', ')}`)
+  if (state.moods)
+    lines.push(
+      `clima: ${state.moods.length > 0 ? state.moods.map(oneLine).join(', ') : NO_MOOD}`,
+    )
+  if (state.bringBack?.length)
+    lines.push(`trazer: ${state.bringBack.join(', ')}`)
   if (state.panel) {
     const steps = Object.entries(state.panel)
-    lines.push(`painel: ${steps.length > 0 ? steps.map(([name, step]) => `${name} ${step}`).join(', ') : DEFAULT_PANEL}`)
+    lines.push(
+      `painel: ${steps.length > 0 ? steps.map(([name, step]) => `${name} ${step}`).join(', ') : DEFAULT_PANEL}`,
+    )
   }
   for (const film of state.films) {
     const parts: string[] = []
@@ -121,18 +128,28 @@ export const billboardText = (state: BillboardState): string => {
         .replace(/^- | -$/g, '')
         .trim()
     const detailed = seen.some((p) => ratings[p] || thought(p))
-    if (seen.length > 1 && seen.length === state.attendees.length && !detailed) parts.push('já vi: todos')
-    else if (seen.length > 0) parts.push(`já vi: ${seen.map((p) => (ratings[p] ? `${p}=${ratings[p]}` : p)).join(', ')}`)
-    for (const p of seen) if (thought(p)) parts.push(`achou ${p}: ${thought(p)}`)
-    const rewatch = state.attendees.filter((p) => film.rewatch?.includes(p) && !seen.includes(p))
-    if (rewatch.length > 1 && rewatch.length === state.attendees.length) parts.push('reveria: todos')
+    if (seen.length > 1 && seen.length === state.attendees.length && !detailed)
+      parts.push('já vi: todos')
+    else if (seen.length > 0)
+      parts.push(
+        `já vi: ${seen.map((p) => (ratings[p] ? `${p}=${ratings[p]}` : p)).join(', ')}`,
+      )
+    for (const p of seen)
+      if (thought(p)) parts.push(`achou ${p}: ${thought(p)}`)
+    const rewatch = state.attendees.filter(
+      (p) => film.rewatch?.includes(p) && !seen.includes(p),
+    )
+    if (rewatch.length > 1 && rewatch.length === state.attendees.length)
+      parts.push('reveria: todos')
     else if (rewatch.length > 0) parts.push(`reveria: ${rewatch.join(', ')}`)
     if (film.never) parts.push('nunca mais')
-    else if (film.swap) parts.push(film.swapForSeen ? 'trocar: já vi' : 'trocar')
+    else if (film.swap)
+      parts.push(film.swapForSeen ? 'trocar: já vi' : 'trocar')
     if (film.stars) parts.push(`estrelas: ${film.stars}`)
     const comment = oneLine(film.comment)
     if (comment) parts.push(`comentário: ${comment}`)
-    if (parts.length > 0) lines.push([`${film.position} ${film.id}`, ...parts].join(' · '))
+    if (parts.length > 0)
+      lines.push([`${film.position} ${film.id}`, ...parts].join(' · '))
   }
   return `${lines.join('\n')}\n`
 }

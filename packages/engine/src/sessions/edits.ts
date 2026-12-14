@@ -1,16 +1,31 @@
 import { Effect, Schema } from 'effect'
-import { Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import { DataStore, authorOf } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import { type YamlMapping, type YamlValue, isMapping, isSequence, yamlToJson } from '../data/yaml.ts'
+import {
+  type YamlMapping,
+  type YamlValue,
+  isMapping,
+  isSequence,
+  yamlToJson,
+} from '../data/yaml.ts'
 import { required, savePersonAndSync } from '../people/actions.ts'
 import { addItem, type Person, items, removeItem } from '../people/Person.ts'
 import { hasFewRatings } from '../people/facts.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { Run } from '../runtime/Run.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
-import { Sqlite, type Connection, type SqliteError, type Row } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type Connection,
+  type SqliteError,
+  type Row,
+} from '../sqlite/Sqlite.ts'
 import { sessionOwner } from './feedback.ts'
 import {
   readAttendedSession,
@@ -22,7 +37,12 @@ import {
   checkNominator,
   readOpenSession,
 } from './file.ts'
-import { authorFor, attendingOwner, seeAttendeeOptions, type RecommendSessionRequest } from './directory.ts'
+import {
+  authorFor,
+  attendingOwner,
+  seeAttendeeOptions,
+  type RecommendSessionRequest,
+} from './directory.ts'
 import { awaitsOwner, waitingList, type WaitingList } from './history.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { resolvePerson, readPeople } from '../people/people.ts'
@@ -36,8 +56,18 @@ import {
   syncSession,
   billboardSource,
 } from './facts.ts'
-import { DEFAULT_SERIES_ORDER, SERIES_ORDER_MODES } from '../recommendation/constraints/index.ts'
-import { editSession, forGroup, openSessionFront, sessionRedoRequest, nominationRefusalsFor, redoKeepingScreen } from './redo.ts'
+import {
+  DEFAULT_SERIES_ORDER,
+  SERIES_ORDER_MODES,
+} from '../recommendation/constraints/index.ts'
+import {
+  editSession,
+  forGroup,
+  openSessionFront,
+  sessionRedoRequest,
+  nominationRefusalsFor,
+  redoKeepingScreen,
+} from './redo.ts'
 import { createHash } from 'node:crypto'
 import { leaving } from './votes.ts'
 
@@ -70,10 +100,19 @@ const FilmGroupsToml = Schema.Record(
 
 /** Every group, in the file's order. A group without exactly 3 films and
  * 3 labels is `invalid_config`. */
-export const readFilmGroups: Effect.Effect<ReadonlyArray<FilmGroup>, EngineError, Environment> = Effect.gen(function* () {
-  const table = yield* (yield* Environment).readConfig('film_groups', FilmGroupsToml)
+export const readFilmGroups: Effect.Effect<
+  ReadonlyArray<FilmGroup>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
+  const table = yield* (yield* Environment).readConfig(
+    'film_groups',
+    FilmGroupsToml,
+  )
   const groups = Object.entries(table).map(([id, group]) => ({ id, ...group }))
-  const wrong = groups.find((g) => g.films.length !== GROUP_SIZE || g.labels.length !== GROUP_SIZE)
+  const wrong = groups.find(
+    (g) => g.films.length !== GROUP_SIZE || g.labels.length !== GROUP_SIZE,
+  )
   if (wrong !== undefined)
     return yield* engineError(
       'invalid_config',
@@ -103,7 +142,8 @@ export const readFilmGroups: Effect.Effect<ReadonlyArray<FilmGroup>, EngineError
 export const MAX_GROUP_PICKS = 3
 
 /** The Fonte of the Escolhas de grupo an answer becomes. */
-export const groupPickSource = (session: string) => `escolha de grupo ${session}`
+export const groupPickSource = (session: string) =>
+  `escolha de grupo ${session}`
 
 /** A group as the Link da Sessão shows it. */
 export interface GroupChoice {
@@ -141,11 +181,20 @@ const groupPicks = waitingList(
 )
 
 /** The waiting answers of `person`, each with its place in the list. */
-const waitingGroupPicksOf = (front: YamlMapping, person: string): ReadonlyArray<readonly [number, ReadonlyArray<string>]> =>
-  groupPicks.waiting(front).flatMap(([index, answer]) => (answer.person === person ? [[index, answer.groups] as const] : []))
+const waitingGroupPicksOf = (
+  front: YamlMapping,
+  person: string,
+): ReadonlyArray<readonly [number, ReadonlyArray<string>]> =>
+  groupPicks
+    .waiting(front)
+    .flatMap(([index, answer]) =>
+      answer.person === person ? [[index, answer.groups] as const] : [],
+    )
 
 /** The people with waiting answers, in the order each first answered. */
-const peopleWithGroupPicks = (front: YamlMapping): string[] => [...new Set(groupPicks.waiting(front).map(([, a]) => a.person))]
+const peopleWithGroupPicks = (front: YamlMapping): string[] => [
+  ...new Set(groupPicks.waiting(front).map(([, a]) => a.person)),
+]
 
 const FILMS_IN_CATALOG = `
 SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM filmes f
@@ -153,7 +202,10 @@ WHERE f.id IN (SELECT value FROM json_each(?))`
 
 /** The groups with every film in the Catálogo, each film with its title
  * and year; the others are left out. */
-const inCatalog = (db: Connection, groups: ReadonlyArray<FilmGroup>): Effect.Effect<GroupChoice[], SqliteError> =>
+const inCatalog = (
+  db: Connection,
+  groups: ReadonlyArray<FilmGroup>,
+): Effect.Effect<GroupChoice[], SqliteError> =>
   Effect.gen(function* () {
     const ids = [...new Set(groups.flatMap((g) => g.films))]
     const films = new Map<string, FilmRef>(
@@ -199,7 +251,10 @@ const groupChoices = (
   })
 
 const hasOwnPick = (db: Connection, person: string) =>
-  Effect.map(db.get('SELECT 1 AS found FROM escolhas_de_grupo WHERE pessoa = ?', person), (row) => row !== undefined)
+  Effect.map(
+    db.get('SELECT 1 AS found FROM escolhas_de_grupo WHERE pessoa = ?', person),
+    (row) => row !== undefined,
+  )
 
 /** The groups to ask `person`, or null when she is not asked: she
  * answered in this Session, has enough Notas of her own or an Escolha de
@@ -208,10 +263,15 @@ const questionIn = (
   db: Connection,
   front: YamlMapping,
   person: string,
-): Effect.Effect<ReadonlyArray<GroupChoice> | null, EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  ReadonlyArray<GroupChoice> | null,
+  EngineError | SqliteError,
+  Environment
+> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
-    if (groupPicks.entries(front).some(([, a]) => a.person === person)) return null
+    if (groupPicks.entries(front).some(([, a]) => a.person === person))
+      return null
     if (!(yield* hasFewRatings(db, person, weights))) return null
     if (yield* hasOwnPick(db, person)) return null
     const groups = yield* inCatalog(db, yield* readFilmGroups)
@@ -222,10 +282,19 @@ const questionIn = (
  * null when it asks none. */
 export const groupPickQuestion = (
   request: GroupPickRequest,
-): Effect.Effect<ReadonlyArray<GroupChoice> | null, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  ReadonlyArray<GroupChoice> | null,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
-    const { frontmatter } = yield* readAttendedSession(request.session, request.person)
-    return yield* (yield* Sqlite).read((db) => questionIn(db, frontmatter, request.person))
+    const { frontmatter } = yield* readAttendedSession(
+      request.session,
+      request.person,
+    )
+    return yield* (yield* Sqlite).read((db) =>
+      questionIn(db, frontmatter, request.person),
+    )
   })
 
 const invalid = (message: string) => engineError('invalid_usage', message)
@@ -236,33 +305,50 @@ const invalid = (message: string) => engineError('invalid_usage', message)
  * Session's Dono. */
 export const answerGroupPick = (
   answer: GroupPickAnswer,
-): Effect.Effect<{ readonly groups: ReadonlyArray<string> }, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  { readonly groups: ReadonlyArray<string> },
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const { session, person, groups } = answer
-    if (new Set(groups).size !== groups.length) return yield* invalid('cada grupo só pode ser escolhido uma vez')
-    if (groups.length > MAX_GROUP_PICKS) return yield* invalid(`escolha até ${MAX_GROUP_PICKS} grupos`)
+    if (new Set(groups).size !== groups.length)
+      return yield* invalid('cada grupo só pode ser escolhido uma vez')
+    if (groups.length > MAX_GROUP_PICKS)
+      return yield* invalid(`escolha até ${MAX_GROUP_PICKS} grupos`)
     const { today } = yield* Run
     const writer = yield* DataStore
     const author = yield* authorFor(yield* sessionOwner(session))
-    return yield* writer.transactionFiles({ author, message: `group pick ${session} ${person}` }, (db) =>
-      Effect.gen(function* () {
-        const { frontmatter, body } = yield* readAttendedSession(session, person)
-        const front = new Map(frontmatter)
-        const asked = yield* questionIn(yield* required(db), front, person)
-        if (asked === null) return yield* invalid(`${person} não tem grupos a escolher na Sessão ${session}`)
-        const ids = new Set(asked.map((g) => g.id))
-        const unknown = groups.find((g) => !ids.has(g))
-        if (unknown !== undefined) return yield* invalid(`o grupo '${unknown}' não está entre os perguntados`)
-        groupPicks.append(front, [
-          new Map<string, YamlValue>([
-            ['person', person],
-            ['groups', [...groups]],
-            ['date', today],
-          ]),
-        ])
-        yield* writeSession(session, front, body)
-        return { groups }
-      }),
+    return yield* writer.transactionFiles(
+      { author, message: `group pick ${session} ${person}` },
+      (db) =>
+        Effect.gen(function* () {
+          const { frontmatter, body } = yield* readAttendedSession(
+            session,
+            person,
+          )
+          const front = new Map(frontmatter)
+          const asked = yield* questionIn(yield* required(db), front, person)
+          if (asked === null)
+            return yield* invalid(
+              `${person} não tem grupos a escolher na Sessão ${session}`,
+            )
+          const ids = new Set(asked.map((g) => g.id))
+          const unknown = groups.find((g) => !ids.has(g))
+          if (unknown !== undefined)
+            return yield* invalid(
+              `o grupo '${unknown}' não está entre os perguntados`,
+            )
+          groupPicks.append(front, [
+            new Map<string, YamlValue>([
+              ['person', person],
+              ['groups', [...groups]],
+              ['date', today],
+            ]),
+          ])
+          yield* writeSession(session, front, body)
+          return { groups }
+        }),
     )
   })
 
@@ -322,7 +408,8 @@ export const PAIRWISE_RATING = 3.5
 
 /** The Fonte of what the answers become. The Nota says it came from an
  * answer by its own mark (`Seen.pairwise`), not by this text. */
-export const pairwiseSource = (session: string) => `perguntas par a par ${session}`
+export const pairwiseSource = (session: string) =>
+  `perguntas par a par ${session}`
 
 export interface PairwiseRequest {
   readonly session: string
@@ -383,10 +470,15 @@ type PairwiseStored = {
 /** The answers in `pairwise:`. */
 const pairwiseList = waitingList('pairwise', (item) => item as PairwiseStored)
 
-const filmsOf = (answer: PairwiseStored): string[] => (Array.isArray(answer.films) ? answer.films.map(String) : [])
+const filmsOf = (answer: PairwiseStored): string[] =>
+  Array.isArray(answer.films) ? answer.films.map(String) : []
 
 /** Every kind of answer that waits for the Dono in a Session. */
-const WAITING: ReadonlyArray<Pick<WaitingList<object>, 'discardAll'>> = [groupPicks, gestureList, pairwiseList]
+const WAITING: ReadonlyArray<Pick<WaitingList<object>, 'discardAll'>> = [
+  groupPicks,
+  gestureList,
+  pairwiseList,
+]
 
 /** Discard the answers, gestures and groups picked that have not become
  * taste yet. */
@@ -394,10 +486,12 @@ function discardWaitingAnswers(front: Map<string, YamlValue>, today: string) {
   for (const list of WAITING) list.discardAll(front, today)
 }
 
-const pairwiseInvalid = (message: string) => engineError('invalid_usage', message)
+const pairwiseInvalid = (message: string) =>
+  engineError('invalid_usage', message)
 
 /** The open Session, with `person` among its Presentes. */
-const sessionFor = (request: PairwiseRequest) => readAttendedSession(request.session, request.person)
+const sessionFor = (request: PairwiseRequest) =>
+  readAttendedSession(request.session, request.person)
 
 const QUESTION_FILMS = `
 SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
@@ -445,9 +539,17 @@ const pairsLeft = (
     const params = [person, JSON.stringify(asked), wanted] as const
     const films = (yield* db.all(QUESTION_FILMS, ...params)).map(filmOf)
     if (films.length < wanted)
-      films.push(...(yield* db.all(BY_VOTES, person, JSON.stringify(asked), wanted - films.length)).map(filmOf))
+      films.push(
+        ...(yield* db.all(
+          BY_VOTES,
+          person,
+          JSON.stringify(asked),
+          wanted - films.length,
+        )).map(filmOf),
+      )
     const out: Array<readonly [FilmRef, FilmRef]> = []
-    for (let i = 0; i + 1 < films.length; i += 2) out.push([films[i]!, films[i + 1]!])
+    for (let i = 0; i + 1 < films.length; i += 2)
+      out.push([films[i]!, films[i + 1]!])
     return out
   })
 
@@ -468,18 +570,30 @@ const questionsIn = (
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const { answered, films } = askedOf(front, person)
-    if (!(yield* hasFewRatings(db, person, weights))) return { answered, pairs: [] }
-    const pairs = yield* pairsLeft(db, person, films, Math.max(0, weights.pairwise.pairs - answered))
+    if (!(yield* hasFewRatings(db, person, weights)))
+      return { answered, pairs: [] }
+    const pairs = yield* pairsLeft(
+      db,
+      person,
+      films,
+      Math.max(0, weights.pairwise.pairs - answered),
+    )
     return { answered, pairs }
   })
 
 /** The pairs left for a Presente of an open Session. */
 export const pairwiseQuestions = (
   request: PairwiseRequest,
-): Effect.Effect<PairwiseQuestions, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  PairwiseQuestions,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const { frontmatter } = yield* sessionFor(request)
-    return yield* (yield* Sqlite).read((db) => questionsIn(db, frontmatter, request.person))
+    return yield* (yield* Sqlite).read((db) =>
+      questionsIn(db, frontmatter, request.person),
+    )
   })
 
 /** Keeps an answer in the Session, waiting for the Dono. Only the next
@@ -487,32 +601,51 @@ export const pairwiseQuestions = (
  * null. One commit, by the Session's Dono. */
 export const answerPairwise = (
   answer: PairwiseAnswer,
-): Effect.Effect<{ readonly answered: number }, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  { readonly answered: number },
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const { session, person, films, choice } = answer
     if (choice !== null && !films.includes(choice))
-      return yield* pairwiseInvalid('a escolha precisa ser um dos dois filmes do par')
+      return yield* pairwiseInvalid(
+        'a escolha precisa ser um dos dois filmes do par',
+      )
     const { today } = yield* Run
     const writer = yield* DataStore
     const author = yield* authorFor(yield* sessionOwner(session))
-    return yield* writer.transactionFiles({ author, message: `pairwise ${session} ${person}` }, (db) =>
-      Effect.gen(function* () {
-        const { frontmatter, body } = yield* sessionFor(answer)
-        const front = new Map(frontmatter)
-        const { pairs } = yield* questionsIn(yield* required(db), front, person)
-        const asked = pairs.some((pair) => pair.every((film) => films.includes(film.id)) && films[0] !== films[1])
-        if (!asked) return yield* pairwiseInvalid(`o par ${films.join(', ')} não está entre as perguntas de ${person}`)
-        pairwiseList.append(front, [
-          new Map<string, YamlValue>([
-            ['person', person],
-            ['films', [...films]],
-            ['choice', choice],
-            ['date', today],
-          ]),
-        ])
-        yield* writeSession(session, front, body)
-        return { answered: askedOf(front, person).answered }
-      }),
+    return yield* writer.transactionFiles(
+      { author, message: `pairwise ${session} ${person}` },
+      (db) =>
+        Effect.gen(function* () {
+          const { frontmatter, body } = yield* sessionFor(answer)
+          const front = new Map(frontmatter)
+          const { pairs } = yield* questionsIn(
+            yield* required(db),
+            front,
+            person,
+          )
+          const asked = pairs.some(
+            (pair) =>
+              pair.every((film) => films.includes(film.id)) &&
+              films[0] !== films[1],
+          )
+          if (!asked)
+            return yield* pairwiseInvalid(
+              `o par ${films.join(', ')} não está entre as perguntas de ${person}`,
+            )
+          pairwiseList.append(front, [
+            new Map<string, YamlValue>([
+              ['person', person],
+              ['films', [...films]],
+              ['choice', choice],
+              ['date', today],
+            ]),
+          ])
+          yield* writeSession(session, front, body)
+          return { answered: askedOf(front, person).answered }
+        }),
     )
   })
 
@@ -521,7 +654,11 @@ export const answerPairwise = (
  * choice, as chosen and other, and each Vi e gostei / Vi e não gostei. */
 export const pairwiseAnswers = (
   session: string,
-): Effect.Effect<ReadonlyArray<WaitingAnswers>, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  ReadonlyArray<WaitingAnswers>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(session)
     const waiting = pairwiseList
@@ -539,15 +676,13 @@ export const pairwiseAnswers = (
     if (people.length === 0) return []
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
-        const ids = [...new Set([...waiting.flatMap(filmsOf), ...gestures.map((g) => g.film)])]
-        const films = new Map((yield* db.all(FILMS_BY_ID, JSON.stringify(ids))).map((row) => [text(row, 'id'), filmOf(row)]))
-        const names = new Map(
-          (yield* db.all(
-            `SELECT j.value AS slug, COALESCE(p.nome, j.value) AS nome
-             FROM json_each(?) j LEFT JOIN pessoas p ON p.slug = j.value`,
-            JSON.stringify(people),
-          )).map((row) => [text(row, 'slug'), text(row, 'nome')]),
-        )
+        const ids = [
+          ...new Set([
+            ...waiting.flatMap(filmsOf),
+            ...gestures.map((g) => g.film),
+          ]),
+        ]
+        const { films, names } = yield* waitingDetails(db, people, ids)
         const out: WaitingAnswers[] = []
         for (const person of people) {
           const groups = yield* groupChoices(
@@ -578,6 +713,27 @@ export const pairwiseAnswers = (
     )
   })
 
+const waitingDetails = Effect.fnUntraced(function* (
+  db: Connection,
+  people: readonly string[],
+  ids: readonly string[],
+) {
+  const films = new Map(
+    (yield* db.all(FILMS_BY_ID, JSON.stringify(ids))).map((row) => [
+      text(row, 'id'),
+      filmOf(row),
+    ]),
+  )
+  const names = new Map(
+    (yield* db.all(
+      `SELECT j.value AS slug, COALESCE(p.nome, j.value) AS nome
+             FROM json_each(?) j LEFT JOIN pessoas p ON p.slug = j.value`,
+      JSON.stringify(people),
+    )).map((row) => [text(row, 'slug'), text(row, 'nome')]),
+  )
+  return { films, names }
+})
+
 /** Records a Presente's waiting answers: the chosen films become Notas
  * of `PAIRWISE_RATING` and the others Já vistos with no Nota, skipping a
  * film she already has a Já visto for. */
@@ -596,13 +752,16 @@ const recordAnswers = (
     let added = 0
     const connection = yield* required(db)
     const seen = new Set(
-      (yield* connection.all('SELECT filme_id FROM ja_vistos WHERE pessoa = ?', person.slug)).map((row) => text(row, 'filme_id')),
+      (yield* connection.all(
+        'SELECT filme_id FROM ja_vistos WHERE pessoa = ?',
+        person.slug,
+      )).map((row) => text(row, 'filme_id')),
     )
     const labels = new Map(
-      (yield* connection.all(FILMS_BY_ID, JSON.stringify(mine.flatMap(([, a]) => filmsOf(a))))).map((row) => [
-        text(row, 'id'),
-        text(row, 'titulo'),
-      ]),
+      (yield* connection.all(
+        FILMS_BY_ID,
+        JSON.stringify(mine.flatMap(([, a]) => filmsOf(a))),
+      )).map((row) => [text(row, 'id'), text(row, 'titulo')]),
     )
     for (const [, answer] of mine) {
       if (typeof answer.choice !== 'string') continue
@@ -648,61 +807,68 @@ export const decidePairwise = (
         author,
         message: `pairwise ${record ? 'record' : 'discard'} ${session} ${decision.person}`,
       },
-      (db) =>
-        Effect.gen(function* () {
-          const read = yield* readSession(session)
-          const front = new Map(read.frontmatter)
-          let person = yield* resolvePerson(decision.person)
-          const slug = person.slug
-          const mine = pairwiseList.waiting(front).filter(([, a]) => a.person === slug)
-          const picks = waitingGroupPicksOf(front, slug)
-          let added = 0
-          if (record) {
-            const recorded = yield* recordAnswers(db, {
-              person,
-              mine,
-              session,
-              today,
-            })
-            const picked = yield* addGroupPicks(yield* required(db), {
-              person: recorded.person,
-              groups: picks.flatMap(([, groups]) => groups),
-              session,
-              today,
-            })
-            person = picked.person
-            added = recorded.added + picked.added
-            if (added > 0) yield* savePersonAndSync(db, person)
-          }
-          const mark = record ? 'recorded_on' : 'discarded_on'
-          const gestures = waitingGestures(front).filter((g) => g.person === slug)
-          if (record && gestures.length > 0) {
-            person = yield* recordGestures(db, {
-              person,
-              gestures,
-              session,
-              today,
-            })
-            added += gestures.length
-          }
-          settleGestures(front, record ? 'record' : 'discard', today, slug)
-          pairwiseList.settle(
-            front,
-            mine.map(([index]) => index),
-            mark,
-            today,
-          )
-          groupPicks.settle(
-            front,
-            picks.map(([index]) => index),
-            mark,
-            today,
-          )
-          if (mine.length > 0 || picks.length > 0 || gestures.length > 0) yield* writeSession(session, front, read.body)
-          return { person: slug, added }
-        }),
+      (db) => settlePairwise(db, decision, today),
     )
   })
+
+const settlePairwise = Effect.fnUntraced(function* (
+  db: Connection | null,
+  decision: PairwiseDecision,
+  today: string,
+) {
+  const { session, record } = decision
+  const read = yield* readSession(session)
+  const front = new Map(read.frontmatter)
+  let person = yield* resolvePerson(decision.person)
+  const slug = person.slug
+  const mine = pairwiseList.waiting(front).filter(([, a]) => a.person === slug)
+  const picks = waitingGroupPicksOf(front, slug)
+  let added = 0
+  if (record) {
+    const recorded = yield* recordAnswers(db, {
+      person,
+      mine,
+      session,
+      today,
+    })
+    const picked = yield* addGroupPicks(yield* required(db), {
+      person: recorded.person,
+      groups: picks.flatMap(([, groups]) => groups),
+      session,
+      today,
+    })
+    person = picked.person
+    added = recorded.added + picked.added
+    if (added > 0) yield* savePersonAndSync(db, person)
+  }
+  const mark = record ? 'recorded_on' : 'discarded_on'
+  const gestures = waitingGestures(front).filter((g) => g.person === slug)
+  if (record && gestures.length > 0) {
+    person = yield* recordGestures(db, {
+      person,
+      gestures,
+      session,
+      today,
+    })
+    added += gestures.length
+  }
+  settleGestures(front, record ? 'record' : 'discard', today, slug)
+  pairwiseList.settle(
+    front,
+    mine.map(([index]) => index),
+    mark,
+    today,
+  )
+  groupPicks.settle(
+    front,
+    picks.map(([index]) => index),
+    mark,
+    today,
+  )
+  if (mine.length > 0 || picks.length > 0 || gestures.length > 0)
+    yield* writeSession(session, front, read.body)
+  return { person: slug, added }
+})
 
 export type DeleteSessionRequest = {
   readonly session: string
@@ -757,9 +923,11 @@ const eraseBillboardFacts = (db: Connection, id: string) =>
       if (!slugs.has(person.slug)) continue
       let updated = person
       for (const seen of yield* items(person, 'seen'))
-        if (seen.source === source) updated = yield* removeItem(updated, 'seen', seen)
+        if (seen.source === source)
+          updated = yield* removeItem(updated, 'seen', seen)
       for (const stated of yield* items(person, 'stated'))
-        if (stated.source === source) updated = yield* removeItem(updated, 'stated', stated)
+        if (stated.source === source)
+          updated = yield* removeItem(updated, 'stated', stated)
       if (updated !== person) yield* savePersonAndSync(db, updated)
     }
   })
@@ -771,28 +939,33 @@ export const deleteSession = ({ session: id, mode }: DeleteSessionRequest) =>
     const { owner } = yield* deletableSession(id)
     const { today } = yield* Run
     const writer = yield* DataStore
-    return yield* writer.transaction({ author: authorOf(owner), message: `delete session ${id}` }, (db) =>
-      Effect.gen(function* () {
-        // Read again under the write: the Session or the Dono may have
-        // changed since.
-        const { file } = yield* deletableSession(id)
-        const { frontmatter, body } = file
-        const anyFacts = yield* hasFacts(db, id)
-        if (anyFacts && mode !== 'keep_taste' && mode !== 'erase')
-          return yield* engineError('invalid_usage', 'Escolha se quer manter ou apagar os Fatos da Sessão.')
-        if (anyFacts && mode === 'keep_taste') {
-          const front = new Map(frontmatter)
-          discardWaitingAnswers(front, today)
-          front.set('deleted_on', today)
-          yield* syncSession(db, id, front)
-          yield* writeSession(id, front, body)
-        } else {
-          yield* clearSession(db, id)
-          if (anyFacts) yield* eraseBillboardFacts(db, id)
-          yield* eraseSessionFile(id)
-        }
-        return { session: id }
-      }),
+    return yield* writer.transaction(
+      { author: authorOf(owner), message: `delete session ${id}` },
+      (db) =>
+        Effect.gen(function* () {
+          // Read again under the write: the Session or the Dono may have
+          // changed since.
+          const { file } = yield* deletableSession(id)
+          const { frontmatter, body } = file
+          const anyFacts = yield* hasFacts(db, id)
+          if (anyFacts && mode !== 'keep_taste' && mode !== 'erase')
+            return yield* engineError(
+              'invalid_usage',
+              'Escolha se quer manter ou apagar os Fatos da Sessão.',
+            )
+          if (anyFacts && mode === 'keep_taste') {
+            const front = new Map(frontmatter)
+            discardWaitingAnswers(front, today)
+            front.set('deleted_on', today)
+            yield* syncSession(db, id, front)
+            yield* writeSession(id, front, body)
+          } else {
+            yield* clearSession(db, id)
+            if (anyFacts) yield* eraseBillboardFacts(db, id)
+            yield* eraseSessionFile(id)
+          }
+          return { session: id }
+        }),
     )
   })
 
@@ -884,17 +1057,7 @@ export const sessionRequestEditDraft = (id: string) =>
   Effect.gen(function* () {
     const front = yield* openSessionFront(id)
     const asked = yield* sessionRedoRequest(id)
-    const context = front.get('context')
-    const list = isMapping(context) ? context.get('constraints') : undefined
-    const stored = (isSequence(list) ? list : []).filter(isMapping).map((item) => yamlToJson(item) as Record<string, unknown>)
-    const films = stored.find((c) => c['name'] === 'similar')?.['films']
-    const people = stored.find((c) => c['name'] === 'with_person')?.['people']
-    const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
-    const ours = stored.find((c) => c['name'] === 'only_ours')
-    const lists = stored.find((c) => c['name'] === 'list_filters')
-    const services = ours?.['services']
-    const collectionOf = ours?.['household']
-    const mode = SERIES_ORDER_MODES.find((m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'])
+
     const household = front.get('household')
     const draft: SessionRequestEdit & {
       readonly attendees: ReadonlyArray<string>
@@ -905,35 +1068,62 @@ export const sessionRequestEditDraft = (id: string) =>
        * read-only (#933). */
       readonly kind?: 'show'
     } = {
-      ...(Object.fromEntries(EDIT_FIELDS.filter((key) => asked[key] !== undefined).map((key) => [key, asked[key]])) as Pick<
-        SessionRequestEdit,
-        (typeof EDIT_FIELDS)[number]
-      >),
+      ...(Object.fromEntries(
+        EDIT_FIELDS.filter((key) => asked[key] !== undefined).map((key) => [
+          key,
+          asked[key],
+        ]),
+      ) as Pick<SessionRequestEdit, (typeof EDIT_FIELDS)[number]>),
       attendees: asked.attendees ?? [],
       moods: asked.moods ?? [],
-      ...(Array.isArray(films) && films.length > 0 && { similar: films.map(String) }),
-      ...(Array.isArray(people) && people.length > 0 && { withPeople: people.map(String) }),
-      ...(Array.isArray(exceptions) && exceptions.length > 0 && { exceptions: exceptions.map(String) }),
-      ...(mode !== undefined && mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
-      ...(ours !== undefined && {
-        onlyOurs: {
-          services: Array.isArray(services) ? services.map(Number) : [],
-          // The Casa whose Coleção counts too (#656).
-          ...(typeof collectionOf === 'string' && { household: collectionOf }),
-        },
-      }),
-      // The list filters (#988), without the labels the version kept.
-      ...(lists !== undefined && {
-        filters: {
-          ...(isRecord(lists['include']) && { include: lists['include'] }),
-          ...(isRecord(lists['exclude']) && { exclude: lists['exclude'] }),
-        },
-      }),
+      ...draftConstraints(front),
       ...(typeof household === 'string' && household !== '' && { household }),
       ...(asked.kind === 'show' && { kind: 'show' as const }),
     }
     return draft
   })
+
+function draftConstraints(front: YamlMapping) {
+  const context = front.get('context')
+  const list = isMapping(context) ? context.get('constraints') : undefined
+  const stored = (isSequence(list) ? list : [])
+    .filter(isMapping)
+    .map((item) => yamlToJson(item) as Record<string, unknown>)
+  const films = stored.find((c) => c['name'] === 'similar')?.['films']
+  const people = stored.find((c) => c['name'] === 'with_person')?.['people']
+  const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
+  const ours = stored.find((c) => c['name'] === 'only_ours')
+  const lists = stored.find((c) => c['name'] === 'list_filters')
+  const services = ours?.['services']
+  const collectionOf = ours?.['household']
+  const mode = SERIES_ORDER_MODES.find(
+    (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
+  )
+  return {
+    ...(Array.isArray(films) &&
+      films.length > 0 && { similar: films.map(String) }),
+    ...(Array.isArray(people) &&
+      people.length > 0 && { withPeople: people.map(String) }),
+    ...(Array.isArray(exceptions) &&
+      exceptions.length > 0 && { exceptions: exceptions.map(String) }),
+    ...(mode !== undefined &&
+      mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
+    ...(ours !== undefined && {
+      onlyOurs: {
+        services: Array.isArray(services) ? services.map(Number) : [],
+        // The Casa whose Coleção counts too (#656).
+        ...(typeof collectionOf === 'string' && { household: collectionOf }),
+      },
+    }),
+    // The list filters (#988), without the labels the version kept.
+    ...(lists !== undefined && {
+      filters: {
+        ...(isRecord(lists['include']) && { include: lists['include'] }),
+        ...(isRecord(lists['exclude']) && { exclude: lists['exclude'] }),
+      },
+    }),
+  }
+}
 
 const isRecord = (value: unknown): value is Record<string, never> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -944,7 +1134,10 @@ const aboutKeep = (warning: string) => warning.startsWith('--manter ')
 
 /** Redoes open Session `id` with `edit` as its request, keeping the films
  * that still pass. */
-export const editSessionRequest = (id: string, { version, attendees, ...asked }: SessionRequestEdit) =>
+export const editSessionRequest = (
+  id: string,
+  { version, attendees, ...asked }: SessionRequestEdit,
+) =>
   Effect.gen(function* () {
     // The draft's Casa (#500) only names the Casa's services: a redo
     // opens no Casa.
@@ -1040,7 +1233,12 @@ export const nominationCheck = (request: NominationCheckRequest) =>
     const front = yield* openSessionFront(request.session)
     yield* checkNominator(front, request.person)
     const films = [...new Set(request.films)].filter((id) => /^tt\d+$/.test(id))
-    const refused = yield* nominationRefusalsFor(request.session, front, request.person, films)
+    const refused = yield* nominationRefusalsFor(
+      request.session,
+      front,
+      request.person,
+      films,
+    )
     return {
       refusals: refused.map(({ id, why, reason }) => ({ id, why, reason })),
     }
@@ -1073,10 +1271,14 @@ export interface SurpriseDraw {
 }
 
 /** A uniform in [0, 1) from 48 bits of the key's SHA-256. */
-const uniform = (key: string): number => createHash('sha256').update(key).digest().readUIntBE(0, 6) / 2 ** 48
+const uniform = (key: string): number =>
+  createHash('sha256').update(key).digest().readUIntBE(0, 6) / 2 ** 48
 
 /** Draws from `pool` (each film with its weight) at `u` in [0, 1). */
-const pick = <T extends { readonly weight: number }>(pool: ReadonlyArray<T>, u: number): T => {
+const pick = <T extends { readonly weight: number }>(
+  pool: ReadonlyArray<T>,
+  u: number,
+): T => {
   const total = pool.reduce((sum, item) => sum + item.weight, 0)
   let edge = u * total
   for (const item of pool) {
@@ -1089,9 +1291,14 @@ const pick = <T extends { readonly weight: number }>(pool: ReadonlyArray<T>, u: 
 /** One film drawn from the open Session's current list, without the films
  * of `after`; null when "Outro" has drawn them all. Only a Dono among the
  * Presentes (the logged-in `Owner`) draws. */
-export const surpriseDraw = (request: SurpriseDrawRequest): Effect.Effect<SurpriseDraw | null, EngineError, EngineServices> =>
+export const surpriseDraw = (
+  request: SurpriseDrawRequest,
+): Effect.Effect<SurpriseDraw | null, EngineError, EngineServices> =>
   Effect.gen(function* () {
-    const { front } = yield* readOpenSession(request.session, 'o sorteio é só numa Sessão aberta')
+    const { front } = yield* readOpenSession(
+      request.session,
+      'o sorteio é só numa Sessão aberta',
+    )
     yield* attendingOwner(front, 'sortear um filme de')
     const current = currentVersion(front)
     const screen = shownFilms(current)

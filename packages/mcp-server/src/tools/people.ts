@@ -50,7 +50,15 @@ import {
 } from '@filmes/engine'
 import { Effect } from 'effect'
 import { z } from 'zod'
-import { defineTool, requestOwner, asRequestOwner, imdbId as toolImdbId, invalidUsage, personName, ownerAuthor } from '../tool.ts'
+import {
+  defineTool,
+  requestOwner,
+  asRequestOwner,
+  imdbId as toolImdbId,
+  invalidUsage,
+  personName,
+  ownerAuthor,
+} from '../tool.ts'
 
 export const historyTool = defineTool({
   name: 'history',
@@ -66,8 +74,14 @@ export const historyTool = defineTool({
     'visibilidade; `next` é o cursor da página seguinte. Sem `person`, o da Pessoa logada, com o que só ela vê; o de outra ' +
     'Pessoa só com o que o Perfil dela mostra a quem pergunta. Para registrar uma vez, use `person` com `seen`.',
   input: z.object({
-    person: z.string().optional().describe('o slug de outra Pessoa; sem ele, a Pessoa logada'),
-    before: z.string().optional().describe('o `next` da página anterior; sem ele, a primeira página'),
+    person: z
+      .string()
+      .optional()
+      .describe('o slug de outra Pessoa; sem ele, a Pessoa logada'),
+    before: z
+      .string()
+      .optional()
+      .describe('o `next` da página anterior; sem ele, a primeira página'),
   }),
   run: ({ person, before }) =>
     Effect.flatMap(requestOwner, (owner) =>
@@ -109,7 +123,8 @@ type Input = {
 
 /** The Coleção da Casa (#656): read it, put a film, take one off. */
 const collectionAction = (i: Input) => {
-  if (i.action === 'collection') return asRequestOwner(householdCollection({ household: i.household }))
+  if (i.action === 'collection')
+    return asRequestOwner(householdCollection({ household: i.household }))
   if (i.action === 'collection_add')
     return i.film === undefined || i.format === undefined
       ? invalidUsage('collection_add precisa de film e format')
@@ -122,14 +137,21 @@ const collectionAction = (i: Input) => {
         )
   return i.film === undefined
     ? invalidUsage('collection_remove precisa de film')
-    : asRequestOwner(removeFromCollection({ household: i.household, film: i.film }))
+    : asRequestOwner(
+        removeFromCollection({ household: i.household, film: i.film }),
+      )
 }
 
-const COLLECTION_ACTIONS = new Set<string>(['collection', 'collection_add', 'collection_remove'])
+const COLLECTION_ACTIONS = new Set<string>([
+  'collection',
+  'collection_add',
+  'collection_remove',
+])
 
 /** The Progresso da Casa (#526): read it, mark "pela Casa", undo. */
 const episodeAction = (i: Input) => {
-  if (i.action === 'progress') return asRequestOwner(householdProgress({ household: i.household }))
+  if (i.action === 'progress')
+    return asRequestOwner(householdProgress({ household: i.household }))
   if (i.action === 'mark_episodes')
     return i.show === undefined || i.upTo === undefined
       ? invalidUsage('mark_episodes precisa de show e upTo')
@@ -152,7 +174,11 @@ const episodeAction = (i: Input) => {
       )
 }
 
-const EPISODE_ACTIONS = new Set<string>(['progress', 'mark_episodes', 'unmark_episodes'])
+const EPISODE_ACTIONS = new Set<string>([
+  'progress',
+  'mark_episodes',
+  'unmark_episodes',
+])
 
 /** A Casa's slug: never a path nor an option. */
 const householdSlug = z
@@ -204,27 +230,64 @@ export const householdTool = defineTool({
           'collection (ver a Coleção), collection_add (pôr filme na Coleção), collection_remove (tirar filme da Coleção) ou arrivals (o que chegou aos Serviços)',
       ),
     household: householdSlug.optional(),
-    name: z.string().optional().describe('create: o nome da Casa, até 60 letras'),
-    members: z.array(personName('slug, nome ou apelido')).optional().describe('create: as outras Pessoas da Casa, além do Dono'),
+    name: z
+      .string()
+      .optional()
+      .describe('create: o nome da Casa, até 60 letras'),
+    members: z
+      .array(personName('slug, nome ou apelido'))
+      .optional()
+      .describe('create: as outras Pessoas da Casa, além do Dono'),
     person: personName('slug, nome ou apelido; "dono" é o Dono')
       .optional()
-      .describe('list: de quem são as Casas (padrão: o Dono); add_member, remove_member: quem entra ou sai'),
+      .describe(
+        'list: de quem são as Casas (padrão: o Dono); add_member, remove_member: quem entra ou sai',
+      ),
     services: z
       .array(z.number().int().positive())
       .optional()
-      .describe('set_services: os ids do TMDB dos Serviços da Casa (`id` de services), a lista inteira; [] tira todos'),
-    show: toolImdbId.optional().describe('mark_episodes, unmark_episodes: a Série de TV (tt...)'),
-    upTo: toolImdbId.optional().describe('mark_episodes: o último episódio que viram (tt...); marca todos até ele'),
-    date: z.string().optional().describe('mark_episodes: AAAA-MM-DD, o dia em que viram; sem ela, "sem data"'),
-    episodes: z.array(toolImdbId).optional().describe('unmark_episodes: os episódios do `marked` da marcação'),
-    film: toolImdbId.optional().describe('collection_add, collection_remove: o filme (tt... do IMDb)'),
-    before: z.string().max(200).optional().describe('arrivals: o `next` da página anterior'),
-    format: z.enum(COLLECTION_FORMATS).optional().describe('collection_add: disc (DVD, Blu-ray) ou file (arquivo no computador)'),
+      .describe(
+        'set_services: os ids do TMDB dos Serviços da Casa (`id` de services), a lista inteira; [] tira todos',
+      ),
+    show: toolImdbId
+      .optional()
+      .describe('mark_episodes, unmark_episodes: a Série de TV (tt...)'),
+    upTo: toolImdbId
+      .optional()
+      .describe(
+        'mark_episodes: o último episódio que viram (tt...); marca todos até ele',
+      ),
+    date: z
+      .string()
+      .optional()
+      .describe(
+        'mark_episodes: AAAA-MM-DD, o dia em que viram; sem ela, "sem data"',
+      ),
+    episodes: z
+      .array(toolImdbId)
+      .optional()
+      .describe('unmark_episodes: os episódios do `marked` da marcação'),
+    film: toolImdbId
+      .optional()
+      .describe('collection_add, collection_remove: o filme (tt... do IMDb)'),
+    before: z
+      .string()
+      .max(200)
+      .optional()
+      .describe('arrivals: o `next` da página anterior'),
+    format: z
+      .enum(COLLECTION_FORMATS)
+      .optional()
+      .describe(
+        'collection_add: disc (DVD, Blu-ray) ou file (arquivo no computador)',
+      ),
   }),
   run: (i) => {
     switch (i.action) {
       case 'list':
-        return asRequestOwner(listHouseholds(i.person === undefined ? {} : { person: i.person }))
+        return asRequestOwner(
+          listHouseholds(i.person === undefined ? {} : { person: i.person }),
+        )
       case 'services':
         return streamingServices
       case 'arrivals':
@@ -237,12 +300,18 @@ export const householdTool = defineTool({
       case 'create':
         return i.name === undefined
           ? invalidUsage('create precisa de name')
-          : asRequestOwner(createHousehold({ name: i.name, members: i.members ?? [] }))
+          : asRequestOwner(
+              createHousehold({ name: i.name, members: i.members ?? [] }),
+            )
       default: {
-        if (i.household === undefined) return invalidUsage(`${i.action} precisa de household`)
-        if (EPISODE_ACTIONS.has(i.action)) return episodeAction({ ...i, household: i.household })
-        if (i.action === 'read') return asRequestOwner(readHousehold({ household: i.household }))
-        if (COLLECTION_ACTIONS.has(i.action)) return collectionAction({ ...i, household: i.household })
+        if (i.household === undefined)
+          return invalidUsage(`${i.action} precisa de household`)
+        if (EPISODE_ACTIONS.has(i.action))
+          return episodeAction({ ...i, household: i.household })
+        if (i.action === 'read')
+          return asRequestOwner(readHousehold({ household: i.household }))
+        if (COLLECTION_ACTIONS.has(i.action))
+          return collectionAction({ ...i, household: i.household })
         if (i.action === 'set_services')
           return i.services === undefined
             ? invalidUsage('set_services precisa de services')
@@ -252,9 +321,14 @@ export const householdTool = defineTool({
                   services: i.services,
                 }),
               )
-        if (i.person === undefined) return invalidUsage(`${i.action} precisa de person`)
+        if (i.person === undefined)
+          return invalidUsage(`${i.action} precisa de person`)
         const input = { household: i.household, person: i.person }
-        return asRequestOwner(i.action === 'add_member' ? addHouseholdMember(input) : removeHouseholdMember(input))
+        return asRequestOwner(
+          i.action === 'add_member'
+            ? addHouseholdMember(input)
+            : removeHouseholdMember(input),
+        )
       }
     }
   },
@@ -278,7 +352,12 @@ export const listAddFilmTool = defineTool({
       .describe('o id da Lista, de lists ou list_create'),
     film: toolImdbId.describe('o filme, tt... de search_catalog'),
     note: z.string().optional().describe('o que ela diz do filme na Lista'),
-    position: z.number().int().min(1).optional().describe('o lugar dele na Lista, a partir de 1; sem isto, no fim'),
+    position: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe('o lugar dele na Lista, a partir de 1; sem isto, no fim'),
   }),
   run: ({ list, film, note, position }) =>
     asRequestOwner(
@@ -313,15 +392,26 @@ export const listCreateTool = defineTool({
   input: z.object({
     title: z.string().trim().min(1).describe('o título, até 100 letras'),
     description: z.string().optional().describe('o que a Lista junta'),
-    ranked: z.boolean().optional().describe('true para uma Lista numerada, em que a ordem importa'),
-    visibility: z.enum(['public', 'private']).optional().describe('public (o padrão) ou private, só para ela'),
-    films: z.array(toolImdbId).optional().describe('os filmes, tt... de search_catalog, na ordem da Lista'),
+    ranked: z
+      .boolean()
+      .optional()
+      .describe('true para uma Lista numerada, em que a ordem importa'),
+    visibility: z
+      .enum(['public', 'private'])
+      .optional()
+      .describe('public (o padrão) ou private, só para ela'),
+    films: z
+      .array(toolImdbId)
+      .optional()
+      .describe('os filmes, tt... de search_catalog, na ordem da Lista'),
   }),
   run: ({ films, ...rest }) =>
     asRequestOwner(
       listCreate({
         ...rest,
-        ...(films === undefined ? {} : { items: films.map((film) => ({ film })) }),
+        ...(films === undefined
+          ? {}
+          : { items: films.map((film) => ({ film })) }),
       }),
     ),
 })
@@ -338,7 +428,10 @@ export const listsTool = defineTool({
     'cada uma com `id`, título, descrição, `ranked`, visibilidade e os filmes (`items`, com título, ano e nota). ' +
     'Só as dela; as de outra Pessoa não se leem por aqui.',
   input: z.object({}),
-  run: () => Effect.flatMap(requestOwner, (person) => listsOf({ handle: person.slug, viewer: person.slug })),
+  run: () =>
+    Effect.flatMap(requestOwner, (person) =>
+      listsOf({ handle: person.slug, viewer: person.slug }),
+    ),
 })
 
 const PersonACTIONS = [
@@ -366,7 +459,9 @@ const PersonACTIONS = [
 ] as const
 
 /** What each action cannot go without. */
-const NEEDS: Readonly<Record<(typeof PersonACTIONS)[number], readonly string[]>> = {
+const NEEDS: Readonly<
+  Record<(typeof PersonACTIONS)[number], readonly string[]>
+> = {
   create: ['name'],
   view: ['person'],
   state: ['person', 'text'],
@@ -391,7 +486,8 @@ const NEEDS: Readonly<Record<(typeof PersonACTIONS)[number], readonly string[]>>
 }
 
 /** Not an option, not blank. */
-const word = (what: string) => z.string().trim().min(1).regex(/^[^-]/, `${what} não pode começar com '-'`)
+const word = (what: string) =>
+  z.string().trim().min(1).regex(/^[^-]/, `${what} não pode começar com '-'`)
 
 const imdbId = z.string().regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos')
 
@@ -402,19 +498,39 @@ const program = z
     ),
     previous: word('nome do Programa')
       .optional()
-      .describe('program_save: o nome do Programa do Dono que este substitui (renomear ou mudar), no mesmo lugar'),
-    moods: z.array(z.string()).optional().describe('Climas de config/moods.toml, como no recommend'),
-    noMoods: z.array(z.string()).optional().describe('Nada de um Clima, como no recommend'),
-    child: z.number().int().min(0).max(17).optional().describe('idade da criança mais nova; 0 é criança sem idade'),
+      .describe(
+        'program_save: o nome do Programa do Dono que este substitui (renomear ou mudar), no mesmo lugar',
+      ),
+    moods: z
+      .array(z.string())
+      .optional()
+      .describe('Climas de config/moods.toml, como no recommend'),
+    noMoods: z
+      .array(z.string())
+      .optional()
+      .describe('Nada de um Clima, como no recommend'),
+    child: z
+      .number()
+      .int()
+      .min(0)
+      .max(17)
+      .optional()
+      .describe('idade da criança mais nova; 0 é criança sem idade'),
     maxDuration: z.number().int().min(1).optional().describe('minutos'),
     since: z.number().int().optional().describe('ano de estreia mínimo'),
     until: z.number().int().optional().describe('ano de estreia máximo'),
-    language: z.string().min(1).optional().describe('idioma original (pt, en, fr...)'),
+    language: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('idioma original (pt, en, fr...)'),
     unseen: z.boolean().optional().describe('só filmes que ninguém viu'),
     noSlow: z.boolean().optional().describe('nada lento'),
     noSad: z.boolean().optional().describe('nada triste'),
   })
-  .describe('program_save: o Programa do Dono, com pelo menos um Clima ou uma Restrição; program_remove: só o name')
+  .describe(
+    'program_save: o Programa do Dono, com pelo menos um Clima ou uma Restrição; program_remove: só o name',
+  )
 
 const input = z.object({
   action: z
@@ -429,13 +545,20 @@ const input = z.object({
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
-  aliases: z.array(word('apelido')).optional().describe('create: como o Dono a chama'),
-  slug: word('slug').optional().describe('create: nome do arquivo; padrão é o nome sem acento'),
+  aliases: z
+    .array(word('apelido'))
+    .optional()
+    .describe('create: como o Dono a chama'),
+  slug: word('slug')
+    .optional()
+    .describe('create: nome do arquivo; padrão é o nome sem acento'),
   owner: z.boolean().optional().describe('create: esta Pessoa é Dono'),
   email: z
     .string()
     .optional()
-    .describe('create: o e-mail do Google do Dono, com que ele entra no site e no conector; obrigatório com owner, só com owner'),
+    .describe(
+      'create: o e-mail do Google do Dono, com que ele entra no site e no conector; obrigatório com owner, só com owner',
+    ),
   text: z
     .string()
     .regex(/\S/, 'o texto não pode ser vazio')
@@ -451,8 +574,16 @@ const input = z.object({
     .describe(
       'seen, edit de Já visto: o dia em que a Pessoa viu o filme (AAAA-MM-DD, nunca no futuro), ou null quando ela não lembra; no seen, padrão o date ou hoje',
     ),
-  spoiler: z.boolean().optional().describe('seen, edit de Já visto: o que ela achou (text) tem spoiler'),
-  onlyMe: z.boolean().optional().describe('seen, edit de Já visto: "só eu", só a própria Pessoa vê esta vez no Histórico'),
+  spoiler: z
+    .boolean()
+    .optional()
+    .describe('seen, edit de Já visto: o que ela achou (text) tem spoiler'),
+  onlyMe: z
+    .boolean()
+    .optional()
+    .describe(
+      'seen, edit de Já visto: "só eu", só a própria Pessoa vê esta vez no Histórico',
+    ),
   seenBefore: z
     .boolean()
     .optional()
@@ -463,12 +594,16 @@ const input = z.object({
     .string()
     .regex(/^tt\d+$/, 'ID do IMDb: tt seguido de dígitos')
     .optional()
-    .describe('alvo: o filme (tt...); watchlist_add, watchlist_remove: o filme da lista'),
+    .describe(
+      'alvo: o filme (tt...); watchlist_add, watchlist_remove: o filme da lista',
+    ),
   entity: z
     .string()
     .regex(/^Q\d+$/, 'ID do Wikidata: Q seguido de dígitos')
     .optional()
-    .describe('alvo, ou assunto de skip: a entidade (Q...) de diretor, ator ou gênero'),
+    .describe(
+      'alvo, ou assunto de skip: a entidade (Q...) de diretor, ator ou gênero',
+    ),
   group: word('grupo')
     .optional()
     .describe(
@@ -477,15 +612,29 @@ const input = z.object({
   reaction: z
     .enum(STATEMENT_REACTIONS)
     .optional()
-    .describe('state, report: love (ama), like (gosta), dislike (não gosta) ou hate (odeia); precisa de alvo'),
-  specific: z.boolean().optional().describe('state, report: nomeia filme, diretor, ator ou subgênero; o padrão vem do alvo'),
+    .describe(
+      'state, report: love (ama), like (gosta), dislike (não gosta) ou hate (odeia); precisa de alvo',
+    ),
+  specific: z
+    .boolean()
+    .optional()
+    .describe(
+      'state, report: nomeia filme, diretor, ator ou subgênero; o padrão vem do alvo',
+    ),
   rating: z
     .string()
     .regex(/^\d+([.,]\d+)?(\/10)?$/, 'nota como "4,5" ou "8/10"')
     .optional()
-    .describe('seen: a Nota que a Pessoa deu, de 0,5 a 5 ("4,5") ou de 1 a 10 ("8/10")'),
-  review: z.boolean().optional().describe('state: é review ou tag que a própria Pessoa escreveu'),
-  source: word('fonte').optional().describe('state, report, seen: de onde veio, ex.: "questionário"'),
+    .describe(
+      'seen: a Nota que a Pessoa deu, de 0,5 a 5 ("4,5") ou de 1 a 10 ("8/10")',
+    ),
+  review: z
+    .boolean()
+    .optional()
+    .describe('state: é review ou tag que a própria Pessoa escreveu'),
+  source: word('fonte')
+    .optional()
+    .describe('state, report, seen: de onde veio, ex.: "questionário"'),
   settings: z
     .record(z.string(), z.record(z.string(), z.number()))
     .optional()
@@ -498,39 +647,60 @@ const input = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'data AAAA-MM-DD')
     .optional()
-    .describe('AAAA-MM-DD; padrão hoje. Em mark_episodes, o dia em que viu; sem ela, os episódios ficam "sem data"'),
+    .describe(
+      'AAAA-MM-DD; padrão hoje. Em mark_episodes, o dia em que viu; sem ela, os episódios ficam "sem data"',
+    ),
   remove: z
     .object({
       kind: z
         .enum(REMOVABLE)
-        .describe('stated (Declarado), report (Relato), veto, seen (Já visto) ou open_question (pergunta aberta)'),
+        .describe(
+          'stated (Declarado), report (Relato), veto, seen (Já visto) ou open_question (pergunta aberta)',
+        ),
       id: z
         .string()
         .trim()
         .min(1)
-        .describe('o factId que view mostra, ou o alvo (tt..., Q..., grupo) quando só um item tem esse alvo'),
+        .describe(
+          'o factId que view mostra, ou o alvo (tt..., Q..., grupo) quando só um item tem esse alvo',
+        ),
     })
     .optional()
     .describe('remove: o item a tirar'),
   edit: z
     .object({
-      kind: z.enum(EDITABLE).describe('stated (Declarado), report (Relato), veto ou seen (Já visto)'),
+      kind: z
+        .enum(EDITABLE)
+        .describe(
+          'stated (Declarado), report (Relato), veto ou seen (Já visto)',
+        ),
       id: z
         .string()
         .trim()
         .min(1)
-        .describe('o factId que view mostra, ou o alvo (tt..., Q..., grupo) quando só um item tem esse alvo'),
+        .describe(
+          'o factId que view mostra, ou o alvo (tt..., Q..., grupo) quando só um item tem esse alvo',
+        ),
     })
     .optional()
     .describe(
       'edit: o item a corrigir; text, film, entity, group, reaction, source e rating mandados trocam o que ele tem, o resto fica',
     ),
-  show: imdbId.optional().describe('mark_episodes: a Série de TV (tt...), como search_catalog a dá'),
-  episode: imdbId.optional().describe('unmark_episode: o episódio (tt...) a desmarcar'),
+  show: imdbId
+    .optional()
+    .describe('mark_episodes: a Série de TV (tt...), como search_catalog a dá'),
+  episode: imdbId
+    .optional()
+    .describe('unmark_episode: o episódio (tt...) a desmarcar'),
   upTo: imdbId
     .optional()
-    .describe('mark_episodes: marca todos os episódios até este (tt...), na ordem de temporada e número, sem os especiais'),
-  episodes: z.array(imdbId).optional().describe('mark_episodes: ou só estes episódios (tt...)'),
+    .describe(
+      'mark_episodes: marca todos os episódios até este (tt...), na ordem de temporada e número, sem os especiais',
+    ),
+  episodes: z
+    .array(imdbId)
+    .optional()
+    .describe('mark_episodes: ou só estes episódios (tt...)'),
   episodeRating: z
     .number()
     .int()
@@ -568,7 +738,11 @@ const editedTarget = (i: PersonInput) => {
 }
 
 /** An edit's field: the value sent, null when `clear` has it, or nothing. */
-const cleared = <K extends 'reaction' | 'rating' | 'text', V>(i: PersonInput, key: K, value: V | undefined) => {
+const cleared = <K extends 'reaction' | 'rating' | 'text', V>(
+  i: PersonInput,
+  key: K,
+  value: V | undefined,
+) => {
   if (i.clear?.includes(key)) return { [key]: null } as Record<K, null>
   return value === undefined ? {} : ({ [key]: value } as Record<K, V>)
 }
@@ -582,9 +756,15 @@ const watchFields = (i: PersonInput) => ({
 
 const run = (i: PersonInput) =>
   Effect.gen(function* () {
-    const missing = NEEDS[i.action].filter((field) => i[field as keyof PersonInput] === undefined)
-    if (missing.length > 0) return yield* invalidUsage(`person ${i.action} precisa de: ${missing.join(', ')}`)
-    if (i.film !== undefined && i.entity !== undefined) return yield* invalidUsage('mande film ou entity, um só')
+    const missing = NEEDS[i.action].filter(
+      (field) => i[field as keyof PersonInput] === undefined,
+    )
+    if (missing.length > 0)
+      return yield* invalidUsage(
+        `person ${i.action} precisa de: ${missing.join(', ')}`,
+      )
+    if (i.film !== undefined && i.entity !== undefined)
+      return yield* invalidUsage('mande film ou entity, um só')
     const author = yield* ownerAuthor
     const person = i.person ?? ''
     const dated = i.date === undefined ? {} : { date: i.date }
@@ -614,12 +794,18 @@ const run = (i: PersonInput) =>
           source: i.source,
           ...dated,
         }
-        return i.action === 'state' ? yield* personState({ ...statement, review: i.review }) : yield* personReport(statement)
+        return i.action === 'state'
+          ? yield* personState({ ...statement, review: i.review })
+          : yield* personReport(statement)
       }
       case 'veto': {
         const target = i.group ?? targetOf(i)
-        if (target === undefined) return yield* invalidUsage('person veto precisa de film, entity ou group')
-        if (i.group !== undefined && targetOf(i) !== undefined) return yield* invalidUsage('o Veto tem um alvo só')
+        if (target === undefined)
+          return yield* invalidUsage(
+            'person veto precisa de film, entity ou group',
+          )
+        if (i.group !== undefined && targetOf(i) !== undefined)
+          return yield* invalidUsage('o Veto tem um alvo só')
         return yield* personVeto({
           author,
           person,
@@ -788,7 +974,9 @@ export const statsTool = defineTool({
     '`lists`), as seções de uma Pessoa contam só os filmes daquela Lista que ela viu. Só contagens e médias, nunca ' +
     'Evidência.',
   input: z.object({
-    person: personName('a Pessoa: slug, nome ou apelido; "dono" é o Dono').optional(),
+    person: personName(
+      'a Pessoa: slug, nome ou apelido; "dono" é o Dono',
+    ).optional(),
     people: z
       .array(personName('slug, nome ou apelido; "dono" é o Dono'))
       .min(1)
@@ -798,7 +986,10 @@ export const statsTool = defineTool({
       .union([z.literal('all'), z.number().int().min(1888).max(9999)])
       .optional()
       .describe('"all" (o padrão) ou um ano, como 2025'),
-    list: z.string().optional().describe('o id de uma Lista: só os filmes dela que a Pessoa viu'),
+    list: z
+      .string()
+      .optional()
+      .describe('o id de uma Lista: só os filmes dela que a Pessoa viu'),
   }),
   run: ({ person, people, period, list }) => {
     const asked = periodOf(period)
@@ -812,6 +1003,8 @@ export const statsTool = defineTool({
       )
     if (person === undefined && people !== undefined && list === undefined)
       return asRequestOwner(groupStats({ people, period: asked }))
-    return invalidUsage('diga uma Pessoa (`person`) ou um grupo (`people`); a Lista (`list`) vale só para uma Pessoa')
+    return invalidUsage(
+      'diga uma Pessoa (`person`) ou um grupo (`people`); a Lista (`list`) vale só para uma Pessoa',
+    )
   },
 })

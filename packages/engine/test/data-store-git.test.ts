@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, readdirSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+  readdirSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test, vi } from 'vite-plus/test'
@@ -45,7 +54,8 @@ describe('data store git', () => {
    * at this repository). */
   const gitIn = (cwd: string, ...args: string[]): string => {
     const env: Record<string, string | undefined> = {}
-    for (const [name, value] of Object.entries(process.env)) if (!name.startsWith('GIT_')) env[name] = value
+    for (const [name, value] of Object.entries(process.env))
+      if (!name.startsWith('GIT_')) env[name] = value
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
@@ -83,11 +93,17 @@ describe('data store git', () => {
       fixture,
       remote,
       vars: { ...fixture.vars, FILMES_DATA_REMOTE: remote },
-      log: (repo, range = 'master') => gitIn(repo, 'log', '--format=%an <%ae>|%cn <%ce>|%s', range).trim().split('\n'),
+      log: (repo, range = 'master') =>
+        gitIn(repo, 'log', '--format=%an <%ae>|%cn <%ce>|%s', range)
+          .trim()
+          .split('\n'),
     }
   }
 
-  const write = <A, E, R>(options: WriteOptions, use: (db: Connection) => Effect.Effect<A, E, R>) =>
+  const write = <A, E, R>(
+    options: WriteOptions,
+    use: (db: Connection) => Effect.Effect<A, E, R>,
+  ) =>
     Effect.gen(function* () {
       const writer = yield* DataStore
       return yield* writer.transaction(options, use)
@@ -99,10 +115,14 @@ describe('data store git', () => {
   })
 
   /** A use that writes one file in filmes-dados. */
-  const writeFile = (data: string, name: string, text: string) => Effect.sync(() => writeFileSync(join(data, name), text))
+  const writeFile = (data: string, name: string, text: string) =>
+    Effect.sync(() => writeFileSync(join(data, name), text))
 
   /** One engine for several requests, closed at the end. */
-  const withEngine = async <A>(vars: Vars, body: (engine: ReturnType<typeof makeEngine>) => Promise<A>): Promise<A> => {
+  const withEngine = async <A>(
+    vars: Vars,
+    body: (engine: ReturnType<typeof makeEngine>) => Promise<A>,
+  ): Promise<A> => {
     const engine = makeEngine(vars)
     try {
       return await body(engine)
@@ -113,7 +133,8 @@ describe('data store git', () => {
 
   const ok = async <A>(promise: Promise<Outcome<A>>): Promise<A> => {
     const outcome = await promise
-    if (outcome.exitCode !== 0) throw new Error(`expected success, got ${JSON.stringify(outcome)}`)
+    if (outcome.exitCode !== 0)
+      throw new Error(`expected success, got ${JSON.stringify(outcome)}`)
     return outcome.output
   }
 
@@ -132,12 +153,14 @@ describe('data store git', () => {
                 label: 'terror',
                 date: '2026-11-20',
               })
-              return yield* write({ author: authorOf(bruno), message: 'veto bruno: terror' }, (db) =>
-                Effect.gen(function* () {
-                  yield* savePerson(person)
-                  yield* db.exec('CREATE TABLE scratch (x)')
-                  yield* db.run("INSERT INTO scratch VALUES ('veto')")
-                }),
+              return yield* write(
+                { author: authorOf(bruno), message: 'veto bruno: terror' },
+                (db) =>
+                  Effect.gen(function* () {
+                    yield* savePerson(person)
+                    yield* db.exec('CREATE TABLE scratch (x)')
+                    yield* db.run("INSERT INTO scratch VALUES ('veto')")
+                  }),
               )
             }),
           ),
@@ -151,7 +174,9 @@ describe('data store git', () => {
         'Bruno <bruno@example.org>|Bruno <bruno@example.org>|veto bruno: terror',
         'Setup <setup@example.org>|Setup <setup@example.org>|initial',
       ])
-      expect(gitIn(fixture.data, 'show', '--name-only', '--format=', 'HEAD')).toBe('people/bruno.md\n')
+      expect(
+        gitIn(fixture.data, 'show', '--name-only', '--format=', 'HEAD'),
+      ).toBe('people/bruno.md\n')
       expect(gitIn(fixture.data, 'status', '--porcelain')).toBe('')
       expect(log(remote)).toEqual(commits)
       expect(await fixture.ok(scratchRows)).toEqual([{ x: 'veto' }])
@@ -194,7 +219,9 @@ describe('data store git', () => {
       const tables = await fixture.ok(
         Effect.gen(function* () {
           const sqlite = yield* Sqlite
-          return yield* sqlite.read((db) => db.all("SELECT name FROM sqlite_master WHERE name = 'scratch'"))
+          return yield* sqlite.read((db) =>
+            db.all("SELECT name FROM sqlite_master WHERE name = 'scratch'"),
+          )
         }),
       )
       expect(tables).toEqual([])
@@ -207,14 +234,22 @@ describe('data store git', () => {
       await ok(
         makeEngineRun(
           vars,
-          write({ author: IARA, message: 'note' }, () => writeFile(fixture.data, 'note.md', 'note')),
+          write({ author: IARA, message: 'note' }, () =>
+            writeFile(fixture.data, 'note.md', 'note'),
+          ),
         ),
       )
 
-      expect(log(fixture.data)[0]).toBe('Iara <iara@example.org>|Iara <iara@example.org>|note')
-      expect(gitIn(fixture.data, 'show', '--name-only', '--format=', 'HEAD')).toBe('note.md\n')
+      expect(log(fixture.data)[0]).toBe(
+        'Iara <iara@example.org>|Iara <iara@example.org>|note',
+      )
+      expect(
+        gitIn(fixture.data, 'show', '--name-only', '--format=', 'HEAD'),
+      ).toBe('note.md\n')
       expect(existsSync(join(fixture.data, 'leftover.md'))).toBe(false)
-      expect(gitIn(fixture.data, 'stash', 'list')).toMatch(/filmes: changes left outside a commit/)
+      expect(gitIn(fixture.data, 'stash', 'list')).toMatch(
+        /filmes: changes left outside a commit/,
+      )
     })
 
     test('concurrent writes are serialized, one commit each', async () => {
@@ -231,20 +266,40 @@ describe('data store git', () => {
           }),
         )
 
-      await ok(makeEngineRun(vars, Effect.all([one(1), one(2), one(3)], { concurrency: 'unbounded' })))
+      await ok(
+        makeEngineRun(
+          vars,
+          Effect.all([one(1), one(2), one(3)], { concurrency: 'unbounded' }),
+        ),
+      )
 
-      for (let i = 0; i < events.length; i += 2) expect(events[i + 1]).toBe(events[i]?.replace('start', 'end'))
+      for (let i = 0; i < events.length; i += 2)
+        expect(events[i + 1]).toBe(events[i]?.replace('start', 'end'))
       const commits = log(fixture.data).slice(0, 3)
-      expect(commits.map((c) => c.split('|')[2]).sort()).toEqual(['write 1', 'write 2', 'write 3'])
+      expect(commits.map((c) => c.split('|')[2]).sort()).toEqual([
+        'write 1',
+        'write 2',
+        'write 3',
+      ])
       for (const n of [1, 2, 3]) {
-        const sha = gitIn(fixture.data, 'log', '--format=%H', '--grep', `^write ${n}$`).trim()
-        expect(gitIn(fixture.data, 'show', '--name-only', '--format=', sha)).toBe(`file-${n}.md\n`)
+        const sha = gitIn(
+          fixture.data,
+          'log',
+          '--format=%H',
+          '--grep',
+          `^write ${n}$`,
+        ).trim()
+        expect(
+          gitIn(fixture.data, 'show', '--name-only', '--format=', sha),
+        ).toBe(`file-${n}.md\n`)
       }
     })
 
     test('outside a repository it writes without committing; with a remote set it refuses', async () => {
       const fixture = useFixture()
-      const note = write({ author: BRUNO, message: 'note' }, () => writeFile(fixture.data, 'note.md', 'note'))
+      const note = write({ author: BRUNO, message: 'note' }, () =>
+        writeFile(fixture.data, 'note.md', 'note'),
+      )
 
       await fixture.ok(note)
       const refused = await fixture.run(note, {
@@ -321,11 +376,20 @@ describe('data store git', () => {
           ),
         )
         // The same Veto again changes nothing: no commit.
-        await ok(engine.run(personVeto({ person: 'teo', text: 'de novo', target: 'Q9001801' })))
+        await ok(
+          engine.run(
+            personVeto({ person: 'teo', text: 'de novo', target: 'Q9001801' }),
+          ),
+        )
         await ok(engine.run(personSkip({ person: 'teo', text: 'curte mudo?' })))
       })
       rmSync(fixture.database)
-      await ok(makeEngineRun(vars, personSkip({ person: 'iara', text: 'curte mudo?', author: IARA })))
+      await ok(
+        makeEngineRun(
+          vars,
+          personSkip({ person: 'iara', text: 'curte mudo?', author: IARA }),
+        ),
+      )
 
       expect(log(fixture.data)).toEqual([
         'Iara <iara@example.org>|Iara <iara@example.org>|pessoa pular iara: curte mudo?',
@@ -354,7 +418,9 @@ describe('data store git', () => {
       expect(log(fixture.data, 'master~1..master')).toEqual([
         'Bruno <bruno@example.org>|Bruno <bruno@example.org>|pessoa criar Luana',
       ])
-      expect(gitIn(fixture.data, 'show', 'master:people/luana.md')).toContain('email: luana@example.org\n')
+      expect(gitIn(fixture.data, 'show', 'master:people/luana.md')).toContain(
+        'email: luana@example.org\n',
+      )
       expect(gitIn(fixture.data, 'status', '--porcelain')).toBe('')
     })
   })
@@ -366,7 +432,13 @@ describe('data store git', () => {
 
       await withEngine(vars, async (engine) => {
         renameSync(remote, away)
-        await ok(engine.run(write({ author: BRUNO, message: 'queued' }, () => writeFile(fixture.data, 'queued.md', 'q'))))
+        await ok(
+          engine.run(
+            write({ author: BRUNO, message: 'queued' }, () =>
+              writeFile(fixture.data, 'queued.md', 'q'),
+            ),
+          ),
+        )
         // The background fiber may have tried too (the start and the write
         // kick it), so these are lower bounds.
         const first = await ok(engine.run(pushNow))
@@ -399,7 +471,9 @@ describe('data store git', () => {
         })
       })
 
-      expect(log(remote)[0]).toBe('Bruno <bruno@example.org>|Bruno <bruno@example.org>|queued')
+      expect(log(remote)[0]).toBe(
+        'Bruno <bruno@example.org>|Bruno <bruno@example.org>|queued',
+      )
     })
 
     test('commits left unpushed by a previous engine are still queued', async () => {
@@ -407,12 +481,20 @@ describe('data store git', () => {
       const away = `${remote}-away`
       renameSync(remote, away)
       await withEngine(vars, (engine) =>
-        ok(engine.run(write({ author: IARA, message: 'before restart' }, () => writeFile(fixture.data, 'r.md', 'r')))),
+        ok(
+          engine.run(
+            write({ author: IARA, message: 'before restart' }, () =>
+              writeFile(fixture.data, 'r.md', 'r'),
+            ),
+          ),
+        ),
       )
       renameSync(away, remote)
 
       await withEngine(vars, async (engine) => {
-        expect((await ok(engine.run(pushStatus))).pending).toBeLessThanOrEqual(1)
+        expect((await ok(engine.run(pushStatus))).pending).toBeLessThanOrEqual(
+          1,
+        )
         expect(await ok(engine.run(pushNow))).toMatchObject({ pending: 0 })
       })
 
@@ -424,11 +506,19 @@ describe('data store git', () => {
       gitIn(fixture.data, 'remote', 'remove', 'origin')
 
       await withEngine(vars, async (engine) => {
-        await ok(engine.run(write({ author: BRUNO, message: 'first' }, () => writeFile(fixture.data, 'f.md', 'f'))))
+        await ok(
+          engine.run(
+            write({ author: BRUNO, message: 'first' }, () =>
+              writeFile(fixture.data, 'f.md', 'f'),
+            ),
+          ),
+        )
         expect(await ok(engine.run(pushNow))).toMatchObject({ pending: 0 })
       })
 
-      expect(gitIn(fixture.data, 'remote', 'get-url', 'origin').trim()).toBe(remote)
+      expect(gitIn(fixture.data, 'remote', 'get-url', 'origin').trim()).toBe(
+        remote,
+      )
       expect(log(remote)[0]).toMatch(/\|first$/)
     })
 
@@ -437,7 +527,9 @@ describe('data store git', () => {
 
       const after = await fixture.ok(
         Effect.gen(function* () {
-          yield* write({ author: BRUNO, message: 'local' }, () => writeFile(fixture.data, 'l.md', 'l'))
+          yield* write({ author: BRUNO, message: 'local' }, () =>
+            writeFile(fixture.data, 'l.md', 'l'),
+          )
           return yield* pushNow
         }),
       )
@@ -479,7 +571,13 @@ cd '${fixture.root}' && exec sh -c "$last"
       }
 
       await withEngine(vars, async (engine) => {
-        await ok(engine.run(write({ author: BRUNO, message: 'over ssh' }, () => writeFile(fixture.data, 's.md', 's'))))
+        await ok(
+          engine.run(
+            write({ author: BRUNO, message: 'over ssh' }, () =>
+              writeFile(fixture.data, 's.md', 's'),
+            ),
+          ),
+        )
         const failed = await ok(engine.run(pushNow))
         expect(failed.lastError).toContain('<chave>')
         expect(failed.lastError).not.toContain(key)
@@ -501,7 +599,9 @@ cd '${fixture.root}' && exec sh -c "$last"
     test('signs with the Pessoa’s name and email, or an empty email', async () => {
       const fixture = useFixture()
 
-      const [bruno, rosa] = await fixture.ok(Effect.all([resolvePerson('bruno'), resolvePerson('rosa')]))
+      const [bruno, rosa] = await fixture.ok(
+        Effect.all([resolvePerson('bruno'), resolvePerson('rosa')]),
+      )
 
       expect(authorOf(bruno)).toEqual(BRUNO)
       expect(authorOf(rosa)).toEqual({ name: rosa.name, email: '' })
@@ -509,13 +609,20 @@ cd '${fixture.root}' && exec sh -c "$last"
   })
 
   /** One request on a fresh engine. */
-  function makeEngineRun<A, E>(vars: Vars, effect: Effect.Effect<A, E, EngineServices | Run>) {
+  function makeEngineRun<A, E>(
+    vars: Vars,
+    effect: Effect.Effect<A, E, EngineServices | Run>,
+  ) {
     return withEngine(vars, (engine) => engine.run(effect))
   }
 })
 
 describe('git folder', () => {
-  const errorOf = async <A, E>(fixture: Fixture, effect: Effect.Effect<A, E, EngineServices | Run>, vars?: Vars) => {
+  const errorOf = async <A, E>(
+    fixture: Fixture,
+    effect: Effect.Effect<A, E, EngineServices | Run>,
+    vars?: Vars,
+  ) => {
     const outcome = await fixture.run(effect, vars)
     if (outcome.exitCode === 0) throw new Error('expected an error')
     return { exitCode: outcome.exitCode, ...outcome.output.error }
@@ -531,7 +638,9 @@ describe('git folder', () => {
       expect(error.code).toBe('missing_config')
       expect(error.message).toContain('FILMES_DADOS')
       expect(existsSync(fixture.database)).toBe(false)
-      expect(readdirSync(fixture.root).filter((f) => f.endsWith('.novo'))).toEqual([])
+      expect(
+        readdirSync(fixture.root).filter((f) => f.endsWith('.novo')),
+      ).toEqual([])
     })
 
     test('the login directory finds no one', async () => {
@@ -567,24 +676,36 @@ describe('git folder', () => {
         }),
       )
 
-      const error = await errorOf(fixture, personReport({ person: 'teo', text: 'odeia filme lento' }))
+      const error = await errorOf(
+        fixture,
+        personReport({ person: 'teo', text: 'odeia filme lento' }),
+      )
 
       expect(error).toEqual({
         exitCode: 1,
         code: 'outdated_database',
-        message: 'o arquivo da Pessoa foi salvo, mas o banco não aceitou a mudança (no such table: relatos): rode `reconstruir`',
+        message:
+          'o arquivo da Pessoa foi salvo, mas o banco não aceitou a mudança (no such table: relatos): rode `reconstruir`',
       })
-      expect(fixture.docs.read(doc('people', 'teo.md'))).toContain('"odeia filme lento"')
+      expect(fixture.docs.read(doc('people', 'teo.md'))).toContain(
+        '"odeia filme lento"',
+      )
     })
   })
 
   describe('filmes-dados as a git repository', () => {
     test('deleteMyAccount refuses: every write there is a commit kept in the history', async () => {
       const fixture = useFixture()
-      const ana = await fixture.ok(signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }))
+      const ana = await fixture.ok(
+        signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+      )
       if (ana.kind !== 'account') throw new Error('no account')
 
-      const outcome = await fixture.run(deleteMyAccount({ confirm: 'ana' }), {}, { account: ana.account })
+      const outcome = await fixture.run(
+        deleteMyAccount({ confirm: 'ana' }),
+        {},
+        { account: ana.account },
+      )
 
       expect(outcome.output).toMatchObject({
         error: { code: 'invalid_usage', reason: 'git_store' },

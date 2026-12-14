@@ -29,14 +29,16 @@ const asciiSlug = (text: string): string =>
 /** The slug Letterboxd usually gives a film: apostrophes and backticks
  * vanish first, so "Noite d'Estreia" is "noite-destreia" and "Hit & Run" is
  * "hit-run" (`importar/zip_letterboxd.py`). */
-export const letterboxdSlug = (name: string): string => asciiSlug(name.replace(/['’‘`]/g, ''))
+export const letterboxdSlug = (name: string): string =>
+  asciiSlug(name.replace(/['’‘`]/g, ''))
 
 /** The slug of a Pessoa [Person] file name (`dados/pessoas.py` `slug_de`):
  * "Zé Ramalho" is "ze-ramalho". */
 export const personSlug = (name: string): string => asciiSlug(name)
 
 /** The code points of Python's `str.isspace()`. */
-const SPACE = '\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000'
+const SPACE =
+  '\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000'
 /** Python's `\s` in a str pattern, the same code points, for a character
  * class of a `u` regex. */
 export const PY_SPACE_CLASS = SPACE
@@ -102,7 +104,9 @@ export const pyReprStr = (text: string): string => {
 // value (`round(0.125, 2)` is 0.12, `f"{1.25:.1f}"` is "1.2"); JavaScript's `toFixed` rounds the tie up.
 
 /** |x| as `digits × 10^exponent`, exactly, for a finite x. */
-const exactDecimal = (x: number): { readonly digits: bigint; readonly exponent: number } => {
+const exactDecimal = (
+  x: number,
+): { readonly digits: bigint; readonly exponent: number } => {
   const view = new DataView(new ArrayBuffer(8))
   view.setFloat64(0, x)
   const bits = view.getBigUint64(0)
@@ -134,7 +138,9 @@ const negative = (x: number): boolean => x < 0 || Object.is(x, -0)
 /** The shortest digits that read back as |x| (no trailing zeros), and where
  * the point goes: |x| is `0.digits × 10^point`. Python's `repr` and
  * JavaScript's `String` pick the same digits; only the layout differs. */
-const shortestDigits = (x: number): { readonly digits: string; readonly point: number } => {
+const shortestDigits = (
+  x: number,
+): { readonly digits: string; readonly point: number } => {
   if (x === 0) return { digits: '0', point: 1 }
   const [mantissa = '', exponent = '0'] = Math.abs(x).toExponential().split('e')
   return {
@@ -144,7 +150,8 @@ const shortestDigits = (x: number): { readonly digits: string; readonly point: n
 }
 
 /** Python's exponent: a sign and at least two digits ("e+06", "e-300"). */
-const pyExponent = (exponent: number): string => `e${exponent < 0 ? '-' : '+'}${String(Math.abs(exponent)).padStart(2, '0')}`
+const pyExponent = (exponent: number): string =>
+  `e${exponent < 0 ? '-' : '+'}${String(Math.abs(exponent)).padStart(2, '0')}`
 
 /** The exceptions the Python engine let through, and that the port throws
  * in the same places. The message starts with Python's name for it. */
@@ -157,8 +164,13 @@ type PythonException =
   | 'AttributeError'
   | 'IndexError'
 
-export const pythonError = (name: PythonException, message: string): RangeError | TypeError =>
-  name === 'TypeError' ? new TypeError(`${name}: ${message}`) : new RangeError(`${name}: ${message}`)
+export const pythonError = (
+  name: PythonException,
+  message: string,
+): RangeError | TypeError =>
+  name === 'TypeError'
+    ? new TypeError(`${name}: ${message}`)
+    : new RangeError(`${name}: ${message}`)
 
 // Python's arithmetic and number formatting, where JavaScript's differs. A `number` stands for a Python float and a
 // `bigint` for a Python int.
@@ -169,7 +181,10 @@ export const pySum = (items: Iterable<number>): number => {
   let compensation = 0
   for (const item of items) {
     const next = total + item
-    compensation += Math.abs(total) >= Math.abs(item) ? total - next + item : item - next + total
+    compensation +=
+      Math.abs(total) >= Math.abs(item)
+        ? total - next + item
+        : item - next + total
     total = next
   }
   return Number.isFinite(compensation) ? total + compensation : total
@@ -192,7 +207,10 @@ export function pyRound(x: number, ndigits?: number): number {
       throw pythonError('ValueError', 'cannot convert float NaN to integer')
     }
     if (!Number.isFinite(x)) {
-      throw pythonError('OverflowError', 'cannot convert float infinity to integer')
+      throw pythonError(
+        'OverflowError',
+        'cannot convert float infinity to integer',
+      )
     }
     const { digits, exponent } = exactDecimal(x)
     const n = Number(roundHalfEven(digits, exponent))
@@ -202,14 +220,17 @@ export function pyRound(x: number, ndigits?: number): number {
   if (!Number.isFinite(x) || ndigits > 323) return x
   if (ndigits < -308) return negative(x) ? -0 : 0
   const { digits, exponent } = exactDecimal(x)
-  const rounded = Number(`${roundHalfEven(digits, exponent + ndigits)}e${-ndigits}`)
+  const rounded = Number(
+    `${roundHalfEven(digits, exponent + ndigits)}e${-ndigits}`,
+  )
   if (!Number.isFinite(rounded)) {
     throw pythonError('OverflowError', 'rounded value too large to represent')
   }
   return negative(x) ? -rounded : rounded
 }
 
-const nonFinite = (x: number): string => (Number.isNaN(x) ? 'nan' : x > 0 ? 'inf' : '-inf')
+const nonFinite = (x: number): string =>
+  Number.isNaN(x) ? 'nan' : x > 0 ? 'inf' : '-inf'
 
 /** `0.digits × 10^point` written out without an exponent. */
 const positional = (digits: string, point: number): string => {
@@ -229,7 +250,9 @@ export const pyFixed = (x: number, decimals: number): string => {
     .toString()
     .padStart(decimals + 1, '0')
   const sign = negative(x) ? '-' : ''
-  return decimals === 0 ? sign + text : `${sign}${text.slice(0, -decimals)}.${text.slice(-decimals)}`
+  return decimals === 0
+    ? sign + text
+    : `${sign}${text.slice(0, -decimals)}.${text.slice(-decimals)}`
 }
 
 /** Python's `f"{x:g}"` (or `f"{x:.{precision}g}"`): `precision` significant
@@ -296,7 +319,10 @@ export const truncate2 = (x: number): string => {
   }
   const { digits, point } = shortestDigits(x)
   const shift = point - digits.length + 2
-  const coefficient = shift >= 0 ? BigInt(digits) * 10n ** BigInt(shift) : BigInt(digits) / 10n ** BigInt(-shift)
+  const coefficient =
+    shift >= 0
+      ? BigInt(digits) * 10n ** BigInt(shift)
+      : BigInt(digits) / 10n ** BigInt(-shift)
   const text = coefficient.toString().padStart(3, '0')
   if (coefficient.toString().length > 28) {
     throw pythonError('InvalidOperation', 'quantize result has too many digits')
@@ -340,8 +366,13 @@ export const pyStr = (value: PyValue): string => {
 /** The ID of a Fato, stable across rebuilds: the table and the first 12 hex
  * digits of the SHA-1 of the values' `str()`, joined by U+001F, with None
  * as empty (`banco/__init__.py` `fato_id`). */
-export const factId = (table: string, ...values: readonly PyValue[]): string => {
-  const content = values.map((value) => (value === null ? '' : pyStr(value))).join('\u001f')
+export const factId = (
+  table: string,
+  ...values: readonly PyValue[]
+): string => {
+  const content = values
+    .map((value) => (value === null ? '' : pyStr(value)))
+    .join('\u001f')
   if (!content.isWellFormed()) {
     // Python's `encode()` refuses a lone surrogate; TextEncoder would hash
     // U+FFFD in its place.
@@ -379,8 +410,14 @@ const FLOAT = new RegExp(
  * script, "_" between digits, "inf", "infinity" and "nan" in any case. A
  * text Python refuses throws its `ValueError`. */
 export const pyParseFloat = (text: string): number => {
-  const ascii = text.replace(FLOAT_SPACE, '').replace(/\p{Nd}/gu, (d) => (/[0-9]/.test(d) ? d : asciiDigit(d)))
-  if (!FLOAT.test(ascii)) throw pythonError('ValueError', `could not convert string to float: ${pyReprStr(text)}`)
+  const ascii = text
+    .replace(FLOAT_SPACE, '')
+    .replace(/\p{Nd}/gu, (d) => (/[0-9]/.test(d) ? d : asciiDigit(d)))
+  if (!FLOAT.test(ascii))
+    throw pythonError(
+      'ValueError',
+      `could not convert string to float: ${pyReprStr(text)}`,
+    )
   const lower = ascii.toLowerCase().replaceAll('_', '')
   const sign = lower.startsWith('-') ? -1 : 1
   const unsigned = lower.replace(/^[+-]/, '')
@@ -395,18 +432,33 @@ const INT = /^[+-]?[0-9](?:_?[0-9])*$/
  * any script, "_" between digits), or null where Python raises
  * ValueError. */
 export const pyParseInt = (text: string): number | null => {
-  const ascii = text.replace(FLOAT_SPACE, '').replace(/\p{Nd}/gu, (d) => (/[0-9]/.test(d) ? d : asciiDigit(d)))
+  const ascii = text
+    .replace(FLOAT_SPACE, '')
+    .replace(/\p{Nd}/gu, (d) => (/[0-9]/.test(d) ? d : asciiDigit(d)))
   return INT.test(ascii) ? Number(ascii.replaceAll('_', '')) : null
 }
 
-const isLeap = (year: number) => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+const isLeap = (year: number) =>
+  year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
 
 /** A real date of the proleptic Gregorian calendar, years 1 to 9999, as
  * `datetime.date` takes it. */
 export const isValidDate = (year: number, month: number, day: number) =>
-  year >= 1 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= daysIn(year, month)
+  year >= 1 &&
+  year <= 9999 &&
+  month >= 1 &&
+  month <= 12 &&
+  day >= 1 &&
+  day <= daysIn(year, month)
 
-const daysIn = (year: number, month: number) => (month === 2 ? (isLeap(year) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31)
+const daysIn = (year: number, month: number) =>
+  month === 2
+    ? isLeap(year)
+      ? 29
+      : 28
+    : [4, 6, 9, 11].includes(month)
+      ? 30
+      : 31
 
 /** Days from 1970-01-01 to a proleptic Gregorian date, and back (Howard
  * Hinnant's civil algorithms), free of `Date`'s two-digit years. */
@@ -414,7 +466,8 @@ const daysFromCivil = (year: number, month: number, day: number): number => {
   const y = month <= 2 ? year - 1 : year
   const era = Math.floor(y / 400)
   const yoe = y - era * 400
-  const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1
+  const doy =
+    Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1
   const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy
   return era * 146_097 + doe - 719_468
 }
@@ -423,7 +476,13 @@ const civilFromDays = (days: number): [number, number, number] => {
   const z = days + 719_468
   const era = Math.floor(z / 146_097)
   const doe = z - era * 146_097
-  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365)
+  const yoe = Math.floor(
+    (doe -
+      Math.floor(doe / 1460) +
+      Math.floor(doe / 36_524) -
+      Math.floor(doe / 146_096)) /
+      365,
+  )
   const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100))
   const mp = Math.floor((5 * doy + 2) / 153)
   const day = doy - Math.floor((153 * mp + 2) / 5) + 1
@@ -436,7 +495,11 @@ const weekday = (days: number) => (((days + 3) % 7) + 7) % 7
 
 /** The date of an ISO week date, or null when the week or the day is out
  * of range (CPython's `iso_to_ymd`). */
-const fromIsoWeek = (year: number, week: number, day: number): [number, number, number] | null => {
+const fromIsoWeek = (
+  year: number,
+  week: number,
+  day: number,
+): [number, number, number] | null => {
   const first = daysFromCivil(year, 1, 1)
   const firstWeekday = weekday(first)
   if (week <= 0 || week >= 53) {
@@ -497,7 +560,10 @@ export const pyIsoDate = (text: string): string | null => {
   }
   if (ymd === null) return null
   const [y, m, d] = ymd
-  if (!(y >= 1 && y <= 9999 && m >= 1 && m <= 12 && d >= 1 && d <= daysIn(y, m))) return null
+  if (
+    !(y >= 1 && y <= 9999 && m >= 1 && m <= 12 && d >= 1 && d <= daysIn(y, m))
+  )
+    return null
   const pad = (n: number, width: number) => String(n).padStart(width, '0')
   return `${pad(y, 4)}-${pad(m, 2)}-${pad(d, 2)}`
 }
@@ -505,14 +571,23 @@ export const pyIsoDate = (text: string): string | null => {
 // Python's ordering of tuples, for sort keys. A `number` stands for a float (or an int that fits one exactly), a
 // `bigint` for any int, and a boolean for the int it is in Python.
 
-export type PyOrderable = number | bigint | string | boolean | null | readonly PyOrderable[]
+export type PyOrderable =
+  | number
+  | bigint
+  | string
+  | boolean
+  | null
+  | readonly PyOrderable[]
 
 type Numeric = number | bigint | boolean
 
 const isNumeric = (value: PyOrderable): value is Numeric =>
-  typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean'
+  typeof value === 'number' ||
+  typeof value === 'bigint' ||
+  typeof value === 'boolean'
 
-const asNumber = (value: Numeric): number | bigint => (typeof value === 'boolean' ? (value ? 1n : 0n) : value)
+const asNumber = (value: Numeric): number | bigint =>
+  typeof value === 'boolean' ? (value ? 1n : 0n) : value
 
 /** -1, 0 or 1 for an int against a float, exactly; NaN for a NaN. */
 const compareIntFloat = (int: bigint, float: number): number => {
@@ -555,10 +630,17 @@ const compareStrings = (a: string, b: string): number => {
   return a.length < b.length ? -1 : a.length > b.length ? 1 : 0
 }
 
-const isTuple = (value: PyOrderable): value is readonly PyOrderable[] => Array.isArray(value)
+const isTuple = (value: PyOrderable): value is readonly PyOrderable[] =>
+  Array.isArray(value)
 
 const kind = (value: PyOrderable): string =>
-  value === null ? 'NoneType' : isTuple(value) ? 'tuple' : isNumeric(value) ? 'number' : typeof value
+  value === null
+    ? 'NoneType'
+    : isTuple(value)
+      ? 'tuple'
+      : isNumeric(value)
+        ? 'number'
+        : typeof value
 
 /** Python's `a == b` for these values. */
 const equal = (a: PyOrderable, b: PyOrderable): boolean => {
@@ -587,7 +669,10 @@ const order = (a: PyOrderable, b: PyOrderable): number => {
     }
     return a.length < b.length ? -1 : a.length > b.length ? 1 : 0
   }
-  throw pythonError('TypeError', `'<' not supported between instances of '${kind(a)}' and '${kind(b)}'`)
+  throw pythonError(
+    'TypeError',
+    `'<' not supported between instances of '${kind(a)}' and '${kind(b)}'`,
+  )
 }
 
 /**
@@ -600,7 +685,10 @@ const order = (a: PyOrderable, b: PyOrderable): number => {
  * inverted, never sort and then reverse: Python keeps ties in input order
  * both ways.
  */
-export const compareTuple = (a: readonly PyOrderable[], b: readonly PyOrderable[]): -1 | 0 | 1 => {
+export const compareTuple = (
+  a: readonly PyOrderable[],
+  b: readonly PyOrderable[],
+): -1 | 0 | 1 => {
   const result = order(a, b)
   return result < 0 ? -1 : result > 0 ? 1 : 0
 }
@@ -613,7 +701,15 @@ const instant =
 export const pyIsoInstantUtc = (text: string): string | null => {
   const match = instant.exec(text)
   if (!match) return null
-  const [, date, hour = '00', minute = '00', second = '00', digits = '', offset = 'Z'] = match
+  const [
+    ,
+    date,
+    hour = '00',
+    minute = '00',
+    second = '00',
+    digits = '',
+    offset = 'Z',
+  ] = match
   const day = pyIsoDate(date!)
   if (!day) return null
   const zone = offset.length === 3 ? offset + ':00' : offset

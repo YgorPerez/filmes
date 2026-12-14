@@ -5,7 +5,10 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { type EngineError, Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { listSessions } from '../sessions/directory.ts'
-import { recordedFeedback, type ToldReaction } from '../sessions/participation.ts'
+import {
+  recordedFeedback,
+  type ToldReaction,
+} from '../sessions/participation.ts'
 import { textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
@@ -50,21 +53,34 @@ export interface HouseholdHistory {
 /** The history of Casa `household`, to a Dono member. */
 export const householdHistory = (input: {
   readonly household: string
-}): Effect.Effect<HouseholdHistory, EngineError | SqliteError, EngineServices | Run> =>
+}): Effect.Effect<
+  HouseholdHistory,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const household = yield* readHousehold(input)
     const { weights } = yield* Environment
     const { today } = yield* Run
     const { sessions } = yield* listSessions
-    const own = sessions.filter((s) => s.household?.household === household.household)
-    const told = yield* Effect.forEach(own, (s) => (s.open ? Effect.succeed(null) : recordedFeedback(s.id)))
+    const own = sessions.filter(
+      (s) => s.household?.household === household.household,
+    )
+    const told = yield* Effect.forEach(own, (s) =>
+      s.open ? Effect.succeed(null) : recordedFeedback(s.id),
+    )
     const [titles, group] = yield* (yield* Sqlite).read((db) =>
       Effect.all([
         Effect.forEach(own, (s) =>
           s.chosen === null
             ? Effect.succeed(null)
-            : Effect.map(db.all(`SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`, s.chosen), (rows) =>
-                rows[0] === undefined ? null : textOrNull(rows[0], 'titulo'),
+            : Effect.map(
+                db.all(
+                  `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+                  s.chosen,
+                ),
+                (rows) =>
+                  rows[0] === undefined ? null : textOrNull(rows[0], 'titulo'),
               ),
         ),
         groupSatisfaction(db, household.members, weights.satisfaction.window, {
@@ -88,7 +104,8 @@ export const householdHistory = (input: {
         const mine = group.people.get(person)
         return {
           person,
-          satisfaction: mine === undefined ? null : pyRound(mine.satisfaction, 4),
+          satisfaction:
+            mine === undefined ? null : pyRound(mine.satisfaction, 4),
           sessions: mine?.sessions ?? 0,
         }
       }),

@@ -1,5 +1,9 @@
 import { pyDecodeUtf8 } from '../compat/utf8.ts'
-import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
 import type { LetterboxdRow } from './backups.ts'
 import {
   attempt,
@@ -37,13 +41,20 @@ export class CsvError extends Error {
 /** `csv.field_size_limit()`'s default. */
 const FIELD_LIMIT = 131_072
 
-type State = 'start_record' | 'start_field' | 'in_field' | 'in_quoted_field' | 'quote_in_quoted_field' | 'eat_crnl'
+type State =
+  | 'start_record'
+  | 'start_field'
+  | 'in_field'
+  | 'in_quoted_field'
+  | 'quote_in_quoted_field'
+  | 'eat_crnl'
 
 const EOL = null
 
 /** The lines `StringIO(text, newline="")` iterates: split after "\n",
  * "\r" or "\r\n", each with its ending. */
-const lines = (text: string): string[] => text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? []
+const lines = (text: string): string[] =>
+  text.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? []
 
 /** `csv.reader`: one record per `next()`, `null` at the end (a blank line
  * is an empty record, as Python's). `strict: false` is the default
@@ -76,7 +87,8 @@ export class CsvReader {
   }
 
   private add(char: string) {
-    if (this.fieldLength >= FIELD_LIMIT) throw new CsvError(`field larger than field limit (${FIELD_LIMIT})`)
+    if (this.fieldLength >= FIELD_LIMIT)
+      throw new CsvError(`field larger than field limit (${FIELD_LIMIT})`)
     this.field += char
     this.fieldLength += 1
   }
@@ -121,7 +133,8 @@ export class CsvReader {
           this.save()
           this.state = 'start_field'
         } else if (newline || char === EOL) this.endOfLine(char)
-        else if (this.strict) throw new CsvError(`'${this.delimiter}' expected after '"'`)
+        else if (this.strict)
+          throw new CsvError(`'${this.delimiter}' expected after '"'`)
         else {
           this.add(char)
           this.state = 'in_field'
@@ -130,7 +143,10 @@ export class CsvReader {
       case 'eat_crnl':
         if (newline) return
         if (char === EOL) this.state = 'start_record'
-        else throw new CsvError("new-line character seen in unquoted field - do you need to open the file with newline=''?")
+        else
+          throw new CsvError(
+            "new-line character seen in unquoted field - do you need to open the file with newline=''?",
+          )
         return
     }
   }
@@ -235,7 +251,9 @@ export const isDay = (text: string): boolean => {
   const match = DAY.exec(text)
   if (match === null) return false
   const date = new Date(`${text}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
+  )
 }
 
 const hasColumns = (reader: CsvDictReader): boolean => {
@@ -258,19 +276,28 @@ export const isImdbRatings = (content: Uint8Array): boolean => {
 
 /** The rows of the CSV, in its order: `name` is the file's name, for the
  * messages. A row that breaks the format throws `invalid_file`. */
-const readImdbRatings = (name: string, content: Uint8Array): ImdbRatingRow[] => {
+const readImdbRatings = (
+  name: string,
+  content: Uint8Array,
+): ImdbRatingRow[] => {
   const decoded = pyDecodeUtf8(content, true)
-  if (decoded.error !== undefined) throw invalid(`${name}: o CSV do IMDb não está em UTF-8`)
+  if (decoded.error !== undefined)
+    throw invalid(`${name}: o CSV do IMDb não está em UTF-8`)
   try {
     const reader = new CsvDictReader(decoded.text)
-    if (!hasColumns(reader)) throw invalid(`${name}: CSV sem as colunas Const, Your Rating e Date Rated do IMDb`)
+    if (!hasColumns(reader))
+      throw invalid(
+        `${name}: CSV sem as colunas Const, Your Rating e Date Rated do IMDb`,
+      )
     const rows: ImdbRatingRow[] = []
     for (const { row, lineNum } of reader.rows()) {
       const where = `${name}, linha ${lineNum}`
       const film = (row.get('Const') ?? '').trim()
-      if (!TCONST.test(film)) throw invalid(`${where}: Const não é um ID do IMDb (tt…)`)
+      if (!TCONST.test(film))
+        throw invalid(`${where}: Const não é um ID do IMDb (tt…)`)
       const rating = (row.get('Your Rating') ?? '').trim()
-      if (!RATING.test(rating)) throw invalid(`${where}: nota fora da escala inteira de 1 a 10`)
+      if (!RATING.test(rating))
+        throw invalid(`${where}: nota fora da escala inteira de 1 a 10`)
       const date = (row.get('Date Rated') ?? '').trim()
       if (!isDay(date)) throw invalid(`${where}: data inválida em Date Rated`)
       const title = (row.get('Title') ?? '').trim()
@@ -346,21 +373,32 @@ export interface CsvMappedRow {
 }
 
 const usage = (message: string) => engineError('invalid_usage', message)
-const csvMappedFileInvalid = (message: string) => engineError('invalid_file', message)
+const csvMappedFileInvalid = (message: string) =>
+  engineError('invalid_file', message)
 
-const CsvMappedFileCOLUMNS = ['imdb', 'title', 'year', 'date', 'rating'] as const
+const CsvMappedFileCOLUMNS = [
+  'imdb',
+  'title',
+  'year',
+  'date',
+  'rating',
+] as const
 
 /** The mapping, checked against the header: `invalid_usage` when it names
  * no film, a column the file lacks, a Nota without its scale or a kind
  * that does not exist. */
 const checkMapping = (mapping: CsvMapping, header: readonly string[]): void => {
-  if (!CSV_FILE_KINDS.includes(mapping.kind)) throw usage('o tipo do CSV é Notas, Já vistos ou Watchlist')
-  if (!mapping.imdb && !mapping.title) throw usage('diga qual coluna tem o ID do IMDb ou o título do filme')
+  if (!CSV_FILE_KINDS.includes(mapping.kind))
+    throw usage('o tipo do CSV é Notas, Já vistos ou Watchlist')
+  if (!mapping.imdb && !mapping.title)
+    throw usage('diga qual coluna tem o ID do IMDb ou o título do filme')
   for (const column of CsvMappedFileCOLUMNS) {
     const name = mapping[column]
-    if (name && !header.includes(name)) throw usage(`o CSV não tem a coluna ${name}`)
+    if (name && !header.includes(name))
+      throw usage(`o CSV não tem a coluna ${name}`)
   }
-  if (mapping.kind === 'ratings' && !mapping.rating) throw usage('um CSV de Notas precisa da coluna da nota')
+  if (mapping.kind === 'ratings' && !mapping.rating)
+    throw usage('um CSV de Notas precisa da coluna da nota')
   if (mapping.rating && !CSV_SCALES.includes(mapping.scale as CsvScale))
     throw usage('diga a escala da nota: 1 a 5, 1 a 10 ou 0 a 100')
 }
@@ -369,7 +407,9 @@ const checkMapping = (mapping: CsvMapping, header: readonly string[]): void => {
  * encoding a spreadsheet saves in. */
 export const csvText = (content: Uint8Array): string => {
   const decoded = pyDecodeUtf8(content, true)
-  return decoded.error === undefined ? decoded.text : new TextDecoder('windows-1252').decode(content)
+  return decoded.error === undefined
+    ? decoded.text
+    : new TextDecoder('windows-1252').decode(content)
 }
 
 /** The delimiter of the header line: a comma, or a spreadsheet's `;` or
@@ -382,14 +422,16 @@ const delimiterOf = (text: string): string => {
 }
 
 /** A reader over the text, with its delimiter. */
-const csvReader = (text: string): CsvDictReader => new CsvDictReader(text, delimiterOf(text))
+const csvReader = (text: string): CsvDictReader =>
+  new CsvDictReader(text, delimiterOf(text))
 
 /** The header's columns; `invalid_file` when the text is no CSV. */
 const csvHeader = (name: string, text: string): string[] => {
   try {
     return [...(csvReader(text).fieldnames ?? [])]
   } catch (error) {
-    if (error instanceof CsvError) throw csvMappedFileInvalid(`${name}: CSV inválido`)
+    if (error instanceof CsvError)
+      throw csvMappedFileInvalid(`${name}: CSV inválido`)
     throw error
   }
 }
@@ -405,12 +447,15 @@ const ratingOf = (cell: string, scale: CsvScale, where: string): number => {
   const value = Number(cell.replace(',', '.'))
   const [low, high] = RANGES[scale]
   if (!Number.isFinite(value) || value < low || value > high)
-    throw csvMappedFileInvalid(`${where}: nota fora da escala de ${scale === 100 ? 0 : 1} a ${scale}`)
+    throw csvMappedFileInvalid(
+      `${where}: nota fora da escala de ${scale === 100 ? 0 : 1} a ${scale}`,
+    )
   return value
 }
 
 /** The Nota on the Notas' 0.5 to 5, to the nearest half. */
-const toNota = (rating: number, scale: CsvScale): number => Math.max(0.5, Math.round((rating / scale) * 10) / 2)
+const toNota = (rating: number, scale: CsvScale): number =>
+  Math.max(0.5, Math.round((rating / scale) * 10) / 2)
 
 const DMY = /^([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4})$/
 
@@ -418,28 +463,40 @@ const DMY = /^([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{4})$/
  * Brazilian day/month/year. */
 const dateOf = (cell: string, where: string): string => {
   const dmy = DMY.exec(cell)
-  const day = dmy ? `${dmy[3]}-${dmy[2]?.padStart(2, '0')}-${dmy[1]?.padStart(2, '0')}` : cell.slice(0, 10)
-  if (!isDay(day)) throw csvMappedFileInvalid(`${where}: data inválida (${cell})`)
+  const day = dmy
+    ? `${dmy[3]}-${dmy[2]?.padStart(2, '0')}-${dmy[1]?.padStart(2, '0')}`
+    : cell.slice(0, 10)
+  if (!isDay(day))
+    throw csvMappedFileInvalid(`${where}: data inválida (${cell})`)
   return day
 }
 
 const yearOf = (cell: string, where: string): number | null => {
   if (cell === '') return null
-  if (!/^[0-9]{4}$/.test(cell)) throw csvMappedFileInvalid(`${where}: ano inválido (${cell})`)
+  if (!/^[0-9]{4}$/.test(cell))
+    throw csvMappedFileInvalid(`${where}: ano inválido (${cell})`)
   return Number(cell)
 }
 
-const cellOf = (row: CsvRow, column: string | undefined): string => (column ? (row.get(column) ?? '').trim() : '')
+const cellOf = (row: CsvRow, column: string | undefined): string =>
+  column ? (row.get(column) ?? '').trim() : ''
 
 /** One row of the file; null when it names no film (a blank line of the
  * spreadsheet). */
-const mappedRow = (row: CsvRow, line: number, document: CsvDocument): CsvMappedRow | null => {
+const mappedRow = (
+  row: CsvRow,
+  line: number,
+  document: CsvDocument,
+): CsvMappedRow | null => {
   const { mapping } = document
   const where = `${document.name}, linha ${line}`
   const id = cellOf(row, mapping.imdb)
   const imdb = TCONST.test(id) ? id : null
   // One column may hold either: the id when it is one, else the title.
-  const title = imdb !== null && mapping.title === mapping.imdb ? '' : cellOf(row, mapping.title)
+  const title =
+    imdb !== null && mapping.title === mapping.imdb
+      ? ''
+      : cellOf(row, mapping.title)
   if (imdb === null && title === '') {
     if (id === '') return null
     throw csvMappedFileInvalid(`${where}: ${id} não é um ID do IMDb (tt…)`)
@@ -451,7 +508,10 @@ const mappedRow = (row: CsvRow, line: number, document: CsvDocument): CsvMappedR
     imdb,
     title: title === '' ? null : title,
     year: yearOf(cellOf(row, mapping.year), where),
-    rating: rating === '' || mapping.scale === undefined ? null : ratingOf(rating, mapping.scale, where),
+    rating:
+      rating === '' || mapping.scale === undefined
+        ? null
+        : ratingOf(rating, mapping.scale, where),
     date: date === '' ? document.importedOn : dateOf(date, where),
   }
 }
@@ -468,7 +528,8 @@ export const readCsvDocument = (document: CsvDocument): CsvMappedRow[] => {
     }
     return rows
   } catch (error) {
-    if (error instanceof CsvError) throw csvMappedFileInvalid(`${document.name}: CSV inválido`)
+    if (error instanceof CsvError)
+      throw csvMappedFileInvalid(`${document.name}: CSV inválido`)
     throw error
   }
 }
@@ -483,9 +544,15 @@ const fileOf = (kind: CsvFileKind, rated: boolean): LetterboxdRow['file'] => {
 
 /** The row in the Letterboxd import's shape: Fonte "CSV <name> de
  * <Pessoa>", `fato_id` starting `csv:`. */
-export const letterboxdRowOf = (row: CsvMappedRow, document: CsvDocument): LetterboxdRow => {
+export const letterboxdRowOf = (
+  row: CsvMappedRow,
+  document: CsvDocument,
+): LetterboxdRow => {
   const { kind, scale } = document.mapping
-  const rating = row.rating === null || scale === undefined || kind === 'watchlist' ? null : toNota(row.rating, scale)
+  const rating =
+    row.rating === null || scale === undefined || kind === 'watchlist'
+      ? null
+      : toNota(row.rating, scale)
   return {
     file: fileOf(kind, rating !== null),
     name: row.title ?? row.imdb ?? '',
@@ -507,13 +574,19 @@ export const letterboxdRowOf = (row: CsvMappedRow, document: CsvDocument): Lette
 export const encodeCsvDocument = (document: CsvDocument): Uint8Array =>
   new TextEncoder().encode(`${JSON.stringify(document, null, 2)}\n`)
 
-const isScale = (value: unknown): value is CsvScale => CSV_SCALES.includes(value as CsvScale)
+const isScale = (value: unknown): value is CsvScale =>
+  CSV_SCALES.includes(value as CsvScale)
 
-const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined
 
 /** The kept document back; `invalid_data` when it is not one. */
-export const decodeCsvDocument = (path: string, content: Uint8Array): CsvDocument => {
-  const broken = () => engineError('invalid_data', `${path}: documento do CSV inválido`)
+export const decodeCsvDocument = (
+  path: string,
+  content: Uint8Array,
+): CsvDocument => {
+  const broken = () =>
+    engineError('invalid_data', `${path}: documento do CSV inválido`)
   let parsed: unknown
   try {
     parsed = JSON.parse(new TextDecoder().decode(content))
@@ -548,12 +621,21 @@ export const decodeCsvDocument = (path: string, content: Uint8Array): CsvDocumen
 }
 
 /** The documents in record order, each file name's newest only. */
-export const newestByName = (documents: readonly CsvDocument[]): CsvDocument[] =>
-  documents.filter((document, i) => documents.findLastIndex((other) => other.name === document.name) === i)
+export const newestByName = (
+  documents: readonly CsvDocument[],
+): CsvDocument[] =>
+  documents.filter(
+    (document, i) =>
+      documents.findLastIndex((other) => other.name === document.name) === i,
+  )
 
 /** Every row of her documents in the Letterboxd import's shape. */
-export const csvLetterboxdRows = (documents: readonly CsvDocument[]): LetterboxdRow[] =>
-  newestByName(documents).flatMap((document) => readCsvDocument(document).map((row) => letterboxdRowOf(row, document)))
+export const csvLetterboxdRows = (
+  documents: readonly CsvDocument[],
+): LetterboxdRow[] =>
+  newestByName(documents).flatMap((document) =>
+    readCsvDocument(document).map((row) => letterboxdRowOf(row, document)),
+  )
 
 // The rows of an IMDb Watchlist CSV (#643): the list's Export, the same shape as "Your Ratings" with `Created` the
 // day the title went on the list. Newer exports also carry `Your Rating` and `Date Rated`, empty, so the header
@@ -575,7 +657,9 @@ const reader = (content: Uint8Array): CsvDictReader | null => {
   try {
     const csv = new CsvDictReader(decoded.text)
     const header = new Set(csv.fieldnames ?? [])
-    return ImdbWatchlistCOLUMNS.every((column) => header.has(column)) ? csv : null
+    return ImdbWatchlistCOLUMNS.every((column) => header.has(column))
+      ? csv
+      : null
   } catch (error) {
     if (error instanceof CsvError) return null
     throw error
@@ -583,11 +667,15 @@ const reader = (content: Uint8Array): CsvDictReader | null => {
 }
 
 /** Whether the bytes are an IMDb Watchlist CSV, by its header. */
-export const isImdbWatchlist = (content: Uint8Array): boolean => reader(content) !== null
+export const isImdbWatchlist = (content: Uint8Array): boolean =>
+  reader(content) !== null
 
 /** The rows of the Watchlist CSV, in its order; `name` is the file's name,
  * for the messages. A row that breaks the format throws `invalid_file`. */
-const readImdbWatchlist = (name: string, content: Uint8Array): ImdbWatchlistRow[] => {
+const readImdbWatchlist = (
+  name: string,
+  content: Uint8Array,
+): ImdbWatchlistRow[] => {
   const csv = reader(content)
   if (csv === null) throw invalid(`${name}: CSV da Watchlist do IMDb inválido`)
   try {
@@ -595,7 +683,8 @@ const readImdbWatchlist = (name: string, content: Uint8Array): ImdbWatchlistRow[
     for (const { row, lineNum } of csv.rows()) {
       const where = `${name}, linha ${lineNum}`
       const film = (row.get('Const') ?? '').trim()
-      if (!TCONST.test(film)) throw invalid(`${where}: Const não é um ID do IMDb (tt…)`)
+      if (!TCONST.test(film))
+        throw invalid(`${where}: Const não é um ID do IMDb (tt…)`)
       const date = (row.get('Created') ?? '').trim().slice(0, 10)
       if (!isDay(date)) throw invalid(`${where}: data inválida em Created`)
       const title = (row.get('Title') ?? '').trim()
@@ -648,14 +737,27 @@ const isWatchlist = (row: ImdbRow) => row.rating === null
 
 /** The rows of every CSV the Pessoa has stored, in record order, with the
  * Watchlist of the latest Watchlist CSV only. */
-const personImdbFiles = (person: Person): Effect.Effect<ExportRows<ImdbRow>[], EngineError, Environment | DataStore> =>
-  storedImports(person, IMDB_KIND, (path, content) => attempt(() => readImdbFile(basename(path), content)))
+const personImdbFiles = (
+  person: Person,
+): Effect.Effect<ExportRows<ImdbRow>[], EngineError, Environment | DataStore> =>
+  storedImports(person, IMDB_KIND, (path, content) =>
+    attempt(() => readImdbFile(basename(path), content)),
+  )
 
-const personImdbRows = (person: Person): Effect.Effect<ImdbRow[], EngineError, Environment | DataStore> =>
-  Effect.map(personImdbFiles(person), (files) => withLatestWatchlist(files, isWatchlist))
+const personImdbRows = (
+  person: Person,
+): Effect.Effect<ImdbRow[], EngineError, Environment | DataStore> =>
+  Effect.map(personImdbFiles(person), (files) =>
+    withLatestWatchlist(files, isWatchlist),
+  )
 
 /** Writes one row's Fato: a Nota, or a [watchlist] entry. */
-const insertRow = (db: Connection, person: Person, row: ImdbRow, source: string): Effect.Effect<void, SqliteError> =>
+const insertRow = (
+  db: Connection,
+  person: Person,
+  row: ImdbRow,
+  source: string,
+): Effect.Effect<void, SqliteError> =>
   row.rating === null
     ? db.run(
         `INSERT INTO watchlist (fato_id, pessoa, filme_id, fonte, data)
@@ -669,7 +771,14 @@ const insertRow = (db: Connection, person: Person, row: ImdbRow, source: string)
     : db.run(
         `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota)
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
-        factId(IMDB_KIND, 'notas', person.slug, row.film, row.date, pyFloat(row.rating)),
+        factId(
+          IMDB_KIND,
+          'notas',
+          person.slug,
+          row.film,
+          row.date,
+          pyFloat(row.rating),
+        ),
         person.slug,
         row.film,
         source,
@@ -685,20 +794,31 @@ export interface ImdbOutside {
 
 /** Replaces the Pessoa's IMDb Fatos by those of the rows; the titles left
  * out, each once, in the order the rows had them. */
-const loadPerson = (db: Connection, person: Person, rows: readonly ImdbRow[]): Effect.Effect<ImdbOutside[], SqliteError> =>
+const loadPerson = (
+  db: Connection,
+  person: Person,
+  rows: readonly ImdbRow[],
+): Effect.Effect<ImdbOutside[], SqliteError> =>
   Effect.gen(function* () {
-    for (const table of FACT_TABLES) yield* db.run(`DELETE FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'imdb:%'`, person.slug)
+    for (const table of FACT_TABLES)
+      yield* db.run(
+        `DELETE FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'imdb:%'`,
+        person.slug,
+      )
     const source = `IMDb de ${person.name}`
     const known = new Map<string, boolean>()
     const outside = new Map<string, ImdbOutside>()
     for (const row of rows) {
       let inCatalog = known.get(row.film)
       if (inCatalog === undefined) {
-        inCatalog = (yield* db.get('SELECT 1 FROM filmes WHERE id = ?', row.film)) !== undefined
+        inCatalog =
+          (yield* db.get('SELECT 1 FROM filmes WHERE id = ?', row.film)) !==
+          undefined
         known.set(row.film, inCatalog)
       }
       if (!inCatalog) {
-        if (!outside.has(row.film)) outside.set(row.film, { film: row.film, title: row.title })
+        if (!outside.has(row.film))
+          outside.set(row.film, { film: row.film, title: row.title })
         continue
       }
       yield* insertRow(db, person, row, source)
@@ -707,7 +827,9 @@ const loadPerson = (db: Connection, person: Person, rows: readonly ImdbRow[]): E
   })
 
 /** Redoes every Pessoa's IMDb Fatos: the rebuild. */
-export const loadImdbRatings = (db: Connection): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
+export const loadImdbRatings = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const person of yield* readPeople) {
       const rows = yield* personImdbRows(person)
@@ -717,15 +839,18 @@ export const loadImdbRatings = (db: Connection): Effect.Effect<void, EngineError
 
 /** Every IMDb Fato wiped and loaded again, in its own write: what the app
  * runs on start (#104), like `reloadTrakt`. */
-export const reloadImdb: Effect.Effect<void, EngineError | SqliteError, Environment | Sqlite | DataStore> = Effect.flatMap(
-  Sqlite,
-  (sqlite) =>
-    sqlite.write((db) =>
-      Effect.gen(function* () {
-        for (const table of FACT_TABLES) yield* db.run(`DELETE FROM ${table} WHERE fato_id LIKE 'imdb:%'`)
-        yield* loadImdbRatings(db)
-      }),
-    ),
+export const reloadImdb: Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.flatMap(Sqlite, (sqlite) =>
+  sqlite.write((db) =>
+    Effect.gen(function* () {
+      for (const table of FACT_TABLES)
+        yield* db.run(`DELETE FROM ${table} WHERE fato_id LIKE 'imdb:%'`)
+      yield* loadImdbRatings(db)
+    }),
+  ),
 )
 
 /** Redoes the Pessoa's IMDb Fatos from the CSVs she has now, even none. */
@@ -733,14 +858,20 @@ export const reloadPersonImdb = (
   db: Connection,
   person: Person,
 ): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
-  Effect.flatMap(personImdbRows(person), (rows) => Effect.asVoid(loadPerson(db, person, rows)))
+  Effect.flatMap(personImdbRows(person), (rows) =>
+    Effect.asVoid(loadPerson(db, person, rows)),
+  )
 
 /** The titles of all her CSVs the Catálogo does not have, each once
  * (#348): what the notice of each import said was left out. */
 export const imdbLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const outside = new Map<string, LeftOutFilm>()
     for (const row of yield* personImdbRows(person))
@@ -751,12 +882,23 @@ export const imdbLeftOut = (
 
 export type ImdbFactCounts = Readonly<Record<'ratings' | 'watchlist', number>>
 
-const countIn = (db: Connection, table: (typeof FACT_TABLES)[number], slug: string): Effect.Effect<number, SqliteError> =>
-  Effect.map(db.get(`SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'imdb:%'`, slug), (row) =>
-    Number(row?.n ?? 0),
+const countIn = (
+  db: Connection,
+  table: (typeof FACT_TABLES)[number],
+  slug: string,
+): Effect.Effect<number, SqliteError> =>
+  Effect.map(
+    db.get(
+      `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'imdb:%'`,
+      slug,
+    ),
+    (row) => Number(row?.n ?? 0),
   )
 
-export const imdbFactCounts = (db: Connection, slug: string): Effect.Effect<ImdbFactCounts, SqliteError> =>
+export const imdbFactCounts = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<ImdbFactCounts, SqliteError> =>
   Effect.all({
     ratings: countIn(db, 'notas', slug),
     watchlist: countIn(db, 'watchlist', slug),
@@ -791,9 +933,15 @@ export interface ImdbImportInput {
  * Fatos from all her CSVs. */
 export const importImdb = (
   input: ImdbImportInput,
-): Effect.Effect<ImdbImport, EngineError | SqliteError | GitError, Environment | Sqlite | Run | DataStore> =>
+): Effect.Effect<
+  ImdbImport,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | DataStore
+> =>
   Effect.gen(function* () {
-    const file = yield* attempt(() => readImdbFile(input.original, input.content))
+    const file = yield* attempt(() =>
+      readImdbFile(input.original, input.content),
+    )
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -807,9 +955,19 @@ export const importImdb = (
           const before = yield* imdbFactCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
           const stored = yield* personImdbFiles(person)
-          const outsideCatalog = yield* loadPerson(db, person, withLatestWatchlist([...stored, file], isWatchlist))
+          const outsideCatalog = yield* loadPerson(
+            db,
+            person,
+            withLatestWatchlist([...stored, file], isWatchlist),
+          )
           const after = yield* imdbFactCounts(db, person.slug)
-          const kept = yield* storeImport(person, IMDB_KIND, input.original, input.content, 'csv')
+          const kept = yield* storeImport(
+            person,
+            IMDB_KIND,
+            input.original,
+            input.content,
+            'csv',
+          )
           return {
             person: person.slug,
             file: kept.file,

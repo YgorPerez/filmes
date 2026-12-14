@@ -4,9 +4,18 @@ import { IconGrid } from './icons'
 // A frame for the design system's stories (#986): the canvas, in the light or the dark theme whatever the browser
 // prefers, so each story shows both.
 
-export function ThemeFrame({ theme, children }: { theme: 'light' | 'dark'; children: ReactNode }) {
+export function ThemeFrame({
+  theme,
+  children,
+}: {
+  theme: 'light' | 'dark'
+  children: ReactNode
+}) {
   return (
-    <div data-theme={theme} className="min-h-full bg-canvas p-4 font-ui text-fg">
+    <div
+      data-theme={theme}
+      className="min-h-full bg-canvas p-4 font-ui text-fg"
+    >
       {children}
     </div>
   )
@@ -67,7 +76,8 @@ const TYPE = [
   {
     name: 'body-l · 17',
     cls: 'text-body-l',
-    sample: 'Rio de Janeiro, 1971. Eunice vê a família mudar quando o marido é levado.',
+    sample:
+      'Rio de Janeiro, 1971. Eunice vê a família mudar quando o marido é levado.',
   },
   {
     name: 'body-m · 15',
@@ -102,7 +112,10 @@ export function Specimen() {
       <ul className="grid gap-2 min-[560px]:grid-cols-2">
         {COLOURS.map((c) => (
           <li key={c.name} className="flex items-center gap-3">
-            <span aria-hidden="true" className={`size-11 shrink-0 rounded-sm border border-line ${c.swatch}`} />
+            <span
+              aria-hidden="true"
+              className={`size-11 shrink-0 rounded-sm border border-line ${c.swatch}`}
+            />
             <span>
               <span className="block text-control-s">{c.name}</span>
               <span className="block text-caption text-fg-2">{c.role}</span>
@@ -123,7 +136,10 @@ export function Specimen() {
       <ul className="flex flex-wrap gap-4">
         {RADII.map((r) => (
           <li key={r.name} className="flex flex-col items-center gap-1">
-            <span aria-hidden="true" className={`size-14 border-(length:--border-width-stroke) border-line-strong bg-raised ${r.cls}`} />
+            <span
+              aria-hidden="true"
+              className={`size-14 border-(length:--border-width-stroke) border-line-strong bg-raised ${r.cls}`}
+            />
             <span className="text-caption text-fg-2">{r.name}</span>
           </li>
         ))}

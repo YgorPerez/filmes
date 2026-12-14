@@ -51,7 +51,13 @@ const QID = /^Q\d+$/u
 
 /** The person `name` names: `null` when none, `undefined` when more than
  * one. */
-export const personNamed = (name: string): Effect.Effect<NamedPerson | null | undefined, EngineError | SqliteError, Sqlite> =>
+export const personNamed = (
+  name: string,
+): Effect.Effect<
+  NamedPerson | null | undefined,
+  EngineError | SqliteError,
+  Sqlite
+> =>
   Effect.gen(function* () {
     if (searchKey(name).length < SEARCH_MIN_LENGTH) return null
     // Two are enough to tell one from several: the exact ones come first.
@@ -62,18 +68,26 @@ export const personNamed = (name: string): Effect.Effect<NamedPerson | null | un
     })
     const [first, second] = people
     if (first === undefined) return null
-    return second === undefined || (first.exact && !second.exact) ? { id: first.id, label: first.label } : undefined
+    return second === undefined || (first.exact && !second.exact)
+      ? { id: first.id, label: first.label }
+      : undefined
   })
 
 /** Each name or QID as a QID, in order. A name of no person is
  * `unknown_target`; one of several is `invalid_usage`, naming them. */
-export const personIds = (items: ReadonlyArray<string>): Effect.Effect<string[], EngineError | SqliteError, Sqlite> =>
+export const personIds = (
+  items: ReadonlyArray<string>,
+): Effect.Effect<string[], EngineError | SqliteError, Sqlite> =>
   Effect.forEach(items, (item) =>
     Effect.gen(function* () {
       const name = item.trim()
       if (QID.test(name)) return name
       const person = yield* personNamed(name)
-      if (person === null) return yield* engineError('unknown_target', `'${name}' não está no Catálogo`)
+      if (person === null)
+        return yield* engineError(
+          'unknown_target',
+          `'${name}' não está no Catálogo`,
+        )
       if (person) return person.id
       const { people } = yield* searchCatalog({
         query: name,
@@ -115,13 +129,18 @@ export const CLASSIND = 'P3216'
 /** The `propriedade` of TMDB's BR certification in `classificacoes`. */
 export const TMDB_CLASSIND = 'TMDB-BR'
 /** The properties on ClassInd's own scale, which beat any other system. */
-export const CLASSIND_PROPERTIES: ReadonlySet<string> = new Set([CLASSIND, TMDB_CLASSIND])
+export const CLASSIND_PROPERTIES: ReadonlySet<string> = new Set([
+  CLASSIND,
+  TMDB_CLASSIND,
+])
 /** Wikidata's MPA property; OMDb's `Rated` is read with its row. */
 export const MPA = 'P1657'
 
 /** Wikidata property → [system, {normalized label: rating}], in Python's
  * order (it breaks ties between systems). */
-const AGE_SYSTEMS: ReadonlyArray<readonly [string, string, Readonly<Record<string, AgeRating>>]> = [
+const AGE_SYSTEMS: ReadonlyArray<
+  readonly [string, string, Readonly<Record<string, AgeRating>>]
+> = [
   [
     CLASSIND,
     'ClassInd',
@@ -198,7 +217,8 @@ const AGE_SYSTEMS: ReadonlyArray<readonly [string, string, Readonly<Record<strin
       'tilladt for alle': 'L',
       'suitable for a general audience': 'L',
       '7': '6',
-      'suitable for a general audience, but not recommended for children under 7': '6',
+      'suitable for a general audience, but not recommended for children under 7':
+        '6',
       '11': '12',
       'for ages 11 and up': '12',
       '12': '12',
@@ -228,10 +248,13 @@ const AGE_SYSTEMS: ReadonlyArray<readonly [string, string, Readonly<Record<strin
 ]
 
 /** The systems in Python's order. */
-export const SYSTEM_ORDER: ReadonlyArray<string> = AGE_SYSTEMS.map(([, system]) => system)
+export const SYSTEM_ORDER: ReadonlyArray<string> = AGE_SYSTEMS.map(
+  ([, system]) => system,
+)
 
 /** The rating in years, to compare with the child's age. L is 0. */
-export const ratingAge = (rating: string): number => (rating === 'L' ? 0 : Number.parseInt(rating, 10))
+export const ratingAge = (rating: string): number =>
+  rating === 'L' ? 0 : Number.parseInt(rating, 10)
 
 const SPACES = new RegExp(`${PY_WHITESPACE_CLASS}+`, 'gu')
 
@@ -241,15 +264,20 @@ const normalize = (label: string, system: string): string => {
   const prefix = `${casefold(system)} `
   if (text.startsWith(prefix)) text = text.slice(prefix.length)
   if (system === 'BBFC') {
-    if (text.startsWith('certificado ')) text = text.slice('certificado '.length)
-    if (text.endsWith(' certificate')) text = text.slice(0, -' certificate'.length)
+    if (text.startsWith('certificado '))
+      text = text.slice('certificado '.length)
+    if (text.endsWith(' certificate'))
+      text = text.slice(0, -' certificate'.length)
   }
   return text
 }
 
 /** [system, rating] of a label, or `undefined` when the table does not take
  * it (Python's `converter`). */
-export const convertRating = (property: string, label: string): readonly [string, AgeRating] | undefined => {
+export const convertRating = (
+  property: string,
+  label: string,
+): readonly [string, AgeRating] | undefined => {
   const entry = AGE_SYSTEMS.find(([p]) => p === property)
   if (entry === undefined) return undefined
   const [, system, table] = entry
@@ -271,7 +299,10 @@ const TV_PARENTAL: Readonly<Record<string, AgeRating>> = {
 
 /** [system, rating] of a show's TMDB content rating, BR on ClassInd's row
  * and US on the TV Parental Guidelines'; `undefined` off the tables. */
-export const convertTmdbRating = (country: 'BR' | 'US', label: string): readonly [string, AgeRating] | undefined => {
+export const convertTmdbRating = (
+  country: 'BR' | 'US',
+  label: string,
+): readonly [string, AgeRating] | undefined => {
   if (country === 'BR') return convertRating(CLASSIND, label)
   const system = 'TV Parental Guidelines'
   const key = normalize(label, system)
@@ -284,7 +315,14 @@ export const convertTmdbRating = (country: 'BR' | 'US', label: string): readonly
 export type ClassIndRating = 'L' | '10' | '12' | '14' | '16' | '18'
 
 /** The badges, mildest first. */
-export const CLASSIND_BADGES = ['L', '10', '12', '14', '16', '18'] as const satisfies ReadonlyArray<ClassIndRating>
+export const CLASSIND_BADGES = [
+  'L',
+  '10',
+  '12',
+  '14',
+  '16',
+  '18',
+] as const satisfies ReadonlyArray<ClassIndRating>
 
 /** A ClassInd label ("ClassInd 14", "L", "AL") as a badge, or `null` when
  * the table does not take it. */
@@ -324,23 +362,35 @@ const EPISODE = 'tvEpisode'
 /** Python's `int(text)`. */
 const int = (text: string): number => {
   const value = pyParseInt(text)
-  if (value === null) throw pythonError('ValueError', `invalid literal for int() with base 10: ${pyReprStr(text)}`)
+  if (value === null)
+    throw pythonError(
+      'ValueError',
+      `invalid literal for int() with base 10: ${pyReprStr(text)}`,
+    )
   return value
 }
 
-const optionalInt = (text: string): number | null => (text === NULL ? null : int(text))
+const optionalInt = (text: string): number | null =>
+  text === NULL ? null : int(text)
 
 /** title.ratings: the votes and rating of each title with 100+ votes. */
 const readRatings = (catalog: string, ratings: Dump) =>
   Effect.gen(function* () {
     const ratingById = new Map<string, readonly [number, number]>()
-    yield* forEachBatch(tsvColumns(dumpPath(catalog, IMDB_RATINGS, ratings), ['tconst', 'averageRating', 'numVotes']), (rows) =>
-      Effect.sync(() => {
-        for (const [id, rating, votes] of rows) {
-          const count = int(votes!)
-          if (count >= MIN_VOTES) ratingById.set(id!, [pyParseFloat(rating!), count])
-        }
-      }),
+    yield* forEachBatch(
+      tsvColumns(dumpPath(catalog, IMDB_RATINGS, ratings), [
+        'tconst',
+        'averageRating',
+        'numVotes',
+      ]),
+      (rows) =>
+        Effect.sync(() => {
+          for (const [id, rating, votes] of rows) {
+            const count = int(votes!)
+            if (count >= MIN_VOTES)
+              ratingById.set(id!, [pyParseFloat(rating!), count])
+          }
+        }),
     )
     return ratingById
   })
@@ -360,16 +410,32 @@ const STAGING = `
 
 /** title.episode: the place of each episode of a title with 100+ votes
  * (no other can be a show of the Catálogo). */
-const stageEpisodePlaces = (db: Connection, catalog: string, episodes: Dump, ratingById: ReadonlyMap<string, unknown>) =>
+const stageEpisodePlaces = (
+  db: Connection,
+  catalog: string,
+  episodes: Dump,
+  ratingById: ReadonlyMap<string, unknown>,
+) =>
   forEachBatch(
-    tsvColumns(dumpPath(catalog, IMDB_EPISODES, episodes), ['tconst', 'parentTconst', 'seasonNumber', 'episodeNumber']),
+    tsvColumns(dumpPath(catalog, IMDB_EPISODES, episodes), [
+      'tconst',
+      'parentTconst',
+      'seasonNumber',
+      'episodeNumber',
+    ]),
     (rows) =>
       db.runMany(
         `INSERT OR REPLACE INTO temp.episode_places (id, serie_id, temporada, numero)
          VALUES (?, ?, ?, ?)`,
         (function* () {
           for (const [episode, show, season, number] of rows)
-            if (ratingById.has(show!)) yield [episode!, show!, optionalInt(season!), optionalInt(number!)]
+            if (ratingById.has(show!))
+              yield [
+                episode!,
+                show!,
+                optionalInt(season!),
+                optionalInt(number!),
+              ]
         })(),
       ),
   )
@@ -382,16 +448,33 @@ interface BasicsScan {
   readonly adults: string[][]
   readonly genres: Array<readonly [string, number, string]>
   /** The episodes of the batch at hand, for `episode_titles`. */
-  readonly episodes: Array<readonly [string, string, number | null, number | null]>
+  readonly episodes: Array<
+    readonly [string, string, number | null, number | null]
+  >
 }
 
 /** The `filmes` rows of a batch of title.basics; an adult title goes to
  * `adults` instead, each title's genres to `genres` and each episode to
  * `episodes`. */
 function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
-  for (const [film, type, title, original, adult, year, end, runtime, names] of rows) {
+  for (const [
+    film,
+    type,
+    title,
+    original,
+    adult,
+    year,
+    end,
+    runtime,
+    names,
+  ] of rows) {
     if (type === EPISODE) {
-      scan.episodes.push([film!, title!, optionalInt(year!), optionalInt(runtime!)])
+      scan.episodes.push([
+        film!,
+        title!,
+        optionalInt(year!),
+        optionalInt(runtime!),
+      ])
       continue
     }
     const kind = KIND_OF_TYPE.get(type!)
@@ -403,8 +486,15 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
       scan.adults.push([factId('adultos', ...values), ...values])
       continue
     }
-    if (adult !== '0') throw pythonError('ValueError', `isAdult inesperado no IMDb para ${film}: ${pyReprStr(adult!)}`)
-    if (names !== NULL) names!.split(',').forEach((genre, i) => scan.genres.push([film!, i + 1, genre]))
+    if (adult !== '0')
+      throw pythonError(
+        'ValueError',
+        `isAdult inesperado no IMDb para ${film}: ${pyReprStr(adult!)}`,
+      )
+    if (names !== NULL)
+      names!
+        .split(',')
+        .forEach((genre, i) => scan.genres.push([film!, i + 1, genre]))
     yield [
       film!,
       title!,
@@ -421,14 +511,19 @@ function* filmRows(scan: BasicsScan, rows: readonly string[][]) {
   }
 }
 
-export const loadImdb = (db: Connection, catalog: string, dumps: Dumps): Effect.Effect<void, SqliteError> =>
+export const loadImdb = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     const basics = dumps.get(IMDB_BASICS)!
     const ratings = dumps.get(IMDB_RATINGS)!
     const episodes = dumps.get(IMDB_EPISODES)
     const ratingById = yield* readRatings(catalog, ratings)
     yield* db.exec(STAGING)
-    if (episodes !== undefined) yield* stageEpisodePlaces(db, catalog, episodes, ratingById)
+    if (episodes !== undefined)
+      yield* stageEpisodePlaces(db, catalog, episodes, ratingById)
     const scan: BasicsScan = {
       ratingById,
       basics,
@@ -463,8 +558,14 @@ export const loadImdb = (db: Connection, catalog: string, dumps: Dumps): Effect.
             ),
         ),
     )
-    yield* db.runMany('INSERT INTO adultos (fato_id, filme_id, fonte, data) VALUES (?, ?, ?, ?)', scan.adults)
-    yield* db.runMany('INSERT INTO generos_imdb (filme_id, ordem, genero) VALUES (?, ?, ?)', scan.genres)
+    yield* db.runMany(
+      'INSERT INTO adultos (fato_id, filme_id, fonte, data) VALUES (?, ?, ?, ?)',
+      scan.adults,
+    )
+    yield* db.runMany(
+      'INSERT INTO generos_imdb (filme_id, ordem, genero) VALUES (?, ?, ?)',
+      scan.genres,
+    )
     // Only the episodes of a show that went in, in title.basics' order.
     yield* db.exec(`
       INSERT INTO episodios (id, serie_id, temporada, numero, titulo, ano, duracao_min)
@@ -490,7 +591,14 @@ export const IMDB_ORIGINAL_TITLE = 'IMDb original'
 /** The `types` of a BR aka, best first: the title shown in Brazil before a
  * working, festival, video or alternative one. A type not listed comes
  * after these. */
-const TYPE_ORDER: ReadonlyArray<string> = ['', 'imdbDisplay', 'working', 'festival', 'video', 'alternative']
+const TYPE_ORDER: ReadonlyArray<string> = [
+  '',
+  'imdbDisplay',
+  'working',
+  'festival',
+  'video',
+  'alternative',
+]
 
 /** An aka's place by its `types` (several are joined by \x02): its worst. */
 const typeRank = (types: string): number =>
@@ -511,7 +619,11 @@ const own = (text: string): string => Buffer.from(text, 'utf8').toString('utf8')
  * and the Fonte. */
 type Aka = readonly [string, number, number, string, string]
 
-export const loadAkas = (db: Connection, catalog: string, dumps: Dumps): Effect.Effect<void, SqliteError> =>
+export const loadAkas = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     const akas = dumps.get(IMDB_AKAS)
     if (akas === undefined) return
@@ -525,14 +637,35 @@ export const loadAkas = (db: Connection, catalog: string, dumps: Dumps): Effect.
     )
     const kept: Aka[] = []
     yield* forEachBatch(
-      tsvColumns(dumpPath(catalog, IMDB_AKAS, akas), ['titleId', 'ordering', 'title', 'region', 'types', 'isOriginalTitle']),
+      tsvColumns(dumpPath(catalog, IMDB_AKAS, akas), [
+        'titleId',
+        'ordering',
+        'title',
+        'region',
+        'types',
+        'isOriginalTitle',
+      ]),
       (rows) =>
         Effect.sync(() => {
           for (const [id, ordering, title, region, types, original] of rows) {
             const film = films.get(id!)
             if (film === undefined) continue
-            if (region === 'BR') kept.push([film, typeRank(types!), int(ordering!), own(title!), IMDB_BR_TITLE])
-            else if (original === '1') kept.push([film, 0, int(ordering!), own(title!), IMDB_ORIGINAL_TITLE])
+            if (region === 'BR')
+              kept.push([
+                film,
+                typeRank(types!),
+                int(ordering!),
+                own(title!),
+                IMDB_BR_TITLE,
+              ])
+            else if (original === '1')
+              kept.push([
+                film,
+                0,
+                int(ordering!),
+                own(title!),
+                IMDB_ORIGINAL_TITLE,
+              ])
           }
         }),
     )
@@ -551,7 +684,10 @@ export const loadAkas = (db: Connection, catalog: string, dumps: Dumps): Effect.
 const SOURCE = 'Wikidata'
 
 /** The dumps whose name starts with one of `prefixes`, by name. */
-const dumpsNamed = (dumps: Dumps, ...prefixes: string[]): Array<readonly [string, Dump]> =>
+const dumpsNamed = (
+  dumps: Dumps,
+  ...prefixes: string[]
+): Array<readonly [string, Dump]> =>
   [...dumps]
     .filter(([name]) => prefixes.some((prefix) => name.startsWith(prefix)))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -565,7 +701,10 @@ const forEachRow = <E, R>(
 ): Effect.Effect<void, E, R> =>
   Effect.forEach(
     dumpsNamed(dumps, prefix),
-    ([name, dump]) => forEachBatch(sparqlRows(dumpPath(catalog, name, dump)), (rows) => use(rows, dump)),
+    ([name, dump]) =>
+      forEachBatch(sparqlRows(dumpPath(catalog, name, dump)), (rows) =>
+        use(rows, dump),
+      ),
     { discard: true },
   )
 
@@ -581,7 +720,13 @@ const loadIds = (db: Connection, catalog: string, dumps: Dumps) =>
       db.runMany(
         `INSERT INTO metadados_wikidata (item, propriedade, valor, fonte, data)
          VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-        rows.map((row) => [lastSegment(row['item']), lastSegment(row['p']), value(row, 'valor'), SOURCE, dump.date]),
+        rows.map((row) => [
+          lastSegment(row['item']),
+          lastSegment(row['p']),
+          value(row, 'valor'),
+          SOURCE,
+          dump.date,
+        ]),
       ),
     )
     yield* db.run(`
@@ -608,7 +753,9 @@ const loadLabels = (db: Connection, catalog: string, dumps: Dumps) =>
            codigo = COALESCE(excluded.codigo, codigo)`,
       rows.map((row) => [
         lastSegment(row['valor']),
-        ...(['pt', 'ptbr', 'en', 'mul', 'codigo'] as const).map((field) => row[field]?.value ?? null),
+        ...(['pt', 'ptbr', 'en', 'mul', 'codigo'] as const).map(
+          (field) => row[field]?.value ?? null,
+        ),
       ]),
     ),
   )
@@ -625,7 +772,8 @@ const seriesRoot = (row: Binding, name: string) => {
     ? Effect.fail(
         engineError(
           'invalid_catalog',
-          `o dump ${name} não tem a coluna ?raiz (anterior ao #165): ` + 'fixe-o de novo com pnpm catalog:update.',
+          `o dump ${name} não tem a coluna ?raiz (anterior ao #165): ` +
+            'fixe-o de novo com pnpm catalog:update.',
         ),
       )
     : Effect.succeed(root)
@@ -638,9 +786,16 @@ const loadSeries = (db: Connection, catalog: string, dumps: Dumps) =>
       forEachBatch(sparqlRows(dumpPath(catalog, name, dump)), (rows) =>
         Effect.gen(function* () {
           const values = yield* Effect.forEach(rows, (row) =>
-            Effect.map(seriesRoot(row, name), (root) => [qid(row['item']) ?? null, qid(row['valor']) ?? null, root]),
+            Effect.map(seriesRoot(row, name), (root) => [
+              qid(row['item']) ?? null,
+              qid(row['valor']) ?? null,
+              root,
+            ]),
           )
-          yield* db.runMany('INSERT INTO series_de_filmes (item, classe, raiz) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', values)
+          yield* db.runMany(
+            'INSERT INTO series_de_filmes (item, classe, raiz) VALUES (?, ?, ?) ON CONFLICT DO NOTHING',
+            values,
+          )
         }),
       ),
     { discard: true },
@@ -690,7 +845,12 @@ interface Entity {
   readonly code: string | null
 }
 
-const insertFact = (db: Connection, table: string, columns: string, values: PyValue[]) =>
+const insertFact = (
+  db: Connection,
+  table: string,
+  columns: string,
+  values: PyValue[],
+) =>
   db.run(
     `INSERT INTO ${table} (fato_id, ${columns}) VALUES (${values.map(() => '?').join(', ')}, ?) ON CONFLICT DO NOTHING`,
     factId(table, ...values),
@@ -698,21 +858,32 @@ const insertFact = (db: Connection, table: string, columns: string, values: PyVa
   )
 
 /** An item's entity, from its labels the first time, then remembered. */
-const entityOf = (db: Connection, target: string, entities: Map<string, Entity>): Effect.Effect<Entity, SqliteError> =>
+const entityOf = (
+  db: Connection,
+  target: string,
+  entities: Map<string, Entity>,
+): Effect.Effect<Entity, SqliteError> =>
   Effect.gen(function* () {
     const known = entities.get(target)
     if (known !== undefined) return known
-    const found = yield* db.get('SELECT pt, pt_br, en, mul, codigo FROM rotulos_wikidata WHERE item = ?', target)
-    const [pt, ptBr, en, mul, languageCode] = (['pt', 'pt_br', 'en', 'mul', 'codigo'] as const).map(
-      (column) => (found?.[column] as string | null | undefined) ?? null,
+    const found = yield* db.get(
+      'SELECT pt, pt_br, en, mul, codigo FROM rotulos_wikidata WHERE item = ?',
+      target,
     )
+    const [pt, ptBr, en, mul, languageCode] = (
+      ['pt', 'pt_br', 'en', 'mul', 'codigo'] as const
+    ).map((column) => (found?.[column] as string | null | undefined) ?? null)
     const entity = {
       // The pt-br label before the English one (#1034).
       label: pt || ptBr || en || mul || target,
       labels: [pt ?? null, en ?? null, mul ?? null],
       code: languageCode ?? null,
     }
-    yield* db.run('INSERT INTO entidades (id, rotulo) VALUES (?, ?)', target, entity.label)
+    yield* db.run(
+      'INSERT INTO entidades (id, rotulo) VALUES (?, ?)',
+      target,
+      entity.label,
+    )
     entities.set(target, entity)
     return entity
   })
@@ -732,36 +903,47 @@ const loadContent = (
     let label = raw
     let labels: ReadonlyArray<string | null> = []
     let code: string | null = null
-    if (target !== undefined) ({ label, labels, code } = yield* entityOf(db, target, entities))
+    if (target !== undefined)
+      ({ label, labels, code } = yield* entityOf(db, target, entities))
     const predicate = EDGES.get(property)
     const list = LIST_EDGES.get(property)
     if (list !== undefined) yield* entityOf(db, list[1], entities)
     for (const film of films) {
       // Both Criterion properties give the same edge, once (#411).
       if (list !== undefined)
-        yield* insertFact(db, 'arestas', 'filme_id, predicado, entidade_id, fonte, data', [film, list[0], list[1], SOURCE, date])
+        yield* insertFact(
+          db,
+          'arestas',
+          'filme_id, predicado, entidade_id, fonte, data',
+          [film, list[0], list[1], SOURCE, date],
+        )
       if (target !== undefined && predicate !== undefined)
-        yield* insertFact(db, 'arestas', 'filme_id, predicado, entidade_id, fonte, data', [film, predicate, target, SOURCE, date])
+        yield* insertFact(
+          db,
+          'arestas',
+          'filme_id, predicado, entidade_id, fonte, data',
+          [film, predicate, target, SOURCE, date],
+        )
       if (target !== undefined && property === 'P364')
-        yield* insertFact(db, 'idiomas_originais', 'filme_id, idioma_id, codigo, rotulo, fonte, data', [
-          film,
-          target,
-          code,
-          label,
-          SOURCE,
-          date,
-        ])
+        yield* insertFact(
+          db,
+          'idiomas_originais',
+          'filme_id, idioma_id, codigo, rotulo, fonte, data',
+          [film, target, code, label, SOURCE, date],
+        )
       if (RATING_PROPERTIES.has(property)) {
         // The code the table knows may be only in the English or mul label.
-        const rating = labels.find((candidate) => candidate && convertRating(property, candidate) !== undefined) ?? label
-        yield* insertFact(db, 'classificacoes', 'filme_id, propriedade, rotulo, fonte, data, valor_wikidata', [
-          film,
-          property,
-          rating,
-          SOURCE,
-          date,
-          target ?? null,
-        ])
+        const rating =
+          labels.find(
+            (candidate) =>
+              candidate && convertRating(property, candidate) !== undefined,
+          ) ?? label
+        yield* insertFact(
+          db,
+          'classificacoes',
+          'filme_id, propriedade, rotulo, fonte, data, valor_wikidata',
+          [film, property, rating, SOURCE, date, target ?? null],
+        )
       }
     }
   })
@@ -783,17 +965,20 @@ const loadCompetitions = (
       for (const item of edition.items)
         for (const film of filmsByItem.get(item) ?? []) {
           yield* entityOf(db, edition.festival, entities)
-          yield* insertFact(db, 'arestas', 'filme_id, predicado, entidade_id, fonte, data', [
-            film,
-            'competicao',
-            edition.festival,
-            WIKIPEDIA,
-            dump.date,
-          ])
+          yield* insertFact(
+            db,
+            'arestas',
+            'filme_id, predicado, entidade_id, fonte, data',
+            [film, 'competicao', edition.festival, WIKIPEDIA, dump.date],
+          )
         }
   })
 
-export const loadGraph = (db: Connection, catalog: string, dumps: Dumps): Effect.Effect<void, SqliteError | EngineError> =>
+export const loadGraph = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, SqliteError | EngineError> =>
   Effect.gen(function* () {
     yield* loadIds(db, catalog, dumps)
     yield* loadLabels(db, catalog, dumps)
@@ -811,13 +996,21 @@ export const loadGraph = (db: Connection, catalog: string, dumps: Dumps): Effect
       filmsByItem.set(item, films)
     }
     const entities = new Map<string, Entity>()
-    for (const [name, dump] of dumpsNamed(dumps, 'wikidata-conteudo', 'wikidata-elenco', 'wikidata-colecao', 'wikidata-criador'))
+    for (const [name, dump] of dumpsNamed(
+      dumps,
+      'wikidata-conteudo',
+      'wikidata-elenco',
+      'wikidata-colecao',
+      'wikidata-criador',
+    ))
       yield* forEachBatch(sparqlRows(dumpPath(catalog, name, dump)), (rows) =>
         Effect.forEach(
           rows,
           (row) => {
             const films = filmsByItem.get(lastSegment(row['item']))
-            return films === undefined ? Effect.void : loadContent(db, row, films, entities, dump.date)
+            return films === undefined
+              ? Effect.void
+              : loadContent(db, row, films, entities, dump.date)
           },
           { discard: true },
         ),
@@ -832,15 +1025,28 @@ export const loadGraph = (db: Connection, catalog: string, dumps: Dumps): Effect
 const ACTING = new Set(['actor', 'actress'])
 const FIRST = 3
 
-export const loadCast = (db: Connection, catalog: string, dumps: Dumps): Effect.Effect<void, SqliteError> =>
+export const loadCast = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     const principals = dumps.get(IMDB_PRINCIPALS)
     if (principals !== undefined) {
-      const films = new Set((yield* db.all('SELECT id FROM filmes ORDER BY id')).map((row) => text(row, 'id')))
+      const films = new Set(
+        (yield* db.all('SELECT id FROM filmes ORDER BY id')).map((row) =>
+          text(row, 'id'),
+        ),
+      )
       // By film, in the order films first appear in the file.
       const credits = new Map<string, Array<readonly [number, string]>>()
       yield* forEachBatch(
-        tsvColumns(dumpPath(catalog, IMDB_PRINCIPALS, principals), ['tconst', 'ordering', 'nconst', 'category']),
+        tsvColumns(dumpPath(catalog, IMDB_PRINCIPALS, principals), [
+          'tconst',
+          'ordering',
+          'nconst',
+          'category',
+        ]),
         (rows) =>
           Effect.sync(() => {
             for (const [film, ordering, person, category] of rows)
@@ -856,7 +1062,8 @@ export const loadCast = (db: Connection, catalog: string, dumps: Dumps): Effect.
         (function* () {
           for (const [film, mine] of credits) {
             const sorted = mine.toSorted((a, b) => compareTuple(a, b))
-            for (const [i, [, actor]] of sorted.slice(0, FIRST).entries()) yield [film, i + 1, actor]
+            for (const [i, [, actor]] of sorted.slice(0, FIRST).entries())
+              yield [film, i + 1, actor]
           }
         })(),
       )
@@ -864,7 +1071,10 @@ export const loadCast = (db: Connection, catalog: string, dumps: Dumps): Effect.
     yield* forEachRow(catalog, dumps, 'wikidata-atores', (rows) =>
       db.runMany(
         'INSERT INTO atores_imdb (item, imdb) VALUES (?, ?) ON CONFLICT DO NOTHING',
-        rows.map((row) => [qid(row['item']) ?? null, row['valor']?.value ?? null]),
+        rows.map((row) => [
+          qid(row['item']) ?? null,
+          row['valor']?.value ?? null,
+        ]),
       ),
     )
   })
@@ -873,7 +1083,11 @@ export const loadCast = (db: Connection, catalog: string, dumps: Dumps): Effect.
 // dump is optional in the manifest; without it the table stays empty and the Veto acts only on the vetoed genre and
 // the IMDb genre that matches it.
 
-export const loadSubgenres = (db: Connection, catalog: string, dumps: Dumps): Effect.Effect<void, SqliteError> =>
+export const loadSubgenres = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, SqliteError> =>
   forEachRow(catalog, dumps, 'wikidata-subgeneros', (rows) =>
     db.runMany(
       'INSERT INTO subclasses_wikidata (item, classe) VALUES (?, ?) ON CONFLICT DO NOTHING',

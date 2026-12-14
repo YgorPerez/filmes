@@ -24,10 +24,26 @@ import { ShadcnButton as Button } from './shadcn/button'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon, Icon as SagaPickerIcon } from './ds/icons'
 import { Alert, Notice } from './ds/notice'
-import { CatalogCombobox, type ComboOption, SearchResultRow } from './catalog-combobox'
-import { Item, Meta, Section, Submit, ActionTextField, useFieldProblem } from './person-parts'
+import {
+  CatalogCombobox,
+  type ComboOption,
+  SearchResultRow,
+} from './catalog-combobox'
+import {
+  Item,
+  Meta,
+  Section,
+  Submit,
+  ActionTextField,
+  useFieldProblem,
+} from './person-parts'
 import { linkSagaSubmit, ownerSagaSubmit } from '#/content/people-mutations'
-import type { SagaChoice, SagaFilmRow, SagaCard, SagaReaders } from '#/content/gallery-search'
+import type {
+  SagaChoice,
+  SagaFilmRow,
+  SagaCard,
+  SagaReaders,
+} from '#/content/gallery-search'
 import { cx } from './ds/cx'
 import { Sheet } from './ds/sheet'
 import { RatingScale } from './rating-scale'
@@ -51,7 +67,11 @@ function LinkButton({
   children: ReactNode
 }) {
   return (
-    <AppLink href={href} aria-label={label} className={formButtonClass({ variant, className: 'self-start' })}>
+    <AppLink
+      href={href}
+      aria-label={label}
+      className={formButtonClass({ variant, className: 'self-start' })}
+    >
       {children}
     </AppLink>
   )
@@ -63,10 +83,12 @@ function LinkButton({
 // works before the JavaScript, and the results with their IDs. A film can carry a "Usar" link that puts its ID in the
 // page's form (`pick`).
 
-const filmText = (film: FilmRef) => (film.year === null ? film.title : `${film.title} (${film.year})`)
+const filmText = (film: FilmRef) =>
+  film.year === null ? film.title : `${film.title} (${film.year})`
 
 /** A found film as its results say it: the Brazilian title first (#479). */
-const foundText = (film: FilmMatch) => filmText({ ...film, title: foundTitle(film).title })
+const foundText = (film: FilmMatch) =>
+  filmText({ ...film, title: foundTitle(film).title })
 
 /** How a film's "Usar" takes it: a link to the page with it (`pick`,
  * before the JavaScript), or in place (`onPick`). */
@@ -102,7 +124,13 @@ export function PickFilm({
 }: Pick & { id: string; label: string }) {
   if (onPick)
     return (
-      <Button type="button" variant="option" className="self-start" aria-label={pickAs.label(label)} onClick={() => onPick({ id, label })}>
+      <Button
+        type="button"
+        variant="option"
+        className="self-start"
+        aria-label={pickAs.label(label)}
+        onClick={() => onPick({ id, label })}
+      >
         {pickAs.text}
       </Button>
     )
@@ -114,13 +142,35 @@ export function PickFilm({
   )
 }
 
-function FilmItem({ film, pick, onPick, pickAs, poster }: Pick & { film: FilmMatch; poster: string | null }) {
+function FilmItem({
+  film,
+  pick,
+  onPick,
+  pickAs,
+  poster,
+}: Pick & { film: FilmMatch; poster: string | null }) {
   const card = pickAs?.card
   const rating = card?.rated(film.id)
   const title = foundText(film)
   return (
-    <Item actions={<PickFilm id={film.id} label={title} pick={pick} onPick={onPick} pickAs={card && rating !== undefined ? card.change : pickAs} />}>
-      <SearchResultRow item={filmItem(film)} poster={poster} aside={card && rating !== undefined ? card.ratedText(rating) : undefined} />
+    <Item
+      actions={
+        <PickFilm
+          id={film.id}
+          label={title}
+          pick={pick}
+          onPick={onPick}
+          pickAs={card && rating !== undefined ? card.change : pickAs}
+        />
+      }
+    >
+      <SearchResultRow
+        item={filmItem(film)}
+        poster={poster}
+        aside={
+          card && rating !== undefined ? card.ratedText(rating) : undefined
+        }
+      />
     </Item>
   )
 }
@@ -128,10 +178,14 @@ function FilmItem({ film, pick, onPick, pickAs, poster }: Pick & { film: FilmMat
 /** A Série de TV found: a link to its page (#529), no "Usar". */
 function ShowItem({ show }: { show: ShowMatch }) {
   const { votes, seasons } = CATALOG_SEARCH
-  const years = show.year === null ? '' : ` (${show.year}–${show.endYear ?? ''})`
+  const years =
+    show.year === null ? '' : ` (${show.year}–${show.endYear ?? ''})`
   return (
     <Item>
-      <AppLink href={titlePath(show.id, 'show')} className="font-semibold underline">
+      <AppLink
+        href={titlePath(show.id, 'show')}
+        className="font-semibold underline"
+      >
         {`${show.title}${years}`}
       </AppLink>
       <Meta parts={[seasons(show.seasons), votes(show.votes)]} />
@@ -144,13 +198,23 @@ function EntityItem({ entity }: { entity: EntityMatch }) {
   return (
     <Item>
       <span className="font-semibold">{entity.label}</span>
-      <Meta parts={[entity.links.map((link) => links[link]).join(', '), films(entity.filmCount), entity.knownFor.map(filmText).join(', ')]} />
+      <Meta
+        parts={[
+          entity.links.map((link) => links[link]).join(', '),
+          films(entity.filmCount),
+          entity.knownFor.map(filmText).join(', '),
+        ]}
+      />
     </Item>
   )
 }
 
 /** "Terror · gênero": an entity as the chip of a picked target says it. */
-const entityText = (entity: EntityMatch) => PERSON.targetChip(entity.label, entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '))
+const entityText = (entity: EntityMatch) =>
+  PERSON.targetChip(
+    entity.label,
+    entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '),
+  )
 
 function Group({ title, children }: { title: string; children: ReactNode[] }) {
   if (children.length === 0) return null
@@ -171,11 +235,20 @@ function CatalogResults({
   answer: SearchAnswer
 }) {
   const { groups, results, none, refusals } = CATALOG_SEARCH
-  const covers = useSearchCovers('found' in answer ? answer.found.films.map((f) => f.id) : [])
+  const covers = useSearchCovers(
+    'found' in answer ? answer.found.films.map((f) => f.id) : [],
+  )
   if ('refused' in answer) return <Alert>{refusals[answer.refused]}</Alert>
   const { films, people, genres, series, shows } = answer.found
-  const entities = (list: readonly EntityMatch[]) => list.map((e) => <EntityItem key={e.id} entity={e} />)
-  const empty = films.length + people.length + genres.length + series.length + shows.length === 0
+  const entities = (list: readonly EntityMatch[]) =>
+    list.map((e) => <EntityItem key={e.id} entity={e} />)
+  const empty =
+    films.length +
+      people.length +
+      genres.length +
+      series.length +
+      shows.length ===
+    0
   return (
     <div className="flex flex-col gap-xl" aria-label={results(answer.query)}>
       <p className="text-meta text-ink-2" role="status">
@@ -183,7 +256,14 @@ function CatalogResults({
       </p>
       <Group title={groups.films}>
         {films.map((f) => (
-          <FilmItem key={f.id} film={f} poster={covers[f.id] ?? null} pick={pick} onPick={onPick} pickAs={pickAs} />
+          <FilmItem
+            key={f.id}
+            film={f}
+            poster={covers[f.id] ?? null}
+            pick={pick}
+            onPick={onPick}
+            pickAs={pickAs}
+          />
         ))}
       </Group>
       <Group title={groups.shows}>
@@ -227,9 +307,15 @@ function GroupPills({
   const live = useHydrated()
   return (
     <fieldset className="flex flex-col gap-xs">
-      <legend className="mb-xs font-display text-field-label">{PERSON.groupsLabel}</legend>
+      <legend className="mb-xs font-display text-field-label">
+        {PERSON.groupsLabel}
+      </legend>
       <div className="flex flex-wrap gap-xs">
-        {live ? <LivePills groups={groups} marked={marked} onMark={onMark} /> : <PlainPills groups={groups} initial={initial} />}
+        {live ? (
+          <LivePills groups={groups} marked={marked} onMark={onMark} />
+        ) : (
+          <PlainPills groups={groups} initial={initial} />
+        )}
       </div>
     </fieldset>
   )
@@ -240,18 +326,40 @@ const PILL =
 
 /** The pills before the JavaScript: "nenhum" first and marked, so the
  * form posts no group unless one is marked. */
-function PlainPills({ groups, initial }: { groups: readonly TagGroup[]; initial: string }) {
-  return [{ key: '', label: PERSON.noGroup }, ...groups].map(({ key, label }) => (
-    <label key={key || 'nenhum'} className="flex">
-      <input type="radio" name="grupo" value={key} defaultChecked={key === initial} className="peer sr-only" />
-      <span className={PILL}>{label}</span>
-    </label>
-  ))
+function PlainPills({
+  groups,
+  initial,
+}: {
+  groups: readonly TagGroup[]
+  initial: string
+}) {
+  return [{ key: '', label: PERSON.noGroup }, ...groups].map(
+    ({ key, label }) => (
+      <label key={key || 'nenhum'} className="flex">
+        <input
+          type="radio"
+          name="grupo"
+          value={key}
+          defaultChecked={key === initial}
+          className="peer sr-only"
+        />
+        <span className={PILL}>{label}</span>
+      </label>
+    ),
+  )
 }
 
 /** The pills with the JavaScript: a second tap on the marked one lets it
  * go. */
-function LivePills({ groups, marked, onMark: setMarked }: { groups: readonly TagGroup[]; marked: string; onMark: (key: string) => void }) {
+function LivePills({
+  groups,
+  marked,
+  onMark: setMarked,
+}: {
+  groups: readonly TagGroup[]
+  marked: string
+  onMark: (key: string) => void
+}) {
   return groups.map(({ key, label }) => (
     <label key={key} className="flex">
       <input
@@ -290,7 +398,9 @@ type TargetFieldProps = {
 }
 
 /** Film id → the line its result row says. */
-export type Describe = (ids: readonly string[]) => Promise<Readonly<Record<string, string>>>
+export type Describe = (
+  ids: readonly string[],
+) => Promise<Readonly<Record<string, string>>>
 
 /** The lines of the films found, asked once per film as each answer
  * lands: `hear` takes the answer's film ids. */
@@ -312,7 +422,17 @@ function useDescribed(describe: Describe | undefined) {
 
 /** The target of a form: `name` is the field it posts (`alvo`, or
  * `filme` for a Já visto, films only). */
-export function TargetField({ name, label, hint, scope, groups = [], initial = null, initialGroup, describe, onPick }: TargetFieldProps) {
+export function TargetField({
+  name,
+  label,
+  hint,
+  scope,
+  groups = [],
+  initial = null,
+  initialGroup,
+  describe,
+  onPick,
+}: TargetFieldProps) {
   const live = useHydrated()
   // One or the other (#330): picking a result lets the group go, and
   // marking a group lets the result go, so the form never shows both.
@@ -322,7 +442,10 @@ export function TargetField({ name, label, hint, scope, groups = [], initial = n
   // back, so a tap on a pill never loses the target for good.
   const before = useRef<Target | null>(null)
   return (
-    <div ref={live ? controlValues({ [name]: picked?.id ?? '' }) : undefined} className={`flex flex-col ${live ? 'gap-lg' : 'gap-xl'}`}>
+    <div
+      ref={live ? controlValues({ [name]: picked?.id ?? '' }) : undefined}
+      className={`flex flex-col ${live ? 'gap-lg' : 'gap-xl'}`}
+    >
       {live ? (
         <TargetSearch
           name={name}
@@ -410,7 +533,11 @@ function TargetSearch({
   return (
     <>
       {picked ? (
-        <TargetChip label={label} picked={picked} onClear={() => setPicked(null)} />
+        <TargetChip
+          label={label}
+          picked={picked}
+          onClear={() => setPicked(null)}
+        />
       ) : (
         <CatalogCombobox
           label={label}
@@ -429,7 +556,8 @@ function TargetSearch({
             }))
           }
           onAnswer={(answer) => {
-            if (answer && 'found' in answer) hear(answer.found.films.map((f) => f.id))
+            if (answer && 'found' in answer)
+              hear(answer.found.films.map((f) => f.id))
           }}
           onPick={setPicked}
         />
@@ -446,7 +574,10 @@ const TARGET_RESULTS = 5
  * would be lost under five films called Terror otherwise (#447). Then the
  * films, then the people, genres and series. A Já visto offers only
  * films. */
-function targetOptions(answer: SearchAnswer, scope: CatalogScope): ComboOption<Target>[] {
+function targetOptions(
+  answer: SearchAnswer,
+  scope: CatalogScope,
+): ComboOption<Target>[] {
   if (!('found' in answer)) return []
   const { films, people, genres, series } = answer.found
   return [
@@ -461,14 +592,16 @@ function targetOptions(answer: SearchAnswer, scope: CatalogScope): ComboOption<T
         },
       },
     })),
-    ...(scope === 'films' ? [] : [...people, ...genres, ...series]).map((entity) => ({
-      rank: entity.exact ? 0 : 2,
-      option: {
-        key: entity.id,
-        item: { ...nameItem(entity), href: '' },
-        value: { id: entity.id, label: entityText(entity) },
-      },
-    })),
+    ...(scope === 'films' ? [] : [...people, ...genres, ...series]).map(
+      (entity) => ({
+        rank: entity.exact ? 0 : 2,
+        option: {
+          key: entity.id,
+          item: { ...nameItem(entity), href: '' },
+          value: { id: entity.id, label: entityText(entity) },
+        },
+      }),
+    ),
   ]
     .toSorted((a, b) => a.rank - b.rank)
     .slice(0, TARGET_RESULTS)
@@ -476,7 +609,15 @@ function targetOptions(answer: SearchAnswer, scope: CatalogScope): ComboOption<T
 }
 
 /** The picked target as a chip, with its × to let it go. */
-function TargetChip({ label, picked, onClear }: { label: string; picked: Target; onClear: () => void }) {
+function TargetChip({
+  label,
+  picked,
+  onClear,
+}: {
+  label: string
+  picked: Target
+  onClear: () => void
+}) {
   return (
     <div className="flex flex-col gap-xs">
       <span className="font-display text-field-label">{label}</span>
@@ -508,7 +649,16 @@ type CatalogSearchProps = Pick & {
 /** The search card: the form, then the answer of the page's `?buscar=`.
  * `keep` are the page's other query values the search must not lose (the
  * films Nova Sessão already took for "Parecido com"). */
-export function CatalogSearch({ action, scope, answer, keep = {}, pick, onPick, pickAs, lead }: CatalogSearchProps) {
+export function CatalogSearch({
+  action,
+  scope,
+  answer,
+  keep = {},
+  pick,
+  onPick,
+  pickAs,
+  lead,
+}: CatalogSearchProps) {
   const { title, leadFilms, leadAll, label, hint, submit } = CATALOG_SEARCH
   const onSubmit = useGetForm()
   const live = useHydrated()
@@ -517,7 +667,11 @@ export function CatalogSearch({ action, scope, answer, keep = {}, pick, onPick, 
     else if (pick) leave(pick(target.id))
   }
   return (
-    <Section id="buscar-catalogo" title={title} lead={lead ?? (scope === 'films' ? leadFilms : leadAll)}>
+    <Section
+      id="buscar-catalogo"
+      title={title}
+      lead={lead ?? (scope === 'films' ? leadFilms : leadAll)}
+    >
       {live ? (
         <CatalogCombobox
           label={label}
@@ -580,9 +734,17 @@ function PlainCatalogSearch({
       >
         <label className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs">
           <span className="font-display text-field-label">
-            {label} <span className="font-body font-normal text-ink-2">{hint}</span>
+            {label}{' '}
+            <span className="font-body font-normal text-ink-2">{hint}</span>
           </span>
-          <input type="search" name="buscar" defaultValue={answer?.query} required autoComplete="off" className={`${FIELD} w-full`} />
+          <input
+            type="search"
+            name="buscar"
+            defaultValue={answer?.query}
+            required
+            autoComplete="off"
+            className={`${FIELD} w-full`}
+          />
         </label>
         <Submit className="">{submit}</Submit>
       </form>
@@ -600,7 +762,8 @@ function PlainCatalogSearch({
 // field sends nothing.
 
 /** The Catálogo search of `scope` for what the Dono types. */
-const searchIn = (scope: CatalogScope) => (text: string) => (scope === 'films' ? searchFilms(text) : searchCatalog(text, scope))
+const searchIn = (scope: CatalogScope) => (text: string) =>
+  scope === 'films' ? searchFilms(text) : searchCatalog(text, scope)
 
 /** The Catálogo search of a form that posts. With `fill`, the field is the
  * film the form sends (Contar como foi): picking a film sends its id, and
@@ -627,7 +790,17 @@ type SessionLookupProps = Pick & {
 /** The lookup with the JavaScript: picking a film gives it to `onPick` (or
  * opens `pick`'s address). The field posts what she typed; with `fill`,
  * the film picked instead, until she types again. */
-function LiveLookup({ name, label, answer: initial, value, pick, onPick, fill = false, keep = false, onType }: SessionLookupProps) {
+function LiveLookup({
+  name,
+  label,
+  answer: initial,
+  value,
+  pick,
+  onPick,
+  fill = false,
+  keep = false,
+  onType,
+}: SessionLookupProps) {
   const [typed, setTyped] = useState(value ?? initial?.query ?? '')
   const [chosen, setChosen] = useState<string | null>(null)
   return (
@@ -665,13 +838,27 @@ function LiveLookup({ name, label, answer: initial, value, pick, onPick, fill = 
 
 /** The lookup before the JavaScript: the button sends the form with
  * `buscar-catalogo=sim`, and the page comes back with the results. */
-function PlainLookup({ name, label, answer, value, pick, pickAs }: SessionLookupProps) {
+function PlainLookup({
+  name,
+  label,
+  answer,
+  value,
+  pick,
+  pickAs,
+}: SessionLookupProps) {
   const typed = value ?? answer?.query ?? ''
   return (
     <section aria-label={CATALOG_SEARCH.title} className="flex flex-col gap-lg">
       <div className="grid items-end gap-sm sm:grid-cols-[1fr_auto]">
         <FieldLabel label={label}>
-          <input type="search" name={name} defaultValue={typed} autoComplete="off" enterKeyHint="search" className={`${FIELD} w-full`} />
+          <input
+            type="search"
+            name={name}
+            defaultValue={typed}
+            autoComplete="off"
+            enterKeyHint="search"
+            className={`${FIELD} w-full`}
+          />
         </FieldLabel>
         <Submit name="buscar-catalogo" value="sim" formNoValidate>
           {CATALOG_SEARCH.submit}
@@ -687,7 +874,10 @@ function PlainLookup({ name, label, answer, value, pick, pickAs }: SessionLookup
 export type ChosenFilm = { readonly id: string; readonly label?: string }
 
 /** Looks up by id the titles of the films that came without one. */
-function useFilmLabels(films: readonly ChosenFilm[], onLabel: (id: string, label: string) => void) {
+function useFilmLabels(
+  films: readonly ChosenFilm[],
+  onLabel: (id: string, label: string) => void,
+) {
   const unknown = films
     .filter((film) => film.label === undefined)
     .map((film) => film.id)
@@ -698,7 +888,10 @@ function useFilmLabels(films: readonly ChosenFilm[], onLabel: (id: string, label
     for (const id of unknown.split(','))
       searchFilms(id).then(
         (answer) => {
-          const film = answer && 'found' in answer ? answer.found.films.find((f) => f.id === id) : undefined
+          const film =
+            answer && 'found' in answer
+              ? answer.found.films.find((f) => f.id === id)
+              : undefined
           if (!stale.signal.aborted && film) onLabel(id, foundText(film))
         },
         () => undefined,
@@ -708,7 +901,13 @@ function useFilmLabels(films: readonly ChosenFilm[], onLabel: (id: string, label
 }
 
 /** A film "Parecido com" took, with its × to let it go. */
-function ChosenChip({ film, onRemove }: { film: ChosenFilm; onRemove: (id: string) => void }) {
+function ChosenChip({
+  film,
+  onRemove,
+}: {
+  film: ChosenFilm
+  onRemove: (id: string) => void
+}) {
   const label = film.label ?? film.id
   return (
     <li className="flex items-center gap-xs rounded-pill border border-rule bg-surface-2 py-1 pr-1 pl-3">
@@ -776,10 +975,12 @@ const SAGA_PICKER = {
   // The title says what a tap does, as the lead and the sheet: the films
   // come marked and she unmarks what she did not see (#1559).
   title: 'Viu uma saga? Marque de uma vez',
-  lead: (name = 'você') => `Toque numa saga: os filmes dela vêm marcados como vistos. Desmarque os que ${name} não viu.`,
+  lead: (name = 'você') =>
+    `Toque numa saga: os filmes dela vêm marcados como vistos. Desmarque os que ${name} não viu.`,
   films: (count: number) => (count === 1 ? '1 filme' : `${count} filmes`),
   /** A cover's name for the screen reader. */
-  open: (label: string, count: number) => `${label}, ${count === 1 ? '1 filme' : `${count} filmes`}`,
+  open: (label: string, count: number) =>
+    `${label}, ${count === 1 ? '1 filme' : `${count} filmes`}`,
   search: 'Buscar uma saga pelo nome',
   /** In the field, as Explorar's: the label is for the screen reader. */
   searchPlaceholder: 'Buscar uma saga, como Harry Potter',
@@ -799,9 +1000,12 @@ const SAGA_PICKER = {
 const films = (count: number) => (count === 1 ? '1 filme' : `${count} filmes`)
 
 const SAGA_SHEET = {
-  seenStep: (name = 'você') => (name === 'você' ? 'Quais você viu?' : `Quais ${name} viu?`),
-  seenLead: (name = 'você') => `Todos vêm marcados como vistos. Toque num filme que ${name} não viu para desmarcar.`,
-  marked: (marked: number, total: number) => `${marked} de ${total} ${total === 1 ? 'marcado' : 'marcados'}`,
+  seenStep: (name = 'você') =>
+    name === 'você' ? 'Quais você viu?' : `Quais ${name} viu?`,
+  seenLead: (name = 'você') =>
+    `Todos vêm marcados como vistos. Toque num filme que ${name} não viu para desmarcar.`,
+  marked: (marked: number, total: number) =>
+    `${marked} de ${total} ${total === 1 ? 'marcado' : 'marcados'}`,
   all: 'Marcar todos',
   none: 'Nenhum',
   already: 'já visto',
@@ -818,10 +1022,17 @@ const SAGA_SHEET = {
   /** What Gravar will record, on the step that ends the Notas. */
   ended: (marked: number, given: number) =>
     `${films(marked)} ${marked === 1 ? 'entra' : 'entram'} como ${marked === 1 ? 'visto' : 'vistos'}, ${
-      given === 0 ? 'sem nota' : given === marked ? (marked === 1 ? 'com nota' : 'todos com nota') : `${given} com nota`
+      given === 0
+        ? 'sem nota'
+        : given === marked
+          ? marked === 1
+            ? 'com nota'
+            : 'todos com nota'
+          : `${given} com nota`
     }.`,
   /** A film of the summary: its Nota, or none. */
-  summaryRating: (rating: number | undefined) => (rating === undefined ? 'sem nota' : `nota ${rating}`),
+  summaryRating: (rating: number | undefined) =>
+    rating === undefined ? 'sem nota' : `nota ${rating}`,
   back: 'Voltar aos filmes',
   saveBare: 'Gravar sem notas',
   save: 'Gravar',
@@ -845,7 +1056,8 @@ const SAGA_SHEET = {
 /** What she can still change: the films not in her taste yet. */
 const open = (saga: SagaChoice) => saga.films.filter((film) => !film.seen)
 
-const yearOf = (film: SagaFilmRow) => (film.year === null ? film.title : `${film.title} (${film.year})`)
+const yearOf = (film: SagaFilmRow) =>
+  film.year === null ? film.title : `${film.title} (${film.year})`
 
 /** The marks and the Notas of the sheet. `onCount` hears how many films
  * are marked after each change, for the page's Pronto bar. */
@@ -863,15 +1075,25 @@ function useSagaMarks(saga: SagaChoice, onCount?: (count: number) => void) {
     else next.add(id)
     change(next)
   }
-  const setAll = (on: boolean) => change(new Set(on ? [] : open(saga).map((film) => film.id)))
-  const rate = (id: string, rating: number) => setRatings({ ...ratings, [id]: rating })
+  const setAll = (on: boolean) =>
+    change(new Set(on ? [] : open(saga).map((film) => film.id)))
+  const rate = (id: string, rating: number) =>
+    setRatings({ ...ratings, [id]: rating })
   return { unmarked, marked, ratings, toggle, setAll, rate }
 }
 
 type Marks = ReturnType<typeof useSagaMarks>
 
 /** One cover of step 1: a toggle, marked by the velvet and a ✓. */
-function SeenCover({ film, on, onToggle }: { film: SagaFilmRow; on: boolean; onToggle: () => void }) {
+function SeenCover({
+  film,
+  on,
+  onToggle,
+}: {
+  film: SagaFilmRow
+  on: boolean
+  onToggle: () => void
+}) {
   const title = yearOf(film)
   return (
     <li className="min-w-0">
@@ -899,28 +1121,46 @@ function SeenCover({ film, on, onToggle }: { film: SagaFilmRow; on: boolean; onT
             aria-hidden="true"
             className={cx(
               'absolute right-1.5 bottom-1.5 grid size-7 place-items-center rounded-full border-2',
-              on ? 'border-brand bg-brand text-on-brand' : 'border-line-strong bg-raised text-transparent',
+              on
+                ? 'border-brand bg-brand text-on-brand'
+                : 'border-line-strong bg-raised text-transparent',
             )}
           >
             <SagaPickerIcon name="check" size={16} />
           </span>
         </span>
-        <span className="line-clamp-2 min-w-0 text-caption text-fg">{title}</span>
-        {film.seen && <span className="text-caption font-normal text-fg-2">{SAGA_SHEET.already}</span>}
+        <span className="line-clamp-2 min-w-0 text-caption text-fg">
+          {title}
+        </span>
+        {film.seen && (
+          <span className="text-caption font-normal text-fg-2">
+            {SAGA_SHEET.already}
+          </span>
+        )}
       </button>
     </li>
   )
 }
 
 /** Step 1: which films she saw. */
-function SeenStep({ saga, marks, name }: { saga: SagaChoice; marks: Marks; name?: string }) {
+function SeenStep({
+  saga,
+  marks,
+  name,
+}: {
+  saga: SagaChoice
+  marks: Marks
+  name?: string
+}) {
   const total = saga.films.length
   const count = total - marks.unmarked.size
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h3 className="text-title-m">{SAGA_SHEET.seenStep(name)}</h3>
-        <p className="text-body-m text-pretty text-fg-2">{SAGA_SHEET.seenLead(name)}</p>
+        <p className="text-body-m text-pretty text-fg-2">
+          {SAGA_SHEET.seenLead(name)}
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <p aria-live="polite" className="flex-1 text-body-m tabular-nums">
@@ -935,7 +1175,12 @@ function SeenStep({ saga, marks, name }: { saga: SagaChoice; marks: Marks; name?
       </div>
       <ul className="grid grid-cols-3 gap-2 min-[640px]:grid-cols-4">
         {saga.films.map((film) => (
-          <SeenCover key={film.id} film={film} on={film.seen || !marks.unmarked.has(film.id)} onToggle={() => marks.toggle(film.id)} />
+          <SeenCover
+            key={film.id}
+            film={film}
+            on={film.seen || !marks.unmarked.has(film.id)}
+            onToggle={() => marks.toggle(film.id)}
+          />
         ))}
       </ul>
     </div>
@@ -957,9 +1202,14 @@ function Summary({ marks }: { marks: Marks }) {
       </div>
       <ul className="flex flex-col divide-y divide-line">
         {films.map((film) => (
-          <li key={film.id} className="flex items-baseline justify-between gap-3 py-2">
+          <li
+            key={film.id}
+            className="flex items-baseline justify-between gap-3 py-2"
+          >
             <span className="min-w-0 text-body-m">{yearOf(film)}</span>
-            <span className="shrink-0 text-caption text-fg-2 tabular-nums">{SAGA_SHEET.summaryRating(marks.ratings[film.id])}</span>
+            <span className="shrink-0 text-caption text-fg-2 tabular-nums">
+              {SAGA_SHEET.summaryRating(marks.ratings[film.id])}
+            </span>
           </li>
         ))}
       </ul>
@@ -970,7 +1220,17 @@ function Summary({ marks }: { marks: Marks }) {
 /** Step 2: the marked films one at a time, each with the Escala de nota;
  * a Nota or "Pular" goes to the next, "Voltar um filme" to the one before
  * (#1559). After the last, the summary of what Gravar records. */
-function RateStep({ marks, at, onNext, onPrevious }: { marks: Marks; at: number; onNext: () => void; onPrevious: () => void }) {
+function RateStep({
+  marks,
+  at,
+  onNext,
+  onPrevious,
+}: {
+  marks: Marks
+  at: number
+  onNext: () => void
+  onPrevious: () => void
+}) {
   const films = marks.marked
   const film = films[at]
   const previous = at > 0 && (
@@ -989,12 +1249,24 @@ function RateStep({ marks, at, onNext, onPrevious }: { marks: Marks; at: number;
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h3 className="text-title-m">{SAGA_SHEET.rateStep}</h3>
-        <p className="text-body-m text-pretty text-fg-2">{SAGA_SHEET.rateLead}</p>
+        <p className="text-body-m text-pretty text-fg-2">
+          {SAGA_SHEET.rateLead}
+        </p>
       </div>
       <div key={film.id} className="flex flex-col items-center gap-3">
-        <p className="text-caption text-fg-2 tabular-nums">{SAGA_SHEET.position(at + 1, films.length)}</p>
-        <SessionCover poster={film.poster ?? null} title={film.title} sizes="160px" load="eager" className="w-40" />
-        <p className="text-center text-row-title text-balance">{yearOf(film)}</p>
+        <p className="text-caption text-fg-2 tabular-nums">
+          {SAGA_SHEET.position(at + 1, films.length)}
+        </p>
+        <SessionCover
+          poster={film.poster ?? null}
+          title={film.title}
+          sizes="160px"
+          load="eager"
+          className="w-40"
+        />
+        <p className="text-center text-row-title text-balance">
+          {yearOf(film)}
+        </p>
         <div className="w-full">
           <RatingScale
             label={SAGA_SHEET.rating(yearOf(film))}
@@ -1036,7 +1308,11 @@ function Foot({
 }) {
   if (step === 1)
     return (
-      <SagaPickerButton size="lg" disabled={marks.marked.length === 0} onClick={onNext}>
+      <SagaPickerButton
+        size="lg"
+        disabled={marks.marked.length === 0}
+        onClick={onNext}
+      >
         {SAGA_SHEET.next}
       </SagaPickerButton>
     )
@@ -1044,7 +1320,12 @@ function Foot({
   const label = given ? SAGA_SHEET.save : SAGA_SHEET.saveBare
   return (
     <div className="flex flex-col gap-1">
-      <SagaPickerButton type="submit" size="lg" variant={ended || given ? 'primary' : 'secondary'} disabled={busy}>
+      <SagaPickerButton
+        type="submit"
+        size="lg"
+        variant={ended || given ? 'primary' : 'secondary'}
+        disabled={busy}
+      >
         <BusyLabel busy={busy} label={label} pending={SAGA_SHEET.sending} />
       </SagaPickerButton>
       <SagaPickerButton variant="quiet" onClick={onBack} disabled={busy}>
@@ -1067,7 +1348,15 @@ type SagaSheetProps = {
 }
 
 /** The opened saga's sheet, its two steps in one form. */
-function SagaSheet({ saga, onClose, guest, action, name, saveFailed, marks }: SagaSheetProps) {
+function SagaSheet({
+  saga,
+  onClose,
+  guest,
+  action,
+  name,
+  saveFailed,
+  marks,
+}: SagaSheetProps) {
   const [step, setStep] = useState<1 | 2>(1)
   const [at, setAt] = useState(0)
   const ended = step === 2 && at >= marks.marked.length
@@ -1077,7 +1366,9 @@ function SagaSheet({ saga, onClose, guest, action, name, saveFailed, marks }: Sa
       values={{
         saga: saga.id,
         filme: marks.marked.map((f) => f.id),
-        ...Object.fromEntries(marks.marked.map((f) => [`nota-${f.id}`, marks.ratings[f.id]])),
+        ...Object.fromEntries(
+          marks.marked.map((f) => [`nota-${f.id}`, marks.ratings[f.id]]),
+        ),
       }}
       action={action}
       label={saga.label}
@@ -1106,7 +1397,12 @@ function SagaSheet({ saga, onClose, guest, action, name, saveFailed, marks }: Sa
           {step === 1 ? (
             <SeenStep saga={saga} marks={marks} name={name} />
           ) : (
-            <RateStep marks={marks} at={at} onNext={() => setAt(at + 1)} onPrevious={() => setAt(Math.max(0, at - 1))} />
+            <RateStep
+              marks={marks}
+              at={at}
+              onNext={() => setAt(at + 1)}
+              onPrevious={() => setAt(Math.max(0, at - 1))}
+            />
           )}
           {marks.marked.length === 0 && step === 1 && (
             <div className="mt-4">
@@ -1176,7 +1472,10 @@ function useSagaList(readers: SagaReaders) {
 }
 
 /** The saga she tapped, read for her. */
-function useChosenSaga(readers: SagaReaders, onPending?: (count: number) => void) {
+function useChosenSaga(
+  readers: SagaReaders,
+  onPending?: (count: number) => void,
+) {
   const [chosen, setChosen] = useState<SagaChoice | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -1197,7 +1496,15 @@ function useChosenSaga(readers: SagaReaders, onPending?: (count: number) => void
 }
 
 /** One saga's cover: a button that opens its films. */
-function SagaCover({ saga, opening, onOpen }: { saga: SagaCard; opening: boolean; onOpen: () => void }) {
+function SagaCover({
+  saga,
+  opening,
+  onOpen,
+}: {
+  saga: SagaCard
+  opening: boolean
+  onOpen: () => void
+}) {
   return (
     <li className="min-w-0">
       <button
@@ -1208,9 +1515,18 @@ function SagaCover({ saga, opening, onOpen }: { saga: SagaCard; opening: boolean
         aria-busy={opening || undefined}
         className="flex w-full min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs text-left transition-[border-color] duration-(--duration-state) hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-progress"
       >
-        <SessionCover poster={saga.poster} title={saga.label} sizes="(min-width: 560px) 140px, 30vw" className="w-full" />
-        <span className="line-clamp-2 min-w-0 text-caption font-bold text-fg">{saga.label}</span>
-        <span className="text-caption text-fg-2">{SAGA_PICKER.films(saga.films)}</span>
+        <SessionCover
+          poster={saga.poster}
+          title={saga.label}
+          sizes="(min-width: 560px) 140px, 30vw"
+          className="w-full"
+        />
+        <span className="line-clamp-2 min-w-0 text-caption font-bold text-fg">
+          {saga.label}
+        </span>
+        <span className="text-caption text-fg-2">
+          {SAGA_PICKER.films(saga.films)}
+        </span>
       </button>
     </li>
   )
@@ -1285,7 +1601,12 @@ function SagaCovers({
       ) : (
         <ul className="grid grid-cols-3 gap-sm sm:grid-cols-4">
           {shown.map((saga) => (
-            <SagaCover key={saga.id} saga={saga} opening={chosen.opening === saga.id} onOpen={() => void chosen.open(saga.id)} />
+            <SagaCover
+              key={saga.id}
+              saga={saga}
+              opening={chosen.opening === saga.id}
+              onOpen={() => void chosen.open(saga.id)}
+            />
           ))}
         </ul>
       )}
@@ -1308,10 +1629,16 @@ function SagaCovers({
 
 /** The page's answer to Gravar: a failure stays in the sheet; the saga
  * recorded closes it and says so above the covers. */
-function sagaAnswer(stayOnPage: boolean, failed: (failed: boolean) => void, saved: () => void) {
+function sagaAnswer(
+  stayOnPage: boolean,
+  failed: (failed: boolean) => void,
+  saved: () => void,
+) {
   return (to: string) => {
     if (!stayOnPage) return false
-    const status = new URLSearchParams(to.split('?')[1]?.split('#')[0]).get('saga')
+    const status = new URLSearchParams(to.split('?')[1]?.split('#')[0]).get(
+      'saga',
+    )
     if (status === 'falha') {
       failed(true)
       return true
@@ -1350,7 +1677,15 @@ function OpenedSaga({
   })
   return (
     <PostAnswers onAnswer={answer}>
-      <SagaSheet saga={saga} guest={guest} action={action} name={name} onClose={onClose} saveFailed={saveFailed} marks={marks} />
+      <SagaSheet
+        saga={saga}
+        guest={guest}
+        action={action}
+        name={name}
+        onClose={onClose}
+        saveFailed={saveFailed}
+        marks={marks}
+      />
     </PostAnswers>
   )
 }
@@ -1372,7 +1707,16 @@ type SagaPickerProps = {
 /** The Sagas picker: the search and the covers; a tap opens the
  * saga in its sheet. `sagas` are the best known (null when they could not
  * be read), `loading` while they come. */
-export function SagaPicker({ sagas, loading = false, readers, guest, action, name, stayOnPage = false, onPending }: SagaPickerProps) {
+export function SagaPicker({
+  sagas,
+  loading = false,
+  readers,
+  guest,
+  action,
+  name,
+  stayOnPage = false,
+  onPending,
+}: SagaPickerProps) {
   const list = useSagaList(readers)
   const chosen = useChosenSaga(readers, onPending)
   const [saved, setSaved] = useState<string | null>(null)
@@ -1382,7 +1726,9 @@ export function SagaPicker({ sagas, loading = false, readers, guest, action, nam
         <h2 id="sagas" className="text-title-m">
           {SAGA_PICKER.title}
         </h2>
-        <p className="max-w-[60ch] text-pretty text-fg-2">{SAGA_PICKER.lead(name)}</p>
+        <p className="max-w-[60ch] text-pretty text-fg-2">
+          {SAGA_PICKER.lead(name)}
+        </p>
       </div>
       {/* What the last Gravar recorded, beside the sagas: a floating toast
           covered a saga's count and the Pronto bar (#1559). */}

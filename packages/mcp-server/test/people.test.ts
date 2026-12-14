@@ -9,7 +9,8 @@ import { zipOf } from '../../engine/test/imports/zip.ts'
 import { RECORDINGS } from '../../engine/test/sources/support.ts'
 
 describe('person', () => {
-  const person = (c: Connected, args: Record<string, unknown>) => c.ok('person', args)
+  const person = (c: Connected, args: Record<string, unknown>) =>
+    c.ok('person', args)
 
   describe('person', () => {
     test('sets an elo weight through Como o app escolhe and undoes it', async () => {
@@ -21,10 +22,17 @@ describe('person', () => {
         settings: { links: { cast: 0 } },
       })
       assert.deepEqual([set.settings, set.new], [{ links: { cast: 0 } }, true])
-      assert.equal((await person(c, { action: 'settings', person: 'teo' })).values.links.cast, 0)
+      assert.equal(
+        (await person(c, { action: 'settings', person: 'teo' })).values.links
+          .cast,
+        0,
+      )
 
       await person(c, { action: 'set_settings', person: 'teo', settings: {} })
-      assert.deepEqual((await person(c, { action: 'settings', person: 'teo' })).settings, {})
+      assert.deepEqual(
+        (await person(c, { action: 'settings', person: 'teo' })).settings,
+        {},
+      )
       const missing = await c.error('person', {
         action: 'set_settings',
         person: 'teo',
@@ -66,12 +74,23 @@ describe('person', () => {
 
       assert.equal(today.seen.watched, '2026-11-20')
       assert.deepEqual(
-        [given.seen.watched, given.seen.text, given.seen.spoiler, given.seen.private, given.seen.rewatch],
+        [
+          given.seen.watched,
+          given.seen.text,
+          given.seen.spoiler,
+          given.seen.private,
+          given.seen.rewatch,
+        ],
         ['2026-11-15', 'Lindo.', true, true, true],
       )
       assert.equal(edited.edited.factId, given.seen.factId)
       assert.deepEqual(
-        [edited.edited.watched, edited.edited.text, edited.edited.private, edited.edited.rewatch],
+        [
+          edited.edited.watched,
+          edited.edited.text,
+          edited.edited.private,
+          edited.edited.rewatch,
+        ],
         [undefined, undefined, undefined, true],
       )
     })
@@ -93,7 +112,9 @@ describe('person', () => {
       })
 
       assert.deepEqual([seen.seen.rating, seen.seen.date], [4, '2026-11-19'])
-      assert.ok(!recommendation.films.some((f: { id: string }) => f.id === 'tt9000601'))
+      assert.ok(
+        !recommendation.films.some((f: { id: string }) => f.id === 'tt9000601'),
+      )
     })
 
     test('without a login, the Dono of the data signs', async () => {
@@ -101,7 +122,11 @@ describe('person', () => {
       const changes = fixture.trackChanges()
       const c = await connect(fixture)
 
-      await person(c, { action: 'state', person: 'dono', text: 'gosto de drama' })
+      await person(c, {
+        action: 'state',
+        person: 'dono',
+        text: 'gosto de drama',
+      })
 
       assert.equal(changes()[0]?.author, 'Bruno <bruno@example.org>')
     })
@@ -159,7 +184,13 @@ describe('favorites', () => {
       const failure = await error('person', {
         action: 'favorites',
         person: 'iara',
-        films: ['tt9000101', 'tt9000102', 'tt9000103', 'tt9000104', 'tt9001801'],
+        films: [
+          'tt9000101',
+          'tt9000102',
+          'tt9000103',
+          'tt9000104',
+          'tt9001801',
+        ],
       })
 
       assert.equal(failure.error.code, 'invalid_usage')
@@ -211,24 +242,28 @@ describe('imports', () => {
 
       assert.deepEqual(result.people, ['iara'])
       // Without a Pessoa, every one.
-      assert.deepEqual((await c.ok('import_queue', { action: 'reprocess' })).people, [
-        'bruno',
-        'iara',
-        'quim',
-        'rosa',
-        'teo',
-        'vera',
-      ])
-      assert.ok(result.resolved.some((i: { name: string }) => i.name === 'Rio Abaixo'))
+      assert.deepEqual(
+        (await c.ok('import_queue', { action: 'reprocess' })).people,
+        ['bruno', 'iara', 'quim', 'rosa', 'teo', 'vera'],
+      )
+      assert.ok(
+        result.resolved.some((i: { name: string }) => i.name === 'Rio Abaixo'),
+      )
     })
   })
 
   describe('import', () => {
     test("imports a Pessoa's Netflix history: films are Já vistos, series left out, the rest queued", async () => {
       const c = await connect(useFixture())
-      const history = readFileSync(join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'), 'utf8')
+      const history = readFileSync(
+        join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'),
+        'utf8',
+      )
 
-      const report = await c.ok('import', { person: 'vera', netflixCsv: history })
+      const report = await c.ok('import', {
+        person: 'vera',
+        netflixCsv: history,
+      })
 
       assert.deepEqual(report.newFacts, {
         ratings: 0,
@@ -242,7 +277,11 @@ describe('imports', () => {
         ['Reprise', 'Um Filme Que Ninguém Fez'],
       )
       assert.match(report.file, /^imports\/vera\/netflix-[0-9a-f]{64}\.csv$/)
-      assert.equal((await c.error('import', { person: 'vera', netflixCsv: 'Title\nx\n' })).error.code, 'invalid_file')
+      assert.equal(
+        (await c.error('import', { person: 'vera', netflixCsv: 'Title\nx\n' }))
+          .error.code,
+        'invalid_file',
+      )
     })
   })
 
@@ -257,7 +296,10 @@ describe('imports', () => {
       assert.match(lines[0], /^Const,Your Rating,Date Rated,Title,/)
       assert.equal(lines.length - 1, result.ratings)
       assert.ok(result.ratings > 0)
-      assert.match(failureText(await c.call('export', { person: 'bruno', format: 'csv' })), /format/)
+      assert.match(
+        failureText(await c.call('export', { person: 'bruno', format: 'csv' })),
+        /format/,
+      )
     })
 
     test("hands back Bruno's Notas as the CSV Letterboxd imports", async () => {
@@ -283,12 +325,19 @@ describe('imports', () => {
 describe('social', () => {
   /** The MCP of a new Conta, as the HTTP edge serves it. */
   const asAccount = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     assert.equal(result.kind, 'account')
     if (result.kind !== 'account') throw new Error('no account')
     return {
       slug: result.login.person,
-      mcp: await connect(fixture, result.login.person, {}, { account: result.account }),
+      mcp: await connect(
+        fixture,
+        result.login.person,
+        {},
+        { account: result.account },
+      ),
     }
   }
 
@@ -335,7 +384,10 @@ describe('social', () => {
       })
 
       assert.deepEqual(
-        again.items.map((i: { film: string; note: string | null }) => [i.film, i.note]),
+        again.items.map((i: { film: string; note: string | null }) => [
+          i.film,
+          i.note,
+        ]),
         [
           ['tt9000101', 'revisto'],
           ['tt9000102', null],

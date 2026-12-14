@@ -60,7 +60,8 @@ function useCarousel(): CarouselState {
 /** Whether the media query matches; false on the server, and where the
  * browser cannot tell (a test's DOM without `matchMedia`). */
 function useMedia(query: string): boolean {
-  const known = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  const known =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   return useSyncExternalStore(
     (change) => {
       if (!known) return () => {}
@@ -99,7 +100,8 @@ function useEnds(api: Api, on: boolean) {
   const [ends, setEnds] = useState({ canPrev: false, canNext: false })
   useEffect(() => {
     if (!api || !on) return
-    const update = () => setEnds({ canPrev: api.canScrollPrev(), canNext: api.canScrollNext() })
+    const update = () =>
+      setEnds({ canPrev: api.canScrollPrev(), canNext: api.canScrollNext() })
     update()
     api.on('select', update)
     api.on('reInit', update)
@@ -127,10 +129,13 @@ function showFocused(api: Api, on: boolean, target: Element) {
   const bleed = parseFloat(getComputedStyle(api.containerNode()).paddingLeft)
   const view = root.getBoundingClientRect()
   const card = slot.getBoundingClientRect()
-  const inView = card.left >= view.left + bleed - 1 && card.right <= view.right - bleed + 1
+  const inView =
+    card.left >= view.left + bleed - 1 && card.right <= view.right - bleed + 1
   if (inView) return
   const index = api.slideNodes().indexOf(slot as HTMLElement)
-  const page = api.internalEngine().slideRegistry.findIndex((group) => group.includes(index))
+  const page = api
+    .internalEngine()
+    .slideRegistry.findIndex((group) => group.includes(index))
   if (page >= 0) api.scrollTo(page, true)
 }
 
@@ -175,12 +180,16 @@ export function Carousel({
     event.preventDefault()
   }
   return (
-    <CarouselContext.Provider value={{ viewport, on, canPrev, canNext, prev, next }}>
+    <CarouselContext.Provider
+      value={{ viewport, on, canPrev, canNext, prev, next }}
+    >
       <div
         data-slot="carousel"
         data-carousel={on ? 'on' : undefined}
         onKeyDownCapture={keys}
-        onFocus={(event: FocusEvent<HTMLDivElement>) => showFocused(api, on, event.target)}
+        onFocus={(event: FocusEvent<HTMLDivElement>) =>
+          showFocused(api, on, event.target)
+        }
         className="group/carousel"
       >
         {children}
@@ -245,7 +254,10 @@ export function CarouselContent({
     <div
       ref={on ? viewport : undefined}
       data-slot="carousel-content"
-      className={cx('group-data-[carousel=on]/carousel:overflow-hidden', VARIANTS[variant].viewport)}
+      className={cx(
+        'group-data-[carousel=on]/carousel:overflow-hidden',
+        VARIANTS[variant].viewport,
+      )}
     >
       <ul
         {...aria}
@@ -263,27 +275,53 @@ export function CarouselContent({
 /** One slot: a card that does not shrink, snapping at the start.
  * `relative`, so nothing absolute in a card escapes the row's clip and
  * widens the page (#1279). */
-export function CarouselItem({ className, children }: { className?: string; children: ReactNode }) {
+export function CarouselItem({
+  className,
+  children,
+}: {
+  className?: string
+  children: ReactNode
+}) {
   return (
-    <li data-slot="carousel-item" className={cx('relative min-w-0 shrink-0 snap-start', className)}>
+    <li
+      data-slot="carousel-item"
+      className={cx('relative min-w-0 shrink-0 snap-start', className)}
+    >
       {children}
     </li>
   )
 }
 
-const ARROW = 'hidden disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent pointer-fine:inline-flex'
+const ARROW =
+  'hidden disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent pointer-fine:inline-flex'
 
 /** The arrow back, only for a fine pointer, off at the row's start;
  * none while the row fits, or before Embla runs. */
 export function CarouselPrevious({ label = 'Anteriores' }: { label?: string }) {
   const { canPrev, canNext, prev } = useCarousel()
   if (!canPrev && !canNext) return null
-  return <IconButton icon="back" label={label} disabled={!canPrev} onClick={prev} className={ARROW} />
+  return (
+    <IconButton
+      icon="back"
+      label={label}
+      disabled={!canPrev}
+      onClick={prev}
+      className={ARROW}
+    />
+  )
 }
 
 /** The arrow forward, only for a fine pointer, off at the row's end. */
 export function CarouselNext({ label = 'Próximos' }: { label?: string }) {
   const { canPrev, canNext, next } = useCarousel()
   if (!canPrev && !canNext) return null
-  return <IconButton icon="chevronRight" label={label} disabled={!canNext} onClick={next} className={ARROW} />
+  return (
+    <IconButton
+      icon="chevronRight"
+      label={label}
+      disabled={!canNext}
+      onClick={next}
+      className={ARROW}
+    />
+  )
 }

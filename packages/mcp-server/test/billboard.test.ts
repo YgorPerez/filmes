@@ -9,7 +9,8 @@ describe('billboard', () => {
   describe('billboard', () => {
     test('the Dono who opened the Session gets its link, while it is open (#396, #899)', async () => {
       const fixture = useFixture()
-      const sessionLink = (session: string) => `https://cinema.example/participar?sessao=${session}&chave=k`
+      const sessionLink = (session: string) =>
+        `https://cinema.example/participar?sessao=${session}&chave=k`
       const bruno = await connect(fixture, 'bruno', {}, { sessionLink })
       const vera = await connect(fixture, 'vera', {}, { sessionLink })
       const opened = await bruno.ok('recommend', {
@@ -30,7 +31,10 @@ describe('billboard', () => {
       assert.equal(other.joinCode, undefined)
       // Without the app (stdio), no link at all.
       const { ok } = await connect(fixture, 'bruno')
-      assert.equal((await ok('billboard', { session: session.id })).sessionLink, undefined)
+      assert.equal(
+        (await ok('billboard', { session: session.id })).sessionLink,
+        undefined,
+      )
 
       await bruno.ok('record_feedback', { session: session.id, nothing: true })
       const told = await bruno.ok('billboard', { session: session.id })
@@ -55,7 +59,9 @@ describe('billboard', () => {
         ...request,
         session,
         keep: reply.keep,
-        refillComments: reply.comments.map((note: { comment: string }) => note.comment),
+        refillComments: reply.comments.map(
+          (note: { comment: string }) => note.comment,
+        ),
       })
       assert.ok(redo.films[0].runtimeMinutes <= 90)
       assert.equal(redo.films[1].id, kept.id)
@@ -67,7 +73,8 @@ describe('billboard', () => {
 
     test('a text that is not from the Cartaz is invalid_usage', async () => {
       const { ok, error } = await connect(useFixture())
-      const session = (await ok('recommend', { attendees: ['dono'] })).session.id
+      const session = (await ok('recommend', { attendees: ['dono'] })).session
+        .id
 
       const output = await error('answer_billboard', { session, text: 'oi' })
 
@@ -87,11 +94,20 @@ describe('billboard', () => {
       const invalid = '- **Teo:** gosta muito da diretora *(forte, declarado)*'
       const start = 'Você e Teo.\n\n**1. As Horas Lentas** (2021, 1h44)\n'
 
-      assert.deepEqual(await ok('verify_answer', { session: session.id, text: start + valid }), { valid: true, invalidLines: [] })
-      assert.deepEqual(await ok('verify_answer', { session: session.id, text: start + invalid }), {
-        valid: false,
-        invalidLines: [invalid],
-      })
+      assert.deepEqual(
+        await ok('verify_answer', { session: session.id, text: start + valid }),
+        { valid: true, invalidLines: [] },
+      )
+      assert.deepEqual(
+        await ok('verify_answer', {
+          session: session.id,
+          text: start + invalid,
+        }),
+        {
+          valid: false,
+          invalidLines: [invalid],
+        },
+      )
     })
   })
 })
@@ -111,7 +127,8 @@ describe('watch providers', () => {
     }
   }
 
-  const byFilm = (films: ReadonlyArray<Film>) => new Map(films.map((film) => [film.id, film.watchProviders]))
+  const byFilm = (films: ReadonlyArray<Film>) =>
+    new Map(films.map((film) => [film.id, film.watchProviders]))
 
   describe('where to watch', () => {
     test('each film of the Recomendação carries them too, and no film TMDB does not know', async () => {
@@ -160,7 +177,10 @@ describe('child age', () => {
     assert.equal(view.birthYear, 2016)
     assert.equal(view.childAge, 9)
 
-    const auto = await c.ok('recommend', { attendees: ['dono', 'teo'], count: 3 })
+    const auto = await c.ok('recommend', {
+      attendees: ['dono', 'teo'],
+      count: 3,
+    })
     assert.equal(auto.constraints.child.age, 9)
     assert.ok(auto.constraints.child.removed > 0)
 

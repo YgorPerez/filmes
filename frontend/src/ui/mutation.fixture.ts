@@ -6,16 +6,23 @@ const network = globalThis.fetch
 
 vi.mock('#/content/form-fields', async (original) => ({
   ...(await original<typeof import('#/content/form-fields')>()),
-  submit: () => async (action: string, fields: FormData, options?: { signal?: AbortSignal }) => {
-    if (globalThis.fetch === network) throw new Error('Missing mutation stub')
-    const response = await fetch(action, {
-      method: 'POST',
-      body: fields,
-      ...options,
-    })
-    if (!response.ok || response.status === 204) return { status: response.status }
-    return answer(await response.json())
-  },
+  submit:
+    () =>
+    async (
+      action: string,
+      fields: FormData,
+      options?: { signal?: AbortSignal },
+    ) => {
+      if (globalThis.fetch === network) throw new Error('Missing mutation stub')
+      const response = await fetch(action, {
+        method: 'POST',
+        body: fields,
+        ...options,
+      })
+      if (!response.ok || response.status === 204)
+        return { status: response.status }
+      return answer(await response.json())
+    },
 }))
 
 function answer(value: unknown) {

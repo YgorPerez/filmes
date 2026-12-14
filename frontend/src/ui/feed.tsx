@@ -1,15 +1,41 @@
 import { AppLink, BusyLabel } from './ds/button'
-import { type ReactNode, lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ComponentType } from 'react'
+import {
+  type ReactNode,
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentType,
+} from 'react'
 import { publicListPath } from '#/content/session-request'
-import { historyWatchPath, watchPagePath, BLOCKED_PATH, HISTORY_PATH } from '#/content/person-action'
-import type { FeedCard, FeedScreenPage, WriteupCard, WriteupsScreenPage } from '#/platform/lists'
+import {
+  historyWatchPath,
+  watchPagePath,
+  BLOCKED_PATH,
+  HISTORY_PATH,
+} from '#/content/person-action'
+import type {
+  FeedCard,
+  FeedScreenPage,
+  WriteupCard,
+  WriteupsScreenPage,
+} from '#/platform/lists'
 import { shortDate, excerpt, TAB_LANDINGS, SPOILER } from './dates'
 import { buttonClass, formButtonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { Icon } from './ds/icons'
-import { PROFILE, FEED, FEED_WORDS, WATCHED, WRITEUPS, PROFILE_SEARCH } from './social-labels'
+import {
+  PROFILE,
+  FEED,
+  FEED_WORDS,
+  WATCHED,
+  WRITEUPS,
+  PROFILE_SEARCH,
+} from './social-labels'
 import { SegmentedLinks } from './ds/segmented'
 import { followerViewPath, ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
 import { LinkList } from './ds/fold-row'
@@ -61,7 +87,11 @@ function MoreButton({
         }}
         className={formButtonClass({ variant: 'option' })}
       >
-        <BusyLabel busy={more.loading} label={failed ? words.retry : words.more} pending={words.loading} />
+        <BusyLabel
+          busy={more.loading}
+          label={failed ? words.retry : words.more}
+          pending={words.loading}
+        />
       </button>
     </div>
   )
@@ -129,7 +159,9 @@ export function PagedList<T>({
     let frame = 0
     const tries = { left: 60 }
     const attempt = () => {
-      const target = document.getElementById(idOf(item))?.querySelector<HTMLElement>(FOCUSABLE)
+      const target = document
+        .getElementById(idOf(item))
+        ?.querySelector<HTMLElement>(FOCUSABLE)
       if (target) {
         focused.current = focusOn
         target.focus()
@@ -170,8 +202,25 @@ export function PagedList<T>({
 /** The design system's foot (#993) for a `PagedList` of rows: the same
  * button, failure and retry, with row skeletons, since the rows are not
  * cards (#1237). */
-export function LoadMoreFoot({ more, words, onMore }: { more: MorePages; words: MoreWords; onMore: () => void }) {
-  return <LoadMore loading={more.loading} failed={more.failed} words={words} onMore={onMore} skeletons={2} shape="rows" />
+export function LoadMoreFoot({
+  more,
+  words,
+  onMore,
+}: {
+  more: MorePages
+  words: MoreWords
+  onMore: () => void
+}) {
+  return (
+    <LoadMore
+      loading={more.loading}
+      failed={more.failed}
+      words={words}
+      onMore={onMore}
+      skeletons={2}
+      shape="rows"
+    />
+  )
 }
 
 // Finding Perfis to follow (#929, map #919; on the design system in #993): a GET form to `/feed` or `/amigos`
@@ -196,11 +245,23 @@ type ProfileSearchProps = {
 
 const perfil = (handle: string) => `/u/${encodeURIComponent(handle)}`
 
-export function ProfileSearch({ query, results, suggestions, suggest, action = '/feed' }: ProfileSearchProps) {
+export function ProfileSearch({
+  query,
+  results,
+  suggestions,
+  suggest,
+  action = '/feed',
+}: ProfileSearchProps) {
   const t = PROFILE_SEARCH
   return (
     <section aria-label={t.title} className="flex flex-col gap-4">
-      <form method="get" action={action} role="search" aria-label={t.search} className="flex items-end gap-2">
+      <form
+        method="get"
+        action={action}
+        role="search"
+        aria-label={t.search}
+        className="flex items-end gap-2"
+      >
         <div className="min-w-0 flex-1">
           <TextField
             type="search"
@@ -231,7 +292,10 @@ export function ProfileSearch({ query, results, suggestions, suggest, action = '
             items={suggestions.map((person) => ({
               href: perfil(person.handle),
               label: person.name,
-              hint: [person.sessions > 0 && t.suggestions.sessions(person.sessions), person.household && t.suggestions.household]
+              hint: [
+                person.sessions > 0 && t.suggestions.sessions(person.sessions),
+                person.household && t.suggestions.household,
+              ]
                 .filter(Boolean)
                 .join(' · '),
             }))}
@@ -242,10 +306,18 @@ export function ProfileSearch({ query, results, suggestions, suggest, action = '
   )
 }
 
-function Results({ query, results }: { query: string; results: readonly ProfileMatch[] }) {
+function Results({
+  query,
+  results,
+}: {
+  query: string
+  results: readonly ProfileMatch[]
+}) {
   const t = PROFILE_SEARCH
-  if (query.replace(/\s/g, '').length < MIN_LETTERS) return <p className="text-body-m text-fg-2">{t.short}</p>
-  if (results.length === 0) return <p className="text-body-m text-fg-2">{t.none(query)}</p>
+  if (query.replace(/\s/g, '').length < MIN_LETTERS)
+    return <p className="text-body-m text-fg-2">{t.short}</p>
+  if (results.length === 0)
+    return <p className="text-body-m text-fg-2">{t.none(query)}</p>
   return (
     <LinkList
       title={t.results}
@@ -279,12 +351,29 @@ type SocialPageProps = {
   children: ReactNode
 }
 
-export function SocialPage({ title, lead, back, busy = false, aside, head, children }: SocialPageProps) {
+export function SocialPage({
+  title,
+  lead,
+  back,
+  busy = false,
+  aside,
+  head,
+  children,
+}: SocialPageProps) {
   return (
     <div className="min-h-full bg-canvas font-ui text-fg">
-      <main aria-busy={busy || undefined} className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-3 pb-10 min-[900px]:pt-8">
+      <main
+        aria-busy={busy || undefined}
+        className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-3 pb-10 min-[900px]:pt-8"
+      >
         {head}
-        <header className={cx('flex flex-col gap-1', back === undefined && head === undefined && 'pt-3', head !== undefined && '-mt-3')}>
+        <header
+          className={cx(
+            'flex flex-col gap-1',
+            back === undefined && head === undefined && 'pt-3',
+            head !== undefined && '-mt-3',
+          )}
+        >
           {head === undefined && back && (
             <AppLink
               href={back.href}
@@ -297,11 +386,15 @@ export function SocialPage({ title, lead, back, busy = false, aside, head, child
           )}
           {head === undefined && (
             <div className="flex items-start justify-between gap-3">
-              <h1 className="min-w-0 text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">{title}</h1>
+              <h1 className="min-w-0 text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">
+                {title}
+              </h1>
               {aside}
             </div>
           )}
-          {lead && <div className="text-body-m text-pretty text-fg-2">{lead}</div>}
+          {lead && (
+            <div className="text-body-m text-pretty text-fg-2">{lead}</div>
+          )}
           {busy && <p className="sr-only">Carregando…</p>}
         </header>
         {children}
@@ -314,7 +407,15 @@ export function SocialPage({ title, lead, back, busy = false, aside, head, child
 // spoiler" closed and "Esconder spoiler" open, so the fold reads the same before the script. Each place keeps its
 // summary's own look (`summaryClassName`).
 
-export function SpoilerFold({ className, summaryClassName, children }: { className?: string; summaryClassName?: string; children: ReactNode }) {
+export function SpoilerFold({
+  className,
+  summaryClassName,
+  children,
+}: {
+  className?: string
+  summaryClassName?: string
+  children: ReactNode
+}) {
   return (
     <details className={cx('group/spoiler', className)}>
       <summary className={cx('cursor-pointer', summaryClassName)}>
@@ -371,7 +472,13 @@ export function FeedScreen({
 
 /** The Feed's cards, growing as they scroll, or the empty Feed: the
  * screen's body, and Amigos' too, under its row of places (#1456). */
-export function FeedList({ page, more }: { page: FeedScreenPage; more?: MorePages }) {
+export function FeedList({
+  page,
+  more,
+}: {
+  page: FeedScreenPage
+  more?: MorePages
+}) {
   const { items, next } = page
   if (items.length === 0)
     return (
@@ -395,7 +502,9 @@ export function FeedList({ page, more }: { page: FeedScreenPage; more?: MorePage
         words={FEED_WORDS}
         Foot={LoadMoreFoot}
       />
-      {next === null && <p className="pt-4 text-center text-caption text-fg-2">{FEED.end}</p>}
+      {next === null && (
+        <p className="pt-4 text-center text-caption text-fg-2">{FEED.end}</p>
+      )}
     </div>
   )
 }
@@ -410,24 +519,44 @@ function FeedRow({ item }: { item: FeedCard }) {
   return (
     <>
       {/* The title is the link a screen reader hears. */}
-      <AppLink href={href} tabIndex={-1} aria-hidden="true" className="block w-16 shrink-0 self-start">
-        <Poster src={item.poster} title={title} sizes="64px" className="rounded-sm" />
+      <AppLink
+        href={href}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="block w-16 shrink-0 self-start"
+      >
+        <Poster
+          src={item.poster}
+          title={title}
+          sizes="64px"
+          className="rounded-sm"
+        />
       </AppLink>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-caption text-fg-2">
-          <AppLink href={`/u/${person.handle}`} className="tap-target font-semibold text-fg underline-offset-3 hover:underline">
+          <AppLink
+            href={`/u/${person.handle}`}
+            className="tap-target font-semibold text-fg underline-offset-3 hover:underline"
+          >
             {headline(item)}
           </AppLink>{' '}
           <When item={item} />
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
-          <AppLink href={href} className="tap-target text-fg underline-offset-3 hover:underline">
+          <AppLink
+            href={href}
+            className="tap-target text-fg underline-offset-3 hover:underline"
+          >
             {title}
           </AppLink>
         </h2>
         {item.kind === 'list' && <List item={item} />}
         {(item.kind === 'watch' || item.kind === 'session') && (
-          <Said rating={item.watch.rating} text={item.watch.text} spoiler={item.watch.spoiler} />
+          <Said
+            rating={item.watch.rating}
+            text={item.watch.text}
+            spoiler={item.watch.spoiler}
+          />
         )}
         {item.kind === 'session' && <Company item={item} />}
         {item.kind === 'imports' && <Imports item={item} />}
@@ -457,7 +586,11 @@ function FeedRow({ item }: { item: FeedCard }) {
 function When({ item }: { item: FeedCard }) {
   switch (item.kind) {
     case 'session':
-      return <span className="tabular-nums">{WATCHED.pick.on(shortDate(item.at))}</span>
+      return (
+        <span className="tabular-nums">
+          {WATCHED.pick.on(shortDate(item.at))}
+        </span>
+      )
     case 'list':
       return (
         <>
@@ -467,7 +600,8 @@ function When({ item }: { item: FeedCard }) {
     case 'imports':
       return (
         <>
-          <Day day={item.day} /> {FEED.via(FEED.sources[item.source.kind] ?? FEED.otherSource)}
+          <Day day={item.day} />{' '}
+          {FEED.via(FEED.sources[item.source.kind] ?? FEED.otherSource)}
         </>
       )
     default:
@@ -525,24 +659,42 @@ const headline = (item: FeedCard) => {
 /** Her Nota of the film, "9 de 10". */
 function Rating({ rating }: { rating: number }) {
   return (
-    <p aria-label={FEED.ratingLabel(rating)} className="text-control-s text-fg tabular-nums">
+    <p
+      aria-label={FEED.ratingLabel(rating)}
+      className="text-control-s text-fg tabular-nums"
+    >
       {FEED.rating(rating)}
     </p>
   )
 }
 
 /** Her Nota and what she wrote, the Spoiler folded. */
-function Said({ rating, text, spoiler }: { rating: number | null; text: string | null; spoiler: boolean }) {
+function Said({
+  rating,
+  text,
+  spoiler,
+}: {
+  rating: number | null
+  text: string | null
+  spoiler: boolean
+}) {
   return (
     <>
       {rating !== null && <Rating rating={rating} />}
       {text !== null &&
         (spoiler ? (
-          <SpoilerFold className="text-body-m" summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3">
-            <p className="text-pretty break-words whitespace-pre-line">{excerpt(text)}</p>
+          <SpoilerFold
+            className="text-body-m"
+            summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
+          >
+            <p className="text-pretty break-words whitespace-pre-line">
+              {excerpt(text)}
+            </p>
           </SpoilerFold>
         ) : (
-          <p className="text-body-m text-pretty break-words whitespace-pre-line">{excerpt(text)}</p>
+          <p className="text-body-m text-pretty break-words whitespace-pre-line">
+            {excerpt(text)}
+          </p>
         ))}
     </>
   )
@@ -568,11 +720,17 @@ function Imports({ item }: { item: Extract<FeedCard, { kind: 'imports' }> }) {
       <ul className="flex flex-col gap-1 pb-1">
         {item.watches.map((watch) => (
           <li key={watch.id} className="flex items-baseline gap-2">
-            <AppLink href={watchPagePath(item.person.handle, watch)} className="tap-target text-fg underline-offset-3 hover:underline">
+            <AppLink
+              href={watchPagePath(item.person.handle, watch)}
+              className="tap-target text-fg underline-offset-3 hover:underline"
+            >
               {watch.title}
             </AppLink>
             {watch.rating !== null && (
-              <span aria-label={FEED.ratingLabel(watch.rating)} className="text-caption text-fg-2 tabular-nums">
+              <span
+                aria-label={FEED.ratingLabel(watch.rating)}
+                className="text-caption text-fg-2 tabular-nums"
+              >
                 {FEED.rating(watch.rating)}
               </span>
             )}
@@ -591,8 +749,16 @@ function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
         {FEED.films(list.films)}
         {list.ranked && ` · ${FEED.ranked}`}
       </p>
-      {list.description !== null && <p className="text-body-m text-pretty break-words">{excerpt(list.description)}</p>}
-      {list.preview.length > 0 && <p className="line-clamp-2 text-caption text-fg-2">{list.preview.map((film) => film.title).join(' · ')}</p>}
+      {list.description !== null && (
+        <p className="text-body-m text-pretty break-words">
+          {excerpt(list.description)}
+        </p>
+      )}
+      {list.preview.length > 0 && (
+        <p className="line-clamp-2 text-caption text-fg-2">
+          {list.preview.map((film) => film.title).join(' · ')}
+        </p>
+      )}
     </>
   )
 }
@@ -629,7 +795,8 @@ export function FeedSkeleton() {
 export type FriendsTab = 'feed' | 'resenhas'
 
 /** The address of each tab of Amigos. */
-const friendsTabPath = (tab: FriendsTab) => (tab === 'resenhas' ? '/amigos?aba=resenhas' : '/amigos')
+const friendsTabPath = (tab: FriendsTab) =>
+  tab === 'resenhas' ? '/amigos?aba=resenhas' : '/amigos'
 
 export function FriendsTabs({ current }: { current: FriendsTab }) {
   return (
@@ -690,7 +857,9 @@ export function WriteupsList({
           const heading = headingAt(items, index)
           return (
             <>
-              {heading !== null && <h3 className="pt-4 pb-1 text-title-s">{heading}</h3>}
+              {heading !== null && (
+                <h3 className="pt-4 pb-1 text-title-s">{heading}</h3>
+              )}
               <div className="flex gap-3 border-t border-line py-3.5">
                 <FeedRow item={item} />
               </div>
@@ -705,7 +874,11 @@ export function WriteupsList({
         words={FEED_WORDS}
         Foot={LoadMoreFoot}
       />
-      {next === null && <p className="pt-4 text-center text-caption text-fg-2">{WRITEUPS.end}</p>}
+      {next === null && (
+        <p className="pt-4 text-center text-caption text-fg-2">
+          {WRITEUPS.end}
+        </p>
+      )}
     </div>
   )
 }
@@ -727,11 +900,18 @@ const WIDTHS = {
   card: 'max-w-[464px]',
 } as const
 
-export function SiteFooter({ width = 'page' }: { width?: keyof typeof WIDTHS }) {
+export function SiteFooter({
+  width = 'page',
+}: {
+  width?: keyof typeof WIDTHS
+}) {
   return (
     <footer className="mt-auto border-t border-rule">
       <div className={`mx-auto px-2xl py-md text-meta ${WIDTHS[width]}`}>
-        <AppLink href={CREDITS_PATH} className="inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink">
+        <AppLink
+          href={CREDITS_PATH}
+          className="inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink"
+        >
           {SITE_FOOTER.credits}
         </AppLink>
       </div>
@@ -777,7 +957,9 @@ function Landing({
     <main className="bg-canvas font-ui text-fg">
       <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:max-w-wide min-[900px]:pt-10">
         <header>
-          <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">{title}</h1>
+          <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
+            {title}
+          </h1>
           {lead && <p className="mt-1 text-body-m text-fg-2">{lead}</p>}
         </header>
         {top}
@@ -851,13 +1033,22 @@ export function FriendsLanding({
 }
 
 /** A compact row of places: short text links that wrap, each 44px tall. */
-function PlacesRow({ label, items }: { label: string; items: readonly { href: string; label: string }[] }) {
+function PlacesRow({
+  label,
+  items,
+}: {
+  label: string
+  items: readonly { href: string; label: string }[]
+}) {
   return (
     <nav aria-label={label}>
       <ul className="-ml-2 flex flex-wrap gap-x-2">
         {items.map((item) => (
           <li key={item.href}>
-            <AppLink href={item.href} className={buttonClass({ variant: 'quiet' })}>
+            <AppLink
+              href={item.href}
+              className={buttonClass({ variant: 'quiet' })}
+            >
               {item.label}
             </AppLink>
           </li>
@@ -904,7 +1095,10 @@ export function YouLanding({
         </>
       }
     >
-      <LinkList title={you.taste} items={[{ href: '/meu-gosto', ...you.myTaste }]} />
+      <LinkList
+        title={you.taste}
+        items={[{ href: '/meu-gosto', ...you.myTaste }]}
+      />
       {/* The longest list owns the right column on a desktop, so her
           settings sit under her taste with no hole between (#1427). */}
       <div className="min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1">
@@ -920,7 +1114,10 @@ export function YouLanding({
         />
       </div>
       <div className="flex flex-col gap-6">
-        <LinkList title={you.settings} items={settingsLinks(admin, pushFailing)}>
+        <LinkList
+          title={you.settings}
+          items={settingsLinks(admin, pushFailing)}
+        >
           <Suspense fallback={null}>
             <InstallRow />
           </Suspense>
@@ -952,7 +1149,10 @@ const settingsLinks = (admin: boolean, pushFailing: boolean) => [
 function Logout() {
   return (
     <form method="post" action="/auth/logout">
-      <button type="submit" className={buttonClass({ variant: 'secondary', className: 'w-full' })}>
+      <button
+        type="submit"
+        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+      >
         {you.logout}
       </button>
     </form>

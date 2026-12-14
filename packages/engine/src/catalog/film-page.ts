@@ -1,26 +1,62 @@
 import { Effect } from 'effect'
-import { type EngineError, Environment, engineError, type Weights } from '../runtime/EngineError.ts'
+import {
+  type EngineError,
+  Environment,
+  engineError,
+  type Weights,
+} from '../runtime/EngineError.ts'
 import { Run, cachedRead } from '../runtime/Run.ts'
 import { Tmdb, TMDB_ATTRIBUTION, type TmdbPerson } from '../sources/Tmdb.ts'
-import { Sqlite, type SqliteError, type Connection, type Row } from '../sqlite/Sqlite.ts'
-import { catalogFilm, type Candidate, predictionConfidence } from '../recommendation/candidates.ts'
+import {
+  Sqlite,
+  type SqliteError,
+  type Connection,
+  type Row,
+} from '../sqlite/Sqlite.ts'
+import {
+  catalogFilm,
+  type Candidate,
+  predictionConfidence,
+} from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
 import { titleSpan, type TitleSpan } from './search.ts'
-import { filmTitles, titleColumnsSql, displayTitleSql, genreLabels, keywordLabels, titlesOfRow } from './title.ts'
-import { text, textOrNull, numOrNull, num, LINK_PREDICATE } from '../sqlite/row.ts'
+import {
+  filmTitles,
+  titleColumnsSql,
+  displayTitleSql,
+  genreLabels,
+  keywordLabels,
+  titlesOfRow,
+} from './title.ts'
+import {
+  text,
+  textOrNull,
+  numOrNull,
+  num,
+  LINK_PREDICATE,
+} from '../sqlite/row.ts'
 import { filmDetails, type FilmDetails } from './film-details.ts'
 import type { ClassIndRating } from './credits.ts'
 import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
-import { type Evidence, contribution, type RatingScale, type Strength } from '../evidence/ruler.ts'
+import {
+  type Evidence,
+  contribution,
+  type RatingScale,
+  type Strength,
+} from '../evidence/ruler.ts'
 import { compareTuple, pyRound } from '../compat/text.ts'
 import { formatRating } from '../data/yaml.ts'
 import { LETTERBOXD_KIND } from '../imports/letterboxd.ts'
 import { readRatingScale, reactionFromDb } from '../people/facts.ts'
 import type { StatementReaction } from '../people/Person.ts'
 import { resolvePanel } from '../recommendation/programs.ts'
-import { awards, curatedLists, SIGNALS } from '../recommendation/signals/index.ts'
+import {
+  awards,
+  curatedLists,
+  SIGNALS,
+} from '../recommendation/signals/index.ts'
 import type { Round } from '../recommendation/preferences.ts'
 import { predictRatings } from '../recommendation/similarity.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -29,7 +65,11 @@ import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import { defaultValues, foldAdjustments, valuesOf } from '../recommendation/choice-settings.ts'
+import {
+  defaultValues,
+  foldAdjustments,
+  valuesOf,
+} from '../recommendation/choice-settings.ts'
 
 // The public card of a film (#275): what anyone may see of it, with no Evidence, Fato or Nota prevista. The Link da
 // Sessão shows it to the Presentes, who have no login: the cover, the titles, the year, the duration, the genres,
@@ -76,7 +116,11 @@ export interface FilmTileMeta {
  * batched TMDB `SourceCache`/LRU lookup instead of N+1 `filmDetails`. */
 export const filmTileMeta = (
   ids: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<FilmTileMeta>, EngineError | SqliteError, Sqlite | Tmdb | Run> =>
+): Effect.Effect<
+  ReadonlyArray<FilmTileMeta>,
+  EngineError | SqliteError,
+  Sqlite | Tmdb | Run
+> =>
   Effect.gen(function* () {
     if (ids.length === 0) return []
     const unique = [...new Set(ids)]
@@ -121,7 +165,11 @@ export const filmTileMeta = (
  * and the source warns once. */
 export const filmCards = (
   ids: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<PublicFilmCard>, EngineError | SqliteError, Sqlite | Environment | Tmdb | Run> =>
+): Effect.Effect<
+  ReadonlyArray<PublicFilmCard>,
+  EngineError | SqliteError,
+  Sqlite | Environment | Tmdb | Run
+> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const cards = yield* sqlite.read((db) =>
@@ -136,10 +184,15 @@ export const filmCards = (
             title: header.title,
             originalTitle: header.originalTitle,
             year: row.year,
-            duration: row.runtimeMinutes ? sessionDuration(row.runtimeMinutes) : null,
+            duration: row.runtimeMinutes
+              ? sessionDuration(row.runtimeMinutes)
+              : null,
             genres: header.genres,
             poster: header.poster?.replace('/w185/', '/w342/') ?? null,
-            imdbRating: header.imdbRating === null ? null : imdbRatingLabel(header.imdbRating),
+            imdbRating:
+              header.imdbRating === null
+                ? null
+                : imdbRatingLabel(header.imdbRating),
             votesText: votesText(header.imdbVotes),
             synopsis: header.synopsis,
             ...(yield* titleSpan(db, id, row.kind)),
@@ -151,7 +204,9 @@ export const filmCards = (
     const details = yield* filmDetails({ films: cards.map((c) => c.id) })
     return cards.flatMap((card, i): PublicFilmCard[] => {
       const ficha = details[i]
-      return ficha ? [{ ...card, ageRating: ficha.ageRating, details: ficha }] : []
+      return ficha
+        ? [{ ...card, ageRating: ficha.ageRating, details: ficha }]
+        : []
     })
   })
 
@@ -166,13 +221,21 @@ export interface CoversRequest {
 }
 
 /** Each film's poster URL, or null, by IMDb id. */
-export const filmCovers = (request: CoversRequest): Effect.Effect<Record<string, string | null>, never, Tmdb | Run> =>
+export const filmCovers = (
+  request: CoversRequest,
+): Effect.Effect<Record<string, string | null>, never, Tmdb | Run> =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
     const cards = yield* tmdb
       .cards(request.films)
-      .pipe(Effect.orElseSucceed(() => new Map<string, { readonly poster: string | null }>()))
-    return Object.fromEntries(request.films.map((id) => [id, cards.get(id)?.poster ?? null]))
+      .pipe(
+        Effect.orElseSucceed(
+          () => new Map<string, { readonly poster: string | null }>(),
+        ),
+      )
+    return Object.fromEntries(
+      request.films.map((id) => [id, cards.get(id)?.poster ?? null]),
+    )
   })
 
 // What a screen shows so a Pessoa knows a film before she rates it (#274): the Catalog's year, runtime and
@@ -208,7 +271,11 @@ export interface FilmCard extends TitleSpan {
 /** The film's card. Fails `unknown_target` on an id out of the Catalog. */
 export const filmCard = (
   request: FilmCardRequest,
-): Effect.Effect<FilmCard, EngineError | SqliteError, Sqlite | Environment | Tmdb | Run> =>
+): Effect.Effect<
+  FilmCard,
+  EngineError | SqliteError,
+  Sqlite | Environment | Tmdb | Run
+> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const found = yield* sqlite.read((db) =>
@@ -226,17 +293,27 @@ export const filmCard = (
         return {
           id: text(row, 'id'),
           brTitle: textOrNull(row, 'titulo_br'),
-          originalTitle: textOrNull(row, 'titulo_original') ?? text(row, 'titulo'),
+          originalTitle:
+            textOrNull(row, 'titulo_original') ?? text(row, 'titulo'),
           year: numOrNull(row, 'ano'),
           runtime: numOrNull(row, 'duracao_min'),
           directors: directors.map((d) => text(d, 'rotulo')),
-          ...(yield* titleSpan(db, request.film, text(row, 'kind') === 'show' ? 'show' : 'film')),
+          ...(yield* titleSpan(
+            db,
+            request.film,
+            text(row, 'kind') === 'show' ? 'show' : 'film',
+          )),
         }
       }),
     )
-    if (found === undefined) return yield* engineError('unknown_target', `${request.film} não está no Catálogo`)
+    if (found === undefined)
+      return yield* engineError(
+        'unknown_target',
+        `${request.film} não está no Catálogo`,
+      )
     const card = yield* (yield* Tmdb).card(found.id)
-    const fromTmdb = card.poster !== null || card.titlePt !== null || card.overview !== null
+    const fromTmdb =
+      card.poster !== null || card.titlePt !== null || card.overview !== null
     const { brTitle, originalTitle, ...rest } = found
     return {
       ...rest,
@@ -274,11 +351,17 @@ export interface ShowPageProgress {
 }
 
 /** The seasons of show `id`, each with its episodes. */
-const seasonsOf = (db: Connection, id: string): Effect.Effect<ShowSeason[], SqliteError> =>
+const seasonsOf = (
+  db: Connection,
+  id: string,
+): Effect.Effect<ShowSeason[], SqliteError> =>
   Effect.gen(function* () {
     const episodes = yield* orderedEpisodes(db, id)
     const extra = new Map(
-      (yield* db.all('SELECT id, ano, duracao_min FROM episodios WHERE serie_id = ?', id)).map((row) => [
+      (yield* db.all(
+        'SELECT id, ano, duracao_min FROM episodios WHERE serie_id = ?',
+        id,
+      )).map((row) => [
         text(row, 'id'),
         { year: numOrNull(row, 'ano'), runtime: numOrNull(row, 'duracao_min') },
       ]),
@@ -286,23 +369,34 @@ const seasonsOf = (db: Connection, id: string): Effect.Effect<ShowSeason[], Sqli
     const seasons = new Map<number, PageEpisode[]>()
     for (const episode of episodes) {
       const season = episode.season ?? 0
-      seasons.set(season, [...(seasons.get(season) ?? []), { ...episode, ...extra.get(episode.episode)! }])
+      seasons.set(season, [
+        ...(seasons.get(season) ?? []),
+        { ...episode, ...extra.get(episode.episode)! },
+      ])
     }
     return [...seasons].map(([number, list]) => ({ number, episodes: list }))
   })
 
 /** Where `person` is in show `id`. */
-const showPageProgress = (db: Connection, person: string, id: string): Effect.Effect<ShowPageProgress, SqliteError> =>
+const showPageProgress = (
+  db: Connection,
+  person: string,
+  id: string,
+): Effect.Effect<ShowPageProgress, SqliteError> =>
   Effect.gen(function* () {
     const seen = new Set(
-      (yield* db.all('SELECT episodio_id FROM episodios_vistos WHERE pessoa = ? AND serie_id = ?', person, id)).map((row) =>
-        text(row, 'episodio_id'),
-      ),
+      (yield* db.all(
+        'SELECT episodio_id FROM episodios_vistos WHERE pessoa = ? AND serie_id = ?',
+        person,
+        id,
+      )).map((row) => text(row, 'episodio_id')),
     )
     const episodes = yield* orderedEpisodes(db, id)
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
     return {
-      watched: episodes.filter((e) => seen.has(e.episode)).map((e) => e.episode),
+      watched: episodes
+        .filter((e) => seen.has(e.episode))
+        .map((e) => e.episode),
       last: episodes[at]?.code ?? null,
       next: episodes[at + 1] ?? null,
     }
@@ -324,7 +418,10 @@ const titleKindPart = (
   film.kind === 'film'
     ? Effect.succeed({ kind: 'film', endYear: null, seasons: [] })
     : Effect.gen(function* () {
-        const row = yield* db.get('SELECT ano_fim FROM filmes WHERE id = ?', film.id)
+        const row = yield* db.get(
+          'SELECT ano_fim FROM filmes WHERE id = ?',
+          film.id,
+        )
         return {
           kind: 'show',
           endYear: row === undefined ? null : numOrNull(row, 'ano_fim'),
@@ -398,7 +495,11 @@ const TAG_PREFIX = 'tag: '
 const statementOf = (row: Row) => {
   const said = text(row, 'texto')
   const imported = text(row, 'fato_id').startsWith(`${LETTERBOXD_KIND}:`)
-  const kind: StatementKind = !imported ? 'said' : said.startsWith(TAG_PREFIX) ? 'tag' : 'review'
+  const kind: StatementKind = !imported
+    ? 'said'
+    : said.startsWith(TAG_PREFIX)
+      ? 'tag'
+      : 'review'
   return {
     id: text(row, 'fato_id'),
     text: kind === 'tag' ? said.slice(TAG_PREFIX.length) : said,
@@ -432,7 +533,10 @@ export interface FilmPageWatch {
 }
 
 /** Her app watch of the Nota `fact`, or null for one out of her file. */
-const watchOf = (db: Connection, fact: string): Effect.Effect<FilmPageWatch | null, SqliteError> =>
+const watchOf = (
+  db: Connection,
+  fact: string,
+): Effect.Effect<FilmPageWatch | null, SqliteError> =>
   fact.startsWith('vistos:') || fact.startsWith('diario:')
     ? Effect.map(
         db.get(
@@ -445,7 +549,8 @@ const watchOf = (db: Connection, fact: string): Effect.Effect<FilmPageWatch | nu
           row === undefined
             ? null
             : {
-                watched: typeof row.assistida === 'string' ? row.assistida : null,
+                watched:
+                  typeof row.assistida === 'string' ? row.assistida : null,
                 text: typeof row.writeup === 'string' ? row.writeup : null,
                 spoiler: row.spoiler === 1,
                 private: row.visibility === 'private',
@@ -569,9 +674,17 @@ export interface FilmPage {
   readonly viewer: FilmPageViewer | null
 }
 
-type PageEffect<A> = Effect.Effect<A, EngineError | SqliteError, EngineServices | Run>
+type PageEffect<A> = Effect.Effect<
+  A,
+  EngineError | SqliteError,
+  EngineServices | Run
+>
 
-const people = (db: Connection, id: string, predicate: string): Effect.Effect<FilmPerson[], SqliteError> =>
+const people = (
+  db: Connection,
+  id: string,
+  predicate: string,
+): Effect.Effect<FilmPerson[], SqliteError> =>
   Effect.map(
     db.all(
       `SELECT e.id, e.rotulo FROM arestas a JOIN entidades e ON e.id = a.entidade_id
@@ -584,7 +697,10 @@ const people = (db: Connection, id: string, predicate: string): Effect.Effect<Fi
   )
 
 /** The top-billed first, in billing order, then the rest by name. */
-const cast = (db: Connection, id: string): Effect.Effect<FilmPerson[], SqliteError> =>
+const cast = (
+  db: Connection,
+  id: string,
+): Effect.Effect<FilmPerson[], SqliteError> =>
   Effect.map(
     db.all(
       `SELECT e.id, e.rotulo, min(c.ordem) AS ordem
@@ -605,7 +721,10 @@ const relatedFilm = (row: Row): RelatedFilm => ({
   year: numOrNull(row, 'ano'),
 })
 
-const tmdbCollectionOf = Effect.fnUntraced(function* (db: Connection, id: string) {
+const tmdbCollectionOf = Effect.fnUntraced(function* (
+  db: Connection,
+  id: string,
+) {
   const rows = yield* db.all(
     `SELECT a.nome, f.id, ${displayTitleSql('f')} AS titulo, f.ano
        FROM colecoes_tmdb a
@@ -617,12 +736,17 @@ const tmdbCollectionOf = Effect.fnUntraced(function* (db: Connection, id: string
     id,
   )
   const [first] = rows
-  return first === undefined ? null : { name: text(first, 'nome'), films: rows.map(relatedFilm) }
+  return first === undefined
+    ? null
+    : { name: text(first, 'nome'), films: rows.map(relatedFilm) }
 })
 
 /** The film series of the film, each with its films by release date. A
  * franchise counts too: the page tells, it does not order a Session. */
-const series = (db: Connection, id: string): Effect.Effect<FilmSeries[], SqliteError> =>
+const series = (
+  db: Connection,
+  id: string,
+): Effect.Effect<FilmSeries[], SqliteError> =>
   Effect.gen(function* () {
     const rows = yield* db.all(
       `SELECT s.id AS serie, s.rotulo AS nome, f.id, ${displayTitleSql('f')} AS titulo, f.ano
@@ -656,15 +780,23 @@ const series = (db: Connection, id: string): Effect.Effect<FilmSeries[], SqliteE
   })
 
 const strongestFirst = (weights: Weights) => (a: Evidence, b: Evidence) =>
-  compareTuple([-Math.abs(contribution(a, weights)), a.factId ?? ''], [-Math.abs(contribution(b, weights)), b.factId ?? ''])
+  compareTuple(
+    [-Math.abs(contribution(a, weights)), a.factId ?? ''],
+    [-Math.abs(contribution(b, weights)), b.factId ?? ''],
+  )
 
 /** A round of the Recomendação with this film alone and `attendees`. */
-const roundOf = (db: Connection, film: Candidate, attendees: ReadonlyArray<string>): PageEffect<Round> =>
+const roundOf = (
+  db: Connection,
+  film: Candidate,
+  attendees: ReadonlyArray<string>,
+): PageEffect<Round> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const run = yield* Run
     const scales = new Map<string, RatingScale>()
-    for (const p of attendees) scales.set(p, yield* readRatingScale(db, p, weights))
+    for (const p of attendees)
+      scales.set(p, yield* readRatingScale(db, p, weights))
     return {
       db,
       weights,
@@ -682,12 +814,22 @@ const roundOf = (db: Connection, film: Candidate, attendees: ReadonlyArray<strin
     }
   })
 
-const latest = (db: Connection, sql: string, ...params: string[]): Effect.Effect<ViewerFact | null, SqliteError> =>
+const latest = (
+  db: Connection,
+  sql: string,
+  ...params: string[]
+): Effect.Effect<ViewerFact | null, SqliteError> =>
   Effect.map(db.get(sql, ...params), (row) =>
-    row === undefined ? null : { date: text(row, 'data'), source: text(row, 'fonte') },
+    row === undefined
+      ? null
+      : { date: text(row, 'data'), source: text(row, 'fonte') },
   )
 
-const viewerOf = (db: Connection, round: Round, person: string): PageEffect<FilmPageViewer> =>
+const viewerOf = (
+  db: Connection,
+  round: Round,
+  person: string,
+): PageEffect<FilmPageViewer> =>
   Effect.gen(function* () {
     const [film] = round.candidates.keys()
     const id = film!
@@ -727,13 +869,16 @@ const viewerOf = (db: Connection, round: Round, person: string): PageEffect<Film
       id,
     )
     const evidence: Evidence[] = []
-    for (const signal of SIGNALS) if (signal.forPerson) evidence.push(...(yield* signal.forPerson(round, person)))
+    for (const signal of SIGNALS)
+      if (signal.forPerson)
+        evidence.push(...(yield* signal.forPerson(round, person)))
     const prediction = (yield* predictRatings(round, person)).get(id)
     const ten = rating === undefined ? null : num(rating, 'nota') * 2
     const kind = round.candidates.get(id)?.kind
     return {
       person,
-      progress: kind === 'show' ? yield* showPageProgress(db, person, id) : null,
+      progress:
+        kind === 'show' ? yield* showPageProgress(db, person, id) : null,
       rating:
         rating === undefined || ten === null
           ? null
@@ -761,7 +906,10 @@ const viewerOf = (db: Connection, round: Round, person: string): PageEffect<Film
               value: pyRound(prediction.value, 2),
               text: imdbRatingLabel(prediction.value),
               raters: prediction.raters,
-              confidence: predictionConfidence(prediction, round.weights.prediction_confidence).confidence,
+              confidence: predictionConfidence(
+                prediction,
+                round.weights.prediction_confidence,
+              ).confidence,
             },
       // Her Já visto is in her facts above the lines (#930): as a line, it
       // opened the list as what weighs most against the film.
@@ -783,7 +931,8 @@ const viewerOf = (db: Connection, round: Round, person: string): PageEffect<Film
 
 /** A genre's metadado agregado: "do gênero drama, como 12 filmes a que deu
  * nota alta: A (2001), B (2003) e C (2010)". */
-const GENRE_LINE = /^do gênero (.+?), como \d+ (filmes?|séries?|títulos?) a que deu nota alta(?:: |, entre eles )(.+)$/u
+const GENRE_LINE =
+  /^do gênero (.+?), como \d+ (filmes?|séries?|títulos?) a que deu nota alta(?:: |, entre eles )(.+)$/u
 
 const PLURAL: Readonly<Record<string, string>> = {
   filme: 'filmes',
@@ -797,10 +946,14 @@ const PLURAL: Readonly<Record<string, string>> = {
  * films. A person with many Notas had one line per genre, and they buried
  * the director and the writing. Only the page merges them: the Evidence a
  * Session records stays one per genre. */
-const mergeGenres = (lines: ReadonlyArray<FilmPageLine>): ReadonlyArray<FilmPageLine> => {
+const mergeGenres = (
+  lines: ReadonlyArray<FilmPageLine>,
+): ReadonlyArray<FilmPageLine> => {
   const genres = lines.flatMap((line) => {
     const match = line.against ? null : GENRE_LINE.exec(line.text)
-    return match ? [{ line, label: match[1]!, noun: match[2]!, films: match[3]! }] : []
+    return match
+      ? [{ line, label: match[1]!, noun: match[2]!, films: match[3]! }]
+      : []
   })
   const [strongest] = genres
   if (strongest === undefined || genres.length < 2) return lines
@@ -809,7 +962,9 @@ const mergeGenres = (lines: ReadonlyArray<FilmPageLine>): ReadonlyArray<FilmPage
     text: `dos gêneros ${listText(genres.map((g) => g.label))}, como ${PLURAL[strongest.noun] ?? strongest.noun} a que deu nota alta: ${strongest.films}`,
   }
   const absorbed = new Set(genres.map((g) => g.line))
-  return lines.flatMap((line) => (line === strongest.line ? [merged] : absorbed.has(line) ? [] : [line]))
+  return lines.flatMap((line) =>
+    line === strongest.line ? [merged] : absorbed.has(line) ? [] : [line],
+  )
 }
 
 /** The page of film `id`. Fails `unknown_target` on an id out of the
@@ -825,7 +980,10 @@ const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
       ...page,
       details: details!,
       critics: critics.map((line) => line.text),
-      attributions: page.attributions.length > 0 ? page.attributions : details!.attributions,
+      attributions:
+        page.attributions.length > 0
+          ? page.attributions
+          : details!.attributions,
     }
   })
 
@@ -835,7 +993,8 @@ const numbersOf = (film: Candidate) => ({
   runtime: film.runtimeMinutes,
   duration: film.runtimeMinutes ? sessionDuration(film.runtimeMinutes) : null,
   imdbRating: film.imdbRating,
-  imdbRatingText: film.imdbRating === null ? null : imdbRatingLabel(film.imdbRating),
+  imdbRatingText:
+    film.imdbRating === null ? null : imdbRatingLabel(film.imdbRating),
   votes: film.votes,
   votesText: votesText(film.votes),
 })
@@ -843,20 +1002,32 @@ const numbersOf = (film: Candidate) => ({
 /** The lines a film signal (the awards, the curated lists) gives the
  * film, each once. */
 const linesOf = (signal: typeof awards, round: Round) =>
-  Effect.map(signal.forFilm!(round), (lines) => [...new Set(lines.map((e) => e.text))])
+  Effect.map(signal.forFilm!(round), (lines) => [
+    ...new Set(lines.map((e) => e.text)),
+  ])
 
-const catalogPage = (request: FilmPageRequest): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
+const catalogPage = (
+  request: FilmPageRequest,
+): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const film = yield* catalogFilm(db, request.id)
-        if (film === undefined) return yield* engineError('unknown_target', `${request.id} não está no Catálogo`)
+        if (film === undefined)
+          return yield* engineError(
+            'unknown_target',
+            `${request.id} não está no Catálogo`,
+          )
         const header = yield* filmHeader(db, film)
         const trailer = yield* tmdb.trailer(film.id)
         const synopsis = yield* tmdb.synopsis(film.id)
-        const round = yield* roundOf(db, film, request.viewer === undefined ? [] : [request.viewer])
+        const round = yield* roundOf(
+          db,
+          film,
+          request.viewer === undefined ? [] : [request.viewer],
+        )
         const tmdbCollection = yield* tmdbCollectionOf(db, film.id)
         const fromTmdb =
           header.poster !== null ||
@@ -884,7 +1055,10 @@ const catalogPage = (request: FilmPageRequest): PageEffect<Omit<FilmPage, 'detai
           synopsisLanguage: synopsis?.language ?? null,
           trailer,
           attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
-          viewer: request.viewer === undefined ? null : yield* viewerOf(db, round, request.viewer),
+          viewer:
+            request.viewer === undefined
+              ? null
+              : yield* viewerOf(db, round, request.viewer),
         }
       }),
     )
@@ -917,7 +1091,13 @@ export interface NamePageRequest {
 }
 
 /** The roles a name has on a film, in the page's order. */
-export const NAME_ROLES = ['director', 'writer', 'cast', 'cinematography', 'producer'] as const
+export const NAME_ROLES = [
+  'director',
+  'writer',
+  'cast',
+  'cinematography',
+  'producer',
+] as const
 export type NameRole = (typeof NAME_ROLES)[number]
 
 /** One film of the name, in one role. */
@@ -995,7 +1175,8 @@ const FILMS_SQL = `
    GROUP BY a.predicado, f.id
    ORDER BY f.ano IS NULL, f.ano DESC, f.votos DESC, f.id`
 
-const roleOf = (predicate: string): NameRole => NAME_ROLES.find((r) => LINK_PREDICATE[r] === predicate)!
+const roleOf = (predicate: string): NameRole =>
+  NAME_ROLES.find((r) => LINK_PREDICATE[r] === predicate)!
 
 const filmOf = (row: Row, viewer: boolean): NameFilm => {
   const rating = numOrNull(row, 'nota_imdb')
@@ -1020,18 +1201,27 @@ const filmOf = (row: Row, viewer: boolean): NameFilm => {
 
 const rolesOf = (rows: ReadonlyArray<Row>, viewer: boolean): NameRoleFilms[] =>
   NAME_ROLES.flatMap((role) => {
-    const films = rows.filter((row) => roleOf(text(row, 'predicado')) === role).map((row) => filmOf(row, viewer))
+    const films = rows
+      .filter((row) => roleOf(text(row, 'predicado')) === role)
+      .map((row) => filmOf(row, viewer))
     return films.length === 0 ? [] : [{ role, films }]
   })
 
 /** Her elo weights over the defaults, by elo: 1 is the default. Nothing
  * when her file is gone. */
-const linkFactors = (person: string): Effect.Effect<ReadonlyMap<string, number>, never, Environment | DataStore> =>
+const linkFactors = (
+  person: string,
+): Effect.Effect<ReadonlyMap<string, number>, never, Environment | DataStore> =>
   Effect.gen(function* () {
     const defaults = defaultValues((yield* Environment).weights)
-    const found = yield* readPersonBySlug(person).pipe(Effect.orElseSucceed(() => null))
+    const found = yield* readPersonBySlug(person).pipe(
+      Effect.orElseSucceed(() => null),
+    )
     if (found === null) return new Map()
-    const values = valuesOf(defaults, foldAdjustments(defaults, found.settings, found.adjustments))
+    const values = valuesOf(
+      defaults,
+      foldAdjustments(defaults, found.settings, found.adjustments),
+    )
     return new Map(
       Object.entries(values.links).map(([link, weight]) => {
         const base = defaults.links[link] ?? 0
@@ -1072,23 +1262,48 @@ const namePageViewerOf = (
  * Catálogo or one with no film in any of `NAME_ROLES` (a genre). */
 const computeNamePage = (
   request: NamePageRequest,
-): Effect.Effect<NamePage, EngineError | SqliteError, Sqlite | Environment | DataStore | Tmdb | Run> =>
+): Effect.Effect<
+  NamePage,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore | Tmdb | Run
+> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
-    const factors = request.viewer === undefined ? new Map<string, number>() : yield* linkFactors(request.viewer)
+    const factors =
+      request.viewer === undefined
+        ? new Map<string, number>()
+        : yield* linkFactors(request.viewer)
     const page = yield* sqlite.read((db) =>
       Effect.gen(function* () {
-        const entity = yield* db.get('SELECT rotulo FROM entidades WHERE id = ?', request.id)
+        const entity = yield* db.get(
+          'SELECT rotulo FROM entidades WHERE id = ?',
+          request.id,
+        )
         const rows = yield* db.all(FILMS_SQL, request.id, request.viewer ?? '')
         const roles = rolesOf(rows, request.viewer !== undefined)
         if (entity === undefined || roles.length === 0)
-          return yield* engineError('unknown_target', `${request.id} não está no Catálogo`)
-        const imdb = yield* db.get('SELECT imdb FROM atores_imdb WHERE item = ? ORDER BY imdb LIMIT 1', request.id)
+          return yield* engineError(
+            'unknown_target',
+            `${request.id} não está no Catálogo`,
+          )
+        const imdb = yield* db.get(
+          'SELECT imdb FROM atores_imdb WHERE item = ? ORDER BY imdb LIMIT 1',
+          request.id,
+        )
         return {
           id: request.id,
           name: text(entity, 'rotulo'),
           roles,
-          viewer: request.viewer === undefined ? null : yield* namePageViewerOf(db, request.id, request.viewer, roles, factors),
+          viewer:
+            request.viewer === undefined
+              ? null
+              : yield* namePageViewerOf(
+                  db,
+                  request.id,
+                  request.viewer,
+                  roles,
+                  factors,
+                ),
           imdb: imdb === undefined ? null : text(imdb, 'imdb'),
         }
       }),
@@ -1097,7 +1312,10 @@ const computeNamePage = (
     const found = yield* (yield* Tmdb).person({ imdb, wikidata: request.id })
     const person =
       found === null ||
-      (found.photo === null && found.birthday === null && found.placeOfBirth === null && found.biography === null)
+      (found.photo === null &&
+        found.birthday === null &&
+        found.placeOfBirth === null &&
+        found.biography === null)
         ? null
         : found
     return {
@@ -1110,4 +1328,9 @@ const computeNamePage = (
 /** The page of a name, from the cache of results when the data did not
  * change (#890). The viewer is in the request. */
 export const namePage = (request: NamePageRequest) =>
-  cachedRead('namePage', request, { perViewer: false }, computeNamePage(request))
+  cachedRead(
+    'namePage',
+    request,
+    { perViewer: false },
+    computeNamePage(request),
+  )

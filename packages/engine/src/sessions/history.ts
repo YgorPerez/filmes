@@ -1,4 +1,11 @@
-import { isMapping, isSequence, pyTruthy, yamlToJson, type YamlMapping, type YamlValue } from '../data/yaml.ts'
+import {
+  isMapping,
+  isSequence,
+  pyTruthy,
+  yamlToJson,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
 import { Effect } from 'effect'
 import { filmText } from '../evidence/wording.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
@@ -21,8 +28,10 @@ import { DELETED_NAME, scrubWords } from '../data/DataStore.ts'
 // them all.
 
 /** Still waiting for the Dono: neither recorded nor discarded. */
-export const awaitsOwner = (item: { readonly recorded_on?: unknown; readonly discarded_on?: unknown }): boolean =>
-  item.recorded_on === undefined && item.discarded_on === undefined
+export const awaitsOwner = (item: {
+  readonly recorded_on?: unknown
+  readonly discarded_on?: unknown
+}): boolean => item.recorded_on === undefined && item.discarded_on === undefined
 
 /** How the Dono settled an item. */
 type WaitingMark = 'recorded_on' | 'discarded_on'
@@ -36,9 +45,17 @@ export interface WaitingList<T> {
   /** The items still waiting for the Dono, with their places. */
   readonly waiting: (front: YamlMapping) => ReadonlyArray<readonly [number, T]>
   /** Adds items at the end of the list. */
-  readonly append: (front: Map<string, YamlValue>, added: ReadonlyArray<YamlValue>) => void
+  readonly append: (
+    front: Map<string, YamlValue>,
+    added: ReadonlyArray<YamlValue>,
+  ) => void
   /** Stamps the items at `indexes` with `mark` on `today`. */
-  readonly settle: (front: Map<string, YamlValue>, indexes: ReadonlyArray<number>, mark: WaitingMark, today: string) => void
+  readonly settle: (
+    front: Map<string, YamlValue>,
+    indexes: ReadonlyArray<number>,
+    mark: WaitingMark,
+    today: string,
+  ) => void
   /** Discards every item that waits (the Session is going away). */
   readonly discardAll: (front: Map<string, YamlValue>, today: string) => void
 }
@@ -60,11 +77,13 @@ export const waitingList = <T extends object>(
       const value = isMapping(item) ? read(yamlToJson(item)) : undefined
       return value === undefined ? [] : [[index, value] as const]
     })
-  const waiting = (front: YamlMapping) => entries(front).filter(([, value]) => waits(value))
+  const waiting = (front: YamlMapping) =>
+    entries(front).filter(([, value]) => waits(value))
   const settle: WaitingList<T>['settle'] = (front, indexes, mark, today) => {
     if (indexes.length === 0) return
     const list = items(front)
-    for (const index of indexes) list[index] = new Map([...(list[index] as YamlMapping), [mark, today]])
+    for (const index of indexes)
+      list[index] = new Map([...(list[index] as YamlMapping), [mark, today]])
     front.set(key, list)
   }
   return {
@@ -88,7 +107,8 @@ export const waitingList = <T extends object>(
 const FAILED = 'O Feedback foi salvo. O envio ao Trakt falhou.'
 
 /** The warning for a title Trakt does not know. */
-export const unknownToTrakt = (title: string) => `O Trakt não encontrou ${title}; ele ficou fora do envio.`
+export const unknownToTrakt = (title: string) =>
+  `O Trakt não encontrou ${title}; ele ficou fora do envio.`
 
 interface Seen {
   readonly film: string
@@ -137,7 +157,10 @@ export const filmName = (film: string) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const row = yield* sqlite.read((db) =>
-      db.get(`SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`, film),
+      db.get(
+        `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+        film,
+      ),
     )
     return row ? filmText(text(row, 'titulo'), numOrNull(row, 'ano')) : film
   })
@@ -145,7 +168,9 @@ export const filmName = (film: string) =>
 const personName = (person: string) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
-    const row = yield* sqlite.read((db) => db.get('SELECT nome FROM pessoas WHERE slug = ?', person))
+    const row = yield* sqlite.read((db) =>
+      db.get('SELECT nome FROM pessoas WHERE slug = ?', person),
+    )
     return row ? text(row, 'nome') : person
   })
 
@@ -153,15 +178,22 @@ type Sent = ReadonlyMap<string, ReadonlyMap<string, Seen>>
 
 /** What a told Session already sent to Trakt, read before a correction
  * replaces its Feedback (#344). */
-export const traktSent = (session: string): Effect.Effect<Sent, never, Sqlite> =>
+export const traktSent = (
+  session: string,
+): Effect.Effect<Sent, never, Sqlite> =>
   seenForTrakt(session).pipe(Effect.orElseSucceed((): Sent => new Map()))
 
 /** What is left to send after `sent`: a film she has not had in the
  * history, and a Nota that is new or changed. Nothing is sent twice or
  * taken back (#344). */
-const unsent = (seen: Map<string, Seen>, before: ReadonlyMap<string, Seen> | undefined) => {
+const unsent = (
+  seen: Map<string, Seen>,
+  before: ReadonlyMap<string, Seen> | undefined,
+) => {
   const history = [...seen.values()].filter((s) => !before?.has(s.film))
-  const ratings = [...seen.values()].filter((s) => s.rating !== null && before?.get(s.film)?.rating !== s.rating)
+  const ratings = [...seen.values()].filter(
+    (s) => s.rating !== null && before?.get(s.film)?.rating !== s.rating,
+  )
   return { history, ratings }
 }
 
@@ -179,14 +211,21 @@ export const syncTraktFeedback = (session: string, sent: Sent | null = null) =>
       Effect.gen(function* () {
         for (const [person, seen] of yield* seenForTrakt(session)) {
           const due =
-            sent === null ? { history: [...seen.values()], ratings: [...seen.values()] } : unsent(seen, sent.get(person))
+            sent === null
+              ? { history: [...seen.values()], ratings: [...seen.values()] }
+              : unsent(seen, sent.get(person))
           if (due.history.length === 0 && due.ratings.length === 0) continue
           const history = due.history.map(({ film, date }) => ({
             ids: { imdb: film },
             watched_at: timestamp(date),
           }))
           if (history.length > 0) {
-            const out = yield* writeTrakt('history', { movies: history }, connection, person)
+            const out = yield* writeTrakt(
+              'history',
+              { movies: history },
+              connection,
+              person,
+            )
             if (out === null) continue
             if (out === TRAKT_REVOKED) {
               warnings.push(traktRevokedWarning(yield* personName(person)))
@@ -206,11 +245,19 @@ export const syncTraktFeedback = (session: string, sent: Sent | null = null) =>
                 ],
           )
           if (ratings.length === 0) continue
-          const rated = yield* writeTrakt('ratings', { movies: ratings }, connection, person)
-          if (rated === TRAKT_REVOKED && history.length === 0) warnings.push(traktRevokedWarning(yield* personName(person)))
-          else if (rated !== null && rated !== TRAKT_REVOKED) for (const film of rated) missing.add(film)
+          const rated = yield* writeTrakt(
+            'ratings',
+            { movies: ratings },
+            connection,
+            person,
+          )
+          if (rated === TRAKT_REVOKED && history.length === 0)
+            warnings.push(traktRevokedWarning(yield* personName(person)))
+          else if (rated !== null && rated !== TRAKT_REVOKED)
+            for (const film of rated) missing.add(film)
         }
-        for (const film of missing) warnings.push(unknownToTrakt(yield* filmName(film)))
+        for (const film of missing)
+          warnings.push(unknownToTrakt(yield* filmName(film)))
         return warnings
       }),
     )
@@ -225,11 +272,14 @@ export const syncTraktFeedback = (session: string, sent: Sent | null = null) =>
 export const DELETED_SLUG = 'pessoa-excluida'
 
 /** Whether a Presente's slug is one of a deleted Pessoa. */
-const isDeletedSlug = (slug: string): boolean => slug === DELETED_SLUG || /^pessoa-excluida-\d+$/u.test(slug)
+const isDeletedSlug = (slug: string): boolean =>
+  slug === DELETED_SLUG || /^pessoa-excluida-\d+$/u.test(slug)
 
 /** The name the Cartaz gives a Presente the database does not know. */
-export const presenteName = (slug: string, names: ReadonlyMap<string, string>): string =>
-  names.get(slug) ?? (isDeletedSlug(slug) ? DELETED_NAME : slug)
+export const presenteName = (
+  slug: string,
+  names: ReadonlyMap<string, string>,
+): string => names.get(slug) ?? (isDeletedSlug(slug) ? DELETED_NAME : slug)
 
 /** A Pessoa that went, as the Session names her. */
 export interface Gone {
@@ -291,7 +341,9 @@ export const anonymiseSession = (
     if (typeof value === 'string') {
       const slug = slugs.get(value)
       if (slug !== undefined) return slug
-      return key !== null && NOT_SCRUBBED.has(key) ? value : scrubWords(value, names)
+      return key !== null && NOT_SCRUBBED.has(key)
+        ? value
+        : scrubWords(value, names)
     }
     if (isSequence(value))
       return value
@@ -300,7 +352,10 @@ export const anonymiseSession = (
           return !(typeof person === 'string' && slugs.has(person))
         })
         .map((item) => walk(item, key))
-    if (isMapping(value)) return new Map([...value].map(([k, v]) => [slugs.get(k) ?? k, walk(v, k)]))
+    if (isMapping(value))
+      return new Map(
+        [...value].map(([k, v]) => [slugs.get(k) ?? k, walk(v, k)]),
+      )
     return value
   }
   const next = new Map(walk(front, null) as YamlMapping)
@@ -308,7 +363,9 @@ export const anonymiseSession = (
   if (!pyTruthy(next.get('feedback') ?? null) && isSequence(attendees))
     next.set(
       'attendees',
-      attendees.filter((slug) => typeof slug !== 'string' || !isDeletedSlug(slug)),
+      attendees.filter(
+        (slug) => typeof slug !== 'string' || !isDeletedSlug(slug),
+      ),
     )
   return {
     front: next,

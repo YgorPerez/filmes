@@ -1,6 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useRouter, useBlocker } from '@tanstack/react-router'
-import { useRef, useState, type FormEvent, useEffect, type RefObject } from 'react'
+import {
+  useRef,
+  useState,
+  type FormEvent,
+  useEffect,
+  type RefObject,
+} from 'react'
 import { ownerQuery } from '#/content/owner'
 
 export type Submit = (address: string, form: FormData) => Promise<object>
@@ -16,10 +22,15 @@ export type Answered = boolean | (() => void)
 
 /** Whether `to` opens the very matches on screen: the same routes with
  * the same params and loader deps, so only what no loader reads changed. */
-function sameMatches(router: NonNullable<ReturnType<typeof useRouter>>, to: string): boolean {
+function sameMatches(
+  router: NonNullable<ReturnType<typeof useRouter>>,
+  to: string,
+): boolean {
   try {
     const url = new URL(to, window.location.origin)
-    const next = router.matchRoutes(url.pathname, router.options.parseSearch(url.search)).map((match) => match.id)
+    const next = router
+      .matchRoutes(url.pathname, router.options.parseSearch(url.search))
+      .map((match) => match.id)
     const now = router.state.matches.map((match) => match.id)
     return next.length === now.length && next.every((id, i) => id === now[i])
   } catch {
@@ -27,14 +38,20 @@ function sameMatches(router: NonNullable<ReturnType<typeof useRouter>>, to: stri
   }
 }
 
-async function navigateAfterMutation(router: ReturnType<typeof useRouter>, to: string) {
-  const stays = new URL(to, window.location.origin).pathname === router.state.location.pathname
+async function navigateAfterMutation(
+  router: ReturnType<typeof useRouter>,
+  to: string,
+) {
+  const stays =
+    new URL(to, window.location.origin).pathname ===
+    router.state.location.pathname
   // The post may have changed any page the router or the Query client
   // keeps from before (#995): they are read again as they open, and the
   // Dono too (a new name).
   router.clearCache()
   // A router without the app's context (a piece's test) has no client.
-  const context: { queryClient?: QueryClient } | undefined = router.options.context
+  const context: { queryClient?: QueryClient } | undefined =
+    router.options.context
   context?.queryClient?.removeQueries({ queryKey: ownerQuery.queryKey })
   void context?.queryClient?.invalidateQueries({ refetchType: 'none' })
   if (stays && sameMatches(router, to)) {
@@ -59,7 +76,9 @@ async function navigateAfterMutation(router: ReturnType<typeof useRouter>, to: s
  * the page then says so (`PostFailed`) instead of sending it again. A
  * second submit while one runs is dropped. `onAnswer` sees the `to` (and
  * the form posted) first (`Answered`). */
-export function useMutationSubmit(onAnswer?: (to: string, form: HTMLFormElement) => Answered) {
+export function useMutationSubmit(
+  onAnswer?: (to: string, form: HTMLFormElement) => Answered,
+) {
   const router = useRouter({ warn: false })
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -70,16 +89,23 @@ export function useMutationSubmit(onAnswer?: (to: string, form: HTMLFormElement)
     if (answered === true) return
     // The one-time Stremio link must reach the browser fragment before
     // the new page reads and clears it.
-    if (!router || to.includes('#stremio-link=')) return window.location.assign(to)
+    if (!router || to.includes('#stremio-link='))
+      return window.location.assign(to)
     await navigateAfterMutation(router, to)
-    const loaded = router.state.matches.every((match) => match.status !== 'error')
+    const loaded = router.state.matches.every(
+      (match) => match.status !== 'error',
+    )
     if (loaded && typeof answered === 'function') answered()
   }
 
   /** Posts `form` by `fetch`, as if `submitter` pressed: for a button
    * outside its form (the `form` attribute), which has no submit event of
    * its own to take. */
-  const send = (form: HTMLFormElement, submitter: HTMLElement | null, submit = submissions.get(form)) => {
+  const send = (
+    form: HTMLFormElement,
+    submitter: HTMLElement | null,
+    submit = submissions.get(form),
+  ) => {
     if (!submit) throw new Error('Missing submission')
     if (running.current) return
     running.current = true
@@ -87,7 +113,8 @@ export function useMutationSubmit(onAnswer?: (to: string, form: HTMLFormElement)
     setFailed(false)
     void submit(form.action, new FormData(form, submitter))
       .then((result) => {
-        if ('to' in result && typeof result.to === 'string' && result.to) return go(result.to, form)
+        if ('to' in result && typeof result.to === 'string' && result.to)
+          return go(result.to, form)
         setFailed(true)
       })
       .catch(() => setFailed(true))
@@ -115,7 +142,8 @@ export function useGetForm() {
     event.preventDefault()
     const form = event.currentTarget
     const query = new URLSearchParams()
-    for (const [name, value] of new FormData(form)) if (typeof value === 'string') query.append(name, value)
+    for (const [name, value] of new FormData(form))
+      if (typeof value === 'string') query.append(name, value)
     void router.navigate({
       href: `${new URL(form.action).pathname}?${query}`,
       resetScroll: false,
@@ -138,7 +166,8 @@ export function usePostedFeedback() {
     if (answers > 0) feedback.current?.scrollIntoView({ block: 'nearest' })
   }, [answers])
   const onAnswer = (to: string, form: HTMLFormElement) => {
-    if (!new URL(to, window.location.origin).searchParams.has('erro')) form.reset()
+    if (!new URL(to, window.location.origin).searchParams.has('erro'))
+      form.reset()
     return () => setAnswers((n) => n + 1)
   }
   return { feedback, onAnswer }
@@ -150,10 +179,15 @@ export function usePostedFeedback() {
 /** Reads the refusal of an answer's `to`: its `?erro=` when `isRefusal`
  * says it is one (and `to` is `path`, when given), null otherwise. */
 export const refusalOn =
-  <R extends string>(isRefusal: (value: unknown) => value is R, path?: string) =>
+  <R extends string>(
+    isRefusal: (value: unknown) => value is R,
+    path?: string,
+  ) =>
   (to: URL): R | null => {
     const why = to.searchParams.get('erro')
-    return (path === undefined || to.pathname === path) && isRefusal(why) ? why : null
+    return (path === undefined || to.pathname === path) && isRefusal(why)
+      ? why
+      : null
   }
 
 /** `refused`: the refusal to show, from the page's URL first, then from
@@ -161,7 +195,10 @@ export const refusalOn =
  * refusal (`readRefusal` gives it, `refusalOn` makes one), which then
  * shows here and in no new page; anything else clears it. `alert` goes on
  * the alert's box; `refusals`, how many came back by `fetch`. */
-export function useRefusalInPlace<R extends string>(initial: R | undefined, readRefusal: (to: URL) => R | null) {
+export function useRefusalInPlace<R extends string>(
+  initial: R | undefined,
+  readRefusal: (to: URL) => R | null,
+) {
   const [refused, setRefused] = useState(initial)
   const [refusals, setRefusals] = useState(0)
   const alert = useRef<HTMLDivElement>(null)
@@ -179,7 +216,8 @@ export function useRefusalInPlace<R extends string>(initial: R | undefined, read
 }
 
 /** Whether the focus is in a toast's region, the region itself included. */
-export const focusInToast = () => document.activeElement?.closest('.ds-toast-region') != null
+export const focusInToast = () =>
+  document.activeElement?.closest('.ds-toast-region') != null
 
 // Checkboxes kept in React state, on a form that also posts without the JavaScript: one marked before the page
 // hydrates stays marked (React keeps what the box shows), but no `onChange` tells the state. Once the page hydrates,
@@ -187,10 +225,17 @@ export const focusInToast = () => document.activeElement?.closest('.ds-toast-reg
 
 /** The values of the checkboxes marked under `ref`, from `initial` and
  * then from the boxes as the page hydrates; `mark` follows each change. */
-export function useMarkedAtHydration(ref: RefObject<HTMLElement | null>, initial: () => Iterable<string>) {
-  const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set(initial()))
+export function useMarkedAtHydration(
+  ref: RefObject<HTMLElement | null>,
+  initial: () => Iterable<string>,
+) {
+  const [marked, setMarked] = useState<ReadonlySet<string>>(
+    () => new Set(initial()),
+  )
   useEffect(() => {
-    const boxes = ref.current?.querySelectorAll<HTMLInputElement>('input[type=checkbox]:checked')
+    const boxes = ref.current?.querySelectorAll<HTMLInputElement>(
+      'input[type=checkbox]:checked',
+    )
     if (boxes) setMarked(new Set([...boxes].map((box) => box.value)))
   }, [ref])
   const mark = (value: string, on: boolean) =>
@@ -210,7 +255,10 @@ export function useMarkedAtHydration(ref: RefObject<HTMLElement | null>, initial
 
 /** The browser asks before the page goes away while `unsaved`, but not
  * for the page's own POST (`sent`, set as it leaves). */
-export function useBeforeUnload(unsaved: boolean, sent: RefObject<boolean | null>) {
+export function useBeforeUnload(
+  unsaved: boolean,
+  sent: RefObject<boolean | null>,
+) {
   useEffect(() => {
     if (!unsaved) return
     const ask = (event: BeforeUnloadEvent) => {
@@ -228,7 +276,10 @@ export function useBeforeUnload(unsaved: boolean, sent: RefObject<boolean | null
 export function useLeaveQuestion(question: string) {
   const unsaved = useRef(false)
   useBlocker({
-    shouldBlockFn: ({ current, next }) => unsaved.current && next.pathname !== current.pathname && !window.confirm(question),
+    shouldBlockFn: ({ current, next }) =>
+      unsaved.current &&
+      next.pathname !== current.pathname &&
+      !window.confirm(question),
     enableBeforeUnload: false,
   })
   return (value: boolean) => {

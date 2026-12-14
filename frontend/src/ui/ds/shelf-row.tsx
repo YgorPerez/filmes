@@ -1,5 +1,11 @@
 import { useId, type ReactNode } from 'react'
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '../shadcn/carousel'
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from '../shadcn/carousel'
 
 // A shelf (#992): a titled row of poster cards that scrolls sideways, three and a bit on a phone so the cut card says
 // there is more. It bleeds to the screen's edge and snaps at the gutter. `children` are the cards, one `<li>` each
@@ -40,5 +46,9 @@ export function ShelfRow({
 
 /** One card's slot on the shelf: a fixed width, snapping at the start. */
 export function ShelfItem({ children }: { children: ReactNode }) {
-  return <CarouselItem className="w-[7.25rem] min-[600px]:w-36">{children}</CarouselItem>
+  return (
+    <CarouselItem className="w-[7.25rem] min-[600px]:w-36">
+      {children}
+    </CarouselItem>
+  )
 }

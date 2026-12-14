@@ -1,5 +1,12 @@
 import { AppLink } from './ds/button'
-import { type ReactNode, useEffect, useRef, useState, type FormEventHandler, useId } from 'react'
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  type FormEventHandler,
+  useId,
+} from 'react'
 import { Icon, InlineIcon, InlineIcon as VoteCueIcon } from './ds/icons'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
@@ -8,7 +15,12 @@ import { weekdayDate } from './dates'
 import { cx } from './ds/cx'
 import { coverWordStyle } from './ds/nota'
 import { TmdbImage, type ImageLoad } from './ds/tmdb-image'
-import { echoes, ANNOTATION, EARLIER_ADDITIONS, REWATCH } from './billboard-lines'
+import {
+  echoes,
+  ANNOTATION,
+  EARLIER_ADDITIONS,
+  REWATCH,
+} from './billboard-lines'
 import { pairwiseDecisionSubmit } from '#/content/session-mutations'
 import { MutationForm } from '#/ui/post-form'
 import type { WaitingAnswers } from '@filmes/engine'
@@ -22,7 +34,15 @@ import { VOTES, SIDE, type Vote, type Cue } from './vote-sides'
 // wears the aisle light.
 
 /** The film's number in the list: a small outlined square, tabular. */
-export function PriceSticker({ children, compact = false, className = '' }: { children: ReactNode; compact?: boolean; className?: string }) {
+export function PriceSticker({
+  children,
+  compact = false,
+  className = '',
+}: {
+  children: ReactNode
+  compact?: boolean
+  className?: string
+}) {
   return (
     <span
       className={cx(
@@ -50,8 +70,26 @@ const KINDS = {
 } as const
 
 /** A state word on the cover: novo, trocar, sim, já vi, escolha do app. */
-export function Sticker({ kind, children, className = '' }: { kind: keyof typeof KINDS; children: ReactNode; className?: string }) {
-  return <span className={cx('inline-block rounded-xs px-1.5 py-0.5 text-overline uppercase', KINDS[kind], className)}>{children}</span>
+export function Sticker({
+  kind,
+  children,
+  className = '',
+}: {
+  kind: keyof typeof KINDS
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <span
+      className={cx(
+        'inline-block rounded-xs px-1.5 py-0.5 text-overline uppercase',
+        KINDS[kind],
+        className,
+      )}
+    >
+      {children}
+    </span>
+  )
 }
 
 /** The word on the novo seal. */
@@ -92,7 +130,12 @@ export function SessionCover({
     if (img?.complete && img.naturalWidth === 0) setBroken(true)
   }, [])
   return (
-    <div className={cx('@container relative aspect-[2/3] overflow-hidden rounded-md bg-sunken', className)}>
+    <div
+      className={cx(
+        '@container relative aspect-[2/3] overflow-hidden rounded-md bg-sunken',
+        className,
+      )}
+    >
       {poster && !broken ? (
         <TmdbImage
           ref={image}
@@ -146,7 +189,11 @@ export function ShelfLabel({
   return (
     <div className="flex flex-col items-start gap-2">
       <div className="flex max-w-full flex-wrap items-baseline gap-x-2">
-        <p role="img" aria-label={label ?? items.join(' · ')} className={cx('min-w-0 text-title-s text-fg', single && 'truncate')}>
+        <p
+          role="img"
+          aria-label={label ?? items.join(' · ')}
+          className={cx('min-w-0 text-title-s text-fg', single && 'truncate')}
+        >
           {items.map((item, index) => (
             <span key={item}>
               {index > 0 && <span aria-hidden="true"> · </span>}
@@ -169,7 +216,13 @@ export function ShelfLabel({
  * after it, so the request reads as it is now. One the label already says
  * (the duration it set) is left out by the caller. `folded`: all of them
  * behind the fold, under the Cartaz's redo notice (#1407). */
-export function AddedNotes({ added, folded = false }: { added: readonly string[]; folded?: boolean }) {
+export function AddedNotes({
+  added,
+  folded = false,
+}: {
+  added: readonly string[]
+  folded?: boolean
+}) {
   const last = added.at(-1)
   if (last === undefined) return null
   const earlier = folded ? added : added.slice(0, -1)
@@ -193,12 +246,24 @@ export function AddedNotes({ added, folded = false }: { added: readonly string[]
 }
 
 function Annotation({ words }: { words: string }) {
-  return <p className="text-caption text-pretty text-fg-2">{ANNOTATION(words)}</p>
+  return (
+    <p className="text-caption text-pretty text-fg-2">{ANNOTATION(words)}</p>
+  )
 }
 
 /** What the Dono wrote, as she wrote it, on the sunken tone. */
-function HandNote({ children }: { children: string; compact?: boolean | 'narrow'; tilt?: 'left' | 'right' }) {
-  return <p className="rounded-md bg-sunken px-3 py-2 text-body-m text-pretty text-fg">{children}</p>
+function HandNote({
+  children,
+}: {
+  children: string
+  compact?: boolean | 'narrow'
+  tilt?: 'left' | 'right'
+}) {
+  return (
+    <p className="rounded-md bg-sunken px-3 py-2 text-body-m text-pretty text-fg">
+      {children}
+    </p>
+  )
 }
 
 // The page of a Hoje screen in the Sala de cinema (#991): the room's tone edge to edge, the page's column with a 16px
@@ -229,7 +294,10 @@ export function SessionFrame({
   children: ReactNode
 }) {
   return (
-    <div data-fill="" className="flex flex-1 flex-col bg-canvas font-ui text-fg">
+    <div
+      data-fill=""
+      className="flex flex-1 flex-col bg-canvas font-ui text-fg"
+    >
       <main
         className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pt-2 pb-10 has-[[data-action-bar]]:pb-0 min-[900px]:pt-6 ${wide ? 'min-[900px]:max-w-wide' : ''}`}
       >
@@ -273,7 +341,13 @@ export function Avatars({ people }: { people: readonly Named[] }) {
 }
 
 /** One Presente's avatar, in her colour among `people`, the Session's. */
-export function PersonAvatar({ person, people }: { person: Named; people: readonly string[] }) {
+export function PersonAvatar({
+  person,
+  people,
+}: {
+  person: Named
+  people: readonly string[]
+}) {
   return (
     <span aria-hidden="true" className="inline-flex">
       <Avatar person={asPerson(person, personColors(people))} />
@@ -302,7 +376,10 @@ export function NewSessionLink({
   quiet?: boolean
 }) {
   return (
-    <AppLink href="/sessoes/nova" className={buttonVariants({ variant: quiet ? 'option' : 'primary' })}>
+    <AppLink
+      href="/sessoes/nova"
+      className={buttonVariants({ variant: quiet ? 'option' : 'primary' })}
+    >
       <InlineIcon name="plus" className="size-[18px]" />
       {children}
     </AppLink>
@@ -322,7 +399,8 @@ export function NightRequest({
   /** What the Dono added from the Cartaz since, in order (#272). */
   added?: readonly string[]
 }) {
-  if (items.length > 0) return <ShelfLabel items={items} note={note} added={added} />
+  if (items.length > 0)
+    return <ShelfLabel items={items} note={note} added={added} />
   if (!note && added.length === 0) return null
   return (
     <div className="flex flex-col items-start gap-xs">
@@ -332,22 +410,35 @@ export function NightRequest({
   )
 }
 
-const film = (f: { title: string; year: number | null }) => PAIRWISE.film(f.title, f.year)
+const film = (f: { title: string; year: number | null }) =>
+  PAIRWISE.film(f.title, f.year)
 
 /** What one Presente sent: the groups she picked, then her pairs, then
  * her Vi e gostei / Vi e não gostei and her Já vi, mas reveria. */
-function WaitingList({ waiting: { groups, answers, seen } }: { waiting: WaitingAnswers }) {
+function WaitingList({
+  waiting: { groups, answers, seen },
+}: {
+  waiting: WaitingAnswers
+}) {
   const { owner } = PAIRWISE
   return (
     <ul className="list-disc pl-5">
       {groups.map((g) => (
-        <li key={g.id}>{GROUP_PICK.chose(g.name, g.films.map((f) => f.title).join(', '))}</li>
+        <li key={g.id}>
+          {GROUP_PICK.chose(g.name, g.films.map((f) => f.title).join(', '))}
+        </li>
       ))}
       {answers.map((a) => (
-        <li key={`${a.chosen.id}-${a.other.id}`}>{owner.prefers(film(a.chosen), film(a.other))}</li>
+        <li key={`${a.chosen.id}-${a.other.id}`}>
+          {owner.prefers(film(a.chosen), film(a.other))}
+        </li>
       ))}
       {seen.map((g) => (
-        <li key={g.film.id}>{g.reaction === 'rewatch' ? REWATCH.waiting(film(g.film)) : owner.saw(film(g.film), g.reaction === 'like')}</li>
+        <li key={g.film.id}>
+          {g.reaction === 'rewatch'
+            ? REWATCH.waiting(film(g.film))
+            : owner.saw(film(g.film), g.reaction === 'like')}
+        </li>
       ))}
     </ul>
   )
@@ -370,7 +461,10 @@ export function PairwiseAnswers({
   const { owner } = PAIRWISE
   if (waiting.length === 0) return null
   return (
-    <section aria-labelledby="perguntas-par-a-par" className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl">
+    <section
+      aria-labelledby="perguntas-par-a-par"
+      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
+    >
       <h2 id="perguntas-par-a-par" className="text-title-m">
         {owner.title}
       </h2>
@@ -427,7 +521,13 @@ const TINT = 0.42
  * the distance. It sits behind everything in its stacking context (the
  * deck's dialog), so the card and the buttons stay on top of it. Under
  * the finger (`held`) it follows at once; else it fades in and out. */
-export function SwipeTint({ cue, held = false }: { cue: Cue | null; held?: boolean }) {
+export function SwipeTint({
+  cue,
+  held = false,
+}: {
+  cue: Cue | null
+  held?: boolean
+}) {
   return (
     <div
       aria-hidden="true"
@@ -466,7 +566,9 @@ export function SwipeStamp({ vote, near }: Cue) {
   const side = SIDE[vote]
   return (
     <span className={`absolute ${STAMP_PLACE[vote]}`} style={{ opacity: near }}>
-      <span className={`inline-block rounded-sm px-3 py-1.5 text-title-l font-stretch-condensed uppercase whitespace-nowrap ${side.fill} ${side.on}`}>
+      <span
+        className={`inline-block rounded-sm px-3 py-1.5 text-title-l font-stretch-condensed uppercase whitespace-nowrap ${side.fill} ${side.on}`}
+      >
         {STAMP_TEXT[vote]}
       </span>
     </span>
@@ -513,13 +615,15 @@ const STAND = 22
 /** The card's turn per percent of offset, in degrees. */
 const TUTORIAL_TURN = 0.4
 
-const between = (t: number, [from, to]: readonly [number, number]) => Math.min(1, Math.max(0, (t - from) / (to - from)))
+const between = (t: number, [from, to]: readonly [number, number]) =>
+  Math.min(1, Math.max(0, (t - from) / (to - from)))
 
 /** Eased out, as the finger slows near the line. */
 const easeOut = (p: number) => 1 - (1 - p) ** 3
 
 /** Eased both ways, as the card settles back in the middle. */
-const easeInOut = (p: number) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2)
+const easeInOut = (p: number) =>
+  p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2
 
 /** The pose at `t` milliseconds into the loop of `vote`. */
 function poseAt(vote: Vote, t: number): Pose {
@@ -540,7 +644,12 @@ function poseAt(vote: Vote, t: number): Pose {
 const standing = (vote: Vote): Pose => ({
   ...poseAt(vote, 0),
   offset: vote === 'yes' || vote === 'dislike' ? STAND : -STAND,
-  turn: vote === 'yes' ? STAND * TUTORIAL_TURN : vote === 'no' ? -STAND * TUTORIAL_TURN : 0,
+  turn:
+    vote === 'yes'
+      ? STAND * TUTORIAL_TURN
+      : vote === 'no'
+        ? -STAND * TUTORIAL_TURN
+        : 0,
   cue: { vote, near: 1 },
 })
 
@@ -548,7 +657,8 @@ const standing = (vote: Vote): Pose => ({
 const voteTutorialStill = () =>
   typeof window === 'undefined' ||
   typeof window.requestAnimationFrame !== 'function' ||
-  (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  (typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 
 /** The example card's pose for `step`, looping while it shows; each
  * step's loop starts from the card at rest. */
@@ -592,7 +702,8 @@ export function useTutorial(due: boolean, done: () => void) {
     total: TUTORIAL_STEPS.length,
     pose,
     show: () => setAt(0),
-    next: () => (at !== null && at + 1 < TUTORIAL_STEPS.length ? setAt(at + 1) : close()),
+    next: () =>
+      at !== null && at + 1 < TUTORIAL_STEPS.length ? setAt(at + 1) : close(),
     skip: close,
   }
 }
@@ -612,7 +723,9 @@ const { tutorial: COPY } = VOTES
  * size, where the pose puts it. */
 function ExampleCard({ pose, step }: { pose: Pose; step: TutorialStep }) {
   const vertical = step === 'like' || step === 'dislike'
-  const move = vertical ? `translate(0, ${pose.offset / 1.5}%)` : `translate(${pose.offset}%, 0)`
+  const move = vertical
+    ? `translate(0, ${pose.offset / 1.5}%)`
+    : `translate(${pose.offset}%, 0)`
   return (
     <div
       aria-hidden="true"
@@ -624,7 +737,9 @@ function ExampleCard({ pose, step }: { pose: Pose; step: TutorialStep }) {
       className="relative grid aspect-[2/3] place-items-center overflow-hidden rounded-md border border-line-strong bg-raised text-fg-2"
     >
       <VoteCueIcon name="film" className="size-16" />
-      <span className="absolute inset-x-0 bottom-0 px-lg pb-lg text-left text-title-m text-fg">{COPY.card}</span>
+      <span className="absolute inset-x-0 bottom-0 px-lg pb-lg text-left text-title-m text-fg">
+        {COPY.card}
+      </span>
       {pose.cue && <SwipeStamp {...pose.cue} />}
     </div>
   )
@@ -632,7 +747,13 @@ function ExampleCard({ pose, step }: { pose: Pose; step: TutorialStep }) {
 
 /** What a step says: the move's name and how to make it, by touch or by
  * keyboard; the last one, the rule. */
-function StepText({ step, headingId }: { step: TutorialStep; headingId: string }) {
+function StepText({
+  step,
+  headingId,
+}: {
+  step: TutorialStep
+  headingId: string
+}) {
   const said = COPY[step]
   return (
     <div className="flex flex-col gap-xs">
@@ -662,7 +783,11 @@ function StepDots({ place, total }: { place: number; total: number }) {
     <p className="flex flex-1 items-center gap-xs">
       <span className="sr-only">{COPY.of(place, total)}</span>
       {Array.from({ length: total }, (_, at) => (
-        <span key={at} aria-hidden="true" className={`size-2 rounded-full border border-fg ${at + 1 === place ? 'bg-fg' : ''}`} />
+        <span
+          key={at}
+          aria-hidden="true"
+          className={`size-2 rounded-full border border-fg ${at + 1 === place ? 'bg-fg' : ''}`}
+        />
       ))}
     </p>
   )
@@ -676,12 +801,20 @@ const NEXT = buttonVariants({
 
 /** The tutorial over the deck, from its top to the buttons, which stay
  * below it and light up with the card. */
-export function SwipeTutorial({ tutorial: { step, place, total, pose, next, skip } }: { tutorial: Tutorial }) {
+export function SwipeTutorial({
+  tutorial: { step, place, total, pose, next, skip },
+}: {
+  tutorial: Tutorial
+}) {
   const headingId = useId()
   if (step === null) return null
   const last = place === total
   return (
-    <section aria-labelledby={headingId} data-swipe-tutorial={step} className="relative isolate flex min-h-0 flex-1 flex-col">
+    <section
+      aria-labelledby={headingId}
+      data-swipe-tutorial={step}
+      className="relative isolate flex min-h-0 flex-1 flex-col"
+    >
       <SwipeTint cue={pose.cue} held />
       {/* The scrim dims the colour, so the example card stands out. */}
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-scrim" />

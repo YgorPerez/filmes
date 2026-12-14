@@ -9,7 +9,10 @@ interface Observer {
 
 export let observer: Observer | undefined
 
-export async function withObserver<A>(listener: Observer, run: () => Promise<A>): Promise<A> {
+export async function withObserver<A>(
+  listener: Observer,
+  run: () => Promise<A>,
+): Promise<A> {
   if (observer) throw new Error('Overlapping SQLite measurements')
   observer = listener
   try {

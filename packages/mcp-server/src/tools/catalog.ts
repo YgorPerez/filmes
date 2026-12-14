@@ -33,7 +33,15 @@ import {
   TAG_SEARCH_LIMIT_MAX,
 } from '@filmes/engine'
 import { z } from 'zod'
-import { idOf, listFilterInput, resolveListFilters, asRequestOwner, defineTool, personName, imdbId } from '../tool.ts'
+import {
+  idOf,
+  listFilterInput,
+  resolveListFilters,
+  asRequestOwner,
+  defineTool,
+  personName,
+  imdbId,
+} from '../tool.ts'
 
 interface Named {
   readonly genres?: ReadonlyArray<string> | undefined
@@ -44,9 +52,17 @@ interface Named {
 /** The genres, country and language as the engine takes them. */
 const resolveNames = (named: Named, options: BrowseOptions) =>
   Effect.gen(function* () {
-    const genres = yield* Effect.forEach(named.genres ?? [], (name) => idOf(options.genres, name, 'o gênero'))
-    const country = named.country === undefined ? undefined : yield* idOf(options.countries, named.country, 'o país')
-    const language = named.language === undefined ? undefined : yield* idOf(options.languages, named.language, 'o idioma')
+    const genres = yield* Effect.forEach(named.genres ?? [], (name) =>
+      idOf(options.genres, name, 'o gênero'),
+    )
+    const country =
+      named.country === undefined
+        ? undefined
+        : yield* idOf(options.countries, named.country, 'o país')
+    const language =
+      named.language === undefined
+        ? undefined
+        : yield* idOf(options.languages, named.language, 'o idioma')
     return {
       ...(genres.length === 0 ? {} : { genres }),
       ...(country === undefined ? {} : { country }),
@@ -83,24 +99,52 @@ export const browseCatalogTool = defineTool({
     q: z
       .string()
       .optional()
-      .describe('parte do título, como alguém digita ("poderoso chefao"); com menos de 2 letras, não filtra'),
-    kind: z.enum(['film', 'show']).optional().describe('film (o padrão): filmes; show: Séries de TV ("uma série")'),
-    genres: z.array(name).optional().describe('gêneros do IMDb, em português ou em inglês: um deles basta'),
+      .describe(
+        'parte do título, como alguém digita ("poderoso chefao"); com menos de 2 letras, não filtra',
+      ),
+    kind: z
+      .enum(['film', 'show'])
+      .optional()
+      .describe('film (o padrão): filmes; show: Séries de TV ("uma série")'),
+    genres: z
+      .array(name)
+      .optional()
+      .describe('gêneros do IMDb, em português ou em inglês: um deles basta'),
     since: year.optional().describe('o primeiro ano, inclusive'),
     until: year.optional().describe('o último ano, inclusive'),
     country: name.optional().describe('o país, pelo nome ou pelo Q...'),
-    language: name.optional().describe('o idioma original, pelo nome ("francês") ou pelo Q...'),
-    minRating: z.number().min(0).max(10).optional().describe('nota mínima no IMDb, de 0 a 10'),
-    minVotes: z.number().int().min(0).optional().describe('mínimo de votos no IMDb'),
+    language: name
+      .optional()
+      .describe('o idioma original, pelo nome ("francês") ou pelo Q...'),
+    minRating: z
+      .number()
+      .min(0)
+      .max(10)
+      .optional()
+      .describe('nota mínima no IMDb, de 0 a 10'),
+    minVotes: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe('mínimo de votos no IMDb'),
     maxAgeRating: z
       .enum(CLASSIND_BADGES)
       .optional()
       .describe(
         'classificação até (L, 10, 12, 14, 16, 18): só os filmes com classificação etária até ela, a da ClassInd quando há, senão a mais alta dos outros sistemas; sem classificação, o filme sai',
       ),
-    person: personName('de quem são `seen` e `onWatchlist`: slug, nome ou apelido; sem isto, o Dono').optional(),
-    seen: z.enum(['seen', 'unseen']).optional().describe('seen: só os que ela viu; unseen: só os que ela não viu'),
-    onWatchlist: z.boolean().optional().describe('true: só os da watchlist dela que ela não viu'),
+    person: personName(
+      'de quem são `seen` e `onWatchlist`: slug, nome ou apelido; sem isto, o Dono',
+    ).optional(),
+    seen: z
+      .enum(['seen', 'unseen'])
+      .optional()
+      .describe('seen: só os que ela viu; unseen: só os que ela não viu'),
+    onWatchlist: z
+      .boolean()
+      .optional()
+      .describe('true: só os da watchlist dela que ela não viu'),
     curatedList: name
       .optional()
       .describe(
@@ -111,7 +155,12 @@ export const browseCatalogTool = defineTool({
       .describe(
         'só os filmes de um prêmio, pelo Q... (Q102427 Oscar de melhor filme, Q179808 Palma de Ouro, Q209459 Leão de Ouro, Q154590 Urso de Ouro)',
       ),
-    awardStatus: z.enum(AWARD_STATUSES).optional().describe('won (padrão): ganhou o prêmio; nominated: foi indicado ou ganhou'),
+    awardStatus: z
+      .enum(AWARD_STATUSES)
+      .optional()
+      .describe(
+        'won (padrão): ganhou o prêmio; nominated: foi indicado ou ganhou',
+      ),
     topRated: z
       .boolean()
       .optional()
@@ -127,9 +176,15 @@ export const browseCatalogTool = defineTool({
     releaseYear: z
       .enum(RELEASE_YEARS)
       .optional()
-      .describe('this: só os filmes deste ano ("lançamentos deste ano"); last: só os do ano passado; o ano é o de hoje no motor'),
-    include: listFilterInput.optional().describe('os valores a incluir: o filme de um deles em cada campo'),
-    exclude: listFilterInput.optional().describe('os valores a excluir: sai o filme com qualquer um deles'),
+      .describe(
+        'this: só os filmes deste ano ("lançamentos deste ano"); last: só os do ano passado; o ano é o de hoje no motor',
+      ),
+    include: listFilterInput
+      .optional()
+      .describe('os valores a incluir: o filme de um deles em cada campo'),
+    exclude: listFilterInput
+      .optional()
+      .describe('os valores a excluir: sai o filme com qualquer um deles'),
     sort: z
       .enum(BROWSE_SORTS)
       .optional()
@@ -148,19 +203,29 @@ export const browseCatalogTool = defineTool({
       .min(1)
       .max(BROWSE_LIMIT_MAX)
       .optional()
-      .describe(`filmes por página, até ${BROWSE_LIMIT_MAX} (padrão ${BROWSE_LIMIT})`),
-    cursor: z.string().min(1).optional().describe('o `next` da página anterior'),
+      .describe(
+        `filmes por página, até ${BROWSE_LIMIT_MAX} (padrão ${BROWSE_LIMIT})`,
+      ),
+    cursor: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('o `next` da página anterior'),
   }),
   run: ({ genres, country, language, include, exclude, ...rest }) =>
     asRequestOwner(
       Effect.gen(function* () {
         const named = { genres, country, language }
         const resolved =
-          genres === undefined && country === undefined && language === undefined
+          genres === undefined &&
+          country === undefined &&
+          language === undefined
             ? {}
             : yield* resolveNames(named, yield* browseOptions)
         const request: BrowseRequest = {
-          ...(Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)) as BrowseRequest),
+          ...(Object.fromEntries(
+            Object.entries(rest).filter(([, value]) => value !== undefined),
+          ) as BrowseRequest),
           ...resolved,
           ...(yield* resolveListFilters({ include, exclude })),
         }
@@ -197,14 +262,21 @@ export const contentNotesTool = defineTool({
 const FILMS_MAX = 10
 
 /** The ClassInd badge in words: "Livre", "14 anos". */
-const ageRatingText = (rating: FilmDetails['ageRating']) => (rating === null ? null : rating === 'L' ? 'Livre' : `${rating} anos`)
+const ageRatingText = (rating: FilmDetails['ageRating']) =>
+  rating === null ? null : rating === 'L' ? 'Livre' : `${rating} anos`
 
-const names = (list: ReadonlyArray<{ readonly name: string }>) => list.map((e) => e.name).join(', ')
+const names = (list: ReadonlyArray<{ readonly name: string }>) =>
+  list.map((e) => e.name).join(', ')
 
 /** "Brasil, 2002 · 2h10 · 16 anos · Direção: ... · Elenco: ...", each
  * part only when the Ficha has it. */
-const summary = (details: Omit<FilmDetails, 'attributions'>, year: number | null): string => {
-  const origin = [names(details.countries), year === null ? '' : `${year}`].filter(Boolean).join(', ')
+const summary = (
+  details: Omit<FilmDetails, 'attributions'>,
+  year: number | null,
+): string => {
+  const origin = [names(details.countries), year === null ? '' : `${year}`]
+    .filter(Boolean)
+    .join(', ')
   const { director } = details.crew
   return [
     origin,
@@ -220,16 +292,20 @@ const summary = (details: Omit<FilmDetails, 'attributions'>, year: number | null
 /** Each source's notice once, from every Ficha that used it. */
 const attributionsOf = (fichas: ReadonlyArray<FilmDetails>) => {
   const bySource = new Map<string, Attribution>()
-  for (const ficha of fichas) for (const notice of ficha.attributions) bySource.set(notice.source, notice)
+  for (const ficha of fichas)
+    for (const notice of ficha.attributions) bySource.set(notice.source, notice)
   return [...bySource.values()]
 }
 
 /** The Catálogo's title and year of a film the Ficha already found. */
 const titleOf = (film: string) =>
-  Effect.map(searchCatalog({ query: film, kinds: ['film'], limit: 1 }), ({ films: [found] }) => ({
-    title: found?.title ?? null,
-    year: found?.year ?? null,
-  }))
+  Effect.map(
+    searchCatalog({ query: film, kinds: ['film'], limit: 1 }),
+    ({ films: [found] }) => ({
+      title: found?.title ?? null,
+      year: found?.year ?? null,
+    }),
+  )
 
 export const filmDetailsTool = defineTool({
   name: 'film_details',
@@ -251,7 +327,11 @@ export const filmDetailsTool = defineTool({
     'e o Cartaz (`billboard`) já trazem a classificação e os 3 primeiros do elenco. Um ID fora do Catálogo responde `unknown_target`. ' +
     'As `attributions` ficam fora da resposta.',
   input: z.object({
-    films: z.array(imdbId).min(1).max(FILMS_MAX).describe('IDs do IMDb (tt...), de 1 a 10'),
+    films: z
+      .array(imdbId)
+      .min(1)
+      .max(FILMS_MAX)
+      .describe('IDs do IMDb (tt...), de 1 a 10'),
   }),
   run: ({ films }) =>
     Effect.gen(function* () {
@@ -294,13 +374,17 @@ export const releasesTool = defineTool({
     'com o aviso em `warnings`. Os filtros se somam; com onWatchlist, seen ou minPredicted, os filmes fora do Catálogo ' +
     'saem e `outside` diz quantos. `genres` da resposta são os gêneros da janela, para o filtro.',
   input: z.object({
-    viewer: personName('de quem é a Nota prevista; sem isto, de quem está logado').optional(),
+    viewer: personName(
+      'de quem é a Nota prevista; sem isto, de quem está logado',
+    ).optional(),
     from: day('a partir desta data, dentro da janela'),
     to: day('até esta data, dentro da janela'),
     sort: z
       .enum(['date', 'predicted'])
       .optional()
-      .describe('date (padrão) ou predicted, a maior nota segura (a Nota prevista descontada a dúvida) primeiro'),
+      .describe(
+        'date (padrão) ou predicted, a maior nota segura (a Nota prevista descontada a dúvida) primeiro',
+      ),
     genres: z
       .array(z.enum(Object.values(TMDB_GENRES) as [string, ...string[]]))
       .optional()
@@ -311,8 +395,14 @@ export const releasesTool = defineTool({
       .describe(
         'onde assistir: cinema (já estreou) ou o id de um serviço do TMDB que o tem por assinatura ou grátis; qualquer um',
       ),
-    onWatchlist: z.boolean().optional().describe('true: só os filmes da Watchlist dela que ela não viu'),
-    seen: z.enum(['seen', 'unseen']).optional().describe('seen: só os que ela viu; unseen: só os que não viu'),
+    onWatchlist: z
+      .boolean()
+      .optional()
+      .describe('true: só os filmes da Watchlist dela que ela não viu'),
+    seen: z
+      .enum(['seen', 'unseen'])
+      .optional()
+      .describe('seen: só os que ela viu; unseen: só os que não viu'),
     minPredicted: z
       .union([z.literal(6), z.literal(7), z.literal(8)])
       .optional()
@@ -321,10 +411,9 @@ export const releasesTool = defineTool({
   run: ({ viewer, ...rest }) =>
     releases({
       viewer: viewer ?? 'dono',
-      ...(Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)) as Omit<
-        Parameters<typeof releases>[0],
-        'viewer'
-      >),
+      ...(Object.fromEntries(
+        Object.entries(rest).filter(([, value]) => value !== undefined),
+      ) as Omit<Parameters<typeof releases>[0], 'viewer'>),
     }),
 })
 
@@ -344,9 +433,12 @@ export const sagaFilmsTool = defineTool({
       .string()
       .regex(/^Q\d+$/)
       .describe('o ID do Wikidata da saga (Q...), de `search_sagas`'),
-    person: personName('A Pessoa: slug, nome ou apelido; "dono" é o Dono. Sem ela, `seen` é falso').optional(),
+    person: personName(
+      'A Pessoa: slug, nome ou apelido; "dono" é o Dono. Sem ela, `seen` é falso',
+    ).optional(),
   }),
-  run: ({ saga, person }) => sagaFilms({ saga, ...(person === undefined ? {} : { person }) }),
+  run: ({ saga, person }) =>
+    sagaFilms({ saga, ...(person === undefined ? {} : { person }) }),
 })
 
 export const searchCatalogTool = defineTool({
@@ -369,18 +461,28 @@ export const searchCatalogTool = defineTool({
     'filtra pelo ano; um tt... ou Q... acha esse ID. Serve a qualquer Pessoa: o tt... vai no `similar` da ' +
     'Recomendação, no Já visto e no Feedback, e o Q... é o alvo de Declarado e Veto em `person`.',
   input: z.object({
-    query: z.string().trim().min(1).describe('o título ou o nome, como o Dono escreveu; "Título (ano)" para um ano só'),
+    query: z
+      .string()
+      .trim()
+      .min(1)
+      .describe(
+        'o título ou o nome, como o Dono escreveu; "Título (ano)" para um ano só',
+      ),
     kinds: z
       .array(z.enum(SEARCH_KINDS))
       .optional()
-      .describe('film, show (Série de TV), person, genre, series (série de filmes); sem isto, todos'),
+      .describe(
+        'film, show (Série de TV), person, genre, series (série de filmes); sem isto, todos',
+      ),
     limit: z
       .number()
       .int()
       .min(1)
       .max(SEARCH_LIMIT_MAX)
       .optional()
-      .describe(`quantos de cada tipo, até ${SEARCH_LIMIT_MAX} (padrão ${SEARCH_LIMIT})`),
+      .describe(
+        `quantos de cada tipo, até ${SEARCH_LIMIT_MAX} (padrão ${SEARCH_LIMIT})`,
+      ),
   }),
   run: ({ query, kinds, limit }) =>
     searchCatalog({
@@ -404,14 +506,23 @@ export const searchSagasTool = defineTool({
     '(pela soma dos votos no IMDb dos filmes); com `query`, as de nome parecido, sem ligar para acento nem maiúscula. ' +
     'Devolve `sagas` ({id, label, kind: film_series ou franchise, films, covers}). Passe o `id` a `saga_films`.',
   input: z.object({
-    query: z.string().trim().min(2).optional().describe('o nome da saga, como o Dono escreveu; sem ele, as mais conhecidas'),
+    query: z
+      .string()
+      .trim()
+      .min(2)
+      .optional()
+      .describe(
+        'o nome da saga, como o Dono escreveu; sem ele, as mais conhecidas',
+      ),
     limit: z
       .number()
       .int()
       .min(1)
       .max(SAGAS_LIMIT_MAX)
       .optional()
-      .describe(`quantas sagas, até ${SAGAS_LIMIT_MAX} (padrão ${SAGAS_LIMIT})`),
+      .describe(
+        `quantas sagas, até ${SAGAS_LIMIT_MAX} (padrão ${SAGAS_LIMIT})`,
+      ),
   }),
   run: ({ query, limit }) =>
     sagas({
@@ -435,14 +546,23 @@ export const searchTagsTool = defineTool({
     'Devolve `tags` ({name, label, sources}): o nome inteiro vem antes, depois o começo do nome, depois o começo de uma palavra. ' +
     'Passe o `name` (ou o `label`) a `recommend`.',
   input: z.object({
-    query: z.string().trim().min(1).describe('a tag ou o subgênero, em inglês ou português, como o Dono escreveu'),
+    query: z
+      .string()
+      .trim()
+      .min(1)
+      .describe(
+        'a tag ou o subgênero, em inglês ou português, como o Dono escreveu',
+      ),
     limit: z
       .number()
       .int()
       .min(1)
       .max(TAG_SEARCH_LIMIT_MAX)
       .optional()
-      .describe(`quantas tags, até ${TAG_SEARCH_LIMIT_MAX} (padrão ${TAG_SEARCH_LIMIT})`),
+      .describe(
+        `quantas tags, até ${TAG_SEARCH_LIMIT_MAX} (padrão ${TAG_SEARCH_LIMIT})`,
+      ),
   }),
-  run: ({ query, limit }) => searchTags({ query, ...(limit === undefined ? {} : { limit }) }),
+  run: ({ query, limit }) =>
+    searchTags({ query, ...(limit === undefined ? {} : { limit }) }),
 })

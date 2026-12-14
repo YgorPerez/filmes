@@ -10,7 +10,10 @@ import { Route as Imports } from '#/routes/importar/index'
 import { Route as PersonImportsOld } from '#/routes/importar/$pessoa/index'
 import { Route as Ratings } from '#/routes/notas/index'
 import { Route as Person } from '#/routes/_owner/pessoas/$pessoa/index'
-import { Route as PersonImports, Route as ImportPerson } from '#/routes/_owner/pessoas/$pessoa/importar'
+import {
+  Route as PersonImports,
+  Route as ImportPerson,
+} from '#/routes/_owner/pessoas/$pessoa/importar'
 import { Route as Screen } from '#/routes/_owner/diario/index'
 import { Route as Household } from '#/routes/_owner/casas/$casa'
 import { Route as List } from '#/routes/_owner/casas/index'
@@ -43,7 +46,12 @@ import { Route as PublicReview } from '#/routes/u/$handle/retrospectiva/$ano/ind
 import { pwaRequest } from './pwa'
 import { runInNewContext } from 'node:vm'
 import { mutation } from '../../test/mutation'
-import type { ErrorCode, ErrorReason, Outcome, RestoreReport } from '@filmes/engine'
+import type {
+  ErrorCode,
+  ErrorReason,
+  Outcome,
+  RestoreReport,
+} from '@filmes/engine'
 import { PendingRestores, restoreAction, type RestoreSource } from './push'
 import type { Owner } from './owners'
 
@@ -63,11 +71,18 @@ describe('moved-routes', () => {
   // redirects to where its screen lives now, keeping the query, and a
   // Pessoa's own page is Meu gosto.
 
-  type BeforeLoad = (ctx: { params: Record<string, string>; location: { searchStr: string }; context: { owner: { person: string } } }) => unknown
+  type BeforeLoad = (ctx: {
+    params: Record<string, string>
+    location: { searchStr: string }
+    context: { owner: { person: string } }
+  }) => unknown
 
   /** Where the route's `beforeLoad` sends the request, or null if it lets
    * the page load. */
-  const target = (route: { options: { beforeLoad?: unknown } }, path: { params?: Record<string, string>; search?: string } = {}): string | null => {
+  const target = (
+    route: { options: { beforeLoad?: unknown } },
+    path: { params?: Record<string, string>; search?: string } = {},
+  ): string | null => {
     const beforeLoad = route.options.beforeLoad as BeforeLoad
     try {
       beforeLoad({
@@ -90,15 +105,27 @@ describe('moved-routes', () => {
       ['/meu-gosto/importar', Imports, {}, ''],
       ['/pessoas/teo/importar', PersonImportsOld, { pessoa: 'teo' }, ''],
       ['/sessoes?filtro=para-contar', FeedbackList, {}, ''],
-      ['/sessoes/2026-11-20-teo/contar', Feedback, { sessao: '2026-11-20-teo' }, ''],
+      [
+        '/sessoes/2026-11-20-teo/contar',
+        Feedback,
+        { sessao: '2026-11-20-teo' },
+        '',
+      ],
     ] as const)('sends the old page to %s', (to, route, params, search) => {
       expect(target(route, { params, search })).toBe(to)
     })
 
     it("sends the Dono's own Pessoa page and imports to Meu gosto", () => {
-      expect(target(Person, { params: { pessoa: 'bruno' }, search: '?feito=vetado' })).toBe('/meu-gosto?feito=vetado')
+      expect(
+        target(Person, {
+          params: { pessoa: 'bruno' },
+          search: '?feito=vetado',
+        }),
+      ).toBe('/meu-gosto?feito=vetado')
       expect(target(Person, { params: { pessoa: 'teo' } })).toBeNull()
-      expect(target(PersonImports, { params: { pessoa: 'bruno' } })).toBe('/meu-gosto/importar')
+      expect(target(PersonImports, { params: { pessoa: 'bruno' } })).toBe(
+        '/meu-gosto/importar',
+      )
       expect(target(PersonImports, { params: { pessoa: 'teo' } })).toBeNull()
     })
   })
@@ -121,7 +148,10 @@ describe('operations-routes', () => {
         return null
       }
       expect(where({})).toEqual(['/historico', 301])
-      expect(where({ filme: 'tt9000101' })).toEqual(['/filme/tt9000101#sua-nota', 301])
+      expect(where({ filme: 'tt9000101' })).toEqual([
+        '/filme/tt9000101#sua-nota',
+        301,
+      ])
       expect(where({ filme: 'Q1' })).toEqual(['/historico', 301])
     })
   })
@@ -173,7 +203,9 @@ describe('operations-routes', () => {
         GET: (ctx: { request: Request }) => Promise<Response>
       }
       const response = await handlers.GET({
-        request: new Request(`http://localhost/exportar/${format}.csv?pessoa=bruno`),
+        request: new Request(
+          `http://localhost/exportar/${format}.csv?pessoa=bruno`,
+        ),
       })
       expect(response.status).toBe(303)
       expect(response.headers.get('Location')).toBe('/entrar')
@@ -191,7 +223,9 @@ describe('operations-routes', () => {
       const search = Sessions.options.validateSearch as (search: object) => {
         filtro?: string
       }
-      const deps = Sessions.options.loaderDeps as (opts: { search: { filtro?: string } }) => { pendingOnly: boolean }
+      const deps = Sessions.options.loaderDeps as (opts: {
+        search: { filtro?: string }
+      }) => { pendingOnly: boolean }
       expect(search({ filtro: 'para-contar' })).toEqual({
         filtro: 'para-contar',
       })
@@ -213,7 +247,8 @@ describe('operations-routes', () => {
         seguir: 'seguindo',
       })
       expect(profile({ seguir: 'talvez' })).toEqual({ seguir: undefined })
-      for (const route of [Followers, Following]) expect(route.options.validateSearch).toBeUndefined()
+      for (const route of [Followers, Following])
+        expect(route.options.validateSearch).toBeUndefined()
       // The Feed keeps only the people search (#929).
       const feed = Feed.options.validateSearch as (s: object) => object
       expect(feed({ antes: 'x', pessoa: ' ana ' })).toEqual({
@@ -232,7 +267,9 @@ describe('operations-routes', () => {
   describe('the Operações routes', () => {
     it('keep only the SQL, a notice or a reason the page knows', () => {
       const validate = Page.options.validateSearch as (search: object) => object
-      expect(validate({ sql: 'SELECT 1', feito: 'avaliando', erro: 'sem-pasta' })).toEqual({
+      expect(
+        validate({ sql: 'SELECT 1', feito: 'avaliando', erro: 'sem-pasta' }),
+      ).toEqual({
         sql: 'SELECT 1',
         feito: 'avaliando',
         erro: 'sem-pasta',
@@ -254,14 +291,18 @@ describe('operations-routes', () => {
         }
       ).handlers
       const response = await GET({
-        request: new Request('http://localhost/operacoes/relatorio.md?data=2026-11-20'),
+        request: new Request(
+          'http://localhost/operacoes/relatorio.md?data=2026-11-20',
+        ),
       })
       expect(response.status).toBe(303)
       expect(response.headers.get('Location')).toBe('/entrar')
     })
 
     it('hide the page from a Dono who is not admin', () => {
-      const beforeLoad = Page.options.beforeLoad as (ctx: { context: { owner: { admin: boolean } } }) => void
+      const beforeLoad = Page.options.beforeLoad as (ctx: {
+        context: { owner: { admin: boolean } }
+      }) => void
       const thrown = (admin: boolean) => {
         try {
           beforeLoad({ context: { owner: { admin } } })
@@ -277,7 +318,9 @@ describe('operations-routes', () => {
 
   it('the home keeps what the last marking did in its query', () => {
     const search = Home.options.validateSearch as (search: object) => object
-    expect(search({ serie: 'tt1', resultado: 'marcado', marcados: 'tt11' })).toEqual({
+    expect(
+      search({ serie: 'tt1', resultado: 'marcado', marcados: 'tt11' }),
+    ).toEqual({
       serie: 'tt1',
       resultado: 'marcado',
       marcados: 'tt11',
@@ -289,14 +332,25 @@ describe('operations-routes', () => {
 describe('people-routes', () => {
   describe('the Imports routes', () => {
     it('keep only a notice, a reason or a count the page knows', () => {
-      const person = ImportPerson.options.validateSearch as (search: object) => object
-      expect(person({ feito: 'trakt', erro: 'arquivo', novos: 3, fora: '2' })).toEqual({
+      const person = ImportPerson.options.validateSearch as (
+        search: object,
+      ) => object
+      expect(
+        person({ feito: 'trakt', erro: 'arquivo', novos: 3, fora: '2' }),
+      ).toEqual({
         feito: 'trakt',
         erro: 'arquivo',
         novos: 3,
         fora: 2,
       })
-      expect(person({ mudaram: '1', mudou: 'Maré Baixa~9~1', iguais: 2, lista: 'x' })).toEqual({
+      expect(
+        person({
+          mudaram: '1',
+          mudou: 'Maré Baixa~9~1',
+          iguais: 2,
+          lista: 'x',
+        }),
+      ).toEqual({
         mudaram: 1,
         mudou: 'Maré Baixa~9~1',
         iguais: 2,
@@ -325,7 +379,9 @@ describe('people-routes', () => {
         episodes: 5,
       })
       // The Trakt read whose shows did not come (#515).
-      expect(doneOf(importsSearch({ feito: 'sincronizado', semseries: '1' }))).toMatchObject({
+      expect(
+        doneOf(importsSearch({ feito: 'sincronizado', semseries: '1' })),
+      ).toMatchObject({
         notice: 'sincronizado',
         showsMissing: true,
       })
@@ -333,14 +389,18 @@ describe('people-routes', () => {
       // The Guia de início's source cards open their row (#1512).
       expect(person({ fonte: 'netflix' })).toEqual({ fonte: 'netflix' })
       expect(person({ fonte: 'orkut' })).toEqual({})
-      expect(person({ feito: '<b>', erro: 'x', novos: -1, fora: 'muitos' })).toEqual({
+      expect(
+        person({ feito: '<b>', erro: 'x', novos: -1, fora: 'muitos' }),
+      ).toEqual({
         feito: undefined,
         erro: undefined,
         novos: undefined,
         fora: undefined,
       })
       const queue = Route.options.validateSearch as (search: object) => object
-      expect(queue({ feito: 'reprocessado', resolvidos: 2, restam: 0 })).toEqual({
+      expect(
+        queue({ feito: 'reprocessado', resolvidos: 2, restam: 0 }),
+      ).toEqual({
         feito: 'reprocessado',
         erro: undefined,
         resolvidos: 2,
@@ -357,7 +417,9 @@ describe('people-routes', () => {
 
   describe('the Pessoas routes', () => {
     it('keeps only a notice or a reason the page knows in the query', () => {
-      const person = PeopleRoutesPerson.options.validateSearch as (search: object) => object
+      const person = PeopleRoutesPerson.options.validateSearch as (
+        search: object,
+      ) => object
       expect(person({ feito: 'gravado', erro: 'alvo' })).toEqual({
         feito: 'gravado',
         erro: 'alvo',
@@ -366,7 +428,9 @@ describe('people-routes', () => {
         feito: undefined,
         erro: undefined,
       })
-      const list = PeopleRoutesList.options.validateSearch as (search: object) => object
+      const list = PeopleRoutesList.options.validateSearch as (
+        search: object,
+      ) => object
       expect(list({ erro: 'pessoa' })).toEqual({ erro: 'pessoa' })
       expect(list({ erro: 'x', nome: 3 })).toEqual({ erro: undefined })
       // A refused create comes back with what was typed, strings only.
@@ -394,7 +458,9 @@ describe('people-routes', () => {
 
   describe('the rating screen routes', () => {
     it('keeps only a count, a reason, a search and a film the page knows in the query', () => {
-      const search = PeopleRoutesScreen.options.validateSearch as (search: object) => object
+      const search = PeopleRoutesScreen.options.validateSearch as (
+        search: object,
+      ) => object
       expect(
         search({
           feito: '3',
@@ -412,7 +478,9 @@ describe('people-routes', () => {
     })
 
     it('sends Dar notas with no film nor search to the rating mode (#1508)', () => {
-      const beforeLoad = PeopleRoutesScreen.options.beforeLoad as (ctx: { search: Record<string, unknown> }) => unknown
+      const beforeLoad = PeopleRoutesScreen.options.beforeLoad as (ctx: {
+        search: Record<string, unknown>
+      }) => unknown
       const target = (search: Record<string, unknown>) => {
         try {
           beforeLoad({ search })
@@ -443,10 +511,14 @@ describe('stats-routes', () => {
     meta: object[]
   }
 
-  const search = (route: { options: object }) => (route.options as { validateSearch: Search }).validateSearch
-  const deps = (route: { options: object }) => (route.options as { loaderDeps: Deps }).loaderDeps
-  const loader = (route: { options: object }) => (route.options as { loader: Loader }).loader
-  const head = (route: { options: object }) => (route.options as { head: Head }).head
+  const search = (route: { options: object }) =>
+    (route.options as { validateSearch: Search }).validateSearch
+  const deps = (route: { options: object }) =>
+    (route.options as { loaderDeps: Deps }).loaderDeps
+  const loader = (route: { options: object }) =>
+    (route.options as { loader: Loader }).loader
+  const head = (route: { options: object }) =>
+    (route.options as { head: Head }).head
 
   const notFound = { isNotFound: true }
 
@@ -491,16 +563,28 @@ describe('stats-routes', () => {
           params: { pessoa: 'bruno', casa: 'c', handle: 'ana', ano: 'tudo' },
         }),
       ).rejects.toMatchObject(notFound)
-    await expect(loader(GroupReview)({ params: { ano: '2025' }, deps: { people: [] } })).rejects.toMatchObject(notFound)
-    await expect(loader(GroupReview)({ params: { ano: '25' }, deps: { people: ['bruno'] } })).rejects.toMatchObject(notFound)
-    await expect(loader(GroupStats)({ params: {}, deps: { people: [] } })).rejects.toMatchObject(notFound)
+    await expect(
+      loader(GroupReview)({ params: { ano: '2025' }, deps: { people: [] } }),
+    ).rejects.toMatchObject(notFound)
+    await expect(
+      loader(GroupReview)({
+        params: { ano: '25' },
+        deps: { people: ['bruno'] },
+      }),
+    ).rejects.toMatchObject(notFound)
+    await expect(
+      loader(GroupStats)({ params: {}, deps: { people: [] } }),
+    ).rejects.toMatchObject(notFound)
   })
 
   it('draws no image for a path that is no year', async () => {
     const { GET: get } = (
       PublicImage.options.server as {
         handlers: {
-          GET: (input: { request: Request; params: object }) => Promise<Response>
+          GET: (input: {
+            request: Request
+            params: object
+          }) => Promise<Response>
         }
       }
     ).handlers
@@ -512,7 +596,9 @@ describe('stats-routes', () => {
   })
 
   it('never indexes her Estatísticas and Retrospectiva', () => {
-    expect(head(PublicStats)({ params: {} }).meta).toEqual([{ name: 'robots', content: 'noindex' }])
+    expect(head(PublicStats)({ params: {} }).meta).toEqual([
+      { name: 'robots', content: 'noindex' },
+    ])
     expect(
       head(PublicReview)({
         params: { handle: 'ana' },
@@ -548,7 +634,8 @@ describe('pwa', () => {
   // The installable app (#576): the manifest, its icons, the service worker
   // and the offline page, as a browser asks for them.
 
-  const get = (path: string, method = 'GET') => pwaRequest(new Request(`https://cinema.example${path}`, { method }))
+  const get = (path: string, method = 'GET') =>
+    pwaRequest(new Request(`https://cinema.example${path}`, { method }))
 
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
 
@@ -557,7 +644,9 @@ describe('pwa', () => {
       const response = get('/manifest.webmanifest')
 
       expect(response?.status).toBe(200)
-      expect(response?.headers.get('content-type')).toBe('application/manifest+json')
+      expect(response?.headers.get('content-type')).toBe(
+        'application/manifest+json',
+      )
       expect(response?.headers.get('cache-control')).toBe('no-cache')
       expect(await response!.json()).toMatchObject({
         name: 'filmes',
@@ -576,7 +665,9 @@ describe('pwa', () => {
         icons: { src: string; sizes: string; type: string; purpose?: string }[]
       }
 
-      expect(icons.map(({ sizes, purpose }) => [sizes, purpose ?? 'any'])).toEqual([
+      expect(
+        icons.map(({ sizes, purpose }) => [sizes, purpose ?? 'any']),
+      ).toEqual([
         ['192x192', 'any'],
         ['512x512', 'any'],
         ['512x512', 'maskable'],
@@ -596,7 +687,9 @@ describe('pwa', () => {
       const response = get('/sem-conexao')
       const html = await response!.text()
 
-      expect(response?.headers.get('content-type')).toBe('text/html; charset=utf-8')
+      expect(response?.headers.get('content-type')).toBe(
+        'text/html; charset=utf-8',
+      )
       expect(html).toMatch(/^<!DOCTYPE html><html lang="pt-BR">/u)
       expect(html).toContain('Sem conexão')
       expect(html).toContain('O filmes volta quando a internet voltar.')
@@ -610,7 +703,9 @@ describe('pwa', () => {
       const response = get('/sw.js')
 
       expect(response?.status).toBe(200)
-      expect(response?.headers.get('content-type')).toBe('text/javascript; charset=utf-8')
+      expect(response?.headers.get('content-type')).toBe(
+        'text/javascript; charset=utf-8',
+      )
       expect(response?.headers.get('cache-control')).toBe('no-cache')
       expect(response?.headers.get('service-worker-allowed')).toBe('/')
     })
@@ -656,7 +751,8 @@ describe('pwa', () => {
       if (!stores.has(name)) stores.set(name, new Map())
       return stores.get(name)!
     }
-    const keyOf = (request: Request | string) => new URL(typeof request === 'string' ? request : request.url, ORIGIN).href
+    const keyOf = (request: Request | string) =>
+      new URL(typeof request === 'string' ? request : request.url, ORIGIN).href
     const added: (Request | string)[] = []
     const cacheOf = (name: string) => ({
       match: async (request: Request | string) => {
@@ -706,7 +802,8 @@ describe('pwa', () => {
     const caches = fakeCaches()
     const self = {
       location: { origin: ORIGIN },
-      addEventListener: (type: string, handler: Handler) => handlers.set(type, handler),
+      addEventListener: (type: string, handler: Handler) =>
+        handlers.set(type, handler),
       skipWaiting: async () => undefined,
       clients: { claim: async () => undefined },
     }
@@ -736,7 +833,8 @@ describe('pwa', () => {
     const get = async (path: string, mode?: RequestMode) => {
       let answer: Promise<Response> | null = null
       const request = new Request(`${ORIGIN}${path}`)
-      if (mode !== undefined) Object.defineProperty(request, 'mode', { value: mode })
+      if (mode !== undefined)
+        Object.defineProperty(request, 'mode', { value: mode })
       handlers.get('fetch')!({
         request,
         respondWith: (p: Promise<Response>) => (answer = p),
@@ -754,8 +852,14 @@ describe('pwa', () => {
       await worker.lifecycle('install')
 
       expect([...worker.caches.stores.keys()]).toEqual(['filmes-offline'])
-      expect([...worker.caches.stores.get('filmes-offline')!.keys()]).toEqual([`${ORIGIN}/sem-conexao`])
-      expect(worker.caches.added.map((entry) => (entry instanceof Request ? entry.cache : 'default'))).not.toContain('reload')
+      expect([...worker.caches.stores.get('filmes-offline')!.keys()]).toEqual([
+        `${ORIGIN}/sem-conexao`,
+      ])
+      expect(
+        worker.caches.added.map((entry) =>
+          entry instanceof Request ? entry.cache : 'default',
+        ),
+      ).not.toContain('reload')
     })
 
     it('serves the cached offline page when a navigation fails', async () => {
@@ -795,7 +899,10 @@ describe('pwa', () => {
 
     it('drops legacy versioned filmes-* caches on activate while keeping filmes-offline', async () => {
       const worker = await startWorker(ok)
-      worker.caches.stores.set('filmes-000000000000', new Map([[`${ORIGIN}/assets/old-Qq11Ww22.js`, 'old']]))
+      worker.caches.stores.set(
+        'filmes-000000000000',
+        new Map([[`${ORIGIN}/assets/old-Qq11Ww22.js`, 'old']]),
+      )
       await worker.lifecycle('install')
       await worker.lifecycle('activate')
 
@@ -888,14 +995,22 @@ describe('my-data-restore', () => {
       pacote: new File([PACKAGE], 'filmes-meus-dados.zip'),
     })
 
-  const locationOf = (response: import('./form-post').Result) => new URL(response.to ?? '', ORIGIN)
+  const locationOf = (response: import('./form-post').Result) =>
+    new URL(response.to ?? '', ORIGIN)
 
   // restoreAction:
   it('a package uploaded is previewed, kept for her Conta, and confirmed', async () => {
     const pending = new PendingRestores()
     const { fake, asked } = source(success)
 
-    const previewed = await restoreAction(upload(), BETO, 'conta-b', fake, ORIGIN, pending)
+    const previewed = await restoreAction(
+      upload(),
+      BETO,
+      'conta-b',
+      fake,
+      ORIGIN,
+      pending,
+    )
 
     expect(previewed.to).toBeDefined()
     const at = locationOf(previewed)
@@ -905,7 +1020,14 @@ describe('my-data-restore', () => {
     expect(pending.preview('conta-b', token)).toEqual(report(true))
     expect(pending.preview('conta-c', token)).toBeNull()
 
-    const done = await restoreAction(post({ acao: 'confirmar', restaurar: token }), BETO, 'conta-b', fake, ORIGIN, pending)
+    const done = await restoreAction(
+      post({ acao: 'confirmar', restaurar: token }),
+      BETO,
+      'conta-b',
+      fake,
+      ORIGIN,
+      pending,
+    )
 
     expect(locationOf(done).search).toBe('?restauro=feito')
     expect(asked).toEqual([
@@ -918,13 +1040,22 @@ describe('my-data-restore', () => {
   it('a confirm with a token of another Conta, or one forgotten, restores nothing', async () => {
     const pending = new PendingRestores()
     const { fake, asked } = source(success)
-    const token = locationOf(await restoreAction(upload(), BETO, 'conta-b', fake, ORIGIN, pending)).searchParams.get('restaurar')!
+    const token = locationOf(
+      await restoreAction(upload(), BETO, 'conta-b', fake, ORIGIN, pending),
+    ).searchParams.get('restaurar')!
 
     for (const [account, sent] of [
       ['conta-c', token],
       ['conta-b', 'outro'],
     ] as const) {
-      const response = await restoreAction(post({ acao: 'confirmar', restaurar: sent }), BETO, account, fake, ORIGIN, pending)
+      const response = await restoreAction(
+        post({ acao: 'confirmar', restaurar: sent }),
+        BETO,
+        account,
+        fake,
+        ORIGIN,
+        pending,
+      )
       expect(locationOf(response).search).toBe('?restauro-erro=expirou')
     }
     expect(asked.filter((a) => !a.dryRun)).toEqual([])
@@ -934,13 +1065,30 @@ describe('my-data-restore', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     const cases = [
       [post({ acao: 'previa' }), 'conta-b', success, 'sem-arquivo'],
-      [upload(), 'conta-b', refusal('invalid_usage', 'not_my_data'), 'nao-e-pacote'],
-      [upload(), 'conta-b', refusal('invalid_usage', 'unknown_version'), 'versao'],
+      [
+        upload(),
+        'conta-b',
+        refusal('invalid_usage', 'not_my_data'),
+        'nao-e-pacote',
+      ],
+      [
+        upload(),
+        'conta-b',
+        refusal('invalid_usage', 'unknown_version'),
+        'versao',
+      ],
       [upload(), undefined, success, 'sem-conta'],
       [upload(), 'conta-b', refusal('internal'), 'falha'],
     ] as const
     for (const [request, account, answer, reason] of cases) {
-      const response = await restoreAction(request, BETO, account, source(answer).fake, ORIGIN, new PendingRestores())
+      const response = await restoreAction(
+        request,
+        BETO,
+        account,
+        source(answer).fake,
+        ORIGIN,
+        new PendingRestores(),
+      )
       expect(locationOf(response).search).toBe(`?restauro-erro=${reason}`)
     }
     errors.mockRestore()
@@ -950,8 +1098,22 @@ describe('my-data-restore', () => {
     const { fake, asked } = source(success)
     const pending = new PendingRestores()
 
-    const anonymous = await restoreAction(upload(), null, undefined, fake, ORIGIN, pending)
-    const foreign = await restoreAction(post({ acao: 'previa' }, 'https://outro.example'), BETO, 'conta-b', fake, ORIGIN, pending)
+    const anonymous = await restoreAction(
+      upload(),
+      null,
+      undefined,
+      fake,
+      ORIGIN,
+      pending,
+    )
+    const foreign = await restoreAction(
+      post({ acao: 'previa' }, 'https://outro.example'),
+      BETO,
+      'conta-b',
+      fake,
+      ORIGIN,
+      pending,
+    )
 
     expect(locationOf(anonymous).pathname).toBe('/entrar')
     expect(foreign.status).toBe(403)
@@ -966,7 +1128,9 @@ describe('my-data-restore', () => {
     now = 31 * 60 * 1000
     expect(pending.preview('conta-b', first)).toBeNull()
 
-    const tokens = ['a', 'b', 'c'].map((account) => pending.keep(account, PACKAGE, report(true)))
+    const tokens = ['a', 'b', 'c'].map((account) =>
+      pending.keep(account, PACKAGE, report(true)),
+    )
     expect(pending.preview('a', tokens[0]!)).toBeNull()
     expect(pending.preview('c', tokens[2]!)).toEqual(report(true))
   })

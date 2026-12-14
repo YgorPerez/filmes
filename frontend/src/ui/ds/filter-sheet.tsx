@@ -62,7 +62,10 @@ const SEARCH_DELAY = 250
 
 /** The values `find` gives for what she typed, the ones the group lists
  * left out; none under two letters. */
-function useFound(search: FilterGroup['search'], listed: readonly FilterOption[]) {
+function useFound(
+  search: FilterGroup['search'],
+  listed: readonly FilterOption[],
+) {
   const [text, setText] = useState('')
   const [found, setFound] = useState<{
     text: string
@@ -99,8 +102,11 @@ export const GROUP_PREVIEW = 12
  * `h3`; `section`, a group that is a section of Ajustar by itself (who
  * made the film), with a section's title and room (#1158). */
 /** How many values of a group are on one side: included or excluded. */
-const sideCount = (filters: FilterState, group: string, side: 'include' | 'exclude') =>
-  Object.values(filters[group] ?? {}).filter((on) => on === side).length
+const sideCount = (
+  filters: FilterState,
+  group: string,
+  side: 'include' | 'exclude',
+) => Object.values(filters[group] ?? {}).filter((on) => on === side).length
 
 const RANKS = {
   group: { heading: 'h3', title: 'text-title-s', box: 'py-4 first:pt-0' },
@@ -120,7 +126,13 @@ type GroupProps = {
 }
 
 /** A group's head: its title, how many values are on and "Limpar". */
-function GroupHead({ group, filters, onChange, id, rank }: GroupProps & { id: string; rank: keyof typeof RANKS }) {
+function GroupHead({
+  group,
+  filters,
+  onChange,
+  id,
+  rank,
+}: GroupProps & { id: string; rank: keyof typeof RANKS }) {
   const { heading: Heading, title } = RANKS[rank]
   const on = activeCount(filters, group.id)
   return (
@@ -130,11 +142,18 @@ function GroupHead({ group, filters, onChange, id, rank }: GroupProps & { id: st
       </Heading>
       {on > 0 && (
         <span className="text-caption text-fg-2">
-          {FILTER_SHEET.groupCount(sideCount(filters, group.id, 'include'), sideCount(filters, group.id, 'exclude'))}
+          {FILTER_SHEET.groupCount(
+            sideCount(filters, group.id, 'include'),
+            sideCount(filters, group.id, 'exclude'),
+          )}
         </span>
       )}
       {on > 0 && (
-        <Button variant="quiet" className="ml-auto" onClick={() => onChange(clearGroup(filters, group.id))}>
+        <Button
+          variant="quiet"
+          className="ml-auto"
+          onClick={() => onChange(clearGroup(filters, group.id))}
+        >
           {FILTER_SHEET.clearGroup}
           <span className="sr-only"> {group.title}</span>
         </Button>
@@ -144,7 +163,13 @@ function GroupHead({ group, filters, onChange, id, rank }: GroupProps & { id: st
 }
 
 /** A group's search: the field, and what it found as chips under it. */
-function GroupSearch({ group, filters, onChange, onFound, search }: GroupProps & { search: ReturnType<typeof useFound> }) {
+function GroupSearch({
+  group,
+  filters,
+  onChange,
+  onFound,
+  search,
+}: GroupProps & { search: ReturnType<typeof useFound> }) {
   if (!group.search) return null
   return (
     <div className="mt-3 flex flex-col gap-2">
@@ -177,26 +202,57 @@ function GroupSearch({ group, filters, onChange, onFound, search }: GroupProps &
 }
 
 /** A value's chip, in the group's words when it has its own. */
-function ValueChip({ group, option, state, onCycle }: { group: FilterGroup; option: FilterOption; state: TriState; onCycle: () => void }) {
-  const words = state === 'none' ? undefined : group.stateLabel?.(option.label, state)
-  return <TriChip label={words ?? option.label} state={state} strike={words === undefined} onCycle={onCycle} />
+function ValueChip({
+  group,
+  option,
+  state,
+  onCycle,
+}: {
+  group: FilterGroup
+  option: FilterOption
+  state: TriState
+  onCycle: () => void
+}) {
+  const words =
+    state === 'none' ? undefined : group.stateLabel?.(option.label, state)
+  return (
+    <TriChip
+      label={words ?? option.label}
+      state={state}
+      strike={words === undefined}
+      onCycle={onCycle}
+    />
+  )
 }
 
 /** One tap on a value's chip: the seat map's next state, or, in a group
  * that only includes, on and off. */
 const tap = (group: FilterGroup, filters: FilterState, value: string) =>
   group.includeOnly
-    ? setState(filters, group.id, value, stateOf(filters, group.id, value) === 'none' ? 'include' : 'none')
+    ? setState(
+        filters,
+        group.id,
+        value,
+        stateOf(filters, group.id, value) === 'none' ? 'include' : 'none',
+      )
     : cycle(filters, group.id, value)
 
 /** The values a group shows: all of them, or, folded, the first ones and
  * any that is on, which stays in view. */
 const shownOf = (group: FilterGroup, filters: FilterState, all: boolean) =>
-  all ? group.options : group.options.filter((o, i) => i < GROUP_PREVIEW || stateOf(filters, group.id, o.value) !== 'none')
+  all
+    ? group.options
+    : group.options.filter(
+        (o, i) =>
+          i < GROUP_PREVIEW || stateOf(filters, group.id, o.value) !== 'none',
+      )
 
 /** One group of the sheet: its title, its chips and its search. On its own
  * in Nova Sessão's Ajustar sheet (#1157). */
-export function FilterGroupSection({ rank = 'group', ...props }: GroupProps & { rank?: keyof typeof RANKS }) {
+export function FilterGroupSection({
+  rank = 'group',
+  ...props
+}: GroupProps & { rank?: keyof typeof RANKS }) {
   const { group, filters, onChange } = props
   const [all, setAll] = useState(false)
   const search = useFound(group.search, group.options)
@@ -205,7 +261,9 @@ export function FilterGroupSection({ rank = 'group', ...props }: GroupProps & { 
   return (
     <section aria-labelledby={heading} className={RANKS[rank].box}>
       <GroupHead {...props} id={heading} rank={rank} />
-      {group.hint && <p className="-mt-2 mb-3 text-caption text-fg-2">{group.hint}</p>}
+      {group.hint && (
+        <p className="-mt-2 mb-3 text-caption text-fg-2">{group.hint}</p>
+      )}
       <div className="flex flex-wrap gap-2">
         {shownOf(group, filters, all || !long).map((option) => (
           <ValueChip
@@ -227,7 +285,9 @@ export function FilterGroupSection({ rank = 'group', ...props }: GroupProps & { 
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >
-          {all ? FILTER_SHEET.showFewer : FILTER_SHEET.showAll(group.options.length)}
+          {all
+            ? FILTER_SHEET.showFewer
+            : FILTER_SHEET.showAll(group.options.length)}
         </Button>
       )}
     </section>
@@ -236,11 +296,24 @@ export function FilterGroupSection({ rank = 'group', ...props }: GroupProps & { 
 
 /** The sheet's foot: the rule of the taps over the button, which says
  * how many results the filters leave (`children`), or that it counts. */
-function SheetFoot({ count, onApply, children }: { count: number | null; onApply: () => void; children: ReactNode }) {
+function SheetFoot({
+  count,
+  onApply,
+  children,
+}: {
+  count: number | null
+  onApply: () => void
+  children: ReactNode
+}) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-center text-caption text-fg-2">{FILTER_SHEET.hint}</p>
-      <Button size="lg" disabled={count === 0} aria-busy={count === null} onClick={onApply}>
+      <Button
+        size="lg"
+        disabled={count === 0}
+        aria-busy={count === null}
+        onClick={onApply}
+      >
         <span aria-live="polite">
           {count === null ? (
             <>
@@ -302,7 +375,11 @@ export function FilterSheet({
   upTo: hidden = false,
 }: FilterSheetProps) {
   const none = activeCount(filters) === 0
-  const upTo = hidden || groups.some((group) => group.uncounted === true && activeCount(filters, group.id) > 0)
+  const upTo =
+    hidden ||
+    groups.some(
+      (group) => group.uncounted === true && activeCount(filters, group.id) > 0,
+    )
   return (
     <Sheet
       open={open}
@@ -320,14 +397,21 @@ export function FilterSheet({
       }
       footer={
         <SheetFoot count={resultCount} onApply={onApply}>
-          {resultCount !== null && FILTER_SHEET.apply(resultCount, noun, { use, upTo })}
+          {resultCount !== null &&
+            FILTER_SHEET.apply(resultCount, noun, { use, upTo })}
         </SheetFoot>
       }
     >
       {extra && <div className="mb-4 flex flex-col gap-4">{extra}</div>}
       <div className={cx('divide-y divide-line')}>
         {groups.map((group) => (
-          <FilterGroupSection key={group.id} group={group} filters={filters} onChange={onChange} onFound={onFound} />
+          <FilterGroupSection
+            key={group.id}
+            group={group}
+            filters={filters}
+            onChange={onChange}
+            onFound={onFound}
+          />
         ))}
       </div>
     </Sheet>
@@ -381,7 +465,9 @@ export function FilterBand({
           onClick={onOpen}
           className={cx(
             'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-            on > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : 'border-line-strong bg-raised text-fg',
+            on > 0
+              ? 'border-brand-ink bg-brand-tint text-brand-ink'
+              : 'border-line-strong bg-raised text-fg',
           )}
         >
           <Icon name="filter" size={18} />
@@ -397,9 +483,18 @@ export function FilterBand({
             type="button"
             onClick={() => onChange(setState(filters, group, value, 'none'))}
             aria-label={`Tirar ${state === 'include' ? label : `sem ${label}`}`}
-            className={cx(CHIP, state === 'include' ? 'bg-brand text-on-brand' : 'bg-excluded text-on-excluded')}
+            className={cx(
+              CHIP,
+              state === 'include'
+                ? 'bg-brand text-on-brand'
+                : 'bg-excluded text-on-excluded',
+            )}
           >
-            <span className={cx(state === 'exclude' && 'line-through decoration-2')}>{label}</span>
+            <span
+              className={cx(state === 'exclude' && 'line-through decoration-2')}
+            >
+              {label}
+            </span>
             <Icon name="close" size={16} />
           </button>
         )

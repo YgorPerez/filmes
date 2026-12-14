@@ -27,7 +27,12 @@ export function FilmWatchForm({
   watch: FilmPageWatch
 }) {
   return (
-    <ValidatedForm submit={filmActionSubmit} action={action} label={FILM_WATCH.title} className="flex flex-col gap-3">
+    <ValidatedForm
+      submit={filmActionSubmit}
+      action={action}
+      label={FILM_WATCH.title}
+      className="flex flex-col gap-3"
+    >
       {(busy) => (
         <>
           <h3 className="text-title-s">{FILM_WATCH.title}</h3>
@@ -73,8 +78,16 @@ export function FilmWatchForm({
           </div>
           <p className="text-caption text-fg-2">{FILM_WATCH.onlyMeHint}</p>
           <div>
-            <button type="submit" disabled={busy} className={buttonClass({ variant: 'secondary' })}>
-              <BusyLabel busy={busy} label={FILM_WATCH.save} pending={FILM_WATCH.saving} />
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'secondary' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={FILM_WATCH.save}
+                pending={FILM_WATCH.saving}
+              />
             </button>
           </div>
         </>

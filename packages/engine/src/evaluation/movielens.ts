@@ -1,14 +1,38 @@
-import { closeSync, openSync, readSync, existsSync, readFileSync, statSync } from 'node:fs'
+import {
+  closeSync,
+  openSync,
+  readSync,
+  existsSync,
+  readFileSync,
+  statSync,
+} from 'node:fs'
 import { basename, join } from 'node:path'
-import { CsvLineError, CsvRecords, LineSplitter, type CsvRecord } from '../catalog/dumps.ts'
+import {
+  CsvLineError,
+  CsvRecords,
+  LineSplitter,
+  type CsvRecord,
+} from '../catalog/dumps.ts'
 import { Effect } from 'effect'
-import { compareTuple, factId, pyFloat, pyParseFloat, pyParseInt, pythonError, pyReprStr } from '../compat/text.ts'
+import {
+  compareTuple,
+  factId,
+  pyFloat,
+  pyParseFloat,
+  pyParseInt,
+  pythonError,
+  pyReprStr,
+} from '../compat/text.ts'
 import { hasDataLocation, type DataStore } from '../data/DataStore.ts'
 import { HIGH_RATING } from '../evidence/ruler.ts'
 import { personLetterboxdRows } from '../imports/letterboxd.ts'
 import { rowDay, rowKey } from '../imports/backups.ts'
 import { readPeople } from '../people/people.ts'
-import { Environment, type EngineError, engineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  type EngineError,
+  engineError,
+} from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { num, text } from '../sqlite/row.ts'
 import { computeNeighbors } from '../catalog/predicted.ts'
@@ -51,7 +75,10 @@ function* records(path: string): Generator<CsvRecord> {
 
 /** `_linhas(caminho, colunas)`: the named columns of each row, after the
  * header; a row with another number of columns is a `ValueError`. */
-function* csvColumns<const C extends readonly string[]>(path: string, columns: C): Generator<{ [K in keyof C]: string }> {
+function* csvColumns<const C extends readonly string[]>(
+  path: string,
+  columns: C,
+): Generator<{ [K in keyof C]: string }> {
   const rows = records(path)
   const first = rows.next()
   const header = first.done ? [] : first.value.fields
@@ -61,7 +88,10 @@ function* csvColumns<const C extends readonly string[]>(path: string, columns: C
     return at
   })
   for (const { fields, line } of rows) {
-    if (fields.length !== header.length) throw new CsvLineError(`${basename(path)}, linha ${line}: número de colunas inválido`)
+    if (fields.length !== header.length)
+      throw new CsvLineError(
+        `${basename(path)}, linha ${line}: número de colunas inválido`,
+      )
     yield indexes.map((i) => fields[i]!) as { [K in keyof C]: string }
   }
 }
@@ -96,14 +126,18 @@ const split = (
   ratings: ReadonlyMap<string, number>,
 ): MeasuredPerson | null => {
   if (diary.size < 2) return null
-  const ordered = [...diary.keys()].sort((a, b) => compareTuple([diary.get(a)!, a], [diary.get(b)!, b]))
+  const ordered = [...diary.keys()].sort((a, b) =>
+    compareTuple([diary.get(a)!, a], [diary.get(b)!, b]),
+  )
   const heldOut = new Set(ordered.slice(-Math.ceil(diary.size / 5)))
   let cut: string | undefined
   for (const film of heldOut) {
     const date = diary.get(film)!
     if (cut === undefined || compareTuple([date], [cut]) < 0) cut = date
   }
-  const targets = new Set([...heldOut].filter((film) => (ratings.get(film) ?? 0) >= HIGH_RATING))
+  const targets = new Set(
+    [...heldOut].filter((film) => (ratings.get(film) ?? 0) >= HIGH_RATING),
+  )
   const heldOutRatings = new Map(
     [...heldOut].flatMap((film) => {
       const rating = ratings.get(film)
@@ -132,7 +166,11 @@ const getOrCreate = <V>(map: Map<string, V>, key: string, make: () => V): V => {
 const diaries = (
   db: Connection,
   today: string,
-): Effect.Effect<Map<string, Map<string, string>>, EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  Map<string, Map<string, string>>,
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const hasData = yield* hasDataLocation
     const out = new Map<string, Map<string, string>>()
@@ -140,13 +178,20 @@ const diaries = (
     for (const row of yield* db.all(
       "SELECT pessoa, id, filme_id FROM itens_letterboxd WHERE situacao = 'resolvido' ORDER BY pessoa, id",
     ))
-      resolved.set(`${text(row, 'pessoa')}\0${text(row, 'id')}`, text(row, 'filme_id'))
+      resolved.set(
+        `${text(row, 'pessoa')}\0${text(row, 'id')}`,
+        text(row, 'filme_id'),
+      )
     if (resolved.size > 0 && hasData) {
       for (const person of yield* readPeople) {
         for (const line of yield* personLetterboxdRows(person)) {
           const film = resolved.get(`${person.slug}\0${rowKey(line)}`)
           const day = rowDay(line)
-          if (film && (line.file === 'diary' || line.file === 'reviews') && day <= today)
+          if (
+            film &&
+            (line.file === 'diary' || line.file === 'reviews') &&
+            day <= today
+          )
             firstDate(
               getOrCreate(out, person.slug, () => new Map()),
               film,
@@ -175,7 +220,11 @@ const diaries = (
 export const measuredPeople = (
   db: Connection,
   today: string,
-): Effect.Effect<MeasuredPerson[], EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  MeasuredPerson[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const byDiary = yield* diaries(db, today)
     const history = new Map<string, Map<string, string>>()
@@ -197,11 +246,15 @@ export const measuredPeople = (
       if (!mine.has(film)) mine.set(film, num(row, 'nota'))
     }
     const out: MeasuredPerson[] = []
-    for (const person of [...ratings.keys()].sort((a, b) => compareTuple([a], [b]))) {
+    for (const person of [...ratings.keys()].sort((a, b) =>
+      compareTuple([a], [b]),
+    )) {
       const diary = byDiary.get(person)
       const measured = split(
         person,
-        diary !== undefined && diary.size > 0 ? diary : (history.get(person) ?? new Map()),
+        diary !== undefined && diary.size > 0
+          ? diary
+          : (history.get(person) ?? new Map()),
         ratings.get(person)!,
       )
       if (measured) out.push(measured)
@@ -241,10 +294,16 @@ export interface Sample {
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile()
 
 /** `versoes.fonte_e_data`: the dump's Fonte and date from the manifest. */
-const sourceAndDate = (manifest: string, name: string): Effect.Effect<readonly [string, string], EngineError> =>
+const sourceAndDate = (
+  manifest: string,
+  name: string,
+): Effect.Effect<readonly [string, string], EngineError> =>
   Effect.try({
     try: () => {
-      if (!existsSync(manifest)) throw new Error(`[Errno 2] No such file or directory: ${pyReprStr(manifest)}`)
+      if (!existsSync(manifest))
+        throw new Error(
+          `[Errno 2] No such file or directory: ${pyReprStr(manifest)}`,
+        )
       const dump = (
         JSON.parse(readFileSync(manifest, 'utf8')) as {
           dumps: Record<string, { source: unknown; date: unknown }>
@@ -264,7 +323,11 @@ const sourceAndDate = (manifest: string, name: string): Effect.Effect<readonly [
 
 const int = (value: string): number => {
   const parsed = pyParseInt(value)
-  if (parsed === null) throw pythonError('ValueError', `invalid literal for int() with base 10: ${pyReprStr(value)}`)
+  if (parsed === null)
+    throw pythonError(
+      'ValueError',
+      `invalid literal for int() with base 10: ${pyReprStr(value)}`,
+    )
   return parsed
 }
 
@@ -272,14 +335,16 @@ const int = (value: string): number => {
 const isoInstant = (seconds: number): string => {
   const date = new Date(seconds * 1000)
   const year = date.getUTCFullYear()
-  if (!(year >= 1 && year <= 9999)) throw pythonError('ValueError', `year ${year} is out of range`)
+  if (!(year >= 1 && year <= 9999))
+    throw pythonError('ValueError', `year ${year} is out of range`)
   return `${date.toISOString().slice(0, 19)}+00:00`
 }
 
 /** Python's `str(exception)` for the `dados_invalidos` message. */
 const reason = (error: unknown): string => {
   if (error instanceof CsvLineError) return error.message
-  if (error instanceof Error) return error.message.replace(/^[A-Za-z]+Error: /, '')
+  if (error instanceof Error)
+    return error.message.replace(/^[A-Za-z]+Error: /, '')
   return String(error)
 }
 
@@ -292,8 +357,12 @@ const sampledPerson = (
   source: string,
 ): MeasuredPerson | null => {
   const person = `movielens:${user}`
-  const dates = new Map([...ratings].map(([film, [instant]]) => [film, isoInstant(instant)]))
-  const values = new Map([...ratings].map(([film, [, rating]]) => [film, rating]))
+  const dates = new Map(
+    [...ratings].map(([film, [instant]]) => [film, isoInstant(instant)]),
+  )
+  const values = new Map(
+    [...ratings].map(([film, [, rating]]) => [film, rating]),
+  )
   const measured = split(person, dates, values)
   if (measured === null) return null
   const training: TrainingRating[] = []
@@ -301,7 +370,14 @@ const sampledPerson = (
     if (date < measured.cut) {
       const rating = values.get(film)!
       const day = date.slice(0, 10)
-      training.push([factId('notas', person, film, pyFloat(rating), day, source), person, film, rating, day, source])
+      training.push([
+        factId('notas', person, film, pyFloat(rating), day, source),
+        person,
+        film,
+        rating,
+        day,
+        source,
+      ])
     }
   return { ...measured, cut: measured.cut.slice(0, 10), training }
 }
@@ -311,9 +387,11 @@ const RATING_COLUMNS = ['userId', 'movieId', 'rating', 'timestamp'] as const
 /** links.csv's movieId → tconst, and the users drawn from ratings.csv. */
 const drawUsers = (linksCsv: string, ratingsCsv: string) => {
   const films = new Map<number, string>()
-  for (const [movieId, imdbId] of csvColumns(linksCsv, ['movieId', 'imdbId'])) if (imdbId) films.set(int(movieId), `tt${imdbId}`)
+  for (const [movieId, imdbId] of csvColumns(linksCsv, ['movieId', 'imdbId']))
+    if (imdbId) films.set(int(movieId), `tt${imdbId}`)
   const ids = new Set<number>()
-  for (const [userId] of csvColumns(ratingsCsv, RATING_COLUMNS)) ids.add(int(userId))
+  for (const [userId] of csvColumns(ratingsCsv, RATING_COLUMNS))
+    ids.add(int(userId))
   const sorted = [...ids].sort((a, b) => a - b)
   // Partial Fisher-Yates with xorshift32 keeps the holdout reproducible
   // across runs and independent of the order of the ratings CSV.
@@ -361,9 +439,15 @@ class OutsideVotes {
 }
 
 /** A sampled user's rating, unless she rated the film later. */
-const keepLatest = (mine: Map<string, readonly [number, number]>, film: string, instant: number, rating: number) => {
+const keepLatest = (
+  mine: Map<string, readonly [number, number]>,
+  film: string,
+  instant: number,
+  rating: number,
+) => {
   const before = mine.get(film)
-  if (before === undefined || instant > before[0]) mine.set(film, [instant, rating])
+  if (before === undefined || instant > before[0])
+    mine.set(film, [instant, rating])
 }
 
 /** ratings.csv split: the drawn users' ratings, measured like Pessoas, and
@@ -374,13 +458,18 @@ const splitRatings = (
   sourceDate: readonly [string, string],
 ): Sample => {
   const { films, drawn } = drawing
-  const imdbs = [...new Set(films.values())].sort((a, b) => compareTuple([a], [b]))
+  const imdbs = [...new Set(films.values())].sort((a, b) =>
+    compareTuple([a], [b]),
+  )
   const columns = new Map(imdbs.map((imdb, i) => [imdb, i]))
   const outside = new OutsideVotes()
   const rated = new Int32Array(imdbs.length)
   const high = new Int32Array(imdbs.length)
   const byUser = new Map<number, Map<string, readonly [number, number]>>()
-  for (const [userId, movieId, rawRating, rawInstant] of csvColumns(ratingsCsv, RATING_COLUMNS)) {
+  for (const [userId, movieId, rawRating, rawInstant] of csvColumns(
+    ratingsCsv,
+    RATING_COLUMNS,
+  )) {
     const film = films.get(int(movieId))
     if (film === undefined) continue
     const user = int(userId)
@@ -412,14 +501,20 @@ const splitRatings = (
     users: drawn,
     films,
     votes: outside.pairs(imdbs),
-    highShares: imdbs.flatMap((film, i) => (rated[i]! > 0 ? [[film, rated[i]!, high[i]!] as const] : [])),
+    highShares: imdbs.flatMap((film, i) =>
+      rated[i]! > 0 ? [[film, rated[i]!, high[i]!] as const] : [],
+    ),
     sourceAndDate: sourceDate,
   }
 }
 
 /** `ler`: the sample, or `null` when the Catalog has neither ratings.csv
  * nor links.csv. */
-export const readSample = (folder: string, manifest: string, progress: Progress): Effect.Effect<Sample | null, EngineError> =>
+export const readSample = (
+  folder: string,
+  manifest: string,
+  progress: Progress,
+): Effect.Effect<Sample | null, EngineError> =>
   Effect.gen(function* () {
     const ratingsCsv = join(folder, 'ratings.csv')
     const linksCsv = join(folder, 'links.csv')
@@ -427,9 +522,13 @@ export const readSample = (folder: string, manifest: string, progress: Progress)
     const hasLinks = isFile(linksCsv)
     if (!hasRatings && !hasLinks) return null
     if (!hasRatings || !hasLinks)
-      return yield* engineError('invalid_data', `${folder}: são necessários ratings.csv e links.csv para avaliar o MovieLens`)
+      return yield* engineError(
+        'invalid_data',
+        `${folder}: são necessários ratings.csv e links.csv para avaliar o MovieLens`,
+      )
     const sourceDate = yield* sourceAndDate(manifest, MOVIELENS_DUMP)
-    const fail = (error: unknown) => engineError('invalid_data', `${folder}: ${reason(error)}`)
+    const fail = (error: unknown) =>
+      engineError('invalid_data', `${folder}: ${reason(error)}`)
     const drawing = yield* Effect.try({
       try: () => drawUsers(linksCsv, ratingsCsv),
       catch: fail,
@@ -469,7 +568,10 @@ const sampleNeighbors = (db: Connection, sample: Sample, progress: Progress) =>
       }),
     ]
     for (const [done, total] of batches)
-      yield* progress(20 + Math.floor((14 * done) / total), 'Calculando vizinhos sem os usuários sorteados')
+      yield* progress(
+        20 + Math.floor((14 * done) / total),
+        'Calculando vizinhos sem os usuários sorteados',
+      )
     yield* insertMany(
       db,
       'INSERT INTO vizinhos (fato_id, filme_id, vizinho_id, base, ambos, fonte, data) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -478,7 +580,12 @@ const sampleNeighbors = (db: Connection, sample: Sample, progress: Progress) =>
   })
 
 /** The TEMP `tags_movielens` without the sampled users' tags. */
-const sampleTags = (db: Connection, folder: string, sample: Sample, progress: Progress) =>
+const sampleTags = (
+  db: Connection,
+  folder: string,
+  sample: Sample,
+  progress: Progress,
+) =>
   Effect.gen(function* () {
     const tagsCsv = join(folder, 'tags.csv')
     if (!isFile(tagsCsv)) return
@@ -486,10 +593,13 @@ const sampleTags = (db: Connection, folder: string, sample: Sample, progress: Pr
     const counted = yield* Effect.try({
       try: () => {
         const lines = [...csvColumns(tagsCsv, ['userId', 'movieId', 'tag'])]
-        const map = new Map([...sample.films].map(([id, film]) => [String(id), film]))
+        const map = new Map(
+          [...sample.films].map(([id, film]) => [String(id), film]),
+        )
         return countTags(lines, map, sample.users)
       },
-      catch: (error) => engineError('invalid_data', `${tagsCsv}: ${reason(error)}`),
+      catch: (error) =>
+        engineError('invalid_data', `${tagsCsv}: ${reason(error)}`),
     })
     yield* insertMany(
       db,
@@ -514,7 +624,9 @@ export const prepareSample = (
   progress: Progress,
 ): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
-    yield* db.exec('CREATE TEMP TABLE usuarios_sorteados (usuario INTEGER PRIMARY KEY)')
+    yield* db.exec(
+      'CREATE TEMP TABLE usuarios_sorteados (usuario INTEGER PRIMARY KEY)',
+    )
     yield* insertMany(
       db,
       'INSERT INTO usuarios_sorteados VALUES (?)',
@@ -534,7 +646,11 @@ export const prepareSample = (
       `CREATE TEMP TABLE altas_movielens AS SELECT * FROM main.altas_movielens WHERE 0;
        CREATE INDEX temp.altas_por_filme ON altas_movielens(filme_id);`,
     )
-    yield* insertMany(db, 'INSERT INTO altas_movielens VALUES (?, ?, ?)', sample.highShares)
+    yield* insertMany(
+      db,
+      'INSERT INTO altas_movielens VALUES (?, ?, ?)',
+      sample.highShares,
+    )
     yield* db.exec(`
       CREATE TEMP TABLE tags_movielens AS SELECT * FROM main.tags_movielens WHERE 0;
       CREATE INDEX temp.tags_por_tag ON tags_movielens(tag);

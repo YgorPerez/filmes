@@ -36,7 +36,8 @@ const FILMS_MAX = 3
 const NODE_FILMS = /(?:nota alta: |, entre eles )(.+)$/u
 
 /** "A (2001), B (2003) e C (2010)" as its films. */
-const splitFilms = (list: string): string[] => list.split(/(?<=\(\d{4}\))(?:, | e )/u).filter((film) => film !== '')
+const splitFilms = (list: string): string[] =>
+  list.split(/(?<=\(\d{4}\))(?:, | e )/u).filter((film) => film !== '')
 
 /** The elo a line goes through and the films it starts from, or null:
  * not a content path line. */
@@ -52,11 +53,15 @@ const eloOf = (
   if (line.strength === 'guess') return null
   const read = readLine(line.text)
   const link = readLink(line.text)
-  if (read?.kind !== 'entity' || read.name === undefined || link === null) return null
+  if (read?.kind !== 'entity' || read.name === undefined || link === null)
+    return null
   const neutral = link.link === 'stated' ? undefined : NEUTRAL[link.link]
   if (neutral === undefined) return null
   const phrase = neutral(read.name)
-  const films = link.seed !== undefined ? [link.seed] : splitFilms(NODE_FILMS.exec(line.text)?.[1] ?? '')
+  const films =
+    link.seed !== undefined
+      ? [link.seed]
+      : splitFilms(NODE_FILMS.exec(line.text)?.[1] ?? '')
   return {
     key: JSON.stringify([link.link, read.name, line.against]),
     phrase: phrase.charAt(0).toLocaleLowerCase('pt-BR') + phrase.slice(1),
@@ -65,7 +70,8 @@ const eloOf = (
   }
 }
 
-const strongest = (a: Strength, b: Strength): Strength => (STRENGTHS.indexOf(a) >= STRENGTHS.indexOf(b) ? a : b)
+const strongest = (a: Strength, b: Strength): Strength =>
+  STRENGTHS.indexOf(a) >= STRENGTHS.indexOf(b) ? a : b
 
 /** The grouped line of an elo: "com Maria Bello, de Gente Grande e Os
  * Suspeitos". */
@@ -92,7 +98,9 @@ export const linkGroupOf = (
   if (elo === null) return null
   const members = all.flatMap((other) => {
     const its = eloOf(other)
-    return its?.key === elo.key ? [{ line: other, films: its.films, seed: its.seed }] : []
+    return its?.key === elo.key
+      ? [{ line: other, films: its.films, seed: its.seed }]
+      : []
   })
   if (members.length < 2) return null
   // The metadado agregado already says the elo and the films she rated
@@ -106,7 +114,10 @@ export const linkGroupOf = (
         elo.phrase,
         members.flatMap((m) => m.films),
       ),
-    strength: members.reduce((best, m) => strongest(best, m.line.strength as Strength), line.strength as Strength),
+    strength: members.reduce(
+      (best, m) => strongest(best, m.line.strength as Strength),
+      line.strength as Strength,
+    ),
     details: members.map((m) => ({
       text: m.line.text,
       source: m.line.source,

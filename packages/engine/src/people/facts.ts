@@ -1,11 +1,39 @@
 import { Effect } from 'effect'
-import { ratingScale, type RatingScale, type Kind, type Link, ratingPercentile } from '../evidence/ruler.ts'
+import {
+  ratingScale,
+  type RatingScale,
+  type Kind,
+  type Link,
+  ratingPercentile,
+} from '../evidence/ruler.ts'
 import type { DataStore } from '../data/DataStore.ts'
-import { Environment, type EngineError, type Weights, engineError } from '../runtime/EngineError.ts'
-import { Sqlite, type Connection, type Row, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  Environment,
+  type EngineError,
+  type Weights,
+  engineError,
+} from '../runtime/EngineError.ts'
+import {
+  Sqlite,
+  type Connection,
+  type Row,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
 import { num, text, numOrNull } from '../sqlite/row.ts'
-import { resolvePerson, readPeople, DELETE_WATCHLIST, insertWatchlist, readVisiblePeople } from './people.ts'
-import { factId, pyFloat, pyInt, type PyValue, casefold } from '../compat/text.ts'
+import {
+  resolvePerson,
+  readPeople,
+  DELETE_WATCHLIST,
+  insertWatchlist,
+  readVisiblePeople,
+} from './people.ts'
+import {
+  factId,
+  pyFloat,
+  pyInt,
+  type PyValue,
+  casefold,
+} from '../compat/text.ts'
 import { syncEpisodes } from '../episodes/facts.ts'
 import {
   items,
@@ -32,8 +60,13 @@ WHERE tipo = 'nota' AND NOT par_a_par GROUP BY pessoa
 
 /** Every Pessoa's count of Notas on her scale, by slug; one absent has
  * none. */
-export const ownRatingCounts = (db: Connection): Effect.Effect<Map<string, number>, SqliteError> =>
-  Effect.map(db.all(OWN_BY_PERSON), (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])))
+export const ownRatingCounts = (
+  db: Connection,
+): Effect.Effect<Map<string, number>, SqliteError> =>
+  Effect.map(
+    db.all(OWN_BY_PERSON),
+    (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])),
+  )
 
 const OWN = `
 SELECT nota, count(*) AS quantidade FROM notas_vigentes
@@ -43,10 +76,14 @@ WHERE pessoa = ? AND tipo = 'nota' AND NOT par_a_par GROUP BY nota
 const counts = (rows: ReadonlyArray<Row>): Map<number, number> =>
   new Map(rows.map((row) => [num(row, 'nota'), num(row, 'quantidade')]))
 
-const ownCounts = (db: Connection, person: string) => Effect.map(db.all(OWN, person), counts)
+const ownCounts = (db: Connection, person: string) =>
+  Effect.map(db.all(OWN, person), counts)
 
 /** How many Notas of her own `person` has on her scale. */
-export const ownRatingCount = (db: Connection, person: string): Effect.Effect<number, SqliteError> =>
+export const ownRatingCount = (
+  db: Connection,
+  person: string,
+): Effect.Effect<number, SqliteError> =>
   Effect.map(ownCounts(db, person), (own) => {
     let n = 0
     for (const count of own.values()) n += count
@@ -59,7 +96,11 @@ export const hasFewRatings = (
   db: Connection,
   person: string,
   weights: Pick<Weights, 'rating_percentile'>,
-): Effect.Effect<boolean, SqliteError> => Effect.map(ownRatingCount(db, person), (n) => n < weights.rating_percentile.min_ratings)
+): Effect.Effect<boolean, SqliteError> =>
+  Effect.map(
+    ownRatingCount(db, person),
+    (n) => n < weights.rating_percentile.min_ratings,
+  )
 
 /** The scale of `person` in `db`, with the cuts of `weights`. */
 export const readRatingScale = (
@@ -69,7 +110,9 @@ export const readRatingScale = (
 ): Effect.Effect<RatingScale, SqliteError> =>
   Effect.gen(function* () {
     const own = yield* ownCounts(db, person)
-    const population = counts(yield* db.all('SELECT nota, quantidade FROM notas_movielens'))
+    const population = counts(
+      yield* db.all('SELECT nota, quantidade FROM notas_movielens'),
+    )
     return ratingScale(own, population, weights.rating_percentile)
   })
 
@@ -82,7 +125,11 @@ export interface FewRatingsRequest {
  * min_ratings` (`hasFewRatings`): the home leaves her Prateleiras out. */
 export const fewRatings = (
   request: FewRatingsRequest,
-): Effect.Effect<boolean, EngineError | SqliteError, Environment | Sqlite | DataStore> =>
+): Effect.Effect<
+  boolean,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(request.person)
     const { weights } = yield* Environment
@@ -133,14 +180,18 @@ const RATING_KINDS: Readonly<Record<string, Kind>> = {
   relato: 'report',
 }
 
-const inverse = <K extends string>(table: Readonly<Record<K, string>>): ReadonlyMap<string, K> =>
+const inverse = <K extends string>(
+  table: Readonly<Record<K, string>>,
+): ReadonlyMap<string, K> =>
   new Map(Object.entries(table).map(([en, pt]) => [pt as string, en as K]))
 
 const REACTIONS_FROM_DB = inverse(DB_REACTIONS)
 
 /** A Veto target or a subject, as the database keeps it. */
 export const dbTarget = (target: string): string =>
-  Object.hasOwn(DB_TAG_GROUPS, target) ? (DB_TAG_GROUPS[target] ?? target) : target
+  Object.hasOwn(DB_TAG_GROUPS, target)
+    ? (DB_TAG_GROUPS[target] ?? target)
+    : target
 
 /** A `reacao` column, in the engine's names. */
 export const reactionFromDb = (value: unknown): StatementReaction | null =>
@@ -148,21 +199,32 @@ export const reactionFromDb = (value: unknown): StatementReaction | null =>
 
 /** The `tipo` of a row of `notas`, in the engine's names. */
 export const ratingKindFromDb = (value: unknown): Kind | null =>
-  typeof value === 'string' && Object.hasOwn(RATING_KINDS, value) ? (RATING_KINDS[value] ?? null) : null
+  typeof value === 'string' && Object.hasOwn(RATING_KINDS, value)
+    ? (RATING_KINDS[value] ?? null)
+    : null
 
 // --- fato_ids --------------------------------------------------------------
 
-export const vetoId = (slug: string, veto: Veto): string => factId('vetos', slug, dbTarget(veto.target), veto.text, veto.date)
+export const vetoId = (slug: string, veto: Veto): string =>
+  factId('vetos', slug, dbTarget(veto.target), veto.text, veto.date)
 
 /** Does not change with the count or the date: the same question skipped
  * again keeps its id. */
 export const questionId = (slug: string, question: OpenQuestion): string =>
-  factId('perguntas_abertas', slug, question.subject ? dbTarget(question.subject) : casefold(question.text))
+  factId(
+    'perguntas_abertas',
+    slug,
+    question.subject ? dbTarget(question.subject) : casefold(question.text),
+  )
 
 /** The table of a Declarado or a Relato. */
 export type StatementTable = 'declarados' | 'relatos'
 
-export const statementId = (table: StatementTable, slug: string, statement: Statement): string =>
+export const statementId = (
+  table: StatementTable,
+  slug: string,
+  statement: Statement,
+): string =>
   factId(
     table,
     slug,
@@ -174,16 +236,31 @@ export const statementId = (table: StatementTable, slug: string, statement: Stat
     statement.text,
   )
 
-const ratingValue = (rating: number | null): PyValue => (rating === null ? null : pyFloat(rating))
+const ratingValue = (rating: number | null): PyValue =>
+  rating === null ? null : pyFloat(rating)
 
 /** A Já visto's id; a former Diário entry's is the entry's (#1744). */
 export const seenId = (slug: string, seen: Seen): string =>
   seen.entry !== undefined
     ? factId('diario', slug, seen.entry)
-    : factId('vistos', slug, seen.date, seen.source, seen.target, ratingValue(seen.rating))
+    : factId(
+        'vistos',
+        slug,
+        seen.date,
+        seen.source,
+        seen.target,
+        ratingValue(seen.rating),
+      )
 
 export const groupPickId = (slug: string, pick: GroupPick): string =>
-  factId('escolhas_de_grupo', slug, pick.date, pick.source, pick.group, pick.films.join(','))
+  factId(
+    'escolhas_de_grupo',
+    slug,
+    pick.date,
+    pick.source,
+    pick.group,
+    pick.films.join(','),
+  )
 
 /** About a film, "ama" is a Nota 5 and "odeia" a Nota 1; nothing else is a
  * Nota. */
@@ -198,22 +275,36 @@ export const statedRating = (statement: Statement): number | null => {
 
 /** The film's title or the entity's label; a target outside the Catalog is
  * `unknown_target`. */
-export const targetLabel = (db: Connection, target: string): Effect.Effect<string, EngineError | SqliteError> =>
+export const targetLabel = (
+  db: Connection,
+  target: string,
+): Effect.Effect<string, EngineError | SqliteError> =>
   Effect.flatMap(
     target.startsWith('tt')
-      ? db.get(`SELECT ${displayTitleSql('filmes')} AS label FROM filmes WHERE id = ?`, target)
+      ? db.get(
+          `SELECT ${displayTitleSql('filmes')} AS label FROM filmes WHERE id = ?`,
+          target,
+        )
       : db.get('SELECT rotulo AS label FROM entidades WHERE id = ?', target),
     (row) =>
       row === undefined
-        ? Effect.fail(engineError('unknown_target', `'${target}' não está no Catálogo`))
+        ? Effect.fail(
+            engineError('unknown_target', `'${target}' não está no Catálogo`),
+          )
         : Effect.succeed(String(row.label)),
   )
 
 /** The entity is only a genre in the Catalog: a Declarado about it is
  * generic. */
-export const onlyGenre = (db: Connection, entity: string): Effect.Effect<boolean, SqliteError> =>
+export const onlyGenre = (
+  db: Connection,
+  entity: string,
+): Effect.Effect<boolean, SqliteError> =>
   Effect.map(
-    db.all('SELECT DISTINCT predicado FROM arestas WHERE entidade_id = ?', entity),
+    db.all(
+      'SELECT DISTINCT predicado FROM arestas WHERE entidade_id = ?',
+      entity,
+    ),
     (rows) => rows.length === 1 && rows[0]?.predicado === 'genero',
   )
 
@@ -243,7 +334,11 @@ const insertFrontmatter = (db: Connection, person: Person) =>
       person.owner ? 1 : 0,
     )
     for (const alias of [...new Set(person.aliases)].sort(byCodePoint))
-      yield* db.run('INSERT INTO apelidos (pessoa, apelido) VALUES (?, ?)', slug, alias)
+      yield* db.run(
+        'INSERT INTO apelidos (pessoa, apelido) VALUES (?, ?)',
+        slug,
+        alias,
+      )
     for (const veto of person.vetoes)
       yield* db.run(
         'INSERT OR IGNORE INTO vetos (fato_id, pessoa, alvo, rotulo, texto, data) VALUES (?, ?, ?, ?, ?, ?)',
@@ -380,7 +475,10 @@ const insertGroupPicks = (db: Connection, person: Person) =>
   })
 
 /** Inserts the Pessoa's rows (`pessoas.carregar`). */
-export const loadPerson = (db: Connection, person: Person): Effect.Effect<void, EngineError | SqliteError> =>
+export const loadPerson = (
+  db: Connection,
+  person: Person,
+): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
     yield* insertFrontmatter(db, person)
     yield* insertStatements(db, person)
@@ -388,7 +486,11 @@ export const loadPerson = (db: Connection, person: Person): Effect.Effect<void, 
     yield* insertGroupPicks(db, person)
     yield* insertWatchlist(db, person)
     for (const session of person.hiddenSessions ?? [])
-      yield* db.run('INSERT OR IGNORE INTO hidden_sessions (person, session) VALUES (?, ?)', person.slug, session)
+      yield* db.run(
+        'INSERT OR IGNORE INTO hidden_sessions (person, session) VALUES (?, ?)',
+        person.slug,
+        session,
+      )
   })
 
 /** The Pessoa tables that came after databases already built: a sync
@@ -412,8 +514,12 @@ CREATE INDEX perguntas_abertas_por_assunto ON perguntas_abertas(assunto);`,
 
 const createMissingTables = (db: Connection) =>
   Effect.forEach(NEW_TABLES, ([table, sql]) =>
-    Effect.flatMap(db.get("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = ?", table), (row) =>
-      row === undefined ? db.exec(sql) : Effect.void,
+    Effect.flatMap(
+      db.get(
+        "SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = ?",
+        table,
+      ),
+      (row) => (row === undefined ? db.exec(sql) : Effect.void),
     ),
   )
 
@@ -430,8 +536,16 @@ const deleteRows = (db: Connection, slug: string | null) => {
       `DELETE FROM hidden_sessions${slug === null ? '' : ' WHERE person = ?'}`,
       `DELETE FROM declarados WHERE ${of}fato_id LIKE 'declarados:%'`,
       DELETE_WATCHLIST(slug !== null),
-      ...['vetos', 'perguntas_abertas', 'relatos', 'escolhas_de_grupo', 'apelidos'].map((table) =>
-        slug === null ? `DELETE FROM ${table}` : `DELETE FROM ${table} WHERE pessoa = ?`,
+      ...[
+        'vetos',
+        'perguntas_abertas',
+        'relatos',
+        'escolhas_de_grupo',
+        'apelidos',
+      ].map((table) =>
+        slug === null
+          ? `DELETE FROM ${table}`
+          : `DELETE FROM ${table} WHERE pessoa = ?`,
       ),
     ],
     (sql) => db.run(sql, ...params),
@@ -448,32 +562,40 @@ const outdated = (error: SqliteError) =>
 
 /** Replaces the Pessoa's rows with her file's (`pessoas.sincronizar`), on
  * the connection of the write that saved the file. */
-export const syncPerson = (db: Connection, person: Person): Effect.Effect<void, EngineError, DataStore> =>
+export const syncPerson = (
+  db: Connection,
+  person: Person,
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.gen(function* () {
     yield* createMissingTables(db)
     yield* deleteRows(db, person.slug)
     yield* loadPerson(db, person)
     // A Nota of a show she now gave or took back changes its derived one.
     yield* syncEpisodes(db, person.slug)
-  }).pipe(Effect.catchTag('SqliteError', (error) => Effect.fail(outdated(error))))
+  }).pipe(
+    Effect.catchTag('SqliteError', (error) => Effect.fail(outdated(error))),
+  )
 
 /** Reloads every Pessoa's rows from filmes-dados, as a rebuild would load
  * them (Python's loading step `10_pessoas`): the start of a server whose
  * database was built before the latest writes. Returns the slugs loaded. A
  * `pessoas` row whose file is gone stays, like after a sync. */
-export const reloadPeople: Effect.Effect<readonly string[], EngineError | SqliteError, Environment | Sqlite | DataStore> =
-  Effect.gen(function* () {
-    const sqlite = yield* Sqlite
-    return yield* sqlite.write((db) =>
-      Effect.gen(function* () {
-        const people = yield* readPeople
-        yield* createMissingTables(db)
-        yield* deleteRows(db, null)
-        for (const person of people) yield* loadPerson(db, person)
-        return people.map((p) => p.slug)
-      }),
-    )
-  })
+export const reloadPeople: Effect.Effect<
+  readonly string[],
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.gen(function* () {
+  const sqlite = yield* Sqlite
+  return yield* sqlite.write((db) =>
+    Effect.gen(function* () {
+      const people = yield* readPeople
+      yield* createMissingTables(db)
+      yield* deleteRows(db, null)
+      for (const person of people) yield* loadPerson(db, person)
+      return people.map((p) => p.slug)
+    }),
+  )
+})
 
 // The Compatibilidade [compatibility] between Pessoas (#403, map #395): on her page, how close each other Pessoa
 // rates the films both rated. Each Nota is read by its percentile on the Escala of whoever gave it, so someone who
@@ -552,7 +674,13 @@ export interface SharedFilm extends CompatibilityFilm {
 }
 
 /** A shared film as the page shows it. */
-export const compatibilityFilm = ({ filmId, title, year, mine, theirs }: SharedFilm): CompatibilityFilm => ({
+export const compatibilityFilm = ({
+  filmId,
+  title,
+  year,
+  mine,
+  theirs,
+}: SharedFilm): CompatibilityFilm => ({
   filmId,
   title,
   year,
@@ -562,10 +690,17 @@ export const compatibilityFilm = ({ filmId, title, year, mine, theirs }: SharedF
 
 /** The two farthest ends of the films, `films` from each, never one film
  * in both. */
-const ends = (shared: ReadonlyArray<SharedFilm>, films: number): Pick<PairCompatibility, 'agree' | 'diverge'> => {
+const ends = (
+  shared: ReadonlyArray<SharedFilm>,
+  films: number,
+): Pick<PairCompatibility, 'agree' | 'diverge'> => {
   const side = Math.min(films, Math.floor(shared.length / 2))
-  const closest = [...shared].sort((a, b) => a.gap - b.gap || b.height - a.height)
-  const farthest = [...shared].sort((a, b) => b.gap - a.gap || b.height - a.height)
+  const closest = [...shared].sort(
+    (a, b) => a.gap - b.gap || b.height - a.height,
+  )
+  const farthest = [...shared].sort(
+    (a, b) => b.gap - a.gap || b.height - a.height,
+  )
   return {
     agree: closest.slice(0, side).map(compatibilityFilm),
     diverge: farthest.slice(0, side).map(compatibilityFilm),
@@ -584,7 +719,10 @@ export const sharedFilms = (
     rows.map((row): SharedFilm => {
       const mine = num(row, 'minha')
       const theirs = num(row, 'dela')
-      const [p, q] = [ratingPercentile(scale, mine), ratingPercentile(otherScale, theirs)]
+      const [p, q] = [
+        ratingPercentile(scale, mine),
+        ratingPercentile(otherScale, theirs),
+      ]
       return {
         filmId: text(row, 'filme_id'),
         title: text(row, 'titulo'),
@@ -619,11 +757,18 @@ export const pairOf = (
  * a name of no one. */
 export const personCompatibility = (
   request: CompatibilityRequest,
-): Effect.Effect<Compatibility, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  Compatibility,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const among = request.among
-    const people = among === undefined ? yield* readVisiblePeople : (yield* readPeople).filter((p) => among.includes(p.slug))
+    const people =
+      among === undefined
+        ? yield* readVisiblePeople
+        : (yield* readPeople).filter((p) => among.includes(p.slug))
     const { weights } = yield* Environment
     const { min_shared: minShared, films } = weights.compatibility
     const others = yield* (yield* Sqlite).read((db) =>
@@ -633,7 +778,10 @@ export const personCompatibility = (
           people.filter((p) => p.slug !== person.slug),
           (other) =>
             Effect.flatMap(readRatingScale(db, other.slug, weights), (s) =>
-              Effect.map(sharedFilms(db, person.slug, scale, other.slug, s), (shared) => pairOf(other, shared, films)),
+              Effect.map(
+                sharedFilms(db, person.slug, scale, other.slug, s),
+                (shared) => pairOf(other, shared, films),
+              ),
             ),
         )
       }),
@@ -642,7 +790,9 @@ export const personCompatibility = (
       person: person.slug,
       minShared,
       // The sort is stable: a tie keeps the order of the files, by slug.
-      others: others.filter((o) => o.shared >= Math.max(1, minShared)).sort((a, b) => b.agreement - a.agreement),
+      others: others
+        .filter((o) => o.shared >= Math.max(1, minShared))
+        .sort((a, b) => b.agreement - a.agreement),
     }
   })
 
@@ -679,11 +829,17 @@ export interface RatingProgress {
  * `unknown_person` on a name of no one. */
 export const ratingProgress = (
   request: RatingProgressRequest,
-): Effect.Effect<RatingProgress, EngineError | SqliteError, Sqlite | Environment | DataStore | Run> =>
+): Effect.Effect<
+  RatingProgress,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore | Run
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const { weights } = yield* Environment
-    const rated = yield* (yield* Sqlite).read((db) => ownRatingCount(db, person.slug))
+    const rated = yield* (yield* Sqlite).read((db) =>
+      ownRatingCount(db, person.slug),
+    )
     return {
       person: person.slug,
       name: person.name,

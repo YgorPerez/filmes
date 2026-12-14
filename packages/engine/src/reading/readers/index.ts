@@ -31,8 +31,16 @@ import {
   tagLabel,
 } from '../../recommendation/constraints/filters.ts'
 import { readMoods, tagPhrases } from '../../recommendation/preferences.ts'
-import { type Environment, engineError, type EngineError } from '../../runtime/EngineError.ts'
-import { panelSliders, type PanelStepNumber, presets } from '../../recommendation/programs.ts'
+import {
+  type Environment,
+  engineError,
+  type EngineError,
+} from '../../runtime/EngineError.ts'
+import {
+  panelSliders,
+  type PanelStepNumber,
+  presets,
+} from '../../recommendation/programs.ts'
 import {
   minRatingLabel,
   validMinRating,
@@ -49,7 +57,11 @@ import {
 import { durationText } from '../../evidence/wording.ts'
 import { listFiltersLabel } from '../../catalog/list-filters.ts'
 import { Sqlite, type SqliteError } from '../../sqlite/Sqlite.ts'
-import { searchCatalog, SEARCH_MIN_LENGTH, type FilmMatch } from '../../catalog/search.ts'
+import {
+  searchCatalog,
+  SEARCH_MIN_LENGTH,
+  type FilmMatch,
+} from '../../catalog/search.ts'
 import { searchKey } from '../../catalog/title.ts'
 import { personNamed, type NamedPerson } from '../../catalog/credits.ts'
 
@@ -69,7 +81,8 @@ const attendeesReader = makeReader({
     return Effect.succeed(
       scan(words, (i) => {
         const length = words.longest(i, mePhrases)
-        if (length > 0 && context.owner) return { start: i, end: i + length, found: attendee(context.owner) }
+        if (length > 0 && context.owner)
+          return { start: i, end: i + length, found: attendee(context.owner) }
         const name = nameAt(words, i, context)
         return (
           name && {
@@ -158,7 +171,8 @@ const childReader = makeReader({
         const at = i + length + words.longest(i + length, of)
         const age = words.span(i, at + 1) ? words.number(at) : undefined
         if (age !== undefined && (age < 0 || age > MAX_AGE)) return undefined
-        const end = age === undefined ? i + length : at + 1 + words.longest(at + 1, years)
+        const end =
+          age === undefined ? i + length : at + 1 + words.longest(at + 1, years)
         return {
           start: i,
           end,
@@ -178,9 +192,18 @@ const childReader = makeReader({
 // here: "nada muito conhecido" is the Clima desconhecido, "nada desconhecido" conhecido.
 
 /** Whether one of `negations` starts before `i` in its clause. */
-const denied = (words: Words, i: number, negations: ReadonlyArray<Phrase>): boolean => {
+const denied = (
+  words: Words,
+  i: number,
+  negations: ReadonlyArray<Phrase>,
+): boolean => {
   for (let at = i - 1; at >= 0 && words.clause(at) === words.clause(i); at -= 1)
-    if (negations.some((phrase) => phrase.every((key, n) => at + n < i && words.key(at + n) === key))) return true
+    if (
+      negations.some((phrase) =>
+        phrase.every((key, n) => at + n < i && words.key(at + n) === key),
+      )
+    )
+      return true
   return false
 }
 
@@ -194,12 +217,22 @@ const moodTable = (
   synonyms: typeof MoodSynonyms.Type,
 ): Effect.Effect<Array<readonly [Phrase, string]>, EngineError, Environment> =>
   Effect.gen(function* () {
-    const moods = new Map((yield* readMoods).map((mood) => [phraseOf(mood.name).join(' '), mood.name]))
-    const table: Array<readonly [Phrase, string]> = [...moods].map(([key, name]) => [key.split(' '), name])
+    const moods = new Map(
+      (yield* readMoods).map((mood) => [
+        phraseOf(mood.name).join(' '),
+        mood.name,
+      ]),
+    )
+    const table: Array<readonly [Phrase, string]> = [...moods].map(
+      ([key, name]) => [key.split(' '), name],
+    )
     for (const [mood, phrases] of Object.entries(synonyms)) {
       const name = moods.get(phraseOf(mood).join(' '))
       if (name === undefined)
-        return yield* engineError('invalid_config', `request_reading.toml [moods]: '${mood}' não é um Clima de moods.toml`)
+        return yield* engineError(
+          'invalid_config',
+          `request_reading.toml [moods]: '${mood}' não é um Clima de moods.toml`,
+        )
       for (const phrase of phrases) table.push([phraseOf(phrase), name])
     }
     return table
@@ -217,7 +250,11 @@ const moodAfter = <V = string>(
   const negation = words.longest(i, starts)
   if (negation === 0) return undefined
   let at = i + negation
-  while (words.clause(at) === words.clause(i) && context.fillers.has(words.key(at)) && longestOf(words, at, table) === undefined)
+  while (
+    words.clause(at) === words.clause(i) &&
+    context.fillers.has(words.key(at)) &&
+    longestOf(words, at, table) === undefined
+  )
     at += 1
   if (words.clause(at) !== words.clause(i)) return undefined
   const best = longestOf(words, at, table)
@@ -226,17 +263,29 @@ const moodAfter = <V = string>(
 }
 
 /** A negation at `i` and then a Clima in its clause ("nada de terror"). */
-const negatedMood = (words: Words, i: number, table: ReadonlyArray<readonly [Phrase, string]>, context: ReadingContext) =>
-  moodAfter(words, i, table, context, context.negations)
+const negatedMood = (
+  words: Words,
+  i: number,
+  table: ReadonlyArray<readonly [Phrase, string]>,
+  context: ReadingContext,
+) => moodAfter(words, i, table, context, context.negations)
 
 /** Each Clima of popularity and the one of the other popularity. */
-const popularityOpposites: Effect.Effect<ReadonlyMap<string, string>, EngineError, Environment> = Effect.map(
+const popularityOpposites: Effect.Effect<
+  ReadonlyMap<string, string>,
+  EngineError,
+  Environment
+> = Effect.map(
   readMoods,
   (moods) =>
     new Map(
       moods.flatMap((mood) => {
-        const other = moods.find((m) => m.popularity !== null && m.popularity !== mood.popularity)
-        return mood.popularity !== null && other ? [[mood.name, other.name] as const] : []
+        const other = moods.find(
+          (m) => m.popularity !== null && m.popularity !== mood.popularity,
+        )
+        return mood.popularity !== null && other
+          ? [[mood.name, other.name] as const]
+          : []
       }),
     ),
 )
@@ -314,7 +363,8 @@ const hedgeAt = (words: Words, at: number, hedges: ReadonlyArray<Phrase>) =>
  * or starts the clause after it ("um terror, pode ser"). */
 const hedged = (words: Words, i: number, hedges: ReadonlyArray<Phrase>) => {
   let at = clauseStart(words, i)
-  for (; words.clause(at) === words.clause(i); at += 1) if (hedgeAt(words, at, hedges)) return true
+  for (; words.clause(at) === words.clause(i); at += 1)
+    if (hedgeAt(words, at, hedges)) return true
   return words.clause(at) === words.clause(i) + 1 && hedgeAt(words, at, hedges)
 }
 
@@ -350,14 +400,24 @@ const headNoun = (words: Words, i: number, heads: Heads) => {
   const noun = longestOf(words, i, heads.nouns)
   if (noun === undefined || hedged(words, i, heads.hedges)) return undefined
   const start = headStart(words, i, heads)
-  return start === undefined || !words.span(start, i + noun.length) ? undefined : onlyClaim(start, i + noun.length, noun.value)
+  return start === undefined || !words.span(start, i + noun.length)
+    ? undefined
+    : onlyClaim(start, i + noun.length, noun.value)
 }
 
 const headsOf = (file: Readonly<Record<string, unknown>>, moods: Table) =>
   Effect.gen(function* () {
-    const genre = yield* decodeVocabulary(GenreNouns, 'genre_nouns', file['genre_nouns'])
-    const keys = new Set(phrasesOf(Object.values(genre.moods).flat()).map((p) => p.join(' ')))
-    const nouns = (yield* moodTable(genre.moods)).filter(([phrase]) => keys.has(phrase.join(' ')))
+    const genre = yield* decodeVocabulary(
+      GenreNouns,
+      'genre_nouns',
+      file['genre_nouns'],
+    )
+    const keys = new Set(
+      phrasesOf(Object.values(genre.moods).flat()).map((p) => p.join(' ')),
+    )
+    const nouns = (yield* moodTable(genre.moods)).filter(([phrase]) =>
+      keys.has(phrase.join(' ')),
+    )
     return {
       nouns,
       moods,
@@ -372,7 +432,11 @@ const onlyMoodsReader: Reader = {
   read: (words, file, context) =>
     Effect.gen(function* () {
       const only = yield* onlyPhrases(file['only'])
-      const synonyms = yield* decodeVocabulary(MoodSynonyms, 'moods', file['moods'])
+      const synonyms = yield* decodeVocabulary(
+        MoodSynonyms,
+        'moods',
+        file['moods'],
+      )
       const table = yield* moodTable(synonyms)
       const heads = yield* headsOf(file, table)
       const opposites = yield* popularityOpposites
@@ -401,7 +465,8 @@ const noMoodsReader = makeReader({
       const opposites = yield* popularityOpposites
       return scan(words, (i) => {
         const negated = negatedMood(words, i, table, context)
-        if (negated === undefined || opposites.has(negated.mood)) return undefined
+        if (negated === undefined || opposites.has(negated.mood))
+          return undefined
         return {
           start: i,
           end: negated.end,
@@ -454,9 +519,13 @@ const kindReader = flagReader('kind', 'kind', { kind: 'show' }, 'Série de TV')
 // (#484).
 
 /** `[panel]`: per slider, per step (1 to 5), its phrases. */
-const PanelWords = Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Array(Schema.String)))
+const PanelWords = Schema.Record(
+  Schema.String,
+  Schema.Record(Schema.String, Schema.Array(Schema.String)),
+)
 
-const refuse = (why: string) => engineError('invalid_config', `request_reading.toml [panel]: ${why}`)
+const refuse = (why: string) =>
+  engineError('invalid_config', `request_reading.toml [panel]: ${why}`)
 
 const panelReader = makeReader({
   field: 'panel',
@@ -465,13 +534,19 @@ const panelReader = makeReader({
   read: (words, vocabulary, context) =>
     Effect.gen(function* () {
       const sliders = yield* panelSliders
-      const table: Array<readonly [Phrase, { request: ReadFields; label: string }]> = []
+      const table: Array<
+        readonly [Phrase, { request: ReadFields; label: string }]
+      > = []
       for (const [name, steps] of Object.entries(vocabulary)) {
         const slider = sliders.find((s) => s.name === name)
-        if (slider === undefined) return yield* refuse(`a régua '${name}' não está no Painel`)
+        if (slider === undefined)
+          return yield* refuse(`a régua '${name}' não está no Painel`)
         for (const [key, phrases] of Object.entries(steps)) {
           const step = slider.steps.find((s) => String(s.step) === key)
-          if (step === undefined) return yield* refuse(`a régua '${name}' vai de 1 a ${slider.steps.length}, não ${key}`)
+          if (step === undefined)
+            return yield* refuse(
+              `a régua '${name}' vai de 1 a ${slider.steps.length}, não ${key}`,
+            )
           const found = {
             request: {
               panel: { [name]: step.step as PanelStepNumber },
@@ -502,7 +577,10 @@ const presetReader: Reader = {
   read: (words, _file, context) =>
     Effect.gen(function* () {
       const listed = yield* presets({ viewer: context.owner?.slug ?? null })
-      const table = listed.map((preset) => [phraseOf(preset.name), preset] as readonly [Phrase, typeof preset])
+      const table = listed.map(
+        (preset) =>
+          [phraseOf(preset.name), preset] as readonly [Phrase, typeof preset],
+      )
       return scan(words, (i) => {
         const best = longestOf(words, i, table)
         return (
@@ -548,10 +626,13 @@ const countReader = makeReader({
         const prefix = words.longest(i, only)
         const at = i + prefix
         const count = words.number(at)
-        if (count === undefined || count < 1 || !words.span(i, at + 1)) return undefined
+        if (count === undefined || count < 1 || !words.span(i, at + 1))
+          return undefined
         const noun = words.longest(at + 1, films)
         if (prefix > 0) return countClaim(i, at + 1 + noun, count)
-        return noun > 0 && (count > 1 || DIGITS.test(words.key(at))) ? countClaim(i, at + 1 + noun, count) : undefined
+        return noun > 0 && (count > 1 || DIGITS.test(words.key(at)))
+          ? countClaim(i, at + 1 + noun, count)
+          : undefined
       }),
     )
   },
@@ -581,7 +662,11 @@ const minRatingClaim = (start: number, end: number, rating: number): Claim => ({
 })
 
 /** Where the phrases of `after` that follow `i` end, each at most once. */
-const afterAll = (words: Words, i: number, after: ReadonlyArray<Phrase>): number => {
+const afterAll = (
+  words: Words,
+  i: number,
+  after: ReadonlyArray<Phrase>,
+): number => {
   let end = i
   for (let step = 0; step < 2; step += 1) end += words.longest(end, after)
   return end
@@ -612,7 +697,9 @@ const minRatingReader = makeReader({
     return Effect.succeed(
       scan(words, (i) => {
         const fixed = words.longest(i, good)
-        return fixed > 0 ? minRatingClaim(i, i + fixed, vocabulary.good_rating) : rated(i)
+        return fixed > 0
+          ? minRatingClaim(i, i + fixed, vocabulary.good_rating)
+          : rated(i)
       }),
     )
   },
@@ -685,7 +772,8 @@ interface Time {
 
 const labelOf = (request: ReadFields): string => {
   const { minDuration: min, maxDuration: max } = request
-  if (min !== undefined && max !== undefined) return `de ${durationText(min)} a ${durationText(max)}`
+  if (min !== undefined && max !== undefined)
+    return `de ${durationText(min)} a ${durationText(max)}`
   return min !== undefined
     ? minDurationModule.label({ name: 'min_duration', min_minutes: min })
     : durationModule.label({ name: 'duration', max_minutes: max })
@@ -697,7 +785,12 @@ interface DurationClaim {
   readonly vague: boolean
 }
 
-const durationClaim = (start: number, end: number, request: ReadFields, vague = false): DurationClaim => ({
+const durationClaim = (
+  start: number,
+  end: number,
+  request: ReadFields,
+  vague = false,
+): DurationClaim => ({
   claim: { start, end, found: { request, label: labelOf(request) } },
   vague,
 })
@@ -713,7 +806,8 @@ const plainTime = (w: Words, i: number, t: Tables) => {
       hours: inHours[2] === '',
     }
   const inMinutes = MINUTES_WORD.exec(word)
-  if (inMinutes) return { minutes: Number(inMinutes[1]), end: i + 1, hours: false }
+  if (inMinutes)
+    return { minutes: Number(inMinutes[1]), end: i + 1, hours: false }
   const n = w.number(i)
   if (n === undefined) return undefined
   const h = w.longest(i + 1, t.hours)
@@ -735,7 +829,12 @@ const timeAt = (w: Words, i: number, t: Tables): Time | undefined => {
 }
 
 /** A time at `i` after one of `prefixes`. */
-const timeAfter = (w: Words, i: number, prefixes: ReadonlyArray<Phrase>, t: Tables): Time | undefined => {
+const timeAfter = (
+  w: Words,
+  i: number,
+  prefixes: ReadonlyArray<Phrase>,
+  t: Tables,
+): Time | undefined => {
   const prefix = w.longest(i, prefixes)
   if (prefix === 0) return undefined
   const time = timeAt(w, i + prefix, t)
@@ -757,31 +856,59 @@ const range = (w: Words, i: number, t: Tables): DurationClaim | undefined => {
  * curto", "não estou afim de ver filme curto", "nada muito longo"), with
  * only words that join the others or of wanting between them: the word
  * after it. */
-const denial = (w: Words, i: number, denied: ReadonlyArray<Phrase>, t: Tables, context: ReadingContext): number | undefined => {
+const denial = (
+  w: Words,
+  i: number,
+  denied: ReadonlyArray<Phrase>,
+  t: Tables,
+  context: ReadingContext,
+): number | undefined => {
   const negation = w.longest(i, context.negations)
   if (negation === 0) return undefined
   let at = i + negation
-  const between = (key: string) => context.fillers.has(key) || t.wanting.has(key)
-  while (w.clause(at) === w.clause(i) && w.longest(at, denied) === 0 && between(w.key(at))) at += 1
+  const between = (key: string) =>
+    context.fillers.has(key) || t.wanting.has(key)
+  while (
+    w.clause(at) === w.clause(i) &&
+    w.longest(at, denied) === 0 &&
+    between(w.key(at))
+  )
+    at += 1
   const found = w.clause(at) === w.clause(i) ? w.longest(at, denied) : 0
   return found > 0 && w.span(i, at + found) ? at + found : undefined
 }
 
 /** The minimum: "pelo menos 2h", "filme longo", "nada curto". */
-const minimum = (w: Words, i: number, t: Tables, v: DurationVocabulary, context: ReadingContext): DurationClaim | undefined => {
+const minimum = (
+  w: Words,
+  i: number,
+  t: Tables,
+  v: DurationVocabulary,
+  context: ReadingContext,
+): DurationClaim | undefined => {
   const time = timeAfter(w, i, t.atLeast, t)
   if (time) return durationClaim(i, time.end, { minDuration: time.minutes })
   const long = w.longest(i, t.long)
   const end = long > 0 ? i + long : denial(w, i, t.short, t, context)
-  return end === undefined ? undefined : durationClaim(i, end, { minDuration: v.long_minutes }, true)
+  return end === undefined
+    ? undefined
+    : durationClaim(i, end, { minDuration: v.long_minutes }, true)
 }
 
 /** The maximum: "até 2h", "umas 2h30", "curto", "nada muito longo". */
-const maximum = (w: Words, i: number, t: Tables, v: DurationVocabulary, context: ReadingContext): DurationClaim | undefined => {
+const maximum = (
+  w: Words,
+  i: number,
+  t: Tables,
+  v: DurationVocabulary,
+  context: ReadingContext,
+): DurationClaim | undefined => {
   const short = w.longest(i, t.short)
-  if (short > 0) return durationClaim(i, i + short, { maxDuration: v.short_minutes }, true)
+  if (short > 0)
+    return durationClaim(i, i + short, { maxDuration: v.short_minutes }, true)
   const notLong = denial(w, i, t.long, t, context)
-  if (notLong !== undefined) return durationClaim(i, notLong, { maxDuration: v.not_long_minutes }, true)
+  if (notLong !== undefined)
+    return durationClaim(i, notLong, { maxDuration: v.not_long_minutes }, true)
   const about = timeAfter(w, i, t.about, t)
   if (about)
     return durationClaim(i, about.end, {
@@ -789,20 +916,29 @@ const maximum = (w: Words, i: number, t: Tables, v: DurationVocabulary, context:
     })
   const prefix = w.longest(i, t.before)
   const time = timeAt(w, i + prefix, t)
-  return time && w.span(i, time.end) ? durationClaim(i, time.end, { maxDuration: time.minutes }) : undefined
+  return time && w.span(i, time.end)
+    ? durationClaim(i, time.end, { maxDuration: time.minutes })
+    : undefined
 }
 
 /** The claims, a vague one taken by a time said for the same end: its
  * words stay read, with no item ("algo mais curto, até 1h45" is "até
  * 1h45"). */
-const settled = (claims: ReadonlyArray<DurationClaim>): ReadonlyArray<Claim> => {
+const settled = (
+  claims: ReadonlyArray<DurationClaim>,
+): ReadonlyArray<Claim> => {
   const said = (key: 'maxDuration' | 'minDuration') =>
-    claims.some(({ claim: { found }, vague }) => !vague && 'request' in found && found.request[key] !== undefined)
+    claims.some(
+      ({ claim: { found }, vague }) =>
+        !vague && 'request' in found && found.request[key] !== undefined,
+    )
   const taken = (found: Claim['found']) =>
     'request' in found &&
     ((found.request.maxDuration !== undefined && said('maxDuration')) ||
       (found.request.minDuration !== undefined && said('minDuration')))
-  return claims.map(({ claim, vague }) => (vague && taken(claim.found) ? { ...claim, silent: true } : claim))
+  return claims.map(({ claim, vague }) =>
+    vague && taken(claim.found) ? { ...claim, silent: true } : claim,
+  )
 }
 
 const durationReader = makeReader({
@@ -861,7 +997,12 @@ const decadeAt = (words: Words, i: number): number | undefined => {
   return n <= 10 ? 2000 + n : 1900 + n
 }
 
-const yearClaim = (start: number, end: number, since: number | null, until: number | null): Claim => ({
+const yearClaim = (
+  start: number,
+  end: number,
+  since: number | null,
+  until: number | null,
+): Claim => ({
   start,
   end,
   found: {
@@ -888,23 +1029,38 @@ const yearReader = makeReader({
       and: phrasesOf(vocabulary.and),
     }
     /** The year a phrase of `kind` at `i` names, and the word after it. */
-    const yearAfter = (i: number, kind: keyof typeof phrases, read: (words: Words, i: number) => number | undefined = yearAt) => {
+    const yearAfter = (
+      i: number,
+      kind: keyof typeof phrases,
+      read: (words: Words, i: number) => number | undefined = yearAt,
+    ) => {
       const length = words.longest(i, phrases[kind])
       const value = length > 0 ? read(words, i + length) : undefined
-      return value === undefined || !words.span(i, i + length + 1) ? undefined : { value, end: i + length + 1 }
+      return value === undefined || !words.span(i, i + length + 1)
+        ? undefined
+        : { value, end: i + length + 1 }
     }
     return Effect.succeed(
       scan(words, (i) => {
         const decade = yearAfter(i, 'decade', decadeAt)
-        if (decade) return yearClaim(i, decade.end, decade.value, decade.value + 9)
+        if (decade)
+          return yearClaim(i, decade.end, decade.value, decade.value + 9)
         const first = yearAfter(i, 'between')
         const last = first && yearAfter(first.end, 'and')
-        if (first && last) return yearClaim(i, last.end, Math.min(first.value, last.value), Math.max(first.value, last.value))
+        if (first && last)
+          return yearClaim(
+            i,
+            last.end,
+            Math.min(first.value, last.value),
+            Math.max(first.value, last.value),
+          )
         for (const { kind, end, offset } of BOUNDS) {
           const bound = yearAfter(i, kind)
           if (bound === undefined) continue
           const year = bound.value + offset
-          return end === 'since' ? yearClaim(i, bound.end, year, null) : yearClaim(i, bound.end, null, year)
+          return end === 'since'
+            ? yearClaim(i, bound.end, year, null)
+            : yearClaim(i, bound.end, null, year)
         }
         return undefined
       }),
@@ -930,7 +1086,9 @@ const yearReader = makeReader({
 /** Each IMDb genre (as `generos_imdb` names it) and its phrases. */
 const ImdbGenres = Schema.Record(Schema.String, Schema.Array(Schema.String))
 
-type Value = { readonly genre: string; readonly tag?: undefined } | { readonly tag: string; readonly genre?: undefined }
+type Value =
+  | { readonly genre: string; readonly tag?: undefined }
+  | { readonly tag: string; readonly genre?: undefined }
 
 type FiltersTable = ReadonlyArray<readonly [Phrase, Value]>
 
@@ -942,21 +1100,32 @@ const tableOf = (
   tags: ReadonlyArray<readonly [ReadonlyArray<string>, string]>,
   fillers: ReadonlySet<string>,
 ): FiltersTable => [
-  ...Object.entries(genres).flatMap(([genre, phrases]) => phrases.map((phrase) => [phraseOf(phrase), { genre }] as const)),
-  ...tags.filter(([phrase]) => phrase.some((key) => !fillers.has(key))).map(([phrase, tag]) => [phrase, { tag }] as const),
+  ...Object.entries(genres).flatMap(([genre, phrases]) =>
+    phrases.map((phrase) => [phraseOf(phrase), { genre }] as const),
+  ),
+  ...tags
+    .filter(([phrase]) => phrase.some((key) => !fillers.has(key)))
+    .map(([phrase, tag]) => [phrase, { tag }] as const),
 ]
 
 const excluded = (value: Value): ReadFields => ({
   filters: {
-    exclude: value.genre !== undefined ? { genres: [value.genre] } : { tags: [value.tag] },
+    exclude:
+      value.genre !== undefined
+        ? { genres: [value.genre] }
+        : { tags: [value.tag] },
   },
 })
 
 const core = (value: Value): ReadFields =>
-  value.genre !== undefined ? { filters: { include: { genres: [value.genre] } } } : { onlyTags: [value.tag], tags: [value.tag] }
+  value.genre !== undefined
+    ? { filters: { include: { genres: [value.genre] } } }
+    : { onlyTags: [value.tag], tags: [value.tag] }
 
 const filtersLabelOf = (request: ReadFields): string =>
-  request.filters ? listFiltersLabel(request.filters) : onlyTagLabel(request.onlyTags ?? [])
+  request.filters
+    ? listFiltersLabel(request.filters)
+    : onlyTagLabel(request.onlyTags ?? [])
 
 const claim = (start: number, end: number, request: ReadFields): Claim => ({
   start,
@@ -969,7 +1138,9 @@ const headAt = (words: Words, i: number, table: FiltersTable, heads: Heads) => {
   const found = longestOf(words, i, table)
   if (found === undefined || hedged(words, i, heads.hedges)) return undefined
   const start = headStart(words, i, heads)
-  return start === undefined || !words.span(i, i + found.length) ? undefined : claim(i, i + found.length, core(found.value))
+  return start === undefined || !words.span(i, i + found.length)
+    ? undefined
+    : claim(i, i + found.length, core(found.value))
 }
 
 const filtersReader: Reader = {
@@ -977,18 +1148,34 @@ const filtersReader: Reader = {
   open: false,
   read: (words, file, context) =>
     Effect.gen(function* () {
-      const genres = yield* Schema.decodeUnknownEffect(ImdbGenres)(file['imdb_genres']).pipe(
-        Effect.mapError((error) => engineError('invalid_config', `request_reading.toml [imdb_genres]: ${error.message}`)),
+      const genres = yield* Schema.decodeUnknownEffect(ImdbGenres)(
+        file['imdb_genres'],
+      ).pipe(
+        Effect.mapError((error) =>
+          engineError(
+            'invalid_config',
+            `request_reading.toml [imdb_genres]: ${error.message}`,
+          ),
+        ),
       )
-      const synonyms = yield* Schema.decodeUnknownEffect(MoodSynonyms)(file['moods']).pipe(
-        Effect.mapError((error) => engineError('invalid_config', `request_reading.toml [moods]: ${error.message}`)),
+      const synonyms = yield* Schema.decodeUnknownEffect(MoodSynonyms)(
+        file['moods'],
+      ).pipe(
+        Effect.mapError((error) =>
+          engineError(
+            'invalid_config',
+            `request_reading.toml [moods]: ${error.message}`,
+          ),
+        ),
       )
       const heads = yield* headsOf(file, yield* moodTable(synonyms))
       const tags = yield* (yield* Sqlite).read(tagPhrases)
       const table = tableOf(genres, tags, context.fillers)
       return scan(words, (i) => {
         const negated = moodAfter(words, i, table, context, context.negations)
-        return negated === undefined ? headAt(words, i, table, heads) : claim(i, negated.end, excluded(negated.mood))
+        return negated === undefined
+          ? headAt(words, i, table, heads)
+          : claim(i, negated.end, excluded(negated.mood))
       })
     }),
 }
@@ -1000,7 +1187,9 @@ const languageReader = makeReader({
   section: 'language',
   vocabulary: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   read: (words, codes) => {
-    const table = Object.entries(codes).flatMap(([code, phrases]) => phrases.map((phrase) => [phraseOf(phrase), code] as const))
+    const table = Object.entries(codes).flatMap(([code, phrases]) =>
+      phrases.map((phrase) => [phraseOf(phrase), code] as const),
+    )
     return Effect.succeed(
       scan(words, (i) => {
         const best = longestOf(words, i, table)
@@ -1044,7 +1233,10 @@ interface Split {
 const search = (words: Words, start: number, end: number) =>
   Effect.gen(function* () {
     const query = words.text(start, end)
-    const films = searchKey(query).length < SEARCH_MIN_LENGTH ? [] : (yield* searchCatalog({ query, kinds: ['film'] })).films
+    const films =
+      searchKey(query).length < SEARCH_MIN_LENGTH
+        ? []
+        : (yield* searchCatalog({ query, kinds: ['film'] })).films
     const whole = films.filter((f) => f.exact)
     const [only] = whole.length > 0 ? whole : films
     const clear = whole.length === 1 || films.length === 1 ? only : undefined
@@ -1062,7 +1254,8 @@ const title = (
 ): Effect.Effect<Search, EngineError | SqliteError, Sqlite> =>
   Effect.gen(function* () {
     const here = yield* search(words, start, end)
-    if (here.clear || start + 1 >= end || !fillers.has(words.key(start))) return here
+    if (here.clear || start + 1 >= end || !fillers.has(words.key(start)))
+      return here
     const rest = yield* title(words, start + 1, end, fillers)
     return rest.clear || here.films.length === 0 ? rest : here
   })
@@ -1086,9 +1279,18 @@ const found = ({ films, clear }: Search): Found =>
 
 /** Where the title from `start` ends, without the words that only join
  * the others at its end. */
-const titleEnd = (words: Words, triggers: ReadonlyArray<Phrase>, fillers: ReadonlySet<string>, start: number) => {
+const titleEnd = (
+  words: Words,
+  triggers: ReadonlyArray<Phrase>,
+  fillers: ReadonlySet<string>,
+  start: number,
+) => {
   let end = start
-  while (words.span(start, end + 1) && (end === start || words.longest(end, triggers) === 0)) end += 1
+  while (
+    words.span(start, end + 1) &&
+    (end === start || words.longest(end, triggers) === 0)
+  )
+    end += 1
   while (end > start && fillers.has(words.key(end - 1))) end -= 1
   return end
 }
@@ -1115,7 +1317,8 @@ const betweenClaims = (
       })
       if (splits.at(-1)?.left.clear && splits.at(-1)?.right.clear) break
     }
-    const chosen = splits.find((s) => s.left.clear && s.right.clear) ?? splits[0]
+    const chosen =
+      splits.find((s) => s.left.clear && s.right.clear) ?? splits[0]
     if (!chosen) return []
     const { left, right, rightStart } = chosen
     return [
@@ -1156,7 +1359,8 @@ const similarReader = makeReader({
         const betweenLength = words.longest(i, between)
         const likeLength = betweenLength > 0 ? 0 : words.longest(i, like)
         const start = i + betweenLength + likeLength
-        const end = start > i ? titleEnd(words, triggers, context.fillers, start) : start
+        const end =
+          start > i ? titleEnd(words, triggers, context.fillers, start) : start
         if (end === start) continue
         if (likeLength > 0) {
           const read = yield* title(words, start, end, context.fillers)
@@ -1195,7 +1399,9 @@ const Vocabulary = Schema.Struct({
  * first that finds none. */
 const longestPerson = (words: Words, start: number, most: number) =>
   Effect.gen(function* () {
-    let found: { readonly end: number; readonly person: NamedPerson } | undefined
+    let found:
+      | { readonly end: number; readonly person: NamedPerson }
+      | undefined
     for (let end = start + 1; end <= start + most; end += 1) {
       if (!words.span(start, end)) break
       const person = yield* personNamed(words.text(start, end))
@@ -1242,7 +1448,12 @@ const Words = Schema.Struct({ words: Schema.Array(Schema.String) })
 
 const decode = (section: string, value: unknown) =>
   Schema.decodeUnknownEffect(Words)(value).pipe(
-    Effect.mapError((error) => engineError('invalid_config', `request_reading.toml [${section}]: ${error.message}`)),
+    Effect.mapError((error) =>
+      engineError(
+        'invalid_config',
+        `request_reading.toml [${section}]: ${error.message}`,
+      ),
+    ),
   )
 
 const tagsReader: Reader = {
@@ -1297,10 +1508,16 @@ const onlyOursReader: Reader = {
   read: (words, file, context) =>
     Effect.gen(function* () {
       const only = yield* onlyPhrases(file['only'])
-      const vocabulary = yield* decodeVocabulary(PreferencesVocabulary, 'only_ours', file['only_ours'])
+      const vocabulary = yield* decodeVocabulary(
+        PreferencesVocabulary,
+        'only_ours',
+        file['only_ours'],
+      )
       const table: Array<readonly [Phrase, string]> = [
         ...vocabulary.ours.map((phrase) => [phraseOf(phrase), OURS] as const),
-        ...Object.keys(vocabulary.services).map((name) => [phraseOf(name), name] as const),
+        ...Object.keys(vocabulary.services).map(
+          (name) => [phraseOf(name), name] as const,
+        ),
       ]
       return scan(words, (i) => {
         const found = moodAfter(words, i, table, context, only)
@@ -1325,7 +1542,12 @@ const onlyOursReader: Reader = {
 
 // The Restrição unseen: "que ninguém viu".
 
-const unseenReader = flagReader('unseen', 'unseen', { unseen: true }, unseenModule.label({ name: 'unseen' }))
+const unseenReader = flagReader(
+  'unseen',
+  'unseen',
+  { unseen: true },
+  unseenModule.label({ name: 'unseen' }),
+)
 
 // The Restrição watchlist_only: "das nossas listas", "da watchlist" (#504).
 
@@ -1338,11 +1560,21 @@ const watchlistOnlyReader = flagReader(
 
 // The Restrição no_sad: "nada triste".
 
-const noSadReader = flagReader('noSad', 'no_sad', { noSad: true }, noSadModule.label({ name: 'no_sad' }))
+const noSadReader = flagReader(
+  'noSad',
+  'no_sad',
+  { noSad: true },
+  noSadModule.label({ name: 'no_sad' }),
+)
 
 // The Restrição no_slow: "nada lento".
 
-const noSlowReader = flagReader('noSlow', 'no_slow', { noSlow: true }, noSlowModule.label({ name: 'no_slow' }))
+const noSlowReader = flagReader(
+  'noSlow',
+  'no_slow',
+  { noSlow: true },
+  noSlowModule.label({ name: 'no_slow' }),
+)
 
 // The Restrição no_violence: "nada violento", "sem tiroteio" (#539).
 

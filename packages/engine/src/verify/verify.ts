@@ -1,11 +1,21 @@
 import { Effect } from 'effect'
 import { pyStrip, pySplitlines } from '../compat/text.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/utf8.ts'
-import { isMapping, isSequence, pyStrValue, type YamlMapping } from '../data/yaml.ts'
+import {
+  isMapping,
+  isSequence,
+  pyStrValue,
+  type YamlMapping,
+} from '../data/yaml.ts'
 import { readPeople } from '../people/people.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import { bodyDirection, KIND_IN_BODY, readSession, STRENGTH_IN_BODY } from '../sessions/file.ts'
+import {
+  bodyDirection,
+  KIND_IN_BODY,
+  readSession,
+  STRENGTH_IN_BODY,
+} from '../sessions/file.ts'
 
 // Answer verification (`verificar/__init__.py`): checks Claude's answer, film by film and Presente by Presente,
 // against the Session's file.
@@ -40,7 +50,11 @@ export interface Verification {
 
 /** Python's `FORCAS` and `TIPOS`, in their order: the words the body
  * writes. */
-const STRENGTHS = [STRENGTH_IN_BODY.weak, STRENGTH_IN_BODY.moderate, STRENGTH_IN_BODY.strong]
+const STRENGTHS = [
+  STRENGTH_IN_BODY.weak,
+  STRENGTH_IN_BODY.moderate,
+  STRENGTH_IN_BODY.strong,
+]
 const KINDS = Object.values(KIND_IN_BODY)
 const GUESS = KIND_IN_BODY.guess
 
@@ -59,10 +73,19 @@ const any = (words: ReadonlyArray<string>) => words.join('|')
 
 const TITLE = new RegExp(`^${S}*(?:#{1,6}${S}+)?(?:\\*\\*)?(${D}+)\\.${S}`, 'u')
 const IN_BLOCKS = new RegExp(`^${S}*#{1,6}${S}+(${D}+)\\.${S}+(.+?)${S}*$`, 'u')
-const EVIDENCE = new RegExp(`^${S}*(?:[-+*]${S}|(?:\\*\\*)?Evidência:|(?:${any(Object.keys(MARKERS))})${S})`, 'u')
+const EVIDENCE = new RegExp(
+  `^${S}*(?:[-+*]${S}|(?:\\*\\*)?Evidência:|(?:${any(Object.keys(MARKERS))})${S})`,
+  'u',
+)
 const LIST = new RegExp(`^${S}*[-+*]${S}`, 'u')
-const STRENGTH_AND_KIND = new RegExp(`\\((?:(?:${any(STRENGTHS)}), )?(?:${any(KINDS)})\\)\\*?$`, 'u')
-const WITH_MARKER = new RegExp(`^- (${any(Object.keys(MARKERS))}) \\*\\*(.+?):\\*\\* (.*) \\*\\((${any(KINDS)})\\)\\*$`, 'u')
+const STRENGTH_AND_KIND = new RegExp(
+  `\\((?:(?:${any(STRENGTHS)}), )?(?:${any(KINDS)})\\)\\*?$`,
+  'u',
+)
+const WITH_MARKER = new RegExp(
+  `^- (${any(Object.keys(MARKERS))}) \\*\\*(.+?):\\*\\* (.*) \\*\\((${any(KINDS)})\\)\\*$`,
+  'u',
+)
 const GUESS_MARK = 'sem fato que o sustente'
 /** The old format (#30): the poster before the title and the `\` break at
  * its end. */
@@ -93,9 +116,14 @@ const decimalValue = (digits: string): number => {
 }
 
 /** Python's `str.rpartition`. */
-const rpartition = (text: string, separator: string): [string, string, string] => {
+const rpartition = (
+  text: string,
+  separator: string,
+): [string, string, string] => {
   const at = text.lastIndexOf(separator)
-  return at < 0 ? ['', '', text] : [text.slice(0, at), separator, text.slice(at + separator.length)]
+  return at < 0
+    ? ['', '', text]
+    : [text.slice(0, at), separator, text.slice(at + separator.length)]
 }
 
 interface SessionFilm {
@@ -111,11 +139,14 @@ interface SessionFilm {
 
 /** Checks the answer against the Session (`verificar`); the invalid lines
  * in the answer's order. */
-export const verifyAnswer = (request: VerifyRequest): Effect.Effect<Verification, EngineError, EngineServices> =>
+export const verifyAnswer = (
+  request: VerifyRequest,
+): Effect.Effect<Verification, EngineError, EngineServices> =>
   Effect.gen(function* () {
     const { frontmatter: front, body } = yield* readSession(request.session)
     let owner: unknown = front.get('owner') ?? null
-    if (!front.has('owner')) owner = (yield* readPeople).find((p) => p.owner)?.slug ?? null
+    if (!front.has('owner'))
+      owner = (yield* readPeople).find((p) => p.owner)?.slug ?? null
 
     const films = readRecommendation(front, body, owner)
     const invalid: string[] = []
@@ -134,7 +165,11 @@ export const verifyAnswer = (request: VerifyRequest): Effect.Effect<Verification
       } else if (pyStrip(line) === '---') state = null
       else if (state === 'header' && !LIST.test(line)) continue
       else if (!pyStrip(line)) state = state === 'evidence' ? null : state
-      else if (state !== null || EVIDENCE.test(line) || STRENGTH_AND_KIND.test(line)) {
+      else if (
+        state !== null ||
+        EVIDENCE.test(line) ||
+        STRENGTH_AND_KIND.test(line)
+      ) {
         state = state === null ? null : 'evidence'
         if (!isAllowed(line, allowed)) invalid.push(line)
       }
@@ -148,7 +183,10 @@ export const verifyAnswer = (request: VerifyRequest): Effect.Effect<Verification
  * In blocks: `### N. Título`, or `### N. Título em português *(Título
  * original)*`, with ` — sem fato que o sustente` at the end when the film
  * has only guesses. */
-const filmOfTitle = (title: string, films: ReadonlyMap<number, SessionFilm>): SessionFilm | undefined => {
+const filmOfTitle = (
+  title: string,
+  films: ReadonlyMap<number, SessionFilm>,
+): SessionFilm | undefined => {
   for (const film of films.values()) if (title === film.old) return film
   const match = IN_BLOCKS.exec(title)
   const film = match ? films.get(decimalValue(match[1] ?? '')) : undefined
@@ -159,7 +197,12 @@ const filmOfTitle = (title: string, films: ReadonlyMap<number, SessionFilm>): Se
   if (name.endsWith(mark)) name = name.slice(0, -mark.length)
   // A Session from before #470 has the Catálogo's title in `title`.
   const original = film.original ?? film.title
-  if (name === film.title || name === original || (name.endsWith(` *(${original})*`) && name !== `*(${original})*`)) return film
+  if (
+    name === film.title ||
+    name === original ||
+    (name.endsWith(` *(${original})*`) && name !== `*(${original})*`)
+  )
+    return film
   return undefined
 }
 
@@ -179,7 +222,9 @@ const isAllowed = (line: string, allowed: ReadonlySet<string>): boolean => {
   )
   if (!known.has(label)) labels = label.split(/, | e /u).filter((l) => l)
   const strength = MARKERS[marker]
-  return labels.every((l) => allowed.has(`- **${l}:** ${text} *(${strength}, ${kind})*`))
+  return labels.every((l) =>
+    allowed.has(`- **${l}:** ${text} *(${strength}, ${kind})*`),
+  )
 }
 
 /** position → film, from the Session's body (`_ler_recomendacao`). */
@@ -188,11 +233,16 @@ const originalOf = (film: YamlMapping): string | null => {
   return typeof original === 'string' ? original : null
 }
 
-const readRecommendation = (front: YamlMapping, body: string, owner: unknown): ReadonlyMap<number, SessionFilm> => {
+const readRecommendation = (
+  front: YamlMapping,
+  body: string,
+  owner: unknown,
+): ReadonlyMap<number, SessionFilm> => {
   const listed = front.get('recommendation')
   const byPosition = new Map<string, YamlMapping>()
   for (const item of isSequence(listed) ? listed : [])
-    if (isMapping(item)) byPosition.set(pyStrValue(item.get('position') ?? null), item)
+    if (isMapping(item))
+      byPosition.set(pyStrValue(item.get('position') ?? null), item)
   const attendeesValue = front.get('attendees')
   const attendees = isSequence(attendeesValue) ? attendeesValue : []
 
@@ -219,11 +269,13 @@ const readRecommendation = (front: YamlMapping, body: string, owner: unknown): R
     } else if (line.startsWith('   - ')) {
       // The file writes the groups in the Presentes' order, then the film's.
       labels = [line.slice('   - '.length)]
-      if (index < attendees.length && attendees[index] === owner) labels.push('Você')
+      if (index < attendees.length && attendees[index] === owner)
+        labels.push('Você')
       index++
     } else if (line.startsWith('     - Evidência: ')) {
       const summary = summarize(line.slice('     - Evidência: '.length))
-      if (summary !== null) for (const label of labels) filmLines.add(`- **${label}:** ${summary}`)
+      if (summary !== null)
+        for (const label of labels) filmLines.add(`- **${label}:** ${summary}`)
     }
   }
   return films
@@ -234,7 +286,10 @@ const readRecommendation = (front: YamlMapping, body: string, owner: unknown): R
 const responseHeader = (line: string, film: YamlMapping): string | null => {
   const title = `${pyStrValue(film.get('position') ?? null)}. ${pyStrValue(film.get('title') ?? null)}`
   if (!line.startsWith(title)) return null
-  const [metadata, separator, end] = rpartition(line.slice(title.length), ` · ${pyStrValue(film.get('id') ?? null)}`)
+  const [metadata, separator, end] = rpartition(
+    line.slice(title.length),
+    ` · ${pyStrValue(film.get('id') ?? null)}`,
+  )
   if (!separator || (end !== '' && end !== ` · ${GUESS_MARK}`)) return null
   const mark = end ? ` — ${GUESS_MARK}` : ''
   return `**${title}**${metadata}${mark}`

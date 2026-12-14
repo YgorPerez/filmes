@@ -1,21 +1,55 @@
-import { followSubmit, profileSwitchSubmit, showHistorySubmit, moderationActionSubmit, reactionsSubmit } from '#/content/lists'
+import {
+  followSubmit,
+  profileSwitchSubmit,
+  showHistorySubmit,
+  moderationActionSubmit,
+  reactionsSubmit,
+} from '#/content/lists'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import { buttonClass } from './ds/button-class'
 import { Notice, EmptyState, Alert, PlainNotice, PostFailed } from './ds/notice'
-import { ValidatedForm, MutationForm, useHydrated, PostAnswers } from './post-form'
+import {
+  ValidatedForm,
+  MutationForm,
+  useHydrated,
+  PostAnswers,
+} from './post-form'
 import { useMutationSubmit } from './mutation-submit'
-import { FOLLOW, FOLLOW_LIST, PROFILE, PROFILE_SWITCH, SHOW_HISTORY } from './social-labels'
+import {
+  FOLLOW,
+  FOLLOW_LIST,
+  PROFILE,
+  PROFILE_SWITCH,
+  SHOW_HISTORY,
+} from './social-labels'
 import { type ReactNode, useState } from 'react'
-import type { FollowPerson, FilmListJson, PublicProfile, BlockedPerson, PublicCommentJson } from '@filmes/engine'
+import type {
+  FollowPerson,
+  FilmListJson,
+  PublicProfile,
+  BlockedPerson,
+  PublicCommentJson,
+} from '@filmes/engine'
 import { shortDate, REACTIONS, DONE_ANSWERS } from './dates'
 import { LinkRow, LinkList } from './ds/fold-row'
-import { type MorePages, LoadMoreFoot, PagedList, SocialPage, ProfileSearch } from './feed'
+import {
+  type MorePages,
+  LoadMoreFoot,
+  PagedList,
+  SocialPage,
+  ProfileSearch,
+} from './feed'
 import { SkeletonText, Skeleton } from './ds/skeleton'
 import { useBack, FOLLOWER_VIEW } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'
 import type { ProfileFavorite, ReactionsData } from '#/platform/lists'
-import { titlePath, followerViewPath, publicStatsPath, myTastePath } from '#/content/paths'
+import {
+  titlePath,
+  followerViewPath,
+  publicStatsPath,
+  myTastePath,
+} from '#/content/paths'
 import { Poster } from './ds/poster'
 import {
   BLOCKED_PATH,
@@ -60,7 +94,18 @@ type ModerationDialogProps = {
 /** A quiet button in the neutral ink that raises a sheet with a form posted to
  * `/moderacao/acao`, which goes back to `back`: the lead, the fields,
  * the form's own submit and Cancelar. */
-export function ModerationDialog({ values, open, icon, title, lead, back, submit, sending, danger = false, children }: ModerationDialogProps) {
+export function ModerationDialog({
+  values,
+  open,
+  icon,
+  title,
+  lead,
+  back,
+  submit,
+  sending,
+  danger = false,
+  children,
+}: ModerationDialogProps) {
   const [shown, setShown] = useState(false)
   const close = () => setShown(false)
   // The sheet opens only with the JavaScript: until the page hydrates the
@@ -70,7 +115,13 @@ export function ModerationDialog({ values, open, icon, title, lead, back, submit
     <>
       {/* Neutral text, not the brand's ink: velvet means what she chose,
           and these ask for care (#1366). */}
-      <Button variant="quiet" className="text-fg-2 hover:text-fg" {...(icon && { icon })} onClick={() => setShown(true)} disabled={!live}>
+      <Button
+        variant="quiet"
+        className="text-fg-2 hover:text-fg"
+        {...(icon && { icon })}
+        onClick={() => setShown(true)}
+        disabled={!live}
+      >
         {open}
       </Button>
       <Sheet open={shown} onClose={close} title={title} description={lead}>
@@ -86,7 +137,13 @@ export function ModerationDialog({ values, open, icon, title, lead, back, submit
             {(busy) => (
               <>
                 {children}
-                <DialogActions busy={busy} danger={danger} label={submit} pending={sending} close={close} />
+                <DialogActions
+                  busy={busy}
+                  danger={danger}
+                  label={submit}
+                  pending={sending}
+                  close={close}
+                />
               </>
             )}
           </ValidatedForm>
@@ -112,7 +169,12 @@ function DialogActions({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <Button type="submit" size="lg" variant={danger ? 'danger' : 'primary'} disabled={busy}>
+      <Button
+        type="submit"
+        size="lg"
+        variant={danger ? 'danger' : 'primary'}
+        disabled={busy}
+      >
         <BusyLabel busy={busy} label={label} pending={pending} />
       </Button>
       <Button variant="quiet" size="lg" onClick={close} disabled={busy}>
@@ -124,7 +186,15 @@ function DialogActions({
 
 /** Denunciar `target` (`profile:beto`), which the sheet calls `subject`
  * ("o Perfil de Beto"); the form goes back to `back`. */
-export function FlagDialog({ target, subject, back }: { target: string; subject: string; back: string }) {
+export function FlagDialog({
+  target,
+  subject,
+  back,
+}: {
+  target: string
+  subject: string
+  back: string
+}) {
   const { flag } = MODERATION
   const [reason, setReason] = useState<string>()
   return (
@@ -138,8 +208,21 @@ export function FlagDialog({ target, subject, back }: { target: string; subject:
       submit={flag.send}
       sending={flag.sending}
     >
-      <Choices legend={flag.reason} name="motivo" options={REASON_OPTIONS} required onChange={setReason} />
-      <TextArea label={flag.text} hint={flag.textHint} name="texto" rows={3} maxLength={1000} required={reason === 'other'} />
+      <Choices
+        legend={flag.reason}
+        name="motivo"
+        options={REASON_OPTIONS}
+        required
+        onChange={setReason}
+      />
+      <TextArea
+        label={flag.text}
+        hint={flag.textHint}
+        name="texto"
+        rows={3}
+        maxLength={1000}
+        required={reason === 'other'}
+      />
     </ModerationDialog>
   )
 }
@@ -183,7 +266,12 @@ export function CommentModeration({
           sending={hide.sending}
           danger
         >
-          <Choices legend={hide.reason} name="motivo" options={REASON_OPTIONS} required />
+          <Choices
+            legend={hide.reason}
+            name="motivo"
+            options={REASON_OPTIONS}
+            required
+          />
         </ModerationDialog>
       )}
     </>
@@ -200,7 +288,17 @@ const { comments: COPY } = REACTIONS
 
 /** The `<textarea>` of a comment, new or edited. */
 function TextField({ text }: { text?: string }) {
-  return <TextArea label={COPY.label} hint={COPY.hint} name="texto" rows={3} required maxLength={2000} defaultValue={text} />
+  return (
+    <TextArea
+      label={COPY.label}
+      hint={COPY.hint}
+      name="texto"
+      rows={3}
+      required
+      maxLength={2000}
+      defaultValue={text}
+    />
+  )
 }
 
 /** A comment's small action: a quiet button's look, for a link too. */
@@ -223,7 +321,8 @@ function CommentList({
   editing?: string
   moderation?: (comment: PublicCommentJson) => ReactNode
 }) {
-  if (comments.length === 0) return <p className="text-body-m text-fg-2">{COPY.empty}</p>
+  if (comments.length === 0)
+    return <p className="text-body-m text-fg-2">{COPY.empty}</p>
   return (
     <ol className="flex flex-col">
       {comments.map((said) => (
@@ -268,7 +367,11 @@ function CommentThread({
   moderation?: (comment: PublicCommentJson) => ReactNode
 }) {
   return (
-    <section id="comentarios" aria-labelledby="comentarios-titulo" className="flex scroll-mt-4 flex-col gap-3">
+    <section
+      id="comentarios"
+      aria-labelledby="comentarios-titulo"
+      className="flex scroll-mt-4 flex-col gap-3"
+    >
       <ThreadTitle total={total} />
       <CommentList
         comments={comments}
@@ -297,7 +400,11 @@ function ThreadTitle({ total }: { total: number }) {
   return (
     <h3 id="comentarios-titulo" className="text-title-m">
       {COPY.title}
-      {total > 0 && <span className="ml-2 text-caption font-normal text-fg-2 tabular-nums">{COPY.count(total)}</span>}
+      {total > 0 && (
+        <span className="ml-2 text-caption font-normal text-fg-2 tabular-nums">
+          {COPY.count(total)}
+        </span>
+      )}
     </h3>
   )
 }
@@ -340,13 +447,22 @@ function Comment({
   moderation?: ReactNode
 }) {
   return (
-    <li id={`comentario-${said.id}`} className="flex scroll-mt-4 flex-col gap-1.5 border-t border-line py-3">
+    <li
+      id={`comentario-${said.id}`}
+      className="flex scroll-mt-4 flex-col gap-1.5 border-t border-line py-3"
+    >
       <CommentByline said={said} />
-      {said.hidden && <Notice tone="alert">{REACTIONS.hidden(shortDate(said.hidden.on), said.hidden.reason)}</Notice>}
+      {said.hidden && (
+        <Notice tone="alert">
+          {REACTIONS.hidden(shortDate(said.hidden.on), said.hidden.reason)}
+        </Notice>
+      )}
       {editing && mine ? (
         <EditComment said={said} back={back} />
       ) : (
-        <p className="max-w-[60ch] text-body-m text-pretty break-words whitespace-pre-line">{said.text}</p>
+        <p className="max-w-[60ch] text-body-m text-pretty break-words whitespace-pre-line">
+          {said.text}
+        </p>
       )}
       {(mine || removable || moderation) && !editing && (
         <div className="-ml-2 flex flex-wrap items-start gap-1">
@@ -386,7 +502,13 @@ function CommentByline({ said }: { said: PublicCommentJson }) {
   )
 }
 
-function EditComment({ said, back }: { said: PublicCommentJson; back: string }) {
+function EditComment({
+  said,
+  back,
+}: {
+  said: PublicCommentJson
+  back: string
+}) {
   return (
     <ValidatedForm
       submit={reactionsSubmit}
@@ -402,7 +524,10 @@ function EditComment({ said, back }: { said: PublicCommentJson; back: string }) 
             <Button type="submit" disabled={busy}>
               <BusyLabel busy={busy} label={COPY.save} pending={COPY.saving} />
             </Button>
-            <AppLink href={reactionsHref(back, { at: `comentario-${said.id}` })} className={buttonClass({ variant: 'quiet' })}>
+            <AppLink
+              href={reactionsHref(back, { at: `comentario-${said.id}` })}
+              className={buttonClass({ variant: 'quiet' })}
+            >
               {COPY.cancel}
             </AppLink>
           </div>
@@ -413,10 +538,19 @@ function EditComment({ said, back }: { said: PublicCommentJson; back: string }) 
 }
 
 /** Apagar, folded: opening the fold is the confirm. */
-function RemoveComment({ said, back }: { said: PublicCommentJson; back: string }) {
+function RemoveComment({
+  said,
+  back,
+}: {
+  said: PublicCommentJson
+  back: string
+}) {
   return (
     <details>
-      <summary aria-label={COPY.removeLabel(said.name)} className={`${ACTION} list-none [&::-webkit-details-marker]:hidden`}>
+      <summary
+        aria-label={COPY.removeLabel(said.name)}
+        className={`${ACTION} list-none [&::-webkit-details-marker]:hidden`}
+      >
         {COPY.remove}
       </summary>
       <ValidatedForm
@@ -429,8 +563,17 @@ function RemoveComment({ said, back }: { said: PublicCommentJson; back: string }
         {(busy) => (
           <>
             <p className="text-caption text-fg-2">{COPY.removeWarning}</p>
-            <Button type="submit" variant="danger" className="self-start" disabled={busy}>
-              <BusyLabel busy={busy} label={COPY.removeSure} pending={COPY.removing} />
+            <Button
+              type="submit"
+              variant="danger"
+              className="self-start"
+              disabled={busy}
+            >
+              <BusyLabel
+                busy={busy}
+                label={COPY.removeSure}
+                pending={COPY.removing}
+              />
             </Button>
           </>
         )}
@@ -443,7 +586,8 @@ function RemoveComment({ said, back }: { said: PublicCommentJson; back: string }
 // she hearted it, the heart filled in the velvet's ink, and pressing it again takes the Curtida back. Her own item
 // shows only the count, since no one hearts what is hers; nobody logged in sees the count and the way in.
 
-const PILL = 'inline-flex min-h-11 items-center gap-2 rounded-full border-(length:--border-width-stroke) px-4 font-ui text-control-s tabular-nums'
+const PILL =
+  'inline-flex min-h-11 items-center gap-2 rounded-full border-(length:--border-width-stroke) px-4 font-ui text-control-s tabular-nums'
 
 const PRESSABLE = cx(
   PILL,
@@ -492,8 +636,18 @@ function HeartButton({
     >
       {(busy) => (
         <>
-          <button type="submit" aria-pressed={hearted} disabled={busy} className={PRESSABLE}>
-            <Icon name="heart" size={18} filled={hearted} className={hearted ? 'text-brand-ink' : undefined} />
+          <button
+            type="submit"
+            aria-pressed={hearted}
+            disabled={busy}
+            className={PRESSABLE}
+          >
+            <Icon
+              name="heart"
+              size={18}
+              filled={hearted}
+              className={hearted ? 'text-brand-ink' : undefined}
+            />
             <span>{heartLabel(busy, hearted)}</span>
             <span className="text-fg-2">· {count}</span>
           </button>
@@ -529,10 +683,18 @@ export function Reactions({
   notice?: ReactNode
 }) {
   return (
-    <section id="curtidas" aria-label={REACTIONS.title} className="flex scroll-mt-4 flex-col gap-5 border-t border-line pt-5 font-ui text-fg">
+    <section
+      id="curtidas"
+      aria-label={REACTIONS.title}
+      className="flex scroll-mt-4 flex-col gap-5 border-t border-line pt-5 font-ui text-fg"
+    >
       <HeartRow data={data} back={back} />
       {notice}
-      {answer && <Notice tone={DONE_ANSWERS.has(answer) ? 'ok' : 'alert'}>{REACTIONS.answers[answer]}</Notice>}
+      {answer && (
+        <Notice tone={DONE_ANSWERS.has(answer) ? 'ok' : 'alert'}>
+          {REACTIONS.answers[answer]}
+        </Notice>
+      )}
       <CommentThread
         target={data.target}
         comments={data.comments}
@@ -557,7 +719,9 @@ function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
         target={data.target}
         hearts={data.hearts}
         hearted={data.hearted}
-        state={viewer === null ? 'signed-out' : viewer === data.owner ? 'own' : 'can'}
+        state={
+          viewer === null ? 'signed-out' : viewer === data.owner ? 'own' : 'can'
+        }
         back={back}
       />
       {viewer === null && (
@@ -575,13 +739,26 @@ function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
 // /u/<handle>/seguir`), so it works before the JavaScript; the answer comes back with `?seguir=` and says what
 // happened. Right after Seguir, that answer takes the place of "Você segue Ana.": one line, not two (#929).
 
-export function FollowButton({ handle, name, following, notice }: { handle: string; name: string; following: boolean; notice?: FollowNotice }) {
+export function FollowButton({
+  handle,
+  name,
+  following,
+  notice,
+}: {
+  handle: string
+  name: string
+  following: boolean
+  notice?: FollowNotice
+}) {
   return (
     <div className="flex flex-col gap-2">
       {notice === 'falha' ? (
         <Notice tone="alert">{FOLLOW.notices.falha}</Notice>
       ) : (
-        notice && (notice !== 'seguindo' || following) && <Notice tone="ok">{FOLLOW.notices[notice](name)}</Notice>
+        notice &&
+        (notice !== 'seguindo' || following) && (
+          <Notice tone="ok">{FOLLOW.notices[notice](name)}</Notice>
+        )
       )}
       <ValidatedForm
         submit={followSubmit}
@@ -592,11 +769,19 @@ export function FollowButton({ handle, name, following, notice }: { handle: stri
       >
         {(busy) => (
           <>
-            {following && notice !== 'seguindo' && <p className="flex-1 text-body-m text-fg">{FOLLOW.youFollow(name)}</p>}
+            {following && notice !== 'seguindo' && (
+              <p className="flex-1 text-body-m text-fg">
+                {FOLLOW.youFollow(name)}
+              </p>
+            )}
             <button
               type="submit"
               disabled={busy}
-              className={following ? buttonClass({ variant: 'secondary' }) : buttonClass({ variant: 'primary', className: 'w-full' })}
+              className={
+                following
+                  ? buttonClass({ variant: 'secondary' })
+                  : buttonClass({ variant: 'primary', className: 'w-full' })
+              }
             >
               {following ? FOLLOW.unfollow : FOLLOW.follow}
             </button>
@@ -637,7 +822,14 @@ type FollowListScreenProps = {
   more?: MorePages
 }
 
-export function FollowListScreen({ side, handle, name, list, more, own = false }: FollowListScreenProps) {
+export function FollowListScreen({
+  side,
+  handle,
+  name,
+  list,
+  more,
+  own = false,
+}: FollowListScreenProps) {
   const theirs = FOLLOW_LIST[side]
   const mine = FOLLOW_LIST.own[side]
   const copy = {
@@ -647,9 +839,17 @@ export function FollowListScreen({ side, handle, name, list, more, own = false }
   }
   const back = useBack({ href: `/u/${handle}`, label: FOLLOW_LIST.back(name) })
   return (
-    <SocialPage title={copy.title(name)} lead={FOLLOW_LIST.total(list.total)} back={back}>
+    <SocialPage
+      title={copy.title(name)}
+      lead={FOLLOW_LIST.total(list.total)}
+      back={back}
+    >
       {list.people.length === 0 ? (
-        <NobodyYet title={copy.empty(name)} hint={copy.emptyHint} search={own && side === 'following'} />
+        <NobodyYet
+          title={copy.empty(name)}
+          hint={copy.emptyHint}
+          search={own && side === 'following'}
+        />
       ) : (
         <PagedList
           items={list.people}
@@ -679,13 +879,23 @@ export function FollowListScreen({ side, handle, name, list, more, own = false }
 }
 
 /** The empty list: why, and, on her own "Seguindo", the people search. */
-function NobodyYet({ title, hint, search }: { title: string; hint: ReactNode; search: boolean }) {
+function NobodyYet({
+  title,
+  hint,
+  search,
+}: {
+  title: string
+  hint: ReactNode
+  search: boolean
+}) {
   return (
     <>
       <EmptyState icon="friends" title={title}>
         {hint}
       </EmptyState>
-      {search && <ProfileSearch query="" results={[]} suggestions={[]} suggest={false} />}
+      {search && (
+        <ProfileSearch query="" results={[]} suggestions={[]} suggest={false} />
+      )}
     </>
   )
 }
@@ -696,7 +906,10 @@ export function FollowListSkeleton() {
     <SocialPage title={<SkeletonText width="70%" />} busy>
       <div className="overflow-hidden rounded-md border border-line bg-raised">
         {[0, 1, 2, 3, 4].map((row) => (
-          <div key={row} className="flex min-h-14 flex-col justify-center px-4 py-2.5 not-first:border-t not-first:border-line">
+          <div
+            key={row}
+            className="flex min-h-14 flex-col justify-center px-4 py-2.5 not-first:border-t not-first:border-line"
+          >
             <SkeletonText width="40%" className="text-title-s" />
             <SkeletonText width="25%" className="text-caption" />
           </div>
@@ -739,11 +952,22 @@ export function FollowerViewBar({
 // Her Favoritos on the Perfil (#1174, map #1173): up to 4 posters in her order, each a link to the film's page, the
 // title under it. Public with the Perfil, as the engine decides; none, the section does not show.
 
-export function ProfileFavorites({ favorites }: { favorites: readonly ProfileFavorite[] }) {
+export function ProfileFavorites({
+  favorites,
+}: {
+  favorites: readonly ProfileFavorite[]
+}) {
   if (favorites.length === 0) return null
   return (
-    <section id="favoritos" aria-labelledby="favoritos-titulo" className="scroll-mt-4 font-ui text-fg">
-      <h2 id="favoritos-titulo" className="mb-2 px-1 text-overline text-fg-2 uppercase">
+    <section
+      id="favoritos"
+      aria-labelledby="favoritos-titulo"
+      className="scroll-mt-4 font-ui text-fg"
+    >
+      <h2
+        id="favoritos-titulo"
+        className="mb-2 px-1 text-overline text-fg-2 uppercase"
+      >
         {PROFILE.favorites.title}
       </h2>
       <ul className="grid grid-cols-4 gap-2 min-[560px]:gap-3">
@@ -753,8 +977,14 @@ export function ProfileFavorites({ favorites }: { favorites: readonly ProfileFav
               href={titlePath(favorite.film, 'film')}
               className="flex flex-col gap-1.5 rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
-              <Poster src={favorite.poster} title={favorite.title} sizes="(min-width: 720px) 166px, 25vw" />
-              <span className="line-clamp-2 text-caption text-pretty">{PROFILE.favorites.titled(favorite.title, favorite.year)}</span>
+              <Poster
+                src={favorite.poster}
+                title={favorite.title}
+                sizes="(min-width: 720px) 166px, 25vw"
+              />
+              <span className="line-clamp-2 text-caption text-pretty">
+                {PROFILE.favorites.titled(favorite.title, favorite.year)}
+              </span>
             </AppLink>
           </li>
         ))}
@@ -803,7 +1033,11 @@ export function ProfileModeration({
   const { block } = MODERATION
   return (
     <div className="-ml-2 flex flex-wrap gap-1">
-      <FlagDialog target={target} subject={targetSubject(target, profile.name)} back={back} />
+      <FlagDialog
+        target={target}
+        subject={targetSubject(target, profile.name)}
+        back={back}
+      />
       <ModerationDialog
         values={{ acao: 'bloquear', perfil: profile.handle }}
         open={block.open}
@@ -834,14 +1068,24 @@ type ProfileSwitchProps = {
   notice?: ProfileNotice
 }
 
-export function ProfileSwitch({ handle, open, showHistory = true, notice }: ProfileSwitchProps) {
+export function ProfileSwitch({
+  handle,
+  open,
+  showHistory = true,
+  notice,
+}: ProfileSwitchProps) {
   const text = PROFILE_SWITCH
   const publicForm = useMutationSubmit()
   const watchedForm = useMutationSubmit()
   // While the post runs, the switch already shows where it goes.
   const shown = publicForm.busy === null ? open : !open
   return (
-    <Panel id="perfil" title={text.title} aside={shown ? text.on : text.off} lead={text.lead}>
+    <Panel
+      id="perfil"
+      title={text.title}
+      aside={shown ? text.on : text.off}
+      lead={text.lead}
+    >
       {notice === 'falha' ? (
         <Alert>{text.notices.falha}</Alert>
       ) : notice === 'mostra' || notice === 'esconde' ? (
@@ -849,13 +1093,28 @@ export function ProfileSwitch({ handle, open, showHistory = true, notice }: Prof
       ) : (
         notice && <PlainNotice>{text.notices[notice]}</PlainNotice>
       )}
-      <SwitchForm action="/perfil/publico" name="publico" on={open} form={publicForm} label={text.switchLabel} />
+      <SwitchForm
+        action="/perfil/publico"
+        name="publico"
+        on={open}
+        form={publicForm}
+        label={text.switchLabel}
+      />
       <div className="flex flex-col gap-1">
-        <SwitchForm action="/perfil/viu" name="mostrar" on={showHistory} form={watchedForm} label={SHOW_HISTORY.label} />
+        <SwitchForm
+          action="/perfil/viu"
+          name="mostrar"
+          on={showHistory}
+          form={watchedForm}
+          label={SHOW_HISTORY.label}
+        />
         <p className="text-body-m text-fg-2">{SHOW_HISTORY.lead}</p>
       </div>
       <div className="flex flex-wrap items-center gap-md">
-        <AppLink href={`/u/${handle}`} className={buttonClass({ variant: 'quiet' })}>
+        <AppLink
+          href={`/u/${handle}`}
+          className={buttonClass({ variant: 'quiet' })}
+        >
           {text.see}
         </AppLink>
         <AppLink href={MY_LISTS} className={buttonClass({ variant: 'quiet' })}>
@@ -954,7 +1213,10 @@ export function ProfileScreen({
   history?: ReactNode
 }) {
   return (
-    <SocialPage title={profile.name} lead={PROFILE.memberSince(shortDate(profile.memberSince))}>
+    <SocialPage
+      title={profile.name}
+      lead={PROFILE.memberSince(shortDate(profile.memberSince))}
+    >
       {banner}
       {(!profile.public || notice) && (
         <div className="flex flex-col gap-2 empty:hidden">
@@ -995,7 +1257,9 @@ export function ProfileScreen({
       />
       {favorites}
       {lists}
-      {lists === undefined && profile.counts.history === 0 && <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>}
+      {lists === undefined && profile.counts.history === 0 && (
+        <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
+      )}
       {history}
     </SocialPage>
   )
@@ -1011,7 +1275,8 @@ function Tile({ text, href }: { text: string; href: string }) {
       href={href}
       className="flex min-h-16 flex-col justify-center rounded-md border border-line bg-raised px-2 py-2 text-center text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
-      <span className="text-title-m tabular-nums">{number}</span> <span className="text-caption text-fg-2">{word}</span>
+      <span className="text-title-m tabular-nums">{number}</span>{' '}
+      <span className="text-caption text-fg-2">{word}</span>
     </AppLink>
   )
 }
@@ -1029,10 +1294,16 @@ function Counts({ profile }: { profile: PublicProfile }) {
         <Tile text={counts.lists(profile.counts.lists)} href="#listas" />
       </li>
       <li>
-        <Tile text={counts.followers(profile.counts.followers)} href={`${perfil}/seguidores`} />
+        <Tile
+          text={counts.followers(profile.counts.followers)}
+          href={`${perfil}/seguidores`}
+        />
       </li>
       <li>
-        <Tile text={counts.following(profile.counts.following)} href={`${perfil}/seguindo`} />
+        <Tile
+          text={counts.following(profile.counts.following)}
+          href={`${perfil}/seguindo`}
+        />
       </li>
     </ul>
   )
@@ -1050,18 +1321,28 @@ export function ProfileLists({
   mine?: string
 }) {
   return (
-    <section id="listas" aria-label={FILM_LIST.shelf.title} className="scroll-mt-4">
+    <section
+      id="listas"
+      aria-label={FILM_LIST.shelf.title}
+      className="scroll-mt-4"
+    >
       <LinkList
         title={FILM_LIST.shelf.title}
         items={[
           ...lists.map((list) => ({
             href: href(list),
             label: list.title,
-            hint: [FILM_LIST.films(list.items.length), list.ranked && FILM_LIST.ranked, list.visibility === 'private' && FILM_LIST.private]
+            hint: [
+              FILM_LIST.films(list.items.length),
+              list.ranked && FILM_LIST.ranked,
+              list.visibility === 'private' && FILM_LIST.private,
+            ]
               .filter(Boolean)
               .join(' · '),
           })),
-          ...(mine === undefined ? [] : [{ href: mine, label: FILM_LIST.shelf.mine }]),
+          ...(mine === undefined
+            ? []
+            : [{ href: mine, label: FILM_LIST.shelf.mine }]),
         ]}
       />
     </section>
@@ -1081,7 +1362,10 @@ export function ProfileSkeleton() {
       <Skeleton className="h-11 w-full rounded-md" />
       <div className="flex flex-col">
         {[0, 1, 2].map((row) => (
-          <div key={row} className="flex flex-col gap-1.5 border-t border-line py-3.5">
+          <div
+            key={row}
+            className="flex flex-col gap-1.5 border-t border-line py-3.5"
+          >
             <SkeletonText width="60%" className="text-title-s" />
             <SkeletonText width="35%" className="text-caption" />
             <SkeletonText width="90%" />
@@ -1096,10 +1380,20 @@ export function ProfileSkeleton() {
 // Bloquear lands here, since the Perfil she blocked is gone for her. `people` is null when the engine could not say;
 // `notice` says what the last Bloquear or Desbloquear did.
 
-export function BlockedScreen({ people, notice }: { people: readonly BlockedPerson[] | null; notice?: ReactNode }) {
+export function BlockedScreen({
+  people,
+  notice,
+}: {
+  people: readonly BlockedPerson[] | null
+  notice?: ReactNode
+}) {
   const { blocked } = MODERATION
   return (
-    <SocialPage title={blocked.title} lead={blocked.lead} back={{ href: '/amigos', label: MODERATION.blocked.back }}>
+    <SocialPage
+      title={blocked.title}
+      lead={blocked.lead}
+      back={{ href: '/amigos', label: MODERATION.blocked.back }}
+    >
       {notice}
       {people === null ? (
         <Notice tone="alert">{blocked.unavailable}</Notice>
@@ -1108,7 +1402,10 @@ export function BlockedScreen({ people, notice }: { people: readonly BlockedPers
           {blocked.noneHint}
         </EmptyState>
       ) : (
-        <ul aria-label={blocked.title} className="overflow-hidden rounded-md border border-line bg-raised font-ui">
+        <ul
+          aria-label={blocked.title}
+          className="overflow-hidden rounded-md border border-line bg-raised font-ui"
+        >
           {people.map((person) => (
             <BlockedRow key={person.handle} person={person} />
           ))}
@@ -1125,7 +1422,9 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
     <li className="flex min-h-14 items-center gap-3 py-1.5 pr-2 pl-4 not-first:border-t not-first:border-line">
       <span className="min-w-0 flex-1">
         <span className="block text-title-s">{person.name}</span>
-        <span className="block text-caption text-fg-2">{blocked.since(shortDate(person.since))}</span>
+        <span className="block text-caption text-fg-2">
+          {blocked.since(shortDate(person.since))}
+        </span>
       </span>
       <ValidatedForm
         submit={moderationActionSubmit}
@@ -1144,7 +1443,11 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
               aria-label={busy ? undefined : blocked.unblockOf(person.name)}
               disabled={busy}
             >
-              <BusyLabel busy={busy} label={blocked.unblock} pending={blocked.sending} />
+              <BusyLabel
+                busy={busy}
+                label={blocked.unblock}
+                pending={blocked.sending}
+              />
             </button>
           </>
         )}
@@ -1159,7 +1462,10 @@ export function BlockedSkeleton() {
     <SocialPage title={MODERATION.blocked.title} busy>
       <div className="overflow-hidden rounded-md border border-line bg-raised">
         {[0, 1, 2].map((row) => (
-          <div key={row} className="flex min-h-14 flex-col justify-center px-4 not-first:border-t not-first:border-line">
+          <div
+            key={row}
+            className="flex min-h-14 flex-col justify-center px-4 not-first:border-t not-first:border-line"
+          >
             <SkeletonText width="35%" className="text-title-s" />
             <SkeletonText width="20%" className="text-caption" />
           </div>
@@ -1171,31 +1477,66 @@ export function BlockedSkeleton() {
 
 /** The notice of a Perfil an admin hid (#603): to her, on Meu gosto and on
  * her Perfil; to an admin, on the Perfil. */
-export function HiddenNotice({ hidden, forAdmin = false }: { hidden: { on: string; reason: string }; forAdmin?: boolean }) {
+export function HiddenNotice({
+  hidden,
+  forAdmin = false,
+}: {
+  hidden: { on: string; reason: string }
+  forAdmin?: boolean
+}) {
   const date = shortDate(hidden.on)
-  return <Alert>{forAdmin ? MODERATION.hidden.profileForAdmin(date, hidden.reason) : MODERATION.hidden.profile(date, hidden.reason)}</Alert>
+  return (
+    <Alert>
+      {forAdmin
+        ? MODERATION.hidden.profileForAdmin(date, hidden.reason)
+        : MODERATION.hidden.profile(date, hidden.reason)}
+    </Alert>
+  )
 }
 
 // What Moderação says on the screens under Amigos (#993; the old screens keep `moderation-status.tsx` and
 // `hidden-notice.tsx`): what the last form did or why it did not, and the notice of a Perfil an admin hid (#603), to
 // her and to an admin.
 
-export function ModerationNotice({ notice, refusal }: { notice?: Done; refusal?: ModerationRefusal }) {
-  if (refusal) return <Notice tone="alert">{MODERATION.refusals[refusal]}</Notice>
+export function ModerationNotice({
+  notice,
+  refusal,
+}: {
+  notice?: Done
+  refusal?: ModerationRefusal
+}) {
+  if (refusal)
+    return <Notice tone="alert">{MODERATION.refusals[refusal]}</Notice>
   if (notice) return <Notice tone="ok">{MODERATION.notices[notice]}</Notice>
   return null
 }
 
-export function HiddenProfileNotice({ hidden, forAdmin = false }: { hidden: { on: string; reason: string }; forAdmin?: boolean }) {
+export function HiddenProfileNotice({
+  hidden,
+  forAdmin = false,
+}: {
+  hidden: { on: string; reason: string }
+  forAdmin?: boolean
+}) {
   const date = shortDate(hidden.on)
   return (
-    <Notice tone="alert">{forAdmin ? MODERATION.hidden.profileForAdmin(date, hidden.reason) : MODERATION.hidden.profile(date, hidden.reason)}</Notice>
+    <Notice tone="alert">
+      {forAdmin
+        ? MODERATION.hidden.profileForAdmin(date, hidden.reason)
+        : MODERATION.hidden.profile(date, hidden.reason)}
+    </Notice>
   )
 }
 
 /** What the last Moderação form did, on the page it went back to: the
  * notice, the refusal, or nothing. */
-export function ModerationStatus({ notice, refusal }: { notice?: Done; refusal?: ModerationRefusal }) {
+export function ModerationStatus({
+  notice,
+  refusal,
+}: {
+  notice?: Done
+  refusal?: ModerationRefusal
+}) {
   if (refusal) return <Alert>{MODERATION.refusals[refusal]}</Alert>
   if (notice) return <PlainNotice>{MODERATION.notices[notice]}</PlainNotice>
   return null

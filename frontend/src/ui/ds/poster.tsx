@@ -25,7 +25,12 @@ export function Poster({
 }) {
   const srcSet = src && sizes ? tmdbSrcSet(src, 'poster') : undefined
   return (
-    <div className={cx('relative aspect-[2/3] overflow-hidden rounded-md bg-sunken', className)}>
+    <div
+      className={cx(
+        'relative aspect-[2/3] overflow-hidden rounded-md bg-sunken',
+        className,
+      )}
+    >
       {src ? (
         <img
           src={src}
@@ -43,7 +48,10 @@ export function Poster({
         // The title beside the poster already names the film: the reader
         // hears it once.
         <div aria-hidden="true" lang="pt-BR" className="@container size-full">
-          <span className="cover-title line-clamp-3 text-fg font-stretch-condensed" style={coverWordStyle(title)}>
+          <span
+            className="cover-title line-clamp-3 text-fg font-stretch-condensed"
+            style={coverWordStyle(title)}
+          >
             {title}
           </span>
         </div>
@@ -119,17 +127,25 @@ export function PosterCard({
           priority={priority}
           className="transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]"
         />
-        {seal && <span className="absolute top-1.5 left-1.5 rounded-xs bg-mark px-1.5 py-0.5 text-overline text-on-mark">{seal}</span>}
+        {seal && (
+          <span className="absolute top-1.5 left-1.5 rounded-xs bg-mark px-1.5 py-0.5 text-overline text-on-mark">
+            {seal}
+          </span>
+        )}
         {badge && (
           <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 text-caption text-fg tabular-nums">
             {badge}
           </span>
         )}
       </div>
-      <h3 className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">{film.title}</h3>
+      <h3 className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
+        {film.title}
+      </h3>
       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-fg-2 tabular-nums">
         {facts && <span>{facts}</span>}
-        {film.predicted != null && <PredictedFact value={film.predicted} confidence={film.confidence} />}
+        {film.predicted != null && (
+          <PredictedFact value={film.predicted} confidence={film.confidence} />
+        )}
       </p>
     </Box>
   )
@@ -138,7 +154,13 @@ export function PosterCard({
 /** "previsto 8,5 · 80%" in the aisle light's ink (#1349, #1702): the
  * Nota prevista for whoever looks and how sure it is; a screen reader
  * hears whose it is and the word "confiança". */
-export function PredictedFact({ value, confidence }: { value: number; confidence?: number | null }) {
+export function PredictedFact({
+  value,
+  confidence,
+}: {
+  value: number
+  confidence?: number | null
+}) {
   const { shown, heard } = predictedText(value, confidence)
   return (
     <span className="font-semibold text-mark-ink">
@@ -166,7 +188,10 @@ export function ShelfRowSkeleton() {
       <Skeleton className="h-6 w-2/5" />
       <div className="-mx-4 flex gap-3 overflow-hidden px-4">
         {[0, 1, 2, 3].map((n) => (
-          <PosterCardSkeleton key={n} className="w-[7.25rem] shrink-0 min-[600px]:w-36" />
+          <PosterCardSkeleton
+            key={n}
+            className="w-[7.25rem] shrink-0 min-[600px]:w-36"
+          />
         ))}
       </div>
     </div>

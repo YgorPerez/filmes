@@ -1,9 +1,21 @@
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { deleteAccount } from '#/content/people'
 import { MutationForm, PostAnswers, ValidatedForm } from './post-form'
-import { useId, type ReactNode, useEffect, useState, useSyncExternalStore, useRef } from 'react'
+import {
+  useId,
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  useRef,
+} from 'react'
 import type { AccountDeletion, RestoreReport } from '@filmes/engine'
-import { ACCOUNT_DELETION_PAGE, type AccountDeletionError, MY_DATA_ZIP, myTastePath } from '#/content/paths'
+import {
+  ACCOUNT_DELETION_PAGE,
+  type AccountDeletionError,
+  MY_DATA_ZIP,
+  myTastePath,
+} from '#/content/paths'
 import { longDate, YOU_BACK, shortDate } from './dates'
 import { buttonClass, FIELD } from './ds/button-class'
 import { Icon } from './ds/icons'
@@ -21,8 +33,17 @@ import {
   tokenOfHash,
 } from '#/content/person-action'
 import { FilePicker } from './ds/file-picker'
-import { MY_DATA_RESTORE, PUSH_SETTINGS as COPY, PUSH_OFFER } from './account-labels'
-import type { PushDeviceView, PushSettingsView, StremioPanel, StremioQuestions } from '#/platform/push'
+import {
+  MY_DATA_RESTORE,
+  PUSH_SETTINGS as COPY,
+  PUSH_OFFER,
+} from './account-labels'
+import type {
+  PushDeviceView,
+  PushSettingsView,
+  StremioPanel,
+  StremioQuestions,
+} from '#/platform/push'
 import {
   currentEndpoint,
   pushPermission,
@@ -55,7 +76,8 @@ const ACCOUNT_DELETION = {
   link: 'Excluir minha conta',
   /** Its slip's stub on Meu gosto's Conta (#926). */
   zone: 'Zona de perigo',
-  linkLead: 'Apaga sua conta e seu gosto, sem volta. Antes de apagar, a página diz o que sai e o que fica por um tempo.',
+  linkLead:
+    'Apaga sua conta e seu gosto, sem volta. Antes de apagar, a página diz o que sai e o que fica por um tempo.',
   goesNow: 'Isto apaga agora, sem volta:',
   goes: [
     'sua conta e o login com o Google;',
@@ -64,7 +86,8 @@ const ACCOUNT_DELETION = {
     'a conexão com o Trakt.',
   ],
   keptPeople: (names: string) => `As Pessoas que só você cuida: ${names}.`,
-  others: 'Nas Sessões de outras pessoas, você aparece como "Pessoa excluída", sem suas reações e votos.',
+  others:
+    'Nas Sessões de outras pessoas, você aparece como "Pessoa excluída", sem suas reações e votos.',
   staysTitle: 'O que fica por um tempo:',
   backupsLabel: 'Cópias de segurança:',
   backups: (date: string) =>
@@ -72,17 +95,22 @@ const ACCOUNT_DELETION = {
   externalLabel: 'Cópia fora do site:',
   external: ' apagada na madrugada seguinte.',
   notOursTitle: 'O que não depende de nós:',
-  trakt: 'o que já foi enviado ao seu Trakt fica na sua conta de lá; apague em trakt.tv se quiser.',
-  again: 'Se entrar de novo com o mesmo Google, você começa uma conta nova, vazia.',
+  trakt:
+    'o que já foi enviado ao seu Trakt fica na sua conta de lá; apague em trakt.tv se quiser.',
+  again:
+    'Se entrar de novo com o mesmo Google, você começa uma conta nova, vazia.',
   confirm: (handle: string) => `Para confirmar, digite ${handle}`,
   submit: 'Excluir minha conta',
   cancel: 'Cancelar',
   errors: {
     handle: 'O que você digitou não é o seu nome de usuário. Nada foi apagado.',
-    indisponivel: 'Este servidor ainda não exclui contas. Nada foi apagado; tente de novo mais tarde.',
-    falha: 'Não deu para excluir a conta. Nada foi apagado; tente de novo daqui a pouco.',
+    indisponivel:
+      'Este servidor ainda não exclui contas. Nada foi apagado; tente de novo mais tarde.',
+    falha:
+      'Não deu para excluir a conta. Nada foi apagado; tente de novo daqui a pouco.',
   },
-  unavailable: 'Este servidor ainda não exclui contas: os dados ainda moram no histórico do git. Tente de novo depois da mudança para o banco.',
+  unavailable:
+    'Este servidor ainda não exclui contas: os dados ainda moram no histórico do git. Tente de novo depois da mudança para o banco.',
 } as const
 
 // "Baixar meus dados" on Meu gosto (#605, LGPD art. 18).
@@ -110,7 +138,13 @@ function afterConfirmation(to: string, form: HTMLFormElement) {
 
 /** The confirmation page; `deletion` null when this server cannot delete
  * a Conta (the git store). */
-export function AccountDeletionScreen({ deletion, error }: { deletion: AccountDeletion | null; error?: AccountDeletionError }) {
+export function AccountDeletionScreen({
+  deletion,
+  error,
+}: {
+  deletion: AccountDeletion | null
+  error?: AccountDeletionError
+}) {
   const errorId = useId()
   return (
     <Screen title={ACCOUNT_DELETION.title} back={YOU_BACK}>
@@ -125,7 +159,9 @@ export function AccountDeletionScreen({ deletion, error }: { deletion: AccountDe
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            {deletion.people.length > 0 && <p>{ACCOUNT_DELETION.keptPeople(deletion.people.join(', '))}</p>}
+            {deletion.people.length > 0 && (
+              <p>{ACCOUNT_DELETION.keptPeople(deletion.people.join(', '))}</p>
+            )}
             <p>{ACCOUNT_DELETION.others}</p>
           </section>
           <section className={panel}>
@@ -160,7 +196,11 @@ export function AccountDeletionScreen({ deletion, error }: { deletion: AccountDe
             >
               <FieldLabel
                 label={ACCOUNT_DELETION.confirm(deletion.handle)}
-                error={error === undefined ? undefined : { id: errorId, text: ACCOUNT_DELETION.errors[error] }}
+                error={
+                  error === undefined
+                    ? undefined
+                    : { id: errorId, text: ACCOUNT_DELETION.errors[error] }
+                }
               >
                 <input
                   name="confirmar"
@@ -174,11 +214,17 @@ export function AccountDeletionScreen({ deletion, error }: { deletion: AccountDe
                 />
               </FieldLabel>
               <div className="flex flex-wrap gap-sm">
-                <button type="submit" className={buttonClass({ variant: 'danger' })}>
+                <button
+                  type="submit"
+                  className={buttonClass({ variant: 'danger' })}
+                >
                   <Icon name="trash" size={20} />
                   {ACCOUNT_DELETION.submit}
                 </button>
-                <AppLink href={myTastePath('conta')} className={buttonClass({ variant: 'secondary' })}>
+                <AppLink
+                  href={myTastePath('conta')}
+                  className={buttonClass({ variant: 'secondary' })}
+                >
                   {ACCOUNT_DELETION.cancel}
                 </AppLink>
               </div>
@@ -195,7 +241,11 @@ export function AccountDeletionScreen({ deletion, error }: { deletion: AccountDe
 export function DeleteAccountLink({ href }: { href: string }) {
   return (
     <div className="mt-2xl">
-      <Panel id="excluir-conta" title={ACCOUNT_DELETION.zone} lead={ACCOUNT_DELETION.linkLead}>
+      <Panel
+        id="excluir-conta"
+        title={ACCOUNT_DELETION.zone}
+        lead={ACCOUNT_DELETION.linkLead}
+      >
         <AppLink
           href={href}
           className={buttonClass({
@@ -215,12 +265,31 @@ export function DeleteAccountLink({ href }: { href: string }) {
 // written yet), then the confirm.
 
 /** The order the preview lists what comes in. */
-const KINDS = ['seen', 'imports', 'stated', 'watchlist', 'vetoes', 'links', 'groupPicks', 'programs', 'episodes', 'favorites'] as const
+const KINDS = [
+  'seen',
+  'imports',
+  'stated',
+  'watchlist',
+  'vetoes',
+  'links',
+  'groupPicks',
+  'programs',
+  'episodes',
+  'favorites',
+] as const
 
-const sum = (counts: RestoreReport['added']) => KINDS.reduce((total, kind) => total + counts[kind], 0)
+const sum = (counts: RestoreReport['added']) =>
+  KINDS.reduce((total, kind) => total + counts[kind], 0)
 
 /** What stays out of the package, one line per kind with why (#926). */
-const ignoredLines = ({ sessions, people, lists, social, households, devices }: RestoreReport['ignored']) => {
+const ignoredLines = ({
+  sessions,
+  people,
+  lists,
+  social,
+  households,
+  devices,
+}: RestoreReport['ignored']) => {
   const { ignored } = MY_DATA_RESTORE
   return [
     sessions > 0 ? ignored.sessions(sessions) : null,
@@ -250,7 +319,9 @@ function Preview({ token, report }: PreviewProps) {
     >
       {(busy) => (
         <>
-          <h3 className="font-display text-step-title-small">{copy.previewTitle}</h3>
+          <h3 className="font-display text-step-title-small">
+            {copy.previewTitle}
+          </h3>
           {!report.sameAccount && <p>{copy.fromOther(report.from)}</p>}
           {added.length > 0 ? (
             <ul className="list-disc pl-lg">
@@ -266,11 +337,22 @@ function Preview({ token, report }: PreviewProps) {
 
           <div className="flex flex-wrap items-center gap-xs">
             {added.length > 0 && (
-              <button type="submit" disabled={busy} className={buttonClass({ variant: 'secondary' })}>
-                <BusyLabel busy={busy} label={copy.confirm} pending={copy.restoring} />
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ variant: 'secondary' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={copy.confirm}
+                  pending={copy.restoring}
+                />
               </button>
             )}
-            <AppLink href={myTastePath('dados', 'meus-dados')} className={buttonClass({ variant: 'quiet' })}>
+            <AppLink
+              href={myTastePath('dados', 'meus-dados')}
+              className={buttonClass({ variant: 'quiet' })}
+            >
               {copy.cancel}
             </AppLink>
           </div>
@@ -327,7 +409,11 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
               className: 'self-start',
             })}
           >
-            <BusyLabel busy={busy} label={copy.preview} pending={copy.reading} />
+            <BusyLabel
+              busy={busy}
+              label={copy.preview}
+              pending={copy.reading}
+            />
           </button>
         </>
       )}
@@ -372,7 +458,11 @@ export function MyDataDownload({ children }: { children?: ReactNode }) {
   return (
     <Panel id="meus-dados" title={MY_DATA.title} lead={MY_DATA.lead}>
       <div className="flex flex-wrap items-center gap-xs">
-        <AppLink href={MY_DATA_ZIP} download className={buttonClass({ variant: 'secondary' })}>
+        <AppLink
+          href={MY_DATA_ZIP}
+          download
+          className={buttonClass({ variant: 'secondary' })}
+        >
           {MY_DATA.download}
         </AppLink>
       </div>
@@ -409,9 +499,21 @@ function PushSettingsPanel(props: PanelProps) {
   const { view, endpoint, busy, failure, onRemove, onKinds } = props
   return (
     <Panel id="avisos" title={COPY.title} lead={COPY.lead}>
-      <HereSwitch here={view.ready ? props.here : 'unready'} busy={busy} onSwitch={props.onSwitch} />
-      {failure && failure !== 'denied' && <Alert>{COPY.failure[failure]}</Alert>}
-      <Devices view={view} endpoint={endpoint} busy={busy} onRemove={onRemove} onKinds={onKinds} />
+      <HereSwitch
+        here={view.ready ? props.here : 'unready'}
+        busy={busy}
+        onSwitch={props.onSwitch}
+      />
+      {failure && failure !== 'denied' && (
+        <Alert>{COPY.failure[failure]}</Alert>
+      )}
+      <Devices
+        view={view}
+        endpoint={endpoint}
+        busy={busy}
+        onRemove={onRemove}
+        onKinds={onKinds}
+      />
     </Panel>
   )
 }
@@ -424,8 +526,13 @@ const HERE_LINE = {
 
 /** The switch, off and disabled while the server has no VAPID key
  * (`unready`, #922): it says so before any tap. */
-function HereSwitch({ here, busy, onSwitch }: Pick<PanelProps, 'busy' | 'onSwitch'> & { here: PushHere | 'unready' }) {
-  if (here === 'install' || here === 'unsupported' || here === 'denied') return <Alert>{HERE_LINE[here]}</Alert>
+function HereSwitch({
+  here,
+  busy,
+  onSwitch,
+}: Pick<PanelProps, 'busy' | 'onSwitch'> & { here: PushHere | 'unready' }) {
+  if (here === 'install' || here === 'unsupported' || here === 'denied')
+    return <Alert>{HERE_LINE[here]}</Alert>
   const on = here === 'on'
   return (
     <div className="flex items-center gap-lg">
@@ -443,17 +550,29 @@ function HereSwitch({ here, busy, onSwitch }: Pick<PanelProps, 'busy' | 'onSwitc
           aria-hidden
           className="inline-flex h-7 w-12 items-center rounded-pill border-(length:--border-width-stroke) border-ink bg-surface-2 p-0.5 group-aria-checked:bg-ink"
         >
-          <span className={`size-5 rounded-pill bg-surface transition-transform ${on ? 'translate-x-5' : ''}`} />
+          <span
+            className={`size-5 rounded-pill bg-surface transition-transform ${on ? 'translate-x-5' : ''}`}
+          />
         </span>
       </button>
       <p role="status" className="text-meta text-ink-2">
-        <BusyLabel busy={busy} label={COPY.state[here]} pending={COPY.state.busy} />
+        <BusyLabel
+          busy={busy}
+          label={COPY.state[here]}
+          pending={COPY.state.busy}
+        />
       </p>
     </div>
   )
 }
 
-function Devices({ view, endpoint, busy, onRemove, onKinds }: Change & Pick<PanelProps, 'view' | 'endpoint' | 'busy'>) {
+function Devices({
+  view,
+  endpoint,
+  busy,
+  onRemove,
+  onKinds,
+}: Change & Pick<PanelProps, 'view' | 'endpoint' | 'busy'>) {
   return (
     <div className="flex flex-col gap-md">
       <h3 className="font-display text-control font-bold">{COPY.devices}</h3>
@@ -494,7 +613,10 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
     <li className="flex flex-col gap-xs border-rule py-md not-first:border-t">
       <div className="flex items-center justify-between gap-md">
         <p>
-          <span className="font-bold">{name}</span> <span className="text-meta text-ink-2">{COPY.since(shortDate(device.createdOn))}</span>
+          <span className="font-bold">{name}</span>{' '}
+          <span className="text-meta text-ink-2">
+            {COPY.since(shortDate(device.createdOn))}
+          </span>
         </p>
         <button
           type="button"
@@ -509,12 +631,20 @@ function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
       <fieldset className="flex flex-wrap gap-x-xl gap-y-sm">
         <legend className="sr-only">{COPY.kindsLabel(device.device)}</legend>
         {all.map((kind) => (
-          <label key={kind} className="flex min-h-touch cursor-pointer items-center gap-md">
+          <label
+            key={kind}
+            className="flex min-h-touch cursor-pointer items-center gap-md"
+          >
             <input
               type="checkbox"
               disabled={busy}
               checked={ticked === null || ticked.has(kind)}
-              onChange={(event) => onKinds(device.endpoint, nextKinds(all, device.kinds, kind, event.target.checked))}
+              onChange={(event) =>
+                onKinds(
+                  device.endpoint,
+                  nextKinds(all, device.kinds, kind, event.target.checked),
+                )
+              }
               className="size-5 shrink-0 accent-ink"
             />
             <span>{COPY.kinds[kind] ?? kind}</span>
@@ -543,7 +673,8 @@ const changed = (call: () => Promise<PushSettingsView>, before: Here) =>
     .then(
       (view) => ({ view }),
       (error: unknown) => ({
-        failure: error instanceof PushError ? error.reason : ('failed' as const),
+        failure:
+          error instanceof PushError ? error.reason : ('failed' as const),
       }),
     )
     // Only after the change: it is what moves this browser on or off.
@@ -555,7 +686,11 @@ const changed = (call: () => Promise<PushSettingsView>, before: Here) =>
 
 /** Meu gosto's section, run against the browser; `initial` is null when
  * the engine could not read her browsers. */
-export function PushSettings({ initial }: { initial: PushSettingsView | null }) {
+export function PushSettings({
+  initial,
+}: {
+  initial: PushSettingsView | null
+}) {
   const [view, setView] = useState(initial)
   const [state, setState] = useState<Here>({
     here: 'checking',
@@ -565,7 +700,9 @@ export function PushSettings({ initial }: { initial: PushSettingsView | null }) 
   const [failure, setFailure] = useState<PushFailure | null>(null)
 
   useEffect(() => {
-    lookHere().then(setState, () => setState({ here: 'unsupported', endpoint: null }))
+    lookHere().then(setState, () =>
+      setState({ here: 'unsupported', endpoint: null }),
+    )
   }, [])
 
   if (view === null) return <Alert>{COPY.unavailable}</Alert>
@@ -592,7 +729,11 @@ export function PushSettings({ initial }: { initial: PushSettingsView | null }) 
       busy={busy}
       failure={failure}
       onSwitch={(on) => act(on ? turnOn : turnOff)}
-      onRemove={(endpoint) => act(() => (endpoint === state.endpoint ? turnOff() : removeDevice(endpoint)))}
+      onRemove={(endpoint) =>
+        act(() =>
+          endpoint === state.endpoint ? turnOff() : removeDevice(endpoint),
+        )
+      }
       onKinds={(endpoint, kinds) => act(() => setKinds(endpoint, kinds))}
     />
   )
@@ -611,7 +752,8 @@ const STREMIO = {
       `Um add-on de ${name}. No Stremio aparecem os filmes que o filmes recomenda, os da Sessão de hoje e os da lista de ${name}. Se abrir um filme por ali, no dia seguinte o filmes pergunta se viu.`,
     trakt: (name: string) =>
       `Para ${name} não precisar responder, ligue o Trakt no Stremio de ${name} (Configurações, Trakt) e conecte o mesmo Trakt aqui. O filmes vê no histórico o que ${name} terminou.`,
-    ask: (name: string, title: string, when: string) => `${name} viu ${title} ${when}?`,
+    ask: (name: string, title: string, when: string) =>
+      `${name} viu ${title} ${when}?`,
   },
   connected: (since: string) => `Conectado desde ${since}.`,
   disconnected: 'Ainda não conectado.',
@@ -653,7 +795,12 @@ const STREMIO_ANSWERS = {
 } satisfies Record<StremioAnswer, string>
 
 /** The answers that are good news. */
-const STREMIO_DONE: ReadonlySet<StremioAnswer> = new Set<StremioAnswer>(['conectado', 'desconectado', 'respondido', 'nao-viu'])
+const STREMIO_DONE: ReadonlySet<StremioAnswer> = new Set<StremioAnswer>([
+  'conectado',
+  'desconectado',
+  'respondido',
+  'nao-viu',
+])
 
 // The Stremio add-on (#698): her ficha, which connects, makes a new link or disconnects, and the Perguntas do Stremio
 // ("Você viu X ontem?"), on her page and on the home.
@@ -661,11 +808,16 @@ const STREMIO_DONE: ReadonlySet<StremioAnswer> = new Set<StremioAnswer>(['conect
 /** What the last post did. */
 function Answer({ answer }: { answer?: StremioAnswer }) {
   if (answer === undefined) return null
-  return STREMIO_DONE.has(answer) ? <PlainNotice>{STREMIO_ANSWERS[answer]}</PlainNotice> : <Alert>{STREMIO_ANSWERS[answer]}</Alert>
+  return STREMIO_DONE.has(answer) ? (
+    <PlainNotice>{STREMIO_ANSWERS[answer]}</PlainNotice>
+  ) : (
+    <Alert>{STREMIO_ANSWERS[answer]}</Alert>
+  )
 }
 
 /** The day before `today`, both `YYYY-MM-DD`. */
-const yesterdayOf = (today: string) => new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10)
+const yesterdayOf = (today: string) =>
+  new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10)
 
 type QuestionProps = {
   slug: string
@@ -683,7 +835,12 @@ function Question({ slug, name, film, title, when, back }: QuestionProps) {
   return (
     <li className="flex flex-col gap-sm border-rule py-sm not-first:border-t">
       <p>
-        <span className="font-semibold">{name === undefined ? question.ask(title, when) : STREMIO.of.ask(name, title, when)}</span> {question.rate}
+        <span className="font-semibold">
+          {name === undefined
+            ? question.ask(title, when)
+            : STREMIO.of.ask(name, title, when)}
+        </span>{' '}
+        {question.rate}
       </p>
       <StremioMutationForm
         submit={stremioFormSubmit}
@@ -706,7 +863,13 @@ function Question({ slug, name, film, title, when, back }: QuestionProps) {
         <Button type="submit" variant="primary" disabled={busy !== null}>
           {question.submit}
         </Button>
-        <Button type="submit" variant="secondary" name="nao-vi" value="sim" disabled={busy !== null}>
+        <Button
+          type="submit"
+          variant="secondary"
+          name="nao-vi"
+          value="sim"
+          disabled={busy !== null}
+        >
           {question.notSeen}
         </Button>
       </StremioMutationForm>
@@ -739,7 +902,11 @@ function StremioQuestionList({
           name={name}
           film={q.film}
           title={q.year === null ? q.title : `${q.title} (${q.year})`}
-          when={q.date === yesterday ? STREMIO.question.yesterday : STREMIO.question.on(shortDate(q.date, year))}
+          when={
+            q.date === yesterday
+              ? STREMIO.question.yesterday
+              : STREMIO.question.on(shortDate(q.date, year))
+          }
           back={back}
         />
       ))}
@@ -748,7 +915,15 @@ function StremioQuestionList({
 }
 
 /** The home's card of her Perguntas do Stremio; nothing without one. */
-export function StremioReminder({ slug, questions, answer }: { slug: string; questions: StremioQuestions; answer?: StremioAnswer }) {
+export function StremioReminder({
+  slug,
+  questions,
+  answer,
+}: {
+  slug: string
+  questions: StremioQuestions
+  answer?: StremioAnswer
+}) {
   if (questions.list.length === 0 && answer === undefined) return null
   return (
     <section
@@ -773,7 +948,8 @@ let fragmentLink: NewLinkValue | null = null
 
 const newLink = (): NewLinkValue | null => {
   const token = tokenOfHash(window.location.hash)
-  if (token !== null && token !== fragmentLink?.token) fragmentLink = { origin: window.location.origin, token }
+  if (token !== null && token !== fragmentLink?.token)
+    fragmentLink = { origin: window.location.origin, token }
   return fragmentLink
 }
 
@@ -788,7 +964,11 @@ function NewLink({ fresh }: { fresh: boolean }) {
   const link = fresh ? stored : null
   useEffect(() => {
     if (link === null) return
-    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}#stremio`)
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${window.location.search}#stremio`,
+    )
   }, [link])
   if (link === null)
     return fresh ? (
@@ -810,7 +990,12 @@ function NewLink({ fresh }: { fresh: boolean }) {
         {STREMIO.link.install}
       </AppLink>
       <FieldLabel label={STREMIO.link.copyLabel}>
-        <input readOnly value={manifest} className={`${FIELD} w-full`} onFocus={(event) => event.currentTarget.select()} />
+        <input
+          readOnly
+          value={manifest}
+          className={`${FIELD} w-full`}
+          onFocus={(event) => event.currentTarget.select()}
+        />
       </FieldLabel>
       <p className="text-meta text-ink-2">{STREMIO.link.once}</p>
     </div>
@@ -819,9 +1004,21 @@ function NewLink({ fresh }: { fresh: boolean }) {
 
 /** A plain POST of her ficha: the connect comes back with the link in
  * the fragment, which a page load reads. */
-function PlainForm({ slug, action, children }: { slug: string; action: 'conectar' | 'desconectar'; children: ReactNode }) {
+function PlainForm({
+  slug,
+  action,
+  children,
+}: {
+  slug: string
+  action: 'conectar' | 'desconectar'
+  children: ReactNode
+}) {
   return (
-    <StremioMutationForm submit={stremioFormSubmit} values={{ acao: action }} action={stremioAction(slug)}>
+    <StremioMutationForm
+      submit={stremioFormSubmit}
+      values={{ acao: action }}
+      action={stremioAction(slug)}
+    >
       {children}
     </StremioMutationForm>
   )
@@ -853,17 +1050,26 @@ function StremioControls({
   panel: NonNullable<StremioSectionProps['panel']>
   fresh: boolean
 }) {
-  const year = panel.since === null ? undefined : Number(panel.since.slice(0, 4))
+  const year =
+    panel.since === null ? undefined : Number(panel.since.slice(0, 4))
   return (
     <>
-      <p>{panel.connected && panel.since !== null ? STREMIO.connected(shortDate(panel.since, year)) : STREMIO.disconnected}</p>
+      <p>
+        {panel.connected && panel.since !== null
+          ? STREMIO.connected(shortDate(panel.since, year))
+          : STREMIO.disconnected}
+      </p>
       <NewLink fresh={fresh} />
       <div className="flex flex-wrap items-start gap-sm">
         <PlainForm slug={slug} action="conectar">
           {/* Secondary even before she connects: on another Pessoa's page
               the one velvet is the Próximo passo (The One Velvet Rule,
               #1214, #1350). */}
-          <Button type="submit" variant="secondary" aria-describedby={panel.connected ? 'stremio-renovar' : undefined}>
+          <Button
+            type="submit"
+            variant="secondary"
+            aria-describedby={panel.connected ? 'stremio-renovar' : undefined}
+          >
             {panel.connected ? STREMIO.renew : STREMIO.connect}
           </Button>
         </PlainForm>
@@ -880,8 +1086,15 @@ function StremioControls({
           {STREMIO.renewHint}
         </p>
       )}
-      <p className="text-meta text-ink-2">{name === undefined ? STREMIO.trakt : STREMIO.of.trakt(name)}</p>
-      <StremioQuestionList slug={slug} name={name} questions={panel.questions} back="pagina" />
+      <p className="text-meta text-ink-2">
+        {name === undefined ? STREMIO.trakt : STREMIO.of.trakt(name)}
+      </p>
+      <StremioQuestionList
+        slug={slug}
+        name={name}
+        questions={panel.questions}
+        back="pagina"
+      />
     </>
   )
 }
@@ -890,18 +1103,39 @@ function StremioControls({
  * right after connecting, "Conectar ao Stremio" or a new link and
  * "Desconectar", the Trakt help, and her questions. `panel` null: the
  * engine cannot run here, no ficha. */
-export function StremioSection({ slug, name, panel, answer, folded = false }: StremioSectionProps) {
+export function StremioSection({
+  slug,
+  name,
+  panel,
+  answer,
+  folded = false,
+}: StremioSectionProps) {
   if (panel === null) return null
   if (folded && !panel.connected && answer === undefined)
     return (
-      <FoldSection id="stremio" title={STREMIO.title} summary={STREMIO.disconnected} open={false}>
-        <StremioBody slug={slug} name={name} panel={panel} answer={answer} lead={name === undefined ? STREMIO.lead : STREMIO.of.lead(name)} />
+      <FoldSection
+        id="stremio"
+        title={STREMIO.title}
+        summary={STREMIO.disconnected}
+        open={false}
+      >
+        <StremioBody
+          slug={slug}
+          name={name}
+          panel={panel}
+          answer={answer}
+          lead={name === undefined ? STREMIO.lead : STREMIO.of.lead(name)}
+        />
       </FoldSection>
     )
   return (
     // The stub of every slip of Meu gosto (#926); its id is the page's
     // `#stremio`.
-    <Panel id="stremio" title={STREMIO.title} lead={name === undefined ? STREMIO.lead : STREMIO.of.lead(name)}>
+    <Panel
+      id="stremio"
+      title={STREMIO.title}
+      lead={name === undefined ? STREMIO.lead : STREMIO.of.lead(name)}
+    >
       <StremioBody slug={slug} name={name} panel={panel} answer={answer} />
     </Panel>
   )
@@ -924,7 +1158,12 @@ function StremioBody({
       {lead !== undefined && <p className="text-ink-2">{lead}</p>}
       <Answer answer={answer} />
       {panel.editable ? (
-        <StremioControls slug={slug} name={name} panel={panel} fresh={answer === 'conectado'} />
+        <StremioControls
+          slug={slug}
+          name={name}
+          panel={panel}
+          fresh={answer === 'conectado'}
+        />
       ) : (
         <p className="text-ink-2">{STREMIO.otherOwner}</p>
       )}
@@ -950,9 +1189,17 @@ type PushOfferPanelProps = {
 }
 
 /** The card as it shows a state; `PushOffer` runs it. */
-function PushOfferPanel({ state, failure, onYes, onLater }: PushOfferPanelProps) {
+function PushOfferPanel({
+  state,
+  failure,
+  onYes,
+  onLater,
+}: PushOfferPanelProps) {
   return (
-    <aside aria-labelledby="lembrete-amanha" className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg">
+    <aside
+      aria-labelledby="lembrete-amanha"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg"
+    >
       <h2 id="lembrete-amanha" className="text-title-s">
         {PUSH_OFFER.title}
       </h2>
@@ -962,13 +1209,29 @@ function PushOfferPanel({ state, failure, onYes, onLater }: PushOfferPanelProps)
         </p>
       ) : (
         <>
-          <p className="max-w-[60ch] text-pretty text-fg-2">{PUSH_OFFER.lead}</p>
+          <p className="max-w-[60ch] text-pretty text-fg-2">
+            {PUSH_OFFER.lead}
+          </p>
           {failure && <Alert>{PUSH_OFFER.failure[failure]}</Alert>}
           <div className="flex flex-wrap items-center gap-md">
-            <button type="button" disabled={state === 'busy'} onClick={onYes} className={buttonVariants({ variant: 'option' })}>
-              <BusyLabel busy={state === 'busy'} label={PUSH_OFFER.yes} pending={PUSH_OFFER.busy} />
+            <button
+              type="button"
+              disabled={state === 'busy'}
+              onClick={onYes}
+              className={buttonVariants({ variant: 'option' })}
+            >
+              <BusyLabel
+                busy={state === 'busy'}
+                label={PUSH_OFFER.yes}
+                pending={PUSH_OFFER.busy}
+              />
             </button>
-            <button type="button" disabled={state === 'busy'} onClick={onLater} className={buttonVariants({ variant: 'link' })}>
+            <button
+              type="button"
+              disabled={state === 'busy'}
+              onClick={onLater}
+              className={buttonVariants({ variant: 'link' })}
+            >
               {PUSH_OFFER.later}
             </button>
           </div>
@@ -1062,7 +1325,17 @@ export type LeaveWords = {
 }
 
 /** The sheet: the question, and the two ways out. */
-function LeaveSheet({ open, words, onStay, onLeave }: { open: boolean; words: LeaveWords; onStay: () => void; onLeave: () => void }) {
+function LeaveSheet({
+  open,
+  words,
+  onStay,
+  onLeave,
+}: {
+  open: boolean
+  words: LeaveWords
+  onStay: () => void
+  onLeave: () => void
+}) {
   return (
     <Sheet
       open={open}
@@ -1090,7 +1363,8 @@ function LeaveSheet({ open, words, onStay, onLeave }: { open: boolean; words: Le
 export function useLeaveSheet(words: LeaveWords) {
   const unsaved = useRef(false)
   const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) => unsaved.current && next.pathname !== current.pathname,
+    shouldBlockFn: ({ current, next }) =>
+      unsaved.current && next.pathname !== current.pathname,
     enableBeforeUnload: false,
     withResolver: true,
   })

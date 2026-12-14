@@ -6,7 +6,10 @@ export type MutationFields = URLSearchParams | FormData
 // it.
 
 /** The field's text, trimmed; undefined when absent, empty or a file. */
-export const field = (form: MutationFields, name: string): string | undefined => {
+export const field = (
+  form: MutationFields,
+  name: string,
+): string | undefined => {
   const value = form.get(name)
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
@@ -21,11 +24,18 @@ export const field = (form: MutationFields, name: string): string | undefined =>
 export const searchAsked = (form: MutationFields, name: string): boolean => {
   if (form.get('buscar-catalogo') === 'sim') return true
   const typed = field(form, name)
-  return form.get('tecla') === 'enter' && typed !== undefined && typed !== field(form, 'buscado')
+  return (
+    form.get('tecla') === 'enter' &&
+    typed !== undefined &&
+    typed !== field(form, 'buscado')
+  )
 }
 
 /** The value when it is one of `values`. */
-export const oneOf = <T extends string>(values: readonly T[], value: string | undefined): T | undefined => values.find((v) => v === value)
+export const oneOf = <T extends string>(
+  values: readonly T[],
+  value: string | undefined,
+): T | undefined => values.find((v) => v === value)
 
 /** A guard for a closed list: what a page keeps from its query. */
 export const within =
@@ -36,7 +46,8 @@ export const within =
 /** A count from the address, or nothing when it is not one: `saiu` of
  * Quem já viu? (#1226, #1291). */
 export const countParam = (value: unknown): number | undefined => {
-  const n = typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value
+  const n =
+    typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : undefined
 }
 
@@ -71,14 +82,18 @@ export type ChildLimit = { readonly maxRating?: string; readonly age?: number }
 const childRule = ({ maxRating, age }: ChildLimit = {}) => {
   const who = age === undefined || age === 0 ? '' : `Criança de ${age} anos: `
   const only = who === '' ? 'Só entram' : 'só entram'
-  if (maxRating === undefined) return `${who}${only} filmes com classificação conhecida.`
-  if (maxRating === 'L') return `${who}${only} filmes livres, com classificação conhecida.`
-  if (maxRating === '6') return `${who}${only} filmes livres ou que outro país libera a partir de 6 anos, com classificação conhecida.`
+  if (maxRating === undefined)
+    return `${who}${only} filmes com classificação conhecida.`
+  if (maxRating === 'L')
+    return `${who}${only} filmes livres, com classificação conhecida.`
+  if (maxRating === '6')
+    return `${who}${only} filmes livres ou que outro país libera a partir de 6 anos, com classificação conhecida.`
   return `${who}${only} filmes com classificação conhecida até ${maxRating}.`
 }
 
 /** Whether a warning is about the server's setup, not the night. */
-export const isSetupWarning = (warning: string) => NO_KEY.test(warning) || /\(FILMES_\w+\)/u.test(warning)
+export const isSetupWarning = (warning: string) =>
+  NO_KEY.test(warning) || /\(FILMES_\w+\)/u.test(warning)
 
 /** The warning without the environment's words. `child` is the `child`
  * Restrição's limit. */
@@ -94,10 +109,16 @@ function plainWarning(warning: string, child?: ChildLimit): string {
 }
 
 /** The warnings in plain words, each once, in their order. */
-export const plainWarnings = (warnings: readonly string[], child?: ChildLimit) => [...new Set(warnings.map((w) => plainWarning(w, child)))]
+export const plainWarnings = (
+  warnings: readonly string[],
+  child?: ChildLimit,
+) => [...new Set(warnings.map((w) => plainWarning(w, child)))]
 
 /** The billboard request's child limit, for `plainWarnings`. */
-export const childLimitOf = (request?: { readonly childMaxRating?: string; readonly childAge?: number }): ChildLimit => ({
+export const childLimitOf = (request?: {
+  readonly childMaxRating?: string
+  readonly childAge?: number
+}): ChildLimit => ({
   ...(request?.childMaxRating !== undefined && {
     maxRating: request.childMaxRating,
   }),
@@ -107,16 +128,23 @@ export const childLimitOf = (request?: { readonly childMaxRating?: string; reado
 /** A kept film a redo took out, as the engine says it ("Cais 3 saiu:
  * passa de 1h40.", #1352; the older "saiu mesmo mantido" too): the page
  * lists these under their own heading. */
-export const isKeptLeft = (warning: string) => / saiu(?: mesmo mantido)?: |, apesar de mantido: /u.test(warning)
+export const isKeptLeft = (warning: string) =>
+  / saiu(?: mesmo mantido)?: |, apesar de mantido: /u.test(warning)
 
 /** A kept film that left, under "Saíram da lista" (#1407): the heading
  * says it left, so the line says only the film and why ("Cais 3 · passa
  * de 1h40"). */
-export const keptLeftLine = (warning: string) => warning.replace(/ saiu(?: mesmo mantido)?: |, apesar de mantido: /u, ' · ').replace(/\.$/u, '')
+export const keptLeftLine = (warning: string) =>
+  warning
+    .replace(/ saiu(?: mesmo mantido)?: |, apesar de mantido: /u, ' · ')
+    .replace(/\.$/u, '')
 
 type Options = { signal?: AbortSignal; fetch?: typeof fetch }
 type Call<T, R> = (options: Options & { data: T }) => Promise<R>
-export function submit<T, R>(call: Call<T, R>, read: (form: FormData, url: URL) => T) {
+export function submit<T, R>(
+  call: Call<T, R>,
+  read: (form: FormData, url: URL) => T,
+) {
   return async (address: string, form: FormData, options: Options = {}) =>
     call({
       ...options,
@@ -134,7 +162,10 @@ export function upload(form: FormData, url: URL) {
 }
 
 /** Keep the route parameter separate from the submitted controls. */
-export function routeInput<K extends string, T>(key: K, controls: { decode: (input: T) => T }) {
+export function routeInput<K extends string, T>(
+  key: K,
+  controls: { decode: (input: T) => T },
+) {
   return (data: Record<K, string> & { input: T }) => ({
     id: data[key],
     input: controls.decode(data.input),
@@ -147,7 +178,9 @@ export type Command<T> = { http: Request; headers: Headers; data: T }
  * generated by the catalog (ratings, filters and per-person feedback).
  * Only named domain properties cross the server function boundary. */
 type Mapping = Record<string, string>
-type Input<S extends Mapping, M extends Mapping, D extends string> = Partial<Record<keyof S, string>> &
+type Input<S extends Mapping, M extends Mapping, D extends string> = Partial<
+  Record<keyof S, string>
+> &
   Record<keyof M, string[]> &
   Record<D, Record<string, string[]>>
 
@@ -162,19 +195,28 @@ function strings(value: unknown) {
 }
 
 function object(value: unknown) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected an object')
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Expected an object')
   return value
 }
 
-export function input<const S extends Mapping, const M extends Mapping = {}, const D extends string = never>(single: S, many?: M, dynamic?: D) {
-  const known = new Set([...Object.values(single), ...Object.values(many ?? {})])
+export function input<
+  const S extends Mapping,
+  const M extends Mapping = {},
+  const D extends string = never,
+>(single: S, many?: M, dynamic?: D) {
+  const known = new Set([
+    ...Object.values(single),
+    ...Object.values(many ?? {}),
+  ])
   function read(form: FormData) {
     const result: Record<string, unknown> = {}
     for (const [key, name] of Object.entries(single)) {
       const value = form.get(name)
       if (value !== null) result[key] = text(value)
     }
-    for (const [key, name] of Object.entries(many ?? {})) result[key] = form.getAll(name).map(text)
+    for (const [key, name] of Object.entries(many ?? {}))
+      result[key] = form.getAll(name).map(text)
     if (dynamic) {
       const extra = new Map<string, string[]>()
       for (const [name, value] of form) {
@@ -191,7 +233,8 @@ export function input<const S extends Mapping, const M extends Mapping = {}, con
   function decode(data: Input<S, M, D>): Input<S, M, D> {
     object(data)
     const result: Record<string, unknown> = {}
-    for (const key of Object.keys(single)) if (Object.hasOwn(data, key)) result[key] = text(data[key])
+    for (const key of Object.keys(single))
+      if (Object.hasOwn(data, key)) result[key] = text(data[key])
     for (const key of Object.keys(many ?? {})) result[key] = strings(data[key])
     if (dynamic) {
       result[dynamic] = Object.fromEntries(
@@ -212,11 +255,19 @@ export type RateModeCommand = Command<RateModeInput> & {
   search: URLSearchParams
 }
 
-export const choiceSettingsInput = input({ action: 'acao', person: 'pessoa' }, {}, 'settings')
+export const choiceSettingsInput = input(
+  { action: 'acao', person: 'pessoa' },
+  {},
+  'settings',
+)
 export type ChoiceSettingsInput = ReturnType<typeof choiceSettingsInput.read>
 export type ChoiceSettingsCommand = Command<ChoiceSettingsInput>
 
-export const programsInput = input({ action: 'acao', previous: 'anterior', name: 'nome' }, {}, 'filters')
+export const programsInput = input(
+  { action: 'acao', previous: 'anterior', name: 'nome' },
+  {},
+  'filters',
+)
 export type ProgramsInput = ReturnType<typeof programsInput.read>
 export type ProgramsCommand = Command<ProgramsInput>
 
@@ -224,7 +275,11 @@ export const rateInput = input({}, {}, 'ratings')
 export type RateInput = ReturnType<typeof rateInput.read>
 export type RateCommand = Command<RateInput>
 
-export const linkSagaInput = input({ saga: 'saga' }, { films: 'filme' }, 'ratings')
+export const linkSagaInput = input(
+  { saga: 'saga' },
+  { films: 'filme' },
+  'ratings',
+)
 export type LinkSagaInput = ReturnType<typeof linkSagaInput.read>
 export type LinkSagaCommand = Command<LinkSagaInput> & {
   search: URLSearchParams
@@ -238,7 +293,11 @@ export const linkSeenCheckInput = input(
 export type LinkSeenCheckInput = ReturnType<typeof linkSeenCheckInput.read>
 export type LinkSeenCheckCommand = Command<LinkSeenCheckInput>
 
-export const ownerSagaInput = input({ saga: 'saga' }, { films: 'filme' }, 'ratings')
+export const ownerSagaInput = input(
+  { saga: 'saga' },
+  { films: 'filme' },
+  'ratings',
+)
 type OwnerSagaInput = ReturnType<typeof ownerSagaInput.read>
 export type OwnerSagaCommand = Command<OwnerSagaInput> & {
   search: URLSearchParams

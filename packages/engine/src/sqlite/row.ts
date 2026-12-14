@@ -13,7 +13,8 @@ export const text = (row: Row, column: string): string => {
   return value
 }
 
-export const textOrNull = (row: Row, column: string): string | null => (row[column] === null ? null : text(row, column))
+export const textOrNull = (row: Row, column: string): string | null =>
+  row[column] === null ? null : text(row, column)
 
 /** INTEGER or REAL as a number (REAL 4.0 comes back as 4: R2). */
 export const num = (row: Row, column: string): number => {
@@ -22,7 +23,8 @@ export const num = (row: Row, column: string): number => {
   return value
 }
 
-export const numOrNull = (row: Row, column: string): number | null => (row[column] === null ? null : num(row, column))
+export const numOrNull = (row: Row, column: string): number | null =>
+  row[column] === null ? null : num(row, column)
 
 // The closed-list values the derived database stores. The Python engine builds it, and its rows stay in Portuguese
 // until reconstruct is ported and Python leaves (#76 §2.2): a Nota's `tipo` is `nota`, an edge's `predicado` is
@@ -61,9 +63,14 @@ const TAG_GROUP: Readonly<Record<string, string>> = {
   lento: 'slow',
 }
 
-const read = <A extends string>(table: Readonly<Record<string, A>>, what: string, value: string): A => {
+const read = <A extends string>(
+  table: Readonly<Record<string, A>>,
+  what: string,
+  value: string,
+): A => {
   const name = table[value]
-  if (name === undefined) throw new Error(`the database has an unknown ${what}: '${value}'`)
+  if (name === undefined)
+    throw new Error(`the database has an unknown ${what}: '${value}'`)
   return name
 }
 
@@ -73,7 +80,9 @@ export const kindOf = (value: string): Kind => read(KIND, 'tipo', value)
 /** The link of a stored `predicado`; `undefined` for a predicate
  * that is not a content link (`pais`, `lista`...). */
 export const linkOf = (predicate: string): Link | undefined =>
-  (Object.keys(LINK_PREDICATE) as Link[]).find((link) => LINK_PREDICATE[link] === predicate)
+  (Object.keys(LINK_PREDICATE) as Link[]).find(
+    (link) => LINK_PREDICATE[link] === predicate,
+  )
 
 /** A Veto target as the engine names it: a tag group by its English key,
  * a film or entity id as it is. */

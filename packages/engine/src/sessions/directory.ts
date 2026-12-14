@@ -1,6 +1,14 @@
 import type { Recommendation } from '../recommendation/ranking.ts'
 import { Effect, Random, Clock } from 'effect'
-import { type YamlMapping, isMapping, isSequence, pyStrValue, pyTruthy, yamlToJson, type YamlValue } from '../data/yaml.ts'
+import {
+  type YamlMapping,
+  isMapping,
+  isSequence,
+  pyStrValue,
+  pyTruthy,
+  yamlToJson,
+  type YamlValue,
+} from '../data/yaml.ts'
 import {
   isOpen,
   readAnySession,
@@ -12,28 +20,73 @@ import {
   storedTonight,
   writeSession,
 } from './file.ts'
-import { additionsOf, earlierFilmsOf, starsOf, type EarlierFilm, syncSession } from './facts.ts'
+import {
+  additionsOf,
+  earlierFilmsOf,
+  starsOf,
+  type EarlierFilm,
+  syncSession,
+} from './facts.ts'
 import { existsSync } from 'node:fs'
 import { brTitlesOf, displayTitlesOf } from '../catalog/title.ts'
-import { Environment, type EngineError, Today, engineError } from '../runtime/EngineError.ts'
-import { compareTuple, type PyOrderable, pyFloat, pyInt, casefold } from '../compat/text.ts'
-import { authorOf, DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
+import {
+  Environment,
+  type EngineError,
+  Today,
+  engineError,
+} from '../runtime/EngineError.ts'
+import {
+  compareTuple,
+  type PyOrderable,
+  pyFloat,
+  pyInt,
+  casefold,
+} from '../compat/text.ts'
+import {
+  authorOf,
+  DataStore,
+  ENGINE_AUTHOR,
+  type Author,
+} from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import { readPersonBySlug, canSeeSession, readPeople, readVisiblePeople, resolvePerson } from '../people/people.ts'
-import type { Constraint, StoredConstraint } from '../recommendation/constraints.ts'
-import { askedConstraintLabel, storedConstraints, IN_COLLECTION } from '../recommendation/constraints/index.ts'
+import {
+  readPersonBySlug,
+  canSeeSession,
+  readPeople,
+  readVisiblePeople,
+  resolvePerson,
+} from '../people/people.ts'
+import type {
+  Constraint,
+  StoredConstraint,
+} from '../recommendation/constraints.ts'
+import {
+  askedConstraintLabel,
+  storedConstraints,
+  IN_COLLECTION,
+} from '../recommendation/constraints/index.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
-import { isEmpty, type UsedSettings } from '../recommendation/choice-settings.ts'
+import {
+  isEmpty,
+  type UsedSettings,
+} from '../recommendation/choice-settings.ts'
 import type { Panel } from '../recommendation/programs.ts'
 import { filmReason } from '../recommendation/reason.ts'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/attributions.ts'
 import { NOMINATION_SOURCE } from '../recommendation/kept.ts'
-import { AWARDS_TABLE, CURATED_LISTS_TABLE, HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/index.ts'
+import {
+  AWARDS_TABLE,
+  CURATED_LISTS_TABLE,
+  HOUSEHOLD_LIST_TABLE,
+} from '../recommendation/signals/index.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { Owner, Run, AccountAccess } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { sessionHousehold, type SessionHousehold } from '../households/households.ts'
+import {
+  sessionHousehold,
+  type SessionHousehold,
+} from '../households/households.ts'
 import type { Shortfall } from './shortfall.ts'
 import { readHouseholds } from '../households/Household.ts'
 import { followedBy } from '../social/profile.ts'
@@ -48,7 +101,8 @@ export const JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 export const JOIN_CODE_LENGTH = 6
 
 /** The code as typed: upper case, without spaces or dashes. */
-const normalized = (typed: string) => typed.toUpperCase().replaceAll(/[\s-]/gu, '')
+const normalized = (typed: string) =>
+  typed.toUpperCase().replaceAll(/[\s-]/gu, '')
 
 const CODE = new RegExp(`^[${JOIN_CODE_ALPHABET}]{${JOIN_CODE_LENGTH}}$`, 'u')
 
@@ -76,7 +130,11 @@ const sessionFronts = Effect.gen(function* () {
 
 /** A code no open Session has. */
 export const newJoinCode = Effect.gen(function* () {
-  const taken = new Set((yield* sessionFronts).flatMap(({ front }) => (isOpen(front) ? (joinCodeOf(front) ?? []) : [])))
+  const taken = new Set(
+    (yield* sessionFronts).flatMap(({ front }) =>
+      isOpen(front) ? (joinCodeOf(front) ?? []) : [],
+    ),
+  )
   for (;;) {
     let code = ''
     for (let i = 0; i < JOIN_CODE_LENGTH; i++)
@@ -102,10 +160,14 @@ export const sessionByCode = (typed: string) =>
   Effect.gen(function* () {
     const code = normalized(typed)
     if (!CODE.test(code)) return { status: 'unknown' } as JoinCodeMatch
-    const matches = (yield* sessionFronts).filter(({ front }) => joinCodeOf(front) === code)
+    const matches = (yield* sessionFronts).filter(
+      ({ front }) => joinCodeOf(front) === code,
+    )
     const open = matches.find(({ front }) => isOpen(front))
     if (open) return { status: 'open', session: open.id } as JoinCodeMatch
-    return (matches.length > 0 ? { status: 'told' } : { status: 'unknown' }) as JoinCodeMatch
+    return (
+      matches.length > 0 ? { status: 'told' } : { status: 'unknown' }
+    ) as JoinCodeMatch
   })
 
 // The order of Sessions (`sessao/arquivo.py` `ordem`): by date, then by id, with the numeric suffix of a second
@@ -113,11 +175,15 @@ export const sessionByCode = (typed: string) =>
 
 /** Python's `ordem(registro)`: `(date, base, suffix)`, where a Session
  * with no numeric suffix is suffix 1. */
-export const sessionOrder = (session: { readonly id: string; readonly date: string }): readonly [string, string, bigint] => {
+export const sessionOrder = (session: {
+  readonly id: string
+  readonly date: string
+}): readonly [string, string, bigint] => {
   const dash = session.id.lastIndexOf('-')
   const base = dash < 0 ? '' : session.id.slice(0, dash)
   const suffix = session.id.slice(dash + 1)
-  if (Array.from(base).length > 10 && /^[0-9]+$/.test(suffix)) return [session.date, base, BigInt(suffix)]
+  if (Array.from(base).length > 10 && /^[0-9]+$/.test(suffix))
+    return [session.date, base, BigInt(suffix)]
   return [session.date, session.id, 1n]
 }
 
@@ -174,7 +240,8 @@ export interface SessionRecommendation extends Recommendation {
  * counts); the fields copied here hold no float that is a whole number. */
 const toYaml = (value: unknown): YamlValue => {
   if (value === undefined || value === null) return null
-  if (typeof value === 'number') return Number.isInteger(value) ? pyInt(value) : pyFloat(value)
+  if (typeof value === 'number')
+    return Number.isInteger(value) ? pyInt(value) : pyFloat(value)
   if (typeof value === 'string' || typeof value === 'boolean') return value
   if (Array.isArray(value)) return value.map(toYaml)
   return new Map(
@@ -205,17 +272,23 @@ export const sessionContext = (
     constraints: storedConstraints(constraints),
     ...(kind === 'show' && { kind }),
     // Only the steps off the default (#481), and nothing when all are.
-    panel: panel !== undefined && Object.keys(panel).length > 0 ? panel : undefined,
+    panel:
+      panel !== undefined && Object.keys(panel).length > 0 ? panel : undefined,
     // Como o app escolhe (#1000): the merged values the list used and each
     // Presente's elo weights (#1300), off the default; nothing when every
     // Presente is at the default.
-    settings: settings !== undefined && !isEmpty(settings) ? settings : undefined,
+    settings:
+      settings !== undefined && !isEmpty(settings) ? settings : undefined,
   })
 }
 
 /** `{ utility }` with the Presentes whose utility is known, or nothing. */
-const knownUtility = (utility: Readonly<Record<string, number | null>>): { utility?: Record<string, number> } => {
-  const known = Object.entries(utility).filter((entry): entry is [string, number] => entry[1] !== null)
+const knownUtility = (
+  utility: Readonly<Record<string, number | null>>,
+): { utility?: Record<string, number> } => {
+  const known = Object.entries(utility).filter(
+    (entry): entry is [string, number] => entry[1] !== null,
+  )
   return known.length > 0 ? { utility: Object.fromEntries(known) } : {}
 }
 
@@ -223,16 +296,30 @@ const knownUtility = (utility: Readonly<Record<string, number | null>>): { utili
 export const storedKind = (context: YamlValue | undefined): TitleKind =>
   isMapping(context) && context.get('kind') === 'show' ? 'show' : 'film'
 
-function storedFilmLines(f: Omit<SessionRecommendation, 'session'>['films'][number]) {
-  const awards = f.filmLines.filter((line) => line.factId?.startsWith(`${AWARDS_TABLE}:`)).map((line) => line.text)
-  const curatedLists = f.filmLines.filter((line) => line.factId?.startsWith(`${CURATED_LISTS_TABLE}:`)).map((line) => line.text)
-  const critics = f.filmLines.filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`)).map((line) => line.text)
+function storedFilmLines(
+  f: Omit<SessionRecommendation, 'session'>['films'][number],
+) {
+  const awards = f.filmLines
+    .filter((line) => line.factId?.startsWith(`${AWARDS_TABLE}:`))
+    .map((line) => line.text)
+  const curatedLists = f.filmLines
+    .filter((line) => line.factId?.startsWith(`${CURATED_LISTS_TABLE}:`))
+    .map((line) => line.text)
+  const critics = f.filmLines
+    .filter((line) => line.factId?.startsWith(`${CRITICS_TABLE}:`))
+    .map((line) => line.text)
   // "na lista da Casa (Iara pôs)" (#502), as the Cartaz shows it.
-  const householdList = f.filmLines.find((line) => line.factId?.startsWith(`${HOUSEHOLD_LIST_TABLE}:`))?.text
+  const householdList = f.filmLines.find((line) =>
+    line.factId?.startsWith(`${HOUSEHOLD_LIST_TABLE}:`),
+  )?.text
   // "indicado por Teo" (#506), as the Cartaz shows it.
-  const nomination = f.filmLines.find((line) => line.source === NOMINATION_SOURCE)?.text
+  const nomination = f.filmLines.find(
+    (line) => line.source === NOMINATION_SOURCE,
+  )?.text
   // "na coleção da Casa" (#656), from Só o que temos.
-  const collection = f.filmLines.some((line) => line.person === null && line.text === IN_COLLECTION)
+  const collection = f.filmLines.some(
+    (line) => line.person === null && line.text === IN_COLLECTION,
+  )
   return {
     ...(awards.length > 0 && { awards }),
     ...(curatedLists.length > 0 && { curated_lists: curatedLists }),
@@ -279,17 +366,19 @@ export const recommendationFields = (
             // neighbours do. Only the calibrated value (#210).
             ...(f.predictedRating && {
               predicted_rating: Object.fromEntries(
-                Object.entries(f.predictedRating).map(([person, { value, raters, deviation, residual }]) => [
-                  person,
-                  {
-                    value,
-                    raters,
-                    deviation,
-                    // How far her Calibração misses her (#1723); a
-                    // version of before has none, and reads 0.
-                    ...(residual > 0 && { residual }),
-                  },
-                ]),
+                Object.entries(f.predictedRating).map(
+                  ([person, { value, raters, deviation, residual }]) => [
+                    person,
+                    {
+                      value,
+                      raters,
+                      deviation,
+                      // How far her Calibração misses her (#1723); a
+                      // version of before has none, and reads 0.
+                      ...(residual > 0 && { residual }),
+                    },
+                  ],
+                ),
               ),
             }),
             // Each Presente's utility, for Puxou a escolha (#612) when no
@@ -305,24 +394,39 @@ export const recommendationFields = (
   // A short list, or a relaxed one (#357), says so in its version.
   // What a tag Restrição took out of the top (#537).
   for (const field of ['kept', 'dropped', 'shortfall', 'removed'])
-    if (field in recommendation) fields.push([field, toYaml((recommendation as unknown as Record<string, unknown>)[field])])
+    if (field in recommendation)
+      fields.push([
+        field,
+        toYaml((recommendation as unknown as Record<string, unknown>)[field]),
+      ])
   // Its warnings, for the Cartaz's strip (#550).
-  if (recommendation.warnings.length > 0) fields.push(['warnings', toYaml(recommendation.warnings)])
+  if (recommendation.warnings.length > 0)
+    fields.push(['warnings', toYaml(recommendation.warnings)])
   return fields
 }
 
 /** The Donos in the database, by slug. */
 const databaseOwners = (db: Connection) =>
-  Effect.map(db.all('SELECT slug FROM pessoas WHERE dono = 1 ORDER BY slug'), (rows) => rows.map((row) => String(row['slug'])))
+  Effect.map(
+    db.all('SELECT slug FROM pessoas WHERE dono = 1 ORDER BY slug'),
+    (rows) => rows.map((row) => String(row['slug'])),
+  )
 
 /** The request's Donos: the logged-in Pessoa, or every Pessoa with
  * `dono = 1` (Python's list; the first one is the Session's Dono). */
-export const requestOwners = (db: Connection): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
-  Effect.flatMap(Owner, (owner) => (owner !== null ? Effect.succeed([owner]) : databaseOwners(db)))
+export const requestOwners = (
+  db: Connection,
+): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
+  Effect.flatMap(Owner, (owner) =>
+    owner !== null ? Effect.succeed([owner]) : databaseOwners(db),
+  )
 
 /** The Presentes a new Session's id names: all but the Dono, or all when
  * she is alone. */
-const idParts = (attendees: ReadonlyArray<string>, owners: ReadonlyArray<string>): ReadonlyArray<string> => {
+const idParts = (
+  attendees: ReadonlyArray<string>,
+  owners: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
   const others = attendees.filter((p) => !owners.includes(p))
   return others.length > 0 ? others : attendees
 }
@@ -335,12 +439,17 @@ export const nextSessionId = (
 ): Effect.Effect<string, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     const { today } = yield* Run
-    return yield* newSessionId(today, idParts(attendees, yield* requestOwners(db)))
+    return yield* newSessionId(
+      today,
+      idParts(attendees, yield* requestOwners(db)),
+    )
   })
 
 /** Who signs the commit: the Dono, from her file, or the engine itself
  * when there is no Dono. */
-export const authorFor = (owner: string | undefined): Effect.Effect<Author, never, EngineServices> =>
+export const authorFor = (
+  owner: string | undefined,
+): Effect.Effect<Author, never, EngineServices> =>
   owner === undefined
     ? Effect.succeed(ENGINE_AUTHOR)
     : readPersonBySlug(owner).pipe(
@@ -356,7 +465,11 @@ export const openSession = (
   context: YamlValue,
   household?: string,
   reuse?: string,
-): Effect.Effect<SessionRef, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  SessionRef,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const { today } = yield* Run
     const owners = yield* (yield* Sqlite).read(requestOwners)
@@ -370,27 +483,36 @@ export const openSession = (
       (db) =>
         Effect.gen(function* () {
           const names = new Map(
-            (yield* db.all('SELECT slug, nome FROM pessoas ORDER BY slug')).map((row) => [
-              String(row['slug']),
-              String(row['nome']),
-            ]),
+            (yield* db.all('SELECT slug, nome FROM pessoas ORDER BY slug')).map(
+              (row) => [String(row['slug']), String(row['nome'])],
+            ),
           )
-          const id = reuse ?? (yield* newSessionId(today, idParts(attendees, owners)))
+          const id =
+            reuse ?? (yield* newSessionId(today, idParts(attendees, owners)))
           const front = new Map<string, YamlValue>([
             ['date', today],
             ['owner', owners[0] ?? null],
-            ...(household === undefined ? [] : [['household', household] as const]),
+            ...(household === undefined
+              ? []
+              : [['household', household] as const]),
             ...recommendationFields(recommendation, context),
             ['chosen', null],
             ['chosen_in_recommendation', null],
             ['feedback', null],
             // When it was opened: two Sessions of one day list by it (#346).
-            ['opened_at', new Date(yield* Clock.currentTimeMillis).toISOString()],
+            [
+              'opened_at',
+              new Date(yield* Clock.currentTimeMillis).toISOString(),
+            ],
             // Typed on `/participar` instead of the link (#646).
             ['join_code', yield* newJoinCode],
           ])
           yield* syncSession(db, id, front)
-          yield* writeSession(id, front, sessionBody(recommendation.films, names))
+          yield* writeSession(
+            id,
+            front,
+            sessionBody(recommendation.films, names),
+          )
           return { id, file: sessionRelative(id), version: 1 }
         }),
     )
@@ -468,7 +590,9 @@ export const contextLabels = (context: YamlMapping | null): string[] => {
   const maxDuration = yamlToJson(context.get('max_duration') ?? null)
   const stored = yamlToJson(context.get('constraints') ?? null)
   const asked = [
-    ...(typeof maxDuration === 'number' ? [{ name: 'duration', max_minutes: maxDuration }] : []),
+    ...(typeof maxDuration === 'number'
+      ? [{ name: 'duration', max_minutes: maxDuration }]
+      : []),
     ...(Array.isArray(stored) ? (stored as StoredConstraint[]) : []),
   ]
   return asked.flatMap((c) => askedConstraintLabel(c) ?? [])
@@ -480,7 +604,12 @@ const ownerOf = (front: YamlMapping): string | null => {
   return typeof owner === 'string' && owner !== '' ? owner : null
 }
 
-const summary = (id: string, front: YamlMapping, household: SessionHousehold | null, today: string): SessionSummary => {
+const summary = (
+  id: string,
+  front: YamlMapping,
+  household: SessionHousehold | null,
+  today: string,
+): SessionSummary => {
   const context = contextOf(front)
   const open = isOpen(front)
   const versionDate = pyStrValue(currentVersion(front).get('date') ?? null)
@@ -493,7 +622,11 @@ const summary = (id: string, front: YamlMapping, household: SessionHousehold | n
     date: pyStrValue(front.get('date') ?? null),
     attendees: yamlToJson(front.get('attendees') ?? null),
     request: context ? yamlToJson(context.get('request') ?? null) : null,
-    recommendation: yamlToJson(pyTruthy(recommendation) && isSequence(recommendation) ? recommendation : []),
+    recommendation: yamlToJson(
+      pyTruthy(recommendation) && isSequence(recommendation)
+        ? recommendation
+        : [],
+    ),
     version: Number(yamlToJson(currentVersion(front).get('version') ?? null)),
     open,
     chosen: typeof chosen === 'string' ? chosen : null,
@@ -532,7 +665,10 @@ const openFields = (s: SessionSummary): OpenSession => ({
 /** The title a version of the Session showed `film` with, if any. */
 const shownTitle = (front: YamlMapping, film: string): string | null => {
   const current = yamlToJson(front.get('recommendation') ?? null)
-  const shown = [...(Array.isArray(current) ? current : []), ...earlierFilmsOf(front)].find(
+  const shown = [
+    ...(Array.isArray(current) ? current : []),
+    ...earlierFilmsOf(front),
+  ].find(
     (f): f is { id: string; title: string } =>
       typeof f === 'object' &&
       f !== null &&
@@ -550,30 +686,49 @@ const shownTitle = (front: YamlMapping, film: string): string | null => {
  * one, or null. */
 const withCatalogTitles = (sessions: SessionSummary[]) =>
   Effect.gen(function* () {
-    const chosen = [...new Set(sessions.flatMap((s) => (s.chosen === null ? [] : [s.chosen])))]
+    const chosen = [
+      ...new Set(
+        sessions.flatMap((s) => (s.chosen === null ? [] : [s.chosen])),
+      ),
+    ]
     if (chosen.length === 0) return sessions
     const path = yield* (yield* Environment).path('database')
     if (!(yield* Effect.sync(() => existsSync(path)))) return sessions
     const [br, catalog] = yield* (yield* Sqlite)
-      .read((db) => Effect.all([brTitlesOf(db, chosen), displayTitlesOf(db, chosen)]))
-      .pipe(Effect.orElseSucceed(() => [new Map<string, string>(), new Map<string, string>()] as const))
+      .read((db) =>
+        Effect.all([brTitlesOf(db, chosen), displayTitlesOf(db, chosen)]),
+      )
+      .pipe(
+        Effect.orElseSucceed(
+          () => [new Map<string, string>(), new Map<string, string>()] as const,
+        ),
+      )
     return sessions.map((s) =>
       s.chosen === null
         ? s
         : {
             ...s,
-            chosenTitle: br.get(s.chosen) ?? s.chosenTitle ?? catalog.get(s.chosen) ?? null,
+            chosenTitle:
+              br.get(s.chosen) ??
+              s.chosenTitle ??
+              catalog.get(s.chosen) ??
+              null,
           },
     )
   })
 
 /** One Session's summary, or `null` when it does not exist, was deleted, or
  * is not visible to the request's Conta. Reads only that Session's file. */
-export const readSessionSummary = (id: string): Effect.Effect<SessionSummary | null, EngineError, EngineServices> =>
+export const readSessionSummary = (
+  id: string,
+): Effect.Effect<SessionSummary | null, EngineError, EngineServices> =>
   Effect.gen(function* () {
     const file = yield* readAnySession(id).pipe(
       Effect.catchIf(
-        (error) => error.code === 'unknown_session' || error.code === 'deleted_session' || error.code === 'invalid_usage',
+        (error) =>
+          error.code === 'unknown_session' ||
+          error.code === 'deleted_session' ||
+          error.code === 'invalid_usage',
         () => Effect.succeed(null),
       ),
     )
@@ -582,7 +737,12 @@ export const readSessionSummary = (id: string): Effect.Effect<SessionSummary | n
     const today = yield* (yield* Today).date
     const front = file.frontmatter
     const slug = householdOf(front)
-    const one = summary(id, front, slug === null ? null : yield* sessionHousehold(slug, viewer), today)
+    const one = summary(
+      id,
+      front,
+      slug === null ? null : yield* sessionHousehold(slug, viewer),
+      today,
+    )
     const [titled] = yield* withCatalogTitles([one])
     return titled ?? one
   })
@@ -590,40 +750,55 @@ export const readSessionSummary = (id: string): Effect.Effect<SessionSummary | n
 /** Every Session the request's Conta sees (#516), the latest first: by date, then, on the same day, by
  * when it was opened (#346; a Session from before has no time and comes
  * after), then by id. Reads the files only. */
-export const listSessions: Effect.Effect<{ readonly sessions: ReadonlyArray<SessionSummary> }, EngineError, EngineServices> =
-  Effect.gen(function* () {
-    const list: Array<{ session: SessionSummary; key: PyOrderable[] }> = []
-    const viewer = yield* Owner
-    const today = yield* (yield* Today).date
-    for (const id of yield* sessionIds) {
-      const file = yield* readAnySession(id).pipe(
-        Effect.catchIf(
-          (error) => error.code === 'deleted_session',
-          () => Effect.succeed(null),
-        ),
-      )
-      if (file === null || !(yield* canSeeSession(file.frontmatter))) continue
-      const front = file.frontmatter
-      const slug = householdOf(front)
-      const session = summary(id, front, slug === null ? null : yield* sessionHousehold(slug, viewer), today)
-      const [date, ...rest] = sessionOrder(session)
-      const opened = front.get('opened_at')
-      list.push({
-        session,
-        key: [date, typeof opened === 'string' ? opened : '', ...rest],
-      })
-    }
-    // `sorted(..., reverse=True)`: stable, so equal keys keep the file order.
-    const sessions = yield* withCatalogTitles(list.toSorted((a, b) => compareTuple(b.key, a.key)).map(({ session }) => session))
-    return { sessions }
-  })
+export const listSessions: Effect.Effect<
+  { readonly sessions: ReadonlyArray<SessionSummary> },
+  EngineError,
+  EngineServices
+> = Effect.gen(function* () {
+  const list: Array<{ session: SessionSummary; key: PyOrderable[] }> = []
+  const viewer = yield* Owner
+  const today = yield* (yield* Today).date
+  for (const id of yield* sessionIds) {
+    const file = yield* readAnySession(id).pipe(
+      Effect.catchIf(
+        (error) => error.code === 'deleted_session',
+        () => Effect.succeed(null),
+      ),
+    )
+    if (file === null || !(yield* canSeeSession(file.frontmatter))) continue
+    const front = file.frontmatter
+    const slug = householdOf(front)
+    const session = summary(
+      id,
+      front,
+      slug === null ? null : yield* sessionHousehold(slug, viewer),
+      today,
+    )
+    const [date, ...rest] = sessionOrder(session)
+    const opened = front.get('opened_at')
+    list.push({
+      session,
+      key: [date, typeof opened === 'string' ? opened : '', ...rest],
+    })
+  }
+  // `sorted(..., reverse=True)`: stable, so equal keys keep the file order.
+  const sessions = yield* withCatalogTitles(
+    list
+      .toSorted((a, b) => compareTuple(b.key, a.key))
+      .map(({ session }) => session),
+  )
+  return { sessions }
+})
 
 /** The Sessions without Feedback, the latest first (`sessao.abertas`).
  * Reads the files only. */
-export const openSessions: Effect.Effect<{ readonly sessions: ReadonlyArray<OpenSession> }, EngineError, EngineServices> =
-  Effect.map(listSessions, ({ sessions }) => ({
-    sessions: sessions.filter((s) => s.open).map(openFields),
-  }))
+export const openSessions: Effect.Effect<
+  { readonly sessions: ReadonlyArray<OpenSession> },
+  EngineError,
+  EngineServices
+> = Effect.map(listSessions, ({ sessions }) => ({
+  sessions: sessions.filter((s) => s.open).map(openFields),
+}))
 
 // Quem vai assistir (#1156, map #1151): what Nova Sessão offers the Dono as Presentes, in one read. The chips are
 // the members of a Casa of hers; anyone else comes from a list: the Pessoas she follows (each with her own Conta
@@ -657,13 +832,19 @@ export interface AttendeeOptions {
   readonly others: ReadonlyArray<AttendeeOption & { readonly account: boolean }>
 }
 
-const byName = (a: { readonly name: string; readonly person?: string }, b: { readonly name: string; readonly person?: string }) =>
-  casefold(a.name).localeCompare(casefold(b.name)) || (a.person ?? '').localeCompare(b.person ?? '')
+const byName = (
+  a: { readonly name: string; readonly person?: string },
+  b: { readonly name: string; readonly person?: string },
+) =>
+  casefold(a.name).localeCompare(casefold(b.name)) ||
+  (a.person ?? '').localeCompare(b.person ?? '')
 
 /** The Dono's Casas and whom she follows, by slug. */
 const circle = (owner: string) =>
   Effect.gen(function* () {
-    const households = (yield* readHouseholds).filter((h) => h.members.includes(owner))
+    const households = (yield* readHouseholds).filter((h) =>
+      h.members.includes(owner),
+    )
     return { households, followed: yield* followedBy(owner) }
   })
 
@@ -672,7 +853,11 @@ const circle = (owner: string) =>
 const lastHouseholdOf = (owner: string, mine: ReadonlySet<string>) =>
   Effect.map(listSessions, ({ sessions }) => {
     const last = sessions.find(
-      (s) => s.household !== null && mine.has(s.household.household) && Array.isArray(s.attendees) && s.attendees.includes(owner),
+      (s) =>
+        s.household !== null &&
+        mine.has(s.household.household) &&
+        Array.isArray(s.attendees) &&
+        s.attendees.includes(owner),
     )
     return last?.household?.household ?? null
   })
@@ -687,14 +872,19 @@ export const attendeeOptions = Effect.gen(function* () {
     name: names.get(person) ?? person,
   })
   const claimed = new Set(yield* claimedPeople)
-  const kept = (yield* readVisiblePeople).map((p) => p.slug).filter((slug) => !claimed.has(slug))
+  const kept = (yield* readVisiblePeople)
+    .map((p) => p.slug)
+    .filter((slug) => !claimed.has(slug))
   const others = [...new Set([...followed, ...kept])]
     .filter((slug) => slug !== dono.slug && names.has(slug))
     .map((slug) => ({ ...option(slug), account: claimed.has(slug) }))
     .sort(byName)
   const result: AttendeeOptions = {
     owner: option(dono.slug),
-    lastHousehold: yield* lastHouseholdOf(dono.slug, new Set(households.map((h) => h.slug))),
+    lastHousehold: yield* lastHouseholdOf(
+      dono.slug,
+      new Set(households.map((h) => h.slug)),
+    ),
     households: households
       .map((h) => ({
         household: h.slug,
@@ -710,11 +900,16 @@ export const attendeeOptions = Effect.gen(function* () {
 /** The request's Conta sees, for this run, whom its Dono may call as a
  * Presente: the members of her Casas and whom she follows. A request that
  * sees everything already does. */
-export const seeAttendeeOptions: Effect.Effect<void, EngineError, DataStore | Environment> = Effect.gen(function* () {
+export const seeAttendeeOptions: Effect.Effect<
+  void,
+  EngineError,
+  DataStore | Environment
+> = Effect.gen(function* () {
   const access = yield* AccountAccess
   if (access === null || access.self === '') return
   const { households, followed } = yield* circle(access.self)
-  for (const person of [...households.flatMap((h) => h.members), ...followed]) access.people.add(person)
+  for (const person of [...households.flatMap((h) => h.members), ...followed])
+    access.people.add(person)
 })
 
 // Who may change a Session (map #369): a Dono who is among its Presentes. Deleting it and editing its Presentes or
@@ -729,8 +924,19 @@ export const attendingOwner = (front: YamlMapping, action: string) =>
   Effect.gen(function* () {
     const slug = yield* Owner
     const attendees = front.get('attendees')
-    const person = slug === null ? undefined : (yield* readPeople).find((p) => p.slug === slug && p.owner)
-    if (person === undefined || !isSequence(attendees) || !attendees.some((attendee) => pyStrValue(attendee) === slug))
-      return yield* engineError('invalid_usage', `Só um Dono entre os Presentes pode ${action} a Sessão.`, 'not_attending')
+    const person =
+      slug === null
+        ? undefined
+        : (yield* readPeople).find((p) => p.slug === slug && p.owner)
+    if (
+      person === undefined ||
+      !isSequence(attendees) ||
+      !attendees.some((attendee) => pyStrValue(attendee) === slug)
+    )
+      return yield* engineError(
+        'invalid_usage',
+        `Só um Dono entre os Presentes pode ${action} a Sessão.`,
+        'not_attending',
+      )
     return person
   })

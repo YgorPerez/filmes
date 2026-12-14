@@ -41,7 +41,10 @@ function storage(): Storage | null {
 /** Keeps `kept` for Back to this address. */
 function keepSheet(kept: KeptSheet) {
   try {
-    storage()?.setItem(KEY, JSON.stringify({ ...kept, at: here(), when: Date.now() }))
+    storage()?.setItem(
+      KEY,
+      JSON.stringify({ ...kept, at: here(), when: Date.now() }),
+    )
   } catch {
     // Storage full or off: Back shows the screen alone.
   }
@@ -53,7 +56,13 @@ export function peekSheet(): KeptSheet | null {
     const raw = storage()?.getItem(KEY)
     if (!raw) return null
     const kept = JSON.parse(raw) as Partial<Stored>
-    if (typeof kept.film !== 'string' || kept.at !== here() || typeof kept.when !== 'number' || Date.now() - kept.when > FRESH_MS) return null
+    if (
+      typeof kept.film !== 'string' ||
+      kept.at !== here() ||
+      typeof kept.when !== 'number' ||
+      Date.now() - kept.when > FRESH_MS
+    )
+      return null
     return {
       film: kept.film,
       ...(kept.section === 'people' && { section: 'people' as const }),
@@ -72,7 +81,12 @@ function keptVote(): string | null {
     const raw = storage()?.getItem(KEY)
     if (!raw) return null
     const kept = JSON.parse(raw) as Partial<Stored>
-    return kept.vote === true && typeof kept.at === 'string' && typeof kept.when === 'number' && Date.now() - kept.when <= FRESH_MS ? kept.at : null
+    return kept.vote === true &&
+      typeof kept.at === 'string' &&
+      typeof kept.when === 'number' &&
+      Date.now() - kept.when <= FRESH_MS
+      ? kept.at
+      : null
   } catch {
     return null
   }
@@ -81,13 +95,20 @@ function keptVote(): string | null {
 /** Whether a click opens the link here: the left button, no key held,
  * no other tab. */
 const plain = (event: MouseEvent, link: Element | null | undefined) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !link?.getAttribute('target')
+  event.button === 0 &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey &&
+  !link?.getAttribute('target')
 
 /** The "Abrir página" link's click (#1585): a plain one keeps the sheet
  * (`kept()`) for Back, as a name's does. */
-export const keepOnOpen = (kept: () => KeptSheet) => (event: { nativeEvent: MouseEvent; currentTarget: Element }) => {
-  if (plain(event.nativeEvent, event.currentTarget)) keepSheet(kept())
-}
+export const keepOnOpen =
+  (kept: () => KeptSheet) =>
+  (event: { nativeEvent: MouseEvent; currentTarget: Element }) => {
+    if (plain(event.nativeEvent, event.currentTarget)) keepSheet(kept())
+  }
 
 /** The sheet kept for this address, taken: a second Back, or a reload,
  * opens the screen alone. With `film`, only that film's. */
@@ -162,14 +183,27 @@ export const TAB_HREFS: Readonly<Record<Tab, string>> = {
   you: '/voce',
 }
 
-const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`)
+const under = (path: string, root: string) =>
+  path === root || path.startsWith(`${root}/`)
 
 /** The address roots of each tab. A Pessoa's pages are Amigos' (the
  * Pessoas the Dono watches with), but her own (`/pessoas/<ela>`, her
  * Perfil at `/u/<ela>`) are Você's. */
 const ROOTS: readonly [Tab, readonly string[]][] = [
   ['today', ['/sessoes', '/como-foi', '/feedback', '/prateleiras']],
-  ['explore', ['/explorar', '/galeria', '/lancamentos', '/chegou', '/buscar', '/filme', '/serie', '/nome']],
+  [
+    'explore',
+    [
+      '/explorar',
+      '/galeria',
+      '/lancamentos',
+      '/chegou',
+      '/buscar',
+      '/filme',
+      '/serie',
+      '/nome',
+    ],
+  ],
   ['friends', ['/amigos', '/feed', '/pessoas', '/u']],
   [
     'you',
@@ -229,7 +263,10 @@ let current: CameFrom | null = null
 let exploreSearch = ''
 const listeners = new Set<() => void>()
 
-const set = (next: CameFrom | null, location: { pathname: string; searchStr: string }) => {
+const set = (
+  next: CameFrom | null,
+  location: { pathname: string; searchStr: string },
+) => {
   if (location.pathname === TAB_HREFS.explore) {
     exploreSearch = location.searchStr
     try {
@@ -251,7 +288,9 @@ function restore() {
   try {
     const search = sessionStorage.getItem(SEARCH_KEY)
     exploreSearch = search?.startsWith('?') ? search : ''
-    const saved: unknown = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? '[]')
+    const saved: unknown = JSON.parse(
+      sessionStorage.getItem(STORAGE_KEY) ?? '[]',
+    )
     if (!Array.isArray(saved)) return
     for (const pair of saved as [string, CameFrom][]) trail.set(...pair)
   } catch {
@@ -271,12 +310,15 @@ const TABS: readonly Tab[] = ['today', 'explore', 'friends', 'you']
 
 /** The tab the bar marks now (`data-tab` on its links). */
 function markedTab(): Tab | null {
-  const tab = document.querySelector<HTMLElement>('[data-tab][aria-current="page"]')?.dataset.tab
+  const tab = document.querySelector<HTMLElement>(
+    '[data-tab][aria-current="page"]',
+  )?.dataset.tab
   return TABS.find((t) => t === tab) ?? null
 }
 
 /** The page's name from its `<title>` ("Galeria · filmes"). */
-const pageName = (title: string) => (title === 'filmes' ? '' : title.replace(/ · filmes$/, ''))
+const pageName = (title: string) =>
+  title === 'filmes' ? '' : title.replace(/ · filmes$/, '')
 
 type Location = {
   readonly href: string
@@ -359,7 +401,8 @@ export function useBack(fallback: { href: string; label: string }) {
     // Keep the exact entry for history Back (pages and scroll). A fresh
     // page has no entry, only the last search in this tab (#1689).
     if (samePage) return { href: came.href, label: fallback.label }
-    if (came === null && search) return { href: fallback.href + search, label: fallback.label }
+    if (came === null && search)
+      return { href: fallback.href + search, label: fallback.label }
   }
   // Where the page goes back to anyway: its own name for it.
   if (!came?.title || samePage) return fallback
@@ -368,7 +411,8 @@ export function useBack(fallback: { href: string; label: string }) {
 
 /** Whether a click on a way back (`data-back`) to `href` may go back in
  * the history instead: the page she came from, right before this one. */
-export const goesBack = (href: string) => current !== null && current.direct && current.href === href
+export const goesBack = (href: string) =>
+  current !== null && current.direct && current.href === href
 
 /** The vote's card she opened this page from (#1585): the address of the
  * vote, which kept the card's sheet as she tapped "Abrir página", when she

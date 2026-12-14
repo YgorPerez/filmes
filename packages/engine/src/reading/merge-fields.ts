@@ -6,7 +6,16 @@ import type { ReadFields } from './reader.ts'
 // request (#184). Pure, with no Effect nor database: the browser fills Pedir filme from a Casa's chip with it
 // (#1578), through the `@filmes/engine/merge-fields` entry.
 
-const LISTS = ['attendees', 'moods', 'noMoods', 'onlyMoods', 'tags', 'onlyTags', 'similar', 'withPeople'] as const
+const LISTS = [
+  'attendees',
+  'moods',
+  'noMoods',
+  'onlyMoods',
+  'tags',
+  'onlyTags',
+  'similar',
+  'withPeople',
+] as const
 
 /** Each side's lists joined, in order and each value once. */
 const mergeListFilters = (into: ListFilters, part: ListFilters) => {
@@ -35,26 +44,34 @@ const mergeListFilters = (into: ListFilters, part: ListFilters) => {
  * Filtros de lista, #1073); the Painel slider by slider; any other field,
  * `part`'s when it has one. How a reading's
  * items make its request, and how the web puts a reading on a request. */
-export const mergeReadFields = <R extends ReadFields>(into: R, part: ReadFields): R => {
+export const mergeReadFields = <R extends ReadFields>(
+  into: R,
+  part: ReadFields,
+): R => {
   const lists: { [K in (typeof LISTS)[number]]?: ReadonlyArray<string> } = {}
   for (const key of LISTS) {
     const before = into[key]
     const added = part[key]
     if (before && added) lists[key] = [...new Set([...before, ...added])]
   }
-  const services = [...(into.onlyOurs?.services ?? []), ...(part.onlyOurs?.services ?? [])]
+  const services = [
+    ...(into.onlyOurs?.services ?? []),
+    ...(part.onlyOurs?.services ?? []),
+  ]
   return {
     ...into,
     ...part,
     ...lists,
-    ...(into.panel && part.panel && { panel: { ...into.panel, ...part.panel } }),
+    ...(into.panel &&
+      part.panel && { panel: { ...into.panel, ...part.panel } }),
     ...(into.filters &&
       part.filters && {
         filters: mergeListFilters(into.filters, part.filters),
       }),
     ...(into.onlyOurs &&
       part.onlyOurs && {
-        onlyOurs: services.length > 0 ? { services: [...new Set(services)] } : {},
+        onlyOurs:
+          services.length > 0 ? { services: [...new Set(services)] } : {},
       }),
   }
 }

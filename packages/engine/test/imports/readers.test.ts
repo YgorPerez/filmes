@@ -1,4 +1,11 @@
-import { readdirSync, readFileSync, rmSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import {
+  readdirSync,
+  readFileSync,
+  rmSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -59,7 +66,11 @@ import {
   IMDB_HEADER,
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
-import { RECORDINGS, recordFailure, recordingsCopy } from '../sources/support.ts'
+import {
+  RECORDINGS,
+  recordFailure,
+  recordingsCopy,
+} from '../sources/support.ts'
 import { zipOf, type Member, unzipStored } from './zip.ts'
 import { titledCatalog } from '../titled-catalog.ts'
 import { watch } from '../social/watch.ts'
@@ -85,7 +96,8 @@ describe('letterboxd', () => {
         .map((name) => [name, readFileSync(join(OLGA, name))] as const),
     )
 
-  const addOlga = (fixture: Fixture) => fixture.ok(personCreate({ name: 'Olga' }))
+  const addOlga = (fixture: Fixture) =>
+    fixture.ok(personCreate({ name: 'Olga' }))
 
   // Letterboxd
 
@@ -98,10 +110,17 @@ describe('letterboxd', () => {
   // rebuild); where Python changed the Catalog's CSV and rebuilt, these change
   // the `slugs_letterboxd` row.
 
-  const importZip = (person: string, content: Uint8Array, original = 'letterboxd-olga-2026-11-20-utc.zip') =>
-    importLetterboxd({ person, original, content, author: AUTHOR })
+  const importZip = (
+    person: string,
+    content: Uint8Array,
+    original = 'letterboxd-olga-2026-11-20-utc.zip',
+  ) => importLetterboxd({ person, original, content, author: AUTHOR })
 
-  const query = (fixture: Fixture, sql: string, ...params: (string | number)[]) =>
+  const query = (
+    fixture: Fixture,
+    sql: string,
+    ...params: (string | number)[]
+  ) =>
     fixture.ok(
       Effect.gen(function* () {
         const rows = yield* (yield* Sqlite).read((db) => db.all(sql, ...params))
@@ -110,9 +129,14 @@ describe('letterboxd', () => {
     )
 
   const ratings = (fixture: Fixture, person = 'olga') =>
-    query(fixture, 'SELECT filme_id, nota, data, fonte FROM notas WHERE pessoa = ? ORDER BY filme_id, data', person)
+    query(
+      fixture,
+      'SELECT filme_id, nota, data, fonte FROM notas WHERE pessoa = ? ORDER BY filme_id, data',
+      person,
+    )
 
-  const queue = (fixture: Fixture, vars: Vars = TMDB_ON) => fixture.ok(viewQueue, vars)
+  const queue = (fixture: Fixture, vars: Vars = TMDB_ON) =>
+    fixture.ok(viewQueue, vars)
 
   describe('importLetterboxd', () => {
     test('the queue tells apart names with the same slug', async () => {
@@ -127,7 +151,9 @@ describe('letterboxd', () => {
       expect(result.queued).toBe(2)
       expect(result.warnings).toHaveLength(1)
       expect(new Set(result.queue.map((i) => i.id)).size).toBe(2)
-      const winter = (await queue(fixture, {})).items.find((i) => i.name === '冬')
+      const winter = (await queue(fixture, {})).items.find(
+        (i) => i.name === '冬',
+      )
       await fixture.ok(
         confirmQueueItem({
           id: winter?.id ?? '',
@@ -135,8 +161,15 @@ describe('letterboxd', () => {
           author: AUTHOR,
         }),
       )
-      expect((await queue(fixture, {})).items.map((i) => i.name)).toEqual(['春'])
-      expect(await ratings(fixture, 'iara')).toContainEqual(['tt1112223', 4, '2024-01-09', 'Letterboxd de Iara'])
+      expect((await queue(fixture, {})).items.map((i) => i.name)).toEqual([
+        '春',
+      ])
+      expect(await ratings(fixture, 'iara')).toContainEqual([
+        'tt1112223',
+        4,
+        '2024-01-09',
+        'Letterboxd de Iara',
+      ])
     })
   })
 
@@ -164,7 +197,10 @@ describe('letterboxd', () => {
       // Vento Norte was published on 16/07/2024 at 21h (-03:00), already
       // 17/07 in UTC.
       expect(
-        await letterboxdRssQuery(fixture, "SELECT data FROM ja_visto WHERE pessoa = 'olga' AND filme_id = 'tt9000302'"),
+        await letterboxdRssQuery(
+          fixture,
+          "SELECT data FROM ja_visto WHERE pessoa = 'olga' AND filme_id = 'tt9000302'",
+        ),
       ).toEqual([['2024-07-16']])
     })
   })
@@ -188,7 +224,12 @@ describe('letterboxd', () => {
     FILMES_TMDB_CHAVE: 'chave-de-teste',
   }
 
-  const letterboxdQueueImportZip = (fixture: Fixture, person: string, content: Uint8Array, vars: Vars) =>
+  const letterboxdQueueImportZip = (
+    fixture: Fixture,
+    person: string,
+    content: Uint8Array,
+    vars: Vars,
+  ) =>
     fixture.ok(
       importLetterboxd({
         person,
@@ -201,7 +242,8 @@ describe('letterboxd', () => {
 
   /** Creates Olga; the fixture's other Pessoas stay as they are. */
 
-  const queued = async (fixture: Fixture) => new Set((await fixture.ok(viewQueue, RECORDED)).items.map((i) => i.name))
+  const queued = async (fixture: Fixture) =>
+    new Set((await fixture.ok(viewQueue, RECORDED)).items.map((i) => i.name))
 
   describe('viewQueue', () => {
     test('a queued film says the Nota her file gave it, 1 to 10, and where from (#932)', async () => {
@@ -209,7 +251,9 @@ describe('letterboxd', () => {
       await addOlga(fixture)
       await letterboxdQueueImportZip(fixture, 'olga', olgaZip(), RECORDED) // no TMDB key
       const { items } = await fixture.ok(viewQueue, RECORDED)
-      expect(items.find((item) => item.name === RIO)?.ratings).toEqual([{ person: 'olga', rating: 8, source: 'Letterboxd' }])
+      expect(items.find((item) => item.name === RIO)?.ratings).toEqual([
+        { person: 'olga', rating: 8, source: 'Letterboxd' },
+      ])
     })
   })
 
@@ -218,11 +262,19 @@ describe('letterboxd', () => {
       const fixture = useFixture()
       await addOlga(fixture)
       await fixture.ok(personCreate({ name: 'Bia' }))
-      const bia = zipOf([['watched.csv', 'Date,Name,Year,Letterboxd URI\n2024-06-15,Gambito,2020,https://boxd.it/9a6\n']])
+      const bia = zipOf([
+        [
+          'watched.csv',
+          'Date,Name,Year,Letterboxd URI\n2024-06-15,Gambito,2020,https://boxd.it/9a6\n',
+        ],
+      ])
       await letterboxdQueueImportZip(fixture, 'olga', olgaZip(), RECORDED)
       await letterboxdQueueImportZip(fixture, 'bia', bia, RECORDED)
 
-      const result = await fixture.ok(reprocessLetterboxd({ person: 'bia', author: AUTHOR }), LETTERBOXD_QUEUE_TMDB_ON)
+      const result = await fixture.ok(
+        reprocessLetterboxd({ person: 'bia', author: AUTHOR }),
+        LETTERBOXD_QUEUE_TMDB_ON,
+      )
 
       expect(result.people).toEqual(['bia'])
       expect(result.discarded.map((i) => i.name)).toEqual(['Gambito']) // a TMDB miniseries
@@ -238,7 +290,12 @@ describe('letterboxd', () => {
       })
       const vars = { ...LETTERBOXD_QUEUE_TMDB_ON, FILMES_GRAVACOES: recordings }
 
-      const result = await letterboxdQueueImportZip(fixture, 'olga', olgaZip(), vars)
+      const result = await letterboxdQueueImportZip(
+        fixture,
+        'olga',
+        olgaZip(),
+        vars,
+      )
 
       const [warning] = result.warnings
       expect(result.warnings).toHaveLength(1)
@@ -247,7 +304,10 @@ describe('letterboxd', () => {
       expect(await queued(fixture)).toContain(RIO)
 
       rmSync(join(recordings, 'tmdb', `${RIO_SEARCH}.falha.json`))
-      const again = await fixture.ok(reprocessLetterboxd({ person: 'olga', author: AUTHOR }), vars)
+      const again = await fixture.ok(
+        reprocessLetterboxd({ person: 'olga', author: AUTHOR }),
+        vars,
+      )
       expect(again.resolved.map((i) => i.name)).toContain(RIO)
     })
   })
@@ -256,8 +316,14 @@ describe('letterboxd', () => {
     test('an old database without the import tables is outdated', async () => {
       const fixture = useFixture()
       await addOlga(fixture)
-      await fixture.ok(Effect.flatMap(Sqlite, (sqlite) => sqlite.write((db) => db.run('DROP TABLE itens_letterboxd'))))
-      expect(await fixture.run(reprocessLetterboxd({ author: AUTHOR }))).toMatchObject({
+      await fixture.ok(
+        Effect.flatMap(Sqlite, (sqlite) =>
+          sqlite.write((db) => db.run('DROP TABLE itens_letterboxd')),
+        ),
+      )
+      expect(
+        await fixture.run(reprocessLetterboxd({ author: AUTHOR })),
+      ).toMatchObject({
         exitCode: 1,
         output: { error: { code: 'outdated_database' } },
       })
@@ -283,15 +349,18 @@ describe('readers', () => {
     try {
       read()
     } catch (error) {
-      if (error instanceof EngineError) return { code: error.code, message: error.message }
+      if (error instanceof EngineError)
+        return { code: error.code, message: error.message }
       throw error
     }
     throw new Error('no error')
   }
 
-  const exportError = (zip: Uint8Array) => failure(() => readLetterboxdExport('x.zip', zip)).message
+  const exportError = (zip: Uint8Array) =>
+    failure(() => readLetterboxdExport('x.zip', zip)).message
 
-  const watched = (body: string, header = 'Date,Name,Year,Letterboxd URI') => zipOf([['watched.csv', `${header}\n${body}`]])
+  const watched = (body: string, header = 'Date,Name,Year,Letterboxd URI') =>
+    zipOf([['watched.csv', `${header}\n${body}`]])
 
   const exportErrors: Array<[string, Buffer, string]> = [
     ['not a ZIP', Buffer.from('PK nothing here'), 'x.zip: não é um ZIP'],
@@ -303,20 +372,46 @@ describe('readers', () => {
       ]),
       'x.zip: não parece um export do Letterboxd (sem watched.csv, ratings.csv, diary.csv, reviews.csv nem watchlist.csv)',
     ],
-    ['missing columns', zipOf([['ratings.csv', 'Name\nx\n']]), 'ratings.csv: faltam as colunas Date, Year'],
-    ['an empty CSV', zipOf([['ratings.csv', '']]), 'ratings.csv: faltam as colunas Date, Name, Year'],
-    ['no name', watched('2024-01-01, ,2000,u\n'), 'watched.csv, linha 2: filme sem nome'],
-    ['a bad year', watched('2024-01-01,F,20x0,u\n'), "watched.csv, linha 2: ano inválido: '20x0'"],
+    [
+      'missing columns',
+      zipOf([['ratings.csv', 'Name\nx\n']]),
+      'ratings.csv: faltam as colunas Date, Year',
+    ],
+    [
+      'an empty CSV',
+      zipOf([['ratings.csv', '']]),
+      'ratings.csv: faltam as colunas Date, Name, Year',
+    ],
+    [
+      'no name',
+      watched('2024-01-01, ,2000,u\n'),
+      'watched.csv, linha 2: filme sem nome',
+    ],
+    [
+      'a bad year',
+      watched('2024-01-01,F,20x0,u\n'),
+      "watched.csv, linha 2: ano inválido: '20x0'",
+    ],
     ['no date', watched(',F,2000,u\n'), 'watched.csv, linha 2: linha sem data'],
-    ['a bad date', watched('2024-13-01,F,2000,u\n'), "watched.csv, linha 2: data inválida: '2024-13-01'"],
+    [
+      'a bad date',
+      watched('2024-13-01,F,2000,u\n'),
+      "watched.csv, linha 2: data inválida: '2024-13-01'",
+    ],
     [
       'a bad Nota',
-      watched('2024-01-01,F,2000,u,dez\n', 'Date,Name,Year,Letterboxd URI,Rating'),
+      watched(
+        '2024-01-01,F,2000,u,dez\n',
+        'Date,Name,Year,Letterboxd URI,Rating',
+      ),
       "watched.csv, linha 2: nota inválida: 'dez'",
     ],
     [
       'a Nota out of range',
-      watched('2024-01-01,F,2000,u,5.5\n', 'Date,Name,Year,Letterboxd URI,Rating'),
+      watched(
+        '2024-01-01,F,2000,u,5.5\n',
+        'Date,Name,Year,Letterboxd URI,Rating',
+      ),
       "watched.csv, linha 2: nota fora de 0,5 a 5: '5.5'",
     ],
     [
@@ -378,7 +473,9 @@ describe('readers', () => {
         }),
         await titled(fixture),
       )
-      return done.dryRun ? done.preview.rows.map((r) => [r.title, r.film?.id]) : []
+      return done.dryRun
+        ? done.preview.rows.map((r) => [r.title, r.film?.id])
+        : []
     }
 
     test('the Brazilian and the original title find the film, Year ± 1, without the queue', async () => {
@@ -418,14 +515,19 @@ describe('readers', () => {
         importMappedCsv({
           person: 'vera',
           original: 'notas.csv',
-          content: bytes('Título;Ano;Nota;Data\nMar;2015;8;2025-03-05\nMar;2014;8;2025-03-05\nMar Calmo;2015;8;2025-03-05\n'),
+          content: bytes(
+            'Título;Ano;Nota;Data\nMar;2015;8;2025-03-05\nMar;2014;8;2025-03-05\nMar Calmo;2015;8;2025-03-05\n',
+          ),
           mapping: RATINGS,
           author: AUTHOR,
           dryRun: true,
         }),
         vars,
       )
-      expect(done.dryRun && done.preview.rows.map((r) => [r.title, r.film?.id ?? null])).toEqual([
+      expect(
+        done.dryRun &&
+          done.preview.rows.map((r) => [r.title, r.film?.id ?? null]),
+      ).toEqual([
         ['Mar', null],
         ['Mar', 'tt9000303'],
         ['Mar Calmo', 'tt9000102'],
@@ -446,7 +548,9 @@ describe('readers', () => {
 
   describe('exportSource', () => {
     test('bytes that are not a ZIP are neither', () => {
-      expect(exportSource(new TextEncoder().encode('Date,Name,Year\n'))).toBeNull()
+      expect(
+        exportSource(new TextEncoder().encode('Date,Name,Year\n')),
+      ).toBeNull()
     })
   })
 
@@ -459,11 +563,18 @@ describe('readers', () => {
 
   const VERA_CSV = readFileSync(join(ROOT, 'tests/fixture/imdb/vera.csv'))
 
-  const imdbImportCsv = (content: Uint8Array | string, person = 'vera', original = 'ratings.csv') =>
+  const imdbImportCsv = (
+    content: Uint8Array | string,
+    person = 'vera',
+    original = 'ratings.csv',
+  ) =>
     importImdb({
       person,
       original,
-      content: typeof content === 'string' ? new TextEncoder().encode(content) : content,
+      content:
+        typeof content === 'string'
+          ? new TextEncoder().encode(content)
+          : content,
       author: AUTHOR,
     })
 
@@ -471,10 +582,16 @@ describe('readers', () => {
     test('the same file again adds nothing, and the rebuild gives the same Fatos', async () => {
       const fixture = useFixture()
       await fixture.ok(imdbImportCsv(VERA_CSV))
-      const facts = () => query(fixture, "SELECT fato_id, filme_id, nota FROM notas WHERE pessoa = 'vera' ORDER BY fato_id")
+      const facts = () =>
+        query(
+          fixture,
+          "SELECT fato_id, filme_id, nota FROM notas WHERE pessoa = 'vera' ORDER BY fato_id",
+        )
       const before = await facts()
 
-      const again = await fixture.ok(imdbImportCsv(VERA_CSV, 'Vera', 'outro.csv'))
+      const again = await fixture.ok(
+        imdbImportCsv(VERA_CSV, 'Vera', 'outro.csv'),
+      )
       expect(again.newFile).toBe(false)
       expect(again.newFacts).toEqual({ ratings: 0, watchlist: 0 })
       expect(await facts()).toEqual(before)
@@ -494,16 +611,26 @@ describe('readers', () => {
   // tests/fixture/netflix (LEIAME.md says what each row is for); Vera has no
   // Nota in the fixture.
 
-  const HISTORY = readFileSync(join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'))
+  const HISTORY = readFileSync(
+    join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'),
+  )
 
-  const netflixImportCsv = (fixture: Fixture, content: Uint8Array = HISTORY, original = 'NetflixViewingHistory.csv') =>
-    fixture.ok(importNetflix({ person: 'vera', original, content, author: AUTHOR }))
+  const netflixImportCsv = (
+    fixture: Fixture,
+    content: Uint8Array = HISTORY,
+    original = 'NetflixViewingHistory.csv',
+  ) =>
+    fixture.ok(
+      importNetflix({ person: 'vera', original, content, author: AUTHOR }),
+    )
 
   const veraSeen = (fixture: Fixture) =>
     fixture.ok(
       Effect.gen(function* () {
         const rows = yield* (yield* Sqlite).read((db) =>
-          db.all("SELECT filme_id, data, fonte FROM ja_visto WHERE pessoa = 'vera' ORDER BY filme_id, data"),
+          db.all(
+            "SELECT filme_id, data, fonte FROM ja_visto WHERE pessoa = 'vera' ORDER BY filme_id, data",
+          ),
         )
         return rows.map((row) => Object.values(row))
       }),
@@ -512,7 +639,9 @@ describe('readers', () => {
   const netflixVeraRatings = (fixture: Fixture) =>
     fixture.ok(
       Effect.gen(function* () {
-        const row = yield* (yield* Sqlite).read((db) => db.get("SELECT count(*) AS n FROM notas WHERE pessoa = 'vera'"))
+        const row = yield* (yield* Sqlite).read((db) =>
+          db.get("SELECT count(*) AS n FROM notas WHERE pessoa = 'vera'"),
+        )
         return Number(row?.n)
       }),
     )
@@ -542,9 +671,14 @@ describe('readers', () => {
 
     test('a title that folds to nothing waits in the queue; a blank row is skipped', async () => {
       const fixture = useFixture()
-      const done = await netflixImportCsv(fixture, bytes('Title,Date\n"!!!","01/02/2025"\n,\nFronteira,01/02/2025\n'))
+      const done = await netflixImportCsv(
+        fixture,
+        bytes('Title,Date\n"!!!","01/02/2025"\n,\nFronteira,01/02/2025\n'),
+      )
       expect(done.queue.map((item) => item.name)).toEqual(['!!!'])
-      expect(await veraSeen(fixture)).toEqual([['tt9000401', '2025-02-01', 'Netflix de Vera']])
+      expect(await veraSeen(fixture)).toEqual([
+        ['tt9000401', '2025-02-01', 'Netflix de Vera'],
+      ])
     })
   })
 })
@@ -568,17 +702,23 @@ describe('restore', () => {
 
   type Conta = Awaited<ReturnType<typeof signUp>>
 
-  const packageOf = async (fixture: Fixture, conta: Conta) => (await fixture.ok(exportMyData({ account: conta.account }))).content
+  const packageOf = async (fixture: Fixture, conta: Conta) =>
+    (await fixture.ok(exportMyData({ account: conta.account }))).content
 
   describe('restoreMyData', () => {
     test('counts her own Listas apart from the other kinds (#926)', async () => {
       const fixture = useFixture()
       const ana = await signUp(fixture, 'Ana')
-      for (const film of ['tt9000101', 'tt9000102']) await fixture.ok(watch(ana.person, { film }), {}, ana.as)
+      for (const film of ['tt9000101', 'tt9000102'])
+        await fixture.ok(watch(ana.person, { film }), {}, ana.as)
       await fixture.ok(listCreate({ title: 'Faróis' }), {}, ana.as)
       const zip = await packageOf(fixture, ana)
 
-      const report = await fixture.ok(restoreMyData({ account: ana.account, zip, dryRun: true }), {}, ana.as)
+      const report = await fixture.ok(
+        restoreMyData({ account: ana.account, zip, dryRun: true }),
+        {},
+        ana.as,
+      )
 
       expect(report.ignored).toEqual({
         sessions: 0,
@@ -593,14 +733,26 @@ describe('restore', () => {
     test('her version of a fixed Programa comes in, unless the one restoring hid it (#1154)', async () => {
       const fixture = useFixture()
       const ana = await signUp(fixture, 'Ana')
-      await fixture.ok(programSave({ name: 'Encontro', fields: { noSlow: true } }), {}, ana.as)
-      await fixture.ok(programRemove({ name: 'Noite com as crianças' }), {}, ana.as)
+      await fixture.ok(
+        programSave({ name: 'Encontro', fields: { noSlow: true } }),
+        {},
+        ana.as,
+      )
+      await fixture.ok(
+        programRemove({ name: 'Noite com as crianças' }),
+        {},
+        ana.as,
+      )
       const zip = await packageOf(fixture, ana)
       const beto = await signUp(fixture, 'Beto')
       const caio = await signUp(fixture, 'Caio')
       await fixture.ok(programRemove({ name: 'Encontro' }), {}, caio.as)
       const restore = (conta: Conta) =>
-        fixture.ok(restoreMyData({ account: conta.account, zip, author: conta.author }), {}, conta.as)
+        fixture.ok(
+          restoreMyData({ account: conta.account, zip, author: conta.author }),
+          {},
+          conta.as,
+        )
 
       const intoBeto = await restore(beto)
       const intoCaio = await restore(caio)
@@ -612,17 +764,27 @@ describe('restore', () => {
         { name: 'Noite com as crianças', own: false },
         { name: 'Encontro', fields: { noSlow: true }, overrides: true },
       ])
-      expect((await fixture.ok(presets(), {}, caio.as)).map((p) => p.name)).toEqual(['Noite com as crianças'])
+      expect(
+        (await fixture.ok(presets(), {}, caio.as)).map((p) => p.name),
+      ).toEqual(['Noite com as crianças'])
     })
 
     test('her own package restores into her, and the Pessoas she kept stay out', async () => {
       const fixture = useFixture()
       const ana = await signUp(fixture, 'Ana')
-      await fixture.ok(personCreate({ name: 'Caio', author: ana.author }), {}, ana.as)
+      await fixture.ok(
+        personCreate({ name: 'Caio', author: ana.author }),
+        {},
+        ana.as,
+      )
       const caio = fixture.docs.read('people/caio.md')
       const zip = await packageOf(fixture, ana)
 
-      const report = await fixture.ok(restoreMyData({ account: ana.account, zip }), {}, ana.as)
+      const report = await fixture.ok(
+        restoreMyData({ account: ana.account, zip }),
+        {},
+        ana.as,
+      )
 
       expect(report).toMatchObject({
         person: 'ana',
@@ -636,7 +798,11 @@ describe('restore', () => {
     test('another Pessoa of the package never reaches another Pessoa here', async () => {
       const fixture = useFixture()
       const ana = await signUp(fixture, 'Ana')
-      await fixture.ok(personCreate({ name: 'Caio', author: ana.author }), {}, ana.as)
+      await fixture.ok(
+        personCreate({ name: 'Caio', author: ana.author }),
+        {},
+        ana.as,
+      )
       await fixture.ok(
         personVeto({
           person: 'caio',
@@ -649,10 +815,16 @@ describe('restore', () => {
       )
       const zip = await packageOf(fixture, ana)
       const beto = await signUp(fixture, 'Beto')
-      const others = fixture.docs.list('people').filter((path) => path !== `people/${beto.person}.md`)
+      const others = fixture.docs
+        .list('people')
+        .filter((path) => path !== `people/${beto.person}.md`)
       const before = others.map((path) => fixture.docs.read(path))
 
-      const report = await fixture.ok(restoreMyData({ account: beto.account, zip }), {}, beto.as)
+      const report = await fixture.ok(
+        restoreMyData({ account: beto.account, zip }),
+        {},
+        beto.as,
+      )
 
       expect(report.added.vetoes).toBe(0)
       expect(others.map((path) => fixture.docs.read(path))).toEqual(before)
@@ -690,11 +862,22 @@ describe('trakt', () => {
   const fixtureFile = (name: string) => readFileSync(join(TRAKT, name))
 
   /** Teo's export, the files in a `trakt-export/` folder, as Trakt sends it. */
-  const traktZip = (names = ['ratings-movies.json', 'watched-history-1.json'], extra: Member[] = []) =>
-    zipOf([...names.map((name) => [`trakt-export/${name}`, fixtureFile(name)] as const), ...extra])
+  const traktZip = (
+    names = ['ratings-movies.json', 'watched-history-1.json'],
+    extra: Member[] = [],
+  ) =>
+    zipOf([
+      ...names.map(
+        (name) => [`trakt-export/${name}`, fixtureFile(name)] as const,
+      ),
+      ...extra,
+    ])
 
-  const importZip = (content: Uint8Array, person = 'teo', original = 'trakt.zip') =>
-    importTrakt({ person, original, content, author: AUTHOR })
+  const importZip = (
+    content: Uint8Array,
+    person = 'teo',
+    original = 'trakt.zip',
+  ) => importTrakt({ person, original, content, author: AUTHOR })
 
   const traktQuery = (fixture: Fixture, sql: string, vars: Vars = {}) =>
     fixture.ok(
@@ -711,13 +894,19 @@ describe('trakt', () => {
       await fixture.ok(
         Effect.flatMap(Sqlite, (s) =>
           s.write((db) =>
-            db.run("INSERT INTO slugs_letterboxd (slug, item, imdb, tmdb) VALUES ('outro', 'Q1', 'tt9000101', '9003')"),
+            db.run(
+              "INSERT INTO slugs_letterboxd (slug, item, imdb, tmdb) VALUES ('outro', 'Q1', 'tt9000101', '9003')",
+            ),
           ),
         ),
       )
-      const report = await fixture.ok(importZip(traktZip(['ratings-movies.json'])))
+      const report = await fixture.ok(
+        importZip(traktZip(['ratings-movies.json'])),
+      )
       expect(report.resolved).toEqual({ imdb: 1, tmdb: 0 })
-      expect(report.unresolved).toEqual([{ name: 'Maré Baixa', imdb: null, tmdb: '9003', trakt: 25 }])
+      expect(report.unresolved).toEqual([
+        { name: 'Maré Baixa', imdb: null, tmdb: '9003', trakt: 25 },
+      ])
     })
   })
 
@@ -754,12 +943,19 @@ describe('trakt', () => {
     test('an outdated database is refused before anything changes', async () => {
       const fixture = useFixture()
       const { file } = await fixture.ok(importZip(traktZip()))
-      await fixture.ok(Effect.flatMap(Sqlite, (s) => s.write((db) => db.exec('DROP TABLE itens_letterboxd'))))
+      await fixture.ok(
+        Effect.flatMap(Sqlite, (s) =>
+          s.write((db) => db.exec('DROP TABLE itens_letterboxd')),
+        ),
+      )
 
-      expect((await fixture.run(removeImport({ file, author: AUTHOR }))).output).toEqual({
+      expect(
+        (await fixture.run(removeImport({ file, author: AUTHOR }))).output,
+      ).toEqual({
         error: {
           code: 'outdated_database',
-          message: 'o banco ainda não tem o import do Letterboxd. Rode `reconstruir`.',
+          message:
+            'o banco ainda não tem o import do Letterboxd. Rode `reconstruir`.',
         },
       })
       expect(fixture.docs.exists(file)).toBe(true)
@@ -783,7 +979,12 @@ describe('trakt', () => {
   ]
 
   const zipOfFiles = (names: readonly string[]) =>
-    zipOf(names.map((name) => [`trakt-export/${name}`, readFileSync(join(TRAKT, name))] as const))
+    zipOf(
+      names.map(
+        (name) =>
+          [`trakt-export/${name}`, readFileSync(join(TRAKT, name))] as const,
+      ),
+    )
 
   const traktShowsImportZip = (content: Uint8Array) =>
     importTrakt({
@@ -821,12 +1022,19 @@ describe('trakt', () => {
   const TRAKT_SYNC_RECORDINGS = join(ROOT, 'tests/fixture/gravacoes')
 
   /** An engine whose Trakt connection has a token for `connected` only. */
-  const withTrakt = (fixture: Fixture, connected: readonly string[] = []): Engine => {
+  const withTrakt = (
+    fixture: Fixture,
+    connected: readonly string[] = [],
+  ): Engine => {
     const connection: TraktConnection = {
       clientId: 'fixture',
-      accessToken: async (person) => (connected.includes(person) ? 'fixture-token' : null),
+      accessToken: async (person) =>
+        connected.includes(person) ? 'fixture-token' : null,
     }
-    return makeEngine({ ...fixture.vars, FILMES_GRAVACOES: TRAKT_SYNC_RECORDINGS }, { trakt: connection })
+    return makeEngine(
+      { ...fixture.vars, FILMES_GRAVACOES: TRAKT_SYNC_RECORDINGS },
+      { trakt: connection },
+    )
   }
 
   const using = async <A>(engine: Engine, task: (e: Engine) => Promise<A>) => {
@@ -837,7 +1045,8 @@ describe('trakt', () => {
     }
   }
 
-  const sync = (person: string, user?: string) => syncTrakt({ person, user, author: AUTHOR })
+  const sync = (person: string, user?: string) =>
+    syncTrakt({ person, user, author: AUTHOR })
 
   describe('syncTrakt', () => {
     test('reads the connected account with its token, and keeps one snapshot', async () => {
@@ -852,7 +1061,11 @@ describe('trakt', () => {
         })
       })
       const page = await fixture.ok(personImports('teo'))
-      expect(page.imports.filter((i) => i.kind === 'trakt-api').map((i) => i.original)).toEqual(['conta conectada'])
+      expect(
+        page.imports
+          .filter((i) => i.kind === 'trakt-api')
+          .map((i) => i.original),
+      ).toEqual(['conta conectada'])
       expect(page.trakt).toEqual({ ratings: 2, seen: 1, watchlist: 0 })
     })
   })
@@ -866,7 +1079,8 @@ describe('trakt', () => {
 
     /** Teo's Raw Export: O Farol de Areia seen on 2025-02-03 (play 1111111111) and rated 9, Maré Baixa rated 1. */
     const withTeo = async (fixture: Fixture) => {
-      const file = (name: string) => readFileSync(join(ROOT, 'tests/fixture/trakt', name))
+      const file = (name: string) =>
+        readFileSync(join(ROOT, 'tests/fixture/trakt', name))
       await fixture.ok(
         importTrakt({
           person: 'teo',
@@ -887,9 +1101,15 @@ describe('trakt', () => {
       const dir = mkdtempSync(join(tmpdir(), 'trakt-edit-'))
       mkdirSync(join(dir, 'trakt'))
       for (const { path, body, response } of posts) {
-        const hash = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 12)
+        const hash = createHash('sha256')
+          .update(JSON.stringify(body))
+          .digest('hex')
+          .slice(0, 12)
         const kind = path.slice('/sync/'.length).replace('/', '-')
-        writeFileSync(join(dir, 'trakt', `post-${kind}-${hash}.json`), JSON.stringify({ request: { path, body }, response }))
+        writeFileSync(
+          join(dir, 'trakt', `post-${kind}-${hash}.json`),
+          JSON.stringify({ request: { path, body }, response }),
+        )
       }
       return dir
     }
@@ -905,10 +1125,16 @@ describe('trakt', () => {
         accessToken: async () => token,
         connected: async (person) => connected && person === 'teo',
       }
-      return makeEngine({ ...fixture.vars, FILMES_GRAVACOES: dir }, { trakt: connection })
+      return makeEngine(
+        { ...fixture.vars, FILMES_GRAVACOES: dir },
+        { trakt: connection },
+      )
     }
 
-    const using = async <A>(engine: Engine, task: (e: Engine) => Promise<A>) => {
+    const using = async <A>(
+      engine: Engine,
+      task: (e: Engine) => Promise<A>,
+    ) => {
       try {
         return await task(engine)
       } finally {
@@ -924,11 +1150,12 @@ describe('trakt', () => {
     }
 
     const traktItems = (engine: Engine) =>
-      ok(engine.run(readHistory({ person: 'teo', viewer: 'teo' }))).then(({ items }) =>
-        items.filter((item) => item.source.kind === 'trakt'),
+      ok(engine.run(readHistory({ person: 'teo', viewer: 'teo' }))).then(
+        ({ items }) => items.filter((item) => item.source.kind === 'trakt'),
       )
 
-    const farol = (items: readonly HistoryItem[]) => items.find((item) => item.title === 'O Farol de Areia')
+    const farol = (items: readonly HistoryItem[]) =>
+      items.find((item) => item.title === 'O Farol de Areia')
 
     const NONE_MISSING = { not_found: { movies: [] } }
 
@@ -967,25 +1194,28 @@ describe('trakt', () => {
           response: { added: { movies: 1 }, ...NONE_MISSING },
         },
       ])
-      const { result, after } = await using(engineFor(fixture, dir), async (engine) => {
-        const before = farol(await traktItems(engine))!
-        expect(before).toMatchObject({ day: '2025-02-03', rating: 9 })
-        const result = await ok(
-          engine.run(
-            traktWatchEdit({
-              person: 'teo',
-              id: before.id,
-              watched: '2025-03-01',
-              rating: 7,
-              author: AUTHOR,
-            }),
-          ),
-        )
-        // Her Trakt Fatos loaded again from her exports, as the app's start
-        // does: the edit is in her file and holds.
-        await ok(engine.run(reloadTrakt))
-        return { result, after: farol(await traktItems(engine)) }
-      })
+      const { result, after } = await using(
+        engineFor(fixture, dir),
+        async (engine) => {
+          const before = farol(await traktItems(engine))!
+          expect(before).toMatchObject({ day: '2025-02-03', rating: 9 })
+          const result = await ok(
+            engine.run(
+              traktWatchEdit({
+                person: 'teo',
+                id: before.id,
+                watched: '2025-03-01',
+                rating: 7,
+                author: AUTHOR,
+              }),
+            ),
+          )
+          // Her Trakt Fatos loaded again from her exports, as the app's start
+          // does: the edit is in her file and holds.
+          await ok(engine.run(reloadTrakt))
+          return { result, after: farol(await traktItems(engine)) }
+        },
+      )
 
       expect(result).toEqual({ person: 'teo', id: after!.id, sent: true })
       expect(after).toMatchObject({
@@ -1010,11 +1240,16 @@ describe('trakt', () => {
           response: { deleted: { movies: 1 }, ...NONE_MISSING },
         },
       ])
-      const { result, items } = await using(engineFor(fixture, dir), async (engine) => {
-        const id = farol(await traktItems(engine))!.id
-        const result = await ok(engine.run(traktWatchRemove({ person: 'teo', id, author: AUTHOR })))
-        return { result, items: await traktItems(engine) }
-      })
+      const { result, items } = await using(
+        engineFor(fixture, dir),
+        async (engine) => {
+          const id = farol(await traktItems(engine))!.id
+          const result = await ok(
+            engine.run(traktWatchRemove({ person: 'teo', id, author: AUTHOR })),
+          )
+          return { result, items: await traktItems(engine) }
+        },
+      )
 
       expect(result.sent).toBe(true)
       expect(farol(items)).toBeUndefined()
@@ -1025,25 +1260,39 @@ describe('trakt', () => {
     test('when Trakt fails, the change stays here with a warning', async () => {
       const fixture = useFixture()
       await withTeo(fixture)
-      const { result, after } = await using(engineFor(fixture, recordings([])), async (engine) => {
-        const id = farol(await traktItems(engine))!.id
-        const result = await ok(engine.run(traktWatchEdit({ person: 'teo', id, rating: 5, author: AUTHOR })))
-        return { result, after: farol(await traktItems(engine)) }
-      })
+      const { result, after } = await using(
+        engineFor(fixture, recordings([])),
+        async (engine) => {
+          const id = farol(await traktItems(engine))!.id
+          const result = await ok(
+            engine.run(
+              traktWatchEdit({ person: 'teo', id, rating: 5, author: AUTHOR }),
+            ),
+          )
+          return { result, after: farol(await traktItems(engine)) }
+        },
+      )
 
       expect(result.sent).toBe(false)
-      expect(result.warnings).toEqual([expect.stringContaining('o envio ao Trakt falhou')])
+      expect(result.warnings).toEqual([
+        expect.stringContaining('o envio ao Trakt falhou'),
+      ])
       expect(after).toMatchObject({ day: '2025-02-03', rating: 5 })
     })
 
     test('a refused grant asks her to reconnect and keeps the change', async () => {
       const fixture = useFixture()
       await withTeo(fixture)
-      const { result, items } = await using(engineFor(fixture, recordings([]), TRAKT_REVOKED), async (engine) => {
-        const id = farol(await traktItems(engine))!.id
-        const result = await ok(engine.run(traktWatchRemove({ person: 'teo', id, author: AUTHOR })))
-        return { result, items: await traktItems(engine) }
-      })
+      const { result, items } = await using(
+        engineFor(fixture, recordings([]), TRAKT_REVOKED),
+        async (engine) => {
+          const id = farol(await traktItems(engine))!.id
+          const result = await ok(
+            engine.run(traktWatchRemove({ person: 'teo', id, author: AUTHOR })),
+          )
+          return { result, items: await traktItems(engine) }
+        },
+      )
 
       expect(result).toMatchObject({
         sent: false,
@@ -1055,10 +1304,15 @@ describe('trakt', () => {
     test('without her Trakt connected, a Trakt watch is not hers to change', async () => {
       const fixture = useFixture()
       await withTeo(fixture)
-      const done = await using(engineFor(fixture, recordings([]), null, false), async (engine) => {
-        const id = farol(await traktItems(engine))!.id
-        return engine.run(traktWatchEdit({ person: 'teo', id, rating: 5, author: AUTHOR }))
-      })
+      const done = await using(
+        engineFor(fixture, recordings([]), null, false),
+        async (engine) => {
+          const id = farol(await traktItems(engine))!.id
+          return engine.run(
+            traktWatchEdit({ person: 'teo', id, rating: 5, author: AUTHOR }),
+          )
+        },
+      )
 
       expect(done.exitCode).not.toBe(0)
       expect(done.output).toMatchObject({
@@ -1082,7 +1336,13 @@ describe('tvtime', () => {
     zipOf(
       readdirSync(join(TVTIME, name))
         .sort()
-        .map((file) => [`${folder}${file}`, readFileSync(join(TVTIME, name, file))] as const),
+        .map(
+          (file) =>
+            [
+              `${folder}${file}`,
+              readFileSync(join(TVTIME, name, file)),
+            ] as const,
+        ),
     )
 
   const GDPR_ZIP = zipFolder('gdpr-data', 'gdpr-data/')
@@ -1107,17 +1367,35 @@ describe('tvtime', () => {
 
   /** A folder of the fixture as the ZIP the service gave, inside `folder`. */
 
-  const importZip = (fixture: Fixture, content: Uint8Array, person = 'vera', original = 'gdpr-data.zip') =>
-    fixture.ok(importTvTime({ person, original, content, author: AUTHOR }), TMDB_ON)
+  const importZip = (
+    fixture: Fixture,
+    content: Uint8Array,
+    person = 'vera',
+    original = 'gdpr-data.zip',
+  ) =>
+    fixture.ok(
+      importTvTime({ person, original, content, author: AUTHOR }),
+      TMDB_ON,
+    )
 
   /** Her Fatos on films: tvtime-shows.test.ts has the Séries de TV. */
-  const FILMS = "pessoa = 'vera' AND filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')"
+  const FILMS =
+    "pessoa = 'vera' AND filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')"
 
   const veraFacts = (fixture: Fixture) =>
     Promise.all([
-      query(fixture, `SELECT filme_id, nota, data, fonte FROM notas WHERE ${FILMS} ORDER BY filme_id, data`),
-      query(fixture, `SELECT filme_id, data, fonte FROM ja_visto WHERE ${FILMS} ORDER BY filme_id, data`),
-      query(fixture, `SELECT filme_id, data, fonte FROM watchlist WHERE ${FILMS} ORDER BY filme_id`),
+      query(
+        fixture,
+        `SELECT filme_id, nota, data, fonte FROM notas WHERE ${FILMS} ORDER BY filme_id, data`,
+      ),
+      query(
+        fixture,
+        `SELECT filme_id, data, fonte FROM ja_visto WHERE ${FILMS} ORDER BY filme_id, data`,
+      ),
+      query(
+        fixture,
+        `SELECT filme_id, data, fonte FROM watchlist WHERE ${FILMS} ORDER BY filme_id`,
+      ),
     ])
 
   /** The names inside a ZIP and the text of all its members. */
@@ -1140,7 +1418,12 @@ describe('tvtime', () => {
         importLetterboxd({
           person: 'olga',
           original: 'letterboxd.zip',
-          content: zipOf([['watched.csv', 'Date,Name,Year,Letterboxd URI\n2024-07-16,Vento Norte,2020,https://boxd.it/9a7\n']]),
+          content: zipOf([
+            [
+              'watched.csv',
+              'Date,Name,Year,Letterboxd URI\n2024-07-16,Vento Norte,2020,https://boxd.it/9a7\n',
+            ],
+          ]),
           author: AUTHOR,
         }),
         TMDB_ON,
@@ -1160,7 +1443,10 @@ describe('tvtime', () => {
         TMDB_ON,
       )
       expect(
-        await query(fixture, "SELECT pessoa, data, fonte FROM ja_visto WHERE filme_id = 'tt9000104' ORDER BY pessoa"),
+        await query(
+          fixture,
+          "SELECT pessoa, data, fonte FROM ja_visto WHERE filme_id = 'tt9000104' ORDER BY pessoa",
+        ),
       ).toEqual([
         ['olga', '2024-07-16', 'Letterboxd de Olga'],
         ['vera', '2024-03-03', 'TV Time de Vera'],
@@ -1171,10 +1457,19 @@ describe('tvtime', () => {
   describe('importTvTime, the Liberator export', () => {
     test('films come by their tconst; one without it waits in the queue', async () => {
       const fixture = useFixture()
-      const report = await importZip(fixture, LIBERATOR_ZIP, 'vera', 'tv-time-export.zip')
+      const report = await importZip(
+        fixture,
+        LIBERATOR_ZIP,
+        'vera',
+        'tv-time-export.zip',
+      )
 
-      expect(report.outsideCatalog).toEqual([{ film: 'tt9099999', title: 'Fora do Catálogo' }])
-      expect(report.queue.map((i) => [i.name, i.year])).toEqual([['Filme Perdido', null]])
+      expect(report.outsideCatalog).toEqual([
+        { film: 'tt9099999', title: 'Fora do Catálogo' },
+      ])
+      expect(report.queue.map((i) => [i.name, i.year])).toEqual([
+        ['Filme Perdido', null],
+      ])
       const [ratings, seen, watchlist] = await veraFacts(fixture)
       expect(ratings).toEqual([
         ['tt9000202', 4, '2025-03-08', 'TV Time de Vera'],
@@ -1186,13 +1481,17 @@ describe('tvtime', () => {
         // No watched_at: the day it was added.
         ['tt9000601', '2024-02-01', 'TV Time de Vera'],
       ])
-      expect(watchlist).toEqual([['tt9000301', '2024-10-05', 'TV Time de Vera']])
+      expect(watchlist).toEqual([
+        ['tt9000301', '2024-10-05', 'TV Time de Vera'],
+      ])
 
       const kept = unzipped(fixture.docs.bytes(report.file))
       expect(kept.names).toEqual(['movies.json', 'shows.json'])
       expect(kept.text).not.toContain('LISTA-NAO-LER')
       // Without TV Time's own ids: the IMDb id and what the reader takes.
-      const movies = new Zip(fixture.docs.bytes(report.file)).read('movies.json').toString('utf8')
+      const movies = new Zip(fixture.docs.bytes(report.file))
+        .read('movies.json')
+        .toString('utf8')
       expect(movies).not.toContain('tvdb')
       expect(kept.text).not.toContain('uuid')
     })
@@ -1205,8 +1504,15 @@ describe('tvtime', () => {
     })
   })
 
-  const tvtimeShowsImportZip = (fixture: Fixture, content: Uint8Array, original = 'gdpr-data.zip') =>
-    fixture.ok(importTvTime({ person: 'vera', original, content, author: AUTHOR }), TMDB_ON)
+  const tvtimeShowsImportZip = (
+    fixture: Fixture,
+    content: Uint8Array,
+    original = 'gdpr-data.zip',
+  ) =>
+    fixture.ok(
+      importTvTime({ person: 'vera', original, content, author: AUTHOR }),
+      TMDB_ON,
+    )
 
   const history = (fixture: Fixture) =>
     query(
@@ -1246,8 +1552,15 @@ describe('tvtime', () => {
     })
   })
 
-  const importFile = (fixture: Fixture, original: string, content: Uint8Array) =>
-    fixture.ok(importTvTime({ person: 'vera', original, content, author: AUTHOR }), TMDB_ON)
+  const importFile = (
+    fixture: Fixture,
+    original: string,
+    content: Uint8Array,
+  ) =>
+    fixture.ok(
+      importTvTime({ person: 'vera', original, content, author: AUTHOR }),
+      TMDB_ON,
+    )
 
   test('a film with no IMDb id waits in the queue with its year', async () => {
     const fixture = useFixture()
@@ -1255,8 +1568,14 @@ describe('tvtime', () => {
       'uuid,tvdb_id,imdb_id,title,year,created_at,watched_at,is_watched,rewatch_count',
       'x,900999,,Filme Perdido,2011,2022-12-25T18:00:00Z,2022-12-25T18:00:00Z,true,0',
     ].join('\n')
-    const report = await importFile(fixture, 'tvtime-export.zip', zipOf([['tvtime-movies.csv', movies]]))
-    expect(report.queue.map((i) => [i.name, i.year])).toEqual([['Filme Perdido', 2011]])
+    const report = await importFile(
+      fixture,
+      'tvtime-export.zip',
+      zipOf([['tvtime-movies.csv', movies]]),
+    )
+    expect(report.queue.map((i) => [i.name, i.year])).toEqual([
+      ['Filme Perdido', 2011],
+    ])
   })
 })
 
@@ -1270,13 +1589,24 @@ describe('my data', () => {
   const AUTHOR = { name: 'Teste', email: 'teste@example.org' }
 
   /** A new Conta, her own Pessoa, one Pessoa she keeps and their Session. */
-  const signUpWith = async (fixture: Fixture, sub: string, name: string, kept: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${name.toLowerCase()}@example.org`, name }))
+  const signUpWith = async (
+    fixture: Fixture,
+    sub: string,
+    name: string,
+    kept: string,
+  ) => {
+    const result = await fixture.ok(
+      signIn({ sub, email: `${name.toLowerCase()}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     const person = result.login.person
     const as: RunOptions = { account: result.account, owner: person }
     await fixture.ok(personCreate({ name: kept, author: AUTHOR }), {}, as)
-    const opened = await fixture.ok(recommendSession({ attendees: [person, kept.toLowerCase()], count: 3 }), {}, as)
+    const opened = await fixture.ok(
+      recommendSession({ attendees: [person, kept.toLowerCase()], count: 3 }),
+      {},
+      as,
+    )
     return { account: result.account, person, session: opened.session.id }
   }
 
@@ -1290,8 +1620,12 @@ describe('my data', () => {
     const ana = await signUpWith(fixture, 'sub-ana', 'Ana', 'Caio')
     const beto = await signUpWith(fixture, 'sub-beto', 'Beto', 'Duda')
     // users.sqlite as the engine names it on either store.
-    const db = new DatabaseSync(fixture.vars.FILMES_USERS_DB ?? join(fixture.root, 'filmes-users.sqlite'))
-    db.prepare("INSERT INTO person_access VALUES ('caio', ?, 'keeper')").run(beto.account)
+    const db = new DatabaseSync(
+      fixture.vars.FILMES_USERS_DB ?? join(fixture.root, 'filmes-users.sqlite'),
+    )
+    db.prepare("INSERT INTO person_access VALUES ('caio', ?, 'keeper')").run(
+      beto.account,
+    )
     db.close()
 
     const { members } = await zipOf(fixture, ana.account)
@@ -1311,7 +1645,9 @@ describe('my data', () => {
   const VILA = 'tt9050701'
 
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${name.toLowerCase()}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${name.toLowerCase()}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     const person = result.login.person
     const as: RunOptions = { account: result.account, owner: person }
@@ -1319,7 +1655,9 @@ describe('my data', () => {
   }
 
   const exported = async (fixture: Fixture, account: string) => {
-    const members = unzipStored((await fixture.ok(exportMyData({ account }))).content)
+    const members = unzipStored(
+      (await fixture.ok(exportMyData({ account }))).content,
+    )
     const manifest = JSON.parse(String(members.get('manifest.json'))) as {
       files: Array<{ path: string; kind: string }>
     }
@@ -1332,7 +1670,11 @@ describe('my data', () => {
     const beto = await signUp(fixture, 'sub-beto', 'Beto')
     for (const conta of [ana, beto]) {
       const { person, as } = conta
-      await fixture.ok(markEpisodes({ person, show: VILA, upTo: 'tt9050712' }), {}, as)
+      await fixture.ok(
+        markEpisodes({ person, show: VILA, upTo: 'tt9050712' }),
+        {},
+        as,
+      )
       await fixture.ok(favoritesSet({ person, films: ['tt9000101'] }), {}, as)
       await fixture.ok(
         subscribePush(person, {
@@ -1344,8 +1686,16 @@ describe('my data', () => {
         as,
       )
       await fixture.ok(stremioConnect({ person }), {}, as)
-      const { household: slug } = await fixture.ok(createHousehold({ name: `Casa de ${person}` }), {}, as)
-      await fixture.ok(addToCollection({ household: slug, film: 'tt9000101', format: 'disc' }), {}, as)
+      const { household: slug } = await fixture.ok(
+        createHousehold({ name: `Casa de ${person}` }),
+        {},
+        as,
+      )
+      await fixture.ok(
+        addToCollection({ household: slug, film: 'tt9000101', format: 'disc' }),
+        {},
+        as,
+      )
     }
     fixture.docs.write('household-offers/casa-de-ana.json', '{}\n')
 
@@ -1361,18 +1711,33 @@ describe('my data', () => {
       'household-collections/casa-de-ana.json': 'household-collections',
     })
     for (const path of kinds.keys()) expect(members.has(path)).toBe(true)
-    expect([...kinds.keys()].filter((path) => /beto|household-offers/.test(path))).toEqual([])
+    expect(
+      [...kinds.keys()].filter((path) => /beto|household-offers/.test(path)),
+    ).toEqual([])
     expect(String(members.get('episodes/ana.md'))).toContain('tt9050712')
     const readme = String(members.get('LEIAME.txt'))
-    for (const folder of ['episodes/', 'favorites/', 'push/', 'households/']) expect(readme).toContain(folder)
+    for (const folder of ['episodes/', 'favorites/', 'push/', 'households/'])
+      expect(readme).toContain(folder)
   })
 
   test('a Lista without numbers has no Position', async () => {
     const fixture = useFixture()
     const as = { owner: 'bruno' }
-    const list = await fixture.ok(listCreate({ title: 'Ponte', items: [{ film: 'tt9000201' }] }), {}, as)
-    const file = await fixture.ok(exportFilmList({ id: list.id, viewer: 'bruno' }), {}, as)
-    expect(file.content.split('\r\n')).toEqual(['imdbID,Title,Year,Review', 'tt9000201,Ponte Aérea,2016,', ''])
+    const list = await fixture.ok(
+      listCreate({ title: 'Ponte', items: [{ film: 'tt9000201' }] }),
+      {},
+      as,
+    )
+    const file = await fixture.ok(
+      exportFilmList({ id: list.id, viewer: 'bruno' }),
+      {},
+      as,
+    )
+    expect(file.content.split('\r\n')).toEqual([
+      'imdbID,Title,Year,Review',
+      'tt9000201,Ponte Aérea,2016,',
+      '',
+    ])
   })
 
   test('a server without Trakt refuses', async () => {
@@ -1386,7 +1751,9 @@ describe('my data', () => {
   test('the file is Python’s csv: quoted where needed, CRLF rows', async () => {
     const fixture = useFixture()
     const db = new DatabaseSync(fixture.database)
-    db.prepare("UPDATE filmes SET titulo = ? WHERE id = 'tt9000101'").run('Um "título", com\nquebra')
+    db.prepare("UPDATE filmes SET titulo = ? WHERE id = 'tt9000101'").run(
+      'Um "título", com\nquebra',
+    )
     db.close()
 
     const { content } = await fixture.ok(exportRatings('bruno', 'imdb'))

@@ -16,7 +16,10 @@ function hitSize(element: Element) {
   const drawn = after.content !== 'none' && after.position === 'absolute'
   return {
     width: Math.max(box.width, drawn ? Number.parseFloat(after.width) || 0 : 0),
-    height: Math.max(box.height, drawn ? Number.parseFloat(after.height) || 0 : 0),
+    height: Math.max(
+      box.height,
+      drawn ? Number.parseFloat(after.height) || 0 : 0,
+    ),
   }
 }
 
@@ -27,7 +30,8 @@ export function smallTapTargets(root: ParentNode = document.body) {
     if (box.width === 0 && box.height === 0) return []
     const { width, height } = hitSize(element)
     if (width + SLACK >= MIN && height + SLACK >= MIN) return []
-    const name = element.getAttribute('aria-label') ?? element.textContent?.trim() ?? ''
+    const name =
+      element.getAttribute('aria-label') ?? element.textContent?.trim() ?? ''
     return [`${name.slice(0, 40)}: ${Math.round(width)}×${Math.round(height)}`]
   })
 }

@@ -23,8 +23,10 @@ const SYSTEMS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bLinux\b/, 'Linux'],
 ]
 
-const first = (agent: string, table: ReadonlyArray<readonly [RegExp, string]>): string | null =>
-  table.find(([pattern]) => pattern.test(agent))?.[1] ?? null
+const first = (
+  agent: string,
+  table: ReadonlyArray<readonly [RegExp, string]>,
+): string | null => table.find(([pattern]) => pattern.test(agent))?.[1] ?? null
 
 /** "Chrome no Android" from a user agent; "Navegador" when the browser is
  * unknown, without " no ..." when the system is. */

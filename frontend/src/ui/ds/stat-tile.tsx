@@ -16,7 +16,9 @@ export function StatTile({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-2xs rounded-card bg-surface p-md">
-      <span className="font-display text-counter-title text-ink tabular-nums">{typeof value === 'number' ? formatNumber(value) : value}</span>
+      <span className="font-display text-counter-title text-ink tabular-nums">
+        {typeof value === 'number' ? formatNumber(value) : value}
+      </span>
       <span className="text-meta text-ink-2">{label}</span>
     </div>
   )
@@ -26,7 +28,8 @@ export function StatTile({
 // shows is a cell here. Hidden from the eye unless `visible`.
 
 /** A cell: a number is written in pt-BR, a text as it is. */
-const cellText = (cell: string | number) => (typeof cell === 'number' ? formatNumber(cell) : cell)
+const cellText = (cell: string | number) =>
+  typeof cell === 'number' ? formatNumber(cell) : cell
 
 export function ChartTable({
   caption,
@@ -99,9 +102,19 @@ function Column({ item, max }: { item: ColumnItem; max: number }) {
   const share = max > 0 ? item.value / max : 0
   return (
     <span className="flex min-w-0 flex-col items-center">
-      <span className="flex w-full flex-col items-center justify-end border-b border-rule-strong" style={{ height: PLOT }}>
-        {item.value > 0 ? <span className="text-tab text-ink tabular-nums">{formatNumber(item.value)}</span> : null}
-        <span className="block w-[70%] max-w-12 min-w-2 rounded-t-plate bg-stamp" style={{ height: `${share * (PLOT - 20)}px` }} />
+      <span
+        className="flex w-full flex-col items-center justify-end border-b border-rule-strong"
+        style={{ height: PLOT }}
+      >
+        {item.value > 0 ? (
+          <span className="text-tab text-ink tabular-nums">
+            {formatNumber(item.value)}
+          </span>
+        ) : null}
+        <span
+          className="block w-[70%] max-w-12 min-w-2 rounded-t-plate bg-stamp"
+          style={{ height: `${share * (PLOT - 20)}px` }}
+        />
       </span>
       <span className="pt-2xs text-tab text-ink-2">{item.label}</span>
     </span>
@@ -122,10 +135,15 @@ export function Columns({
   slot?: number
 }) {
   const [open, setOpen] = useState<string | null>(null)
-  const interactive = items.some((item) => item.details !== undefined || item.href !== undefined)
-  const nameOf = (item: ColumnItem) => `${head[0]} ${item.label}, ${head[1]} ${formatNumber(item.value)}`
+  const interactive = items.some(
+    (item) => item.details !== undefined || item.href !== undefined,
+  )
+  const nameOf = (item: ColumnItem) =>
+    `${head[0]} ${item.label}, ${head[1]} ${formatNumber(item.value)}`
   const max = Math.max(0, ...items.map((item) => item.value))
-  const scroller = useScrollToLatest<HTMLDivElement>(latestShare(items.map((item) => item.value)))
+  const scroller = useScrollToLatest<HTMLDivElement>(
+    latestShare(items.map((item) => item.value)),
+  )
   return (
     <figure data-chart className="m-0 flex w-full flex-col gap-xs">
       {/* The title the eye reads; the table's caption is the one a screen
@@ -134,7 +152,13 @@ export function Columns({
         {caption}
       </p>
       {/* A keyboard scrolls it too (WCAG 2.1.1). */}
-      <div aria-label={caption} className="scrollbar-pointer w-full overflow-x-auto" ref={scroller} role="region" tabIndex={0}>
+      <div
+        aria-label={caption}
+        className="scrollbar-pointer w-full overflow-x-auto"
+        ref={scroller}
+        role="region"
+        tabIndex={0}
+      >
         <div
           aria-hidden={!interactive}
           className="grid w-full"
@@ -171,7 +195,11 @@ export function Columns({
         </div>
       </div>
       {items.find((item) => item.label === open)?.details}
-      <ChartTable caption={caption} head={head} rows={items.map((item) => [item.label, item.value])} />
+      <ChartTable
+        caption={caption}
+        head={head}
+        rows={items.map((item) => [item.label, item.value])}
+      />
     </figure>
   )
 }

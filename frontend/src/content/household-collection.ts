@@ -26,7 +26,11 @@ export const readHouseholdSeen = createServerFn({ method: 'GET' })
   .validator((value: unknown) => {
     const input = (value ?? {}) as Record<string, unknown>
     const ids = input.ids
-    if (!Array.isArray(ids) || ids.length > 50 || !ids.every((id) => typeof id === 'string' && /^tt\d+$/.test(id)))
+    if (
+      !Array.isArray(ids) ||
+      ids.length > 50 ||
+      !ids.every((id) => typeof id === 'string' && /^tt\d+$/.test(id))
+    )
       throw new Error('film ids required')
     return { household: pathSlug(input.household), ids: ids as string[] }
   })
@@ -76,7 +80,9 @@ export const readHouseholdStats = createServerFn({ method: 'GET' })
 
 /** What `/reivindicar` shows (`claimPage`). */
 export const readClaimPage = createServerFn({ method: 'GET' })
-  .validator((value: unknown) => claimSearch((value ?? {}) as Record<string, unknown>))
+  .validator((value: unknown) =>
+    claimSearch((value ?? {}) as Record<string, unknown>),
+  )
   .handler(async ({ data }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appClaimPage } = await import('#/platform/owners')

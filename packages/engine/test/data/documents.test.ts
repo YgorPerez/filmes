@@ -61,7 +61,9 @@ describe('documents', () => {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: join(fixture.root, 'copy-users.sqlite'),
     }
-    expect(await fixture.ok(writeDocuments(documents, 'a copy'), copy)).toBe(documents.length)
+    expect(await fixture.ok(writeDocuments(documents, 'a copy'), copy)).toBe(
+      documents.length,
+    )
     const copied: StoredDocument[] = await fixture.ok(allDocuments, copy)
     expect(copied.map((d) => [d.path, Buffer.from(d.body).toString()])).toEqual(
       documents.map((d) => [d.path, Buffer.from(d.body).toString()]),
@@ -80,7 +82,8 @@ describe('documents', () => {
   // The DataStore over the fixture's filmes-dados: documents by their
   // relative path, through the engine's own layer.
 
-  const store = <A, E>(use: (s: DataStoreShape) => Effect.Effect<A, E>) => Effect.flatMap(DataStore, use)
+  const store = <A, E>(use: (s: DataStoreShape) => Effect.Effect<A, E>) =>
+    Effect.flatMap(DataStore, use)
 
   describe('DataStore', () => {
     test('reads a Pessoa by her path in filmes-dados', async () => {
@@ -91,7 +94,9 @@ describe('documents', () => {
 
     test('a path with no document reads as null', async () => {
       const fixture = useFixture()
-      expect(await fixture.ok(store((s) => s.read('people/ninguem.md')))).toBe(null)
+      expect(await fixture.ok(store((s) => s.read('people/ninguem.md')))).toBe(
+        null,
+      )
     })
 
     test('lists the documents under a prefix, by relative path', async () => {
@@ -116,7 +121,9 @@ describe('documents', () => {
         ),
       )
       expect(fixture.docs.read('scratch/a.md')).toBe('olá\n')
-      expect(await fixture.ok(store((s) => s.readBytes('imports/zed/b.bin')))).toEqual(bytes)
+      expect(
+        await fixture.ok(store((s) => s.readBytes('imports/zed/b.bin'))),
+      ).toEqual(bytes)
       await fixture.ok(store((s) => s.remove('scratch/a.md')))
       expect(fixture.docs.exists('scratch/a.md')).toBe(false)
       await fixture.ok(store((s) => s.remove('scratch/a.md')))
@@ -130,21 +137,28 @@ describe('documents', () => {
         })
     })
 
-    test.skipIf(onSqlite)('without FILMES_DADOS, a read is missing_config', async () => {
-      const fixture = useFixture()
-      const outcome = await fixture.run(
-        store((s) => s.read('people/bruno.md')),
-        { FILMES_DADOS: undefined },
-      )
-      expect(outcome).toMatchObject({
-        output: { error: { code: 'missing_config' } },
-      })
-    })
+    test.skipIf(onSqlite)(
+      'without FILMES_DADOS, a read is missing_config',
+      async () => {
+        const fixture = useFixture()
+        const outcome = await fixture.run(
+          store((s) => s.read('people/bruno.md')),
+          { FILMES_DADOS: undefined },
+        )
+        expect(outcome).toMatchObject({
+          output: { error: { code: 'missing_config' } },
+        })
+      },
+    )
   })
 })
 
 describe('data folder guard', () => {
-  const SOURCES = ['packages/engine/src', 'packages/mcp-server/src', 'frontend/src']
+  const SOURCES = [
+    'packages/engine/src',
+    'packages/mcp-server/src',
+    'frontend/src',
+  ]
 
   const DATA = 'packages/engine/src/data/'
 
@@ -152,16 +166,24 @@ describe('data folder guard', () => {
 
   const sourceFiles = (folder: string): string[] =>
     readdirSync(join(ROOT, folder), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile() && /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name))
+      .filter(
+        (entry) =>
+          entry.isFile() &&
+          /\.tsx?$/.test(entry.name) &&
+          !/\.test\.tsx?$/.test(entry.name),
+      )
       .map((entry) => relative(ROOT, join(entry.parentPath, entry.name)))
 
   /** Why a source file breaks the rule, or null. In the app, the folder's
    * variable beside `node:fs` is a read of it too. */
   const dataFolderAccess = (text: string, app = false): string | null => {
-    if (/\.path\(\s*['"]data['"]\s*\)/.test(text)) return "reads env.path('data')"
+    if (/\.path\(\s*['"]data['"]\s*\)/.test(text))
+      return "reads env.path('data')"
     const fs = /from 'node:fs(\/promises)?'/.test(text)
-    if (fs && /\blocate\(/.test(text)) return 'imports node:fs beside a DataStore location'
-    if (app && fs && /\b(DATA_REPO_PATH|FILMES_DADOS)\b/.test(text)) return 'imports node:fs beside the data folder variable'
+    if (fs && /\blocate\(/.test(text))
+      return 'imports node:fs beside a DataStore location'
+    if (app && fs && /\b(DATA_REPO_PATH|FILMES_DADOS)\b/.test(text))
+      return 'imports node:fs beside the data folder variable'
     return null
   }
 
@@ -170,17 +192,33 @@ describe('data folder guard', () => {
       const offenders = SOURCES.flatMap(sourceFiles)
         .filter((file) => !file.startsWith(DATA))
         .flatMap((file) => {
-          const why = dataFolderAccess(readFileSync(join(ROOT, file), 'utf8'), file.startsWith(APP))
+          const why = dataFolderAccess(
+            readFileSync(join(ROOT, file), 'utf8'),
+            file.startsWith(APP),
+          )
           return why === null ? [] : [`${file}: ${why}`]
         })
       expect(offenders).toEqual([])
     })
 
     test('catches the folder read from the environment and fs beside a location', () => {
-      expect(dataFolderAccess("const root = yield* env.path('data')")).not.toBeNull()
-      expect(dataFolderAccess("import { rmSync } from 'node:fs'\nconst f = yield* store.locate(p)")).not.toBeNull()
-      expect(dataFolderAccess("import { readdirSync } from 'node:fs'\nreaddirSync(env.DATA_REPO_PATH)", true)).not.toBeNull()
-      expect(dataFolderAccess("const db = yield* env.path('database')")).toBe(null)
+      expect(
+        dataFolderAccess("const root = yield* env.path('data')"),
+      ).not.toBeNull()
+      expect(
+        dataFolderAccess(
+          "import { rmSync } from 'node:fs'\nconst f = yield* store.locate(p)",
+        ),
+      ).not.toBeNull()
+      expect(
+        dataFolderAccess(
+          "import { readdirSync } from 'node:fs'\nreaddirSync(env.DATA_REPO_PATH)",
+          true,
+        ),
+      ).not.toBeNull()
+      expect(dataFolderAccess("const db = yield* env.path('database')")).toBe(
+        null,
+      )
     })
   })
 })
@@ -245,7 +283,9 @@ describe('limits', () => {
         const ofAna = await engine.run(burst(1), ana.as)
         const ofBeto = await engine.run(burst(100), beto.as)
         expect(ofAna.exitCode === 0 && ofAna.output.at(-1)).toBe('rate_limited')
-        expect(ofBeto.exitCode === 0 && ofBeto.output).toEqual(Array(25).fill('ok'))
+        expect(ofBeto.exitCode === 0 && ofBeto.output).toEqual(
+          Array(25).fill('ok'),
+        )
       } finally {
         await engine.dispose()
       }
@@ -261,12 +301,16 @@ describe('limits', () => {
 
   /** `ok`, or the error's code. */
   const codeOf = (exit: { exitCode: number; output: unknown }) =>
-    exit.exitCode === 0 ? 'ok' : (exit.output as { error: { code: string } }).error.code
+    exit.exitCode === 0
+      ? 'ok'
+      : (exit.output as { error: { code: string } }).error.code
 
   describe('maintenance (#483)', () => {
     test('FILMES_MAINTENANCE takes only 0 or 1', async () => {
       const fixture = useFixture()
-      expect(codeOf(await fixture.run(storeAnswers, { FILMES_MAINTENANCE: 'sim' }))).toBe('invalid_config')
+      expect(
+        codeOf(await fixture.run(storeAnswers, { FILMES_MAINTENANCE: 'sim' })),
+      ).toBe('invalid_config')
     })
   })
 
@@ -275,9 +319,21 @@ describe('limits', () => {
       const fixture = useFixture()
       quotas(fixture, { people: 1 })
       const ana = await signUp(fixture, 'ana', 'Ana')
-      await fixture.ok(personCreate({ name: 'Caio', author: AUTHOR }), {}, ana.as)
-      const opened = await fixture.ok(recommendSession({ attendees: ['ana', 'caio'], count: 3 }), {}, ana.as)
-      const joined = await fixture.run(joinSession({ session: opened.session.id, name: 'Dora' }), {}, { account: null })
+      await fixture.ok(
+        personCreate({ name: 'Caio', author: AUTHOR }),
+        {},
+        ana.as,
+      )
+      const opened = await fixture.ok(
+        recommendSession({ attendees: ['ana', 'caio'], count: 3 }),
+        {},
+        ana.as,
+      )
+      const joined = await fixture.run(
+        joinSession({ session: opened.session.id, name: 'Dora' }),
+        {},
+        { account: null },
+      )
       expect(codeOf(joined)).toBe('quota_exceeded')
     })
 
@@ -306,7 +362,8 @@ describe('limits', () => {
         error: {
           code: 'quota_exceeded',
           reason: 'imports_quota',
-          message: 'Esta conta já fez 1 import hoje, o limite. Tente de novo amanhã.',
+          message:
+            'Esta conta já fez 1 import hoje, o limite. Tente de novo amanhã.',
         },
       })
       expect(codeOf(await importing(other, '2026-11-21'))).toBe('ok')
@@ -318,11 +375,20 @@ describe('limits', () => {
       const fixture = useFixture()
       await signUp(fixture, 'ana', 'Ana')
       const closed = { newAccounts: false }
-      expect(await fixture.ok(signIn({ sub: 'beto', email: 'beto@example.org', name: 'Beto' }, closed))).toEqual({
+      expect(
+        await fixture.ok(
+          signIn(
+            { sub: 'beto', email: 'beto@example.org', name: 'Beto' },
+            closed,
+          ),
+        ),
+      ).toEqual({
         kind: 'limited',
       })
       expect(fixture.docs.exists('people/beto.md')).toBe(false)
-      const again = await fixture.ok(signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }, closed))
+      const again = await fixture.ok(
+        signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }, closed),
+      )
       expect(again.kind).toBe('account')
     })
   })
@@ -366,7 +432,9 @@ describe('limits', () => {
       expect(pyStrValue(date)).toBe('2026-01-05')
       expect(pyReprValue(date)).toBe('datetime.date(2026, 1, 5)')
       expect(yamlToJson(new Map([['d', date]]))).toEqual({ d: '2026-01-05' })
-      expect(() => pyIterate(date)).toThrow("TypeError: 'datetime.date' object is not iterable")
+      expect(() => pyIterate(date)).toThrow(
+        "TypeError: 'datetime.date' object is not iterable",
+      )
     })
   })
 })
@@ -377,7 +445,11 @@ describe('data reload', () => {
   const traktZip = () =>
     zipOf(
       ['ratings-movies.json', 'watched-history-1.json'].map(
-        (name) => [`trakt-export/${name}`, readFileSync(join(ROOT, 'tests/fixture/trakt', name))] as const,
+        (name) =>
+          [
+            `trakt-export/${name}`,
+            readFileSync(join(ROOT, 'tests/fixture/trakt', name)),
+          ] as const,
       ),
     )
 
@@ -386,7 +458,9 @@ describe('data reload', () => {
     const db = new DatabaseSync(database, { readOnly: true })
     try {
       const names = db
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        )
         .all()
         .map((row) => String(row['name']))
       return Object.fromEntries(
@@ -438,11 +512,25 @@ describe('data reload', () => {
           target: 'tt9000101',
         }),
       )
-      await fixture.ok(personSeen({ person: 'olga', film: 'tt9000102', rating: '4' }))
-      await fixture.ok(watchlistAdd({ person: 'olga', film: 'tt9000301', addedBy: 'bruno' }))
-      const { session } = await fixture.ok(recommendSession({ attendees: ['dono', 'bruno'] }))
-      await fixture.ok(watch('bruno', { film: 'tt9000103', rating: 7, text: 'Vidro.' }), {}, { owner: 'bruno' })
-      await fixture.ok(watch('bruno', { film: 'tt9000104' }), {}, { owner: 'bruno' })
+      await fixture.ok(
+        personSeen({ person: 'olga', film: 'tt9000102', rating: '4' }),
+      )
+      await fixture.ok(
+        watchlistAdd({ person: 'olga', film: 'tt9000301', addedBy: 'bruno' }),
+      )
+      const { session } = await fixture.ok(
+        recommendSession({ attendees: ['dono', 'bruno'] }),
+      )
+      await fixture.ok(
+        watch('bruno', { film: 'tt9000103', rating: 7, text: 'Vidro.' }),
+        {},
+        { owner: 'bruno' },
+      )
+      await fixture.ok(
+        watch('bruno', { film: 'tt9000104' }),
+        {},
+        { owner: 'bruno' },
+      )
 
       const reload = await fixture.ok(reloadData, { FILMES_BANCO: before })
 
@@ -454,7 +542,9 @@ describe('data reload', () => {
 
   test('a second reload leaves unchanged facts in place', async () => {
     const fixture = useFixture()
-    await fixture.ok(personSeen({ person: 'bruno', film: 'tt9000102', rating: '4' }))
+    await fixture.ok(
+      personSeen({ person: 'bruno', film: 'tt9000102', rating: '4' }),
+    )
     expect((await fixture.ok(reloadData)).people).toContain('bruno')
     using db = new DatabaseSync(fixture.database)
     db.exec(`CREATE TRIGGER keep_ratings BEFORE DELETE ON notas BEGIN
@@ -466,7 +556,10 @@ describe('data reload', () => {
   // into a `## Já vistos` line of hers with its day, Nota, Resenha, spoiler, "só eu" and Revisão, and the document goes. The
   // watch keeps the entry's id: its Fato and its target (`diary:<id>`) stay, so Curtidas and comments still find it.
   describe('the Diário entries move into the Histórico', () => {
-    const entry = (fields: Record<string, string | number | boolean | null>, writeup = '') =>
+    const entry = (
+      fields: Record<string, string | number | boolean | null>,
+      writeup = '',
+    ) =>
       `---\n${Object.entries(fields)
         .map(([key, value]) => `${key}: ${value === null ? 'null' : value}\n`)
         .join('')}---\n${writeup}`
@@ -504,7 +597,9 @@ describe('data reload', () => {
     }
 
     const signUp = async (fixture: Fixture, sub: string, name: string) => {
-      const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+      const result = await fixture.ok(
+        signIn({ sub, email: `${sub}@example.org`, name }),
+      )
       if (result.kind !== 'account') throw new Error('no account')
       const as: RunOptions = {
         account: result.account,
@@ -544,7 +639,9 @@ describe('data reload', () => {
       )
       await fixture.ok(reloadData)
       await fixture.ok(heart({ target: 'diary:2026-11-15-1' }), {}, ana.as)
-      const counts = await fixture.ok(socialCounts({ targets: ['diary:2026-11-15-1'], viewer: ana.person }))
+      const counts = await fixture.ok(
+        socialCounts({ targets: ['diary:2026-11-15-1'], viewer: ana.person }),
+      )
       expect(counts[0]).toMatchObject({
         target: 'diary:2026-11-15-1',
         hearts: 1,
@@ -562,7 +659,11 @@ describe('data reload', () => {
 
       expect(fixture.docs.exists(broken)).toBe(true)
       expect(fixture.docs.exists('diary/bruno/2026-11-15-1.md')).toBe(false)
-      expect((await fixture.ok(history({ person: 'bruno', viewer: 'bruno' }))).items.map((item) => item.target)).toEqual(
+      expect(
+        (
+          await fixture.ok(history({ person: 'bruno', viewer: 'bruno' }))
+        ).items.map((item) => item.target),
+      ).toEqual(
         expect.arrayContaining(['diary:2026-11-15-1', 'diary:2026-11-18-1']),
       )
     })

@@ -10,15 +10,32 @@ import {
   useCallback,
   type KeyboardEvent,
 } from 'react'
-import { SESSION_PARAMS, listFieldsOf, triName, type ListOptions, type ListState } from '#/content/gallery-search'
-import { ADJUST, SEED_GRID, type TagChip, TAG_PICKER, labelOf } from './request-summary'
+import {
+  SESSION_PARAMS,
+  listFieldsOf,
+  triName,
+  type ListOptions,
+  type ListState,
+} from '#/content/gallery-search'
+import {
+  ADJUST,
+  SEED_GRID,
+  type TagChip,
+  TAG_PICKER,
+  labelOf,
+} from './request-summary'
 import { FilterFields } from './ds/filter-fields'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET, clearGroup, type FilterState } from './ds/filter-state'
 import { useHydrated } from './post-form'
 import { LIST_FILTERS, listGroups, GALLERY } from './gallery-query'
 import { useLearned, TriToggle } from './list-filters'
-import type { SeedGridFilters, PanelSlider, PopularTag, TagMatch } from '@filmes/engine'
+import type {
+  SeedGridFilters,
+  PanelSlider,
+  PopularTag,
+  TagMatch,
+} from '@filmes/engine'
 import type { SeedLoaders } from '#/content/people'
 import type { GridTile, TagAnswer } from '#/platform/people'
 import { SessionCover } from './session-frame'
@@ -26,7 +43,13 @@ import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
 import { QuickMenu, type Choice } from './gallery'
 import { PosterCardSkeleton } from './ds/poster'
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from './shadcn/carousel'
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from './shadcn/carousel'
 import { controlValues } from './session-actions'
 import { panelDefaultField, panelField } from '#/content/session-request'
 import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
@@ -41,9 +64,13 @@ import { Option } from './ds/option'
 // them went away. One state holds every group and posts it once, as hidden fields under the names it always posted;
 // before the JavaScript, each step's groups are the plain form's three-way fields.
 
-const paramNames = Object.values(SESSION_PARAMS).flatMap((p) => [p.include, p.exclude])
+const paramNames = Object.values(SESSION_PARAMS).flatMap((p) => [
+  p.include,
+  p.exclude,
+])
 
-const nameOf = (group: string) => triName(SESSION_PARAMS, group as keyof typeof SESSION_PARAMS)
+const nameOf = (group: string) =>
+  triName(SESSION_PARAMS, group as keyof typeof SESSION_PARAMS)
 
 /** The form's data with `next` in place of the filters it holds, before
  * the hidden fields redraw. */
@@ -58,10 +85,24 @@ function formDataWith(form: HTMLFormElement, next: ListState) {
 
 /** A section of a step: its title, then its fields; an `h3` under the
  * step's question. `id` is where a link lands. */
-export function AdjustSection({ id, title, lead, children }: { id?: string; title: string; lead?: string; children: ReactNode }) {
+export function AdjustSection({
+  id,
+  title,
+  lead,
+  children,
+}: {
+  id?: string
+  title: string
+  lead?: string
+  children: ReactNode
+}) {
   const heading = useId()
   return (
-    <section id={id} aria-labelledby={heading} className="flex scroll-mt-16 flex-col gap-lg">
+    <section
+      id={id}
+      aria-labelledby={heading}
+      className="flex scroll-mt-16 flex-col gap-lg"
+    >
       <div className="flex flex-col gap-xs">
         <h3 id={heading} className="font-display text-title">
           {title}
@@ -76,7 +117,10 @@ export function AdjustSection({ id, title, lead, children }: { id?: string; titl
 /** The groups as the steps name them: the Climas said as the Session's
  * (#1040), the people as "Com um diretor ou ator?", and the services,
  * under Só o que temos, marked or not (#1645). */
-function namedGroups(groups: readonly FilterGroup[], picked: readonly string[]): FilterGroup[] {
+function namedGroups(
+  groups: readonly FilterGroup[],
+  picked: readonly string[],
+): FilterGroup[] {
   const named: Readonly<Record<string, Partial<FilterGroup>>> = {
     moods: {
       title: LIST_FILTERS.sessionMoods,
@@ -105,7 +149,12 @@ export type RequestFiltersProps = {
 /** The one state of the list filters, with what the searches found, and
  * the groups as the steps name them. `fields` posts it, inside the
  * form; `groups(ids)` draws some of the groups, where a step shows them. */
-export function useRequestFilters({ lists, initial, moods = [], onChange }: RequestFiltersProps) {
+export function useRequestFilters({
+  lists,
+  initial,
+  moods = [],
+  onChange,
+}: RequestFiltersProps) {
   const live = useHydrated()
   const [state, setState] = useState(initial)
   const { learned, learn } = useLearned(state)
@@ -124,7 +173,10 @@ export function useRequestFilters({ lists, initial, moods = [], onChange }: Requ
   }
   /** Takes the values of `groups` out; nothing when none is on. */
   const clear = (groups: readonly string[]) => {
-    const next = groups.reduce((filters, group) => clearGroup(filters, group), latest.current)
+    const next = groups.reduce(
+      (filters, group) => clearGroup(filters, group),
+      latest.current,
+    )
     if (groups.some((group) => latest.current[group] !== undefined)) apply(next)
   }
   // The hidden fields come with the hydration: the form's data is read
@@ -134,7 +186,8 @@ export function useRequestFilters({ lists, initial, moods = [], onChange }: Requ
     changed.current = onChange
   }, [onChange])
   useEffect(() => {
-    if (live && lists && form.current !== null) changed.current?.(new FormData(form.current))
+    if (live && lists && form.current !== null)
+      changed.current?.(new FormData(form.current))
   }, [live, lists])
   const fields = (
     <div
@@ -144,7 +197,8 @@ export function useRequestFilters({ lists, initial, moods = [], onChange }: Requ
         const target = form.current
         if (!target || (!live && lists)) return
         const collect = ({ formData }: FormDataEvent) => {
-          for (const [name, value] of listFieldsOf(state, SESSION_PARAMS)) formData.append(name, value)
+          for (const [name, value] of listFieldsOf(state, SESSION_PARAMS))
+            formData.append(name, value)
         }
         target.addEventListener('formdata', collect)
         return () => target.removeEventListener('formdata', collect)
@@ -152,7 +206,9 @@ export function useRequestFilters({ lists, initial, moods = [], onChange }: Requ
     />
   )
   // The services' group has values to show (#1645).
-  const services = all.some((group) => group.id === 'services' && group.options.length > 0)
+  const services = all.some(
+    (group) => group.id === 'services' && group.options.length > 0,
+  )
   return { state, all, apply, clear, learn, live, fields, services }
 }
 
@@ -161,16 +217,36 @@ export type RequestFilters = ReturnType<typeof useRequestFilters>
 /** Some of the filter groups, by id, in a step: the Galeria's group with
  * its chips and search, or, before the JavaScript, the plain form's
  * three-way fields. A group the options do not have is left out. */
-export function FilterGroups({ filters, ids }: { filters: RequestFilters; ids: readonly string[] }) {
+export function FilterGroups({
+  filters,
+  ids,
+}: {
+  filters: RequestFilters
+  ids: readonly string[]
+}) {
   const wanted = new Set(ids)
   const groups = filters.all.filter((group) => wanted.has(group.id))
   if (groups.length === 0) return null
-  if (!filters.live) return <FilterFields groups={groups} filters={filters.state} nameOf={nameOf} />
+  if (!filters.live)
+    return (
+      <FilterFields groups={groups} filters={filters.state} nameOf={nameOf} />
+    )
   return (
     <div className="flex flex-col">
-      <p className="mb-2 text-caption text-fg-2">{groups.every((group) => group.includeOnly) ? ADJUST.includeHint : FILTER_SHEET.hint}</p>
+      <p className="mb-2 text-caption text-fg-2">
+        {groups.every((group) => group.includeOnly)
+          ? ADJUST.includeHint
+          : FILTER_SHEET.hint}
+      </p>
       {groups.map((group) => (
-        <FilterGroupSection key={group.id} group={group} filters={filters.state} onChange={filters.apply} onFound={filters.learn} rank="sub" />
+        <FilterGroupSection
+          key={group.id}
+          group={group}
+          filters={filters.state}
+          onChange={filters.apply}
+          onFound={filters.learn}
+          rank="sub"
+        />
       ))}
     </div>
   )
@@ -208,12 +284,16 @@ const COVERS_PER_CALL = 6
 const GRIDS_KEPT = 12
 
 /** The picks' label, as the search writes it: "Title (year)". */
-const tileLabel = (tile: Pick<GridTile, 'title' | 'year'>) => (tile.year === null ? tile.title : `${tile.title} (${tile.year})`)
+const tileLabel = (tile: Pick<GridTile, 'title' | 'year'>) =>
+  tile.year === null ? tile.title : `${tile.title} (${tile.year})`
 
 type Loaded = { tiles: readonly GridTile[]; maxPicks: number }
 
 /** The picks the grid does not show, as tiles to lead it. */
-const pickedTiles = (chosen: readonly ChosenFilm[], tiles: readonly GridTile[]): GridTile[] =>
+const pickedTiles = (
+  chosen: readonly ChosenFilm[],
+  tiles: readonly GridTile[],
+): GridTile[] =>
   chosen
     .filter((film) => !tiles.some((tile) => tile.id === film.id))
     .map((film) => ({
@@ -225,7 +305,11 @@ const pickedTiles = (chosen: readonly ChosenFilm[], tiles: readonly GridTile[]):
     }))
 
 /** `opened` right after the tile `after`, each film once. */
-const insertAfter = (tiles: readonly GridTile[], after: string, opened: readonly GridTile[]) => {
+const insertAfter = (
+  tiles: readonly GridTile[],
+  after: string,
+  opened: readonly GridTile[],
+) => {
   const fresh = opened.filter((o) => !tiles.some((tile) => tile.id === o.id))
   const at = tiles.findIndex((tile) => tile.id === after) + 1
   return [...tiles.slice(0, at), ...fresh, ...tiles.slice(at)]
@@ -242,7 +326,11 @@ type Grid = Loaded | 'refused'
 
 /** What a grid is asked for, as one key: the Presentes, the kind and the
  * filters. Empty while nobody is checked. */
-const gridKey = (attendees: readonly string[], kind: Kind, filters: SeedGridFilters) =>
+const gridKey = (
+  attendees: readonly string[],
+  kind: Kind,
+  filters: SeedGridFilters,
+) =>
   attendees.length === 0 ? '' : JSON.stringify({ attendees, kind, filters })
 
 type Asked = {
@@ -253,7 +341,11 @@ type Asked = {
 
 /** The filters as the server takes them: nothing when none is on. */
 const filtersParam = (filters: SeedGridFilters) =>
-  filters.seen === undefined && (filters.genres ?? []).length === 0 && (filters.decades ?? []).length === 0 ? {} : { filters }
+  filters.seen === undefined &&
+  (filters.genres ?? []).length === 0 &&
+  (filters.decades ?? []).length === 0
+    ? {}
+    : { filters }
 
 /** The grid as the server answered it for the Presentes and kind `key`. */
 type Answered = { key: string; grid: Grid }
@@ -280,7 +372,11 @@ const memoryOf = (loaders: SeedLoaders): Memory => {
 }
 
 /** The grid for `key`, kept or asked for now. */
-function rememberedGrid(loaders: SeedLoaders, key: string, request: Parameters<SeedLoaders['grid']>[0]): Promise<Grid> {
+function rememberedGrid(
+  loaders: SeedLoaders,
+  key: string,
+  request: Parameters<SeedLoaders['grid']>[0],
+): Promise<Grid> {
   const { grids } = memoryOf(loaders)
   const kept = grids.get(key)
   if (kept !== undefined) {
@@ -308,7 +404,11 @@ function rememberedGrid(loaders: SeedLoaders, key: string, request: Parameters<S
 
 /** The covers of `films` not yet kept or asked for, `COVERS_PER_CALL` per
  * call; `came` hears of each call's covers as they come. */
-function rememberCovers(loaders: SeedLoaders, films: readonly string[], came: () => void) {
+function rememberCovers(
+  loaders: SeedLoaders,
+  films: readonly string[],
+  came: () => void,
+) {
   const { covers } = memoryOf(loaders)
   const missing = films.filter((id) => !covers.has(id))
   for (let at = 0; at < missing.length; at += COVERS_PER_CALL) {
@@ -339,7 +439,13 @@ const withKeptCover = (memory: Memory, tile: GridTile): GridTile => {
  * loads), each
  * tile with its cover as it comes; and the tiles already opened, which
  * start again with each grid. */
-function useLoaded(attendees: readonly string[], chosen: readonly ChosenFilm[], loaders: SeedLoaders, kind: Kind, filters: SeedGridFilters) {
+function useLoaded(
+  attendees: readonly string[],
+  chosen: readonly ChosenFilm[],
+  loaders: SeedLoaders,
+  kind: Kind,
+  filters: SeedGridFilters,
+) {
   const [answered, setAnswered] = useState<Answered | null>(null)
   const [, coversCame] = useReducer((n: number) => n + 1, 0)
   const expanded = useRef(new Set<string>())
@@ -369,7 +475,10 @@ function useLoaded(attendees: readonly string[], chosen: readonly ChosenFilm[], 
     return () => stale.abort()
   }, [key, loaders])
   const memory = memoryOf(loaders)
-  const grid = answered?.key === key ? answered.grid : (memory.grids.get(key)?.value ?? null)
+  const grid =
+    answered?.key === key
+      ? answered.grid
+      : (memory.grids.get(key)?.value ?? null)
   const loaded =
     grid === null || grid === 'refused'
       ? grid
@@ -378,12 +487,19 @@ function useLoaded(attendees: readonly string[], chosen: readonly ChosenFilm[], 
           tiles: grid.tiles.map((tile) => withKeptCover(memory, tile)),
         }
   const setTiles = (tiles: (now: readonly GridTile[]) => GridTile[]) =>
-    setAnswered((now) => (now && typeof now.grid === 'object' ? { ...now, grid: { ...now.grid, tiles: tiles(now.grid.tiles) } } : now))
+    setAnswered((now) =>
+      now && typeof now.grid === 'object'
+        ? { ...now, grid: { ...now.grid, tiles: tiles(now.grid.tiles) } }
+        : now,
+    )
   return { loaded, setTiles, key, expanded }
 }
 
 /** The filters with Já vi in the state `seen`. */
-const withSeen = (filters: SeedGridFilters, seen: SeedGridFilters['seen']): SeedGridFilters => {
+const withSeen = (
+  filters: SeedGridFilters,
+  seen: SeedGridFilters['seen'],
+): SeedGridFilters => {
   const { seen: _gone, ...rest } = filters
   return seen === undefined ? rest : { ...rest, seen }
 }
@@ -404,24 +520,54 @@ type SeedGridAsk = {
 /** Where the grid stands: nobody to ask for, on its way, refused or
  * there. */
 const gridState = (key: string, loaded: unknown) =>
-  key === '' ? ('noAttendees' as const) : loaded === null ? ('loading' as const) : loaded === 'refused' ? ('refused' as const) : ('ready' as const)
+  key === ''
+    ? ('noAttendees' as const)
+    : loaded === null
+      ? ('loading' as const)
+      : loaded === 'refused'
+        ? ('refused' as const)
+        : ('ready' as const)
 
-export function useSeedGrid({ attendees, chosen, take, drop, loaders, kind = 'film', startFilters = {} }: SeedGridAsk) {
+export function useSeedGrid({
+  attendees,
+  chosen,
+  take,
+  drop,
+  loaders,
+  kind = 'film',
+  startFilters = {},
+}: SeedGridAsk) {
   // Until the Dono touches the row, the grid stands on the start filters,
   // or on them without Já vi where Já vi left it empty: nobody in Quem has
   // seen a film of the kind (a night of Séries, a new account), and the
   // grid is never empty before she asks for it.
   const [touched, setTouched] = useState<SeedGridFilters | null>(null)
   const [emptyStarts, addEmptyStart] = useReducer(
-    (keys: ReadonlySet<string>, key: string) => (keys.has(key) ? keys : new Set([...keys, key])),
+    (keys: ReadonlySet<string>, key: string) =>
+      keys.has(key) ? keys : new Set([...keys, key]),
     new Set<string>(),
   )
   const startKey = gridKey(attendees, kind, startFilters)
-  const filters = touched ?? (startFilters.seen === 'seen' && emptyStarts.has(startKey) ? withSeen(startFilters, undefined) : startFilters)
+  const filters =
+    touched ??
+    (startFilters.seen === 'seen' && emptyStarts.has(startKey)
+      ? withSeen(startFilters, undefined)
+      : startFilters)
   const setFilters = (next: SeedGridFilters) => setTouched(next)
-  const { loaded, setTiles, key, expanded } = useLoaded(attendees, chosen, loaders, kind, filters)
+  const { loaded, setTiles, key, expanded } = useLoaded(
+    attendees,
+    chosen,
+    loaders,
+    kind,
+    filters,
+  )
   const emptyStart =
-    touched === null && startFilters.seen === 'seen' && key === startKey && typeof loaded === 'object' && loaded !== null && loaded.tiles.length === 0
+    touched === null &&
+    startFilters.seen === 'seen' &&
+    key === startKey &&
+    typeof loaded === 'object' &&
+    loaded !== null &&
+    loaded.tiles.length === 0
   useEffect(() => {
     if (emptyStart) addEmptyStart(startKey)
   }, [emptyStart, startKey])
@@ -470,15 +616,25 @@ export function useSeedGrid({ attendees, chosen, take, drop, loaders, kind = 'fi
 type FilterGroupName = 'genres' | 'decades'
 
 /** The filters with a group's values, or without the group when none. */
-const withGroup = (filters: SeedGridFilters, group: FilterGroupName, values: readonly string[]): SeedGridFilters => {
+const withGroup = (
+  filters: SeedGridFilters,
+  group: FilterGroupName,
+  values: readonly string[],
+): SeedGridFilters => {
   const { [group]: _gone, ...rest } = filters
   if (values.length === 0) return rest
-  return group === 'genres' ? { ...rest, genres: [...values] } : { ...rest, decades: values.map(Number) }
+  return group === 'genres'
+    ? { ...rest, genres: [...values] }
+    : { ...rest, decades: values.map(Number) }
 }
 
 /** A group's values as the menu's choices, "Tanto faz" first, as the
  * Galeria's quick filters have them. */
-function groupChoices(lists: ListOptions | null, filters: SeedGridFilters, group: FilterGroupName): Choice<SeedGridFilters>[] {
+function groupChoices(
+  lists: ListOptions | null,
+  filters: SeedGridFilters,
+  group: FilterGroupName,
+): Choice<SeedGridFilters>[] {
   if (lists === null) return []
   const [listed] = listGroups(lists, {}, {}, [group])
   const values = (filters[group] ?? []).map(String)
@@ -489,7 +645,13 @@ function groupChoices(lists: ListOptions | null, filters: SeedGridFilters, group
       key: option.value,
       label: option.label,
       on,
-      next: withGroup(filters, group, on ? values.filter((v) => v !== option.value) : [...values, option.value]),
+      next: withGroup(
+        filters,
+        group,
+        on
+          ? values.filter((v) => v !== option.value)
+          : [...values, option.value],
+      ),
     }
   })
   if (choices.length === 0) return []
@@ -541,7 +703,11 @@ function SeedFilters({
   const genres = groupChoices(lists, filters, 'genres')
   const decades = groupChoices(lists, filters, 'decades')
   return (
-    <div role="group" aria-label={SEED_GRID.filters} className="flex min-w-0 items-center gap-xs">
+    <div
+      role="group"
+      aria-label={SEED_GRID.filters}
+      className="flex min-w-0 items-center gap-xs"
+    >
       <TriToggle
         label={SEED_GRID.seenLabel}
         dense
@@ -580,22 +746,41 @@ function SeedFilters({
 
 /** The line over the tiles (#1646): what Já vi's state shows, or why no
  * tile passes the filters. */
-function SeenHint({ filters, empty }: { filters: SeedGridFilters; empty: boolean }) {
+function SeenHint({
+  filters,
+  empty,
+}: {
+  filters: SeedGridFilters
+  empty: boolean
+}) {
   const { seenHint } = SEED_GRID
   return (
     <p className="text-caption text-fg-2">
-      {empty ? SEED_GRID.empty(filters.seen === 'seen') : filters.seen === undefined ? seenHint.any : seenHint[filters.seen]}
+      {empty
+        ? SEED_GRID.empty(filters.seen === 'seen')
+        : filters.seen === undefined
+          ? seenHint.any
+          : seenHint[filters.seen]}
     </p>
   )
 }
 
 /** "Sua escolha · N": each pick with its badge to let it go. */
-function Picks({ chosen, onRemove }: { chosen: readonly ChosenFilm[]; onRemove: (id: string) => void }) {
+function Picks({
+  chosen,
+  onRemove,
+}: {
+  chosen: readonly ChosenFilm[]
+  onRemove: (id: string) => void
+}) {
   if (chosen.length === 0) return null
   return (
     <div className="flex flex-col gap-xs">
       <span className="text-control-s">{SEED_GRID.chosen(chosen.length)}</span>
-      <ul aria-label={SEED_GRID.chosen(chosen.length)} className="flex flex-wrap gap-sm">
+      <ul
+        aria-label={SEED_GRID.chosen(chosen.length)}
+        className="flex flex-wrap gap-sm"
+      >
         {chosen.map((film) => {
           const label = film.label ?? film.id
           return (
@@ -647,15 +832,29 @@ function Tile({
           onClick={() => !dim && onToggle(tile)}
           className={`relative flex flex-col gap-xs rounded-md text-left ${picked ? 'ring-4 ring-ink ring-offset-2 ring-offset-surface' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
         >
-          <SessionCover poster={tile.poster} title={tile.title} sizes="128px" className="w-full" />
+          <SessionCover
+            poster={tile.poster}
+            title={tile.title}
+            sizes="128px"
+            className="w-full"
+          />
           {picked && (
-            <span aria-hidden className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-ink text-surface">
+            <span
+              aria-hidden
+              className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-ink text-surface"
+            >
               <Icon name="check" className="size-4" />
             </span>
           )}
-          <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">{label}</span>
+          <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
+            {label}
+          </span>
         </button>
-        {tile.newToThem && <span className="text-control-s text-fg-2">{SEED_GRID.newTo(solo)}</span>}
+        {tile.newToThem && (
+          <span className="text-control-s text-fg-2">
+            {SEED_GRID.newTo(solo)}
+          </span>
+        )}
       </div>
     </CarouselItem>
   )
@@ -664,16 +863,33 @@ function Tile({
 /** The grid's state as the Dono reads it, before the tiles: why there is
  * none yet, or the row of covers while they come (#1237), with the
  * waiting words only for the screen reader. */
-function Waiting({ state, kind }: { state: 'noAttendees' | 'loading'; kind: Kind }) {
+function Waiting({
+  state,
+  kind,
+}: {
+  state: 'noAttendees' | 'loading'
+  kind: Kind
+}) {
   const shows = kind === 'show'
-  if (state === 'noAttendees') return <p className="text-caption text-fg-2">{shows ? SEED_GRID.showNoAttendees : SEED_GRID.noAttendees}</p>
+  if (state === 'noAttendees')
+    return (
+      <p className="text-caption text-fg-2">
+        {shows ? SEED_GRID.showNoAttendees : SEED_GRID.noAttendees}
+      </p>
+    )
   return (
-    <div aria-busy="true" className="-mx-1 flex gap-md overflow-hidden px-1 py-1.5">
+    <div
+      aria-busy="true"
+      className="-mx-1 flex gap-md overflow-hidden px-1 py-1.5"
+    >
       <p role="status" className="sr-only">
         {shows ? SEED_GRID.showLoading : SEED_GRID.loading}
       </p>
       {Array.from({ length: 4 }, (_, i) => (
-        <PosterCardSkeleton key={i} className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col" />
+        <PosterCardSkeleton
+          key={i}
+          className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col"
+        />
       ))}
     </div>
   )
@@ -703,7 +919,14 @@ function Tiles({
   return (
     <CarouselContent aria-labelledby={heading} variant="seeds">
       {tiles.map((tile) => (
-        <Tile key={tile.id} tile={tile} picked={picked.has(tile.id)} dim={full && !picked.has(tile.id)} solo={solo} onToggle={onToggle} />
+        <Tile
+          key={tile.id}
+          tile={tile}
+          picked={picked.has(tile.id)}
+          dim={full && !picked.has(tile.id)}
+          solo={solo}
+          onToggle={onToggle}
+        />
       ))}
     </CarouselContent>
   )
@@ -711,7 +934,15 @@ function Tiles({
 
 /** The grid's head: the title and its lead, the arrows once the tiles
  * are there. */
-function Head({ heading, kind, ready }: { heading: string; kind: Kind; ready: boolean }) {
+function Head({
+  heading,
+  kind,
+  ready,
+}: {
+  heading: string
+  kind: Kind
+  ready: boolean
+}) {
   return (
     <div className="flex items-start justify-between gap-md">
       <div className="flex flex-col gap-xs">
@@ -761,13 +992,35 @@ export function SeedGrid({
         <div className="flex flex-col gap-md">
           <Head heading={heading} kind={kind} ready={state === 'ready'} />
           {picks}
-          {full && <p className="text-caption font-semibold">{SEED_GRID.full(maxPicks)}</p>}
-          {lists !== undefined && asked && <SeedFilters lists={lists} filters={filters} onChange={setFilters} />}
-          {asked && <SeenHint filters={filters} empty={state === 'ready' && tiles.length === 0} />}
+          {full && (
+            <p className="text-caption font-semibold">
+              {SEED_GRID.full(maxPicks)}
+            </p>
+          )}
+          {lists !== undefined && asked && (
+            <SeedFilters
+              lists={lists}
+              filters={filters}
+              onChange={setFilters}
+            />
+          )}
+          {asked && (
+            <SeenHint
+              filters={filters}
+              empty={state === 'ready' && tiles.length === 0}
+            />
+          )}
           {state !== 'ready' ? (
             <Waiting state={state} kind={kind} />
           ) : tiles.length > 0 ? (
-            <Tiles tiles={tiles} chosen={chosen} full={full} solo={solo} onToggle={onToggle} heading={heading} />
+            <Tiles
+              tiles={tiles}
+              chosen={chosen}
+              full={full}
+              solo={solo}
+              onToggle={onToggle}
+              heading={heading}
+            />
           ) : null}
         </div>
       </Carousel>
@@ -781,8 +1034,13 @@ function useTagChips(initial: () => TagChip[]) {
   return {
     chips,
     add: (tag: Pick<TagMatch, 'name' | 'label'>) =>
-      setChips((now) => (now.some((chip) => chip.name === tag.name) ? now : [...now, { name: tag.name, label: labelOf(tag) }])),
-    remove: (name: string) => setChips((now) => now.filter((chip) => chip.name !== name)),
+      setChips((now) =>
+        now.some((chip) => chip.name === tag.name)
+          ? now
+          : [...now, { name: tag.name, label: labelOf(tag) }],
+      ),
+    remove: (name: string) =>
+      setChips((now) => now.filter((chip) => chip.name !== name)),
   }
 }
 
@@ -800,7 +1058,10 @@ const MIN_LENGTH = 2
 
 /** The answer to what the field holds, searched once the Dono stops
  * typing; null with nothing to search, and "curta" under 2 letters. */
-function useTagSearch(query: string, search: (text: string) => Promise<TagAnswer>) {
+function useTagSearch(
+  query: string,
+  search: (text: string) => Promise<TagAnswer>,
+) {
   const text = query.trim()
   const short = text.length < MIN_LENGTH
   const [found, setFound] = useState<TagAnswer | null>(null)
@@ -816,7 +1077,9 @@ function useTagSearch(query: string, search: (text: string) => Promise<TagAnswer
     }
     const timer = setTimeout(() => {
       setSearching(true)
-      search(text).then(land, () => land({ query: text, refused: 'indisponivel' }))
+      search(text).then(land, () =>
+        land({ query: text, refused: 'indisponivel' }),
+      )
     }, DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [text, short, search])
@@ -872,7 +1135,15 @@ function Result({ tag, onPick }: { tag: TagMatch; onPick: () => void }) {
 }
 
 /** What the search says: the tags not chosen yet, or why none. */
-function Results({ answer, chosen, onPick }: { answer: TagAnswer; chosen: ReadonlySet<string>; onPick: (tag: TagMatch) => void }) {
+function Results({
+  answer,
+  chosen,
+  onPick,
+}: {
+  answer: TagAnswer
+  chosen: ReadonlySet<string>
+  onPick: (tag: TagMatch) => void
+}) {
   if ('refused' in answer)
     return (
       <p role="status" className="text-meta text-ink-2">
@@ -896,12 +1167,22 @@ function Results({ answer, chosen, onPick }: { answer: TagAnswer; chosen: Readon
 }
 
 /** The popular tags not chosen yet, each a button that adds it. */
-function Popular({ popular, chosen, onPick }: { popular: readonly PopularTag[]; chosen: ReadonlySet<string>; onPick: (tag: PopularTag) => void }) {
+function Popular({
+  popular,
+  chosen,
+  onPick,
+}: {
+  popular: readonly PopularTag[]
+  chosen: ReadonlySet<string>
+  onPick: (tag: PopularTag) => void
+}) {
   const left = popular.filter((tag) => !chosen.has(tag.name))
   if (left.length === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-sm">
-      <span className="font-display text-label text-ink-2 uppercase">{TAG_PICKER.popular}</span>
+      <span className="font-display text-label text-ink-2 uppercase">
+        {TAG_PICKER.popular}
+      </span>
       {left.map((tag) => (
         <button
           key={tag.name}
@@ -919,11 +1200,22 @@ function Popular({ popular, chosen, onPick }: { popular: readonly PopularTag[]; 
 }
 
 /** Before the JavaScript: the popular tags as checkboxes. */
-function PlainPopular({ popular, chosen }: { popular: readonly PopularTag[]; chosen: ReadonlySet<string> }) {
+function PlainPopular({
+  popular,
+  chosen,
+}: {
+  popular: readonly PopularTag[]
+  chosen: ReadonlySet<string>
+}) {
   return (
     <div className="flex flex-wrap gap-sm">
       {popular.map((tag) => (
-        <Option key={tag.name} name="tags" value={tag.name} defaultChecked={chosen.has(tag.name)}>
+        <Option
+          key={tag.name}
+          name="tags"
+          value={tag.name}
+          defaultChecked={chosen.has(tag.name)}
+        >
           {labelOf(tag)}
         </Option>
       ))}
@@ -945,7 +1237,13 @@ type TagPickerProps = {
   hint?: string
 }
 
-export function TagPicker({ popular, chips, search, live, hint: said = TAG_PICKER.hint }: TagPickerProps) {
+export function TagPicker({
+  popular,
+  chips,
+  search,
+  live,
+  hint: said = TAG_PICKER.hint,
+}: TagPickerProps) {
   const field = useId()
   const hint = useId()
   const [query, setQuery] = useState('')
@@ -957,8 +1255,14 @@ export function TagPicker({ popular, chips, search, live, hint: said = TAG_PICKE
   }
   if (!live)
     return (
-      <div role="group" aria-label={TAG_PICKER.label} className="flex flex-col gap-sm">
-        <span className="font-display text-field-label">{TAG_PICKER.label}</span>
+      <div
+        role="group"
+        aria-label={TAG_PICKER.label}
+        className="flex flex-col gap-sm"
+      >
+        <span className="font-display text-field-label">
+          {TAG_PICKER.label}
+        </span>
         <PlainPopular popular={popular} chosen={chosen} />
       </div>
     )
@@ -1012,7 +1316,12 @@ type SliderRowProps = {
  * two ends and a mark under its default step. Words only (#933): the
  * engine's numbers say nothing to the Dono. `form` false leaves its fields
  * unnamed: the Cartaz (#495) sends the panel in its text, not as fields. */
-export function SliderRow({ slider, step, onStep, form = true }: SliderRowProps) {
+export function SliderRow({
+  slider,
+  step,
+  onStep,
+  form = true,
+}: SliderRowProps) {
   const label = useId()
   const at = slider.steps[step - 1]
   const atDefault = step === slider.defaultStep
@@ -1052,7 +1361,12 @@ export function SliderRow({ slider, step, onStep, form = true }: SliderRowProps)
         value={step}
         onChange={(e) => onStep(slider.name, Number(e.target.value))}
         aria-label={spokenName(slider.label)}
-        aria-valuetext={at && (atDefault ? `${capitalized(at.label)}, ${DJ_PANEL.defaultStep}` : capitalized(at.label))}
+        aria-valuetext={
+          at &&
+          (atDefault
+            ? `${capitalized(at.label)}, ${DJ_PANEL.defaultStep}`
+            : capitalized(at.label))
+        }
         className="panel-range min-h-touch w-full cursor-pointer"
         style={fillOf(slider, step)}
       />
@@ -1062,7 +1376,8 @@ export function SliderRow({ slider, step, onStep, form = true }: SliderRowProps)
 }
 
 /** Where a step sits under the range, as a share of its width. */
-const placeOf = (slider: PanelSlider, step: number) => (slider.steps.length > 1 ? (step - 1) / (slider.steps.length - 1) : 0.5)
+const placeOf = (slider: PanelSlider, step: number) =>
+  slider.steps.length > 1 ? (step - 1) / (slider.steps.length - 1) : 0.5
 
 /** The slider's name as a screen reader says it (#971): its régua with
  * the two ends joined by "ou", never the arrow read aloud. */
@@ -1093,7 +1408,10 @@ function Scale({ slider }: { slider: PanelSlider }) {
   const last = slider.steps.at(-1)
   const place = placeOf(slider, slider.defaultStep)
   return (
-    <div aria-hidden className="pointer-events-none -mt-4 flex flex-col gap-1 text-caption leading-tight">
+    <div
+      aria-hidden
+      className="pointer-events-none -mt-4 flex flex-col gap-1 text-caption leading-tight"
+    >
       <div className="relative h-1.5">
         <span
           className="absolute top-0 h-1.5 w-0.5 rounded-full bg-line-strong"
@@ -1105,7 +1423,9 @@ function Scale({ slider }: { slider: PanelSlider }) {
       </div>
       <div className="flex justify-between gap-3 text-fg-2">
         <span className="max-w-[45%] hyphens-auto">{first?.label}</span>
-        <span className="max-w-[45%] text-right hyphens-auto">{last?.label}</span>
+        <span className="max-w-[45%] text-right hyphens-auto">
+          {last?.label}
+        </span>
       </div>
     </div>
   )
@@ -1121,7 +1441,11 @@ function Scale({ slider }: { slider: PanelSlider }) {
 
 /** Each slider's step to start with: the one asked, or the one a Clima
  * asked names, or its default. */
-function startingSteps(sliders: readonly PanelSlider[], panel: PanelSteps | undefined, moods: readonly string[] | undefined): PanelSteps {
+function startingSteps(
+  sliders: readonly PanelSlider[],
+  panel: PanelSteps | undefined,
+  moods: readonly string[] | undefined,
+): PanelSteps {
   const steps: Record<string, number> = {}
   for (const slider of sliders) steps[slider.name] = slider.defaultStep
   for (const mood of moods ?? []) {
@@ -1142,7 +1466,11 @@ export function usePanel(
   const [steps, setSteps] = useState(() => startingSteps(sliders, panel, moods))
   const chips = useTagChips(tags)
   const [open, setOpen] = useState(false)
-  const setStep = useCallback((slider: string, step: number) => setSteps((now) => ({ ...now, [slider]: step })), [])
+  const setStep = useCallback(
+    (slider: string, step: number) =>
+      setSteps((now) => ({ ...now, [slider]: step })),
+    [],
+  )
   return {
     steps,
     setStep,
@@ -1165,7 +1493,15 @@ const HEAD_STUCK =
   'max-[899px]:sticky max-[899px]:top-0 max-[899px]:z-10 max-[899px]:-mx-xl max-[899px]:border-b max-[899px]:border-rule max-[899px]:bg-surface max-[899px]:px-xl max-[899px]:pt-xl max-[899px]:pb-md'
 
 /** The panel's title; in the open sheet, stuck to its top. */
-function PanelHead({ heading, level, stuck }: { heading: string; level: 2 | 3; stuck: boolean }) {
+function PanelHead({
+  heading,
+  level,
+  stuck,
+}: {
+  heading: string
+  level: 2 | 3
+  stuck: boolean
+}) {
   const Heading = level === 2 ? 'h2' : 'h3'
   return (
     <div className={`flex flex-col gap-xs ${stuck ? HEAD_STUCK : ''}`}>
@@ -1220,14 +1556,20 @@ export function PanelButton({
         <InlineIcon name="tools" className="size-4 shrink-0" />
         {DJ_PANEL.adjust}
       </AppLink>
-      <span className="min-w-0 text-meta text-ink-2">{text === '' ? DJ_PANEL.allDefault : text}</span>
+      <span className="min-w-0 text-meta text-ink-2">
+        {text === '' ? DJ_PANEL.allDefault : text}
+      </span>
     </div>
   )
 }
 
 /** The dim behind the sheet on a phone; a tap on it closes the sheet. */
 const Scrim = ({ onClose }: { onClose: () => void }) => (
-  <div aria-hidden onClick={onClose} className="fixed inset-0 z-30 bg-case/55 min-[900px]:hidden" />
+  <div
+    aria-hidden
+    onClick={onClose}
+    className="fixed inset-0 z-30 bg-case/55 min-[900px]:hidden"
+  />
 )
 
 type DjPanelProps = {
@@ -1250,7 +1592,15 @@ type DjPanelProps = {
   level?: 2 | 3
 }
 
-export function DjPanel({ id, sliders, tags, panel: { steps, setStep: onStep, chips, open, onClose }, live, seeds, level = 2 }: DjPanelProps) {
+export function DjPanel({
+  id,
+  sliders,
+  tags,
+  panel: { steps, setStep: onStep, chips, open, onClose },
+  live,
+  seeds,
+  level = 2,
+}: DjPanelProps) {
   const heading = useId()
   const sheet = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -1272,9 +1622,21 @@ export function DjPanel({ id, sliders, tags, panel: { steps, setStep: onStep, ch
       >
         <PanelHead heading={heading} level={level} stuck={live && open} />
         {sliders.map((slider) => (
-          <SliderRow key={slider.name} slider={slider} step={steps[slider.name] ?? slider.defaultStep} onStep={onStep} />
+          <SliderRow
+            key={slider.name}
+            slider={slider}
+            step={steps[slider.name] ?? slider.defaultStep}
+            onStep={onStep}
+          />
         ))}
-        {tags && <TagPicker popular={tags.popular} chips={chips} search={tags.search} live={live} />}
+        {tags && (
+          <TagPicker
+            popular={tags.popular}
+            chips={chips}
+            search={tags.search}
+            live={live}
+          />
+        )}
         {seeds}
         {live && <PanelFoot onClose={onClose} />}
       </section>

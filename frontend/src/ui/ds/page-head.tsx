@@ -46,10 +46,16 @@ export function PageHeader({
         </AppLink>
       )}
       <div className="flex items-end justify-between gap-3">
-        <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">{title}</h1>
+        <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
+          {title}
+        </h1>
         {aside && <div className="shrink-0 pb-1">{aside}</div>}
       </div>
-      {lead && <p className="mt-1 max-w-[60ch] text-body-m text-pretty text-fg-2">{lead}</p>}
+      {lead && (
+        <p className="mt-1 max-w-[60ch] text-body-m text-pretty text-fg-2">
+          {lead}
+        </p>
+      )}
     </header>
   )
 }
@@ -89,14 +95,27 @@ export function Screen({
 }) {
   return (
     <main className="ds-bridge bg-canvas font-ui text-fg">
-      <div className={cx('mx-auto flex flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:pt-6', wide ? 'max-w-wide' : 'max-w-page')}>
+      <div
+        className={cx(
+          'mx-auto flex flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:pt-6',
+          wide ? 'max-w-wide' : 'max-w-page',
+        )}
+      >
         <header className="flex flex-col gap-1">
           {back && <ScreenBackLink back={back} />}
           <div className="flex items-start justify-between gap-3">
-            <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">{title}</h1>
-            {actions && <div className="flex shrink-0 gap-2 pt-1">{actions}</div>}
+            <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
+              {title}
+            </h1>
+            {actions && (
+              <div className="flex shrink-0 gap-2 pt-1">{actions}</div>
+            )}
           </div>
-          {lead && <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">{lead}</p>}
+          {lead && (
+            <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+              {lead}
+            </p>
+          )}
         </header>
         {children}
       </div>
@@ -123,7 +142,9 @@ export function ScreenBackLink({ back }: { back: ScreenBack }) {
 // title-m and, at the right, a short aside (a count, a date). A lead under the title says what the panel holds. A
 // panel that stands for one thing of a list (a Sessão) is an `article` and brings its own `head`.
 
-type Head = { id: string; title: string; aside?: ReactNode; head?: never } | { head: ReactNode; id?: never; title?: never; aside?: never }
+type Head =
+  | { id: string; title: string; aside?: ReactNode; head?: never }
+  | { head: ReactNode; id?: never; title?: never; aside?: never }
 
 export function Panel({
   lead,
@@ -136,13 +157,20 @@ export function Panel({
   children: ReactNode
 }) {
   return (
-    <Tag aria-labelledby={head.id} className="flex min-w-0 scroll-mt-4 flex-col gap-4 rounded-md border border-line bg-raised p-4 font-ui text-fg">
+    <Tag
+      aria-labelledby={head.id}
+      className="flex min-w-0 scroll-mt-4 flex-col gap-4 rounded-md border border-line bg-raised p-4 font-ui text-fg"
+    >
       {head.head === undefined ? (
         <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
           <h2 id={head.id} className="text-title-m text-balance">
             {head.title}
           </h2>
-          {head.aside !== undefined && <span className="text-caption text-fg-2 tabular-nums">{head.aside}</span>}
+          {head.aside !== undefined && (
+            <span className="text-caption text-fg-2 tabular-nums">
+              {head.aside}
+            </span>
+          )}
         </header>
       ) : (
         head.head
@@ -158,7 +186,9 @@ export function Panel({
 // aside at the right, or, on a Session's card, its own `head`. A `lead` under the stub says what the slip holds. The
 // screens that sum something up use it.
 
-type Stub = { id: string; title: string; aside?: ReactNode; head?: never } | { head: ReactNode; id?: never; title?: never; aside?: never }
+type Stub =
+  | { id: string; title: string; aside?: ReactNode; head?: never }
+  | { head: ReactNode; id?: never; title?: never; aside?: never }
 
 export function Slip({
   lead,
@@ -178,10 +208,17 @@ export function Slip({
     >
       {stub.head === undefined ? (
         <header className="flex flex-wrap items-baseline justify-between gap-x-sm gap-y-2xs border-b border-rule pb-md">
-          <h2 id={stub.id} className="font-display text-slip-title text-ink-2 uppercase">
+          <h2
+            id={stub.id}
+            className="font-display text-slip-title text-ink-2 uppercase"
+          >
             {stub.title}
           </h2>
-          {stub.aside !== undefined && <span className="text-meta text-ink-2 tabular-nums">{stub.aside}</span>}
+          {stub.aside !== undefined && (
+            <span className="text-meta text-ink-2 tabular-nums">
+              {stub.aside}
+            </span>
+          )}
         </header>
       ) : (
         <div className="border-b border-rule pb-md">{stub.head}</div>
@@ -223,7 +260,8 @@ export function Hint({
   const button = useRef<HTMLButtonElement>(null)
   const anchor = `--hint-${id.replaceAll(/[^\w-]/g, '')}`
   const hover = (open: boolean) => (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType === 'mouse') event.currentTarget.ownerDocument.getElementById(id)?.togglePopover(open)
+    if (event.pointerType === 'mouse')
+      event.currentTarget.ownerDocument.getElementById(id)?.togglePopover(open)
   }
   return (
     <>

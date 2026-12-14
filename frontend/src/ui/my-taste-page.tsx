@@ -13,7 +13,12 @@ import {
   type ChoiceDone,
   type ChoiceRefusal,
 } from '#/content/person-action'
-import { BlockedPeople, ProfileSwitch, HiddenNotice, ModerationStatus } from './profile'
+import {
+  BlockedPeople,
+  ProfileSwitch,
+  HiddenNotice,
+  ModerationStatus,
+} from './profile'
 import { GuestTasteInvite } from './guest-link'
 import { GUEST_IMPORT } from './import-status'
 import { MyDataDownload, RestorePackage, StremioSection } from './my-data'
@@ -51,7 +56,10 @@ const options = (
 ): Option[] => {
   const listed = steps.map((value, index) => ({
     value: stepValue(value),
-    label: mark && stepValue(value) === stepValue(standard) ? CHOICE.standard(label(value, index)) : label(value, index),
+    label:
+      mark && stepValue(value) === stepValue(standard)
+        ? CHOICE.standard(label(value, index))
+        : label(value, index),
   }))
   return listed.some((o) => o.value === stepValue(current))
     ? listed
@@ -64,7 +72,8 @@ const options = (
       ]
 }
 
-const ratingLabel = (value: number) => value.toLocaleString('pt-BR', { minimumFractionDigits: 1 })
+const ratingLabel = (value: number) =>
+  value.toLocaleString('pt-BR', { minimumFractionDigits: 1 })
 
 /** The weight steps of a default: its multiples, in words, the default
  * being "Padrão" itself; a default of 0 takes the multiples of 1. */
@@ -81,10 +90,21 @@ const weightOptions = (standard: number, current: number) =>
 const changedCount = (values: ChoiceValues, defaults: ChoiceValues) => {
   const pairs: Array<[number, number]> = [
     ...(['film', 'show'] as const).flatMap((kind) =>
-      (['min_rating', 'min_votes'] as const).map((key): [number, number] => [values[kind][key], defaults[kind][key]]),
+      (['min_rating', 'min_votes'] as const).map((key): [number, number] => [
+        values[kind][key],
+        defaults[kind][key],
+      ]),
     ),
-    ...Object.keys(defaults.links).map((link): [number, number] => [values.links[link] ?? 0, defaults.links[link] ?? 0]),
-    ...(Object.keys(defaults.bonuses) as Bonus[]).map((bonus): [number, number] => [values.bonuses[bonus], defaults.bonuses[bonus]]),
+    ...Object.keys(defaults.links).map((link): [number, number] => [
+      values.links[link] ?? 0,
+      defaults.links[link] ?? 0,
+    ]),
+    ...(Object.keys(defaults.bonuses) as Bonus[]).map(
+      (bonus): [number, number] => [
+        values.bonuses[bonus],
+        defaults.bonuses[bonus],
+      ],
+    ),
   ]
   return pairs.filter(([a, b]) => stepValue(a) !== stepValue(b)).length
 }
@@ -96,19 +116,31 @@ function Minimums({ settings }: { settings: ChoiceSettingsJson }) {
     <Section id="minimos" title={minimums.title} lead={minimums.lead}>
       {(['film', 'show'] as const).map((kind) => (
         <fieldset key={kind} className="flex flex-col gap-lg">
-          <legend className="mb-md font-display text-body font-bold">{minimums[kind]}</legend>
+          <legend className="mb-md font-display text-body font-bold">
+            {minimums[kind]}
+          </legend>
           <SelectField
             name={minimumField(kind, 'min_rating')}
             label={minimums.rating}
             hint={minimums.ratingHint}
-            options={options(RATING_STEPS, ratingLabel, defaults[kind].min_rating, values[kind].min_rating)}
+            options={options(
+              RATING_STEPS,
+              ratingLabel,
+              defaults[kind].min_rating,
+              values[kind].min_rating,
+            )}
             defaultValue={stepValue(values[kind].min_rating)}
           />
           <SelectField
             name={minimumField(kind, 'min_votes')}
             label={minimums.votes}
             hint={minimums.votesHint}
-            options={options(VOTE_STEPS, (votes) => minimums.votesOption(formatNumber(votes)), defaults[kind].min_votes, values[kind].min_votes)}
+            options={options(
+              VOTE_STEPS,
+              (votes) => minimums.votesOption(formatNumber(votes)),
+              defaults[kind].min_votes,
+              values[kind].min_votes,
+            )}
             defaultValue={stepValue(values[kind].min_votes)}
           />
         </fieldset>
@@ -150,7 +182,17 @@ function WeightField({ entry }: { entry: WeightEntry }) {
   )
 }
 
-function Weights({ id, title, lead, entries }: { id: string; title: string; lead: string; entries: ReadonlyArray<WeightEntry> }) {
+function Weights({
+  id,
+  title,
+  lead,
+  entries,
+}: {
+  id: string
+  title: string
+  lead: string
+  entries: ReadonlyArray<WeightEntry>
+}) {
   return (
     <Section id={id} title={title} lead={lead}>
       {entries.map((entry) => (
@@ -211,10 +253,19 @@ type ChoiceSettingsScreenProps = {
 
 /** The screen: what she changed, the three sections in one form, and
  * "Voltar ao padrão" when something is off the default. */
-export function ChoiceSettingsScreen({ settings, other, done, refusal }: ChoiceSettingsScreenProps) {
+export function ChoiceSettingsScreen({
+  settings,
+  other,
+  done,
+  refusal,
+}: ChoiceSettingsScreenProps) {
   const person = other === true ? settings?.person : undefined
-  const back = person === undefined ? YOU_BACK : { href: personPath(person, false), label: settings?.name ?? person }
-  const title = person === undefined ? CHOICE.title : CHOICE.titleOf(settings?.name ?? '')
+  const back =
+    person === undefined
+      ? YOU_BACK
+      : { href: personPath(person, false), label: settings?.name ?? person }
+  const title =
+    person === undefined ? CHOICE.title : CHOICE.titleOf(settings?.name ?? '')
   if (settings === null)
     return (
       <Screen title={title} lead={CHOICE.lead} back={back}>
@@ -241,8 +292,18 @@ export function ChoiceSettingsScreen({ settings, other, done, refusal }: ChoiceS
         {(busy) => (
           <>
             <Minimums settings={settings} />
-            <Weights id="elos" title={CHOICE.links.title} lead={CHOICE.links.lead} entries={linkEntries(settings)} />
-            <Weights id="bonus" title={CHOICE.bonuses.title} lead={CHOICE.bonuses.lead} entries={bonusEntries(settings)} />
+            <Weights
+              id="elos"
+              title={CHOICE.links.title}
+              lead={CHOICE.links.lead}
+              entries={linkEntries(settings)}
+            />
+            <Weights
+              id="bonus"
+              title={CHOICE.bonuses.title}
+              lead={CHOICE.bonuses.lead}
+              entries={bonusEntries(settings)}
+            />
             <Submit variant="primary" disabled={busy}>
               {CHOICE.save}
             </Submit>
@@ -257,7 +318,11 @@ export function ChoiceSettingsScreen({ settings, other, done, refusal }: ChoiceS
 /** Meu gosto's way to the screen, in the Gosto tab. */
 function ChoiceSettingsLink() {
   // A menu row with its chevron, as Você's (#1456): it leads to a page.
-  return <LinkList items={[{ href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead }]} />
+  return (
+    <LinkList
+      items={[{ href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead }]}
+    />
+  )
 }
 
 // Meu gosto (map #218), the logged-in Dono's own Pessoa page, in two tabs (#926, #1419): Gosto (her glance,
@@ -287,7 +352,16 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
       pending={data.pending}
       taste={data.taste}
       push={data.push}
-      profile={profile && <ProfileSwitch handle={profile.handle} open={profile.public} showHistory={profile.showHistory} notice={perfil} />}
+      profile={
+        profile && (
+          <ProfileSwitch
+            handle={profile.handle}
+            open={profile.public}
+            showHistory={profile.showHistory}
+            notice={perfil}
+          />
+        )
+      }
       notice={feito}
       refusal={erro}
       spot={em}
@@ -300,32 +374,63 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
           <ProgramList programs={programs} answer={programa} />
         </>
       }
-      stremio={<StremioSection slug={person} panel={stremio} answer={search.stremio} />}
+      stremio={
+        <StremioSection slug={person} panel={stremio} answer={search.stremio} />
+      }
       myData={<MyDataPart search={search} restore={restore} />}
-      banner={<Banner person={person} search={search} hidden={moderation.hidden} />}
+      banner={
+        <Banner person={person} search={search} hidden={moderation.hidden} />
+      }
     >
-      <ModerationStatus notice={search.moderacao} refusal={search['moderacao-erro']} />
+      <ModerationStatus
+        notice={search.moderacao}
+        refusal={search['moderacao-erro']}
+      />
       <BlockedPeople count={moderation.blocked?.length ?? null} />
     </PersonScreen>
   )
 }
 
 /** "Seus dados": the download, with the restore under it (#605, #642). */
-function MyDataPart({ search, restore }: { search: MyTasteSearch; restore: MyTasteData['restore'] }) {
+function MyDataPart({
+  search,
+  restore,
+}: {
+  search: MyTasteSearch
+  restore: MyTasteData['restore']
+}) {
   return (
     <MyDataDownload>
-      <RestorePackage token={search.restaurar} preview={restore} done={search.restauro === 'feito'} refusal={search['restauro-erro']} />
+      <RestorePackage
+        token={search.restaurar}
+        preview={restore}
+        done={search.restauro === 'feito'}
+        refusal={search['restauro-erro']}
+      />
     </MyDataDownload>
   )
 }
 
 /** On top of every part: her hidden Perfil's notice, and the invite to
  * bring her history right after she claimed a Pessoa. */
-function Banner({ person, search, hidden }: { person: string; search: MyTasteSearch; hidden: MyTasteData['moderation']['hidden'] }) {
+function Banner({
+  person,
+  search,
+  hidden,
+}: {
+  person: string
+  search: MyTasteSearch
+  hidden: MyTasteData['moderation']['hidden']
+}) {
   return (
     <>
       {hidden && <HiddenNotice hidden={hidden} />}
-      {search.reivindicada === 1 && <GuestTasteInvite href={importsPath(person, true)} lead={GUEST_IMPORT.claimedLead} />}
+      {search.reivindicada === 1 && (
+        <GuestTasteInvite
+          href={importsPath(person, true)}
+          lead={GUEST_IMPORT.claimedLead}
+        />
+      )}
     </>
   )
 }

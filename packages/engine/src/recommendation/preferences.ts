@@ -25,11 +25,26 @@ import {
   STRENGTHS,
   popularityStrength,
 } from '../evidence/ruler.ts'
-import { Environment, type EngineError, type Weights, engineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  type EngineError,
+  type Weights,
+  engineError,
+} from '../runtime/EngineError.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/utf8.ts'
-import { type GenreLabel, searchKey, labelAsIs, portugueseLabelSql } from '../catalog/title.ts'
+import {
+  type GenreLabel,
+  searchKey,
+  labelAsIs,
+  portugueseLabelSql,
+} from '../catalog/title.ts'
 import type { DataStore } from '../data/DataStore.ts'
-import { type Connection, type SqliteError, Sqlite, type Row } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type SqliteError,
+  Sqlite,
+  type Row,
+} from '../sqlite/Sqlite.ts'
 import type { Candidate } from './candidates.ts'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -45,7 +60,8 @@ import { cachedRead } from '../runtime/Run.ts'
 const acclaim: Slider<'acclaim'> = { name: 'acclaim' }
 
 /** The multiplier on the round's acclaim bonuses. */
-export const acclaimMultiplier = (round: Round): number => round.panel.get(acclaim.name) ?? 1
+export const acclaimMultiplier = (round: Round): number =>
+  round.panel.get(acclaim.name) ?? 1
 
 // Conhecido do gosto ↔ Descoberta (#488): the share of the list that goes to Apostas (`bet.ts`), never a filter.
 // Off the default step, the bottom `round(share × count)` places are Aposta places; at the default step the one
@@ -57,8 +73,13 @@ const discovery: Slider<'discovery'> = { name: 'discovery' }
 /** The Aposta places of a list of `count` films: `share` of them from the
  * bottom, or `[bet] position` alone at the default step (`share`
  * undefined). A position of 0 turns the Aposta off at the default step. */
-export const betPlaces = (count: number, position: number, share: number | undefined): ReadonlyArray<number> => {
-  if (share === undefined) return position > 0 && count >= position ? [position] : []
+export const betPlaces = (
+  count: number,
+  position: number,
+  share: number | undefined,
+): ReadonlyArray<number> => {
+  if (share === undefined)
+    return position > 0 && count >= position ? [position] : []
   const slots = Math.min(Math.round(share * count), count)
   return Array.from({ length: slots }, (_, i) => count - slots + 1 + i)
 }
@@ -86,7 +107,9 @@ const ERA_TABLE = 'era'
 /** Whether the film's year is the one the number asks for. */
 const answers = (year: number, value: number, era: Era): boolean => {
   const reach = Math.min(Math.abs(value), 2) === 1 ? 0 : 1
-  return value > 0 ? year >= era.new_from[reach] : year <= era.classic_until[reach]
+  return value > 0
+    ? year >= era.new_from[reach]
+    : year <= era.classic_until[reach]
 }
 
 const eraLines = (round: Round, value: number, era: Era): Evidence[] => {
@@ -130,7 +153,8 @@ const era: Slider<'era'> = {
 const fairness: Slider<'fairness'> = { name: 'fairness' }
 
 /** The multiplier on `[satisfaction] factor`. */
-export const fairnessMultiplier = (round: Round): number => round.panel.get(fairness.name) ?? 1
+export const fairnessMultiplier = (round: Round): number =>
+  round.panel.get(fairness.name) ?? 1
 
 // The fixed vocabulary of Climas [moods], in `moods.toml` (`recomendacao/climas.py`). A Clima is asked for by name,
 // with no difference of case or accent ("Ação", "acao"). A name outside the vocabulary is not an error: it comes
@@ -168,7 +192,11 @@ const MoodsToml = Schema.Record(
 )
 
 /** Every Clima, in the file's order. */
-export const readMoods: Effect.Effect<ReadonlyArray<Mood>, EngineError, Environment> = Effect.gen(function* () {
+export const readMoods: Effect.Effect<
+  ReadonlyArray<Mood>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
   const table = yield* (yield* Environment).readConfig('moods', MoodsToml)
   return Object.entries(table).map(([name, mood]) => ({
     name,
@@ -189,7 +217,8 @@ export const readMoods: Effect.Effect<ReadonlyArray<Mood>, EngineError, Environm
  * against Python 3.12 on every such code point (the 46 that differ are
  * newer than its Unicode 15.0). */
 const isCombining = (char: string): boolean =>
-  `a${char}\u{334}`.normalize('NFD') !== `a${char}\u{334}` || `a\u{345}${char}`.normalize('NFD') !== `a\u{345}${char}`
+  `a${char}\u{334}`.normalize('NFD') !== `a${char}\u{334}` ||
+  `a\u{345}${char}`.normalize('NFD') !== `a\u{345}${char}`
 
 const PY_WHITESPACE = new RegExp(`${PY_WHITESPACE_CLASS}+`, 'u')
 
@@ -210,17 +239,24 @@ const moodKey = (name: string): string =>
  * each name outside the vocabulary. */
 export const resolveMoods = (
   asked: ReadonlyArray<string>,
-): Effect.Effect<{ readonly moods: ReadonlyArray<Mood>; readonly warnings: string[] }, EngineError, Environment> =>
+): Effect.Effect<
+  { readonly moods: ReadonlyArray<Mood>; readonly warnings: string[] },
+  EngineError,
+  Environment
+> =>
   Effect.gen(function* () {
     const vocabulary = new Map<string, Mood>()
-    for (const mood of yield* readMoods) vocabulary.set(moodKey(mood.name), mood)
+    for (const mood of yield* readMoods)
+      vocabulary.set(moodKey(mood.name), mood)
     const moods: Mood[] = []
     const warnings: string[] = []
     for (const name of asked) {
       const mood = vocabulary.get(moodKey(name))
       if (mood === undefined) {
         const names = [...vocabulary.values()].map((m) => m.name).join(', ')
-        warnings.push(`o Clima '${pyStrip(name)}' não está no vocabulário e ficou de fora. Os Climas são ${names}.`)
+        warnings.push(
+          `o Clima '${pyStrip(name)}' não está no vocabulário e ficou de fora. Os Climas são ${names}.`,
+        )
       } else if (!moods.includes(mood)) {
         moods.push(mood)
       }
@@ -233,7 +269,8 @@ export const resolveMoods = (
 // films with no MovieLens neighbour row (#1406).
 
 /** SQL, 1 when `film` (a column or a parameter) has a Tag Genome row. */
-export const hasGenomeSql = (film: string): string => `EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = ${film})`
+export const hasGenomeSql = (film: string): string =>
+  `EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = ${film})`
 
 /** SQL: `film` has no Tag Genome row. */
 export const noGenomeSql = (film: string): string => `NOT ${hasGenomeSql(film)}`
@@ -301,13 +338,20 @@ export interface LinkWeightOverride {
 }
 
 /** The Escala of a Presente of the round. */
-export const scaleOf = (round: Pick<Round, 'scales'>, person: string): RatingScale => {
+export const scaleOf = (
+  round: Pick<Round, 'scales'>,
+  person: string,
+): RatingScale => {
   const scale = round.scales.get(person)
   if (scale === undefined) throw pythonError('KeyError', `'${person}'`)
   return scale
 }
 
-export type SignalEffect = Effect.Effect<ReadonlyArray<Evidence>, EngineError | SqliteError, Environment | DataStore>
+export type SignalEffect = Effect.Effect<
+  ReadonlyArray<Evidence>,
+  EngineError | SqliteError,
+  Environment | DataStore
+>
 
 export interface Signal {
   /** Python's module name: the signals run in its alphabetical order, and
@@ -401,8 +445,11 @@ const readLabels = Effect.gen(function* () {
   const env = yield* Environment
   const labels = new Map<string, string>()
   const hidden = new Set<string>()
-  if (!existsSync(join(env.config, 'tag_labels.toml'))) return { labels, hidden }
-  for (const [tag, entry] of Object.entries(yield* env.readConfig('tag_labels', TagLabels))) {
+  if (!existsSync(join(env.config, 'tag_labels.toml')))
+    return { labels, hidden }
+  for (const [tag, entry] of Object.entries(
+    yield* env.readConfig('tag_labels', TagLabels),
+  )) {
     if (entry.hidden === true) hidden.add(searchKey(tag))
     else if (entry.label !== undefined) labels.set(searchKey(tag), entry.label)
   }
@@ -422,10 +469,14 @@ type Field = 'genome' | 'movielens' | 'tmdb' | 'genres' | 'imdbGenres'
 
 /** Every Tag, in name order, read from the Catálogo once per database
  * file (`Connection.memo`, #888): a search reads it on every keystroke. */
-const vocabulary = (db: Connection): Effect.Effect<ReadonlyArray<Tag>, EngineError | SqliteError, Environment> =>
+const vocabulary = (
+  db: Connection,
+): Effect.Effect<ReadonlyArray<Tag>, EngineError | SqliteError, Environment> =>
   db.memo('tag-vocabulary', readVocabulary(db))
 
-const readVocabulary = (db: Connection): Effect.Effect<ReadonlyArray<Tag>, EngineError | SqliteError, Environment> =>
+const readVocabulary = (
+  db: Connection,
+): Effect.Effect<ReadonlyArray<Tag>, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const { labels, hidden } = yield* readLabels
     const byKey = new Map<string, Building>()
@@ -445,16 +496,22 @@ const readVocabulary = (db: Connection): Effect.Effect<ReadonlyArray<Tag>, Engin
       if (!tag[field].includes(value)) tag[field].push(value)
       byKey.set(key, tag)
     }
-    for (const row of yield* db.all("SELECT tag FROM tags_no_catalogo WHERE fonte = 'genoma' ORDER BY tag"))
+    for (const row of yield* db.all(
+      "SELECT tag FROM tags_no_catalogo WHERE fonte = 'genoma' ORDER BY tag",
+    ))
       add(text(row, 'tag'), 'genome', text(row, 'tag'))
     for (const row of yield* db.all(
       'SELECT tag FROM tags_movielens GROUP BY tag HAVING max(usuarios) >= ? ORDER BY tag',
       MOVIELENS_TAG_MIN_USERS,
     ))
       add(text(row, 'tag'), 'movielens', text(row, 'tag'))
-    for (const row of yield* db.all('SELECT DISTINCT palavra FROM palavras_chave_tmdb ORDER BY palavra'))
+    for (const row of yield* db.all(
+      'SELECT DISTINCT palavra FROM palavras_chave_tmdb ORDER BY palavra',
+    ))
       add(text(row, 'palavra'), 'tmdb', text(row, 'palavra'))
-    for (const row of yield* db.all('SELECT DISTINCT genero FROM generos_imdb ORDER BY genero'))
+    for (const row of yield* db.all(
+      'SELECT DISTINCT genero FROM generos_imdb ORDER BY genero',
+    ))
       add(text(row, 'genero'), 'imdbGenres', text(row, 'genero'))
     for (const row of yield* db.all(
       `SELECT DISTINCT e.id, e.rotulo FROM arestas a JOIN entidades e ON e.id = a.entidade_id
@@ -477,13 +534,15 @@ const sourcesOf = (tag: Tag): ReadonlyArray<TagSource> => [
 /** How well a Tag's name or label answers the query: 0 the whole name, 1
  * its start, 2 any word's start, 3 anywhere; undefined, not at all. */
 const rankOf = (tag: Tag, query: string): number | undefined => {
-  const ranks = [tag.name, ...(tag.label === null ? [] : [tag.label])].map((name): number | undefined => {
-    const key = searchKey(name)
-    if (key === query) return 0
-    if (key.startsWith(query)) return 1
-    if (` ${key}`.includes(` ${query}`)) return 2
-    return key.includes(query) ? 3 : undefined
-  })
+  const ranks = [tag.name, ...(tag.label === null ? [] : [tag.label])].map(
+    (name): number | undefined => {
+      const key = searchKey(name)
+      if (key === query) return 0
+      if (key.startsWith(query)) return 1
+      if (` ${key}`.includes(` ${query}`)) return 2
+      return key.includes(query) ? 3 : undefined
+    },
+  )
   const found = ranks.filter((r): r is number => r !== undefined)
   return found.length > 0 ? Math.min(...found) : undefined
 }
@@ -503,7 +562,10 @@ export const searchTags = (
       )
     const limit = request.limit ?? TAG_SEARCH_LIMIT
     if (!Number.isInteger(limit) || limit < 1 || limit > TAG_SEARCH_LIMIT_MAX)
-      return yield* engineError('invalid_usage', `o limite da busca de tags vai de 1 a ${TAG_SEARCH_LIMIT_MAX}`)
+      return yield* engineError(
+        'invalid_usage',
+        `o limite da busca de tags vai de 1 a ${TAG_SEARCH_LIMIT_MAX}`,
+      )
     const tags = yield* (yield* Sqlite).read(vocabulary)
     const ranked = tags.flatMap((tag) => {
       const rank = rankOf(tag, key)
@@ -526,35 +588,50 @@ export const searchTags = (
 export const resolveTags = (
   db: Connection,
   asked: ReadonlyArray<string>,
-): Effect.Effect<{ readonly tags: ReadonlyArray<Tag>; readonly warnings: string[] }, EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  { readonly tags: ReadonlyArray<Tag>; readonly warnings: string[] },
+  EngineError | SqliteError,
+  Environment
+> =>
   Effect.gen(function* () {
     if (asked.length === 0) return { tags: [], warnings: [] }
     const byKey = new Map<string, Tag>()
     for (const tag of yield* vocabulary(db)) {
       byKey.set(searchKey(tag.name), tag)
-      if (tag.label !== null && !byKey.has(searchKey(tag.label))) byKey.set(searchKey(tag.label), tag)
+      if (tag.label !== null && !byKey.has(searchKey(tag.label)))
+        byKey.set(searchKey(tag.label), tag)
     }
     const tags: Tag[] = []
     const warnings: string[] = []
     for (const name of asked) {
       const tag = byKey.get(searchKey(name))
-      if (tag === undefined) warnings.push(`a tag '${pyStrip(name)}' não está no vocabulário e ficou de fora.`)
+      if (tag === undefined)
+        warnings.push(
+          `a tag '${pyStrip(name)}' não está no vocabulário e ficou de fora.`,
+        )
       else if (!tags.includes(tag)) tags.push(tag)
     }
     return { tags, warnings }
   })
 
 /** How a Tag reads to the Dono: the pt-BR label, else the name. */
-export const tagText = (tag: Pick<Tag, 'name' | 'label'>): string => tag.label ?? tag.name
+export const tagText = (tag: Pick<Tag, 'name' | 'label'>): string =>
+  tag.label ?? tag.name
 
 /** Every name and pt-BR label of the vocabulary as the Leitura do pedido
  * matches it (its words' search keys), with the Tag's name. */
 export const tagPhrases = (
   db: Connection,
-): Effect.Effect<Array<readonly [ReadonlyArray<string>, string]>, EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  Array<readonly [ReadonlyArray<string>, string]>,
+  EngineError | SqliteError,
+  Environment
+> =>
   Effect.map(vocabulary(db), (tags) =>
     tags.flatMap((tag) =>
-      [tag.name, ...(tag.label === null ? [] : [tag.label])].map((name) => [searchKey(name).split(' '), tag.name] as const),
+      [tag.name, ...(tag.label === null ? [] : [tag.label])].map(
+        (name) => [searchKey(name).split(' '), tag.name] as const,
+      ),
     ),
   )
 
@@ -569,7 +646,8 @@ export const tagPhrases = (
 // line is not gated. The Clima and the tags asked for also read the TMDB keywords (#1404), by the search key of the
 // name: on a film with no genome, a keyword is one of its own tags, always weak (`tmdbKeywordStrength`).
 
-const marks = (values: ReadonlyArray<unknown>): string => values.map(() => '?').join(',')
+const marks = (values: ReadonlyArray<unknown>): string =>
+  values.map(() => '?').join(',')
 
 /** A query over the tag (or genre) rows of the Candidates. */
 interface TagQuery {
@@ -594,7 +672,11 @@ interface MoodTags {
 
 /** The SQL that keeps a row of `alias` only within the film's first
  * `limit` own tags of `source`; empty without a limit. */
-const ownTagFilter = (alias: string, source: 'genoma' | 'tags_movielens', limit: number | undefined) =>
+const ownTagFilter = (
+  alias: string,
+  source: 'genoma' | 'tags_movielens',
+  limit: number | undefined,
+) =>
   limit === undefined
     ? ''
     : ` AND EXISTS (SELECT 1 FROM posicoes_das_tags p WHERE p.fonte = '${source}' AND p.filme_id = ${alias}.filme_id AND p.tag = ${alias}.tag AND p.posicao <= ${limit})`
@@ -612,7 +694,8 @@ const genreGate = (alias: string, genres: ReadonlyArray<string> = []) =>
 const tagLine = (
   query: TagQuery,
   row: Row,
-  line: Pick<Evidence, 'strength' | 'kind' | 'text'> & Partial<Pick<Evidence, 'shown'>>,
+  line: Pick<Evidence, 'strength' | 'kind' | 'text'> &
+    Partial<Pick<Evidence, 'shown'>>,
 ): Evidence =>
   makeEvidence({
     person: null,
@@ -691,7 +774,10 @@ const tmdbKeywords = (query: TagQuery, tags: ReadonlyArray<string>) =>
         tagLine(query, row, {
           strength: tmdbKeywordStrength(),
           kind: 'review',
-          text: tmdbKeywordText(query.label, query.round.keywordLabel?.(text(row, 'palavra'))),
+          text: tmdbKeywordText(
+            query.label,
+            query.round.keywordLabel?.(text(row, 'palavra')),
+          ),
         }),
         [0.5, 0, text(row, 'palavra')],
       )
@@ -702,7 +788,8 @@ const tmdbKeywords = (query: TagQuery, tags: ReadonlyArray<string>) =>
  * strength, any line wins over it. Only films with no genome have one. */
 const modelTags = (query: TagQuery, tags: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    const { min_confidence: minimum, as_relevance: relevance } = query.round.weights.model_tags
+    const { min_confidence: minimum, as_relevance: relevance } =
+      query.round.weights.model_tags
     const strength = genomeStrength(relevance)
     if (strength === null) return
     for (const row of yield* query.round.db.all(
@@ -742,7 +829,10 @@ const genreLines = (query: TagQuery, genres: ReadonlyArray<string>) =>
       ...genres,
       query.candidates,
     )) {
-      const label = (query.round.genreLabel ?? labelAsIs)(text(row, 'rotulo'), num(row, 'rotulo_pt') === 1)
+      const label = (query.round.genreLabel ?? labelAsIs)(
+        text(row, 'rotulo'),
+        num(row, 'rotulo_pt') === 1,
+      )
       query.consider(
         tagLine(query, row, {
           strength: moodGenreStrength(),
@@ -782,7 +872,8 @@ export const strongest = (
       consider: (evidence, tieBreak) => {
         const key = [STRENGTHS.indexOf(evidence.strength), ...tieBreak]
         const current = found.get(evidence.filmId)
-        if (current === undefined || compareTuple(key, current[0]) > 0) found.set(evidence.filmId, [key, evidence])
+        if (current === undefined || compareTuple(key, current[0]) > 0)
+          found.set(evidence.filmId, [key, evidence])
       },
     }
     yield* movielensTags(query, tags)
@@ -872,11 +963,18 @@ export const tag: Signal = {
 export const moodLines = (round: Round, m: Mood) => {
   const { popularity } = m
   return popularity === null
-    ? strongest(round, `Clima ${m.name}`, m.tags, m.genres, round.weights.mood.weight, {
-        genome: round.weights.mood.genome_own_tags,
-        movielens: round.weights.mood.movielens_own_tags,
-        genres: m.tagGenres,
-      })
+    ? strongest(
+        round,
+        `Clima ${m.name}`,
+        m.tags,
+        m.genres,
+        round.weights.mood.weight,
+        {
+          genome: round.weights.mood.genome_own_tags,
+          movielens: round.weights.mood.movielens_own_tags,
+          genres: m.tagGenres,
+        },
+      )
     : Effect.sync(() => popularityLines(round, m.name, popularity))
 }
 
@@ -895,13 +993,21 @@ const pull = (
   votes: number,
   { votes_low: low, votes_high: high }: Round['weights']['popularity'],
 ): number => {
-  const scale = (Math.log10(votes) - Math.log10(low)) / (Math.log10(high) - Math.log10(low))
+  const scale =
+    (Math.log10(votes) - Math.log10(low)) / (Math.log10(high) - Math.log10(low))
   const position = Math.min(1, Math.max(0, scale))
-  return Math.max(0, popularity === 'known' ? 2 * position - 1 : 1 - 2 * position)
+  return Math.max(
+    0,
+    popularity === 'known' ? 2 * position - 1 : 1 - 2 * position,
+  )
 }
 
 /** The Clima's line for each Candidate that answers it. */
-const popularityLines = (round: Round, name: string, popularity: Popularity): Evidence[] => {
+const popularityLines = (
+  round: Round,
+  name: string,
+  popularity: Popularity,
+): Evidence[] => {
   const weights = round.weights.popularity
   const out: Evidence[] = []
   for (const [filmId, film] of round.candidates) {
@@ -932,11 +1038,13 @@ const popularityLines = (round: Round, name: string, popularity: Popularity): Ev
 // way to the slider's (`pulls`, `signals/mood.ts`).
 
 /** The end the slider's number pulls to, if any. */
-const popularityEnd = (value: number): Popularity | null => (value > 0 ? 'known' : value < 0 ? 'unknown' : null)
+const popularityEnd = (value: number): Popularity | null =>
+  value > 0 ? 'known' : value < 0 ? 'unknown' : null
 
 const popularity: Slider<'popularity'> = {
   name: 'popularity',
-  pulls: (value, mood) => mood.popularity !== null && mood.popularity === popularityEnd(value),
+  pulls: (value, mood) =>
+    mood.popularity !== null && mood.popularity === popularityEnd(value),
   forFilm: (round: Round, value: number) =>
     Effect.gen(function* () {
       const end = popularityEnd(value)
@@ -958,7 +1066,8 @@ const popularity: Slider<'popularity'> = {
 const requestWeight: Slider<'request'> = { name: 'request' }
 
 /** The multiplier on the round's request bonuses. */
-export const requestMultiplier = (round: Round): number => round.panel.get(requestWeight.name) ?? 1
+export const requestMultiplier = (round: Round): number =>
+  round.panel.get(requestWeight.name) ?? 1
 
 // Leve ↔ Pesado (#484): the bonus of the Clima leve or sombrio, times the step's number, as if the Clima were asked
 // (`[mood] weight` times the Strength's multiplier, with the same "Clima leve: ..." line). A positive number pulls
@@ -967,7 +1076,8 @@ export const requestMultiplier = (round: Round): number => round.panel.get(reque
 // way to the slider's (`pulls`).
 
 /** The Clima the slider's number pulls to, if any. */
-const toneMood = (value: number): string | null => (value > 0 ? 'leve' : value < 0 ? 'sombrio' : null)
+const toneMood = (value: number): string | null =>
+  value > 0 ? 'leve' : value < 0 ? 'sombrio' : null
 
 const tone: Slider<'tone'> = {
   name: 'tone',
@@ -987,7 +1097,15 @@ const tone: Slider<'tone'> = {
 
 // The sliders of the Painel [panel] (#481), in the order the panel shows them. Each slider has a table in `config/panel.toml`.
 
-export const SLIDERS = [popularity, tone, era, requestWeight, acclaim, fairness, discovery] as const
+export const SLIDERS = [
+  popularity,
+  tone,
+  era,
+  requestWeight,
+  acclaim,
+  fairness,
+  discovery,
+] as const
 
 /** A slider's name in code, as the request and `panel.toml` say it. */
 export type SliderName = (typeof SLIDERS)[number]['name']
@@ -1010,7 +1128,9 @@ export type SliderName = (typeof SLIDERS)[number]['name']
 export const RULE_NAMES = ['default', 'average', 'by'] as const
 export type RuleName = (typeof RULE_NAMES)[number]
 
-export type Rule = { readonly name: 'default' | 'average' } | { readonly name: 'by'; readonly person: string }
+export type Rule =
+  | { readonly name: 'default' | 'average' }
+  | { readonly name: 'by'; readonly person: string }
 
 /** The utility of someone with no Fact about the film (#37). */
 export const NEUTRAL_UTILITY = 0.5
@@ -1021,7 +1141,8 @@ export const DEFAULT_RULE: Rule = { name: 'default' }
 export const usesSatisfaction = (rule: Rule): boolean => rule.name === 'default'
 
 /** Python's `min`: the first of the smallest. */
-const minimum = (values: ReadonlyArray<number>): number => values.reduce((best, value) => (value < best ? value : best))
+const minimum = (values: ReadonlyArray<number>): number =>
+  values.reduce((best, value) => (value < best ? value : best))
 
 /** The rule's key for one film, larger is better; `null` when nobody has a
  * known utility. `utilities` is by Presente, in the request's order. */
@@ -1039,15 +1160,22 @@ export const ruleKey = (
     }
     counted = [[rule.person, utility]]
   }
-  const behind: ReadonlyMap<string, number> = usesSatisfaction(rule) && adjustment ? adjustment : new Map()
-  const values = counted.map(([person, u]) => (u === null ? NEUTRAL_UTILITY : u - (behind.get(person) ?? 0)))
+  const behind: ReadonlyMap<string, number> =
+    usesSatisfaction(rule) && adjustment ? adjustment : new Map()
+  const values = counted.map(([person, u]) =>
+    u === null ? NEUTRAL_UTILITY : u - (behind.get(person) ?? 0),
+  )
   const mean = pySum(values) / values.length
   return rule.name === 'default' ? [minimum(values), mean] : [mean]
 }
 
 /** The rule as the result prints it. */
-export const ruleToJson = (rule: Rule): { readonly name: RuleName; readonly person?: string } =>
-  rule.name === 'by' && rule.person ? { name: rule.name, person: rule.person } : { name: rule.name }
+export const ruleToJson = (
+  rule: Rule,
+): { readonly name: RuleName; readonly person?: string } =>
+  rule.name === 'by' && rule.person
+    ? { name: rule.name, person: rule.person }
+    : { name: rule.name }
 
 // What the Climas asked for back (#937, map #919): the Candidates that some Clima of the request, or of the Cartaz
 // comments for the open places, backs by its tags, its genres or a Tag do modelo, the same lines the Clima signal
@@ -1066,18 +1194,24 @@ export interface MoodSupport {
 
 /** The Climas' backing, or null when the request asks for no Clima with
  * tags or genres. */
-export const moodSupport = (round: Round): Effect.Effect<MoodSupport | null, SqliteError> =>
+export const moodSupport = (
+  round: Round,
+): Effect.Effect<MoodSupport | null, SqliteError> =>
   Effect.gen(function* () {
     const moods = round.moods.filter((m) => m.popularity === null)
-    const refill = (round.refillMoods?.moods ?? []).filter((m) => m.popularity === null && !moods.includes(m))
+    const refill = (round.refillMoods?.moods ?? []).filter(
+      (m) => m.popularity === null && !moods.includes(m),
+    )
     if (moods.length === 0 && refill.length === 0) return null
     const backed = new Set<string>()
-    for (const m of [...moods, ...refill]) for (const line of yield* moodLines(round, m)) backed.add(line.filmId)
+    for (const m of [...moods, ...refill])
+      for (const line of yield* moodLines(round, m)) backed.add(line.filmId)
     return { moods, backed }
   })
 
 /** "leve", "leve nem pra rir": the Climas a film is not, for its line. */
-export const notMoods = (moods: ReadonlyArray<Mood>): string => moods.map((m) => m.name).join(' nem ')
+export const notMoods = (moods: ReadonlyArray<Mood>): string =>
+  moods.map((m) => m.name).join(' nem ')
 
 // Tags populares [popularTags] (#588): the tags the picker suggests under its field, the ones that back the most
 // Candidatos. A tag backs a film as it does for `tags` (`signals/tags.ts`): one of the film's own tags in the Tag
@@ -1100,7 +1234,8 @@ export interface PopularTagsRequest {
 export const POPULAR_TAGS_LIMIT = 8
 const POPULAR_TAGS_MAX = 50
 
-const CANDIDATE = 'JOIN filmes f ON f.id = p.filme_id AND f.votos >= ? AND (f.nota_imdb IS NULL OR f.nota_imdb >= ?)'
+const CANDIDATE =
+  'JOIN filmes f ON f.id = p.filme_id AND f.votos >= ? AND (f.nota_imdb IS NULL OR f.nota_imdb >= ?)'
 
 const PopularTagsToml = Schema.Struct({
   lists: Schema.Array(Schema.String),
@@ -1110,10 +1245,17 @@ const PopularTagsToml = Schema.Struct({
  * Clima's name or tag, or a list or award. */
 const leftOut = Effect.gen(function* () {
   const moods = yield* readMoods
-  const { lists } = yield* (yield* Environment).readConfig('popular_tags', PopularTagsToml)
-  const climas = new Set(moods.flatMap((mood) => [mood.name, ...mood.tags]).map(searchKey))
+  const { lists } = yield* (yield* Environment).readConfig(
+    'popular_tags',
+    PopularTagsToml,
+  )
+  const climas = new Set(
+    moods.flatMap((mood) => [mood.name, ...mood.tags]).map(searchKey),
+  )
   const prefixes = lists.map(searchKey)
-  const named = (key: string) => climas.has(key) || prefixes.some((list) => key === list || key.startsWith(`${list} `))
+  const named = (key: string) =>
+    climas.has(key) ||
+    prefixes.some((list) => key === list || key.startsWith(`${list} `))
   return (tag: Tag): boolean =>
     tag.imdbGenres.length > 0 ||
     tag.genres.length > 0 ||
@@ -1122,7 +1264,10 @@ const leftOut = Effect.gen(function* () {
 })
 
 /** How many Candidatos each tag of a source backs, by its search key. */
-const countsOf = (db: Connection, weights: Weights): Effect.Effect<ReadonlyMap<string, number>, SqliteError> =>
+const countsOf = (
+  db: Connection,
+  weights: Weights,
+): Effect.Effect<ReadonlyMap<string, number>, SqliteError> =>
   Effect.gen(function* () {
     const { catalog, mood } = weights
     const rows = yield* db.all(
@@ -1157,7 +1302,11 @@ const countsOf = (db: Connection, weights: Weights): Effect.Effect<ReadonlyMap<s
 const rankedTags = (
   db: Connection,
   weights: Weights,
-): Effect.Effect<ReadonlyArray<PopularTag>, EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  ReadonlyArray<PopularTag>,
+  EngineError | SqliteError,
+  Environment
+> =>
   db.memo(
     'popular-tags',
     Effect.gen(function* () {
@@ -1177,11 +1326,18 @@ const rankedTags = (
  * tie, by name. A tag `tag_labels.toml` hides is left out. */
 const computePopularTags = (
   request: PopularTagsRequest = {},
-): Effect.Effect<{ readonly tags: ReadonlyArray<PopularTag> }, EngineError | SqliteError, Sqlite | Environment> =>
+): Effect.Effect<
+  { readonly tags: ReadonlyArray<PopularTag> },
+  EngineError | SqliteError,
+  Sqlite | Environment
+> =>
   Effect.gen(function* () {
     const limit = request.limit ?? POPULAR_TAGS_LIMIT
     if (!Number.isInteger(limit) || limit < 1 || limit > POPULAR_TAGS_MAX)
-      return yield* engineError('invalid_usage', `o limite das tags populares vai de 1 a ${POPULAR_TAGS_MAX}`)
+      return yield* engineError(
+        'invalid_usage',
+        `o limite das tags populares vai de 1 a ${POPULAR_TAGS_MAX}`,
+      )
     const { weights } = yield* Environment
     const tags = yield* (yield* Sqlite).read((db) => rankedTags(db, weights))
     return { tags: tags.slice(0, limit) }
@@ -1190,7 +1346,12 @@ const computePopularTags = (
 /** `popularTags`, from the cache of results when the data did not change
  * (#890). */
 export const popularTags = (request: PopularTagsRequest = {}) =>
-  cachedRead('popularTags', request, { perViewer: false }, computePopularTags(request))
+  cachedRead(
+    'popularTags',
+    request,
+    { perViewer: false },
+    computePopularTags(request),
+  )
 
 // A régua [slider] of the Painel [panel] (#481): each entry in `SLIDERS`
 // turns the number of its step (from `config/panel.toml`) into a nudge on the order: film lines on the Regra's

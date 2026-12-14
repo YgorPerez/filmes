@@ -3,12 +3,20 @@ import { Effect } from 'effect'
 import { displayTitleSql } from '../catalog/title.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import { type Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  type Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { sharedRead, type ResultCache, type Run } from '../runtime/Run.ts'
 import { readSession, storedTonight } from '../sessions/file.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
-import { historyWithFacts, type HistoryItem, type HistorySource } from './history.ts'
+import {
+  historyWithFacts,
+  type HistoryItem,
+  type HistorySource,
+} from './history.ts'
 import { importDayId } from './history-day.ts'
 import { importDayTarget } from './target-names.ts'
 
@@ -81,7 +89,8 @@ const filmOf = (row: Record<string, unknown>): FilmRow => ({
 })
 
 /** A stored Nota (0,5 to 5) on the scale of 1 to 10. */
-const tenOf = (value: unknown) => (typeof value === 'number' ? Math.round(value * 20) / 10 : null)
+const tenOf = (value: unknown) =>
+  typeof value === 'number' ? Math.round(value * 20) / 10 : null
 
 /** The Fatos no mark comes from: "só eu" watches (`private_facts`: an app watch's, #1742, a hidden Sessão's, map #1740) and
  * Notas of the Perguntas par a par. */
@@ -145,7 +154,10 @@ const filmRow = (db: Connection, film: string) =>
 /** The pick's id: a hash of the Sessão and the Pessoa, since the Sessão's
  * id names its Presentes. */
 const pickId = (session: string, person: string) =>
-  createHash('sha256').update(`${session}\n${person}`).digest('hex').slice(0, 16)
+  createHash('sha256')
+    .update(`${session}\n${person}`)
+    .digest('hex')
+    .slice(0, 16)
 
 /** A mark and whose it is. */
 interface Owned<T> {
@@ -154,7 +166,8 @@ interface Owned<T> {
 }
 
 /** The key of her film. */
-const ownedKey = (person: unknown, film: unknown) => `${String(person)}\n${String(film)}`
+const ownedKey = (person: unknown, film: unknown) =>
+  `${String(person)}\n${String(film)}`
 
 /** The confirmed Hoje é este of each open Sessão, for its Presentes among
  * `people`. */
@@ -165,10 +178,14 @@ const tonightPicks = (people: ReadonlySet<string>, peopleJson: string) =>
     const picks: Owned<SessionPick>[] = []
     for (const row of open) {
       const session = String(row['session'])
-      const file = yield* readSession(session).pipe(Effect.orElseSucceed(() => null))
+      const file = yield* readSession(session).pipe(
+        Effect.orElseSucceed(() => null),
+      )
       const tonight = file === null ? null : storedTonight(file.frontmatter)
       if (tonight === null || tonight.film === '') continue
-      const attendees = yield* sqlite.read((db) => db.all('SELECT pessoa FROM sessao_presentes WHERE sessao = ?', session))
+      const attendees = yield* sqlite.read((db) =>
+        db.all('SELECT pessoa FROM sessao_presentes WHERE sessao = ?', session),
+      )
       const film = yield* sqlite.read((db) => filmRow(db, tonight.film))
       const shown =
         film === undefined
@@ -198,21 +215,32 @@ const tonightPicks = (people: ReadonlySet<string>, peopleJson: string) =>
 
 /** Whether her switch is on; off for a Pessoa without a file. */
 const switchedOn = (slug: string) =>
-  Effect.map(readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)), (person) => person?.profile.showHistory ?? false)
+  Effect.map(
+    readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)),
+    (person) => person?.profile.showHistory ?? false,
+  )
 
 /** Whose marks the viewer may see among `people`: a Perfil she sees, with
  * the switch on. */
 const showing = (rule: Visibility, people: readonly string[]) =>
-  Effect.filter(people, (slug) => (rule.canSeeProfile(slug) ? switchedOn(slug) : Effect.succeed(false)))
+  Effect.filter(people, (slug) =>
+    rule.canSeeProfile(slug) ? switchedOn(slug) : Effect.succeed(false),
+  )
 
 const computeMarksOfShown = (
   shown: readonly string[],
-): Effect.Effect<ReadonlyArray<readonly [string, PublicMarks]>, EngineError | SqliteError, DataStore | Environment | Sqlite> =>
+): Effect.Effect<
+  ReadonlyArray<readonly [string, PublicMarks]>,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     if (shown.length === 0) return []
     const json = JSON.stringify(shown)
     const sqlite = yield* Sqlite
-    const [marks, told] = yield* sqlite.read((db) => Effect.all([markRows(db, json), toldPicks(db, json)]))
+    const [marks, told] = yield* sqlite.read((db) =>
+      Effect.all([markRows(db, json), toldPicks(db, json)]),
+    )
     const picks: Owned<SessionPick>[] = [
       ...told.map((row) => ({
         person: String(row['person']),
@@ -224,8 +252,12 @@ const computeMarksOfShown = (
         },
       })),
       ...(yield* tonightPicks(new Set(shown), json)),
-    ].toSorted(({ item: a }, { item: b }) => (a.day === b.day ? (a.id < b.id ? 1 : -1) : a.day < b.day ? 1 : -1))
-    const elsewhere = new Set(picks.map(({ person, item }) => ownedKey(person, item.film)))
+    ].toSorted(({ item: a }, { item: b }) =>
+      a.day === b.day ? (a.id < b.id ? 1 : -1) : a.day < b.day ? 1 : -1,
+    )
+    const elsewhere = new Set(
+      picks.map(({ person, item }) => ownedKey(person, item.film)),
+    )
     const undated = marks
       .filter((row) => !elsewhere.has(ownedKey(row['person'], row['film'])))
       .map((row): Owned<WatchedMark> => ({
@@ -240,7 +272,8 @@ const computeMarksOfShown = (
       .toSorted((a, b) => byRecorded(a.item, b.item))
     const picksOf = Map.groupBy(picks, (pick) => pick.person)
     const undatedOf = Map.groupBy(undated, (mark) => mark.person)
-    const items = <T>(owned: readonly Owned<T>[] | undefined) => (owned ?? []).map((one) => one.item)
+    const items = <T>(owned: readonly Owned<T>[] | undefined) =>
+      (owned ?? []).map((one) => one.item)
     return shown.map((slug): readonly [string, PublicMarks] => [
       slug,
       { picks: items(picksOf.get(slug)), marks: items(undatedOf.get(slug)) },
@@ -288,7 +321,10 @@ const byRecorded = (a: WatchedMark, b: WatchedMark) => {
 /** Her films for the Perfil's "Já viu": the undated marks and the Sessão
  * picks, one per film, with her Nota and the nights; her public Diário is
  * shown on its own. */
-const profileFilms = (marks: PublicMarks, ratings: ReadonlyMap<string, number | null>): readonly WatchedMark[] => {
+const profileFilms = (
+  marks: PublicMarks,
+  ratings: ReadonlyMap<string, number | null>,
+): readonly WatchedMark[] => {
   const picked = Map.groupBy(marks.picks, (pick) => pick.film)
   const fromPicks = [...picked.values()].map((picks): WatchedMark => ({
     film: picks[0]!.film,
@@ -315,7 +351,9 @@ const ratingsOf = (person: string, films: readonly string[]) =>
         JSON.stringify(films),
       ),
     )
-    return new Map(rows.map((row) => [String(row['film']), tenOf(row['rating'])]))
+    return new Map(
+      rows.map((row) => [String(row['film']), tenOf(row['rating'])]),
+    )
   })
 
 /** Every film of her "Já viu" the viewer may see; none with the switch off
@@ -323,11 +361,17 @@ const ratingsOf = (person: string, films: readonly string[]) =>
 export const profileWatchedMarks = (
   rule: Visibility,
   person: string,
-): Effect.Effect<readonly WatchedMark[], EngineError | SqliteError, DataStore | Environment | Sqlite | ResultCache | Run> =>
+): Effect.Effect<
+  readonly WatchedMark[],
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | ResultCache | Run
+> =>
   Effect.gen(function* () {
     const marks = (yield* marksOf(rule, [person])).get(person)
     if (marks === undefined) return []
-    const ratings = yield* ratingsOf(person, [...new Set(marks.picks.map((pick) => pick.film))])
+    const ratings = yield* ratingsOf(person, [
+      ...new Set(marks.picks.map((pick) => pick.film)),
+    ])
     return profileFilms(marks, ratings)
   })
 
@@ -346,7 +390,10 @@ export const watchedFilms = (
     const shown = yield* Effect.filter([...new Set(people)], switchedOn)
     const marks = yield* marksOfShown(shown)
     return new Map(
-      [...marks].map(([slug, { picks, marks: undated }]) => [slug, new Set([...undated, ...picks].map((mark) => mark.film))]),
+      [...marks].map(([slug, { picks, marks: undated }]) => [
+        slug,
+        new Set([...undated, ...picks].map((mark) => mark.film)),
+      ]),
     )
   })
 
@@ -359,9 +406,13 @@ const WATCHED_PAGE_MAX = 200
 const checkLimit = (limit: number, max: number) =>
   Number.isInteger(limit) && limit >= 1 && limit <= max
     ? Effect.void
-    : engineError('invalid_usage', `o tamanho da página vai de 1 a ${max}: ${limit}`)
+    : engineError(
+        'invalid_usage',
+        `o tamanho da página vai de 1 a ${max}: ${limit}`,
+      )
 
-const notFound = (handle: string) => engineError('not_found', `nenhum Perfil se chama '${handle}'`)
+const notFound = (handle: string) =>
+  engineError('not_found', `nenhum Perfil se chama '${handle}'`)
 
 export interface ProfileWatchedInput {
   /** Her slug. */
@@ -382,26 +433,37 @@ export interface ProfileWatchedPage {
 }
 
 /** The order key of a film of "Já viu". */
-const filmKey = (film: WatchedMark) => `${film.recorded ?? film.nights[0] ?? ''} ${film.film}`
+const filmKey = (film: WatchedMark) =>
+  `${film.recorded ?? film.nights[0] ?? ''} ${film.film}`
 
 /** A page of her Perfil's "Já viu" (#1677): what she watched outside her
  * public Diário, newest first. A Perfil the viewer does not see is
  * `not_found`; the switch off is an empty section. */
 export const profileWatched = (
   input: ProfileWatchedInput,
-): Effect.Effect<ProfileWatchedPage, EngineError | SqliteError, DataStore | Environment | Sqlite | ResultCache | Run> =>
+): Effect.Effect<
+  ProfileWatchedPage,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | ResultCache | Run
+> =>
   Effect.gen(function* () {
     const limit = input.limit ?? WATCHED_PAGE_SIZE
     yield* checkLimit(limit, WATCHED_PAGE_MAX)
     const rule = yield* visibilityFor(input.viewer)
     if (!rule.canSeeProfile(input.handle)) return yield* notFound(input.handle)
     const films = yield* profileWatchedMarks(rule, input.handle)
-    const start = input.after === undefined ? 0 : films.findIndex((film) => filmKey(film) === input.after) + 1
+    const start =
+      input.after === undefined
+        ? 0
+        : films.findIndex((film) => filmKey(film) === input.after) + 1
     const page = films.slice(start, start + limit)
     return {
       films: page,
       total: films.length,
-      next: start + limit < films.length && page.length > 0 ? filmKey(page.at(-1)!) : null,
+      next:
+        start + limit < films.length && page.length > 0
+          ? filmKey(page.at(-1)!)
+          : null,
     }
   })
 
@@ -545,7 +607,9 @@ export interface FeedPage {
 interface Row {
   readonly key: string
   readonly owner: string
-  readonly build: (person: FeedPerson) => Effect.Effect<FeedItem, EngineError | SqliteError, FeedDeps>
+  readonly build: (
+    person: FeedPerson,
+  ) => Effect.Effect<FeedItem, EngineError | SqliteError, FeedDeps>
 }
 
 type FeedDeps = DataStore | Environment | Sqlite
@@ -560,7 +624,8 @@ const feedFilmOf = (row: Record<string, unknown>): FeedFilm => ({
 
 /** The order of the Feed, one string per item, newest first: its day, then on the same day the watches, the Listas and the
  * import days, each by a stable id. */
-const keyOf = (at: string, kind: 'w' | 'l' | 'i', id: string) => `${at} ${kind} ${id}`
+const keyOf = (at: string, kind: 'w' | 'l' | 'i', id: string) =>
+  `${at} ${kind} ${id}`
 
 const listItems = (db: Connection, people: string) =>
   Effect.map(
@@ -621,7 +686,9 @@ const listRows = (rule: Visibility, db: Connection, people: string) =>
 /** Whom the viewer follows. */
 const followedBy = (viewer: string) =>
   Effect.gen(function* () {
-    const rows = yield* (yield* Sqlite).read((db) => db.all('SELECT followed FROM follows WHERE follower = ?', viewer))
+    const rows = yield* (yield* Sqlite).read((db) =>
+      db.all('SELECT followed FROM follows WHERE follower = ?', viewer),
+    )
     return rows.map((row) => String(row['followed']))
   })
 
@@ -707,7 +774,12 @@ const hidSession = (person: string, at: SessionFact, film: string) =>
   )
 
 /** Who watched the Sessão with `person`, as `rule` lets the viewer know. */
-const companyOf = (rule: Visibility, person: string, at: SessionFact, film: string) =>
+const companyOf = (
+  rule: Visibility,
+  person: string,
+  at: SessionFact,
+  film: string,
+) =>
   Effect.gen(function* () {
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
@@ -738,17 +810,31 @@ const companyOf = (rule: Visibility, person: string, at: SessionFact, film: stri
  * former Diário entries, the order she wrote them, else its Fato. */
 const tieOf = (owner: string, item: HistoryItem) =>
   `${item.recorded} ${owner} ${
-    item.target.startsWith(DIARY_TARGET) ? item.target.replace(/^.*-(\d+)$/, (_, n: string) => n.padStart(9, '0')) : item.id
+    item.target.startsWith(DIARY_TARGET)
+      ? item.target.replace(/^.*-(\d+)$/, (_, n: string) => n.padStart(9, '0'))
+      : item.id
   }`
 
 /** One import day of hers as a row: a lone watch stays a watch; several are one item, unless an admin hid the day. */
-const importDayRow = (rule: Visibility, owner: string, id: string, watches: readonly HistoryItem[]): Row | null => {
+const importDayRow = (
+  rule: Visibility,
+  owner: string,
+  id: string,
+  watches: readonly HistoryItem[],
+): Row | null => {
   const first = watches[0]!
   const at = atOf(first)
   const target = importDayTarget(owner, id)
-  if (watches.length > 1 && !rule.canSee({ owner, visibility: 'public', hidden: false, target })) return null
+  if (
+    watches.length > 1 &&
+    !rule.canSee({ owner, visibility: 'public', hidden: false, target })
+  )
+    return null
   return {
-    key: watches.length === 1 ? keyOf(at, 'w', tieOf(owner, first)) : keyOf(at, 'i', `${owner} ${id}`),
+    key:
+      watches.length === 1
+        ? keyOf(at, 'w', tieOf(owner, first))
+        : keyOf(at, 'i', `${owner} ${id}`),
     owner,
     build: (person) =>
       Effect.succeed(
@@ -781,7 +867,9 @@ const watchRows = (
   for (const item of items) {
     const at = atOf(item)
     const key = keyOf(at, 'w', tieOf(owner, item))
-    const session = item.facts.map((fact) => sessions.get(fact)).find((found) => found !== undefined)
+    const session = item.facts
+      .map((fact) => sessions.get(fact))
+      .find((found) => found !== undefined)
     if (session !== undefined)
       rows.push({
         key,
@@ -802,7 +890,8 @@ const watchRows = (
       rows.push({
         key,
         owner,
-        build: (person) => Effect.succeed({ kind: 'watch', at, person, watch: watchOf(item) }),
+        build: (person) =>
+          Effect.succeed({ kind: 'watch', at, person, watch: watchOf(item) }),
       })
   }
   for (const [id, watches] of days) {
@@ -820,14 +909,22 @@ const visibleRows = (rule: Visibility, viewer: string) =>
     const people = JSON.stringify(followed)
     const sessions = yield* sessionFacts(people)
     const watches = yield* Effect.forEach(followed, (owner) =>
-      Effect.map(historyWithFacts(owner, rule), (items) => watchRows(rule, owner, items, sessions)),
+      Effect.map(historyWithFacts(owner, rule), (items) =>
+        watchRows(rule, owner, items, sessions),
+      ),
     )
-    const lists = yield* (yield* Sqlite).read((db) => listRows(rule, db, people))
-    return [...watches.flat(), ...lists].toSorted((a, b) => (a.key < b.key ? 1 : -1))
+    const lists = yield* (yield* Sqlite).read((db) =>
+      listRows(rule, db, people),
+    )
+    return [...watches.flat(), ...lists].toSorted((a, b) =>
+      a.key < b.key ? 1 : -1,
+    )
   })
 
 /** Her name. */
-const personOf = (handle: string): Effect.Effect<FeedPerson, EngineError, DataStore | Environment> =>
+const personOf = (
+  handle: string,
+): Effect.Effect<FeedPerson, EngineError, DataStore | Environment> =>
   Effect.map(readPersonBySlug(handle), (person) => ({
     handle,
     name: person.name,
@@ -837,7 +934,10 @@ const personOf = (handle: string): Effect.Effect<FeedPerson, EngineError, DataSt
 const peopleBySlug = (handles: readonly string[]) =>
   Effect.map(
     Effect.forEach([...new Set(handles)], (handle) =>
-      Effect.map(personOf(handle), (person): [string, FeedPerson] => [handle, person]),
+      Effect.map(personOf(handle), (person): [string, FeedPerson] => [
+        handle,
+        person,
+      ]),
     ),
     (entries) => new Map(entries),
   )
@@ -845,21 +945,31 @@ const peopleBySlug = (handles: readonly string[]) =>
 /** A page of the viewer's Feed: the items after `before`, newest first.
  * Items on the same day keep one order, so paging never repeats nor skips
  * one. */
-export const feed = (input: FeedInput): Effect.Effect<FeedPage, EngineError | SqliteError, FeedDeps> =>
+export const feed = (
+  input: FeedInput,
+): Effect.Effect<FeedPage, EngineError | SqliteError, FeedDeps> =>
   Effect.gen(function* () {
     const limit = input.limit ?? FEED_PAGE_SIZE
     if (!Number.isInteger(limit) || limit < 1 || limit > FEED_PAGE_MAX)
-      return yield* engineError('invalid_usage', `o tamanho da página vai de 1 a ${FEED_PAGE_MAX}: ${limit}`)
+      return yield* engineError(
+        'invalid_usage',
+        `o tamanho da página vai de 1 a ${FEED_PAGE_MAX}: ${limit}`,
+      )
     const viewer = input.viewer
     if (viewer === null) return { items: [], next: null }
     const rule = yield* visibilityFor(viewer)
     const rows = yield* visibleRows(rule, viewer)
     const before = input.before
-    const after = before === undefined ? rows : rows.filter((row) => row.key < before)
+    const after =
+      before === undefined ? rows : rows.filter((row) => row.key < before)
     const page = after.slice(0, limit)
     const people = yield* peopleBySlug(page.map((row) => row.owner))
     return {
-      items: yield* Effect.forEach(page, (row) => row.build(people.get(row.owner) ?? { handle: row.owner, name: row.owner })),
+      items: yield* Effect.forEach(page, (row) =>
+        row.build(
+          people.get(row.owner) ?? { handle: row.owner, name: row.owner },
+        ),
+      ),
       next: after.length > limit ? (page.at(-1)?.key ?? null) : null,
     }
   })

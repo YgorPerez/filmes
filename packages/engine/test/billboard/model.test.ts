@@ -35,8 +35,10 @@ import { RECORDINGS } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 
 describe('model', () => {
-  const recommend = (fixture: Fixture, request: RecommendSessionRequest): Promise<SessionRecommendation> =>
-    fixture.ok(recommendSession(request))
+  const recommend = (
+    fixture: Fixture,
+    request: RecommendSessionRequest,
+  ): Promise<SessionRecommendation> => fixture.ok(recommendSession(request))
 
   describe('cartaz --filmes (test_cartaz_mostrados)', () => {
     test('with films it has only those, in the given order', async () => {
@@ -44,7 +46,12 @@ describe('model', () => {
       const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
       const [fourth, second] = [session.films[3]!, session.films[1]!]
 
-      const out = await fixture.ok(billboard({ session: session.session.id, shown: [fourth.id, second.id] }))
+      const out = await fixture.ok(
+        billboard({
+          session: session.session.id,
+          shown: [fourth.id, second.id],
+        }),
+      )
 
       expect(out.films).toBe(2)
       expect(out.billboard.films.map((f) => [f.position, f.id])).toEqual([
@@ -60,7 +67,10 @@ describe('model', () => {
       const session = await recommend(fixture, { attendees: ['dono'] })
       const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
-      const out = await fixture.ok(billboard({ session: session.session.id }), tmdb)
+      const out = await fixture.ok(
+        billboard({ session: session.session.id }),
+        tmdb,
+      )
 
       const ids = out.billboard.films.map((f) => f.id)
       const fichas = await fixture.ok(filmDetails({ films: ids }), tmdb)
@@ -81,7 +91,8 @@ describe('model', () => {
 
       const out = await fixture.ok(billboard({ session: session.session.id }))
 
-      for (const film of out.billboard.films) expect(film).not.toHaveProperty('trailer')
+      for (const film of out.billboard.films)
+        expect(film).not.toHaveProperty('trailer')
     })
   })
 
@@ -91,7 +102,9 @@ describe('model', () => {
       const first = await recommend(fixture, { attendees: ['dono'], count: 7 })
       const id = first.session.id
       const f = first.films
-      await fixture.ok(personVeto({ person: 'dono', text: 'não vejo esse', target: f[0]!.id }))
+      await fixture.ok(
+        personVeto({ person: 'dono', text: 'não vejo esse', target: f[0]!.id }),
+      )
       await recommend(fixture, {
         attendees: ['dono'],
         session: id,
@@ -99,9 +112,9 @@ describe('model', () => {
         keep: [f.map((g) => g.id).join(',')],
       })
 
-      const reasons = (await fixture.ok(billboardModel({ session: id }))).dropped.map(
-        (s) => `${s.position} ${s.title} (${s.reason})`,
-      )
+      const reasons = (
+        await fixture.ok(billboardModel({ session: id }))
+      ).dropped.map((s) => `${s.position} ${s.title} (${s.reason})`)
 
       expect(reasons).toContain(`1 ${f[0]!.title} (seu Veto: “não vejo esse”)`)
       // Sal e Ferrugem runs over 1h50.
@@ -111,14 +124,24 @@ describe('model', () => {
     })
 
     test('an unknown Session is unknown_session', async () => {
-      const outcome = await useFixture().run(billboardModel({ session: 'nao-existe' }))
+      const outcome = await useFixture().run(
+        billboardModel({ session: 'nao-existe' }),
+      )
 
       expect(outcome.exitCode).toBe(1)
-      expect(outcome.output).toMatchObject({ error: { code: 'unknown_session' } })
+      expect(outcome.output).toMatchObject({
+        error: { code: 'unknown_session' },
+      })
     })
 
     test('votes read as the page writes them, rounding half to even', () => {
-      expect([870, 2_500, 3_500, 1_250_000, 1_350_000].map(votesText)).toEqual(['870', '2 mil', '4 mil', '1,2 mi', '1,4 mi'])
+      expect([870, 2_500, 3_500, 1_250_000, 1_350_000].map(votesText)).toEqual([
+        '870',
+        '2 mil',
+        '4 mil',
+        '1,2 mi',
+        '1,4 mi',
+      ])
     })
   })
 
@@ -127,7 +150,10 @@ describe('model', () => {
   // Bruno is 8,31, an 8,84 calibrated to his Notas
   // (test/recommendation/bet.test.ts).
   const pequenosMilagres = async (fixture: Fixture) => {
-    const session = await fixture.ok(recommendSession({ attendees: ['bruno', 'teo'], count: 50 }), tasteWeights(fixture, 3, 5))
+    const session = await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'teo'], count: 50 }),
+      tasteWeights(fixture, 3, 5),
+    )
     const id = session.session.id
     return {
       id,
@@ -143,11 +169,16 @@ describe('model', () => {
       const text = fixture.docs.read(file)
       const stored = 'bruno: {value: 8.84, raters: 3, deviation: '
       expect(text).toContain(stored)
-      fixture.docs.write(file, text.replaceAll(stored, 'bruno: {value: 8.84, deviation: '))
+      fixture.docs.write(
+        file,
+        text.replaceAll(stored, 'bruno: {value: 8.84, deviation: '),
+      )
 
       const model = await fixture.ok(billboardModel({ session: id }))
 
-      expect(model.films.find((f) => f.id === film.id)?.predictedRatings).toEqual([{ person: 'bruno', value: 8.84, text: '8,8' }])
+      expect(
+        model.films.find((f) => f.id === film.id)?.predictedRatings,
+      ).toEqual([{ person: 'bruno', value: 8.84, text: '8,8' }])
     })
   })
 
@@ -198,7 +229,8 @@ describe('model', () => {
           const { frontmatter, body } = yield* readSession(id)
           const lines = body.split('\n')
           const film = lines.findIndex((l) => l.includes(first.id))
-          const at = (name: string) => lines.findIndex((l, i) => i > film && l === `   - ${name}`)
+          const at = (name: string) =>
+            lines.findIndex((l, i) => i > film && l === `   - ${name}`)
           // Each one's line first, against the film: the line her card shows.
           lines.splice(
             at('Iara') + 1,
@@ -227,7 +259,9 @@ describe('model', () => {
       const fixture = useFixture()
       const session = await recommend(fixture, { attendees: ['dono'] })
 
-      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+      const model = await fixture.ok(
+        billboardModel({ session: session.session.id }),
+      )
 
       expect(model.request.childMaxRating).toBeUndefined()
       for (const card of model.films) expect(card.childRating).toBeUndefined()
@@ -244,35 +278,55 @@ describe('reply', () => {
   // whether to regenerate and what to keep.
 
   const open = async (fixture: Fixture, ...attendees: string[]) => {
-    const out = await fixture.ok(recommendSession({ attendees: ['dono', ...attendees] }))
+    const out = await fixture.ok(
+      recommendSession({ attendees: ['dono', ...attendees] }),
+    )
     return { first: out, id: out.session.id, f: out.films }
   }
 
-  const answer = async (fixture: Fixture, session: string, text: string, vars = {}): Promise<BillboardReply> =>
-    JSON.parse(JSON.stringify(await fixture.ok(answerBillboard({ session, text }), vars))) as BillboardReply
+  const answer = async (
+    fixture: Fixture,
+    session: string,
+    text: string,
+    vars = {},
+  ): Promise<BillboardReply> =>
+    JSON.parse(
+      JSON.stringify(
+        await fixture.ok(answerBillboard({ session, text }), vars),
+      ),
+    ) as BillboardReply
 
-  const view = (fixture: Fixture, person: string) => fixture.ok(personView(person))
+  const view = (fixture: Fixture, person: string) =>
+    fixture.ok(personView(person))
 
   const front = (fixture: Fixture, id: string) => {
     const text = fixture.docs.read(doc('sessions', `${id}.md`))
-    return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as Record<string, any>
+    return yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as Record<string, any>
   }
 
   describe('comments on a Cartaz redo (#359)', () => {
-    test.each([false, true])('comments do not leak into another redo (correction: %s)', async (correction) => {
-      const fixture = useFixture()
-      const { first, id, f } = await open(fixture)
-      const header = `#cartaz ${id} v1`
-      const reply = await answer(
-        fixture,
-        id,
-        `${header}\n1 ${f[0]!.id} · comentário: até 1 minuto\n${correction ? `2 ${f[1]!.id} · trocar\n` : ''}`,
-      )
-      expect(reply.regenerate).toBe(correction)
-      if (correction) await answer(fixture, id, `${header}\n2 ${f[1]!.id} · trocar\n`)
-      const redo = await fixture.ok(recommendSession({ attendees: ['dono'], session: id }))
-      expect(redo.films).toHaveLength(first.films.length)
-    })
+    test.each([false, true])(
+      'comments do not leak into another redo (correction: %s)',
+      async (correction) => {
+        const fixture = useFixture()
+        const { first, id, f } = await open(fixture)
+        const header = `#cartaz ${id} v1`
+        const reply = await answer(
+          fixture,
+          id,
+          `${header}\n1 ${f[0]!.id} · comentário: até 1 minuto\n${correction ? `2 ${f[1]!.id} · trocar\n` : ''}`,
+        )
+        expect(reply.regenerate).toBe(correction)
+        if (correction)
+          await answer(fixture, id, `${header}\n2 ${f[1]!.id} · trocar\n`)
+        const redo = await fixture.ok(
+          recommendSession({ attendees: ['dono'], session: id }),
+        )
+        expect(redo.films).toHaveLength(first.films.length)
+      },
+    )
   })
 
   describe('cartaz responder: the Trocar the Cartaz marked for a Já vi (#326)', () => {
@@ -280,9 +334,15 @@ describe('reply', () => {
       const fixture = useFixture()
       const { id, f } = await open(fixture, 'iara')
 
-      const out = await answer(fixture, id, `#cartaz ${id} v1\n2 ${f[1]!.id} · já vi: iara · trocar: já vi\n`)
+      const out = await answer(
+        fixture,
+        id,
+        `#cartaz ${id} v1\n2 ${f[1]!.id} · já vi: iara · trocar: já vi\n`,
+      )
 
-      expect(out.dropped).toEqual([expect.objectContaining({ id: f[1]!.id, cause: 'seen' })])
+      expect(out.dropped).toEqual([
+        expect.objectContaining({ id: f[1]!.id, cause: 'seen' }),
+      ])
       expect(front(fixture, id)['swapped']).toEqual([f[1]!.id])
     })
   })
@@ -291,9 +351,15 @@ describe('reply', () => {
     test('the vetoed film stays out of her next Session', async () => {
       const fixture = useFixture()
       const { id, f } = await open(fixture, 'iara')
-      await answer(fixture, id, `#cartaz ${id} v1\n1 ${f[0]!.id} · nunca mais\n`)
+      await answer(
+        fixture,
+        id,
+        `#cartaz ${id} v1\n1 ${f[0]!.id} · nunca mais\n`,
+      )
 
-      const next = await fixture.ok(recommendSession({ attendees: ['dono'], count: 10 }))
+      const next = await fixture.ok(
+        recommendSession({ attendees: ['dono'], count: 10 }),
+      )
       expect(next.films.map((film) => film.id)).not.toContain(f[0]!.id)
     })
   })
@@ -304,17 +370,28 @@ describe('reply', () => {
       const { id, f } = await open(fixture, 'iara')
       await fixture.ok(recordFeedback({ session: id, film: f[0]!.id }))
 
-      const outcome = await fixture.run(answerBillboard({ session: id, text: `#cartaz ${id} v1\n` }))
+      const outcome = await fixture.run(
+        answerBillboard({ session: id, text: `#cartaz ${id} v1\n` }),
+      )
 
-      expect(outcome.output).toMatchObject({ error: { code: 'closed_session' } })
+      expect(outcome.output).toMatchObject({
+        error: { code: 'closed_session' },
+      })
     })
   })
 
   // --- the text (the textoDoCartaz half of tests/test_cartaz_responde.py) ------
 
-  type Marked = Partial<BillboardMarks> & Pick<BillboardMarks, 'position' | 'id'>
+  type Marked = Partial<BillboardMarks> &
+    Pick<BillboardMarks, 'position' | 'id'>
 
-  const state = (session: string, version: number, attendees: string[], addition = '', films: Marked[] = []): BillboardState => ({
+  const state = (
+    session: string,
+    version: number,
+    attendees: string[],
+    addition = '',
+    films: Marked[] = [],
+  ): BillboardState => ({
     session,
     version,
     attendees,
@@ -332,7 +409,9 @@ describe('reply', () => {
 
   describe('the text the Cartaz copies (test_cartaz_responde)', () => {
     test('with nothing marked the text is only the header', () => {
-      expect(billboardText(state('s', 3, ['bruno'], '   '))).toBe('#cartaz s v3\n')
+      expect(billboardText(state('s', 3, ['bruno'], '   '))).toBe(
+        '#cartaz s v3\n',
+      )
     })
   })
 
@@ -342,18 +421,37 @@ describe('reply', () => {
       { comment: 'Já vimos!', rating: null },
       { comment: 'já assisti', rating: null },
       { comment: 'já vi, 8', rating: 4 },
-    ])('the comment "$comment" takes the film off as seen and records her Já visto', async ({ comment, rating }) => {
-      const fixture = useFixture()
-      const { id, f } = await open(fixture, 'iara')
-      const film = f[1]!.id
+    ])(
+      'the comment "$comment" takes the film off as seen and records her Já visto',
+      async ({ comment, rating }) => {
+        const fixture = useFixture()
+        const { id, f } = await open(fixture, 'iara')
+        const film = f[1]!.id
 
-      const out = await answer(fixture, id, `#cartaz ${id} v1\n2 ${film} · comentário: ${comment}\n`)
+        const out = await answer(
+          fixture,
+          id,
+          `#cartaz ${id} v1\n2 ${film} · comentário: ${comment}\n`,
+        )
 
-      expect(out.dropped).toEqual([expect.objectContaining({ id: film, cause: 'seen', people: ['bruno'] })])
-      expect(out.comments).toEqual([])
-      expect((await view(fixture, 'bruno')).seen.filter((s) => s.film === film).map((s) => s.rating)).toEqual([rating])
-      expect((await view(fixture, 'iara')).seen.some((s) => s.film === film)).toBe(false)
-    })
+        expect(out.dropped).toEqual([
+          expect.objectContaining({
+            id: film,
+            cause: 'seen',
+            people: ['bruno'],
+          }),
+        ])
+        expect(out.comments).toEqual([])
+        expect(
+          (await view(fixture, 'bruno')).seen
+            .filter((s) => s.film === film)
+            .map((s) => s.rating),
+        ).toEqual([rating])
+        expect(
+          (await view(fixture, 'iara')).seen.some((s) => s.film === film),
+        ).toBe(false)
+      },
+    )
   })
 
   // Edit attendees
@@ -361,15 +459,29 @@ describe('reply', () => {
   test('editing the Presentes refills the place of a film vetoed by the newcomer', async () => {
     const fixture = useFixture()
     const owner = { owner: 'bruno' }
-    const first = await fixture.ok(recommendSession({ attendees: ['bruno'], count: 3, request: 'até 2h' }), undefined, owner)
+    const first = await fixture.ok(
+      recommendSession({ attendees: ['bruno'], count: 3, request: 'até 2h' }),
+      undefined,
+      owner,
+    )
     const [vetoed, kept, alsoKept] = first.films
     const id = first.session.id
-    await fixture.ok(personVeto({ person: 'iara', target: vetoed!.id, text: 'não vejo este' }))
+    await fixture.ok(
+      personVeto({ person: 'iara', target: vetoed!.id, text: 'não vejo este' }),
+    )
 
-    const outsider = await fixture.run(editSessionAttendees(id, ['bruno', 'iara']), undefined, { owner: 'vera' })
+    const outsider = await fixture.run(
+      editSessionAttendees(id, ['bruno', 'iara']),
+      undefined,
+      { owner: 'vera' },
+    )
     expect(outsider.output).toMatchObject({ error: { code: 'invalid_usage' } })
 
-    const edited = await fixture.ok(editSessionAttendees(id, ['bruno', 'iara']), undefined, owner)
+    const edited = await fixture.ok(
+      editSessionAttendees(id, ['bruno', 'iara']),
+      undefined,
+      owner,
+    )
 
     expect(edited.session).toMatchObject({ id, version: 2 })
     expect(edited.attendees).toEqual(['bruno', 'iara'])
@@ -379,7 +491,9 @@ describe('reply', () => {
       { position: 2, id: kept!.id },
       { position: 3, id: alsoKept!.id },
     ])
-    expect(edited.dropped).toMatchObject([{ position: 1, id: vetoed!.id, cause: 'veto', person: 'iara' }])
+    expect(edited.dropped).toMatchObject([
+      { position: 1, id: vetoed!.id, cause: 'veto', person: 'iara' },
+    ])
     const { sessions } = await fixture.ok(listSessions)
     expect(sessions.find((s) => s.id === id)).toMatchObject({
       request: 'até 2h',
@@ -390,10 +504,18 @@ describe('reply', () => {
   test('correcting Feedback replaces a departed Presente with a newcomer', async () => {
     const fixture = useFixture()
     const owner = { owner: 'bruno' }
-    const first = await fixture.ok(recommendSession({ attendees: ['bruno', 'iara'], count: 3 }), undefined, owner)
+    const first = await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'iara'], count: 3 }),
+      undefined,
+      owner,
+    )
     const session = first.session.id
     const film = first.films[0]!.id
-    await fixture.ok(recordFeedback({ session, film, ratings: ['bruno=4', 'iara=2'] }), undefined, owner)
+    await fixture.ok(
+      recordFeedback({ session, film, ratings: ['bruno=4', 'iara=2'] }),
+      undefined,
+      owner,
+    )
     const correction = recordFeedback({
       session,
       film,
@@ -424,26 +546,40 @@ describe('reply', () => {
 describe('sections', () => {
   /** Bruno's taste neighbours on (k 3, 5 films shared): Pequenos Milagres is
    * the Aposta (#178). */
-  const tasteOn = (fixture: Fixture) => weightsWith(fixture, 'k = 50\nmin_shared = 10', 'k = 3\nmin_shared = 5')
+  const tasteOn = (fixture: Fixture) =>
+    weightsWith(fixture, 'k = 50\nmin_shared = 10', 'k = 3\nmin_shared = 5')
 
-  const recommend = (fixture: Fixture, request: RecommendSessionRequest): Promise<SessionRecommendation> =>
+  const recommend = (
+    fixture: Fixture,
+    request: RecommendSessionRequest,
+  ): Promise<SessionRecommendation> =>
     fixture.ok(recommendSession(request), tasteOn(fixture))
 
   const sessionFile = (id: string) => doc('sessions', `${id}.md`)
 
   /** Rewrites the `reason` of each recommended film with `change`. */
-  const editReasons = (fixture: Fixture, id: string, change: (reason: unknown, index: number) => string | null) => {
+  const editReasons = (
+    fixture: Fixture,
+    id: string,
+    change: (reason: unknown, index: number) => string | null,
+  ) => {
     const file = sessionFile(id)
     let index = 0
-    const text = fixture.docs.read(file).replace(/\n {2}reason:(?: null|(?:\n {4}.*)+)/gu, (match) => {
-      const replacement = change(match, index++)
-      return replacement === null ? '' : `\n  reason: ${replacement}`
-    })
+    const text = fixture.docs
+      .read(file)
+      .replace(/\n {2}reason:(?: null|(?:\n {4}.*)+)/gu, (match) => {
+        const replacement = change(match, index++)
+        return replacement === null ? '' : `\n  reason: ${replacement}`
+      })
     fixture.docs.write(file, text)
   }
 
   const sections = (model: Billboard) =>
-    model.sections.map((s) => [s.title, s.again, s.films.map((id) => model.films.find((f) => f.id === id)?.position)])
+    model.sections.map((s) => [
+      s.title,
+      s.again,
+      s.films.map((id) => model.films.find((f) => f.id === id)?.position),
+    ])
 
   describe('the Motivo of each film, in the Session file', () => {
     test('a film with nothing for it has none', () => {
@@ -476,11 +612,19 @@ describe('sections', () => {
       const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
       const id = session.session.id
       // Only Iara, whose 6 of 10 to O Farol de Areia is film 4's Motivo.
-      editReasons(fixture, id, (_, i) => (i === 3 ? '{kind: film, name: O Farol de Areia (2012), people: [iara]}' : 'null'))
+      editReasons(fixture, id, (_, i) =>
+        i === 3
+          ? '{kind: film, name: O Farol de Areia (2012), people: [iara]}'
+          : 'null',
+      )
 
       const model = await fixture.ok(billboardModel({ session: id }))
 
-      expect(sections(model)).toContainEqual(['Parecidos com O Farol de Areia (2012)', false, [4]])
+      expect(sections(model)).toContainEqual([
+        'Parecidos com O Farol de Areia (2012)',
+        false,
+        [4],
+      ])
     })
   })
 
@@ -499,7 +643,10 @@ describe('sections', () => {
     more: ReadonlyArray<readonly [number, ReadonlyArray<string>]> = [],
   ) => {
     const id = session.session.id
-    const motivo = new Map([[0, reason], ...more.map(([i]) => [i, reason] as const)])
+    const motivo = new Map([
+      [0, reason],
+      ...more.map(([i]) => [i, reason] as const),
+    ])
     editReasons(fixture, id, (_, i) => motivo.get(i) ?? 'null')
     await fixture.ok(
       Effect.gen(function* () {
@@ -512,7 +659,9 @@ describe('sections', () => {
             at + 2,
             0,
             ...texts.map((text) => {
-              const [said, against] = text.endsWith(AGAINST) ? [text.slice(0, -AGAINST.length), AGAINST] : [text, '']
+              const [said, against] = text.endsWith(AGAINST)
+                ? [text.slice(0, -AGAINST.length), AGAINST]
+                : [text, '']
               return `     - Evidência: ${said} · Fonte: Letterboxd do Bruno, 2025-01-01 · Força: ${strength} · Tipo: nota${against}`
             }),
           )
@@ -526,11 +675,16 @@ describe('sections', () => {
     test('a cast link names the actor and the film it starts from, without "gosta de"', async () => {
       const fixture = useFixture()
       const session = await recommend(fixture, { attendees: ['dono'] })
-      await withLines(fixture, session, '{kind: entity, name: Stephen Root, people: [bruno]}', [
-        'deu 10 de 10 a Corra! (2017), também com Stephen Root',
-      ])
+      await withLines(
+        fixture,
+        session,
+        '{kind: entity, name: Stephen Root, people: [bruno]}',
+        ['deu 10 de 10 a Corra! (2017), também com Stephen Root'],
+      )
 
-      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+      const model = await fixture.ok(
+        billboardModel({ session: session.session.id }),
+      )
 
       expect(model.sections[0]?.title).toBe('Com Stephen Root, de Corra!')
     })
@@ -538,11 +692,18 @@ describe('sections', () => {
     test('a Wikidata genre is lower-cased and named without "gosta de"', async () => {
       const fixture = useFixture()
       const session = await recommend(fixture, { attendees: ['dono'] })
-      await withLines(fixture, session, '{kind: entity, name: Filme carcerário, people: [bruno]}', [
-        'do gênero Filme carcerário, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)',
-      ])
+      await withLines(
+        fixture,
+        session,
+        '{kind: entity, name: Filme carcerário, people: [bruno]}',
+        [
+          'do gênero Filme carcerário, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)',
+        ],
+      )
 
-      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+      const model = await fixture.ok(
+        billboardModel({ session: session.session.id }),
+      )
 
       expect(model.sections[0]?.title).toBe('Do gênero filme carcerário')
     })
@@ -550,15 +711,24 @@ describe('sections', () => {
     test('under a section, her line is the one through its link, not her strongest', async () => {
       const fixture = useFixture()
       const session = await recommend(fixture, { attendees: ['dono'] })
-      await withLines(fixture, session, '{kind: entity, name: Wes Anderson, people: [bruno]}', [
-        'deu 9 de 10 a 50% (2011), também com Anjelica Huston',
-        'deu 8 de 10 a Rushmore (1998), também de Wes Anderson',
-      ])
+      await withLines(
+        fixture,
+        session,
+        '{kind: entity, name: Wes Anderson, people: [bruno]}',
+        [
+          'deu 9 de 10 a 50% (2011), também com Anjelica Huston',
+          'deu 8 de 10 a Rushmore (1998), também de Wes Anderson',
+        ],
+      )
 
-      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+      const model = await fixture.ok(
+        billboardModel({ session: session.session.id }),
+      )
 
       expect(model.sections[0]?.title).toBe('Porque você gosta de Wes Anderson')
-      expect(model.films[0]?.lines.map((l) => l.text)).toEqual(['deu 8 de 10 a Rushmore (1998), também de Wes Anderson'])
+      expect(model.films[0]?.lines.map((l) => l.text)).toEqual([
+        'deu 8 de 10 a Rushmore (1998), também de Wes Anderson',
+      ])
     })
   })
 
@@ -566,11 +736,16 @@ describe('sections', () => {
     test('a liked weak link never says "gosta de", even beside a strong one she did not like', async () => {
       const fixture = useFixture()
       const session = await recommend(fixture, { attendees: ['dono'] })
-      await withLines(fixture, session, '{kind: entity, name: Wes Anderson, people: [bruno]}', [
-        'deu 9 de 10 a 50% (2011), também com Wes Anderson',
-      ])
+      await withLines(
+        fixture,
+        session,
+        '{kind: entity, name: Wes Anderson, people: [bruno]}',
+        ['deu 9 de 10 a 50% (2011), também com Wes Anderson'],
+      )
 
-      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+      const model = await fixture.ok(
+        billboardModel({ session: session.session.id }),
+      )
 
       expect(model.sections[0]?.title).toBe('Com Wes Anderson, de 50%')
     })
@@ -582,16 +757,30 @@ describe('sections', () => {
       // "crime film" is the genome's "crime" (tag_labels.toml); Wikidata's
       // Portuguese label is what the line was written in.
       const db = new DatabaseSync(fixture.database)
-      db.prepare("INSERT INTO rotulos_wikidata (item, pt, en) VALUES ('Q959790', 'filme policial', 'crime film')").run()
-      db.prepare("INSERT INTO arestas VALUES ('teste-1220', ?, 'genero', 'Q959790', 'Wikidata', '2026-11-20')").run(film)
+      db.prepare(
+        "INSERT INTO rotulos_wikidata (item, pt, en) VALUES ('Q959790', 'filme policial', 'crime film')",
+      ).run()
+      db.prepare(
+        "INSERT INTO arestas VALUES ('teste-1220', ?, 'genero', 'Q959790', 'Wikidata', '2026-11-20')",
+      ).run(film)
       db.close()
-      const line = 'do gênero filme policial, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)'
-      await withLines(fixture, session, '{kind: entity, name: filme policial, people: [bruno]}', [line])
+      const line =
+        'do gênero filme policial, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)'
+      await withLines(
+        fixture,
+        session,
+        '{kind: entity, name: filme policial, people: [bruno]}',
+        [line],
+      )
 
-      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+      const model = await fixture.ok(
+        billboardModel({ session: session.session.id }),
+      )
 
       expect(model.sections[0]?.title).toBe('Do gênero crime')
-      expect(model.films[0]?.lines[0]?.text).toBe(line.replace('filme policial', 'crime'))
+      expect(model.films[0]?.lines[0]?.text).toBe(
+        line.replace('filme policial', 'crime'),
+      )
     })
   })
 
@@ -610,7 +799,9 @@ describe('sections', () => {
         'fraca',
       )
 
-      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+      const model = await fixture.ok(
+        billboardModel({ session: session.session.id }),
+      )
 
       expect(model.sections[0]?.title).toBe('Parecidos com Fronteira (2008)')
     })
@@ -624,9 +815,12 @@ describe('verify', () => {
     request: RecommendSessionRequest,
     vars: Vars = {},
   ): Promise<SessionRecommendation> =>
-    JSON.parse(JSON.stringify(await fixture.ok(recommendSession(request), vars))) as SessionRecommendation
+    JSON.parse(
+      JSON.stringify(await fixture.ok(recommendSession(request), vars)),
+    ) as SessionRecommendation
 
-  const verify = (fixture: Fixture, session: string, text: string) => fixture.ok(verifyAnswer({ session, text }))
+  const verify = (fixture: Fixture, session: string, text: string) =>
+    fixture.ok(verifyAnswer({ session, text }))
 
   const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
@@ -646,7 +840,8 @@ describe('verify', () => {
       vars,
     )
 
-  const duration = (minutes: number) => `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`
+  const duration = (minutes: number) =>
+    `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`
 
   // #32's format: the request read back as a quote, one block per film with
   // the Portuguese title, poster, card, synopsis and coverage, Evidence with
@@ -794,8 +989,14 @@ Depois, me conte o que viram e como foi.`
         '- ●●● **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(nota)*',
         invalid[0] ?? '',
       )
-        .replace('- ●○○ **Teo:** sem fato *(palpite)*\n- ●●● **Filme:**', `${invalid[1]}\n- ●●● **Filme:**`)
-        .replace('- ●○○ **Teo:** sem fato *(palpite)*\n\n---\n\nDepois', `${invalid[2]}\n${invalid[3]}\n\n---\n\nDepois`)
+        .replace(
+          '- ●○○ **Teo:** sem fato *(palpite)*\n- ●●● **Filme:**',
+          `${invalid[1]}\n- ●●● **Filme:**`,
+        )
+        .replace(
+          '- ●○○ **Teo:** sem fato *(palpite)*\n\n---\n\nDepois',
+          `${invalid[2]}\n${invalid[3]}\n\n---\n\nDepois`,
+        )
 
       expect(await verify(fixture, out.session.id, answer)).toEqual({
         valid: false,
@@ -807,9 +1008,14 @@ Depois, me conte o que viram e como foi.`
       const fixture = useFixture()
       const out = await ownerAndTeo(fixture, 2, TMDB)
       const swapped = '### 2. Sal & Ferrugem *(As Horas Lentas)*'
-      const answer = IN_BLOCKS.replace('### 2. Sal & Ferrugem *(Sal e Ferrugem)*', swapped)
+      const answer = IN_BLOCKS.replace(
+        '### 2. Sal & Ferrugem *(Sal e Ferrugem)*',
+        swapped,
+      )
 
-      expect((await verify(fixture, out.session.id, answer)).invalidLines).toEqual([
+      expect(
+        (await verify(fixture, out.session.id, answer)).invalidLines,
+      ).toEqual([
         swapped,
         '- ●○○ **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*',
         '- ●○○ **Teo:** sem fato *(palpite)*',
@@ -818,8 +1024,12 @@ Depois, me conte o que viram e como foi.`
 
     test('Presentes without a Fato may share one line', async () => {
       const fixture = useFixture()
-      const out = await fixture.ok(recommendSession({ attendees: ['dono', 'teo', 'iara'], count: 50 }))
-      const film = out.films.find((f) => f.coverage.withoutFact.join() === 'teo,iara')
+      const out = await fixture.ok(
+        recommendSession({ attendees: ['dono', 'teo', 'iara'], count: 50 }),
+      )
+      const film = out.films.find(
+        (f) => f.coverage.withoutFact.join() === 'teo,iara',
+      )
       expect(film?.coverage).toEqual({
         withFact: 1,
         attendees: 3,
@@ -896,7 +1106,9 @@ Fato sobre 1 de 3; sem fato: Teo e Iara
     })
 
     test('an unknown Session is an error', async () => {
-      const outcome = await useFixture().run(verifyAnswer({ session: '2026-11-20-teo', text: 'Teo.' }))
+      const outcome = await useFixture().run(
+        verifyAnswer({ session: '2026-11-20-teo', text: 'Teo.' }),
+      )
 
       expect(outcome.exitCode).not.toBe(0)
       expect(outcome.output).toMatchObject({
@@ -907,7 +1119,9 @@ Fato sobre 1 de 3; sem fato: Teo e Iara
     test('a trigger guess with a source marker in the topic stays literal', async () => {
       const fixture = useFixture()
       const topic = 'a dog dies · Fonte: inventada'
-      const out = await fixture.ok(recommendSession({ attendees: ['dono'], count: 1, triggers: [topic] }))
+      const out = await fixture.ok(
+        recommendSession({ attendees: ['dono'], count: 1, triggers: [topic] }),
+      )
       const line = `- **Filme:** sem informação do Does the Dog Die sobre "${topic}" *(fraca, palpite)*`
       const answer = `Você, evitar gatilho.\n\n**1. As Horas Lentas** (2021, 1h44)\n${line}`
 

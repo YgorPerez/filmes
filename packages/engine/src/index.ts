@@ -58,7 +58,14 @@ export {
   weekdayDateText,
   tenScaleText,
 } from './evidence/wording.ts'
-export { genreInPortuguese, WIKIDATA_GENRE, searchKey, tagLabels, tagLabelsPlan, type TagLabels } from './catalog/title.ts'
+export {
+  genreInPortuguese,
+  WIKIDATA_GENRE,
+  searchKey,
+  tagLabels,
+  tagLabelsPlan,
+  type TagLabels,
+} from './catalog/title.ts'
 export {
   SEARCH_KINDS,
   SEARCH_LIMIT,
@@ -100,7 +107,11 @@ export {
   type Sagas,
   type SagasRequest,
 } from './catalog/list-filters.ts'
-export { personIds, CLASSIND_BADGES, type ClassIndRating } from './catalog/credits.ts'
+export {
+  personIds,
+  CLASSIND_BADGES,
+  type ClassIndRating,
+} from './catalog/credits.ts'
 export * from './catalog/browse.ts'
 export {
   computePredictions,
@@ -176,7 +187,11 @@ export {
   exportFilmList,
 } from './export/csv.ts'
 export * from './export/trakt.ts'
-export { exportMyData, type MyData, type MyDataInput } from './export/kinds/index.ts'
+export {
+  exportMyData,
+  type MyData,
+  type MyDataInput,
+} from './export/kinds/index.ts'
 export * from './imports/restore.ts'
 export {
   resolveAttendees,
@@ -305,8 +320,16 @@ export * from './reading/merge-fields.ts'
 export * from './reading/read-request.ts'
 export * from './reading/limits.ts'
 export { ADDITION_FIELDS, withAddition } from './reading/names.ts'
-export { type ReadCandidate, type ReadField, type ReadFields } from './reading/reader.ts'
-export { filmReason, type FilmReason, type ReasonKind } from './recommendation/reason.ts'
+export {
+  type ReadCandidate,
+  type ReadField,
+  type ReadFields,
+} from './reading/reader.ts'
+export {
+  filmReason,
+  type FilmReason,
+  type ReasonKind,
+} from './recommendation/reason.ts'
 export {
   rank,
   type RankOptions,
@@ -314,7 +337,12 @@ export {
   type PredictedRating,
   type RecommendedFilm,
 } from './recommendation/ranking.ts'
-export { rankRequest, recommend, requestCount, type RecommendRequest } from './recommendation/recommend.ts'
+export {
+  rankRequest,
+  recommend,
+  requestCount,
+  type RecommendRequest,
+} from './recommendation/recommend.ts'
 export { SIGNALS } from './recommendation/signals/index.ts'
 export {
   byConstraint,
@@ -592,7 +620,10 @@ export {
   type MarkHouseholdEpisodesResult,
   type UnmarkHouseholdEpisodesInput,
 } from './households/episodes.ts'
-export { COLLECTION_FORMATS, type CollectionFormat } from './households/collection-file.ts'
+export {
+  COLLECTION_FORMATS,
+  type CollectionFormat,
+} from './households/collection-file.ts'
 export {
   dueNotifications,
   markNotified,
@@ -921,7 +952,14 @@ export {
   type PairCompatibility,
 } from './people/facts.ts'
 export * from './sources/SourceCache.ts'
-export { TMDB_ATTRIBUTION, TMDB_NAME, Tmdb, type Card, type Synopsis, type TmdbMovie } from './sources/Tmdb.ts'
+export {
+  TMDB_ATTRIBUTION,
+  TMDB_NAME,
+  Tmdb,
+  type Card,
+  type Synopsis,
+  type TmdbMovie,
+} from './sources/Tmdb.ts'
 export {
   type PersonCounts,
   peopleCounts,
@@ -1036,7 +1074,13 @@ export {
   type RatingChange,
   type TasteChange,
 } from './imports/stored.ts'
-export { type Upload, readUpload, Zip, ZipError, zipStored } from './imports/zip.ts'
+export {
+  type Upload,
+  readUpload,
+  Zip,
+  ZipError,
+  zipStored,
+} from './imports/zip.ts'
 export {
   CsvDictReader,
   CsvError,
@@ -1083,7 +1127,12 @@ export {
 export { rebuild, type Rebuilt, schemaHash } from './rebuild/rebuild.ts'
 export * from './rebuild/schema-version.ts'
 export * from './catalog/update.ts'
-export { EMBEDDINGS_MODEL, embeddingsPlan, mergeEmbeddings, type EmbeddingVector } from './catalog/embeddings.ts'
+export {
+  EMBEDDINGS_MODEL,
+  embeddingsPlan,
+  mergeEmbeddings,
+  type EmbeddingVector,
+} from './catalog/embeddings.ts'
 export * from './data/reload.ts'
 export {
   importData,
@@ -1107,15 +1156,29 @@ export {
   evaluate,
   type Measures,
 } from './evaluation/evaluate.ts'
-export { makeAdminJobs, type AdminJob, type AdminJobs } from './evaluation/admin-jobs.ts'
+export {
+  makeAdminJobs,
+  type AdminJob,
+  type AdminJobs,
+} from './evaluation/admin-jobs.ts'
 export * from './evaluation/replay-sessions.ts'
-export { dumpYaml as dumpReportYaml, type ReportValue } from './evaluation/report.ts'
-export { billboardText, type BillboardMarks, type BillboardState } from './billboard/text.ts'
+export {
+  dumpYaml as dumpReportYaml,
+  type ReportValue,
+} from './evaluation/report.ts'
+export {
+  billboardText,
+  type BillboardMarks,
+  type BillboardState,
+} from './billboard/text.ts'
 export * from './billboard/reply.ts'
 export * from './billboard/model.ts'
 export * from './billboard/billboard.ts'
 export { type ChildRating } from './recommendation/constraints/filters.ts'
-export { type BillboardRemoved, type BillboardRemovedFilm } from './billboard/wording.ts'
+export {
+  type BillboardRemoved,
+  type BillboardRemovedFilm,
+} from './billboard/wording.ts'
 export {
   type TasteSummaryRequest,
   type TasteSummary,
@@ -1124,7 +1187,13 @@ export {
   type TasteFilm,
   type TasteItem,
 } from './people/taste-analysis.ts'
-export { type FilmListProgress, type FilmSet, type StatsAudience, type StatsPeriod, type Viewing } from './stats/film-set.ts'
+export {
+  type FilmListProgress,
+  type FilmSet,
+  type StatsAudience,
+  type StatsPeriod,
+  type Viewing,
+} from './stats/film-set.ts'
 export {
   type FinishedShowStat,
   type StatsShow,
@@ -1229,7 +1298,11 @@ export {
   feed,
 } from './social/watched.ts'
 export * from './social/public-writeups.ts'
-export { type SessionWatchPrivacyInput, type SessionWatchPrivacyResult, sessionWatchPrivacy } from './social/session-watch.ts'
+export {
+  type SessionWatchPrivacyInput,
+  type SessionWatchPrivacyResult,
+  sessionWatchPrivacy,
+} from './social/session-watch.ts'
 export {
   HISTORY_PAGE_SIZE,
   history,
@@ -1286,8 +1359,17 @@ export {
   type SocialCountsInput,
   socialTarget,
 } from './social/comments.ts'
-export { importDayTarget, importDayTargetParts, watchedTarget, watchedTargetParts } from './social/target-names.ts'
-export { historyDay, type HistoryDay, type HistoryDayInput } from './social/history-day.ts'
+export {
+  importDayTarget,
+  importDayTargetParts,
+  watchedTarget,
+  watchedTargetParts,
+} from './social/target-names.ts'
+export {
+  historyDay,
+  type HistoryDay,
+  type HistoryDayInput,
+} from './social/history-day.ts'
 export {
   FLAG_TEXT_MAX,
   block,

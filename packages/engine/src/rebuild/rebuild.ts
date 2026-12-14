@@ -1,8 +1,27 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { readdirSync, readFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
-import { join, relative, basename, dirname, resolve, isAbsolute } from 'node:path'
+import {
+  readdirSync,
+  readFileSync,
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
+import {
+  join,
+  relative,
+  basename,
+  dirname,
+  resolve,
+  isAbsolute,
+} from 'node:path'
 import { Effect, Schema } from 'effect'
-import { type Connection, type SqliteError, Sqlite, withDatabaseFile } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type SqliteError,
+  Sqlite,
+  withDatabaseFile,
+} from '../sqlite/Sqlite.ts'
 import { SCHEMA_VERSION } from './schema-version.ts'
 import {
   loadAkas,
@@ -17,8 +36,19 @@ import {
   IMDB_ORIGINAL_TITLE,
 } from '../catalog/credits.ts'
 import { loadReview, loadModelTags } from '../catalog/availability.ts'
-import { readVersions, type Dumps, EMBEDDINGS, TMDB_TITLES, TMDB_EXTRAS } from '../catalog/dumps.ts'
-import { type EngineError, Environment, engineError, OWN_TAG_POSITIONS } from '../runtime/EngineError.ts'
+import {
+  readVersions,
+  type Dumps,
+  EMBEDDINGS,
+  TMDB_TITLES,
+  TMDB_EXTRAS,
+} from '../catalog/dumps.ts'
+import {
+  type EngineError,
+  Environment,
+  engineError,
+  OWN_TAG_POSITIONS,
+} from '../runtime/EngineError.ts'
 import { text, num, LINK_PREDICATE } from '../sqlite/row.ts'
 import { compareTuple, factId, pyReprStr } from '../compat/text.ts'
 import { CsvReader, loadImdbRatings } from '../imports/ratings.ts'
@@ -33,7 +63,12 @@ import { loadLetterboxd } from '../imports/letterboxd.ts'
 import { loadSimkl } from '../imports/backups.ts'
 import { loadTrakt } from '../imports/trakt.ts'
 import { loadEmbeddings } from '../catalog/embeddings.ts'
-import { loadTmdbTitles, TMDB_PT_BR_TITLE, loadTmdbExtras, TMDB_ALT_BR_TITLE } from '../catalog/film-details.ts'
+import {
+  loadTmdbTitles,
+  TMDB_PT_BR_TITLE,
+  loadTmdbExtras,
+  TMDB_ALT_BR_TITLE,
+} from '../catalog/film-details.ts'
 import { ENTITY_LINKS } from '../catalog/search.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
@@ -77,14 +112,22 @@ export const schemaHash = (): number => {
 /** Creates every table, index and view on an empty database, and stamps
  * the schema's version. */
 const applySchema = (db: Connection): Effect.Effect<void, SqliteError> =>
-  Effect.forEach(sqlFiles(SCHEMA), (file) => db.exec(readFileSync(join(SCHEMA, file), 'utf8')), { discard: true }).pipe(
+  Effect.forEach(
+    sqlFiles(SCHEMA),
+    (file) => db.exec(readFileSync(join(SCHEMA, file), 'utf8')),
+    { discard: true },
+  ).pipe(
     Effect.andThen(() => db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)),
   )
 
 /** Moves what the loading steps wrote into the compact tables and views of
  * `schema/compact/` (#891), inside the load's transaction. */
 const applyCompaction = (db: Connection): Effect.Effect<void, SqliteError> =>
-  Effect.forEach(sqlFiles(COMPACT), (file) => db.exec(readFileSync(join(COMPACT, file), 'utf8')), { discard: true })
+  Effect.forEach(
+    sqlFiles(COMPACT),
+    (file) => db.exec(readFileSync(join(COMPACT, file), 'utf8')),
+    { discard: true },
+  )
 
 // `11_catalogo_real`: the catalog dumps pinned in the versions manifest (IMDb, Wikidata, GroupLens), read when the
 // catalog folder has no `filmes.csv` (a folder of ready tables, the fixture's, goes through `20_tabelas_csv`
@@ -95,14 +138,19 @@ const applyCompaction = (db: Connection): Effect.Effect<void, SqliteError> =>
 const checked = new WeakMap<Connection, Dumps>()
 
 /** The pinned dumps, or `undefined` for a catalog of ready tables. */
-const pinnedDumps = (db: Connection): Effect.Effect<Dumps | undefined, EngineError, Environment> =>
+const pinnedDumps = (
+  db: Connection,
+): Effect.Effect<Dumps | undefined, EngineError, Environment> =>
   Effect.gen(function* () {
     const environment = yield* Environment
     const catalog = yield* environment.path('catalog')
     if (existsSync(join(catalog, 'filmes.csv'))) return undefined
     const known = checked.get(db)
     if (known !== undefined) return known
-    const dumps = yield* readVersions(yield* environment.path('versions'), catalog)
+    const dumps = yield* readVersions(
+      yield* environment.path('versions'),
+      catalog,
+    )
     checked.set(db, dumps)
     return dumps
   })
@@ -129,7 +177,10 @@ const filmSeries: Step = {
   name: '21_series_de_filmes',
   load: (db) =>
     Effect.gen(function* () {
-      if ((yield* db.get('SELECT 1 FROM series_de_filmes LIMIT 1')) === undefined) return
+      if (
+        (yield* db.get('SELECT 1 FROM series_de_filmes LIMIT 1')) === undefined
+      )
+        return
       yield* db.run(`
         DELETE FROM arestas
         WHERE predicado = 'serie' AND entidade_id NOT IN (SELECT item FROM series_de_filmes)
@@ -162,7 +213,10 @@ const releaseYear: Step = {
 
 /** `config/official_languages.toml`: a language's Wikidata item → the
  * items of the countries where it is official. */
-const OfficialLanguagesToml = Schema.Record(Schema.String, Schema.Array(Schema.String))
+const OfficialLanguagesToml = Schema.Record(
+  Schema.String,
+  Schema.Array(Schema.String),
+)
 
 const MAIN_COUNTRIES_SQL = `
   WITH official AS (
@@ -195,7 +249,10 @@ const mainCountry: Step = {
   name: '24_main_country',
   load: (db) =>
     Effect.gen(function* () {
-      const official = yield* (yield* Environment).readConfig('official_languages', OfficialLanguagesToml)
+      const official = yield* (yield* Environment).readConfig(
+        'official_languages',
+        OfficialLanguagesToml,
+      )
       yield* db.run(MAIN_COUNTRIES_SQL, JSON.stringify(official))
     }),
 }
@@ -209,7 +266,11 @@ const subgenres: Step = {
     Effect.gen(function* () {
       const dumps = yield* pinnedDumps(db)
       if (dumps === undefined) return
-      yield* loadSubgenres(db, yield* (yield* Environment).path('catalog'), dumps)
+      yield* loadSubgenres(
+        db,
+        yield* (yield* Environment).path('catalog'),
+        dumps,
+      )
     }),
 }
 
@@ -258,14 +319,25 @@ const byCodePoint = (a: string, b: string) => compareTuple([a], [b])
 const loadCsv = (db: Connection, table: string, folder: string) =>
   Effect.gen(function* () {
     const file = `${table}.csv`
-    const tableColumns = (yield* db.all(`PRAGMA table_info("${table}")`)).map((row) => String(row['name']))
-    const reader = new CsvReader(readFileSync(join(folder, file), 'utf8'), false)
+    const tableColumns = (yield* db.all(`PRAGMA table_info("${table}")`)).map(
+      (row) => String(row['name']),
+    )
+    const reader = new CsvReader(
+      readFileSync(join(folder, file), 'utf8'),
+      false,
+    )
     const header = reader.next()
     if (header === null || header.length === 0) return
-    const unknown = [...new Set(header)].filter((name) => !tableColumns.includes(name)).sort(byCodePoint)
+    const unknown = [...new Set(header)]
+      .filter((name) => !tableColumns.includes(name))
+      .sort(byCodePoint)
     if (unknown.length > 0)
-      return yield* engineError('invalid_catalog', `${file}: colunas fora do esquema: [${unknown.map(pyReprStr).join(', ')}]`)
-    const makeId = tableColumns.includes('fato_id') && !header.includes('fato_id')
+      return yield* engineError(
+        'invalid_catalog',
+        `${file}: colunas fora do esquema: [${unknown.map(pyReprStr).join(', ')}]`,
+      )
+    const makeId =
+      tableColumns.includes('fato_id') && !header.includes('fato_id')
     const columns = makeId ? [...header, 'fato_id'] : header
     const sql = `INSERT INTO "${table}" (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`
     for (let line = 2; ; line++) {
@@ -283,7 +355,12 @@ const loadCsv = (db: Connection, table: string, folder: string) =>
         .run(sql, ...values)
         .pipe(
           Effect.catchTag('SqliteError', (error) =>
-            Effect.fail(engineError('invalid_catalog', `${file}, linha ${line}: ${error.message}`)),
+            Effect.fail(
+              engineError(
+                'invalid_catalog',
+                `${file}, linha ${line}: ${error.message}`,
+              ),
+            ),
           ),
         )
     }
@@ -297,16 +374,22 @@ const csvTables: Step = {
       // Python's "pasta do catálogo não encontrada" cannot happen here.
       const folder = yield* (yield* Environment).path('catalog')
       // In the order the schema created them, so foreign keys hold.
-      const tables = (yield* db.all("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid")).map((row) =>
-        String(row['name']),
-      )
+      const tables = (yield* db.all(
+        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY rowid",
+      )).map((row) => String(row['name']))
       for (const file of readdirSync(folder)
         .filter((name) => name.endsWith('.csv'))
         .sort(byCodePoint)) {
         const stem = file.slice(0, -'.csv'.length)
-        if (!tables.includes(stem)) return yield* engineError('invalid_catalog', `${file}: não há tabela '${stem}' no esquema`)
+        if (!tables.includes(stem))
+          return yield* engineError(
+            'invalid_catalog',
+            `${file}: não há tabela '${stem}' no esquema`,
+          )
       }
-      for (const table of tables) if (existsSync(join(folder, `${table}.csv`))) yield* loadCsv(db, table, folder)
+      for (const table of tables)
+        if (existsSync(join(folder, `${table}.csv`)))
+          yield* loadCsv(db, table, folder)
     }),
 }
 
@@ -449,7 +532,11 @@ export const similarity: Step = {
         norms.set(film, (norms.get(film) ?? 0) + term * term)
       }
       for (const [film, square] of norms)
-        yield* db.run('INSERT INTO normas_tags_movielens (filme_id, norma) VALUES (?, ?)', film, Math.sqrt(square))
+        yield* db.run(
+          'INSERT INTO normas_tags_movielens (filme_id, norma) VALUES (?, ?)',
+          film,
+          Math.sqrt(square),
+        )
       yield* db.run(`
         INSERT INTO filmes_na_vizinhanca (filme_id)
         SELECT filme_id FROM vizinhos UNION SELECT vizinho_id FROM vizinhos`)
@@ -527,7 +614,10 @@ const tmdbExtras: Step = {
 
 const titleKeys: Step = {
   name: '22_chaves_de_titulo',
-  load: (db) => Effect.asVoid(db.run('UPDATE filmes SET chave_titulo = search_key(titulo)')),
+  load: (db) =>
+    Effect.asVoid(
+      db.run('UPDATE filmes SET chave_titulo = search_key(titulo)'),
+    ),
 }
 
 /** The Fonte of IMDb's primaryTitle (`filmes.titulo`). */
@@ -568,7 +658,9 @@ const titles: Step = {
     Effect.gen(function* () {
       // A catalog without IMDb's original title (the fixture's) has the
       // primary one as original.
-      yield* db.run('UPDATE filmes SET titulo_original = titulo WHERE titulo_original IS NULL')
+      yield* db.run(
+        'UPDATE filmes SET titulo_original = titulo WHERE titulo_original IS NULL',
+      )
       yield* db.run(
         `INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte)
          SELECT id, titulo, ? FROM filmes ORDER BY id`,
@@ -581,8 +673,12 @@ const titles: Step = {
       )
       yield* wikidataLabels(db, 'pt_br', WIKIDATA_PT_BR_TITLE)
       yield* wikidataLabels(db, 'pt', WIKIDATA_PT_TITLE)
-      yield* db.run('UPDATE titulos SET chave = search_key(titulo) WHERE chave IS NULL')
-      const priority = BR_TITLE_SOURCES.map((_, i) => `WHEN ? THEN ${i}`).join(' ')
+      yield* db.run(
+        'UPDATE titulos SET chave = search_key(titulo) WHERE chave IS NULL',
+      )
+      const priority = BR_TITLE_SOURCES.map((_, i) => `WHEN ? THEN ${i}`).join(
+        ' ',
+      )
       yield* db.run(
         `UPDATE filmes SET titulo_br = (
            SELECT t.titulo FROM titulos t
@@ -691,7 +787,9 @@ export const isInside = (path: string, folder: string): boolean => {
 const countTables = (db: Connection) =>
   Effect.gen(function* () {
     const tables: Record<string, number> = {}
-    const names = yield* db.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    const names = yield* db.all(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
     for (const { name } of names) {
       const row = yield* db.get(`SELECT count(*) AS n FROM "${String(name)}"`)
       tables[String(name)] = Number(row?.['n'])
@@ -718,33 +816,45 @@ const build = (db: Connection) =>
  * open with them. */
 const removeCompanions = (target: string) =>
   Effect.sync(() => {
-    for (const companion of ['-wal', '-shm', '-journal']) rmSync(`${target}${companion}`, { force: true })
+    for (const companion of ['-wal', '-shm', '-journal'])
+      rmSync(`${target}${companion}`, { force: true })
   })
 
-export const rebuild: Effect.Effect<Rebuilt, EngineError | SqliteError, Environment | Sqlite | DataStore> = Effect.gen(
-  function* () {
-    const environment = yield* Environment
-    const target = yield* environment.path('database')
-    const catalog = yield* environment.path('catalog')
-    if (!existsSync(join(catalog, 'filmes.csv')) && isInside(resolve(target), REPOSITORY))
-      return yield* engineError('invalid_config', 'ponha FILMES_BANCO fora do repositório de código')
-    mkdirSync(dirname(resolve(target)), { recursive: true })
-    const temporary = join(dirname(resolve(target)), `${basename(target)}.${randomBytes(6).toString('hex')}.novo`)
-    return yield* (yield* Sqlite).replace(
-      Effect.acquireUseRelease(
-        Effect.succeed(temporary),
-        (file) =>
-          Effect.gen(function* () {
-            const tables = yield* withDatabaseFile(file, build)
-            yield* removeCompanions(target)
-            yield* Effect.sync(() => renameSync(file, target))
-            return { database: target, tables }
-          }),
-        (file) => Effect.sync(() => rmSync(file, { force: true })),
-      ),
+export const rebuild: Effect.Effect<
+  Rebuilt,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.gen(function* () {
+  const environment = yield* Environment
+  const target = yield* environment.path('database')
+  const catalog = yield* environment.path('catalog')
+  if (
+    !existsSync(join(catalog, 'filmes.csv')) &&
+    isInside(resolve(target), REPOSITORY)
+  )
+    return yield* engineError(
+      'invalid_config',
+      'ponha FILMES_BANCO fora do repositório de código',
     )
-  },
-)
+  mkdirSync(dirname(resolve(target)), { recursive: true })
+  const temporary = join(
+    dirname(resolve(target)),
+    `${basename(target)}.${randomBytes(6).toString('hex')}.novo`,
+  )
+  return yield* (yield* Sqlite).replace(
+    Effect.acquireUseRelease(
+      Effect.succeed(temporary),
+      (file) =>
+        Effect.gen(function* () {
+          const tables = yield* withDatabaseFile(file, build)
+          yield* removeCompanions(target)
+          yield* Effect.sync(() => renameSync(file, target))
+          return { database: target, tables }
+        }),
+      (file) => Effect.sync(() => rmSync(file, { force: true })),
+    ),
+  )
+})
 
 // One loading step of a rebuild (Python's `banco/etapas/NN_area.py`): it fills the new database, after the schema,
 // inside the rebuild's single transaction.
@@ -752,5 +862,7 @@ export const rebuild: Effect.Effect<Rebuilt, EngineError | SqliteError, Environm
 interface Step {
   /** Python's module name (`20_tabelas_csv`), which fixes the order. */
   readonly name: string
-  readonly load: (db: Connection) => Effect.Effect<void, EngineError | SqliteError, Environment | DataStore>
+  readonly load: (
+    db: Connection,
+  ) => Effect.Effect<void, EngineError | SqliteError, Environment | DataStore>
 }

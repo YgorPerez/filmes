@@ -13,7 +13,9 @@ export function OfflinePage() {
     <OutsideShell>
       <main className="mx-auto flex w-full max-w-[720px] flex-col gap-2xl px-2xl py-3xl">
         <div className="flex flex-col gap-xs">
-          <h1 className="font-display text-page-title text-balance">{OFFLINE.title}</h1>
+          <h1 className="font-display text-page-title text-balance">
+            {OFFLINE.title}
+          </h1>
           <p className="max-w-[60ch] text-pretty text-ink-2">{OFFLINE.lead}</p>
         </div>
         <form method="get">

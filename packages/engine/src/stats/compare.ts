@@ -10,10 +10,23 @@ import {
 } from '../people/facts.ts'
 import type { Person } from '../people/Person.ts'
 import { resolvePerson } from '../people/people.ts'
-import { engineError, type EngineError, Environment, type Weights } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  Environment,
+  type Weights,
+} from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { filmSet, NOT_SHOW } from './film-set.ts'
-import { type StatsRanking, directors, genres, decades, type StatsDecade, ratings, type StatsRatings } from './sections/index.ts'
+import {
+  type StatsRanking,
+  directors,
+  genres,
+  decades,
+  type StatsDecade,
+  ratings,
+  type StatsRatings,
+} from './sections/index.ts'
 
 // The taste comparison of two Pessoas (#622, map #586): their Compatibilidade as her page gives it
 // (`people/compatibility.ts`), how many films both saw, the films both rated high (each Nota a Nota alta on its
@@ -61,7 +74,11 @@ export interface CompareStats {
 const BOTH_SEEN = `SELECT filme_id FROM ja_vistos WHERE pessoa = ?1 AND ${NOT_SHOW}
   INTERSECT SELECT filme_id FROM ja_vistos WHERE pessoa = ?2`
 
-const side = (db: Connection, person: Person, tuning: Weights['stats']): Effect.Effect<CompareSide, SqliteError> =>
+const side = (
+  db: Connection,
+  person: Person,
+  tuning: Weights['stats'],
+): Effect.Effect<CompareSide, SqliteError> =>
   Effect.flatMap(filmSet(db, person.slug, 'all'), (set) =>
     Effect.map(
       Effect.all({
@@ -80,7 +97,11 @@ const side = (db: Connection, person: Person, tuning: Weights['stats']): Effect.
   )
 
 /** Both Notas a Nota alta, the highest both first, ties by title. */
-const loved = (shared: ReadonlyArray<SharedFilm>, high: number, top: number): ReadonlyArray<CompatibilityFilm> =>
+const loved = (
+  shared: ReadonlyArray<SharedFilm>,
+  high: number,
+  top: number,
+): ReadonlyArray<CompatibilityFilm> =>
   shared
     .filter(({ percentiles: [p, q] }) => p >= high && q >= high)
     .sort((x, y) => y.height - x.height || x.title.localeCompare(y.title))
@@ -91,12 +112,19 @@ const loved = (shared: ReadonlyArray<SharedFilm>, high: number, top: number): Re
  * `invalid_usage` on one Pessoa twice. */
 export const compareStats = (
   request: CompareStatsRequest,
-): Effect.Effect<CompareStats, EngineError | SqliteError, Sqlite | DataStore | Environment> =>
+): Effect.Effect<
+  CompareStats,
+  EngineError | SqliteError,
+  Sqlite | DataStore | Environment
+> =>
   Effect.gen(function* () {
     const a = yield* resolvePerson(request.a)
     const b = yield* resolvePerson(request.b)
     if (a.slug === b.slug)
-      return yield* engineError('invalid_usage', `${a.name} veio dos dois lados: compare duas Pessoas diferentes`)
+      return yield* engineError(
+        'invalid_usage',
+        `${a.name} veio dos dois lados: compare duas Pessoas diferentes`,
+      )
     const { weights } = yield* Environment
     const { min_shared: minShared, films } = weights.compatibility
     return yield* (yield* Sqlite).read((db) =>
@@ -107,14 +135,21 @@ export const compareStats = (
         const pair = pairOf(b, shared, films)
         const counts = shared.length >= Math.max(1, minShared)
         const seen = yield* db.all(BOTH_SEEN, a.slug, b.slug)
-        const sides = yield* Effect.all([side(db, a, weights.stats), side(db, b, weights.stats)])
+        const sides = yield* Effect.all([
+          side(db, a, weights.stats),
+          side(db, b, weights.stats),
+        ])
         return {
           people: sides,
           minShared,
           bothSeen: seen.length,
           shared: shared.length,
           agreement: counts ? pair.agreement : null,
-          bothLoved: loved(shared, weights.rating_percentile.moderate, weights.stats.top),
+          bothLoved: loved(
+            shared,
+            weights.rating_percentile.moderate,
+            weights.stats.top,
+          ),
           disagreements: counts ? pair.diverge : [],
         }
       }),

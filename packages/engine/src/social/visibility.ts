@@ -10,7 +10,11 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 
@@ -49,7 +53,14 @@ interface HiddenMark {
   readonly reason: string
 }
 
-export const FLAG_REASONS = ['spam', 'harassment', 'hate', 'sexual', 'spoiler', 'other'] as const
+export const FLAG_REASONS = [
+  'spam',
+  'harassment',
+  'hate',
+  'sexual',
+  'spoiler',
+  'other',
+] as const
 export type FlagReason = (typeof FLAG_REASONS)[number]
 
 export const FLAG_STATUSES = ['open', 'resolved', 'dismissed'] as const
@@ -70,7 +81,8 @@ export interface Flag {
   readonly resolvedOn?: string
 }
 
-const invalid = (file: string, what: string) => engineError('invalid_data', `${file}: ${what}`)
+const invalid = (file: string, what: string) =>
+  engineError('invalid_data', `${file}: ${what}`)
 
 const text = (fields: YamlMapping, key: string) => {
   const value = fields.get(key)
@@ -83,7 +95,10 @@ const date = (fields: YamlMapping, key: string) => {
 }
 
 /** The frontmatter's list under `key`, each item a mapping. */
-const readList = (path: string, key: string): Effect.Effect<readonly YamlMapping[], EngineError, DataStore> =>
+const readList = (
+  path: string,
+  key: string,
+): Effect.Effect<readonly YamlMapping[], EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const content = yield* store.read(path)
@@ -91,17 +106,26 @@ const readList = (path: string, key: string): Effect.Effect<readonly YamlMapping
     const file = yield* store.locate(path)
     const { frontmatter } = yield* parseMarkdown(file, content)
     const list = isMapping(frontmatter) ? (frontmatter.get(key) ?? []) : null
-    if (!isSequence(list) || !list.every(isMapping)) return yield* invalid(file, `'${key}' não é uma lista`)
+    if (!isSequence(list) || !list.every(isMapping))
+      return yield* invalid(file, `'${key}' não é uma lista`)
     return list
   })
 
-const writeList = (path: string, key: string, items: readonly YamlMapping[]): Effect.Effect<void, EngineError, DataStore> =>
-  Effect.flatMap(DataStore, (store) => store.write(path, formatMarkdown(new Map([[key, items]]))))
+const writeList = (
+  path: string,
+  key: string,
+  items: readonly YamlMapping[],
+): Effect.Effect<void, EngineError, DataStore> =>
+  Effect.flatMap(DataStore, (store) =>
+    store.write(path, formatMarkdown(new Map([[key, items]]))),
+  )
 
 // --- blocks ------------------------------------------------------------------
 
 /** Whom the Pessoa blocks; none without her document. */
-export const readBlocks = (slug: string): Effect.Effect<readonly Block[], EngineError, DataStore> =>
+export const readBlocks = (
+  slug: string,
+): Effect.Effect<readonly Block[], EngineError, DataStore> =>
   Effect.gen(function* () {
     const path = blocksFile(slug)
     const items = yield* readList(path, 'blocking')
@@ -128,7 +152,11 @@ export const writeBlocks = (slug: string, blocks: readonly Block[]) =>
   )
 
 /** Every pair blocked, either way, as `a\nb` both orders. */
-export const blockedPairs: Effect.Effect<ReadonlySet<string>, EngineError, DataStore> = Effect.gen(function* () {
+export const blockedPairs: Effect.Effect<
+  ReadonlySet<string>,
+  EngineError,
+  DataStore
+> = Effect.gen(function* () {
   const store = yield* DataStore
   const pairs = new Set<string>()
   for (const path of yield* store.list(BLOCKS_FOLDER)) {
@@ -144,14 +172,19 @@ export const blockedPairs: Effect.Effect<ReadonlySet<string>, EngineError, DataS
 // --- hidden ------------------------------------------------------------------
 
 /** What the admins hid, by target. */
-export const readHidden: Effect.Effect<ReadonlyMap<string, HiddenMark>, EngineError, DataStore> = Effect.gen(function* () {
+export const readHidden: Effect.Effect<
+  ReadonlyMap<string, HiddenMark>,
+  EngineError,
+  DataStore
+> = Effect.gen(function* () {
   const items = yield* readList(HIDDEN_FILE, 'hidden')
   const marks = new Map<string, HiddenMark>()
   for (const fields of items) {
     const target = text(fields, 'target')
     const by = text(fields, 'by')
     const on = date(fields, 'on')
-    if (target === null || by === null || on === null) return yield* invalid(HIDDEN_FILE, 'Oculto inválido')
+    if (target === null || by === null || on === null)
+      return yield* invalid(HIDDEN_FILE, 'Oculto inválido')
     marks.set(target, { target, by, on, reason: text(fields, 'reason') ?? '' })
   }
   return marks
@@ -174,9 +207,17 @@ export const writeHidden = (marks: Iterable<HiddenMark>) =>
 
 // --- flags -------------------------------------------------------------------
 
-const isOneOf = <T extends string>(list: readonly T[], value: string | null): value is T => list.includes(value as T)
+const isOneOf = <T extends string>(
+  list: readonly T[],
+  value: string | null,
+): value is T => list.includes(value as T)
 
-const decodeFlag = (id: string, path: string, fields: YamlValue, body: string): Effect.Effect<Flag, EngineError> => {
+const decodeFlag = (
+  id: string,
+  path: string,
+  fields: YamlValue,
+  body: string,
+): Effect.Effect<Flag, EngineError> => {
   const map = isMapping(fields) ? fields : new Map<string, YamlValue>()
   const reporter = text(map, 'reporter')
   const target = text(map, 'target')
@@ -210,19 +251,20 @@ const decodeFlag = (id: string, path: string, fields: YamlValue, body: string): 
 }
 
 /** Every Denúncia, oldest first (the ids count up). */
-export const readFlags: Effect.Effect<readonly Flag[], EngineError, DataStore> = Effect.gen(function* () {
-  const store = yield* DataStore
-  const flags: Flag[] = []
-  for (const path of yield* store.list(FLAGS_FOLDER)) {
-    const content = yield* store.read(path)
-    if (content === null) continue
-    const file = yield* store.locate(path)
-    const { frontmatter, body } = yield* parseMarkdown(file, content)
-    const id = path.slice(FLAGS_FOLDER.length + 1, -'.md'.length)
-    flags.push(yield* decodeFlag(id, file, frontmatter, body))
-  }
-  return flags
-})
+export const readFlags: Effect.Effect<readonly Flag[], EngineError, DataStore> =
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const flags: Flag[] = []
+    for (const path of yield* store.list(FLAGS_FOLDER)) {
+      const content = yield* store.read(path)
+      if (content === null) continue
+      const file = yield* store.locate(path)
+      const { frontmatter, body } = yield* parseMarkdown(file, content)
+      const id = path.slice(FLAGS_FOLDER.length + 1, -'.md'.length)
+      flags.push(yield* decodeFlag(id, file, frontmatter, body))
+    }
+    return flags
+  })
 
 export const writeFlag = (flag: Flag) =>
   Effect.flatMap(DataStore, (store) => {
@@ -234,9 +276,14 @@ export const writeFlag = (flag: Flag) =>
       ['on', flag.on],
       ['status', flag.status],
     ])
-    if (flag.resolvedBy !== undefined) fields.set('resolved_by', flag.resolvedBy)
-    if (flag.resolvedOn !== undefined) fields.set('resolved_on', flag.resolvedOn)
-    return store.write(flagFile(flag.id), formatMarkdown(fields, flag.text === '' ? '' : `${flag.text}\n`))
+    if (flag.resolvedBy !== undefined)
+      fields.set('resolved_by', flag.resolvedBy)
+    if (flag.resolvedOn !== undefined)
+      fields.set('resolved_on', flag.resolvedOn)
+    return store.write(
+      flagFile(flag.id),
+      formatMarkdown(fields, flag.text === '' ? '' : `${flag.text}\n`),
+    )
   })
 
 // Who sees what on the public side (#591, map #459, ADR 0012): the one rule every social read asks. A Pessoa is public when
@@ -306,7 +353,11 @@ const BARRIERS: readonly Barrier[] = [
 ]
 
 /** The Pessoas with their own Conta, by slug; none before users.sqlite. */
-export const claimedPeople: Effect.Effect<readonly string[], EngineError, Environment> = Effect.gen(function* () {
+export const claimedPeople: Effect.Effect<
+  readonly string[],
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
   if (!(yield* existingUsers)) return []
   return yield* readAccounts((db) =>
     db
@@ -317,10 +368,12 @@ export const claimedPeople: Effect.Effect<readonly string[], EngineError, Enviro
 })
 
 /** Her file, or `null` when the Conta's Pessoa is gone. */
-const personOrNull = (slug: string) => readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null))
+const personOrNull = (slug: string) =>
+  readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null))
 
 /** Whether a claimed Pessoa keeps her Perfil open. */
-const open = (person: Person | null): person is Person => person !== null && person.profile.public
+const open = (person: Person | null): person is Person =>
+  person !== null && person.profile.public
 
 /** The slugs of every public Perfil. */
 const publicPeople = Effect.gen(function* () {
@@ -336,7 +389,10 @@ export interface HiddenNotice {
 
 /** `{ hidden }` when the target is Oculto, to spread into what the edges
  * show; only the author and the admins see an Oculto item at all. */
-export const hiddenNotice = (rule: Visibility, target: string): { readonly hidden?: HiddenNotice } => {
+export const hiddenNotice = (
+  rule: Visibility,
+  target: string,
+): { readonly hidden?: HiddenNotice } => {
   const mark = rule.hiddenMark(target)
   return mark === null ? {} : { hidden: { on: mark.on, reason: mark.reason } }
 }
@@ -352,7 +408,10 @@ export const visibilityFor = (
     const pairs = yield* blockedPairs
     const hidden = yield* readHidden
     const asFollower = as === 'follower'
-    const admin = !asFollower && viewer !== null && ((yield* personOrNull(viewer))?.admin ?? false)
+    const admin =
+      !asFollower &&
+      viewer !== null &&
+      ((yield* personOrNull(viewer))?.admin ?? false)
     const rule: Rule = {
       viewer,
       admin,
@@ -361,7 +420,8 @@ export const visibilityFor = (
       blocked: (a, b) => pairs.has(`${a}\n${b}`),
     }
     const canSee = (item: SocialItem) =>
-      (!asFollower && item.owner === viewer) || !BARRIERS.some((barrier) => barrier(rule, item))
+      (!asFollower && item.owner === viewer) ||
+      !BARRIERS.some((barrier) => barrier(rule, item))
     return {
       viewer,
       asFollower,
@@ -369,14 +429,20 @@ export const visibilityFor = (
       isPublic: rule.isPublic,
       hiddenMark: rule.hiddenMark,
       canSee,
-      canSeeProfile: (slug) => canSee({ owner: slug, visibility: 'public', hidden: false }),
+      canSeeProfile: (slug) =>
+        canSee({ owner: slug, visibility: 'public', hidden: false }),
     }
   })
 
 /** Whether the Pessoa has a public Perfil: her own Conta, and not turned off. */
-export const isPublic = (person: string): Effect.Effect<boolean, EngineError, DataStore | Environment> =>
+export const isPublic = (
+  person: string,
+): Effect.Effect<boolean, EngineError, DataStore | Environment> =>
   Effect.map(visibilityFor(null), (rule) => rule.isPublic(person))
 
 /** Whether `viewer` may see `item`. A read of many items loads the rule once, with `visibilityFor`. */
-export const canSee = (viewer: Viewer, item: SocialItem): Effect.Effect<boolean, EngineError, DataStore | Environment> =>
+export const canSee = (
+  viewer: Viewer,
+  item: SocialItem,
+): Effect.Effect<boolean, EngineError, DataStore | Environment> =>
   Effect.map(visibilityFor(viewer), (rule) => rule.canSee(item))

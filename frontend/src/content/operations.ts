@@ -1,8 +1,20 @@
 import { createServerFn } from '@tanstack/react-start'
-import { within, input, type Command, submit, segment, upload } from './form-fields'
+import {
+  within,
+  input,
+  type Command,
+  submit,
+  segment,
+  upload,
+} from './form-fields'
 import { ownerMiddleware, requireOwner, requireAdmin, pathSlug } from './owner'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
-import { requestContext, context, parameter, multipart } from '#/platform/form-post'
+import {
+  requestContext,
+  context,
+  parameter,
+  multipart,
+} from '#/platform/form-post'
 
 /** What the package uploaded under `token` would bring, for her Conta;
  * null once it is gone. */
@@ -34,7 +46,8 @@ export const isOperationsRefusal = within(OPERATIONS_REFUSALS)
 
 /** The SQL a query asks the console for: the text, or undefined when there
  * is none. */
-export const consultSql = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value : undefined)
+export const consultSql = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' ? value : undefined
 
 /** What `/operacoes` shows (`operationsPage`), with the console's answer
  * when the query has `sql`. Only an admin: the page gate does not protect
@@ -121,11 +134,13 @@ export const readStremioPanel = createServerFn({ method: 'GET' })
     return appStremioPanel(data, context.owner.person)
   })
 
-export const readTraktPage = createServerFn({ method: 'GET' }).handler(async () => {
-  const { traktPage } = await import('#/platform/imports')
-  setResponseHeader('Cache-Control', 'private, no-store')
-  return traktPage(getRequest())
-})
+export const readTraktPage = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const { traktPage } = await import('#/platform/imports')
+    setResponseHeader('Cache-Control', 'private, no-store')
+    return traktPage(getRequest())
+  },
+)
 
 export const queueActionInput = input({
   action: 'acao',
@@ -135,19 +150,28 @@ export const queueActionInput = input({
   reason: 'motivo',
   from: 'de',
 })
-export type QueueActionCommand = Command<ReturnType<typeof queueActionInput.read>>
+export type QueueActionCommand = Command<
+  ReturnType<typeof queueActionInput.read>
+>
 
 const quickReactionImportMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
   .handler(async ({ data }) => {
     const { serveQuickReactionImport } = await import('#/platform/imports')
-    return serveQuickReactionImport(context(data.fields, data.search), parameter(data.fields.get('_session')), parameter(data.fields.get('_person')))
+    return serveQuickReactionImport(
+      context(data.fields, data.search),
+      parameter(data.fields.get('_session')),
+      parameter(data.fields.get('_person')),
+    )
   })
-export const quickReactionImportSubmit = submit(quickReactionImportMutation, (form, url) => {
-  form.set('_session', segment(url, 2))
-  form.set('_person', segment(url, 3))
-  return upload(form, url)
-})
+export const quickReactionImportSubmit = submit(
+  quickReactionImportMutation,
+  (form, url) => {
+    form.set('_session', segment(url, 2))
+    form.set('_person', segment(url, 3))
+    return upload(form, url)
+  },
+)
 
 const queueActionMutation = createServerFn({ method: 'POST' })
   .validator(queueActionInput.decode)
@@ -155,13 +179,19 @@ const queueActionMutation = createServerFn({ method: 'POST' })
     const { serveQueueAction } = await import('#/platform/imports')
     return serveQueueAction({ ...requestContext(), data })
   })
-export const queueActionSubmit = submit(queueActionMutation, queueActionInput.read)
+export const queueActionSubmit = submit(
+  queueActionMutation,
+  queueActionInput.read,
+)
 
 const importActionMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
   .handler(async ({ data }) => {
     const { serveImportAction } = await import('#/platform/imports')
-    return serveImportAction(context(data.fields, data.search), parameter(data.fields.get('_person')))
+    return serveImportAction(
+      context(data.fields, data.search),
+      parameter(data.fields.get('_person')),
+    )
   })
 export const importActionSubmit = submit(importActionMutation, (form, url) => {
   form.set('_person', segment(url, 2))

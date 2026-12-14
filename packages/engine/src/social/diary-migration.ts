@@ -1,7 +1,16 @@
 import { Effect, Schema } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
-import { parseMarkdown, readMarkdown, yamlToJson, type YamlValue } from '../data/yaml.ts'
-import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
+import {
+  parseMarkdown,
+  readMarkdown,
+  yamlToJson,
+  type YamlValue,
+} from '../data/yaml.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
 import { addItem, type Seen } from '../people/Person.ts'
 import { personFile, readPersonBySlug, savePerson } from '../people/people.ts'
 import type { GitError } from '../data/git.ts'
@@ -63,7 +72,8 @@ const decode = Schema.decodeUnknownEffect(Frontmatter)
 const ID = /^(\d{4}-\d{2}-\d{2})-(\d+)$/
 
 /** `diary/<slug>/<id>.md`. */
-const diaryPath = (author: string, id: string): string => `${DIARY_FOLDER}/${author}/${id}.md`
+const diaryPath = (author: string, id: string): string =>
+  `${DIARY_FOLDER}/${author}/${id}.md`
 
 /** Every entry's path, `[author, id]`. */
 const entryPaths = Effect.gen(function* () {
@@ -71,21 +81,34 @@ const entryPaths = Effect.gen(function* () {
   return paths.flatMap((path) => {
     const [, author, file, ...rest] = path.split('/')
     const id = file?.replace(/\.md$/, '')
-    return author !== undefined && id !== undefined && ID.test(id) && !rest[0] ? [{ author, id }] : []
+    return author !== undefined && id !== undefined && ID.test(id) && !rest[0]
+      ? [{ author, id }]
+      : []
   })
 })
 
 /** `diary/<slug>/<id>.md`'s author and id, or `null`. */
-export const diaryPathParts = (path: string): { readonly author: string; readonly id: string } | null => {
+export const diaryPathParts = (
+  path: string,
+): { readonly author: string; readonly id: string } | null => {
   const [folder, author, file, ...rest] = path.split('/')
   const id = file?.replace(/\.md$/, '')
-  return folder === DIARY_FOLDER && author !== undefined && id !== undefined && file !== id && ID.test(id) && rest.length === 0
+  return folder === DIARY_FOLDER &&
+    author !== undefined &&
+    id !== undefined &&
+    file !== id &&
+    ID.test(id) &&
+    rest.length === 0
     ? { author, id }
     : null
 }
 
 /** The entry of a document's text. */
-export const decodeDiaryEntry = (author: string, id: string, text: string): Effect.Effect<DiaryEntry, EngineError> =>
+export const decodeDiaryEntry = (
+  author: string,
+  id: string,
+  text: string,
+): Effect.Effect<DiaryEntry, EngineError> =>
   Effect.gen(function* () {
     const path = diaryPath(author, id)
     const { frontmatter, body } = yield* parseMarkdown(path, text)
@@ -93,7 +116,10 @@ export const decodeDiaryEntry = (author: string, id: string, text: string): Effe
   })
 
 /** The entry at its path. */
-const readEntry = (author: string, id: string): Effect.Effect<DiaryEntry, EngineError, DataStore> =>
+const readEntry = (
+  author: string,
+  id: string,
+): Effect.Effect<DiaryEntry, EngineError, DataStore> =>
   Effect.gen(function* () {
     const path = diaryPath(author, id)
     const { frontmatter, body } = yield* readMarkdown(path)
@@ -109,7 +135,9 @@ const entryOf = (
 ): Effect.Effect<DiaryEntry, EngineError> =>
   Effect.gen(function* () {
     const fields = yield* decode(yamlToJson(frontmatter)).pipe(
-      Effect.mapError((error) => engineError('invalid_data', `${path}: ${error.message}`)),
+      Effect.mapError((error) =>
+        engineError('invalid_data', `${path}: ${error.message}`),
+      ),
     )
     const writeup = body.trimEnd()
     const { rating, edited, ...rest } = fields
@@ -144,8 +172,12 @@ const readDiaryEntriesLeniently: Effect.Effect<
 })
 
 /** Deletes the entry's document. */
-const removeDiaryEntry = (entry: DiaryEntry): Effect.Effect<void, EngineError, DataStore> =>
-  Effect.flatMap(DataStore, (store) => store.remove(diaryPath(entry.author, entry.id)))
+const removeDiaryEntry = (
+  entry: DiaryEntry,
+): Effect.Effect<void, EngineError, DataStore> =>
+  Effect.flatMap(DataStore, (store) =>
+    store.remove(diaryPath(entry.author, entry.id)),
+  )
 
 // The Diário's entries move into the Histórico (#1744, map #1740). Each `diary/<slug>/<id>.md` of the Diário (#592) becomes
 // a `## Já vistos` line of hers: the day she watched it (none for "não lembro"), the Nota, the Resenha as "o que achou", its
@@ -173,27 +205,38 @@ export const entrySeen = (entry: DiaryEntry): Seen => ({
   ...(entry.watched === null ? {} : { watched: entry.watched }),
   ...(entry.rewatched ? { rewatch: true as const } : {}),
   ...(entry.visibility === 'private' ? { private: true as const } : {}),
-  ...(entry.spoiler && entry.writeup !== null ? { spoiler: true as const } : {}),
+  ...(entry.spoiler && entry.writeup !== null
+    ? { spoiler: true as const }
+    : {}),
   ...(entry.writeup === null ? {} : { text: entry.writeup }),
   entry: entry.id,
   ...(entry.edited === undefined ? {} : { edited: entry.edited }),
 })
 
 /** Moves every Diário entry into its author's file, in one commit. */
-export const migrateDiary: Effect.Effect<number, EngineError | SqliteError | GitError, DataStore | Environment> = Effect.gen(
-  function* () {
-    const store = yield* DataStore
-    const { entries, unread } = yield* readDiaryEntriesLeniently
-    for (const path of unread)
-      yield* Effect.logWarning(`diário: ${path} não foi lido e fica onde está; corrija o arquivo e reinicie`)
-    if (entries.length === 0) return 0
-    return yield* store
-      .transactionFiles({ author: ENGINE_AUTHOR, message: 'diário: entradas no Histórico' }, () =>
+export const migrateDiary: Effect.Effect<
+  number,
+  EngineError | SqliteError | GitError,
+  DataStore | Environment
+> = Effect.gen(function* () {
+  const store = yield* DataStore
+  const { entries, unread } = yield* readDiaryEntriesLeniently
+  for (const path of unread)
+    yield* Effect.logWarning(
+      `diário: ${path} não foi lido e fica onde está; corrija o arquivo e reinicie`,
+    )
+  if (entries.length === 0) return 0
+  return yield* store
+    .transactionFiles(
+      { author: ENGINE_AUTHOR, message: 'diário: entradas no Histórico' },
+      () =>
         Effect.gen(function* () {
           for (const [author, hers] of Map.groupBy(entries, (e) => e.author)) {
             if ((yield* store.read(personFile(author))) !== null) {
               let person = yield* readPersonBySlug(author)
-              for (const entry of hers) person = (yield* addItem(person, 'seen', entrySeen(entry))).person
+              for (const entry of hers)
+                person = (yield* addItem(person, 'seen', entrySeen(entry)))
+                  .person
               yield* savePerson(person)
             } else
               for (const entry of hers)
@@ -204,12 +247,11 @@ export const migrateDiary: Effect.Effect<number, EngineError | SqliteError | Git
           }
           return entries.length
         }),
-      )
-      .pipe(
-        Effect.catchIf(
-          (error) => 'code' in error && error.code === 'maintenance',
-          () => Effect.succeed(0),
-        ),
-      )
-  },
-)
+    )
+    .pipe(
+      Effect.catchIf(
+        (error) => 'code' in error && error.code === 'maintenance',
+        () => Effect.succeed(0),
+      ),
+    )
+})

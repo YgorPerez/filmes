@@ -13,14 +13,18 @@ const SCOPES: readonly CatalogScope[] = ['films', 'people', 'all']
 /** The search a page's `?buscar=` asks for: the text, trimmed, or
  * undefined when there is none. */
 export const searchParam = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, 200) : undefined
+  typeof value === 'string' && value.trim() !== ''
+    ? value.trim().slice(0, 200)
+    : undefined
 
 /** The ids of a comma list that match `pattern`, each once, in order. */
 const idsParam =
   (pattern: RegExp) =>
   (value: unknown): string | undefined => {
     if (typeof value !== 'string') return undefined
-    const ids = [...new Set(value.split(',').map((id) => id.trim()))].filter((id) => pattern.test(id))
+    const ids = [...new Set(value.split(',').map((id) => id.trim()))].filter(
+      (id) => pattern.test(id),
+    )
     return ids.length === 0 ? undefined : ids.join(',')
   }
 
@@ -33,7 +37,8 @@ export const similarParam = idsParam(/^tt\d+$/)
 export const withPeopleParam = idsParam(/^Q\d+$/)
 
 /** One film's IMDb id from the query (`?filme=tt…`). */
-export const filmParam = (value: unknown): string | undefined => (typeof value === 'string' && /^tt\d+$/.test(value) ? value : undefined)
+export const filmParam = (value: unknown): string | undefined =>
+  typeof value === 'string' && /^tt\d+$/.test(value) ? value : undefined
 
 /** The Catálogo search of a page's `?buscar=` (`catalogSearch`). */
 const readCatalogSearch = createServerFn({ method: 'GET' })
@@ -55,7 +60,9 @@ const readCatalogSearch = createServerFn({ method: 'GET' })
 
 /** The search for a page's loader: none without `?buscar=`. */
 export const searchFor = (query: string | undefined, scope: CatalogScope) =>
-  query === undefined ? Promise.resolve(null) : readCatalogSearch({ data: { query, scope } })
+  query === undefined
+    ? Promise.resolve(null)
+    : readCatalogSearch({ data: { query, scope } })
 
 // The Indicação's address (#506), `/participar/indicar`, shared by the pages and the server, so nothing here imports
 // the engine.
@@ -69,10 +76,17 @@ export const NOMINATE_POST = '/participar/indicar/enviar'
 
 /** The post's answer to the page's script (#1077): the film went in and
  * the film list to go to, the engine's refusal, or a failure. */
-export type LinkNominateReply = { readonly next: string } | { readonly refused: string } | { readonly error: true }
+export type LinkNominateReply =
+  | { readonly next: string }
+  | { readonly refused: string }
+  | { readonly error: true }
 
 /** `/participar/indicar`, with the link's key and the chosen Presente. */
-export function nominatePath(session: string, token: string, person: string): string {
+export function nominatePath(
+  session: string,
+  token: string,
+  person: string,
+): string {
   const query = new URLSearchParams({
     sessao: session,
     chave: token,
@@ -87,7 +101,10 @@ export function nominatePath(session: string, token: string, person: string): st
 export const nominateSearch = (search: Record<string, unknown>) => ({
   ...sessionLinkSearch(search),
   buscar: searchParam(search.buscar),
-  recusa: typeof search.recusa === 'string' && search.recusa !== '' ? search.recusa.slice(0, 300) : undefined,
+  recusa:
+    typeof search.recusa === 'string' && search.recusa !== ''
+      ? search.recusa.slice(0, 300)
+      : undefined,
   erro: search.erro === 1 || search.erro === '1' ? (1 as const) : undefined,
 })
 
@@ -95,17 +112,27 @@ export const nominateSearch = (search: Record<string, unknown>) => ({
  * her Cartaz. The link opens it as her only while she is logged in. */
 export function ownNominatePath(sessionLink: string, person: string): string {
   const query = new URL(sessionLink).searchParams
-  return nominatePath(query.get('sessao') ?? '', query.get('chave') ?? '', person)
+  return nominatePath(
+    query.get('sessao') ?? '',
+    query.get('chave') ?? '',
+    person,
+  )
 }
 
 // The query of the queue page (Meu gosto's `fila`), for its route and the screen's tests.
 
 /** A queued film's id or name as the query carries it. */
-const textOf = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, 200) : undefined)
+const textOf = (value: unknown) =>
+  typeof value === 'string' && value.trim() !== ''
+    ? value.trim().slice(0, 200)
+    : undefined
 
 /** The Pessoa whose import sent the Dono to the queue (`de`, #274): a
  * slug, so the back pill goes to her import. */
-export const queueFrom = (value: unknown) => (typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value) ? value : undefined)
+export const queueFrom = (value: unknown) =>
+  typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value)
+    ? value
+    : undefined
 
 /** The queue page's query, as its route keeps it: what the last decision
  * did (`feito`, with `resolvidos` and `restam`, and the film it was on,

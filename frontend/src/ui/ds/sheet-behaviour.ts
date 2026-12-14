@@ -1,4 +1,10 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject, useLayoutEffect } from 'react'
+import {
+  useEffect,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  useLayoutEffect,
+} from 'react'
 
 // What the sheet (`sheet.tsx`) does besides drawing itself: open as a modal and give the focus back to what opened
 // it, close on a tap in the dimmed room, and follow a finger down its handle to close (#1342).
@@ -6,11 +12,18 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObje
 /** Opens the dialog as a modal while `open`, and closes it after. The
  * focus goes into it (to `first` when given) and, once it closes or goes
  * away, back to what had it before, unless the closing put it elsewhere. */
-export function useModal(ref: RefObject<HTMLDialogElement | null>, open: boolean, first?: RefObject<HTMLElement | null>) {
+export function useModal(
+  ref: RefObject<HTMLDialogElement | null>,
+  open: boolean,
+  first?: RefObject<HTMLElement | null>,
+) {
   useEffect(() => {
     const dialog = ref.current
     if (dialog === null || !open) return
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
     if (!dialog.open) {
       if (typeof dialog.showModal === 'function') dialog.showModal()
       else dialog.open = true
@@ -36,7 +49,10 @@ export function useModal(ref: RefObject<HTMLDialogElement | null>, open: boolean
 
 /** A tap on the dimmed room behind the sheet (the dialog itself, outside
  * its panel) closes it. */
-export function useBackdropClose(ref: RefObject<HTMLDialogElement | null>, onClose: () => void) {
+export function useBackdropClose(
+  ref: RefObject<HTMLDialogElement | null>,
+  onClose: () => void,
+) {
   useEffect(() => {
     const dialog = ref.current
     if (dialog === null) return
@@ -58,7 +74,10 @@ const FLICK_MIN_PX = 40
  * with the finger; let go far enough, or with a flick, and it closes. A
  * press on a button there stays the button's. By touch or pen: a mouse
  * has the X. */
-export function useDragClose(ref: RefObject<HTMLDialogElement | null>, onClose: () => void) {
+export function useDragClose(
+  ref: RefObject<HTMLDialogElement | null>,
+  onClose: () => void,
+) {
   const start = useRef<{ y: number; at: number } | null>(null)
   const place = (dialog: HTMLDialogElement, dy: number | null) => {
     dialog.style.translate = dy === null ? '' : `0 ${dy}px`
@@ -91,7 +110,11 @@ export function useDragClose(ref: RefObject<HTMLDialogElement | null>, onClose: 
       const dy = Math.max(0, event.clientY - from.y)
       const speed = dy / Math.max(1, event.timeStamp - from.at)
       place(dialog, null)
-      if (dy > dialog.offsetHeight * CLOSE_SHARE || (dy > FLICK_MIN_PX && speed > FLICK_PX_PER_MS)) onClose()
+      if (
+        dy > dialog.offsetHeight * CLOSE_SHARE ||
+        (dy > FLICK_MIN_PX && speed > FLICK_PX_PER_MS)
+      )
+        onClose()
     },
     onPointerCancel: () => {
       start.current = null
@@ -105,7 +128,8 @@ export function useDragClose(ref: RefObject<HTMLDialogElement | null>, onClose: 
 export function scrollSheetTo(target: HTMLElement | null) {
   const body = target?.closest<HTMLElement>('[data-sheet-body]')
   if (!target || !body) return
-  const by = target.getBoundingClientRect().top - body.getBoundingClientRect().top
+  const by =
+    target.getBoundingClientRect().top - body.getBoundingClientRect().top
   body.scrollTop += by - SHEET_BODY_GAP
 }
 
@@ -124,7 +148,8 @@ export const closeOnOutside = (details: HTMLDetailsElement | null) => {
   if (!details) return
   const doc = details.ownerDocument
   const down = (event: PointerEvent) => {
-    if (details.open && !details.contains(event.target as Node)) details.open = false
+    if (details.open && !details.contains(event.target as Node))
+      details.open = false
   }
   const key = (event: KeyboardEvent) => {
     if (!details.open || event.key !== 'Escape') return
@@ -136,7 +161,10 @@ export const closeOnOutside = (details: HTMLDetailsElement | null) => {
   // exclusive accordion is missing (Firefox before 130).
   const toggle = () => {
     if (!details.open || details.name === '') return
-    for (const other of doc.querySelectorAll<HTMLDetailsElement>(`details[name="${details.name}"]`)) if (other !== details) other.open = false
+    for (const other of doc.querySelectorAll<HTMLDetailsElement>(
+      `details[name="${details.name}"]`,
+    ))
+      if (other !== details) other.open = false
   }
   doc.addEventListener('pointerdown', down)
   doc.addEventListener('keydown', key)
@@ -158,8 +186,12 @@ export function useScrollToLatest<T extends HTMLElement>(latest: number) {
   const ref = useRef<T>(null)
   useLayoutEffect(() => {
     const scroller = ref.current
-    if (scroller === null || scroller.scrollWidth <= scroller.clientWidth) return
-    scroller.scrollLeft = Math.max(0, latest * scroller.scrollWidth - scroller.clientWidth)
+    if (scroller === null || scroller.scrollWidth <= scroller.clientWidth)
+      return
+    scroller.scrollLeft = Math.max(
+      0,
+      latest * scroller.scrollWidth - scroller.clientWidth,
+    )
   }, [latest])
   return ref
 }

@@ -10,7 +10,10 @@ import { observer } from '@filmes/engine/sqlite-observer'
 // shows. The query and the fragment stay out (an OAuth `code`, a search), as does a Stremio add-on token (#698), and
 // the body, the cookies, the e-mail and the IP never enter the line (map #72, "Observability").
 
-type Fetch<Rest extends unknown[]> = (request: Request, ...rest: Rest) => Response | Promise<Response>
+type Fetch<Rest extends unknown[]> = (
+  request: Request,
+  ...rest: Rest
+) => Response | Promise<Response>
 
 type Options = {
   /** Where the line goes. On the server, the stdout `docker logs` reads. */
@@ -21,7 +24,8 @@ type Options = {
 
 /** The path as the log writes it: a Stremio add-on path (#698) carries its
  * token in the second segment, which becomes `-`. */
-export const loggedPath = (url: string) => new URL(url).pathname.replace(/^\/stremio\/[^/]*/, '/stremio/-')
+export const loggedPath = (url: string) =>
+  new URL(url).pathname.replace(/^\/stremio\/[^/]*/, '/stremio/-')
 
 /** Wraps the server's `fetch`. `rest` are the options Start passes after the
  * request, which go on as they came. */
@@ -31,7 +35,8 @@ export function withRequestLog<Rest extends unknown[]>(
 ): (request: Request, ...rest: Rest) => Promise<Response> {
   return async (request, ...rest) => {
     const start = now()
-    const line = (status: number) => `${request.method} ${loggedPath(request.url)} ${status} ${Math.round(now() - start)}ms`
+    const line = (status: number) =>
+      `${request.method} ${loggedPath(request.url)} ${status} ${Math.round(now() - start)}ms`
     let response: Response
     try {
       response = await fetch(request, ...rest)
@@ -73,7 +78,8 @@ const scope = new AsyncLocalStorage<Scope>()
 
 /** Runs one request in a scope of its own, with no Conta yet. `label` names
  * the request in the slow-call log line. */
-export const withRequestScope = <A>(run: () => A, label = ''): A => scope.run({ account: null, timings: [], label, memo: new Map() }, run)
+export const withRequestScope = <A>(run: () => A, label = ''): A =>
+  scope.run({ account: null, timings: [], label, memo: new Map() }, run)
 
 /** The request's Conta, found by the login. */
 export function setRequestAccount(account: string): void {
@@ -82,7 +88,8 @@ export function setRequestAccount(account: string): void {
 }
 
 /** The request's Conta, if the login found one. */
-export const requestAccount = (): string | undefined => scope.getStore()?.account ?? undefined
+export const requestAccount = (): string | undefined =>
+  scope.getStore()?.account ?? undefined
 
 /** Keeps one engine call's time in the request's scope; none outside. */
 function recordEngineTiming(timing: EngineTiming): void {
@@ -90,7 +97,8 @@ function recordEngineTiming(timing: EngineTiming): void {
 }
 
 /** The engine calls of the request so far, in the order they ended. */
-export const requestTimings = (): readonly EngineTiming[] => scope.getStore()?.timings ?? []
+export const requestTimings = (): readonly EngineTiming[] =>
+  scope.getStore()?.timings ?? []
 
 /** The request's label (`GET /sessoes/nova`), empty outside a scope. */
 const requestLabel = (): string => scope.getStore()?.label ?? ''
@@ -113,7 +121,10 @@ export function requestMemo<A>(key: string, compute: () => A): A {
  * (`no-referrer`), so a browser posts their forms with `Origin: null`;
  * then `Sec-Fetch-Site`, which a page cannot forge, says where the form
  * was. Without it, the `Origin` must be this site's. */
-export function fromThisSite(request: Pick<Request, 'headers'>, origin: string | undefined): boolean {
+export function fromThisSite(
+  request: Pick<Request, 'headers'>,
+  origin: string | undefined,
+): boolean {
   const site = request.headers.get('sec-fetch-site')
   if (site !== null) return site === 'same-origin'
   return origin !== undefined && request.headers.get('origin') === origin
@@ -190,7 +201,10 @@ export function callerOf(stack: string | undefined): string {
  * call over `SLOW_ENGINE_MS`. `now` and `write` are for the tests. */
 export function timedEngine(
   base: Engine,
-  { now = () => performance.now(), write = (line: string) => console.log(line) }: { now?: () => number; write?: (line: string) => void } = {},
+  {
+    now = () => performance.now(),
+    write = (line: string) => console.log(line),
+  }: { now?: () => number; write?: (line: string) => void } = {},
 ): Engine {
   const run: Engine['run'] = async function timedEngineRun(effect, options) {
     const site = new Error('engine call')
@@ -208,7 +222,9 @@ export function timedEngine(
       recordEngineTiming({ name, ms })
       if (ms > SLOW_ENGINE_MS) {
         const label = requestLabel()
-        write(`engine: slow ${name} ${Math.round(ms)}ms${label ? ` (${label})` : ''}`)
+        write(
+          `engine: slow ${name} ${Math.round(ms)}ms${label ? ` (${label})` : ''}`,
+        )
       }
     }
   }
@@ -220,20 +236,27 @@ export function timedEngine(
  * (`e1;desc="options";dur=12.3`), and the calls' sum as `engine`, without
  * the parts, which are inside their calls. Undefined when the request ran
  * none. */
-export function serverTimingHeader(timings: readonly EngineTiming[]): string | undefined {
+export function serverTimingHeader(
+  timings: readonly EngineTiming[],
+): string | undefined {
   if (timings.length === 0) return undefined
   const dur = (ms: number) => Math.round(ms * 10) / 10
   const calls = timings.filter((t) => t.part !== true)
   const total = calls.reduce((sum, t) => sum + t.ms, 0)
   return [
     `engine;desc="${calls.length} engine calls";dur=${dur(total)}`,
-    ...timings.slice(0, MAX_ENTRIES).map((t, i) => `e${i + 1};desc="${t.name}";dur=${dur(t.ms)}`),
+    ...timings
+      .slice(0, MAX_ENTRIES)
+      .map((t, i) => `e${i + 1};desc="${t.name}";dur=${dur(t.ms)}`),
   ].join(', ')
 }
 
 /** `response` with the request's `Server-Timing`; a response whose headers
  * cannot change (a fetched one) is copied first. */
-export function withServerTiming(response: Response, timings: readonly EngineTiming[]): Response {
+export function withServerTiming(
+  response: Response,
+  timings: readonly EngineTiming[],
+): Response {
   const header = serverTimingHeader(timings)
   if (header === undefined) return response
   try {
@@ -318,7 +341,8 @@ const migrations: readonly string[] = [
   ALTER TABLE oauth_device_codes ADD COLUMN account TEXT;`,
 ]
 
-export const tokenHash = (token: string) => createHash('sha256').update(token).digest('base64url')
+export const tokenHash = (token: string) =>
+  createHash('sha256').update(token).digest('base64url')
 
 function migrateAuth(path: string, changes: readonly string[] = migrations) {
   const db = new DatabaseSync(path)
@@ -331,15 +355,23 @@ function migrateAuth(path: string, changes: readonly string[] = migrations) {
     )
     db.exec('BEGIN IMMEDIATE')
     try {
-      db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL) STRICT')
+      db.exec(
+        'CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL) STRICT',
+      )
       for (const [index, sql] of changes.entries()) {
         const version = index + 1
         const checksum = tokenHash(sql)
-        const applied = db.prepare('SELECT checksum FROM schema_migrations WHERE version = ?').get(version)
-        if (applied && applied.checksum !== checksum) throw new Error(`Migration ${version} changed after being applied.`)
+        const applied = db
+          .prepare('SELECT checksum FROM schema_migrations WHERE version = ?')
+          .get(version)
+        if (applied && applied.checksum !== checksum)
+          throw new Error(`Migration ${version} changed after being applied.`)
         if (!applied) {
           db.exec(sql)
-          db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(version, checksum)
+          db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(
+            version,
+            checksum,
+          )
         }
       }
       db.exec('COMMIT')
@@ -364,7 +396,11 @@ function session(db: DatabaseSync, hash: string, now: number) {
   const { cache, version } = sessions(db)
   const hit = cache.get(hash, version)
   if (hit) return hit.expires > now ? hit : null
-  const row = db.prepare('SELECT email, account, expires_at FROM web_sessions WHERE token_hash = ? AND expires_at > ?').get(hash, now)
+  const row = db
+    .prepare(
+      'SELECT email, account, expires_at FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
+    )
+    .get(hash, now)
   if (typeof row?.email !== 'string') return null
   const value = {
     email: row.email,
@@ -378,7 +414,10 @@ function session(db: DatabaseSync, hash: string, now: number) {
 /** The caller closes the lease. Migration probes and in-memory databases
  * have independent lifetimes. */
 export function openAuthDatabase(path: string, changes?: readonly string[]) {
-  const db = changes || path === ':memory:' ? migrateAuth(path, changes) : pool.take(path, migrateAuth)
+  const db =
+    changes || path === ':memory:'
+      ? migrateAuth(path, changes)
+      : pool.take(path, migrateAuth)
   let closed = false
   const close = () => {
     if (closed) return

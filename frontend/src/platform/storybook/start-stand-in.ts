@@ -8,7 +8,8 @@
 // Only what the app uses: `createServerFn().middleware().validator().handler()`
 // and `createMiddleware().server()`.
 
-const refuse = () => Promise.reject(new Error('No server function runs in Storybook.'))
+const refuse = () =>
+  Promise.reject(new Error('No server function runs in Storybook.'))
 
 interface ServerFnBuilder {
   middleware: (middleware: readonly unknown[]) => ServerFnBuilder

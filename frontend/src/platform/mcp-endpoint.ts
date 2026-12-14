@@ -8,8 +8,21 @@
 
 import { createMcpServer, TOOLS } from '@filmes/mcp-server'
 import type { AdminJobs, Engine } from '@filmes/engine'
-import { buildOAuthProtectedResourceMetadata, createMcpHandler, requireBearerAuth, type McpHttpHandler } from '@modelcontextprotocol/server'
-import { authFromEnvironment, type Auth, accountOf, adminOf, MCP_SCOPE, ownerOf, type OAuthServer } from './owners'
+import {
+  buildOAuthProtectedResourceMetadata,
+  createMcpHandler,
+  requireBearerAuth,
+  type McpHttpHandler,
+} from '@modelcontextprotocol/server'
+import {
+  authFromEnvironment,
+  type Auth,
+  accountOf,
+  adminOf,
+  MCP_SCOPE,
+  ownerOf,
+  type OAuthServer,
+} from './owners'
 import { appAdminJobs, appEngine } from './engine'
 import { serverEnv } from './server-env'
 import { signedSessionLink } from './session-link'
@@ -31,12 +44,16 @@ const plain = (status: number, message: string) =>
 
 /** The `/mcp` handler of the SDK over `engine`, one per process, with
  * `evaluate` in the process's admin worker (`adminJobs`, #1032) when given. */
-export function mcpHandler(engine: () => Engine, adminJobs?: () => AdminJobs): McpHttpHandler {
+export function mcpHandler(
+  engine: () => Engine,
+  adminJobs?: () => AdminJobs,
+): McpHttpHandler {
   return createMcpHandler((ctx) => {
     const owner = ownerOf(ctx.authInfo)
     const account = accountOf(ctx.authInfo)
     // `mcpRequest` passes a verified token on every request.
-    if (!owner || !account) throw new Error('MCP request without a verified account')
+    if (!owner || !account)
+      throw new Error('MCP request without a verified account')
     // A non-admin's server has no `consult` nor `evaluate` at all.
     // `recommend` and `billboard` give the Dono the Link da Sessão the app
     // signs (#396), to open the Cartaz in the app (#899).
@@ -50,7 +67,8 @@ export function mcpHandler(engine: () => Engine, adminJobs?: () => AdminJobs): M
       oauthScope: MCP_SCOPE,
       ...(ctx.authInfo?.extra?.chatgpt === true && { tools: SESSION_TOOLS }),
       ...(APP_ORIGIN && {
-        sessionLink: (session: string) => signedSessionLink(session, AUTH_DATABASE_PATH, APP_ORIGIN),
+        sessionLink: (session: string) =>
+          signedSessionLink(session, AUTH_DATABASE_PATH, APP_ORIGIN),
       }),
     })
   })
@@ -90,11 +108,17 @@ const bearer = (oauth: OAuthServer) =>
 
 /** The answer for the connector's paths (`/mcp`, the OAuth ones and their
  * metadata), or null for any other. */
-export async function mcpRequest(request: Request, auth: Auth, handler: McpHttpHandler): Promise<Response | null> {
+export async function mcpRequest(
+  request: Request,
+  auth: Auth,
+  handler: McpHttpHandler,
+): Promise<Response | null> {
   const { pathname } = new URL(request.url)
   const oauth = auth.oauth
   if (pathname === METADATA_PATH || pathname === `${METADATA_PATH}/mcp`)
-    return oauth && request.method === 'GET' ? protectedResource(oauth) : plain(404, 'Página não encontrada.')
+    return oauth && request.method === 'GET'
+      ? protectedResource(oauth)
+      : plain(404, 'Página não encontrada.')
   if (pathname !== '/mcp') return oauth ? oauth.handle(request) : null
   if (!oauth) return plain(503, 'O conector do filmes ainda não está ligado.')
   const authInfo = await bearer(oauth)(request)
@@ -105,4 +129,9 @@ export async function mcpRequest(request: Request, auth: Auth, handler: McpHttpH
 let handler: McpHttpHandler | undefined
 
 /** `mcpRequest` with the app's Auth (`authFromEnvironment`) and engine. */
-export const handleMcpRequest = (request: Request) => mcpRequest(request, authFromEnvironment(), (handler ??= mcpHandler(appEngine, appAdminJobs)))
+export const handleMcpRequest = (request: Request) =>
+  mcpRequest(
+    request,
+    authFromEnvironment(),
+    (handler ??= mcpHandler(appEngine, appAdminJobs)),
+  )

@@ -38,8 +38,18 @@ import {
   type StatementJson,
   importedStated,
 } from './actions.ts'
-import { checkBirthYear, readPeople, readPersonBySlug, resolvePerson, ownerEmail } from './people.ts'
-import { engineError, Environment, type EngineError } from '../runtime/EngineError.ts'
+import {
+  checkBirthYear,
+  readPeople,
+  readPersonBySlug,
+  resolvePerson,
+  ownerEmail,
+} from './people.ts'
+import {
+  engineError,
+  Environment,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { DataStore } from '../data/DataStore.ts'
 import {
   checkSettings,
@@ -87,7 +97,8 @@ export const youngestChild = (slugs: ReadonlyArray<string>) =>
       const person = yield* readPersonBySlug(slug)
       if (person.owner) continue
       const age = yield* childAgeOf(person)
-      if (age !== null && (youngest === null || age < youngest.age)) youngest = { age, name: person.name }
+      if (age !== null && (youngest === null || age < youngest.age))
+        youngest = { age, name: person.name }
     }
     return youngest
   })
@@ -113,7 +124,11 @@ export interface ChildBirthYearResult {
  * 17 today. */
 export const childBirthYearSet = (
   input: ChildBirthYearSetInput,
-): Effect.Effect<ChildBirthYearResult, PersonWriteError, PersonServices | Run> =>
+): Effect.Effect<
+  ChildBirthYearResult,
+  PersonWriteError,
+  PersonServices | Run
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const today = yield* requestToday
@@ -126,8 +141,14 @@ export const childBirthYearSet = (
     }
     if ((person.birthYear ?? null) === year) return { ...result, new: false }
     const { birthYear: _before, ...rest } = person
-    yield* writePerson(input, `pessoa nascimento ${person.slug}: ${year ?? 'sem'}`, (db) =>
-      savePersonAndSync(db, year === null ? rest : { ...rest, birthYear: year }),
+    yield* writePerson(
+      input,
+      `pessoa nascimento ${person.slug}: ${year ?? 'sem'}`,
+      (db) =>
+        savePersonAndSync(
+          db,
+          year === null ? rest : { ...rest, birthYear: year },
+        ),
     )
     return { ...result, new: true }
   })
@@ -150,7 +171,8 @@ export const childBirthYears = Effect.gen(function* () {
   const years: Record<string, number> = {}
   for (const person of yield* readPeople) {
     if (person.owner || person.birthYear === undefined) continue
-    if ((yield* childAgeOf(person)) !== null) years[person.slug] = person.birthYear
+    if ((yield* childAgeOf(person)) !== null)
+      years[person.slug] = person.birthYear
   }
   return years as Readonly<Record<string, number>>
 })
@@ -182,11 +204,18 @@ export interface AccessResult {
 /** Makes the Pessoa a Dono with that e-mail: not admin, as every Dono
  * that is not the first. A Dono already has access: taking it away comes
  * first, so an address never changes behind her back. */
-export const grantAccess = (input: GrantAccessInput): Effect.Effect<AccessResult, PersonWriteError, PersonServices> =>
+export const grantAccess = (
+  input: GrantAccessInput,
+): Effect.Effect<AccessResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa dar acesso ${input.person}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
-      if (person.owner) return yield* engineError('invalid_usage', `${person.slug} já é Dono`, 'already_owner')
+      if (person.owner)
+        return yield* engineError(
+          'invalid_usage',
+          `${person.slug} já é Dono`,
+          'already_owner',
+        )
       const email = yield* ownerEmail(input.email, person.slug)
       yield* savePersonAndSync(db, {
         ...person,
@@ -200,13 +229,20 @@ export const grantAccess = (input: GrantAccessInput): Effect.Effect<AccessResult
 
 /** Takes the e-mail and the Dono mark away; her next request is refused.
  * The logged-in Dono never takes her own: she would lock herself out. */
-export const revokeAccess = (input: RevokeAccessInput): Effect.Effect<AccessResult, PersonWriteError, PersonServices> =>
+export const revokeAccess = (
+  input: RevokeAccessInput,
+): Effect.Effect<AccessResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa tirar acesso ${input.person}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
       if (person.slug === (yield* Owner))
-        return yield* engineError('invalid_usage', 'um Dono não tira o próprio acesso', 'own_access')
-      if (!person.owner && person.email === null && !person.admin) return { person: person.slug, new: false }
+        return yield* engineError(
+          'invalid_usage',
+          'um Dono não tira o próprio acesso',
+          'own_access',
+        )
+      if (!person.owner && person.email === null && !person.admin)
+        return { person: person.slug, new: false }
       yield* savePersonAndSync(db, {
         ...person,
         owner: false,
@@ -247,7 +283,11 @@ export const choiceSettings = (
     const person = yield* resolvePerson(input.person)
     const defaults = defaultValues((yield* Environment).weights)
     // Her old Ajustes count as her elo weights (#1300).
-    const settings = foldAdjustments(defaults, person.settings, person.adjustments)
+    const settings = foldAdjustments(
+      defaults,
+      person.settings,
+      person.adjustments,
+    )
     return {
       person: person.slug,
       name: person.name,
@@ -278,14 +318,23 @@ const withSettings = (person: Person, settings: ChoiceSettings): Person => {
  * the place of the old Ajuste (#1300). */
 export const choiceSettingsSet = (
   input: ChoiceSettingsSetInput,
-): Effect.Effect<ChoiceSettingsJson & { readonly new: boolean }, PersonWriteError, PersonServices | ShelfCache> =>
+): Effect.Effect<
+  ChoiceSettingsJson & { readonly new: boolean },
+  PersonWriteError,
+  PersonServices | ShelfCache
+> =>
   Effect.gen(function* () {
     const checked = checkSettings(input.settings)
-    if (typeof checked === 'string') return yield* engineError('invalid_usage', checked)
+    if (typeof checked === 'string')
+      return yield* engineError('invalid_usage', checked)
     const person = yield* resolvePerson(input.person)
     const defaults = defaultValues((yield* Environment).weights)
     const settings = offDefault(valuesOf(defaults, checked), defaults)
-    const before = foldAdjustments(defaults, person.settings, person.adjustments)
+    const before = foldAdjustments(
+      defaults,
+      person.settings,
+      person.adjustments,
+    )
     const result = {
       person: person.slug,
       name: person.name,
@@ -293,7 +342,11 @@ export const choiceSettingsSet = (
       defaults,
       settings,
     }
-    if (JSON.stringify(before) === JSON.stringify(settings) && person.adjustments.length === 0) return { ...result, new: false }
+    if (
+      JSON.stringify(before) === JSON.stringify(settings) &&
+      person.adjustments.length === 0
+    )
+      return { ...result, new: false }
     yield* writePerson(
       input,
       `pessoa como escolhe ${person.slug}: ${isEmpty(settings) ? 'padrão' : JSON.stringify(settings)}`,
@@ -311,12 +364,19 @@ export const choiceSettingsSet = (
 /** The tag group's label; a key that is not a group is `unknown_target`
  * (`_rotulo_do_grupo`). The message names the English file and keys the
  * engine reads, where Python named its Portuguese file and keys. */
-export const tagGroupLabel = (key: string): Effect.Effect<string, EngineError, Environment> =>
+export const tagGroupLabel = (
+  key: string,
+): Effect.Effect<string, EngineError, Environment> =>
   Effect.flatMap(readTagGroups, (groups) => {
     const group = groups.get(key)
     if (group === undefined || !isTagGroup(key)) {
       const keys = [...groups.keys()].join(', ') || 'nenhum'
-      return Effect.fail(engineError('unknown_target', `'${key}' não é um grupo de config/tag_vetoes.toml (há: ${keys})`))
+      return Effect.fail(
+        engineError(
+          'unknown_target',
+          `'${key}' não é um grupo de config/tag_vetoes.toml (há: ${keys})`,
+        ),
+      )
     }
     return Effect.succeed(group.label)
   })
@@ -344,11 +404,15 @@ export interface VetoResult {
 
 /** Records a Veto: the Pessoa never sees films of the target (`pessoa
  * vetar`). One Veto per target: the same target again keeps the first. */
-export const personVeto = (input: VetoInput): Effect.Effect<VetoResult, PersonWriteError, PersonServices> =>
+export const personVeto = (
+  input: VetoInput,
+): Effect.Effect<VetoResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa vetar ${input.person}: ${input.target}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
-      const label = input.group ? yield* tagGroupLabel(input.target) : yield* targetLabel(yield* required(db), input.target)
+      const label = input.group
+        ? yield* tagGroupLabel(input.target)
+        : yield* targetLabel(yield* required(db), input.target)
       const veto: Veto = {
         text: yield* textOf(input.text),
         target: input.target,
@@ -357,7 +421,9 @@ export const personVeto = (input: VetoInput): Effect.Effect<VetoResult, PersonWr
       }
       const { person: updated, added } = yield* addItem(person, 'vetoes', veto)
       if (added) yield* savePersonAndSync(db, updated)
-      const kept = added ? veto : (person.vetoes.find((v) => v.target === input.target) ?? veto)
+      const kept = added
+        ? veto
+        : (person.vetoes.find((v) => v.target === input.target) ?? veto)
       return {
         person: person.slug,
         veto: vetoJson(person.slug, kept),
@@ -390,16 +456,21 @@ export interface SkipResult {
 
 /** Keeps a taste question the Pessoa skipped; skipped again, it leaves
  * (`pessoa pular`). */
-export const personSkip = (input: SkipInput): Effect.Effect<SkipResult, PersonWriteError, PersonServices> =>
+export const personSkip = (
+  input: SkipInput,
+): Effect.Effect<SkipResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa pular ${input.person}: ${input.text}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
       const subject = input.subject || null
       let label: string | null = null
-      if (input.group && input.subject) label = yield* tagGroupLabel(input.subject)
+      if (input.group && input.subject)
+        label = yield* tagGroupLabel(input.subject)
       else if (input.subject) {
         if (input.subject.startsWith('tt'))
-          return yield* invalidUsage(`o assunto é uma entidade (Q...) ou um grupo, não um filme: ${pyReprStr(input.subject)}`)
+          return yield* invalidUsage(
+            `o assunto é uma entidade (Q...) ou um grupo, não um filme: ${pyReprStr(input.subject)}`,
+          )
         label = yield* targetLabel(yield* required(db), input.subject)
       }
       const asked: OpenQuestion = {
@@ -428,10 +499,14 @@ export interface QuestionsResult {
 
 /** The taste questions the Pessoa skipped that are still open (`pessoa
  * perguntas`). */
-export const personQuestions = (name: string): Effect.Effect<QuestionsResult, EngineError, Environment | DataStore> =>
+export const personQuestions = (
+  name: string,
+): Effect.Effect<QuestionsResult, EngineError, Environment | DataStore> =>
   Effect.map(resolvePerson(name), (person) => ({
     person: person.slug,
-    openQuestions: person.openQuestions.map((q) => openQuestionJson(person.slug, q)),
+    openQuestions: person.openQuestions.map((q) =>
+      openQuestionJson(person.slug, q),
+    ),
   }))
 
 // `person edit` (#330): corrects a Declarado, a Relato, a Veto or a Já visto of the Pessoa's file in place, found
@@ -492,7 +567,11 @@ export interface EditResult {
 const sameContent = <A extends object>(a: A, b: A): boolean => {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)])
   keys.delete('edited')
-  return [...keys].every((key) => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key])
+  return [...keys].every(
+    (key) =>
+      (a as Record<string, unknown>)[key] ===
+      (b as Record<string, unknown>)[key],
+  )
 }
 
 /** An item of her file, its JSON, its fato_id and how to build the edit. */
@@ -532,25 +611,48 @@ const pick = <A>(
 }
 
 const duplicate = (person: Person, kind: Editable) =>
-  engineError('invalid_usage', `${person.slug} já tem um ${WORDS[kind]} igual a este depois da edição`, 'duplicate_item')
+  engineError(
+    'invalid_usage',
+    `${person.slug} já tem um ${WORDS[kind]} igual a este depois da edição`,
+    'duplicate_item',
+  )
 
 /** A Veto's target label: a tag group's, or the Catalog's. */
 const vetoLabel = (db: Connection | null, target: string) =>
   /^(?:tt|Q)\d/.test(target)
-    ? Effect.flatMap(required(db), (connection) => targetLabel(connection, target))
+    ? Effect.flatMap(required(db), (connection) =>
+        targetLabel(connection, target),
+      )
     : tagGroupLabel(target)
 
 /** The edit of a Declarado or a Relato. */
-const editStatement = (person: Person, input: EditInput, db: Connection | null, today: string) =>
+const editStatement = (
+  person: Person,
+  input: EditInput,
+  db: Connection | null,
+  today: string,
+) =>
   Effect.gen(function* () {
     const table = input.kind === 'stated' ? 'declarados' : 'relatos'
     const section = input.kind === 'stated' ? 'stated' : 'reports'
     const list = yield* items(person, section)
     const json = (s: Statement) => statementJson(table, person.slug, s, today)
     const entries = list.map((item) => ({ item, json: json(item) }))
-    const { item } = yield* pick(person, input.kind, input.id, entries, (s) => s.target)
-    const target = input.target === undefined ? item.target : input.target || null
-    const reaction = input.reaction === undefined ? (target === null ? null : item.reaction) : input.reaction
+    const { item } = yield* pick(
+      person,
+      input.kind,
+      input.id,
+      entries,
+      (s) => s.target,
+    )
+    const target =
+      input.target === undefined ? item.target : input.target || null
+    const reaction =
+      input.reaction === undefined
+        ? target === null
+          ? null
+          : item.reaction
+        : input.reaction
     const built = yield* statementOf(
       {
         person: person.slug,
@@ -566,9 +668,11 @@ const editStatement = (person: Person, input: EditInput, db: Connection | null, 
       db,
     )
     const next: Statement = { ...built, edited: today }
-    if (sameContent(next, item)) return { json: json(item), changed: false, person }
+    if (sameContent(next, item))
+      return { json: json(item), changed: false, person }
     const id = json(next).factId
-    if (entries.some((e) => e.item !== item && e.json.factId === id)) return yield* duplicate(person, input.kind)
+    if (entries.some((e) => e.item !== item && e.json.factId === id))
+      return yield* duplicate(person, input.kind)
     return {
       json: json(next),
       changed: true,
@@ -577,13 +681,24 @@ const editStatement = (person: Person, input: EditInput, db: Connection | null, 
   })
 
 /** The edit of a Veto. */
-const editVeto = (person: Person, input: EditInput, db: Connection | null, today: string) =>
+const editVeto = (
+  person: Person,
+  input: EditInput,
+  db: Connection | null,
+  today: string,
+) =>
   Effect.gen(function* () {
     const entries = person.vetoes.map((item) => ({
       item,
       json: vetoJson(person.slug, item),
     }))
-    const { item } = yield* pick(person, 'veto', input.id, entries, (v) => v.target)
+    const { item } = yield* pick(
+      person,
+      'veto',
+      input.id,
+      entries,
+      (v) => v.target,
+    )
     const target = input.target ?? item.target
     const next: Veto = {
       text: input.text == null ? item.text : yield* textOf(input.text),
@@ -592,9 +707,11 @@ const editVeto = (person: Person, input: EditInput, db: Connection | null, today
       date: item.date,
       edited: today,
     }
-    if (sameContent(next, item)) return { json: vetoJson(person.slug, item), changed: false, person }
+    if (sameContent(next, item))
+      return { json: vetoJson(person.slug, item), changed: false, person }
     // One Veto per target.
-    if (person.vetoes.some((v) => v !== item && v.target === target)) return yield* duplicate(person, 'veto')
+    if (person.vetoes.some((v) => v !== item && v.target === target))
+      return yield* duplicate(person, 'veto')
     return {
       json: vetoJson(person.slug, next),
       changed: true,
@@ -610,24 +727,44 @@ const editSeen = (person: Person, input: EditInput, today: string) =>
       item,
       json: seenJson(person.slug, item),
     }))
-    const { item } = yield* pick(person, 'seen', input.id, entries, (s) => s.target)
+    const { item } = yield* pick(
+      person,
+      'seen',
+      input.id,
+      entries,
+      (s) => s.target,
+    )
     if (input.target != null && input.target !== item.target)
-      return yield* engineError('invalid_usage', 'o filme de um Já visto não muda: tire este e acrescente o outro')
+      return yield* engineError(
+        'invalid_usage',
+        'o filme de um Já visto não muda: tire este e acrescente o outro',
+      )
     const rating =
-      input.rating === undefined ? item.rating : input.rating === null ? null : (yield* readRating(input.rating)).rating
+      input.rating === undefined
+        ? item.rating
+        : input.rating === null
+          ? null
+          : (yield* readRating(input.rating)).rating
     const { pairwise: _pairwise, edited: _edited, ...rest } = withoutWatch(item)
     const next: Seen = {
       ...rest,
       ...(yield* watchParts(item, input, today)),
-      source: input.source === undefined ? item.source : yield* sourceOf(input.source),
+      source:
+        input.source === undefined
+          ? item.source
+          : yield* sourceOf(input.source),
       rating,
       // A Nota given here is no longer the pairwise answer's.
-      ...(item.pairwise === true && rating === item.rating ? { pairwise: true } : {}),
+      ...(item.pairwise === true && rating === item.rating
+        ? { pairwise: true }
+        : {}),
       edited: today,
     }
-    if (sameContent(next, item)) return { json: seenJson(person.slug, item), changed: false, person }
+    if (sameContent(next, item))
+      return { json: seenJson(person.slug, item), changed: false, person }
     const id = seenJson(person.slug, next).factId
-    if (entries.some((e) => e.item !== item && e.json.factId === id)) return yield* duplicate(person, 'seen')
+    if (entries.some((e) => e.item !== item && e.json.factId === id))
+      return yield* duplicate(person, 'seen')
     return {
       json: seenJson(person.slug, next),
       changed: true,
@@ -640,7 +777,11 @@ const edit = (
   input: EditInput,
   db: Connection | null,
   today: string,
-): Effect.Effect<{ json: EditedJson; changed: boolean; person: Person }, PersonWriteError, PersonServices> => {
+): Effect.Effect<
+  { json: EditedJson; changed: boolean; person: Person },
+  PersonWriteError,
+  PersonServices
+> => {
   switch (input.kind) {
     case 'stated':
     case 'report':
@@ -654,20 +795,25 @@ const edit = (
 
 /** Corrects the item in her file and the database (`person edit`). An
  * edit that says what the item said writes nothing. */
-export const personEdit = (input: EditInput): Effect.Effect<EditResult, PersonWriteError, PersonServices> =>
-  writePerson(input, `pessoa editar ${input.person}: ${WORDS[input.kind]} ${input.id}`, (db) =>
-    Effect.gen(function* () {
-      const person = yield* resolvePerson(input.person)
-      const { today } = yield* Run
-      const done = yield* edit(person, input, db, today)
-      if (done.changed) yield* savePersonAndSync(db, done.person)
-      return {
-        person: person.slug,
-        kind: input.kind,
-        edited: done.json,
-        changed: done.changed,
-      }
-    }),
+export const personEdit = (
+  input: EditInput,
+): Effect.Effect<EditResult, PersonWriteError, PersonServices> =>
+  writePerson(
+    input,
+    `pessoa editar ${input.person}: ${WORDS[input.kind]} ${input.id}`,
+    (db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        const { today } = yield* Run
+        const done = yield* edit(person, input, db, today)
+        if (done.changed) yield* savePersonAndSync(db, done.person)
+        return {
+          person: person.slug,
+          kind: input.kind,
+          edited: done.json,
+          changed: done.changed,
+        }
+      }),
   )
 
 // The preview of an elo weight (#544, #1300): before a weight of Como o app escolhe is saved, the Pessoa's solo top
@@ -728,11 +874,19 @@ const marked = (
  * it. The Regra and the elo weight's rule are the usual ones. */
 export const previewLinkWeight = (
   input: LinkWeightPreviewInput,
-): Effect.Effect<LinkWeightPreview, EngineError | SqliteError, EngineServices | Run | DataStore> =>
+): Effect.Effect<
+  LinkWeightPreview,
+  EngineError | SqliteError,
+  EngineServices | Run | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const defaults = defaultValues((yield* Environment).weights)
-    const from = valuesOf(defaults, foldAdjustments(defaults, person.settings, person.adjustments)).links[input.link] ?? 0
+    const from =
+      valuesOf(
+        defaults,
+        foldAdjustments(defaults, person.settings, person.adjustments),
+      ).links[input.link] ?? 0
     const options = {
       attendees: [person.slug],
       count: input.count ?? PREVIEW_SIZE,
@@ -770,7 +924,13 @@ export const previewLinkWeight = (
 // that Session's reaction (`dropComment`), in the same write.
 
 /** What `pessoa remover` removes, by its option. */
-export const REMOVABLE = ['stated', 'report', 'veto', 'seen', 'open_question'] as const
+export const REMOVABLE = [
+  'stated',
+  'report',
+  'veto',
+  'seen',
+  'open_question',
+] as const
 export type Removable = (typeof REMOVABLE)[number]
 
 /** The option's Portuguese word, as the messages say it. */
@@ -840,15 +1000,21 @@ const fileItems = (person: Person, kind: Removable, today: string) => {
   const slug = person.slug
   switch (kind) {
     case 'stated':
-      return inSection(person, 'stated', (s) => statementJson('declarados', slug, s, today))
+      return inSection(person, 'stated', (s) =>
+        statementJson('declarados', slug, s, today),
+      )
     case 'report':
-      return inSection(person, 'reports', (s) => statementJson('relatos', slug, s, today))
+      return inSection(person, 'reports', (s) =>
+        statementJson('relatos', slug, s, today),
+      )
     case 'veto':
       return inSection(person, 'vetoes', (v) => vetoJson(slug, v))
     case 'seen':
       return inSection(person, 'seen', (s) => seenJson(slug, s))
     case 'open_question':
-      return inSection(person, 'open_questions', (q) => openQuestionJson(slug, q))
+      return inSection(person, 'open_questions', (q) =>
+        openQuestionJson(slug, q),
+      )
   }
 }
 
@@ -857,11 +1023,18 @@ const fileItems = (person: Person, kind: Removable, today: string) => {
 const feedbackComments = (db: Connection | null, slug: string, today: string) =>
   Effect.gen(function* () {
     if (db === null) return []
-    const rows = yield* db.all('SELECT fato_id, sessao FROM declarados WHERE pessoa = ? AND sessao IS NOT NULL', slug)
-    const sessions = new Map(rows.map((row) => [String(row.fato_id), String(row.sessao)]))
+    const rows = yield* db.all(
+      'SELECT fato_id, sessao FROM declarados WHERE pessoa = ? AND sessao IS NOT NULL',
+      slug,
+    )
+    const sessions = new Map(
+      rows.map((row) => [String(row.fato_id), String(row.sessao)]),
+    )
     return (yield* importedStated(db, slug, today)).flatMap((json): Found[] => {
       const session = sessions.get(json.factId)
-      return session === undefined ? [] : [{ from: 'feedback', json, db, session }]
+      return session === undefined
+        ? []
+        : [{ from: 'feedback', json, db, session }]
     })
   })
 
@@ -874,28 +1047,41 @@ const removeNotFound = (person: Person, kind: Removable, id: string) => {
 }
 
 /** Takes the item out of her file and the database (`pessoa remover`). */
-export const personRemove = (input: RemoveInput): Effect.Effect<RemoveResult, PersonWriteError, PersonServices> =>
-  writePerson(input, `pessoa remover ${input.person}: ${RemoveWORDS[input.kind]} ${input.id}`, (db) =>
-    Effect.gen(function* () {
-      const person = yield* resolvePerson(input.person)
-      const { today } = yield* Run
-      const { kind, id } = input
-      const all = [
-        ...(yield* fileItems(person, kind, today)),
-        ...(kind === 'stated' ? yield* feedbackComments(db, person.slug, today) : []),
-      ]
-      let found = all.filter((f) => f.json.factId === id)
-      if (found.length === 0) found = all.filter((f) => targetOf(f.json) === id)
-      const [first] = found
-      if (first === undefined) return yield* engineError(`unknown_${kind}`, removeNotFound(person, kind, id))
-      if (found.length > 1)
-        return yield* engineError(
-          `ambiguous_${kind}`,
-          `mais de um ${RemoveWORDS[kind]} de ${person.slug} tem o alvo ${id}; ` +
-            `escolha pelo fato_id: ${found.map((f) => f.json.factId).join(', ')}`,
-        )
-      if (first.from === 'feedback') yield* dropComment(first.db, first.session, person.slug)
-      else yield* savePersonAndSync(db, yield* first.remove)
-      return { person: person.slug, kind, removed: first.json }
-    }),
+export const personRemove = (
+  input: RemoveInput,
+): Effect.Effect<RemoveResult, PersonWriteError, PersonServices> =>
+  writePerson(
+    input,
+    `pessoa remover ${input.person}: ${RemoveWORDS[input.kind]} ${input.id}`,
+    (db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        const { today } = yield* Run
+        const { kind, id } = input
+        const all = [
+          ...(yield* fileItems(person, kind, today)),
+          ...(kind === 'stated'
+            ? yield* feedbackComments(db, person.slug, today)
+            : []),
+        ]
+        let found = all.filter((f) => f.json.factId === id)
+        if (found.length === 0)
+          found = all.filter((f) => targetOf(f.json) === id)
+        const [first] = found
+        if (first === undefined)
+          return yield* engineError(
+            `unknown_${kind}`,
+            removeNotFound(person, kind, id),
+          )
+        if (found.length > 1)
+          return yield* engineError(
+            `ambiguous_${kind}`,
+            `mais de um ${RemoveWORDS[kind]} de ${person.slug} tem o alvo ${id}; ` +
+              `escolha pelo fato_id: ${found.map((f) => f.json.factId).join(', ')}`,
+          )
+        if (first.from === 'feedback')
+          yield* dropComment(first.db, first.session, person.slug)
+        else yield* savePersonAndSync(db, yield* first.remove)
+        return { person: person.slug, kind, removed: first.json }
+      }),
   )

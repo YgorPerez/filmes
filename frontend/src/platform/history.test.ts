@@ -12,11 +12,20 @@ import {
   type RunOptions,
 } from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
-import { useFixture, type Fixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
 import { legacyEntry } from '../../../packages/engine/test/social/watch.ts'
 import { historyInput } from '#/content/lists'
 import { command } from '../../test/domain-command'
-import { historyAction, historyPage, sessionWatchesFromEngine, traktWatchesFromEngine, type TraktWatches } from './lists'
+import {
+  historyAction,
+  historyPage,
+  sessionWatchesFromEngine,
+  traktWatchesFromEngine,
+  type TraktWatches,
+} from './lists'
 import type { Owner } from './owners'
 import { peopleFromEngine } from './people'
 
@@ -24,7 +33,9 @@ const ORIGIN = 'http://localhost'
 
 /** A new Conta and her own Pessoa, as her first login makes them. */
 const signUp = async (fixture: Fixture, sub: string, name: string) => {
-  const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+  const result = await fixture.ok(
+    signIn({ sub, email: `${sub}@example.org`, name }),
+  )
   if (result.kind !== 'account') throw new Error('no account')
   const as: RunOptions = { account: result.account, owner: result.login.person }
   const owner: Owner = {
@@ -36,7 +47,10 @@ const signUp = async (fixture: Fixture, sub: string, name: string) => {
   return { as, owner }
 }
 
-const withEngine = async <A>(fixture: Fixture, task: (engine: Engine) => Promise<A>): Promise<A> => {
+const withEngine = async <A>(
+  fixture: Fixture,
+  task: (engine: Engine) => Promise<A>,
+): Promise<A> => {
   const engine = makeEngine(fixture.vars)
   try {
     return await task(engine)
@@ -55,7 +69,11 @@ const post = (fields: Record<string, string>, origin = ORIGIN) =>
 const withBeto = async (fixture: Fixture) => {
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
-  await fixture.ok(personRate({ person: 'beto', ratings: [{ film: 'tt9000101', rating: 9 }] }), { FILMES_HOJE: '2026-11-10' }, beto.as)
+  await fixture.ok(
+    personRate({ person: 'beto', ratings: [{ film: 'tt9000101', rating: 9 }] }),
+    { FILMES_HOJE: '2026-11-10' },
+    beto.as,
+  )
   legacyEntry(fixture.docs, 'beto', '2026-11-15-1', {
     film: 'tt9000401',
     watched: '2026-11-15',
@@ -66,7 +84,12 @@ const withBeto = async (fixture: Fixture) => {
 }
 
 /** Posts the form as `owner` and gives where it went and her page after. */
-const send = async (fixture: Fixture, owner: Owner, fields: Record<string, string>, trakt?: TraktWatches) =>
+const send = async (
+  fixture: Fixture,
+  owner: Owner,
+  fields: Record<string, string>,
+  trakt?: TraktWatches,
+) =>
   withEngine(fixture, async (engine) => {
     const response = await historyAction(
       post(fields),
@@ -89,7 +112,9 @@ describe('historyPage', () => {
       const own = await historyPage(engine, 'beto', 'beto')
       if (own === null || own === 'unknown') throw new Error('no page')
       expect(own.total).toBe(2)
-      expect(own.items.map((i) => [i.film, i.rating, i.editable, i.poster])).toEqual([
+      expect(
+        own.items.map((i) => [i.film, i.rating, i.editable, i.poster]),
+      ).toEqual([
         ['tt9000401', 8, true, null],
         ['tt9000101', 9, true, null],
       ])
@@ -103,7 +128,11 @@ describe('historyPage', () => {
   it('is empty for the others with "Mostrar meu Histórico no Perfil" off', async () => {
     const fixture = useFixture()
     const { beto } = await withBeto(fixture)
-    await fixture.ok(setShowHistory({ person: 'beto', show: false }), {}, beto.as)
+    await fixture.ok(
+      setShowHistory({ person: 'beto', show: false }),
+      {},
+      beto.as,
+    )
     await withEngine(fixture, async (engine) => {
       expect(await historyPage(engine, 'beto', 'ana')).toEqual({
         items: [],
@@ -120,7 +149,9 @@ describe('historyAction', () => {
   it('edits an app watch: the day, the Nota, what she thought and "só eu"', async () => {
     const fixture = useFixture()
     const { beto } = await withBeto(fixture)
-    const app = (await send(fixture, beto.owner, {})).page.items.find((i) => i.film === 'tt9000101')!
+    const app = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.film === 'tt9000101',
+    )!
     const { location, page } = await send(fixture, beto.owner, {
       acao: 'editar',
       origem: 'app',
@@ -144,7 +175,9 @@ describe('historyAction', () => {
   it('edits and removes a watch that was a Diário entry by its fato_id', async () => {
     const fixture = useFixture()
     const { beto } = await withBeto(fixture)
-    const entry = (await send(fixture, beto.owner, {})).page.items.find((i) => i.film === 'tt9000401')!
+    const entry = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.film === 'tt9000401',
+    )!
     expect(entry).toMatchObject({
       source: { kind: 'app' },
       target: 'diary:2026-11-15-1',
@@ -157,7 +190,9 @@ describe('historyAction', () => {
       revisto: 'sim',
     })
     expect(edited.location).toBe('/historico?feito=editado')
-    expect(edited.page.items.find((i) => i.film === 'tt9000401')).toMatchObject({ day: null, rating: null, rewatch: true })
+    expect(edited.page.items.find((i) => i.film === 'tt9000401')).toMatchObject(
+      { day: null, rating: null, rewatch: true },
+    )
 
     const removed = await send(fixture, beto.owner, {
       acao: 'apagar',
@@ -171,7 +206,9 @@ describe('historyAction', () => {
   it('removes an app watch', async () => {
     const fixture = useFixture()
     const { beto } = await withBeto(fixture)
-    const app = (await send(fixture, beto.owner, {})).page.items.find((i) => i.film === 'tt9000101')!
+    const app = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.film === 'tt9000101',
+    )!
     const { location, page } = await send(fixture, beto.owner, {
       acao: 'apagar',
       origem: 'app',
@@ -184,7 +221,11 @@ describe('historyAction', () => {
   it('marks a Sessão watch "só eu" and public again, and never removes it', async () => {
     const fixture = useFixture()
     const { beto } = await withBeto(fixture)
-    const opened = await fixture.ok(recommendSession({ attendees: ['beto'], count: 3 }), { FILMES_HOJE: '2026-11-16' }, beto.as)
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['beto'], count: 3 }),
+      { FILMES_HOJE: '2026-11-16' },
+      beto.as,
+    )
     await fixture.ok(
       recordFeedback({
         session: opened.session.id,
@@ -194,7 +235,9 @@ describe('historyAction', () => {
       { FILMES_HOJE: '2026-11-17' },
       beto.as,
     )
-    const night = (await send(fixture, beto.owner, {})).page.items.find((i) => i.source.kind === 'session')!
+    const night = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.source.kind === 'session',
+    )!
     expect(night.editable).toBe(true)
     const hidden = await send(fixture, beto.owner, {
       acao: 'editar',
@@ -250,7 +293,10 @@ describe('historyAction', () => {
         })
       ).location,
     ).toBe('/historico?erro=alvo')
-    expect((await send(fixture, beto.owner, { acao: 'apagar', id: 'trakt' })).location).toBe('/historico?erro=pedido')
+    expect(
+      (await send(fixture, beto.owner, { acao: 'apagar', id: 'trakt' }))
+        .location,
+    ).toBe('/historico?erro=pedido')
   })
 
   it('sends a Trakt watch’s day and Nota to Trakt, and says when Trakt did not take it', async () => {

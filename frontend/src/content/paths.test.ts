@@ -30,10 +30,21 @@ import {
   isPeopleNotice,
   isPeopleRefusal,
 } from './gallery-search'
-import { defaultParseSearch, defaultStringifySearch } from '@tanstack/react-router'
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+} from '@tanstack/react-router'
 import { nominatePath, nominateSearch, ownNominatePath } from './catalog-search'
 import { checkFilms } from './sessions'
-import { parseAction, formProblem, nameSearch, personSearch, problemParam, readProblemParam, spotOf } from './person-action'
+import {
+  parseAction,
+  formProblem,
+  nameSearch,
+  personSearch,
+  problemParam,
+  readProblemParam,
+  spotOf,
+} from './person-action'
 import {
   draftOf,
   parseSessionEdit,
@@ -68,25 +79,39 @@ describe('paths', () => {
 
   describe('the guest on the Link da Sessão', () => {
     it('reads why her name was refused, the Dono’s quota included (#527)', () => {
-      expect(guestJoinSearch({ ...LINK, entrada: 'limite' }).entrada).toBe('limite')
-      expect(guestJoinSearch({ ...LINK, entrada: 'outra' }).entrada).toBe(undefined)
+      expect(guestJoinSearch({ ...LINK, entrada: 'limite' }).entrada).toBe(
+        'limite',
+      )
+      expect(guestJoinSearch({ ...LINK, entrada: 'outra' }).entrada).toBe(
+        undefined,
+      )
     })
 
     it('reads an import refusal the link can give, and none it never gives', () => {
-      expect(guestImportSearch({ ...LINK, erro: 'arquivo' }).erro).toBe('arquivo')
-      expect(guestImportSearch({ ...LINK, erro: 'trakt-sem' }).erro).toBe(undefined)
-      expect(guestImportSearch({ ...LINK, erro: 'limite-imports' }).erro).toBe(undefined)
+      expect(guestImportSearch({ ...LINK, erro: 'arquivo' }).erro).toBe(
+        'arquivo',
+      )
+      expect(guestImportSearch({ ...LINK, erro: 'trakt-sem' }).erro).toBe(
+        undefined,
+      )
+      expect(guestImportSearch({ ...LINK, erro: 'limite-imports' }).erro).toBe(
+        undefined,
+      )
       expect(guestImportSearch({ ...LINK, erro: 'nada' }).erro).toBe(undefined)
     })
 
     it('reads what the import did and its counts, only whole and not negative', () => {
-      expect(guestImportSearch({ ...LINK, feito: 'novo', notas: '12', vistos: '0' })).toMatchObject({
+      expect(
+        guestImportSearch({ ...LINK, feito: 'novo', notas: '12', vistos: '0' }),
+      ).toMatchObject({
         ...LINK,
         feito: 'novo',
         notas: 12,
         vistos: 0,
       })
-      expect(guestImportSearch({ ...LINK, feito: 'x', notas: '-1', vistos: '1.5' })).toMatchObject({
+      expect(
+        guestImportSearch({ ...LINK, feito: 'x', notas: '-1', vistos: '1.5' }),
+      ).toMatchObject({
         feito: undefined,
         notas: undefined,
         vistos: undefined,
@@ -104,7 +129,9 @@ describe('paths', () => {
     })
 
     it('posts the import with the link in the address', () => {
-      expect(guestImportPostPath('s', 'k', 'quim')).toBe('/participar/importar/enviar?sessao=s&chave=k&presente=quim')
+      expect(guestImportPostPath('s', 'k', 'quim')).toBe(
+        '/participar/importar/enviar?sessao=s&chave=k&presente=quim',
+      )
     })
   })
 
@@ -135,7 +162,9 @@ describe('paths', () => {
 
   it('writes the way back into Entrar and into the login', () => {
     expect(signInPath('/filme/tt1')).toBe('/entrar?voltar=%2Ffilme%2Ftt1')
-    expect(googleLoginPath('/filme/tt1')).toBe('/auth/google?voltar=%2Ffilme%2Ftt1')
+    expect(googleLoginPath('/filme/tt1')).toBe(
+      '/auth/google?voltar=%2Ffilme%2Ftt1',
+    )
     expect(googleLoginPath()).toBe('/auth/google')
   })
 
@@ -186,25 +215,33 @@ describe('paths', () => {
 
     describe('oferta', () => {
       it('reads a comma list or a form’s repeated field, in the address’s order', () => {
-        expect(gallerySearch({ servico: '8', oferta: 'compra,aluguel' })).toEqual({
+        expect(
+          gallerySearch({ servico: '8', oferta: 'compra,aluguel' }),
+        ).toEqual({
           servico: 8,
           oferta: 'aluguel,compra',
         })
-        expect(gallerySearch({ servico: '8', oferta: ['gratis', 'aluguel', 'x'] })).toEqual({
+        expect(
+          gallerySearch({ servico: '8', oferta: ['gratis', 'aluguel', 'x'] }),
+        ).toEqual({
           servico: 8,
           oferta: 'gratis,aluguel',
         })
       })
 
       it('is dropped when it says the default, nothing, or with no service on', () => {
-        expect(gallerySearch({ servico: '8', oferta: 'gratis,assinatura' })).toEqual({ servico: 8 })
+        expect(
+          gallerySearch({ servico: '8', oferta: 'gratis,assinatura' }),
+        ).toEqual({ servico: 8 })
         expect(gallerySearch({ servico: '8', oferta: 'nada' })).toEqual({
           servico: 8,
         })
         expect(gallerySearch({ genero: 'Drama', oferta: 'aluguel' })).toEqual({
           genero: 'Drama',
         })
-        expect(gallerySearch({ 'sem-servico': '8', oferta: 'aluguel' })).toEqual({
+        expect(
+          gallerySearch({ 'sem-servico': '8', oferta: 'aluguel' }),
+        ).toEqual({
           'sem-servico': 8,
           oferta: 'aluguel',
         })
@@ -212,9 +249,15 @@ describe('paths', () => {
 
       it('says which offers count, the default with none', () => {
         expect(offersOf({})).toEqual(['assinatura', 'gratis'])
-        expect(offersOf({ oferta: 'aluguel,compra' })).toEqual(['aluguel', 'compra'])
+        expect(offersOf({ oferta: 'aluguel,compra' })).toEqual([
+          'aluguel',
+          'compra',
+        ])
         // A form's repeated field, before the address is rewritten.
-        expect(offersOf({ oferta: ['compra', 'aluguel'] })).toEqual(['aluguel', 'compra'])
+        expect(offersOf({ oferta: ['compra', 'aluguel'] })).toEqual([
+          'aluguel',
+          'compra',
+        ])
         expect(offerField([])).toBeUndefined()
         expect(offerField(['compra'])).toBe('compra')
       })
@@ -225,9 +268,16 @@ describe('paths', () => {
           oferta: 'assinatura,aluguel',
         })
 
-        expect(galleryHref(search)).toBe('/explorar?servico=8&oferta=assinatura%2Caluguel')
-        expect(browseRequestOf(search, 'bruno').offerTypes).toEqual(['subscription', 'rent'])
-        expect(browseRequestOf({ servico: 8 }, 'bruno').offerTypes).toBeUndefined()
+        expect(galleryHref(search)).toBe(
+          '/explorar?servico=8&oferta=assinatura%2Caluguel',
+        )
+        expect(browseRequestOf(search, 'bruno').offerTypes).toEqual([
+          'subscription',
+          'rent',
+        ])
+        expect(
+          browseRequestOf({ servico: 8 }, 'bruno').offerTypes,
+        ).toBeUndefined()
         expect(filtersOn(search)).toBe(2)
       })
     })
@@ -240,10 +290,16 @@ describe('paths', () => {
       })
 
       it('becomes the request’s year shortcut, which the engine counts from Today', () => {
-        expect(browseRequestOf({ ano: 'este' }, 'bruno').releaseYear).toBe('this')
-        expect(browseRequestOf({ ano: 'passado' }, 'bruno').releaseYear).toBe('last')
+        expect(browseRequestOf({ ano: 'este' }, 'bruno').releaseYear).toBe(
+          'this',
+        )
+        expect(browseRequestOf({ ano: 'passado' }, 'bruno').releaseYear).toBe(
+          'last',
+        )
         expect(browseRequestOf({}, 'bruno').releaseYear).toBeUndefined()
-        expect(galleryHref({ ano: 'passado', ordem: 'nota' })).toBe('/explorar?ano=passado&ordem=nota')
+        expect(galleryHref({ ano: 'passado', ordem: 'nota' })).toBe(
+          '/explorar?ano=passado&ordem=nota',
+        )
         expect(filtersOn({ ano: 'este' })).toBe(1)
       })
     })
@@ -345,7 +401,9 @@ describe('paths', () => {
           sort: 'year',
         })
         expect(browseRequestOf({}, 'bruno')).toEqual({ sort: 'votes' })
-        expect(browseRequestOf({ visto: 'sim', ordem: 'nota' }, 'iara')).toEqual({
+        expect(
+          browseRequestOf({ visto: 'sim', ordem: 'nota' }, 'iara'),
+        ).toEqual({
           person: 'iara',
           seen: 'seen',
           sort: 'rating',
@@ -353,13 +411,14 @@ describe('paths', () => {
       })
 
       it('maps the orders of #1543, Nota prevista about whoever it is for', () => {
-        expect((['prevista', 'antigos', 'curtos', 'longos'] as const).map((ordem) => browseRequestOf({ ordem }, 'iara').sort)).toEqual([
-          'predicted',
-          'oldest',
-          'shortest',
-          'longest',
-        ])
-        expect(browseRequestOf({ ordem: 'prevista' }, 'iara').person).toBe('iara')
+        expect(
+          (['prevista', 'antigos', 'curtos', 'longos'] as const).map(
+            (ordem) => browseRequestOf({ ordem }, 'iara').sort,
+          ),
+        ).toEqual(['predicted', 'oldest', 'shortest', 'longest'])
+        expect(browseRequestOf({ ordem: 'prevista' }, 'iara').person).toBe(
+          'iara',
+        )
         expect(gallerySearch({ ordem: 'curtos' })).toEqual({ ordem: 'curtos' })
       })
     })
@@ -372,7 +431,9 @@ describe('paths', () => {
           'sem-estudio': 'Q4',
           estudio: 'wrong',
         })
-        expect(galleryHref(search)).toBe('/explorar?saga=Q1%2CQ2&compositor=Q3&sem-estudio=Q4')
+        expect(galleryHref(search)).toBe(
+          '/explorar?saga=Q1%2CQ2&compositor=Q3&sem-estudio=Q4',
+        )
         expect(browseRequestOf(search, 'bruno')).toMatchObject({
           include: { sagas: ['Q1', 'Q2'], composers: ['Q3'] },
           exclude: { studios: ['Q4'] },
@@ -382,7 +443,9 @@ describe('paths', () => {
 
       it('writes the query back in a fixed order, the plain Galeria with none', () => {
         expect(galleryHref({})).toBe('/explorar')
-        expect(galleryHref({ visto: 'nao', genero: 'Drama', nota: 7.5 })).toBe('/explorar?genero=Drama&nota=7.5&visto=nao')
+        expect(galleryHref({ visto: 'nao', genero: 'Drama', nota: 7.5 })).toBe(
+          '/explorar?genero=Drama&nota=7.5&visto=nao',
+        )
       })
     })
 
@@ -397,9 +460,16 @@ describe('paths', () => {
         expect(gallerySearch({ classificacao: 12 })).toEqual({
           classificacao: 12,
         })
-        for (const off of ['18', '6', 'livre', '']) expect(gallerySearch({ classificacao: off })).toEqual({})
-        expect(defaultStringifySearch({ classificacao: 12 })).toBe('?classificacao=12')
-        expect(gallerySearch(defaultParseSearch('?classificacao=10&genero=Animation'))).toEqual({
+        for (const off of ['18', '6', 'livre', ''])
+          expect(gallerySearch({ classificacao: off })).toEqual({})
+        expect(defaultStringifySearch({ classificacao: 12 })).toBe(
+          '?classificacao=12',
+        )
+        expect(
+          gallerySearch(
+            defaultParseSearch('?classificacao=10&genero=Animation'),
+          ),
+        ).toEqual({
           genero: 'Animation',
           classificacao: 10,
         })
@@ -414,14 +484,18 @@ describe('paths', () => {
           maxAgeRating: 'L',
         })
         expect(filtersOn({ classificacao: 'L', nota: 8 })).toBe(2)
-        expect(galleryHref({ classificacao: 14, genero: 'Drama' })).toBe('/explorar?genero=Drama&classificacao=14')
+        expect(galleryHref({ classificacao: 14, genero: 'Drama' })).toBe(
+          '/explorar?genero=Drama&classificacao=14',
+        )
       })
     })
 
     describe('filtersOn', () => {
       it('counts the filters, not the order', () => {
         expect(filtersOn({})).toBe(0)
-        expect(filtersOn({ genero: 'Drama', visto: 'nao', ordem: 'ano' })).toBe(2)
+        expect(filtersOn({ genero: 'Drama', visto: 'nao', ordem: 'ano' })).toBe(
+          2,
+        )
       })
     })
 
@@ -438,11 +512,15 @@ describe('paths', () => {
       })
 
       it('asks the engine for the Climas and writes them back in the link', () => {
-        expect(browseRequestOf({ clima: 'assustador,pra rir' }, 'bruno')).toEqual({
+        expect(
+          browseRequestOf({ clima: 'assustador,pra rir' }, 'bruno'),
+        ).toEqual({
           include: { moods: ['assustador', 'pra rir'] },
           sort: 'votes',
         })
-        expect(galleryHref({ clima: 'pra rir', genero: 'Drama' })).toBe('/explorar?genero=Drama&clima=pra+rir')
+        expect(galleryHref({ clima: 'pra rir', genero: 'Drama' })).toBe(
+          '/explorar?genero=Drama&clima=pra+rir',
+        )
         // Each value on is a filter on the band (#989).
         expect(filtersOn({ clima: 'assustador,pra rir' })).toBe(2)
       })
@@ -462,8 +540,12 @@ describe('paths', () => {
       it('asks the engine for the services and writes them back in the link', () => {
         const search = gallerySearch({ servico: '8,337', genero: 'Drama' })
 
-        expect(browseRequestOf(search, 'ygor').include?.services).toEqual([8, 337])
-        expect(galleryHref(search)).toBe('/explorar?genero=Drama&servico=8%2C337')
+        expect(browseRequestOf(search, 'ygor').include?.services).toEqual([
+          8, 337,
+        ])
+        expect(galleryHref(search)).toBe(
+          '/explorar?genero=Drama&servico=8%2C337',
+        )
         expect(filtersOn(search)).toBe(3)
       })
     })
@@ -497,7 +579,13 @@ describe('paths', () => {
           premio: 'Q179808-indicado',
           maior_nota: 'sim',
         })
-        expect(gallerySearch({ curadoria: 'x', premio: 'Q1-outro', maior_nota: 'x' })).toEqual({})
+        expect(
+          gallerySearch({
+            curadoria: 'x',
+            premio: 'Q1-outro',
+            maior_nota: 'x',
+          }),
+        ).toEqual({})
       })
 
       it('asks the engine for them and writes them back in the link', () => {
@@ -516,7 +604,9 @@ describe('paths', () => {
           include: { awards: ['Q179808'], curatedLists: ['Q42369'] },
           awardStatus: 'nominated',
         })
-        expect(galleryHref(nominated)).toBe('/explorar?premio=Q179808-indicado&curadoria=Q42369')
+        expect(galleryHref(nominated)).toBe(
+          '/explorar?premio=Q179808-indicado&curadoria=Q42369',
+        )
         expect(filtersOn(won)).toBe(2)
       })
     })
@@ -527,7 +617,9 @@ describe('paths', () => {
         const written = defaultStringifySearch(search)
         expect(written).toBe('?decada=1990&servico=8')
         expect(gallerySearch(defaultParseSearch(written))).toEqual(search)
-        expect(defaultStringifySearch(gallerySearch({ decada: '1990,2000' }))).toBe('?decada=1990%2C2000')
+        expect(
+          defaultStringifySearch(gallerySearch({ decada: '1990,2000' })),
+        ).toBe('?decada=1990%2C2000')
       })
     })
 
@@ -573,13 +665,17 @@ describe('paths', () => {
       })
 
       it('takes a value both included and excluded as excluded', () => {
-        expect(gallerySearch({ genero: 'Drama', 'sem-genero': 'Drama' })).toEqual({
+        expect(
+          gallerySearch({ genero: 'Drama', 'sem-genero': 'Drama' }),
+        ).toEqual({
           'sem-genero': 'Drama',
         })
       })
 
       it('writes both fields in the link, next to each other', () => {
-        expect(galleryHref({ genero: 'Drama', 'sem-genero': 'Horror' })).toBe('/explorar?genero=Drama&sem-genero=Horror')
+        expect(galleryHref({ genero: 'Drama', 'sem-genero': 'Horror' })).toBe(
+          '/explorar?genero=Drama&sem-genero=Horror',
+        )
       })
 
       it('keeps the title search, trimmed, apart from the filters (#1478)', () => {
@@ -597,8 +693,12 @@ describe('paths', () => {
     })
 
     it('keeps the Lista from progress apart from the watchlist', () => {
-      const search = gallerySearch(defaultParseSearch('?lista_id=a1b2c3d4e5&visto=nao'))
-      expect(galleryHref(search)).toBe('/explorar?lista_id=a1b2c3d4e5&visto=nao')
+      const search = gallerySearch(
+        defaultParseSearch('?lista_id=a1b2c3d4e5&visto=nao'),
+      )
+      expect(galleryHref(search)).toBe(
+        '/explorar?lista_id=a1b2c3d4e5&visto=nao',
+      )
       expect(browseRequestOf(search, 'ana')).toEqual({
         person: 'ana',
         filmList: 'a1b2c3d4e5',
@@ -614,12 +714,18 @@ describe('paths', () => {
 
     describe('the Indicação address', () => {
       it('carries the link and the chosen Presente', () => {
-        expect(nominatePath('s', 'k', 'iara')).toBe('/participar/indicar?sessao=s&chave=k&presente=iara')
+        expect(nominatePath('s', 'k', 'iara')).toBe(
+          '/participar/indicar?sessao=s&chave=k&presente=iara',
+        )
       })
 
       it("opens the Dono's own Indicação from her Cartaz's link", () => {
-        expect(ownNominatePath('https://x.test/participar?sessao=s&chave=k', 'ygor')).toBe('/participar/indicar?sessao=s&chave=k&presente=ygor')
-        expect(ownNominatePath('https://x.test/participar', 'ygor')).toBe('/participar/indicar?sessao=&chave=&presente=ygor')
+        expect(
+          ownNominatePath('https://x.test/participar?sessao=s&chave=k', 'ygor'),
+        ).toBe('/participar/indicar?sessao=s&chave=k&presente=ygor')
+        expect(ownNominatePath('https://x.test/participar', 'ygor')).toBe(
+          '/participar/indicar?sessao=&chave=&presente=ygor',
+        )
       })
 
       it("keeps the engine's refusal, cut, and the failure flag", () => {
@@ -648,7 +754,10 @@ describe('paths', () => {
     // at most one search's.
 
     it('keeps IMDb ids, each once, in order', () => {
-      expect(checkFilms(['tt1', 'x', 'tt2', 'tt1', 3, 'Q1'])).toEqual(['tt1', 'tt2'])
+      expect(checkFilms(['tt1', 'x', 'tt2', 'tt1', 3, 'Q1'])).toEqual([
+        'tt1',
+        'tt2',
+      ])
       expect(checkFilms('tt1')).toEqual([])
     })
 
@@ -664,20 +773,38 @@ describe('paths', () => {
 
     describe('the Link da Sessão address', () => {
       it('goes back to the film list only with the Session and its key', () => {
-        expect(sessionLinkHome({ sessao: 's', chave: 'k', presente: 'iara' })).toBe('/participar?sessao=s&chave=k&presente=iara')
-        expect(sessionLinkHome({ sessao: 's', chave: undefined, presente: undefined })).toBeNull()
-        expect(sessionLinkHome({ sessao: undefined, chave: 'k', presente: undefined })).toBeNull()
+        expect(
+          sessionLinkHome({ sessao: 's', chave: 'k', presente: 'iara' }),
+        ).toBe('/participar?sessao=s&chave=k&presente=iara')
+        expect(
+          sessionLinkHome({
+            sessao: 's',
+            chave: undefined,
+            presente: undefined,
+          }),
+        ).toBeNull()
+        expect(
+          sessionLinkHome({
+            sessao: undefined,
+            chave: 'k',
+            presente: undefined,
+          }),
+        ).toBeNull()
       })
 
       it('keeps a child page the link asked for, else the names', () => {
         expect(askedLinkPage('/participar/votar/')).toBe('/participar/votar')
-        expect(askedLinkPage('/participar/perguntas')).toBe('/participar/perguntas')
+        expect(askedLinkPage('/participar/perguntas')).toBe(
+          '/participar/perguntas',
+        )
         expect(askedLinkPage('/participar/outra')).toBe('/participar')
         expect(askedLinkPage('/participar')).toBe('/participar')
       })
 
       it('leads a name to the asked page as that Presente', () => {
-        expect(pickedLinkPath('s', 'k', 'quim', '/participar/votar')).toBe('/participar/votar?sessao=s&chave=k&presente=quim')
+        expect(pickedLinkPath('s', 'k', 'quim', '/participar/votar')).toBe(
+          '/participar/votar?sessao=s&chave=k&presente=quim',
+        )
       })
     })
   }
@@ -690,7 +817,9 @@ describe('paths', () => {
       expect(tabPath(QUEUE_PATH, { de: 'bruno' }, 'bruno')).toBe(QUEUE_PATH)
       expect(tabPath(QUEUE_PATH, {}, 'bruno')).toBe(QUEUE_PATH)
       // Only the queue reads `de`.
-      expect(tabPath('/meu-gosto/notas', { de: 'olga' }, 'bruno')).toBe('/meu-gosto/notas')
+      expect(tabPath('/meu-gosto/notas', { de: 'olga' }, 'bruno')).toBe(
+        '/meu-gosto/notas',
+      )
     })
   })
 
@@ -754,9 +883,13 @@ describe('paths', () => {
 
       it('a form coming back keeps the box, not a pick', () => {
         const shown = [PRESENT_CHILD_SHOWN, 'sim'] as const
-        expect(draftOf(form([shown, [PRESENT_CHILD, '9']])).child).toBeUndefined()
+        expect(
+          draftOf(form([shown, [PRESENT_CHILD, '9']])).child,
+        ).toBeUndefined()
         expect(draftOf(form([shown])).child).toBe(false)
-        expect(draftOf(form([shown, [PRESENT_CHILD, '9'], ['crianca', '12']])).child).toBe(12)
+        expect(
+          draftOf(form([shown, [PRESENT_CHILD, '9'], ['crianca', '12']])).child,
+        ).toBe(12)
       })
     })
 
@@ -766,7 +899,12 @@ describe('paths', () => {
         expect(presetChildAge(form([shown, [PRESENT_CHILD, '9']]), 0)).toBe(9)
       })
       it('keeps an age the Dono picked on the chips', () => {
-        expect(presetChildAge(form([shown, [PRESENT_CHILD, '9'], ['crianca', '12']]), 0)).toBe(12)
+        expect(
+          presetChildAge(
+            form([shown, [PRESENT_CHILD, '9'], ['crianca', '12']]),
+            0,
+          ),
+        ).toBe(12)
       })
       it('is the Programa’s with no child marked, or the box off', () => {
         expect(presetChildAge(form([]), 0)).toBe(0)
@@ -790,8 +928,18 @@ describe('paths', () => {
 
     describe('the rating mode of a child', () => {
       it('starts at the highest ClassInd at or under her age', () => {
-        expect([0, 9, 10, 11, 12, 15, 17].map(badgeForAge)).toEqual(['L', 'L', 10, 10, 12, 14, 16])
-        expect(ratingModeFor('teo', 9)).toBe('/galeria/avaliar?classificacao=L&pessoa=teo')
+        expect([0, 9, 10, 11, 12, 15, 17].map(badgeForAge)).toEqual([
+          'L',
+          'L',
+          10,
+          10,
+          12,
+          14,
+          16,
+        ])
+        expect(ratingModeFor('teo', 9)).toBe(
+          '/galeria/avaliar?classificacao=L&pessoa=teo',
+        )
         expect(ratingModeFor('iara')).toBe('/galeria/avaliar?pessoa=iara')
       })
     })
@@ -803,7 +951,11 @@ describe('paths', () => {
         'sem-ja-visto-campo': ['sim'],
         genero: ['Drama', 'Comedy'],
       }
-      const controls = form(Object.entries(filters).flatMap(([name, values]) => values.map((value) => [name, value] as const)))
+      const controls = form(
+        Object.entries(filters).flatMap(([name, values]) =>
+          values.map((value) => [name, value] as const),
+        ),
+      )
       expect(parseRestrictions(filters)).toEqual(parseRestrictions(controls))
       expect(parseRestrictions(filters)).toMatchObject({
         ok: { child: 9, unseen: false, onlyTags: ['space', 'time'] },
@@ -862,9 +1014,12 @@ describe('paths', () => {
         })
       })
 
-      it.each([undefined, 3, 'alvo', 'alvo:outro', 'Alvo:target', ':target'])('takes %o for no field', (value) => {
-        expect(readProblemParam(value)).toBeUndefined()
-      })
+      it.each([undefined, 3, 'alvo', 'alvo:outro', 'Alvo:target', ':target'])(
+        'takes %o for no field',
+        (value) => {
+          expect(readProblemParam(value)).toBeUndefined()
+        },
+      )
     })
 
     describe('personSearch', () => {
@@ -885,7 +1040,14 @@ describe('paths', () => {
       })
 
       it('drops what it does not know', () => {
-        expect(personSearch({ feito: 'x', erro: 'y', em: 'Vetos!', campo: 'texto:z' })).toEqual({
+        expect(
+          personSearch({
+            feito: 'x',
+            erro: 'y',
+            em: 'Vetos!',
+            campo: 'texto:z',
+          }),
+        ).toEqual({
           feito: undefined,
           erro: undefined,
           em: undefined,
@@ -928,7 +1090,9 @@ describe('paths', () => {
       })
 
       it('marks the film field when the add form has none', () => {
-        expect(formProblem(form({ acao: 'favoritos', adicionar: 'sim' }))).toEqual({
+        expect(
+          formProblem(form({ acao: 'favoritos', adicionar: 'sim' })),
+        ).toEqual({
           field: 'filme',
           problem: 'required',
         })
@@ -973,12 +1137,14 @@ describe('paths', () => {
     describe('nameSearch', () => {
       it('keeps what the Guia’s name form did, and nothing else', () => {
         expect(nameSearch({ em: 'vetos', feito: 'gravado' })).toEqual({})
-        expect(nameSearch({ em: 'nome', feito: 'gravado', erro: 'x' })).toEqual({
-          em: 'nome',
-          feito: 'gravado',
-          erro: undefined,
-          campo: undefined,
-        })
+        expect(nameSearch({ em: 'nome', feito: 'gravado', erro: 'x' })).toEqual(
+          {
+            em: 'nome',
+            feito: 'gravado',
+            erro: undefined,
+            campo: undefined,
+          },
+        )
       })
 
       it('keeps an item’s fato_id and drops anything else', () => {
@@ -1011,7 +1177,9 @@ describe('paths', () => {
         visto: 'nao',
         prevista: 7,
       })
-      expect(releasesSearch({ ordem: 'data', onde: 8, prevista: 9, visto: 'x' })).toEqual({ onde: '8' })
+      expect(
+        releasesSearch({ ordem: 'data', onde: 8, prevista: 9, visto: 'x' }),
+      ).toEqual({ onde: '8' })
     })
   })
 
@@ -1020,13 +1188,17 @@ describe('paths', () => {
       const search = releasesSearch({ visto: 'sim', onde: 'cinema,8' })
 
       expect(releasesHref({})).toBe('/lancamentos')
-      expect(releasesHref(search)).toBe('/lancamentos?onde=cinema%2C8&visto=sim')
+      expect(releasesHref(search)).toBe(
+        '/lancamentos?onde=cinema%2C8&visto=sim',
+      )
       expect(releasesRequestOf(search)).toEqual({
         sort: 'date',
         where: ['cinema', 8],
         seen: 'seen',
       })
-      expect(releasesRequestOf({ ordem: 'nota', lista: 'sim', prevista: 8 })).toEqual({
+      expect(
+        releasesRequestOf({ ordem: 'nota', lista: 'sim', prevista: 8 }),
+      ).toEqual({
         sort: 'predicted',
         onWatchlist: true,
         minPredicted: 8,
@@ -1039,7 +1211,8 @@ describe('profile', () => {
   describe('the Perfil query', () => {
     it('keeps only a page from 1, else the first', () => {
       expect(profilePageNumber('3')).toBe(3)
-      for (const value of ['0', '-1', '1.5', 'x', undefined]) expect(profilePageNumber(value)).toBe(1)
+      for (const value of ['0', '-1', '1.5', 'x', undefined])
+        expect(profilePageNumber(value)).toBe(1)
     })
 
     it('keeps only a notice the switch says', () => {
@@ -1061,7 +1234,9 @@ describe('profile', () => {
     it('writes the slugs back as the page reads them', () => {
       const path = groupStatsPath(['bruno', 'iara'])
       expect(path).toBe('/estatisticas/grupo?p=bruno,iara')
-      expect(groupSlugs(new URL(path, 'https://x').searchParams.get('p'))).toEqual(['bruno', 'iara'])
+      expect(
+        groupSlugs(new URL(path, 'https://x').searchParams.get('p')),
+      ).toEqual(['bruno', 'iara'])
     })
   }
 
@@ -1109,7 +1284,9 @@ describe('profile', () => {
         person: 'bruno',
         year: 2025,
       })
-      expect(() => reviewAddress({ person: 'bruno', year: '2025' })).toThrow('year required')
+      expect(() => reviewAddress({ person: 'bruno', year: '2025' })).toThrow(
+        'year required',
+      )
       expect(() => reviewAddress(undefined)).toThrow('year required')
     })
 
@@ -1122,9 +1299,15 @@ describe('profile', () => {
         who: { people: ['bruno', 'iara'] },
         year: 2025,
       })
-      expect(groupReview({ household: '', people: ['bruno'], year: 2025 })).toEqual({ who: { people: ['bruno'] }, year: 2025 })
-      expect(() => groupReview({ people: [3], year: 2025 })).toThrow('household or people required')
-      expect(() => groupReview({ household: 'casa', year: 20.5 })).toThrow('year required')
+      expect(
+        groupReview({ household: '', people: ['bruno'], year: 2025 }),
+      ).toEqual({ who: { people: ['bruno'] }, year: 2025 })
+      expect(() => groupReview({ people: [3], year: 2025 })).toThrow(
+        'household or people required',
+      )
+      expect(() => groupReview({ household: 'casa', year: 20.5 })).toThrow(
+        'year required',
+      )
       expect(() => groupReview(null)).toThrow('year required')
     })
 
@@ -1148,7 +1331,9 @@ describe('profile', () => {
         handle: 'ana',
         year: 2024,
       })
-      expect(() => publicReviewAddress({ handle: 'ana' })).toThrow('year required')
+      expect(() => publicReviewAddress({ handle: 'ana' })).toThrow(
+        'year required',
+      )
       expect(() => publicReviewAddress(undefined)).toThrow('year required')
     })
   }
@@ -1163,7 +1348,8 @@ describe('profile', () => {
     })
 
     it('is all time for anything else', () => {
-      for (const value of [undefined, '', 'tudo', '25', '20251', 2025.5, null]) expect(searchYear(value)).toBeNull()
+      for (const value of [undefined, '', 'tudo', '25', '20251', 2025.5, null])
+        expect(searchYear(value)).toBeNull()
     })
   }
 })

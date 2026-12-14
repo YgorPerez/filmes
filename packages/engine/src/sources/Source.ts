@@ -1,8 +1,20 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { Context, Effect, Layer, Redacted, Result, Schedule, Schema } from 'effect'
-import { Environment, type SourceKeyVariable, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Context,
+  Effect,
+  Layer,
+  Redacted,
+  Result,
+  Schedule,
+  Schema,
+} from 'effect'
+import {
+  Environment,
+  type SourceKeyVariable,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
@@ -14,22 +26,27 @@ import { createHash } from 'node:crypto'
 
 /** `value.get(key)` on a JSON object; `undefined` for anything else. */
 export const field = (value: unknown, key: string): unknown =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>)[key] : undefined
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)[key]
+    : undefined
 
 /** Python's `bool(value)` for a JSON value: `null`, `false`, `0`, `""`,
  * `[]` and `{}` are false. */
 export const truthy = (value: unknown): boolean => {
   if (Array.isArray(value)) return value.length > 0
-  if (typeof value === 'object' && value !== null) return Object.keys(value).length > 0
+  if (typeof value === 'object' && value !== null)
+    return Object.keys(value).length > 0
   return Boolean(value)
 }
 
 /** A JSON string as it is, anything else as `""` (Python's `x or ""` on a
  * field that should be a string). */
-export const jsonText = (value: unknown): string => (typeof value === 'string' ? value : '')
+export const jsonText = (value: unknown): string =>
+  typeof value === 'string' ? value : ''
 
 /** A JSON array as it is, anything else as `[]`. */
-export const list = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value) ? value : [])
+export const list = (value: unknown): ReadonlyArray<unknown> =>
+  Array.isArray(value) ? value : []
 
 // An on-demand source: the cache first, then the API, and a warning instead of a failure
 // (`filmes/sob_demanda/fonte.py`). OMDb, Does the Dog Die and TMDB each say how to ask their API; the rules they
@@ -64,7 +81,10 @@ const PAUSE = '2 seconds'
 
 /** The source did not answer as it should: the network, a refused key, a
  * usage limit. Only a transient one is tried again. */
-export class SourceFailure extends Schema.TaggedError<SourceFailure, { readonly brand: unique symbol }>()('SourceFailure', {
+export class SourceFailure extends Schema.TaggedError<
+  SourceFailure,
+  { readonly brand: unique symbol }
+>()('SourceFailure', {
   /** Shown in the warning: "HTTP 503", "Request limit reached!". */
   reason: Schema.String,
   transient: Schema.Boolean,
@@ -134,12 +154,15 @@ export class Transport extends Context.Service<
     )
 
   /** The recordings when `FILMES_GRAVACOES` is set, the network otherwise. */
-  static readonly layer: Layer.Layer<Transport, never, Environment> = Layer.unwrap(
-    Effect.gen(function* () {
-      const { paths } = yield* Environment
-      return paths.recordings === undefined ? Transport.live : Transport.recorded(paths.recordings)
-    }),
-  )
+  static readonly layer: Layer.Layer<Transport, never, Environment> =
+    Layer.unwrap(
+      Effect.gen(function* () {
+        const { paths } = yield* Environment
+        return paths.recordings === undefined
+          ? Transport.live
+          : Transport.recorded(paths.recordings)
+      }),
+    )
 }
 
 const RecordedFailure = Schema.Struct({
@@ -147,7 +170,8 @@ const RecordedFailure = Schema.Struct({
   vezes: Schema.optionalKey(Schema.Int),
 })
 
-const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
+const readJson = (path: string): unknown =>
+  JSON.parse(readFileSync(path, 'utf8'))
 
 const readRecording = (
   dir: string,
@@ -167,7 +191,9 @@ const readRecording = (
     const failurePath = join(dir, profile.folder, `${key}.falha.json`)
     if (existsSync(failurePath)) {
       // A broken recording is a defect, as Python's KeyError was.
-      const recorded = yield* Schema.decodeUnknownEffect(RecordedFailure)(readJson(failurePath)).pipe(Effect.orDie)
+      const recorded = yield* Schema.decodeUnknownEffect(RecordedFailure)(
+        readJson(failurePath),
+      ).pipe(Effect.orDie)
       // Counting past `vezes` changes nothing: it only fails below it.
       const before = yield* (yield* Run).countRecordedFailure(profile.id, key)
       if (recorded.vezes === undefined || before < recorded.vezes)
@@ -181,11 +207,15 @@ const readRecording = (
 
 /** The `fetch` the sources call: the global one, unless an effect provides another (tests do, so no test reaches the
  * network). Plain `fetch`, not `effect/http`'s HttpClient: that module is flagged unstable, and the lint denies the warning. */
-export const Fetch = Context.Reference<typeof globalThis.fetch>('@filmes/engine/sources/Fetch', {
-  defaultValue: () => globalThis.fetch,
-})
+export const Fetch = Context.Reference<typeof globalThis.fetch>(
+  '@filmes/engine/sources/Fetch',
+  {
+    defaultValue: () => globalThis.fetch,
+  },
+)
 
-const transient = (reason: string) => new SourceFailure({ reason, transient: true })
+const transient = (reason: string) =>
+  new SourceFailure({ reason, transient: true })
 
 /** What failed on the way: the deepest cause's message ("connect
  * ECONNREFUSED ..."), as Python shows the `URLError`'s reason. */
@@ -222,7 +252,10 @@ const requestJson = (
             redirect: 'error',
           }),
         }),
-      catch: (error) => transient(postBody === undefined ? networkReason(error) : 'erro de conexão'),
+      catch: (error) =>
+        transient(
+          postBody === undefined ? networkReason(error) : 'erro de conexão',
+        ),
     })
     if (response.status === 404) return null
     if (response.status >= 400)
@@ -232,11 +265,15 @@ const requestJson = (
       })
     const body = yield* Effect.tryPromise({
       try: () => response.text(),
-      catch: (error) => transient(postBody === undefined ? networkReason(error) : 'erro de conexão'),
+      catch: (error) =>
+        transient(
+          postBody === undefined ? networkReason(error) : 'erro de conexão',
+        ),
     })
     return yield* Effect.try({
       try: (): unknown => JSON.parse(body),
-      catch: () => new SourceFailure({ reason: 'resposta não é JSON', transient: false }),
+      catch: () =>
+        new SourceFailure({ reason: 'resposta não é JSON', transient: false }),
     })
   }).pipe(
     Effect.timeoutOrElse({
@@ -245,10 +282,16 @@ const requestJson = (
     }),
   )
 
-export const getJson = (url: string, headers: Readonly<Record<string, string>> = {}) => requestJson(url, headers)
+export const getJson = (
+  url: string,
+  headers: Readonly<Record<string, string>> = {},
+) => requestJson(url, headers)
 
-const postJson = (url: string, headers: Readonly<Record<string, string>>, body: string) =>
-  requestJson(url, { ...headers, 'Content-Type': 'application/json' }, body)
+const postJson = (
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body: string,
+) => requestJson(url, { ...headers, 'Content-Type': 'application/json' }, body)
 
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
@@ -261,7 +304,11 @@ export type Obtain = (
   current?: (cached: CachedAnswer) => boolean,
 ) => Effect.Effect<CachedAnswer | undefined, EngineError | SqliteError, Run>
 
-export const makeObtain: Effect.Effect<Obtain, never, Environment | SourceCache | Transport> = Effect.gen(function* () {
+export const makeObtain: Effect.Effect<
+  Obtain,
+  never,
+  Environment | SourceCache | Transport
+> = Effect.gen(function* () {
   const { sourceKeys } = yield* Environment
   const cache = yield* SourceCache
   const transport = yield* Transport
@@ -271,7 +318,8 @@ export const makeObtain: Effect.Effect<Obtain, never, Environment | SourceCache 
       const run = yield* Run
       const read = yield* cache.read(profile.folder, key, run.today)
       const cached = read !== undefined && current(read) ? read : undefined
-      if (cached !== undefined || (yield* run.isSourceDisabled(profile.id))) return cached
+      if (cached !== undefined || (yield* run.isSourceDisabled(profile.id)))
+        return cached
       // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail
       // warns, and the others that were already waiting say nothing.
       const disable = (warning: string, failed = false) =>
@@ -283,15 +331,28 @@ export const makeObtain: Effect.Effect<Obtain, never, Environment | SourceCache 
 
       const apiKey = sourceKeys[profile.keyVariable]
       if (apiKey === undefined) {
-        yield* disable(`${profile.name} sem chave de API (defina ${profile.keyVariable}); ${profile.withoutIt}`)
+        yield* disable(
+          `${profile.name} sem chave de API (defina ${profile.keyVariable}); ${profile.withoutIt}`,
+        )
         return undefined
       }
-      const answer = yield* Effect.result(transport.answer(profile, key, live(Redacted.value(apiKey))))
+      const answer = yield* Effect.result(
+        transport.answer(profile, key, live(Redacted.value(apiKey))),
+      )
       if (Result.isFailure(answer)) {
-        yield* disable(`${profile.name} não respondeu (${answer.failure.reason}); ${profile.withoutIt}`, true)
+        yield* disable(
+          `${profile.name} não respondeu (${answer.failure.reason}); ${profile.withoutIt}`,
+          true,
+        )
         return undefined
       }
-      return yield* cache.write(profile.folder, key, answer.success, run.today, profile.validityDays)
+      return yield* cache.write(
+        profile.folder,
+        key,
+        answer.success,
+        run.today,
+        profile.validityDays,
+      )
     })
 })
 
@@ -309,7 +370,13 @@ export const JUSTWATCH_ATTRIBUTION = {
 
 const LOGOS = 'https://image.tmdb.org/t/p/w92'
 
-export const WATCH_PROVIDER_KINDS = ['flatrate', 'free', 'ads', 'rent', 'buy'] as const
+export const WATCH_PROVIDER_KINDS = [
+  'flatrate',
+  'free',
+  'ads',
+  'rent',
+  'buy',
+] as const
 
 export type WatchProviderKind = (typeof WATCH_PROVIDER_KINDS)[number]
 
@@ -360,8 +427,14 @@ const serviceName = (tmdb: string) => SERVICE_NAMES[tmdb] ?? tmdb
 const nameKey = (name: string) => name.toLowerCase().replace(/\s+/g, '')
 
 /** The first of each name, in the order given. */
-const onePerName = <T extends WatchProvider>(providers: ReadonlyArray<T>): T[] =>
-  providers.filter((provider, i) => providers.findIndex((p) => nameKey(p.name) === nameKey(provider.name)) === i)
+const onePerName = <T extends WatchProvider>(
+  providers: ReadonlyArray<T>,
+): T[] =>
+  providers.filter(
+    (provider, i) =>
+      providers.findIndex((p) => nameKey(p.name) === nameKey(provider.name)) ===
+      i,
+  )
 
 const providerOf = (offer: unknown): WatchProvider | undefined => {
   const id = field(offer, 'provider_id')
@@ -385,7 +458,10 @@ const offersOf = (country: unknown, kind: WatchProviderKind) =>
 
 /** The Brazilian offers of a watch/providers answer, fetched on
  * `checkedOn`. */
-export const watchProvidersOf = (body: unknown, checkedOn: string): WatchProviders => {
+export const watchProvidersOf = (
+  body: unknown,
+  checkedOn: string,
+): WatchProviders => {
   const brazil = field(field(body, 'results'), 'BR')
   const link = jsonText(field(brazil, 'link'))
   return {
@@ -413,26 +489,39 @@ const brazilPriority = (offer: unknown) => {
 
 /** The services of a `/watch/providers/movie?watch_region=BR` answer, the most common in Brazil first (TMDB's Brazilian
  * display priority), each once: the ids under one name are one service, the most common's id with the others as its aliases. */
-export const streamingServicesOf = (body: unknown): ReadonlyArray<StreamingService> => {
+export const streamingServicesOf = (
+  body: unknown,
+): ReadonlyArray<StreamingService> => {
   const all = [...list(field(body, 'results'))]
     .sort((a, b) => brazilPriority(a) - brazilPriority(b))
     .map(providerOf)
     .filter((provider) => provider !== undefined)
-    .filter((provider, i, all) => all.findIndex((p) => p.id === provider.id) === i)
+    .filter(
+      (provider, i, all) => all.findIndex((p) => p.id === provider.id) === i,
+    )
   return onePerName(all).map((service) => ({
     ...service,
-    aliases: all.filter((p) => p.id !== service.id && nameKey(p.name) === nameKey(service.name)).map((p) => p.id),
+    aliases: all
+      .filter(
+        (p) => p.id !== service.id && nameKey(p.name) === nameKey(service.name),
+      )
+      .map((p) => p.id),
   }))
 }
 
 /** The service of `id`, by its own id or an alias. */
-export const serviceWithId = <T extends StreamingService>(services: ReadonlyArray<T>, id: number): T | undefined =>
-  services.find((s) => s.id === id || s.aliases.includes(id))
+export const serviceWithId = <T extends StreamingService>(
+  services: ReadonlyArray<T>,
+  id: number,
+): T | undefined => services.find((s) => s.id === id || s.aliases.includes(id))
 
 /** The ids that are the same service as each of `ids` (#1186): its own id
  * and its aliases, so Apple's store (2) is the Apple TV (350) asked. An id
  * no service has stays as it is. */
-export const sameServiceIds = (services: ReadonlyArray<StreamingService>, ids: ReadonlySet<number>): ReadonlySet<number> =>
+export const sameServiceIds = (
+  services: ReadonlyArray<StreamingService>,
+  ids: ReadonlySet<number>,
+): ReadonlySet<number> =>
   new Set(
     [...ids].flatMap((id) => {
       const service = serviceWithId(services, id)
@@ -442,7 +531,10 @@ export const sameServiceIds = (services: ReadonlyArray<StreamingService>, ids: R
 
 /** All the TMDB ids of the service a Casa stored as `id` (#1696); without
  * TMDB's list of services (`known` null), just `id`. */
-export const serviceIds = (known: ReadonlyArray<StreamingService> | null, id: number): ReadonlySet<number> =>
+export const serviceIds = (
+  known: ReadonlyArray<StreamingService> | null,
+  id: number,
+): ReadonlySet<number> =>
   known === null ? new Set([id]) : sameServiceIds(known, new Set([id]))
 
 // OMDb: the `Rated` field, for the child Restrição when no local source has an age rating
@@ -505,7 +597,9 @@ const score = (value: unknown): number | undefined => {
 /** The `Value` of the `Ratings` entry from `source`. */
 const ratingFrom = (body: unknown, source: string): unknown =>
   field(
-    list(field(body, 'Ratings')).find((entry) => field(entry, 'Source') === source),
+    list(field(body, 'Ratings')).find(
+      (entry) => field(entry, 'Source') === source,
+    ),
     'Value',
   )
 
@@ -513,36 +607,59 @@ export class Omdb extends Context.Service<
   Omdb,
   {
     /** The film's `Rated`, or `undefined` with no answer or no value. */
-    readonly ageRating: (imdbId: string) => Effect.Effect<OmdbRating | undefined, EngineError | SqliteError, Run>
+    readonly ageRating: (
+      imdbId: string,
+    ) => Effect.Effect<OmdbRating | undefined, EngineError | SqliteError, Run>
     /** The film's critics' score, or `undefined` with no key, no answer or
      * neither score. */
-    readonly critics: (imdbId: string) => Effect.Effect<OmdbCritics | undefined, EngineError | SqliteError, Run>
+    readonly critics: (
+      imdbId: string,
+    ) => Effect.Effect<OmdbCritics | undefined, EngineError | SqliteError, Run>
   }
 >()('@filmes/engine/sources/Omdb') {
-  static readonly layer: Layer.Layer<Omdb, never, Environment | SourceCache | Transport> = Layer.effect(
+  static readonly layer: Layer.Layer<
+    Omdb,
+    never,
+    Environment | SourceCache | Transport
+  > = Layer.effect(
     Omdb,
     Effect.gen(function* () {
       const obtain = yield* makeObtain
-      const hasKey = (yield* Environment).sourceKeys[PROFILE.keyVariable] !== undefined
+      const hasKey =
+        (yield* Environment).sourceKeys[PROFILE.keyVariable] !== undefined
 
       const live = (imdbId: string) => (apiKey: string) =>
-        Effect.flatMap(getJson(`${URL}?${new URLSearchParams({ i: imdbId, apikey: apiKey })}`), (body) => {
-          if (body === null) return Effect.succeed(PROFILE.notFound)
-          const error = jsonText(field(body, 'Error'))
-          const folded = casefold(error)
-          // "Invalid API key!", "No API key provided.", "Request limit
-          // reached!": true for every film, so the source goes off.
-          if (field(body, 'Response') === 'False' && (folded.includes('api key') || folded.includes('limit')))
-            return Effect.fail(new SourceFailure({ reason: error, transient: false }))
-          // "Movie not found!", "Incorrect IMDb ID.": only this film is
-          // left without information.
-          return Effect.succeed(body)
-        })
+        Effect.flatMap(
+          getJson(
+            `${URL}?${new URLSearchParams({ i: imdbId, apikey: apiKey })}`,
+          ),
+          (body) => {
+            if (body === null) return Effect.succeed(PROFILE.notFound)
+            const error = jsonText(field(body, 'Error'))
+            const folded = casefold(error)
+            // "Invalid API key!", "No API key provided.", "Request limit
+            // reached!": true for every film, so the source goes off.
+            if (
+              field(body, 'Response') === 'False' &&
+              (folded.includes('api key') || folded.includes('limit'))
+            )
+              return Effect.fail(
+                new SourceFailure({ reason: error, transient: false }),
+              )
+            // "Movie not found!", "Incorrect IMDb ID.": only this film is
+            // left without information.
+            return Effect.succeed(body)
+          },
+        )
 
       return Omdb.of({
         ageRating: (imdbId) =>
           Effect.map(obtain(PROFILE, imdbId, live(imdbId)), (answer) => {
-            if (answer === undefined || field(answer.body, 'Response') !== 'True') return undefined
+            if (
+              answer === undefined ||
+              field(answer.body, 'Response') !== 'True'
+            )
+              return undefined
             const rated = pyStrip(jsonText(field(answer.body, 'Rated')))
             if (rated === '' || rated === 'N/A') return undefined
             return {
@@ -553,17 +670,29 @@ export class Omdb extends Context.Service<
           }),
         critics: (imdbId) =>
           hasKey
-            ? Effect.map(obtain(CRITICS_PROFILE, imdbId, live(imdbId)), (answer) => {
-                if (answer === undefined || field(answer.body, 'Response') !== 'True') return undefined
-                const rottenTomatoes = score(ratingFrom(answer.body, 'Rotten Tomatoes'))
-                const metacritic = score(field(answer.body, 'Metascore')) ?? score(ratingFrom(answer.body, 'Metacritic'))
-                if (rottenTomatoes === undefined && metacritic === undefined) return undefined
-                return {
-                  rottenTomatoes,
-                  metacritic,
-                  date: answer.fetchedOn,
-                }
-              })
+            ? Effect.map(
+                obtain(CRITICS_PROFILE, imdbId, live(imdbId)),
+                (answer) => {
+                  if (
+                    answer === undefined ||
+                    field(answer.body, 'Response') !== 'True'
+                  )
+                    return undefined
+                  const rottenTomatoes = score(
+                    ratingFrom(answer.body, 'Rotten Tomatoes'),
+                  )
+                  const metacritic =
+                    score(field(answer.body, 'Metascore')) ??
+                    score(ratingFrom(answer.body, 'Metacritic'))
+                  if (rottenTomatoes === undefined && metacritic === undefined)
+                    return undefined
+                  return {
+                    rottenTomatoes,
+                    metacritic,
+                    date: answer.fetchedOn,
+                  }
+                },
+              )
             : Effect.undefined,
       })
     }),
@@ -615,7 +744,8 @@ export interface Topics {
 }
 
 /** The topic asked for by name, question or id, in any case. */
-export const findTopic = (topics: Topics, request: string): Topic | undefined => topics.byKey.get(casefold(pyStrip(request)))
+export const findTopic = (topics: Topics, request: string): Topic | undefined =>
+  topics.byKey.get(casefold(pyStrip(request)))
 
 /** What the votes say of a topic: 3 or more and more yes than no is
  * `yes`, 3 or more and more no than yes is `no`, anything else `unclear`.
@@ -631,7 +761,8 @@ export const topicState = ({ yes, no }: Topic): TopicState => {
 }
 
 /** Python's `int()` of a vote count. */
-const count = (value: unknown): number => (truthy(value) ? Math.trunc(Number(value)) : 0)
+const count = (value: unknown): number =>
+  truthy(value) ? Math.trunc(Number(value)) : 0
 
 export class DoesTheDogDie extends Context.Service<
   DoesTheDogDie,
@@ -639,10 +770,17 @@ export class DoesTheDogDie extends Context.Service<
     /** The film's topics, or `undefined` with no answer. `withoutIt` is
      * what the missing-key or failure warning says is lost (the Gatilho's,
      * by default). */
-    readonly topics: (imdbId: string, withoutIt?: string) => Effect.Effect<Topics | undefined, EngineError | SqliteError, Run>
+    readonly topics: (
+      imdbId: string,
+      withoutIt?: string,
+    ) => Effect.Effect<Topics | undefined, EngineError | SqliteError, Run>
   }
 >()('@filmes/engine/sources/DoesTheDogDie') {
-  static readonly layer: Layer.Layer<DoesTheDogDie, never, Environment | SourceCache | Transport> = Layer.effect(
+  static readonly layer: Layer.Layer<
+    DoesTheDogDie,
+    never,
+    Environment | SourceCache | Transport
+  > = Layer.effect(
     DoesTheDogDie,
     Effect.gen(function* () {
       const obtain = yield* makeObtain
@@ -650,40 +788,57 @@ export class DoesTheDogDie extends Context.Service<
       const live = (imdbId: string) => (apiKey: string) =>
         Effect.gen(function* () {
           const headers = { 'X-API-KEY': apiKey }
-          const search = yield* getJson(`${DoesTheDogDieURL}/dddsearch?${new URLSearchParams({ imdb: imdbId })}`, headers)
+          const search = yield* getJson(
+            `${DoesTheDogDieURL}/dddsearch?${new URLSearchParams({ imdb: imdbId })}`,
+            headers,
+          )
           const [first] = list(field(search, 'items'))
           if (first === undefined) return DoesTheDogDiePROFILE.notFound
-          const page = yield* getJson(`${DoesTheDogDieURL}/media/${String(field(first, 'id'))}`, headers)
+          const page = yield* getJson(
+            `${DoesTheDogDieURL}/media/${String(field(first, 'id'))}`,
+            headers,
+          )
           return truthy(page) ? page : DoesTheDogDiePROFILE.notFound
         })
 
       return DoesTheDogDie.of({
         topics: (imdbId, withoutIt = DoesTheDogDiePROFILE.withoutIt) =>
-          Effect.map(obtain({ ...DoesTheDogDiePROFILE, withoutIt }, imdbId, live(imdbId)), (answer) => {
-            const stats = list(field(answer?.body, 'topicItemStats'))
-            if (answer === undefined || stats.length === 0) return undefined
-            const byKey = new Map<string, Topic>()
-            for (const stat of stats) {
-              const topic = field(stat, 'topic')
-              const name = field(topic, 'name')
-              if (!truthy(name)) continue
-              const found: Topic = {
-                name: String(name),
-                yes: count(field(stat, 'yesSum')),
-                no: count(field(stat, 'noSum')),
-              }
-              for (const key of [name, field(topic, 'doesName'), field(topic, 'id')])
-                if (typeof key === 'string' || typeof key === 'number') {
-                  const folded = casefold(pyStrip(String(key)))
-                  if (!byKey.has(folded)) byKey.set(folded, found)
+          Effect.map(
+            obtain(
+              { ...DoesTheDogDiePROFILE, withoutIt },
+              imdbId,
+              live(imdbId),
+            ),
+            (answer) => {
+              const stats = list(field(answer?.body, 'topicItemStats'))
+              if (answer === undefined || stats.length === 0) return undefined
+              const byKey = new Map<string, Topic>()
+              for (const stat of stats) {
+                const topic = field(stat, 'topic')
+                const name = field(topic, 'name')
+                if (!truthy(name)) continue
+                const found: Topic = {
+                  name: String(name),
+                  yes: count(field(stat, 'yesSum')),
+                  no: count(field(stat, 'noSum')),
                 }
-            }
-            return {
-              byKey,
-              date: answer.fetchedOn,
-              factId: `${DoesTheDogDiePROFILE.folder}:${imdbId}`,
-            }
-          }),
+                for (const key of [
+                  name,
+                  field(topic, 'doesName'),
+                  field(topic, 'id'),
+                ])
+                  if (typeof key === 'string' || typeof key === 'number') {
+                    const folded = casefold(pyStrip(String(key)))
+                    if (!byKey.has(folded)) byKey.set(folded, found)
+                  }
+              }
+              return {
+                byKey,
+                date: answer.fetchedOn,
+                factId: `${DoesTheDogDiePROFILE.folder}:${imdbId}`,
+              }
+            },
+          ),
       })
     }),
   )
@@ -701,20 +856,27 @@ export const traktRevokedWarning = (name: string) =>
  * token, `null` without consent, or `TRAKT_REVOKED`. */
 export interface TraktConnection {
   readonly clientId: string
-  readonly accessToken: (person: string, signal: AbortSignal) => Promise<string | null | typeof TRAKT_REVOKED>
+  readonly accessToken: (
+    person: string,
+    signal: AbortSignal,
+  ) => Promise<string | null | typeof TRAKT_REVOKED>
   /** Whether she has her own account connected, without asking Trakt
    * (#1741: her Trakt watches are hers to edit). Absent: never. */
   readonly connected?: (person: string) => Promise<boolean>
 }
 
-export const TraktAccess = Context.Reference<TraktConnection | null>('@filmes/engine/sources/TraktAccess', {
-  defaultValue: () => null,
-})
+export const TraktAccess = Context.Reference<TraktConnection | null>(
+  '@filmes/engine/sources/TraktAccess',
+  {
+    defaultValue: () => null,
+  },
+)
 
 const TraktPROFILE = { folder: 'trakt', id: 'trakt', notFound: null }
 const SKIPPED = Symbol('no Trakt consent')
 
-const failure = (reason: string) => new SourceFailure({ reason, transient: false })
+const failure = (reason: string) =>
+  new SourceFailure({ reason, transient: false })
 
 /** What a send posts: films, episodes or both, as Trakt's sync takes them. */
 export interface TraktItems {
@@ -726,13 +888,21 @@ export interface TraktItems {
 }
 
 /** Where a send posts: an addition, or a removal (#1745). */
-export type TraktSyncPath = 'history' | 'ratings' | 'history/remove' | 'ratings/remove'
+export type TraktSyncPath =
+  | 'history'
+  | 'ratings'
+  | 'history/remove'
+  | 'ratings/remove'
 
 /** The IMDb ids in Trakt's `not_found.movies`, `not_found.shows` and `not_found.episodes`, or `null` when the answer has
  * none of the lists (a removal's `not_found.ids` counts as one). */
 const notFound = (response: unknown): ReadonlyArray<string> | null => {
   const missing = field(response, 'not_found')
-  const lists = [field(missing, 'movies'), field(missing, 'shows'), field(missing, 'episodes')].filter(Array.isArray)
+  const lists = [
+    field(missing, 'movies'),
+    field(missing, 'shows'),
+    field(missing, 'episodes'),
+  ].filter(Array.isArray)
   if (lists.length === 0 && !Array.isArray(field(missing, 'ids'))) return null
   return lists.flat().flatMap((item: unknown) => {
     const imdb = field(field(item, 'ids'), 'imdb')
@@ -761,9 +931,10 @@ export const guardTraktSend = <E, R>(
     // A bug, not Trakt: logged without the tokens or the request, and the
     // write still answers with the warning.
     Effect.catchDefect((defect) =>
-      Effect.logError('Trakt sync defect', defect instanceof Error ? `${defect.name}: ${defect.message}` : '').pipe(
-        Effect.as([...warnings, failed]),
-      ),
+      Effect.logError(
+        'Trakt sync defect',
+        defect instanceof Error ? `${defect.name}: ${defect.message}` : '',
+      ).pipe(Effect.as([...warnings, failed])),
     ),
     Effect.orElseSucceed(() => [...warnings, failed]),
   )
@@ -773,7 +944,12 @@ export const guardTraktSend = <E, R>(
  * `TRAKT_REVOKED` when her grant was refused; otherwise the titles Trakt did
  * not find, which are a gap in its data and not a failure: the rest was
  * written. */
-export const writeTrakt = (kind: TraktSyncPath, body: TraktItems, connection: TraktConnection, person: string) =>
+export const writeTrakt = (
+  kind: TraktSyncPath,
+  body: TraktItems,
+  connection: TraktConnection,
+  person: string,
+) =>
   Effect.gen(function* () {
     const transport = yield* Transport
     const { paths } = yield* Environment
@@ -812,7 +988,8 @@ export const writeTrakt = (kind: TraktSyncPath, body: TraktItems, connection: Tr
     if (response === SKIPPED) return null
     if (response === TRAKT_REVOKED) return TRAKT_REVOKED
     const missing = notFound(response)
-    if (missing === null) return yield* failure('o Trakt respondeu sem a lista de não encontrados')
+    if (missing === null)
+      return yield* failure('o Trakt respondeu sem a lista de não encontrados')
     return missing
   })
 
@@ -838,7 +1015,12 @@ interface TraktLists {
 }
 
 /** The snapshot's keys of a profile's Séries de TV lists (#515). */
-export const TRAKT_SHOW_LISTS = ['episodeHistory', 'showRatings', 'episodeRatings', 'showWatchlist'] as const
+export const TRAKT_SHOW_LISTS = [
+  'episodeHistory',
+  'showRatings',
+  'episodeRatings',
+  'showWatchlist',
+] as const
 
 type TraktShowList = (typeof TRAKT_SHOW_LISTS)[number]
 
@@ -861,20 +1043,34 @@ const traktGets = (user: string, clientId: string, token: string | null) => {
   const name = recordingUser(user)
   const list = (path: string, key: string) =>
     Effect.flatMap(Transport, (transport) =>
-      transport.answer(TraktPROFILE, `get-${name}-${key}`, getJson(`${base}${path}`, headers)),
+      transport.answer(
+        TraktPROFILE,
+        `get-${name}-${key}`,
+        getJson(`${base}${path}`, headers),
+      ),
     ).pipe(
       Effect.catchTag('SourceFailure', (failure) =>
-        /^HTTP 40[13]$/.test(failure.reason) ? Effect.succeed('private' as const) : Effect.fail(failure),
+        /^HTTP 40[13]$/.test(failure.reason)
+          ? Effect.succeed('private' as const)
+          : Effect.fail(failure),
       ),
     )
-  const outcome = (answer: unknown): ReadonlyArray<unknown> | TraktReadFailure =>
-    answer === 'private' ? 'private' : Array.isArray(answer) ? answer : 'missing'
+  const outcome = (
+    answer: unknown,
+  ): ReadonlyArray<unknown> | TraktReadFailure =>
+    answer === 'private'
+      ? 'private'
+      : Array.isArray(answer)
+        ? answer
+        : 'missing'
   /** Every page of a paged list, or the first page's failure. */
   const paged = (path: string, key: string) =>
     Effect.gen(function* () {
       const items: unknown[] = []
       for (let page = 1; page <= PAGES; page++) {
-        const answer = outcome(yield* list(`${path}?page=${page}&limit=${PAGE}`, `${key}-${page}`))
+        const answer = outcome(
+          yield* list(`${path}?page=${page}&limit=${PAGE}`, `${key}-${page}`),
+        )
         if (typeof answer === 'string') {
           if (page === 1) return answer
           break
@@ -908,7 +1104,11 @@ export const readOwnTraktFilms = (clientId: string, token: string) =>
  * `missing`, a 401 or 403 `private`; the rest is a `SourceFailure`. A list
  * of the shows that fails is left out, with its reason: the films still
  * come. Recorded as `get-<user>-<list>[-<page>].json`. */
-export const readTraktLists = (user: string, clientId: string, token: string | null) =>
+export const readTraktLists = (
+  user: string,
+  clientId: string,
+  token: string | null,
+) =>
   Effect.gen(function* () {
     const { list, outcome, paged } = traktGets(user, clientId, token)
     const history = yield* paged('/history/movies', 'history')
@@ -919,12 +1119,28 @@ export const readTraktLists = (user: string, clientId: string, token: string | n
     const shows: Partial<Record<TraktShowList, ReadonlyArray<unknown>>> = {}
     let showsFailed: string | null = null
     const reads: ReadonlyArray<
-      readonly [TraktShowList, Effect.Effect<ReadonlyArray<unknown> | TraktReadFailure, SourceFailure, Run | Transport>]
+      readonly [
+        TraktShowList,
+        Effect.Effect<
+          ReadonlyArray<unknown> | TraktReadFailure,
+          SourceFailure,
+          Run | Transport
+        >,
+      ]
     > = [
       ['episodeHistory', paged('/history/episodes', 'history-episodes')],
-      ['showRatings', Effect.map(list('/ratings/shows', 'ratings-shows'), outcome)],
-      ['episodeRatings', Effect.map(list('/ratings/episodes', 'ratings-episodes'), outcome)],
-      ['showWatchlist', Effect.map(list('/watchlist/shows', 'watchlist-shows'), outcome)],
+      [
+        'showRatings',
+        Effect.map(list('/ratings/shows', 'ratings-shows'), outcome),
+      ],
+      [
+        'episodeRatings',
+        Effect.map(list('/ratings/episodes', 'ratings-episodes'), outcome),
+      ],
+      [
+        'showWatchlist',
+        Effect.map(list('/watchlist/shows', 'watchlist-shows'), outcome),
+      ],
     ]
     for (const [key, read] of reads) {
       const answer = yield* Effect.result(read)

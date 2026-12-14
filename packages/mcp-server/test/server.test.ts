@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
-import { KIND_IN_BODY, STRENGTH_IN_BODY, personCreate, recommendSession, signIn } from '@filmes/engine'
+import {
+  KIND_IN_BODY,
+  STRENGTH_IN_BODY,
+  personCreate,
+  recommendSession,
+  signIn,
+} from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
 import { INSTRUCTIONS, SERVER_INFO, TOOLS } from '../src/index.ts'
 import { useFixture, type Fixture, doc } from '../../engine/test/fixture.ts'
@@ -54,7 +60,8 @@ describe('server', () => {
           'evaluate',
         ],
       )
-      for (const tool of tools) assert.match(tool.description ?? '', /Sessão|Pessoa|Recomendação|banco/)
+      for (const tool of tools)
+        assert.match(tool.description ?? '', /Sessão|Pessoa|Recomendação|banco/)
       assert.deepEqual(
         TOOLS.map((t) => t.name),
         tools.map((t) => t.name),
@@ -74,14 +81,21 @@ describe('server', () => {
         assert.ok(instructions?.includes(`\`${value}\` é ${word}`), value)
       // Every tool is in the instructions, and none is said to be missing.
       assert.doesNotMatch(instructions ?? '', /ainda não dá para fazer/)
-      const named = new Set([...(instructions ?? '').matchAll(/`([a-z]+(?:_[a-z]+)*)`/g)].map((m) => m[1]))
+      const named = new Set(
+        [...(instructions ?? '').matchAll(/`([a-z]+(?:_[a-z]+)*)`/g)].map(
+          (m) => m[1],
+        ),
+      )
       for (const tool of TOOLS) assert.ok(named.has(tool.name), tool.name)
     })
 
     test('explains that a comment about the film leaves it on screen', async () => {
       const { client } = await connect(useFixture())
       assert.match(client.getInstructions() ?? '', /Só sobre o filme/)
-      assert.match(client.getInstructions() ?? '', /Um comentário, mesmo negativo, deixa o filme na tela/)
+      assert.match(
+        client.getInstructions() ?? '',
+        /Um comentário, mesmo negativo, deixa o filme na tela/,
+      )
     })
   })
 })
@@ -108,7 +122,9 @@ describe('owners', () => {
         const session = recommendation.session.id
         const cartaz = await ok('billboard', { session })
         assert.deepEqual(
-          cartaz.billboard.attendees.map((p: { slug: string; label: string }) => [p.slug, p.label]),
+          cartaz.billboard.attendees.map(
+            (p: { slug: string; label: string }) => [p.slug, p.label],
+          ),
           [
             [slug, 'Você'],
             ['iara', 'Iara'],
@@ -126,7 +142,10 @@ describe('owners', () => {
         assert.deepEqual(
           feedback.facts
             .filter((f: { kind: string }) => f.kind === 'rating')
-            .map((f: { person: string; source: string }) => [f.person, f.source.endsWith('repassado pelo Dono')]),
+            .map((f: { person: string; source: string }) => [
+              f.person,
+              f.source.endsWith('repassado pelo Dono'),
+            ]),
           [
             [slug, false],
             ['iara', true],
@@ -149,7 +168,9 @@ describe('owners', () => {
 
 describe('isolation', () => {
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     assert.equal(result.kind, 'account')
     return result.kind === 'account' ? result.login.person : ''
   }
@@ -159,18 +180,36 @@ describe('isolation', () => {
       const fixture = useFixture()
       const ana = await signUp(fixture, 'ana', 'Ana')
       const author = { name: 'Ana', email: 'ana@example.org' }
-      await fixture.ok(personCreate({ name: 'Caio', author }), {}, { owner: ana })
-      const opened = await fixture.ok(recommendSession({ attendees: ['ana', 'caio'], count: 3 }), {}, { owner: ana })
+      await fixture.ok(
+        personCreate({ name: 'Caio', author }),
+        {},
+        { owner: ana },
+      )
+      const opened = await fixture.ok(
+        recommendSession({ attendees: ['ana', 'caio'], count: 3 }),
+        {},
+        { owner: ana },
+      )
       const beto = await signUp(fixture, 'beto', 'Beto')
 
       const as = await connect(fixture, beto)
 
       assert.deepEqual((await as.ok('open_sessions')).sessions, [])
-      assert.equal((await as.error('person', { action: 'view', person: 'caio' })).error.code, 'unknown_person')
-      assert.equal((await as.error('billboard', { session: opened.session.id })).error.code, 'unknown_session')
+      assert.equal(
+        (await as.error('person', { action: 'view', person: 'caio' })).error
+          .code,
+        'unknown_person',
+      )
+      assert.equal(
+        (await as.error('billboard', { session: opened.session.id })).error
+          .code,
+        'unknown_session',
+      )
       const own = await connect(fixture, ana)
       assert.deepEqual(
-        (await own.ok('open_sessions')).sessions.map((s: { id: string }) => s.id),
+        (await own.ok('open_sessions')).sessions.map(
+          (s: { id: string }) => s.id,
+        ),
         [opened.session.id],
       )
     })
@@ -179,25 +218,50 @@ describe('isolation', () => {
   describe('the server of a Conta (#524)', () => {
     test('a Conta that is gone sees no Pessoa, not even the token’s', async () => {
       const fixture = useFixture()
-      await fixture.ok(signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }))
+      await fixture.ok(
+        signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+      )
 
-      const as = await connect(fixture, 'bruno', {}, { account: 'no-such-account' })
+      const as = await connect(
+        fixture,
+        'bruno',
+        {},
+        { account: 'no-such-account' },
+      )
 
-      assert.equal((await as.error('person', { action: 'view', person: 'bruno' })).error.code, 'unknown_person')
+      assert.equal(
+        (await as.error('person', { action: 'view', person: 'bruno' })).error
+          .code,
+        'unknown_person',
+      )
     })
 
     test('meets the Conta’s quotas of #527 on a tool call', async () => {
       const fixture = useFixture()
       const limits = join(fixture.config, 'limits.toml')
-      writeFileSync(limits, readFileSync(limits, 'utf8').replace(/^people = \d+/m, 'people = 1'))
-      const ana = await fixture.ok(signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }))
+      writeFileSync(
+        limits,
+        readFileSync(limits, 'utf8').replace(/^people = \d+/m, 'people = 1'),
+      )
+      const ana = await fixture.ok(
+        signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+      )
       assert.equal(ana.kind, 'account')
       if (ana.kind !== 'account') return
 
-      const as = await connect(fixture, ana.login.person, {}, { account: ana.account })
+      const as = await connect(
+        fixture,
+        ana.login.person,
+        {},
+        { account: ana.account },
+      )
 
       await as.ok('person', { action: 'create', name: 'Caio' })
-      assert.equal((await as.error('person', { action: 'create', name: 'Duda' })).error.code, 'quota_exceeded')
+      assert.equal(
+        (await as.error('person', { action: 'create', name: 'Duda' })).error
+          .code,
+        'quota_exceeded',
+      )
     })
   })
 })
@@ -206,7 +270,10 @@ describe('admin', () => {
   /** Gives the Pessoa `admin: true` in her file. */
   const makeAdmin = (fixture: Fixture, slug: string) => {
     const file = doc('people', `${slug}.md`)
-    fixture.docs.write(file, fixture.docs.read(file).replace(/^---\n/, '---\nadmin: true\n'))
+    fixture.docs.write(
+      file,
+      fixture.docs.read(file).replace(/^---\n/, '---\nadmin: true\n'),
+    )
   }
 
   describe('consult', () => {
@@ -222,7 +289,10 @@ describe('admin', () => {
     test('a logged-in Pessoa whose file is gone is no admin', async () => {
       const c = await connect(useFixture(), 'ninguem')
 
-      assert.deepEqual(await c.error('consult', { sql: 'SELECT 1' }), ADMIN_ONLY)
+      assert.deepEqual(
+        await c.error('consult', { sql: 'SELECT 1' }),
+        ADMIN_ONLY,
+      )
     })
   })
 
@@ -238,7 +308,10 @@ describe('admin', () => {
       assert.ok(names.includes('person'))
       assert.ok(!names.includes('consult'))
       assert.ok(!names.includes('evaluate'))
-      await assert.rejects(c.call('consult', { sql: 'SELECT 1' }), /Tool consult not found/)
+      await assert.rejects(
+        c.call('consult', { sql: 'SELECT 1' }),
+        /Tool consult not found/,
+      )
     })
 
     test('true serves them without reading her file', async () => {
@@ -256,7 +329,10 @@ describe('admin evaluate', () => {
   /** Gives the Pessoa `admin: true` in her file. */
   const makeAdmin = (fixture: Fixture, slug: string) => {
     const file = doc('people', `${slug}.md`)
-    fixture.docs.write(file, fixture.docs.read(file).replace(/^---\n/, '---\nadmin: true\n'))
+    fixture.docs.write(
+      file,
+      fixture.docs.read(file).replace(/^---\n/, '---\nadmin: true\n'),
+    )
   }
 
   test('tries the weight grid without progress, and is admin only', async () => {
@@ -267,10 +343,15 @@ describe('admin evaluate', () => {
       FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
       FILMES_HOJE: '2025-01-01',
     }
-    assert.deepEqual(await (await connect(fixture, 'bruno', vars)).error('evaluate'), ADMIN_ONLY)
+    assert.deepEqual(
+      await (await connect(fixture, 'bruno', vars)).error('evaluate'),
+      ADMIN_ONLY,
+    )
     makeAdmin(fixture, 'bruno')
 
-    const evaluation = await (await connect(fixture, 'bruno', vars)).ok('evaluate', { grid: true })
+    const evaluation = await (
+      await connect(fixture, 'bruno', vars)
+    ).ok('evaluate', { grid: true })
 
     assert.equal(evaluation.offline.people.people, 1)
     assert.equal(evaluation.grid.best.length, 3)
@@ -282,7 +363,10 @@ describe('admin replay', () => {
   /** Gives the Pessoa `admin: true` in her file. */
   const makeAdmin = (fixture: Fixture, slug: string) => {
     const file = doc('people', `${slug}.md`)
-    fixture.docs.write(file, fixture.docs.read(file).replace(/^---\n/, '---\nadmin: true\n'))
+    fixture.docs.write(
+      file,
+      fixture.docs.read(file).replace(/^---\n/, '---\nadmin: true\n'),
+    )
   }
 
   test('replays the Sessions without a report (#553)', async () => {
@@ -290,7 +374,12 @@ describe('admin replay', () => {
     makeAdmin(fixture, 'bruno')
     const reports = join(fixture.root, 'avaliacoes')
     // In the admin worker, as the app runs it (#1032).
-    const c = await connect(fixture, 'bruno', { FILMES_AVALIACOES: reports }, { worker: true })
+    const c = await connect(
+      fixture,
+      'bruno',
+      { FILMES_AVALIACOES: reports },
+      { worker: true },
+    )
     const opened = await c.ok('recommend', { attendees: ['bruno'], count: 5 })
 
     const replay = await c.ok('evaluate', { replaySessions: true })

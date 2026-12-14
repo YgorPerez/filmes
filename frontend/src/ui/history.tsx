@@ -62,13 +62,20 @@ export function HistoryScreen({
   more?: MorePages
 }) {
   return (
-    <Screen title={WATCH_HISTORY.title} lead={WATCH_HISTORY.lead} back={YOU_BACK}>
+    <Screen
+      title={WATCH_HISTORY.title}
+      lead={WATCH_HISTORY.lead}
+      back={YOU_BACK}
+    >
       {notice && <Notice tone="ok">{WATCH_HISTORY.notices[notice]}</Notice>}
       {warning && <Alert>{WATCH_HISTORY.warnings[warning]}</Alert>}
       {refusal && <Alert>{WATCH_HISTORY.refusals[refusal]}</Alert>}
       <p className="text-meta text-ink-2">
         {WATCH_HISTORY.register}{' '}
-        <a href="/explorar" className="inline-flex min-h-11 items-center underline underline-offset-3">
+        <a
+          href="/explorar"
+          className="inline-flex min-h-11 items-center underline underline-offset-3"
+        >
           {WATCH_HISTORY.search}
         </a>
       </p>
@@ -80,7 +87,9 @@ export function HistoryScreen({
         </EmptyState>
       ) : (
         <>
-          <p className="text-meta text-ink-2 tabular-nums">{WATCH_HISTORY.count(history.total)}</p>
+          <p className="text-meta text-ink-2 tabular-nums">
+            {WATCH_HISTORY.count(history.total)}
+          </p>
           <HistoryList history={history} more={more} own />
         </>
       )}
@@ -90,16 +99,41 @@ export function HistoryScreen({
 
 /** The Perfil's Histórico: the list as whoever looks sees it, or `note` when there is nothing to show but something to say
  * (her own switch off); nothing at all when there is neither. */
-export function ProfileHistory({ handle, history, more, note }: { handle: string; history: HistoryView; more?: MorePages; note?: ReactNode }) {
+export function ProfileHistory({
+  handle,
+  history,
+  more,
+  note,
+}: {
+  handle: string
+  history: HistoryView
+  more?: MorePages
+  note?: ReactNode
+}) {
   if (history.items.length === 0 && note === undefined) return null
   return (
-    <section id="historico" aria-labelledby="historico-titulo" className="flex scroll-mt-4 flex-col">
-      <h2 id="historico-titulo" className="mb-2 flex items-baseline justify-between gap-2 px-1 text-overline text-fg-2 uppercase">
+    <section
+      id="historico"
+      aria-labelledby="historico-titulo"
+      className="flex scroll-mt-4 flex-col"
+    >
+      <h2
+        id="historico-titulo"
+        className="mb-2 flex items-baseline justify-between gap-2 px-1 text-overline text-fg-2 uppercase"
+      >
         {WATCH_HISTORY.section.title}
-        {history.total > 0 && <span className="text-caption normal-case tabular-nums">{WATCH_HISTORY.count(history.total)}</span>}
+        {history.total > 0 && (
+          <span className="text-caption normal-case tabular-nums">
+            {WATCH_HISTORY.count(history.total)}
+          </span>
+        )}
       </h2>
-      {note !== undefined && <p className="mb-2 text-body-m text-fg-2">{note}</p>}
-      {history.items.length > 0 && <HistoryList history={history} more={more} handle={handle} />}
+      {note !== undefined && (
+        <p className="mb-2 text-body-m text-fg-2">{note}</p>
+      )}
+      {history.items.length > 0 && (
+        <HistoryList history={history} more={more} handle={handle} />
+      )}
     </section>
   )
 }
@@ -130,13 +164,16 @@ function HistoryList({
       hasMore={history.more}
       words={WATCH_HISTORY.pages}
       Foot={LoadMoreFoot}
-      renderItem={(item) => <HistoryRow item={item} own={own} handle={handle} />}
+      renderItem={(item) => (
+        <HistoryRow item={item} own={own} handle={handle} />
+      )}
     />
   )
 }
 
 /** The title with its year: "O Farol (2012)". */
-const titled = (item: HistoryCard) => (item.year === null ? item.title : `${item.title} (${item.year})`)
+const titled = (item: HistoryCard) =>
+  item.year === null ? item.title : `${item.title} (${item.year})`
 
 /** Where the title leads: on a Perfil, the watch's own page, where its Curtidas and comments are (one that was a Diário
  * entry's, else her film's mark, #1682); on her `/historico`, the film's page. */
@@ -145,21 +182,44 @@ const hrefOf = (item: HistoryCard, handle: string | undefined) => {
   return watchPagePath(handle, item)
 }
 
-function HistoryRow({ item, own, handle }: { item: HistoryCard; own: boolean; handle?: string }) {
+function HistoryRow({
+  item,
+  own,
+  handle,
+}: {
+  item: HistoryCard
+  own: boolean
+  handle?: string
+}) {
   const href = hrefOf(item, handle)
   return (
     <>
       {/* The title is the link a screen reader hears. */}
-      <a href={href} tabIndex={-1} aria-hidden="true" className="block w-16 shrink-0 self-start">
-        <Poster src={item.poster} title={item.title} sizes="64px" className="rounded-sm" />
+      <a
+        href={href}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="block w-16 shrink-0 self-start"
+      >
+        <Poster
+          src={item.poster}
+          title={item.title}
+          sizes="64px"
+          className="rounded-sm"
+        />
       </a>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h3 className="text-title-s text-balance font-stretch-semi-condensed">
-          <a href={href} className="tap-target text-fg underline-offset-3 hover:underline">
+          <a
+            href={href}
+            className="tap-target text-fg underline-offset-3 hover:underline"
+          >
             {titled(item)}
           </a>
         </h3>
-        {item.originalTitle !== null && <p className="text-caption text-fg-2 italic">{item.originalTitle}</p>}
+        {item.originalTitle !== null && (
+          <p className="text-caption text-fg-2 italic">{item.originalTitle}</p>
+        )}
         <Meta item={item} />
         <Said item={item} />
         {own && <OwnActions item={item} />}
@@ -171,7 +231,12 @@ function HistoryRow({ item, own, handle }: { item: HistoryCard; own: boolean; ha
 /** Her own watch's Editar and Apagar, or why she cannot change it. */
 function OwnActions({ item }: { item: HistoryCard }) {
   const origin = originOf(item.source.kind)
-  if (!item.editable || origin === null) return <p className="text-caption text-fg-2">{WATCH_HISTORY.readOnly(item.source.kind)}</p>
+  if (!item.editable || origin === null)
+    return (
+      <p className="text-caption text-fg-2">
+        {WATCH_HISTORY.readOnly(item.source.kind)}
+      </p>
+    )
   return (
     <div className="flex flex-wrap items-start gap-2">
       {origin === 'sessao' ? (
@@ -190,16 +255,29 @@ function OwnActions({ item }: { item: HistoryCard }) {
 function Meta({ item }: { item: HistoryCard }) {
   return (
     <p className="flex flex-wrap gap-x-3 font-ui text-caption text-fg-2 tabular-nums">
-      <span>{item.day === null ? WATCH_HISTORY.forgotten : shortDate(item.day)}</span>
+      <span>
+        {item.day === null ? WATCH_HISTORY.forgotten : shortDate(item.day)}
+      </span>
       <span>{WATCH_HISTORY.source(item.source.kind)}</span>
       {item.rating !== null && (
-        <span aria-label={WATCH_HISTORY.ratingLabel(item.rating)} className="font-semibold text-fg">
+        <span
+          aria-label={WATCH_HISTORY.ratingLabel(item.rating)}
+          className="font-semibold text-fg"
+        >
           {WATCH_HISTORY.rating(item.rating)}
         </span>
       )}
       {item.rewatch && <span>{WATCH_HISTORY.rewatch}</span>}
-      {item.visibility === 'private' && <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">{WATCH_HISTORY.onlyYou}</span>}
-      {item.hidden && <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">{WATCH_HISTORY.hidden}</span>}
+      {item.visibility === 'private' && (
+        <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">
+          {WATCH_HISTORY.onlyYou}
+        </span>
+      )}
+      {item.hidden && (
+        <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">
+          {WATCH_HISTORY.hidden}
+        </span>
+      )}
     </p>
   )
 }
@@ -229,14 +307,25 @@ function Said({ item }: { item: HistoryCard }) {
   )
   if (!item.spoiler) return text
   return (
-    <SpoilerFold className="font-ui text-body-m" summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3">
+    <SpoilerFold
+      className="font-ui text-body-m"
+      summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
+    >
       {text}
     </SpoilerFold>
   )
 }
 
 /** The hidden fields every form of a watch sends. */
-function Names({ item, origin, action }: { item: HistoryCard; origin: HistoryOrigin; action: 'editar' | 'apagar' }) {
+function Names({
+  item,
+  origin,
+  action,
+}: {
+  item: HistoryCard
+  origin: HistoryOrigin
+  action: 'editar' | 'apagar'
+}) {
   return (
     <>
       <input type="hidden" name="acao" value={action} />
@@ -248,26 +337,57 @@ function Names({ item, origin, action }: { item: HistoryCard; origin: HistoryOri
 
 const SUMMARY = buttonClass({
   variant: 'quiet',
-  className: '-ml-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden',
+  className:
+    '-ml-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden',
 })
 
 /** Editar: the watch's form, prefilled. */
-function EditFold({ item, origin }: { item: HistoryCard; origin: HistoryOrigin }) {
+function EditFold({
+  item,
+  origin,
+}: {
+  item: HistoryCard
+  origin: HistoryOrigin
+}) {
   const { edit } = WATCH_HISTORY
   const trakt = origin === 'trakt'
   return (
     <details className="group w-full">
       <summary className={SUMMARY}>{edit.open}</summary>
-      <ValidatedForm submit={historySubmit} action={HISTORY_SEND_PATH} label={edit.title(item.title)} className="mt-2 flex flex-col gap-3">
+      <ValidatedForm
+        submit={historySubmit}
+        action={HISTORY_SEND_PATH}
+        label={edit.title(item.title)}
+        className="mt-2 flex flex-col gap-3"
+      >
         {(busy) => (
           <>
             <Names item={item} origin={origin} action="editar" />
             <DayFields day={item.day} forgot={!trakt} />
-            <RatingScale name="nota" label={edit.rating} defaultValue={item.rating === null ? null : Math.round(item.rating)} none={edit.noRating} />
-            {trakt ? <p className="text-caption text-fg-2">{edit.traktHint}</p> : <AppFields item={item} />}
+            <RatingScale
+              name="nota"
+              label={edit.rating}
+              defaultValue={
+                item.rating === null ? null : Math.round(item.rating)
+              }
+              none={edit.noRating}
+            />
+            {trakt ? (
+              <p className="text-caption text-fg-2">{edit.traktHint}</p>
+            ) : (
+              <AppFields item={item} />
+            )}
             <div>
-              <button type="submit" disabled={busy} className={buttonClass({ variant: 'secondary' })}>
-                <BusyLabel busy={busy} label={edit.save} pending={edit.saving} />
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ variant: 'secondary' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={edit.save}
+                  pending={edit.saving}
+                />
               </button>
             </div>
           </>
@@ -313,7 +433,14 @@ function AppFields({ item }: { item: HistoryCard }) {
           {edit.rewatch}
         </Option>
       </div>
-      <TextArea name="achou" rows={3} maxLength={WATCH_TEXT_MAX} label={edit.text} hint={edit.textHint} defaultValue={item.text ?? ''} />
+      <TextArea
+        name="achou"
+        rows={3}
+        maxLength={WATCH_TEXT_MAX}
+        label={edit.text}
+        hint={edit.textHint}
+        defaultValue={item.text ?? ''}
+      />
       <div className="flex flex-wrap gap-2">
         <Option name="spoiler" defaultChecked={item.spoiler}>
           {edit.spoiler}
@@ -333,19 +460,35 @@ function SessionFold({ item }: { item: HistoryCard }) {
   return (
     <details className="group w-full">
       <summary className={SUMMARY}>{edit.open}</summary>
-      <ValidatedForm submit={historySubmit} action={HISTORY_SEND_PATH} label={edit.title(item.title)} className="mt-2 flex flex-col gap-3">
+      <ValidatedForm
+        submit={historySubmit}
+        action={HISTORY_SEND_PATH}
+        label={edit.title(item.title)}
+        className="mt-2 flex flex-col gap-3"
+      >
         {(busy) => (
           <>
             <Names item={item} origin="sessao" action="editar" />
             <div className="self-start">
-              <Option name="so-eu" defaultChecked={item.visibility === 'private'}>
+              <Option
+                name="so-eu"
+                defaultChecked={item.visibility === 'private'}
+              >
                 {edit.onlyMe}
               </Option>
             </div>
             <p className="text-caption text-fg-2">{edit.sessionHint}</p>
             <div>
-              <button type="submit" disabled={busy} className={buttonClass({ variant: 'secondary' })}>
-                <BusyLabel busy={busy} label={edit.save} pending={edit.saving} />
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ variant: 'secondary' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={edit.save}
+                  pending={edit.saving}
+                />
               </button>
             </div>
           </>
@@ -356,19 +499,40 @@ function SessionFold({ item }: { item: HistoryCard }) {
 }
 
 /** Apagar: opening the fold is the question, its button the yes. */
-function RemoveFold({ item, origin }: { item: HistoryCard; origin: HistoryOrigin }) {
+function RemoveFold({
+  item,
+  origin,
+}: {
+  item: HistoryCard
+  origin: HistoryOrigin
+}) {
   const { remove } = WATCH_HISTORY
   return (
     <details className="w-full">
       <summary className={SUMMARY}>{remove.open}</summary>
-      <ValidatedForm submit={historySubmit} action={HISTORY_SEND_PATH} label={remove.open} className="mt-2 flex flex-col gap-2">
+      <ValidatedForm
+        submit={historySubmit}
+        action={HISTORY_SEND_PATH}
+        label={remove.open}
+        className="mt-2 flex flex-col gap-2"
+      >
         {(busy) => (
           <>
             <Names item={item} origin={origin} action="apagar" />
-            <p className="text-body-m text-fg">{origin === 'trakt' ? remove.confirmTrakt : remove.confirm}</p>
+            <p className="text-body-m text-fg">
+              {origin === 'trakt' ? remove.confirmTrakt : remove.confirm}
+            </p>
             <div>
-              <button type="submit" disabled={busy} className={buttonClass({ variant: 'danger' })}>
-                <BusyLabel busy={busy} label={remove.button} pending={remove.pending} />
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ variant: 'danger' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={remove.button}
+                  pending={remove.pending}
+                />
               </button>
             </div>
           </>

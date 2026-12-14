@@ -1,4 +1,9 @@
-import { createHmac, timingSafeEqual, randomBytes, randomInt } from 'node:crypto'
+import {
+  createHmac,
+  timingSafeEqual,
+  randomBytes,
+  randomInt,
+} from 'node:crypto'
 import {
   claimByLink,
   readClaimLink,
@@ -14,11 +19,35 @@ import {
   type SignIn,
   type SignInOptions,
 } from '@filmes/engine'
-import { CLAIM_PATH, CLAIMED_HOME, claimPagePath, isClaimKey, loginBack, type LoginRefusal } from '#/content/paths'
-import { appLinkEngine, logEngineError, type PersonIdentity, normalizeEmail, appEngine } from './engine'
-import { serverEnv, tokenHash as hash, type AuthDatabase, openAuthDatabase, requestMemo, setRequestAccount } from './server-env'
+import {
+  CLAIM_PATH,
+  CLAIMED_HOME,
+  claimPagePath,
+  isClaimKey,
+  loginBack,
+  type LoginRefusal,
+} from '#/content/paths'
+import {
+  appLinkEngine,
+  logEngineError,
+  type PersonIdentity,
+  normalizeEmail,
+  appEngine,
+} from './engine'
+import {
+  serverEnv,
+  tokenHash as hash,
+  type AuthDatabase,
+  openAuthDatabase,
+  requestMemo,
+  setRequestAccount,
+} from './server-env'
 import { signingKey } from './session-link'
-import { OAuthError, OAuthErrorCode, type AuthInfo } from '@modelcontextprotocol/server'
+import {
+  OAuthError,
+  OAuthErrorCode,
+  type AuthInfo,
+} from '@modelcontextprotocol/server'
 
 // The Link de reivindicação on the app (#521, map #458): a keeper makes it on `/pessoas/<slug>/entregar`, and whoever
 // opens `/reivindicar?chave=...` sees the Pessoa's name and signs in with Google to become her. The engine keeps the
@@ -28,7 +57,11 @@ import { OAuthError, OAuthErrorCode, type AuthInfo } from '@modelcontextprotocol
 
 const KEY_SHAPE = /^[\w-]{43}\.[\w-]{43}$/u
 
-const sign = (token: string, key: Uint8Array) => createHmac('sha256', key).update('claim-link:v1\0').update(token).digest('base64url')
+const sign = (token: string, key: Uint8Array) =>
+  createHmac('sha256', key)
+    .update('claim-link:v1\0')
+    .update(token)
+    .digest('base64url')
 
 /** The link's key: the engine's token and its signature. */
 export function signed(token: string, database: string): string | null {
@@ -37,15 +70,25 @@ export function signed(token: string, database: string): string | null {
 }
 
 /** The engine's token inside a key the app issued, or null. */
-function verifiedToken(chave: string | undefined, database: string): string | null {
+function verifiedToken(
+  chave: string | undefined,
+  database: string,
+): string | null {
   if (chave === undefined || !KEY_SHAPE.test(chave)) return null
   const [token = '', signature = ''] = chave.split('.')
   const key = signingKey(database, false)
-  return key !== null && timingSafeEqual(Buffer.from(signature), Buffer.from(sign(token, key))) ? token : null
+  return key !== null &&
+    timingSafeEqual(Buffer.from(signature), Buffer.from(sign(token, key)))
+    ? token
+    : null
 }
 
 /** What `/reivindicar` shows: the Pessoa, or why the link gives none. */
-export async function claimPage(chave: string | undefined, engine: Engine, database: string): Promise<ClaimLinkRead | null> {
+export async function claimPage(
+  chave: string | undefined,
+  engine: Engine,
+  database: string,
+): Promise<ClaimLinkRead | null> {
   const token = verifiedToken(chave, database)
   if (token === null) return { status: 'unknown' }
   const read = await engine.run(readClaimLink(token))
@@ -56,7 +99,12 @@ export async function claimPage(chave: string | undefined, engine: Engine, datab
 
 /** The Google login came back for a claim: the account becomes the
  * Pessoa, or the reason it does not; null when the engine failed. */
-async function claimWithLink(chave: string, identity: GoogleIdentity, engine: Engine, database: string): Promise<ClaimByLink | null> {
+async function claimWithLink(
+  chave: string,
+  identity: GoogleIdentity,
+  engine: Engine,
+  database: string,
+): Promise<ClaimByLink | null> {
   const token = verifiedToken(chave, database)
   if (token === null) return { kind: 'refused', reason: 'unknown' }
   const done = await engine.run(claimByLink({ token, identity }))
@@ -66,11 +114,13 @@ async function claimWithLink(chave: string, identity: GoogleIdentity, engine: En
 }
 
 /** The address a keeper sends: the public page with the signed key. */
-export const claimAddress = (chave: string, origin: string) => new URL(`${CLAIM_PATH}?chave=${chave}`, origin).href
+export const claimAddress = (chave: string, origin: string) =>
+  new URL(`${CLAIM_PATH}?chave=${chave}`, origin).href
 
 /** The login's claims, on the process's engine with no Conta. */
 export const claimsFromEngine = (engine: Engine, database: string) => ({
-  claim: (chave: string, identity: GoogleIdentity) => claimWithLink(chave, identity, engine, database),
+  claim: (chave: string, identity: GoogleIdentity) =>
+    claimWithLink(chave, identity, engine, database),
 })
 
 /** Where the login goes after a claim: her own page, with the invite to
@@ -80,20 +130,29 @@ export const claimsFromEngine = (engine: Engine, database: string) => ({
 function claimLanding(
   chave: string,
   done: ClaimByLink | null,
-): { location: string; account: string; email: string } | { location: string; account: null } {
-  if (done === null) return { location: '/entrar?recusa=indisponivel', account: null }
+):
+  | { location: string; account: string; email: string }
+  | { location: string; account: null } {
+  if (done === null)
+    return { location: '/entrar?recusa=indisponivel', account: null }
   if (done.kind === 'account')
     return {
       location: CLAIMED_HOME,
       account: done.account,
       email: done.login.email,
     }
-  const refusal = done.reason === 'has_ratings' ? 'notas' : done.reason === 'email_taken' ? 'email' : undefined
+  const refusal =
+    done.reason === 'has_ratings'
+      ? 'notas'
+      : done.reason === 'email_taken'
+        ? 'email'
+        : undefined
   return { location: claimPagePath(chave, refusal), account: null }
 }
 
 /** `/reivindicar` for the app: no Conta, as the Session link. */
-export const appClaimPage = (chave: string | undefined) => claimPage(chave, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
+export const appClaimPage = (chave: string | undefined) =>
+  claimPage(chave, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 // Who may log in, on the web and on the MCP connector (#524): an account (#497, ADR 0010), any verified Google login,
 // Dono of her own Pessoa, which the engine keeps in users.sqlite.
@@ -106,7 +165,10 @@ export type Owner = PersonIdentity
  * give one (that goes to the log: no one gets in). */
 export interface AccountDirectory {
   /** The account of a verified Google login, made at the first one. */
-  signIn(identity: GoogleIdentity, options?: SignInOptions): Promise<SignIn | null>
+  signIn(
+    identity: GoogleIdentity,
+    options?: SignInOptions,
+  ): Promise<SignIn | null>
   /** New accounts a client IP may make in an hour (#527). */
   signUpsPerHour(): Promise<number | null>
   /** The Dono an account is: her own Pessoa, while she is Dono. */
@@ -125,10 +187,14 @@ function valueOr<A>(outcome: Outcome<A>): A | null {
 
 export function accountsFromEngine(engine: Engine): AccountDirectory {
   return {
-    signIn: async (identity, options) => valueOr(await engine.run(signIn(identity, options))),
-    signUpsPerHour: async () => valueOr(await engine.run(accountLimits))?.sign_ups.per_hour_per_ip ?? null,
+    signIn: async (identity, options) =>
+      valueOr(await engine.run(signIn(identity, options))),
+    signUpsPerHour: async () =>
+      valueOr(await engine.run(accountLimits))?.sign_ups.per_hour_per_ip ??
+      null,
     login: async (account) => valueOr(await engine.run(accountLogin(account))),
-    idByEmail: async (email) => valueOr(await engine.run(accountIdByEmail(email))),
+    idByEmail: async (email) =>
+      valueOr(await engine.run(accountIdByEmail(email))),
   }
 }
 
@@ -144,11 +210,21 @@ export type AttemptLimit = {
   readonly wrong: (client: string, now: number) => void
 }
 
-export function attemptLimit({ max, windowMs, waitMs }: { max: number; windowMs: number; waitMs: number }): AttemptLimit {
+export function attemptLimit({
+  max,
+  windowMs,
+  waitMs,
+}: {
+  max: number
+  windowMs: number
+  waitMs: number
+}): AttemptLimit {
   const misses = new Map<string, number[]>()
   /** The client's wrong attempts still counting; forgets the stale ones. */
   const recent = (client: string, now: number) => {
-    const kept = (misses.get(client) ?? []).filter((at) => now - at < windowMs + waitMs)
+    const kept = (misses.get(client) ?? []).filter(
+      (at) => now - at < windowMs + waitMs,
+    )
     if (kept.length === 0) misses.delete(client)
     else misses.set(client, kept)
     return kept
@@ -158,7 +234,11 @@ export function attemptLimit({ max, windowMs, waitMs }: { max: number; windowMs:
     const last = kept.at(-1)
     // `max` wrong ones within a window that ends at the last, and the
     // wait since it has not run out.
-    return last !== undefined && now - last < waitMs && kept.filter((at) => last - at < windowMs).length >= max ? waitMs - (now - last) : 0
+    return last !== undefined &&
+      now - last < waitMs &&
+      kept.filter((at) => last - at < windowMs).length >= max
+      ? waitMs - (now - last)
+      : 0
   }
   return {
     waiting: (client, now) => waitLeft(client, now) > 0,
@@ -258,7 +338,9 @@ export class GoogleLogin {
       verifier = random()
     const db = this.options.database()
     try {
-      db.prepare('DELETE FROM google_attempts WHERE expires_at <= ?').run(this.now())
+      db.prepare('DELETE FROM google_attempts WHERE expires_at <= ?').run(
+        this.now(),
+      )
       db.prepare('INSERT INTO google_attempts VALUES (?, ?, ?, ?, ?, ?)').run(
         hash(state),
         hash(browser),
@@ -303,7 +385,9 @@ export class GoogleLogin {
     let attempt: Record<string, unknown> | undefined
     try {
       attempt = db
-        .prepare('DELETE FROM google_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at > ? RETURNING verifier, purpose, payload')
+        .prepare(
+          'DELETE FROM google_attempts WHERE state_hash = ? AND browser_hash = ? AND expires_at > ? RETURNING verifier, purpose, payload',
+        )
         .get(hash(state), hash(browser), this.now())
     } finally {
       db.close()
@@ -311,7 +395,10 @@ export class GoogleLogin {
     if (!attempt) return { ok: false, reason: 'expired' }
     if (!code) return { ok: false, reason: 'google' }
     try {
-      const identity = await this.verifiedIdentity(code, String(attempt.verifier))
+      const identity = await this.verifiedIdentity(
+        code,
+        String(attempt.verifier),
+      )
       return identity
         ? {
             ok: true,
@@ -366,10 +453,14 @@ export class GoogleLogin {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
 
 /** Google's name, when it is one a Pessoa can take. */
-const nameOf = (name: unknown) => (typeof name === 'string' && name.trim() !== '' && name.length <= 100 ? name.trim() : null)
+const nameOf = (name: unknown) =>
+  typeof name === 'string' && name.trim() !== '' && name.length <= 100
+    ? name.trim()
+    : null
 
 function readCookie(request: Request, name: string) {
   return request.headers
@@ -449,7 +540,10 @@ const MAX_REDIRECTS = 10
 
 /** Where claude.ai (web, Desktop, mobile, Cowork) sends the code back (#75).
  * claude.com is Anthropic's other domain for the same app. */
-const CLAUDE_CALLBACKS = new Set(['https://claude.ai/api/mcp/auth_callback', 'https://claude.com/api/mcp/auth_callback'])
+const CLAUDE_CALLBACKS = new Set([
+  'https://claude.ai/api/mcp/auth_callback',
+  'https://claude.com/api/mcp/auth_callback',
+])
 // Stable ChatGPT callback for issuers that identify themselves per RFC 9207.
 const CHATGPT_CALLBACK = 'https://chatgpt.com/connector_platform_oauth_redirect'
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
@@ -459,12 +553,16 @@ const oauthServerRandom = () => randomBytes(32).toString('base64url')
 /** Eight letters, shown as `BCDF-GHJK`: 20^8, about 2^34 codes, for ten
  * minutes. */
 function userCode() {
-  const letters = Array.from({ length: 8 }, () => USER_CODE_LETTERS[randomInt(USER_CODE_LETTERS.length)])
+  const letters = Array.from(
+    { length: 8 },
+    () => USER_CODE_LETTERS[randomInt(USER_CODE_LETTERS.length)],
+  )
   return `${letters.slice(0, 4).join('')}-${letters.slice(4).join('')}`
 }
 
 /** What the Dono typed, as stored: upper case, without dash or spaces. */
-const typedCode = (code: string | null | undefined) => (code ?? '').toUpperCase().replace(/[^A-Z]/g, '')
+const typedCode = (code: string | null | undefined) =>
+  (code ?? '').toUpperCase().replace(/[^A-Z]/g, '')
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
 const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/
 
@@ -475,11 +573,20 @@ function loopback(uri: string): URL | null {
   } catch {
     return null
   }
-  return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname) && !url.username && !url.password && !url.hash ? url : null
+  return url.protocol === 'http:' &&
+    LOOPBACK_HOSTS.has(url.hostname) &&
+    !url.username &&
+    !url.password &&
+    !url.hash
+    ? url
+    : null
 }
 
 /** Hosted callbacks match exactly. Loopback clients can use any port (RFC 8252). */
-export const allowedRedirect = (uri: string) => uri === CHATGPT_CALLBACK || CLAUDE_CALLBACKS.has(uri) || loopback(uri) !== null
+export const allowedRedirect = (uri: string) =>
+  uri === CHATGPT_CALLBACK ||
+  CLAUDE_CALLBACKS.has(uri) ||
+  loopback(uri) !== null
 
 /** Whether `requested` is `registered`; a loopback redirect matches on any
  * port (RFC 8252 §7.3), since the client picks a free one each time. */
@@ -493,7 +600,8 @@ function sameRedirect(registered: string, requested: string) {
   return a.href === b.href
 }
 
-const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+const sameHash = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
 const noStore = {
   'cache-control': 'no-store',
@@ -503,9 +611,11 @@ const noStore = {
   'access-control-allow-origin': '*',
 }
 
-const json = (body: unknown, status = 200) => Response.json(body, { status, headers: noStore })
+const json = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers: noStore })
 
-const oauthError = (error: string, description: string, status = 400) => json({ error, error_description: description }, status)
+const oauthError = (error: string, description: string, status = 400) =>
+  json({ error, error_description: description }, status)
 
 const plain = (status: number, message: string) =>
   new Response(message, {
@@ -522,7 +632,8 @@ const preflight = () =>
     headers: {
       ...noStore,
       'access-control-allow-methods': 'GET, POST, OPTIONS',
-      'access-control-allow-headers': 'authorization, content-type, mcp-protocol-version',
+      'access-control-allow-headers':
+        'authorization, content-type, mcp-protocol-version',
     },
   })
 
@@ -559,7 +670,8 @@ type Row = Record<string, unknown>
 
 /** The registration's fields we keep, or the RFC 7591 error to answer. */
 function clientMetadata(text: string | null) {
-  const invalid = (description: string) => oauthError('invalid_client_metadata', description)
+  const invalid = (description: string) =>
+    oauthError('invalid_client_metadata', description)
   if (text === null) return invalid('The body is too big.')
   let body: unknown
   try {
@@ -567,11 +679,15 @@ function clientMetadata(text: string | null) {
   } catch {
     return invalid('The body is not JSON.')
   }
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) return invalid('The body is not an object.')
+  if (typeof body !== 'object' || body === null || Array.isArray(body))
+    return invalid('The body is not an object.')
   const metadata = body as Row
   const grants = metadata.grant_types
   // A client of the device flow takes no redirect, so it may name none.
-  const deviceOnly = Array.isArray(grants) && grants.includes(DEVICE_GRANT) && !grants.includes('authorization_code')
+  const deviceOnly =
+    Array.isArray(grants) &&
+    grants.includes(DEVICE_GRANT) &&
+    !grants.includes('authorization_code')
   const uris = metadata.redirect_uris ?? (deviceOnly ? [] : undefined)
   if (
     !Array.isArray(uris) ||
@@ -579,14 +695,28 @@ function clientMetadata(text: string | null) {
     uris.length > MAX_REDIRECTS ||
     !uris.every((uri) => typeof uri === 'string' && allowedRedirect(uri))
   )
-    return oauthError('invalid_redirect_uri', 'Only the supported host callbacks and loopback redirects are allowed.')
-  const grantsOk = grants === undefined || (Array.isArray(grants) && grants.every((g) => typeof g === 'string' && GRANTS.includes(g)))
-  if (!grantsOk) return invalid('Only authorization_code, refresh_token and device_code are supported.')
-  const name = typeof metadata.client_name === 'string' ? metadata.client_name.slice(0, 200) : ''
+    return oauthError(
+      'invalid_redirect_uri',
+      'Only the supported host callbacks and loopback redirects are allowed.',
+    )
+  const grantsOk =
+    grants === undefined ||
+    (Array.isArray(grants) &&
+      grants.every((g) => typeof g === 'string' && GRANTS.includes(g)))
+  if (!grantsOk)
+    return invalid(
+      'Only authorization_code, refresh_token and device_code are supported.',
+    )
+  const name =
+    typeof metadata.client_name === 'string'
+      ? metadata.client_name.slice(0, 200)
+      : ''
   return {
     uris: uris as string[],
     name,
-    grants: Array.isArray(grants) ? GRANTS.filter((g) => grants.includes(g)) : ['authorization_code', 'refresh_token'],
+    grants: Array.isArray(grants)
+      ? GRANTS.filter((g) => grants.includes(g))
+      : ['authorization_code', 'refresh_token'],
   }
 }
 
@@ -622,21 +752,31 @@ export class OAuthServer {
   }
 
   /** Each route, by `METHOD /path`. */
-  private readonly routes: Record<string, (request: Request) => Response | Promise<Response>> = {
+  private readonly routes: Record<
+    string,
+    (request: Request) => Response | Promise<Response>
+  > = {
     'GET /.well-known/oauth-authorization-server': () => json(this.metadata()),
     'POST /oauth/register': (request) => this.register(request),
-    'GET /oauth/authorize': (request) => this.authorize(new URL(request.url).searchParams),
+    'GET /oauth/authorize': (request) =>
+      this.authorize(new URL(request.url).searchParams),
     'POST /oauth/token': (request) => this.token(request),
     'POST /oauth/revoke': (request) => this.revoke(request),
-    'POST /oauth/device_authorization': (request) => this.deviceAuthorization(request),
-    'GET /oauth/device': (request) => this.devicePage(new URL(request.url).searchParams.get('user_code')),
+    'POST /oauth/device_authorization': (request) =>
+      this.deviceAuthorization(request),
+    'GET /oauth/device': (request) =>
+      this.devicePage(new URL(request.url).searchParams.get('user_code')),
     'POST /oauth/device': (request) => this.deviceLogin(request),
   }
 
   /** The answer for a path of this server, or null for any other. */
   async handle(request: Request): Promise<Response | null> {
     const { pathname } = new URL(request.url)
-    if (pathname !== '/.well-known/oauth-authorization-server' && !pathname.startsWith('/oauth/')) return null
+    if (
+      pathname !== '/.well-known/oauth-authorization-server' &&
+      !pathname.startsWith('/oauth/')
+    )
+      return null
     if (request.method === 'OPTIONS') return preflight()
     const route = this.routes[`${request.method} ${pathname}`]
     if (!route) return plain(404, 'Página não encontrada.')
@@ -670,7 +810,12 @@ export class OAuthServer {
         `DELETE FROM oauth_clients WHERE created_at <= ? AND NOT EXISTS
           (SELECT 1 FROM oauth_grants g WHERE g.client_id = oauth_clients.client_id)`,
       ).run(now - IDLE_CLIENT_MS)
-      db.prepare('INSERT INTO oauth_clients VALUES (?, ?, ?, ?)').run(clientId, name, JSON.stringify(uris), now)
+      db.prepare('INSERT INTO oauth_clients VALUES (?, ?, ?, ?)').run(
+        clientId,
+        name,
+        JSON.stringify(uris),
+        now,
+      )
     })
     // Whatever authentication the client asked for, it is public: the
     // answer says so (RFC 7591 §3.2.1 lets the server replace a value).
@@ -690,12 +835,20 @@ export class OAuthServer {
 
   private client(clientId: string | undefined) {
     if (!clientId) return null
-    const row = this.db((db) => db.prepare('SELECT redirect_uris FROM oauth_clients WHERE client_id = ?').get(clientId))
+    const row = this.db((db) =>
+      db
+        .prepare('SELECT redirect_uris FROM oauth_clients WHERE client_id = ?')
+        .get(clientId),
+    )
     return row ? (JSON.parse(String(row.redirect_uris)) as string[]) : null
   }
 
   private clientName(clientId: string) {
-    const row = this.db((db) => db.prepare('SELECT name FROM oauth_clients WHERE client_id = ?').get(clientId))
+    const row = this.db((db) =>
+      db
+        .prepare('SELECT name FROM oauth_clients WHERE client_id = ?')
+        .get(clientId),
+    )
     return row ? String(row.name) : null
   }
 
@@ -709,7 +862,9 @@ export class OAuthServer {
 
   /** A resource the client named must be this server (RFC 8707). */
   private sameResource(resource: string | undefined) {
-    return resource === undefined || resource.replace(/\/$/, '') === this.resource
+    return (
+      resource === undefined || resource.replace(/\/$/, '') === this.resource
+    )
   }
 
   private authorize(params: URLSearchParams) {
@@ -717,7 +872,11 @@ export class OAuthServer {
     const registered = this.client(clientId)
     // Until the client and the redirect are known, the error stays here:
     // a redirect to an unchecked address is an open redirector.
-    if (!registered) return plain(400, 'Este aplicativo não está registrado no filmes. Conecte o filmes de novo no seu chat.')
+    if (!registered)
+      return plain(
+        400,
+        'Este aplicativo não está registrado no filmes. Conecte o filmes de novo no seu chat.',
+      )
     const asked = single(params, 'redirect_uri')
     const redirectUri =
       asked === undefined
@@ -727,7 +886,11 @@ export class OAuthServer {
         : registered.some((uri) => sameRedirect(uri, asked))
           ? asked
           : undefined
-    if (redirectUri === undefined) return plain(400, 'O endereço de retorno deste aplicativo não confere. Conecte o filmes de novo no seu chat.')
+    if (redirectUri === undefined)
+      return plain(
+        400,
+        'O endereço de retorno deste aplicativo não confere. Conecte o filmes de novo no seu chat.',
+      )
     const state = single(params, 'state')
     const back = (error: string, description: string) =>
       this.toClient(redirectUri, {
@@ -735,14 +898,20 @@ export class OAuthServer {
         error_description: description,
         state,
       })
-    if (single(params, 'response_type') !== 'code') return back('unsupported_response_type', 'Only response_type=code.')
+    if (single(params, 'response_type') !== 'code')
+      return back('unsupported_response_type', 'Only response_type=code.')
     const codeChallenge = single(params, 'code_challenge')
-    if (single(params, 'code_challenge_method') !== 'S256' || !codeChallenge || !CHALLENGE.test(codeChallenge))
+    if (
+      single(params, 'code_challenge_method') !== 'S256' ||
+      !codeChallenge ||
+      !CHALLENGE.test(codeChallenge)
+    )
       return back('invalid_request', 'PKCE with S256 is required.')
     const scope = this.scope(single(params, 'scope'))
     if (scope === null) return back('invalid_scope', 'Unknown scope.')
     const resource = single(params, 'resource')
-    if (!this.sameResource(resource)) return back('invalid_target', 'Unknown resource.')
+    if (!this.sameResource(resource))
+      return back('invalid_target', 'Unknown resource.')
     const pending: Pending = {
       clientId: clientId!,
       redirectUri,
@@ -756,7 +925,11 @@ export class OAuthServer {
 
   /** A 303 back to the client with `values` in the query and the issuer
    * (RFC 9207). */
-  private toClient(redirectUri: string, values: Record<string, string | undefined>, cookies: string[] = []) {
+  private toClient(
+    redirectUri: string,
+    values: Record<string, string | undefined>,
+    cookies: string[] = [],
+  ) {
     const target = new URL(redirectUri)
     for (const [name, value] of Object.entries({
       ...values,
@@ -781,14 +954,31 @@ export class OAuthServer {
     signIn: AccountSignIn = (login) => this.options.accounts.signIn(login),
   ): Promise<Response> {
     const parsed = JSON.parse(payload) as Pending | { device: string }
-    if ('device' in parsed) return this.approveDevice(await signIn(identity), parsed.device, clear)
+    if ('device' in parsed)
+      return this.approveDevice(await signIn(identity), parsed.device, clear)
     const pending = parsed
     const signed = await signIn(identity)
     const refuse = (error: string, description: string) =>
-      this.toClient(pending.redirectUri, { error, error_description: description, state: pending.state }, [clear])
-    if (!signed) return refuse('temporarily_unavailable', 'The accounts could not be read; try again.')
-    if (signed.kind === 'claim') return refuse('access_denied', 'A Pessoa of filmes has this e-mail: claim her on the site first.')
-    if (signed.kind === 'limited') return refuse('access_denied', 'Too many new accounts from this network in the last hour; try again in an hour.')
+      this.toClient(
+        pending.redirectUri,
+        { error, error_description: description, state: pending.state },
+        [clear],
+      )
+    if (!signed)
+      return refuse(
+        'temporarily_unavailable',
+        'The accounts could not be read; try again.',
+      )
+    if (signed.kind === 'claim')
+      return refuse(
+        'access_denied',
+        'A Pessoa of filmes has this e-mail: claim her on the site first.',
+      )
+    if (signed.kind === 'limited')
+      return refuse(
+        'access_denied',
+        'Too many new accounts from this network in the last hour; try again in an hour.',
+      )
     const code = oauthServerRandom()
     const now = this.options.now()
     this.db((db) => {
@@ -809,14 +999,19 @@ export class OAuthServer {
         now + CODE_MS,
       )
     })
-    return this.toClient(pending.redirectUri, { code, state: pending.state }, [clear])
+    return this.toClient(pending.redirectUri, { code, state: pending.state }, [
+      clear,
+    ])
   }
 
   /** The gate on a code, a device code or a grant: its account, while it
    * is there and her own Pessoa is Dono. A row from before accounts has
    * only the e-mail, which finds the account. */
   private async holder(row: Row): Promise<Holder | null> {
-    const account = typeof row.account === 'string' ? row.account : await this.options.accounts.idByEmail(String(row.email))
+    const account =
+      typeof row.account === 'string'
+        ? row.account
+        : await this.options.accounts.idByEmail(String(row.email))
     if (!account) return null
     const owner = await this.options.accounts.login(account)
     return owner ? { account, owner } : null
@@ -825,9 +1020,11 @@ export class OAuthServer {
   /** The form of a token or revocation request, or the error to answer. */
   private async form(request: Request) {
     const type = request.headers.get('content-type') ?? ''
-    if (!type.toLowerCase().startsWith('application/x-www-form-urlencoded')) return oauthError('invalid_request', 'The body must be form-encoded.')
+    if (!type.toLowerCase().startsWith('application/x-www-form-urlencoded'))
+      return oauthError('invalid_request', 'The body must be form-encoded.')
     const text = await readBody(request)
-    if (text === null) return oauthError('invalid_request', 'The body is too big.')
+    if (text === null)
+      return oauthError('invalid_request', 'The body is too big.')
     return new URLSearchParams(text)
   }
 
@@ -838,7 +1035,10 @@ export class OAuthServer {
     if (grantType === 'authorization_code') return this.exchange(form)
     if (grantType === 'refresh_token') return this.refresh(form)
     if (grantType === DEVICE_GRANT) return this.deviceToken(form)
-    return oauthError('unsupported_grant_type', 'Only authorization_code, refresh_token and device_code.')
+    return oauthError(
+      'unsupported_grant_type',
+      'Only authorization_code, refresh_token and device_code.',
+    )
   }
 
   private async exchange(form: URLSearchParams) {
@@ -846,16 +1046,28 @@ export class OAuthServer {
     const verifier = single(form, 'code_verifier')
     const clientId = single(form, 'client_id')
     const redirectUri = single(form, 'redirect_uri')
-    if (!code || !clientId) return oauthError('invalid_request', 'code and client_id are required.')
+    if (!code || !clientId)
+      return oauthError('invalid_request', 'code and client_id are required.')
     // Consumed before any check, so a second use finds nothing.
-    const row = this.db((db) => db.prepare('DELETE FROM oauth_codes WHERE code_hash = ? RETURNING *').get(hash(code)))
-    const dead = () => oauthError('invalid_grant', 'The code is invalid or expired.')
+    const row = this.db((db) =>
+      db
+        .prepare('DELETE FROM oauth_codes WHERE code_hash = ? RETURNING *')
+        .get(hash(code)),
+    )
+    const dead = () =>
+      oauthError('invalid_grant', 'The code is invalid or expired.')
     if (!row || Number(row.expires_at) <= this.options.now()) return dead()
     if (row.client_id !== clientId) return dead()
-    if (redirectUri !== undefined && redirectUri !== row.redirect_uri) return oauthError('invalid_grant', 'redirect_uri does not match.')
-    if (!verifier || !VERIFIER.test(verifier) || !sameHash(hash(verifier), String(row.code_challenge)))
+    if (redirectUri !== undefined && redirectUri !== row.redirect_uri)
+      return oauthError('invalid_grant', 'redirect_uri does not match.')
+    if (
+      !verifier ||
+      !VERIFIER.test(verifier) ||
+      !sameHash(hash(verifier), String(row.code_challenge))
+    )
       return oauthError('invalid_grant', 'The PKCE verifier does not match.')
-    if (!this.sameResource(single(form, 'resource'))) return oauthError('invalid_target', 'Unknown resource.')
+    if (!this.sameResource(single(form, 'resource')))
+      return oauthError('invalid_target', 'Unknown resource.')
     const holder = await this.holder(row)
     if (!holder) return dead()
     return this.grant(clientId, row, holder)
@@ -869,7 +1081,15 @@ export class OAuthServer {
       db.prepare(
         `INSERT INTO oauth_grants (grant_id, client_id, email, scope, resource,
           created_at, account) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(grantId, clientId, holder.owner.email, String(row.scope), String(row.resource), this.options.now(), holder.account)
+      ).run(
+        grantId,
+        clientId,
+        holder.owner.email,
+        String(row.scope),
+        String(row.resource),
+        this.options.now(),
+        holder.account,
+      )
       return this.issue(db, grantId, String(row.scope))
     })
   }
@@ -880,20 +1100,31 @@ export class OAuthServer {
     const form = await this.form(request)
     if (form instanceof Response) return form
     const clientId = single(form, 'client_id')
-    if (!clientId || !this.client(clientId)) return oauthError('invalid_client', 'Unknown client.', 401)
+    if (!clientId || !this.client(clientId))
+      return oauthError('invalid_client', 'Unknown client.', 401)
     const scope = this.scope(single(form, 'scope'))
     if (scope === null) return oauthError('invalid_scope', 'Unknown scope.')
-    if (!this.sameResource(single(form, 'resource'))) return oauthError('invalid_target', 'Unknown resource.')
+    if (!this.sameResource(single(form, 'resource')))
+      return oauthError('invalid_target', 'Unknown resource.')
     const deviceCode = oauthServerRandom()
     const code = userCode()
     const now = this.options.now()
     this.db((db) => {
-      db.prepare('DELETE FROM oauth_device_codes WHERE expires_at <= ?').run(now)
+      db.prepare('DELETE FROM oauth_device_codes WHERE expires_at <= ?').run(
+        now,
+      )
       db.prepare(
         `INSERT INTO oauth_device_codes
           (device_hash, user_hash, client_id, scope, resource, expires_at)
           VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(hash(deviceCode), hash(typedCode(code)), clientId, scope, this.resource, now + DEVICE_MS)
+      ).run(
+        hash(deviceCode),
+        hash(typedCode(code)),
+        clientId,
+        scope,
+        this.resource,
+        now + DEVICE_MS,
+      )
     })
     const page = `${this.options.origin}/oauth/device`
     return json({
@@ -961,13 +1192,19 @@ export class OAuthServer {
   private async deviceLogin(request: Request) {
     const site = request.headers.get('sec-fetch-site')
     const origin = request.headers.get('origin')
-    const ours = site !== null ? site === 'same-origin' : origin === null || origin === this.options.origin
+    const ours =
+      site !== null
+        ? site === 'same-origin'
+        : origin === null || origin === this.options.origin
     if (!ours) return plain(403, 'Pedido de outro site.')
     const form = await this.form(request)
     if (form instanceof Response) return form
     const device = this.waitingDevice(single(form, 'user_code'))
     if (!device) return this.devicePage(null, true)
-    return this.options.google.start('mcp', JSON.stringify({ device: device.key }))
+    return this.options.google.start(
+      'mcp',
+      JSON.stringify({ device: device.key }),
+    )
   }
 
   /** The Google callback of a device login: the account of the login, made
@@ -976,7 +1213,11 @@ export class OAuthServer {
   private approveDevice(signed: SignIn | null, key: string, clear: string) {
     const page = signed
       ? this.deviceAnswer(signed, key)
-      : devicePage('Não deu para entrar', '<p>Não deu para ler a sua conta agora. Tente de novo daqui a pouco.</p>', 503)
+      : devicePage(
+          'Não deu para entrar',
+          '<p>Não deu para ler a sua conta agora. Tente de novo daqui a pouco.</p>',
+          503,
+        )
     page.headers.append('set-cookie', clear)
     return page
   }
@@ -994,16 +1235,31 @@ export class OAuthServer {
             `UPDATE oauth_device_codes SET email = ?, account = ?, denied = ?
               WHERE user_hash = ? AND email IS NULL AND denied = 0 AND expires_at > ?`,
           )
-          .run(account?.login.email ?? null, account?.account ?? null, account ? 0 : 1, key, this.options.now()).changes,
+          .run(
+            account?.login.email ?? null,
+            account?.account ?? null,
+            account ? 0 : 1,
+            key,
+            this.options.now(),
+          ).changes,
     )
-    if (!changed) return devicePage('O código expirou', '<p>Peça um novo código ao aplicativo e tente de novo.</p>', 400)
+    if (!changed)
+      return devicePage(
+        'O código expirou',
+        '<p>Peça um novo código ao aplicativo e tente de novo.</p>',
+        400,
+      )
     if (account)
       return devicePage(
         'Pronto, conectado',
         `<p>O aplicativo agora usa o filmes como ${escapeHtml(account.login.person)}. Feche esta página e volte a ele.</p>`,
       )
     return signed.kind === 'limited'
-      ? devicePage('Muitas contas novas', '<p>Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.</p>', 429)
+      ? devicePage(
+          'Muitas contas novas',
+          '<p>Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.</p>',
+          429,
+        )
       : devicePage(
           'Esta Pessoa precisa ser reivindicada',
           '<p>Uma Pessoa do filmes já tem o e-mail desta conta do Google. Entre no site para reivindicá-la e depois conecte o aplicativo de novo.</p>',
@@ -1016,25 +1272,46 @@ export class OAuthServer {
   private async deviceToken(form: URLSearchParams) {
     const code = single(form, 'device_code')
     const clientId = single(form, 'client_id')
-    if (!code || !clientId) return oauthError('invalid_request', 'device_code and client_id are required.')
+    if (!code || !clientId)
+      return oauthError(
+        'invalid_request',
+        'device_code and client_id are required.',
+      )
     const now = this.options.now()
     const row = this.db((db) => {
-      const found = db.prepare('SELECT * FROM oauth_device_codes WHERE device_hash = ?').get(hash(code))
+      const found = db
+        .prepare('SELECT * FROM oauth_device_codes WHERE device_hash = ?')
+        .get(hash(code))
       if (!found || found.client_id !== clientId) return null
-      const done = found.email !== null || Number(found.denied) === 1 || Number(found.expires_at) <= now
-      if (done) db.prepare('DELETE FROM oauth_device_codes WHERE device_hash = ?').run(hash(code))
-      else db.prepare('UPDATE oauth_device_codes SET polled_at = ? WHERE device_hash = ?').run(now, hash(code))
+      const done =
+        found.email !== null ||
+        Number(found.denied) === 1 ||
+        Number(found.expires_at) <= now
+      if (done)
+        db.prepare('DELETE FROM oauth_device_codes WHERE device_hash = ?').run(
+          hash(code),
+        )
+      else
+        db.prepare(
+          'UPDATE oauth_device_codes SET polled_at = ? WHERE device_hash = ?',
+        ).run(now, hash(code))
       return found
     })
     if (!row) return oauthError('invalid_grant', 'The device code is invalid.')
-    if (Number(row.expires_at) <= now) return oauthError('expired_token', 'The device code expired.')
-    if (Number(row.denied) === 1) return oauthError('access_denied', 'A Pessoa of filmes has this e-mail: claim her on the site first.')
+    if (Number(row.expires_at) <= now)
+      return oauthError('expired_token', 'The device code expired.')
+    if (Number(row.denied) === 1)
+      return oauthError(
+        'access_denied',
+        'A Pessoa of filmes has this e-mail: claim her on the site first.',
+      )
     if (row.email === null)
       return now - Number(row.polled_at) < DEVICE_INTERVAL_SECONDS * 1000
         ? oauthError('slow_down', 'Poll less often.')
         : oauthError('authorization_pending', 'The Dono has not logged in yet.')
     const holder = await this.holder(row)
-    if (!holder) return oauthError('access_denied', 'The account is no longer there.')
+    if (!holder)
+      return oauthError('access_denied', 'The account is no longer there.')
     return this.grant(clientId, row, holder)
   }
 
@@ -1061,8 +1338,13 @@ export class OAuthServer {
   private async refresh(form: URLSearchParams) {
     const token = single(form, 'refresh_token')
     const clientId = single(form, 'client_id')
-    if (!token || !clientId) return oauthError('invalid_request', 'refresh_token and client_id are required.')
-    const dead = () => oauthError('invalid_grant', 'The refresh token is invalid or expired.')
+    if (!token || !clientId)
+      return oauthError(
+        'invalid_request',
+        'refresh_token and client_id are required.',
+      )
+    const dead = () =>
+      oauthError('invalid_grant', 'The refresh token is invalid or expired.')
     // The gate before the transaction, which cannot wait for it; the
     // rotation checks the grant still has the account the gate let in.
     const grant = this.db((db) =>
@@ -1078,7 +1360,15 @@ export class OAuthServer {
     return this.db((db) => {
       db.exec('BEGIN IMMEDIATE')
       try {
-        const answer = this.rotate(db, token, holder?.account ?? null, clientId, single(form, 'scope'), single(form, 'resource'), dead)
+        const answer = this.rotate(
+          db,
+          token,
+          holder?.account ?? null,
+          clientId,
+          single(form, 'scope'),
+          single(form, 'resource'),
+          dead,
+        )
         db.exec('COMMIT')
         return answer
       } catch (error) {
@@ -1104,18 +1394,26 @@ export class OAuthServer {
       )
       .get(hash(token))
     if (!row || Number(row.expires_at) <= this.options.now()) return dead()
-    const grant = db.prepare('SELECT * FROM oauth_grants WHERE grant_id = ?').get(row.grant_id)
+    const grant = db
+      .prepare('SELECT * FROM oauth_grants WHERE grant_id = ?')
+      .get(row.grant_id)
     if (!grant || grant.client_id !== clientId) return dead()
     if (account === null || (grant.account ?? account) !== account) {
-      db.prepare('DELETE FROM oauth_grants WHERE grant_id = ?').run(row.grant_id)
+      db.prepare('DELETE FROM oauth_grants WHERE grant_id = ?').run(
+        row.grant_id,
+      )
       return dead()
     }
     keepAccount(db, String(row.grant_id), account)
     const granted = new Set(String(grant.scope).split(' '))
     const asked = scope?.split(' ').filter(Boolean) ?? []
-    if (!asked.every((s) => granted.has(s))) return oauthError('invalid_scope', 'The scope is wider than the grant.')
-    if (!this.sameResource(resource)) return oauthError('invalid_target', 'Unknown resource.')
-    db.prepare(`DELETE FROM oauth_tokens WHERE grant_id = ? AND kind = 'access'`).run(row.grant_id)
+    if (!asked.every((s) => granted.has(s)))
+      return oauthError('invalid_scope', 'The scope is wider than the grant.')
+    if (!this.sameResource(resource))
+      return oauthError('invalid_target', 'Unknown resource.')
+    db.prepare(
+      `DELETE FROM oauth_tokens WHERE grant_id = ? AND kind = 'access'`,
+    ).run(row.grant_id)
     return this.issue(db, String(row.grant_id), String(grant.scope))
   }
 
@@ -1156,8 +1454,13 @@ export class OAuthServer {
         .get(CHATGPT_CALLBACK, hash(token), this.options.now()),
     )
     const holder = row ? await this.holder(row) : null
-    if (!row || !holder) throw new OAuthError(OAuthErrorCode.InvalidToken, 'The token is invalid or expired.')
-    if (row.account === null) this.db((db) => keepAccount(db, String(row.grant_id), holder.account))
+    if (!row || !holder)
+      throw new OAuthError(
+        OAuthErrorCode.InvalidToken,
+        'The token is invalid or expired.',
+      )
+    if (row.account === null)
+      this.db((db) => keepAccount(db, String(row.grant_id), holder.account))
     return {
       token,
       clientId: String(row.client_id),
@@ -1175,20 +1478,33 @@ export class OAuthServer {
 
 /** A grant from before accounts keeps the account its e-mail found. */
 const keepAccount = (db: AuthDatabase, grantId: string, account: string) =>
-  db.prepare('UPDATE oauth_grants SET account = ? WHERE grant_id = ? AND account IS NULL').run(account, grantId)
+  db
+    .prepare(
+      'UPDATE oauth_grants SET account = ? WHERE grant_id = ? AND account IS NULL',
+    )
+    .run(account, grantId)
 
 /** The account `verifyAccessToken` put on a verified token. */
-export const accountOf = (authInfo: AuthInfo | undefined): string | null => (authInfo?.extra?.account as string | undefined) ?? null
+export const accountOf = (authInfo: AuthInfo | undefined): string | null =>
+  (authInfo?.extra?.account as string | undefined) ?? null
 
 /** The slug of the account's own Pessoa `verifyAccessToken` put on a
  * verified token. */
-export const ownerOf = (authInfo: AuthInfo | undefined): string | null => (authInfo?.extra?.owner as Owner | undefined)?.person ?? null
+export const ownerOf = (authInfo: AuthInfo | undefined): string | null =>
+  (authInfo?.extra?.owner as Owner | undefined)?.person ?? null
 
 /** Whether that Dono has `admin: true` (read with her on every request). */
-export const adminOf = (authInfo: AuthInfo | undefined): boolean => (authInfo?.extra?.owner as Owner | undefined)?.admin === true
+export const adminOf = (authInfo: AuthInfo | undefined): boolean =>
+  (authInfo?.extra?.owner as Owner | undefined)?.admin === true
 
 const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
+  text.replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
+        char
+      ]!,
+  )
 
 /** A small page of its own, outside the app: the device flow is reached
  * from any phone, logged in or not, and needs no script. */
@@ -1285,7 +1601,8 @@ function redirect(location: string, cookies: string[] = []) {
   return new Response(null, { status: 303, headers })
 }
 
-const refused = (refusal: LoginRefusal, cookies: string[] = []) => redirect(`/entrar?recusa=${refusal}`, cookies)
+const refused = (refusal: LoginRefusal, cookies: string[] = []) =>
+  redirect(`/entrar?recusa=${refusal}`, cookies)
 
 const authPlain = (status: number, message: string) =>
   new Response(message, {
@@ -1313,7 +1630,10 @@ export class Auth {
     this.sessionName = this.secure ? '__Host-session' : 'local-session'
     const { origin, clientId, clientSecret } = options
     this.google =
-      origin && clientId && clientSecret && (this.secure || LOCAL_ORIGIN.test(origin))
+      origin &&
+      clientId &&
+      clientSecret &&
+      (this.secure || LOCAL_ORIGIN.test(origin))
         ? new GoogleLogin({
             database: () => this.database(),
             clientId,
@@ -1348,7 +1668,9 @@ export class Auth {
 
   /** The live login cookie's account (null for a session from before
    * accounts), its e-mail and the cookie's hash. Not a gate: `current` is. */
-  verifiedSession(request: Request): { email: string; account: string | null; hash: string } | null {
+  verifiedSession(
+    request: Request,
+  ): { email: string; account: string | null; hash: string } | null {
     const token = readCookie(request, this.sessionName)
     if (!token || !this.google) return null
     const sessionHash = hash(token)
@@ -1363,7 +1685,8 @@ export class Auth {
   async current(request: Request): Promise<Owner | null> {
     const login = this.verifiedSession(request)
     if (!login) return null
-    const account = login.account ?? (await this.options.accounts.idByEmail(login.email))
+    const account =
+      login.account ?? (await this.options.accounts.idByEmail(login.email))
     if (!account) return null
     const owner = await this.options.accounts.login(account)
     // The rest of the request runs as her Conta (#516).
@@ -1376,8 +1699,12 @@ export class Auth {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/auth/')) return null
     if (url.pathname === '/auth/google' && request.method === 'GET')
-      return this.start(url.searchParams.get('reivindicar'), url.searchParams.get('voltar'))
-    if (url.pathname === '/auth/callback' && request.method === 'GET') return this.callback(request)
+      return this.start(
+        url.searchParams.get('reivindicar'),
+        url.searchParams.get('voltar'),
+      )
+    if (url.pathname === '/auth/callback' && request.method === 'GET')
+      return this.callback(request)
     if (url.pathname === '/auth/logout' && request.method === 'POST')
       return request.headers.get('origin') === this.options.origin
         ? this.logout(request)
@@ -1389,36 +1716,53 @@ export class Auth {
    * (#1175), or the claim of a Link de reivindicação (#521). */
   private start(chave: string | null, back: string | null) {
     if (!this.google) return refused('indisponivel')
-    return isClaimKey(chave) && this.options.claims ? this.google.start('claim', chave) : this.google.start('web', loginBack(back) ?? '')
+    return isClaimKey(chave) && this.options.claims
+      ? this.google.start('claim', chave)
+      : this.google.start('web', loginBack(back) ?? '')
   }
 
   private async callback(request: Request) {
     if (!this.google) return refused('indisponivel')
     const clear = this.google.clearCookie()
     const result = await this.google.finish(request)
-    if (!result.ok) return refused(result.reason === 'expired' ? 'expirou' : 'google', [clear])
+    if (!result.ok)
+      return refused(result.reason === 'expired' ? 'expirou' : 'google', [
+        clear,
+      ])
     const ip = clientIpHash(request)
     const signIn = (identity: GoogleIdentity) => this.signIn(identity, ip)
     // The MCP connector's login (`auth.ts`) answers its client; it
     // makes the account too, as below, under the same limit.
-    if (result.purpose === 'mcp' && this.oauth) return this.oauth.resume(result, result.payload, clear, signIn)
+    if (result.purpose === 'mcp' && this.oauth)
+      return this.oauth.resume(result, result.payload, clear, signIn)
     if (result.purpose === 'claim') return this.claim(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
     const signed = await signIn(result)
     if (!signed) return refused('indisponivel', [clear])
     if (signed.kind === 'claim') return refused('reivindicar', [clear])
     if (signed.kind === 'limited') return refused('muitas-contas', [clear])
-    return redirect(loginBack(result.payload) ?? '/', [this.createSession(request, signed.login.email, signed.account), clear])
+    return redirect(loginBack(result.payload) ?? '/', [
+      this.createSession(request, signed.login.email, signed.account),
+      clear,
+    ])
   }
 
   /** A Link de reivindicação's login (#521): the account becomes the
    * Pessoa and lands on her page, or goes back to the link with why not. */
-  private async claim(request: Request, identity: GoogleIdentity & { payload: string }, clear: string) {
-    const done = (await this.options.claims?.claim(identity.payload, identity)) ?? null
+  private async claim(
+    request: Request,
+    identity: GoogleIdentity & { payload: string },
+    clear: string,
+  ) {
+    const done =
+      (await this.options.claims?.claim(identity.payload, identity)) ?? null
     const landing = claimLanding(identity.payload, done)
     return landing.account === null
       ? redirect(landing.location, [clear])
-      : redirect(landing.location, [this.createSession(request, landing.email, landing.account), clear])
+      : redirect(landing.location, [
+          this.createSession(request, landing.email, landing.account),
+          clear,
+        ])
   }
 
   /** The login's account, made only while the client's IP may still make
@@ -1440,7 +1784,9 @@ export class Auth {
     const db = this.database()
     try {
       db.prepare('DELETE FROM sign_ups WHERE at <= ?').run(this.now() - HOUR)
-      const row = db.prepare('SELECT COUNT(*) AS n FROM sign_ups WHERE ip_hash = ?').get(ip)
+      const row = db
+        .prepare('SELECT COUNT(*) AS n FROM sign_ups WHERE ip_hash = ?')
+        .get(ip)
       return Number(row?.n ?? 0) < limit
     } finally {
       db.close()
@@ -1450,7 +1796,10 @@ export class Auth {
   private countSignUp(ip: string) {
     const db = this.database()
     try {
-      db.prepare('INSERT INTO sign_ups (ip_hash, at) VALUES (?, ?)').run(ip, this.now())
+      db.prepare('INSERT INTO sign_ups (ip_hash, at) VALUES (?, ?)').run(
+        ip,
+        this.now(),
+      )
     } finally {
       db.close()
     }
@@ -1461,14 +1810,16 @@ export class Auth {
     const previous = readCookie(request, this.sessionName)
     const db = this.database()
     try {
-      db.prepare('DELETE FROM web_sessions WHERE expires_at <= ?').run(this.now())
-      if (previous) db.prepare('DELETE FROM web_sessions WHERE token_hash = ?').run(hash(previous))
-      db.prepare('INSERT INTO web_sessions (token_hash, email, expires_at, account) VALUES (?, ?, ?, ?)').run(
-        hash(token),
-        email,
-        this.now() + SESSION_SECONDS * 1000,
-        account,
+      db.prepare('DELETE FROM web_sessions WHERE expires_at <= ?').run(
+        this.now(),
       )
+      if (previous)
+        db.prepare('DELETE FROM web_sessions WHERE token_hash = ?').run(
+          hash(previous),
+        )
+      db.prepare(
+        'INSERT INTO web_sessions (token_hash, email, expires_at, account) VALUES (?, ?, ?, ?)',
+      ).run(hash(token), email, this.now() + SESSION_SECONDS * 1000, account)
     } finally {
       db.close()
     }
@@ -1479,14 +1830,23 @@ export class Auth {
    * tokens, and the Trakt attempts of the Pessoas that went leave
    * auth.sqlite, whose WAL is then emptied. The cookie that clears this
    * browser's. */
-  eraseAccount(gone: { account: string; email: string; people: readonly string[] }) {
+  eraseAccount(gone: {
+    account: string
+    email: string
+    people: readonly string[]
+  }) {
     const db = this.database()
     try {
       db.exec('BEGIN IMMEDIATE')
-      db.prepare('DELETE FROM web_sessions WHERE account = ? OR email = ?').run(gone.account, gone.email)
+      db.prepare('DELETE FROM web_sessions WHERE account = ? OR email = ?').run(
+        gone.account,
+        gone.email,
+      )
       // Each keeps its account since #524; one from before, only the e-mail.
       for (const table of ['oauth_grants', 'oauth_codes', 'oauth_device_codes'])
-        db.prepare(`DELETE FROM ${table} WHERE account = ? OR (account IS NULL AND email = ?)`).run(gone.account, gone.email)
+        db.prepare(
+          `DELETE FROM ${table} WHERE account = ? OR (account IS NULL AND email = ?)`,
+        ).run(gone.account, gone.email)
       for (const person of gone.people) {
         db.prepare('DELETE FROM trakt_attempts WHERE person = ?').run(person)
         db.prepare('DELETE FROM trakt_grants WHERE person = ?').run(person)
@@ -1505,7 +1865,9 @@ export class Auth {
     if (token) {
       const db = this.database()
       try {
-        db.prepare('DELETE FROM web_sessions WHERE token_hash = ?').run(hash(token))
+        db.prepare('DELETE FROM web_sessions WHERE token_hash = ?').run(
+          hash(token),
+        )
       } finally {
         db.close()
       }
@@ -1520,7 +1882,12 @@ export function authFromEnvironment(variables = process.env) {
   const env = serverEnv(variables)
   // A stand-in for Google, for the e2e only: honoured on a local origin, so
   // a stray variable on the VPS cannot send the login elsewhere.
-  const stub = env.GOOGLE_STUB_ORIGIN && env.APP_ORIGIN && LOCAL_ORIGIN.test(env.APP_ORIGIN) ? stubEndpoints(env.GOOGLE_STUB_ORIGIN) : undefined
+  const stub =
+    env.GOOGLE_STUB_ORIGIN &&
+    env.APP_ORIGIN &&
+    LOCAL_ORIGIN.test(env.APP_ORIGIN)
+      ? stubEndpoints(env.GOOGLE_STUB_ORIGIN)
+      : undefined
   return new Auth({
     origin: env.APP_ORIGIN,
     clientId: env.GOOGLE_CLIENT_ID,
@@ -1532,6 +1899,8 @@ export function authFromEnvironment(variables = process.env) {
   })
 }
 
-export const handleAuthRequest = (request: Request) => authFromEnvironment().handle(request)
+export const handleAuthRequest = (request: Request) =>
+  authFromEnvironment().handle(request)
 
-export const currentOwner = (request: Request) => requestMemo('owner', () => authFromEnvironment().current(request))
+export const currentOwner = (request: Request) =>
+  requestMemo('owner', () => authFromEnvironment().current(request))

@@ -1,14 +1,37 @@
 import { existsSync } from 'node:fs'
 import { Effect } from 'effect'
-import { authorOf, DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
+import {
+  authorOf,
+  DataStore,
+  ENGINE_AUTHOR,
+  type Author,
+} from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import { pyIsoDate, pyJoinWords, pyReprStr, casefold, pyStrip } from '../compat/text.ts'
+import {
+  pyIsoDate,
+  pyJoinWords,
+  pyReprStr,
+  casefold,
+  pyStrip,
+} from '../compat/text.ts'
 import { readRating, yamlToJson, checkPeopleQuota } from '../data/yaml.ts'
 import { statedStrength, type Kind, type Strength } from '../evidence/ruler.ts'
-import { personPredictionError, type PersonPredictionError } from '../recommendation/similarity.ts'
-import { Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  personPredictionError,
+  type PersonPredictionError,
+} from '../recommendation/similarity.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { Owner, requestToday, Run, AccountAccess } from '../runtime/Run.ts'
-import { missingDatabase, Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  missingDatabase,
+  Sqlite,
+  type Connection,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
 import {
   onlyGenre,
   questionId,
@@ -54,7 +77,12 @@ import {
   SETUP_STEPS,
   type SetupStep,
 } from './Person.ts'
-import { displayTitlesOf, titleColumnsSql, titlesOfRow, imdbGenresOf } from '../catalog/title.ts'
+import {
+  displayTitlesOf,
+  titleColumnsSql,
+  titlesOfRow,
+  imdbGenresOf,
+} from '../catalog/title.ts'
 import { sagaLabel } from '../catalog/list-filters.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
@@ -191,7 +219,8 @@ export interface PersonView extends PersonSummary {
 }
 
 /** `edited` when the item has one. */
-const editedOf = (item: { readonly edited?: string }) => (item.edited === undefined ? {} : { edited: item.edited })
+const editedOf = (item: { readonly edited?: string }) =>
+  item.edited === undefined ? {} : { edited: item.edited }
 
 const summary = (person: Person): PersonSummary => ({
   person: person.slug,
@@ -209,7 +238,10 @@ export const vetoJson = (slug: string, veto: Veto): VetoJson => ({
   factId: vetoId(slug, veto),
 })
 
-export const openQuestionJson = (slug: string, question: OpenQuestion): OpenQuestionJson => ({
+export const openQuestionJson = (
+  slug: string,
+  question: OpenQuestion,
+): OpenQuestionJson => ({
   text: question.text,
   subject: question.subject,
   label: question.label,
@@ -218,7 +250,12 @@ export const openQuestionJson = (slug: string, question: OpenQuestion): OpenQues
   factId: questionId(slug, question),
 })
 
-export const statementJson = (table: StatementTable, slug: string, statement: Statement, today: string): StatementJson => {
+export const statementJson = (
+  table: StatementTable,
+  slug: string,
+  statement: Statement,
+  today: string,
+): StatementJson => {
   const kind = table === 'declarados' ? 'stated' : 'report'
   return {
     text: statement.text,
@@ -261,10 +298,17 @@ export const writePerson = <A, E, R>(
   message: string,
   use: (db: Connection | null) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | PersonWriteError, R | DataStore> =>
-  Effect.flatMap(DataStore, (writer) => writer.transactionFiles({ author: by.author ?? ENGINE_AUTHOR, message }, use))
+  Effect.flatMap(DataStore, (writer) =>
+    writer.transactionFiles(
+      { author: by.author ?? ENGINE_AUTHOR, message },
+      use,
+    ),
+  )
 
 /** The database for a Catalog lookup; without one, `missing_database`. */
-export const required = (db: Connection | null): Effect.Effect<Connection, EngineError, Environment> =>
+export const required = (
+  db: Connection | null,
+): Effect.Effect<Connection, EngineError, Environment> =>
   db !== null
     ? Effect.succeed(db)
     : Effect.flatMap(
@@ -277,16 +321,21 @@ export const savePersonAndSync = (
   db: Connection | null,
   person: Person,
 ): Effect.Effect<void, EngineError, Environment | DataStore> =>
-  Effect.andThen(savePerson(person), () => (db === null ? Effect.void : syncPerson(db, person)))
+  Effect.andThen(savePerson(person), () =>
+    db === null ? Effect.void : syncPerson(db, person),
+  )
 
 // --- arguments ---------------------------------------------------------------
 
-export const invalidUsage = (message: string) => engineError('invalid_usage', message)
+export const invalidUsage = (message: string) =>
+  engineError('invalid_usage', message)
 
 /** The text as said, one space between words; never empty. */
 export const textOf = (text: string) => {
   const words = pyJoinWords(text)
-  return words === '' ? Effect.fail(invalidUsage('o texto não pode ser vazio')) : Effect.succeed(words)
+  return words === ''
+    ? Effect.fail(invalidUsage('o texto não pode ser vazio'))
+    : Effect.succeed(words)
 }
 
 /** Where it came from: never empty, never with the body's separator. */
@@ -302,7 +351,10 @@ export const dateOf = (date: string | undefined) =>
   Effect.gen(function* () {
     if (date === undefined) return (yield* Run).today
     const iso = pyIsoDate(date)
-    if (iso === null) return yield* invalidUsage(`data inválida: ${pyReprStr(date)} (use AAAA-MM-DD)`)
+    if (iso === null)
+      return yield* invalidUsage(
+        `data inválida: ${pyReprStr(date)} (use AAAA-MM-DD)`,
+      )
     return iso
   })
 
@@ -315,10 +367,14 @@ export interface NewPersonInput extends WrittenBy, NewPerson {}
 const newBirthYear = ({ birthYear, name, owner }: NewPerson) =>
   birthYear === undefined
     ? Effect.void
-    : Effect.flatMap(Run, ({ today }) => checkBirthYear(birthYear, { name, owner: owner ?? false }, today))
+    : Effect.flatMap(Run, ({ today }) =>
+        checkBirthYear(birthYear, { name, owner: owner ?? false }, today),
+      )
 
 /** Creates the Pessoa's file (`pessoa criar`). */
-export const personCreate = (input: NewPersonInput): Effect.Effect<PersonSummary, PersonWriteError, PersonServices> =>
+export const personCreate = (
+  input: NewPersonInput,
+): Effect.Effect<PersonSummary, PersonWriteError, PersonServices> =>
   Effect.andThen(
     // Past the Conta's quota, nothing is written (#527); nor with a birth
     // year that is no child's (#1222).
@@ -336,7 +392,8 @@ export const personCreate = (input: NewPersonInput): Effect.Effect<PersonSummary
     ).pipe(Effect.tap(({ person }) => keepCreated(person))),
   )
 
-const NO_DATABASE_WARNING = 'banco não encontrado: as Notas aparecem depois de `reconstruir`'
+const NO_DATABASE_WARNING =
+  'banco não encontrado: as Notas aparecem depois de `reconstruir`'
 
 /** Her Declarados that live outside her file: from a Letterboxd import or
  * a Feedback comment. */
@@ -378,7 +435,9 @@ const ratingsOf = (db: Connection, slug: string) =>
     (rows) =>
       rows.map((row): RatingJson => ({
         filmId: String(row.filme_id),
-        ...(row.no_catalogo === null ? { title: null, originalTitle: null } : titlesOfRow(row)),
+        ...(row.no_catalogo === null
+          ? { title: null, originalTitle: null }
+          : titlesOfRow(row)),
         rating: Number(row.nota),
         date: String(row.data),
         source: String(row.fonte),
@@ -391,13 +450,21 @@ const ratingsOf = (db: Connection, slug: string) =>
 export const personView = (
   name: string,
   options: { predictionError?: boolean; tasteAnalysis?: boolean } = {},
-): Effect.Effect<PersonView, EngineError | SqliteError, Environment | Sqlite | Run | DataStore> =>
+): Effect.Effect<
+  PersonView,
+  EngineError | SqliteError,
+  Environment | Sqlite | Run | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(name)
     const { today } = yield* Run
     const slug = person.slug
-    const stated = (yield* items(person, 'stated')).map((s) => statementJson('declarados', slug, s, today))
-    const reports = (yield* items(person, 'reports')).map((s) => statementJson('relatos', slug, s, today))
+    const stated = (yield* items(person, 'stated')).map((s) =>
+      statementJson('declarados', slug, s, today),
+    )
+    const reports = (yield* items(person, 'reports')).map((s) =>
+      statementJson('relatos', slug, s, today),
+    )
     const seen = (yield* items(person, 'seen')).map((s) => seenJson(slug, s))
     const view = {
       ...summary(person),
@@ -424,14 +491,24 @@ export const personView = (
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const imported = yield* importedStated(db, slug, today)
-        const predictionError = options.predictionError ? yield* personPredictionError(db, path, slug, env.weights, today) : null
-        const tasteAnalysis = options.tasteAnalysis ? yield* personTasteAnalysis(db, slug, env.weights) : null
+        const predictionError = options.predictionError
+          ? yield* personPredictionError(db, path, slug, env.weights, today)
+          : null
+        const tasteAnalysis = options.tasteAnalysis
+          ? yield* personTasteAnalysis(db, slug, env.weights)
+          : null
         const statements = [...stated, ...imported]
         const titles = yield* displayTitlesOf(db, [
-          ...[...statements, ...reports, ...view.vetoes].flatMap((s) => (s.target === null ? [] : [s.target])),
+          ...[...statements, ...reports, ...view.vetoes].flatMap((s) =>
+            s.target === null ? [] : [s.target],
+          ),
           ...seen.map((s) => s.film),
         ])
-        const titled = <T extends { target: string | null; label: string | null }>(s: T): T => {
+        const titled = <
+          T extends { target: string | null; label: string | null },
+        >(
+          s: T,
+        ): T => {
           const title = s.target === null ? undefined : titles.get(s.target)
           return title === undefined ? s : { ...s, label: title }
         }
@@ -488,20 +565,28 @@ export interface ReportResult {
 
 /** The Declarado or Relato the input states, checked against its flags;
  * the label and `specific` come from the Catalog when it names a target. */
-export const statementOf = (input: StatementInput, defaultSource: string, db: Connection | null) =>
+export const statementOf = (
+  input: StatementInput,
+  defaultSource: string,
+  db: Connection | null,
+) =>
   Effect.gen(function* () {
     const target = input.target || null
     const reaction = input.reaction ?? null
-    if (reaction !== null && target === null) return yield* invalidUsage('--reacao precisa de --filme ou --entidade')
+    if (reaction !== null && target === null)
+      return yield* invalidUsage('--reacao precisa de --filme ou --entidade')
     if (input.review && input.specific === false)
-      return yield* invalidUsage('review ou tag da própria Pessoa é sempre específico')
+      return yield* invalidUsage(
+        'review ou tag da própria Pessoa é sempre específico',
+      )
     const source = yield* sourceOf(input.source ?? defaultSource)
     let label: string | null = null
     let specific = input.specific
     if (target !== null) {
       const connection = yield* required(db)
       label = yield* targetLabel(connection, target)
-      if (specific === undefined) specific = !(yield* onlyGenre(connection, target))
+      if (specific === undefined)
+        specific = !(yield* onlyGenre(connection, target))
     }
     if (input.review) specific = true
     const statement: Statement = {
@@ -516,47 +601,73 @@ export const statementOf = (input: StatementInput, defaultSource: string, db: Co
     return statement
   })
 
-const recordStatement = (table: StatementTable, input: StatementInput, defaultSource: string) =>
-  writePerson(input, `pessoa ${table === 'declarados' ? 'declarar' : 'relatar'} ${input.person}: ${input.text}`, (db) =>
-    Effect.gen(function* () {
-      const person = yield* resolvePerson(input.person)
-      // The logged-in Dono speaks for herself; another Dono's taste can
-      // come as a Relato. With no login, any Dono, as Python.
-      const owner = yield* Owner
-      const speaker = owner === null ? person.owner : person.slug === owner
-      if (table === 'relatos' && speaker) return yield* invalidUsage('o Dono falando do próprio gosto é Declarado, não Relato')
-      const statement = yield* statementOf(input, defaultSource, db)
-      const section = table === 'declarados' ? 'stated' : 'reports'
-      const { person: updated, added } = yield* addItem(person, section, statement)
-      if (added) yield* savePersonAndSync(db, updated)
-      const { today } = yield* Run
-      return {
-        person: person.slug,
-        json: statementJson(table, person.slug, statement, today),
-        added,
-      }
-    }),
+const recordStatement = (
+  table: StatementTable,
+  input: StatementInput,
+  defaultSource: string,
+) =>
+  writePerson(
+    input,
+    `pessoa ${table === 'declarados' ? 'declarar' : 'relatar'} ${input.person}: ${input.text}`,
+    (db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        // The logged-in Dono speaks for herself; another Dono's taste can
+        // come as a Relato. With no login, any Dono, as Python.
+        const owner = yield* Owner
+        const speaker = owner === null ? person.owner : person.slug === owner
+        if (table === 'relatos' && speaker)
+          return yield* invalidUsage(
+            'o Dono falando do próprio gosto é Declarado, não Relato',
+          )
+        const statement = yield* statementOf(input, defaultSource, db)
+        const section = table === 'declarados' ? 'stated' : 'reports'
+        const { person: updated, added } = yield* addItem(
+          person,
+          section,
+          statement,
+        )
+        if (added) yield* savePersonAndSync(db, updated)
+        const { today } = yield* Run
+        return {
+          person: person.slug,
+          json: statementJson(table, person.slug, statement, today),
+          added,
+        }
+      }),
   )
 
 /** Records a Declarado: what the Pessoa said of her own taste (`pessoa
  * declarar`). */
-export const personState = (input: StatementInput): Effect.Effect<StatedResult, PersonWriteError, PersonServices> =>
-  Effect.map(recordStatement('declarados', input, 'conversa com o Dono'), (r) => ({
-    person: r.person,
-    stated: r.json,
-    new: r.added,
-  }))
+export const personState = (
+  input: StatementInput,
+): Effect.Effect<StatedResult, PersonWriteError, PersonServices> =>
+  Effect.map(
+    recordStatement('declarados', input, 'conversa com o Dono'),
+    (r) => ({
+      person: r.person,
+      stated: r.json,
+      new: r.added,
+    }),
+  )
 
 /** Records a Relato: what the Dono knows of another Pessoa's taste
  * (`pessoa relatar`). Never a review. */
 export const personReport = (
   input: Omit<StatementInput, 'review'>,
 ): Effect.Effect<ReportResult, PersonWriteError, PersonServices> =>
-  Effect.map(recordStatement('relatos', { ...input, review: false }, 'descrição do Dono'), (r) => ({
-    person: r.person,
-    report: r.json,
-    new: r.added,
-  }))
+  Effect.map(
+    recordStatement(
+      'relatos',
+      { ...input, review: false },
+      'descrição do Dono',
+    ),
+    (r) => ({
+      person: r.person,
+      report: r.json,
+      new: r.added,
+    }),
+  )
 
 export interface SeenInput extends WrittenBy, WatchFields {
   /** Slug, name or alias; "dono" is the Dono. */
@@ -580,13 +691,20 @@ export interface SeenResult {
 
 /** Records that the Pessoa has seen the film, with her Nota when given
  * (`pessoa visto`). */
-export const personSeen = (input: SeenInput): Effect.Effect<SeenResult, PersonWriteError, PersonServices> =>
+export const personSeen = (
+  input: SeenInput,
+): Effect.Effect<SeenResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa visto ${input.person}: ${input.film}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
       if (!input.film.startsWith('tt'))
-        return yield* invalidUsage(`--filme precisa ser um ID de filme (tt...), não ${pyReprStr(input.film)}`)
-      const rating = input.rating === undefined ? null : (yield* readRating(input.rating)).rating
+        return yield* invalidUsage(
+          `--filme precisa ser um ID de filme (tt...), não ${pyReprStr(input.film)}`,
+        )
+      const rating =
+        input.rating === undefined
+          ? null
+          : (yield* readRating(input.rating)).rating
       const label = yield* targetLabel(yield* required(db), input.film)
       const { today } = yield* Run
       const seen: Seen = {
@@ -628,7 +746,8 @@ export interface SwipeTutorialResult {
 }
 
 /** The day she saw the tutorial, or null: the link shows it while null. */
-export const swipeTutorialSeen = (person: string) => Effect.map(resolvePerson(person), (p) => p.swipeTutorial ?? null)
+export const swipeTutorialSeen = (person: string) =>
+  Effect.map(resolvePerson(person), (p) => p.swipeTutorial ?? null)
 
 /** Keeps that she finished or skipped the tutorial; a second time
  * changes nothing. */
@@ -637,7 +756,8 @@ export const swipeTutorialDone = (
 ): Effect.Effect<SwipeTutorialResult, PersonWriteError, PersonServices> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    if (person.swipeTutorial !== undefined) return { person: person.slug, date: person.swipeTutorial, new: false }
+    if (person.swipeTutorial !== undefined)
+      return { person: person.slug, date: person.swipeTutorial, new: false }
     const date = yield* requestToday
     const author =
       input.by === undefined
@@ -646,8 +766,10 @@ export const swipeTutorialDone = (
             Effect.map(authorOf),
             Effect.orElseSucceed(() => ENGINE_AUTHOR),
           )
-    yield* writePerson({ author }, `pessoa tutorial do swipe ${person.slug}`, (db) =>
-      savePersonAndSync(db, { ...person, swipeTutorial: date }),
+    yield* writePerson(
+      { author },
+      `pessoa tutorial do swipe ${person.slug}`,
+      (db) => savePersonAndSync(db, { ...person, swipeTutorial: date }),
     )
     return { person: person.slug, date, new: true }
   })
@@ -668,7 +790,12 @@ export const swipeTutorialDone = (
 export const REWATCH_TEXT = 'já vi, mas reveria'
 
 /** The Reveria of a Pessoa about `film`, from `source`. */
-export const rewatchStatement = (film: string, label: string, source: string, today: string): Statement => ({
+export const rewatchStatement = (
+  film: string,
+  label: string,
+  source: string,
+  today: string,
+): Statement => ({
   date: today,
   source,
   specific: true,
@@ -718,7 +845,11 @@ export const recordNeverAgain = (
   db: Connection | null,
   asked: ReadonlyArray<NeverAgainAsked>,
   today: string,
-): Effect.Effect<NeverAgainVeto[], EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  NeverAgainVeto[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     if (asked.length === 0) return []
     const connection = yield* required(db)
@@ -743,7 +874,8 @@ export const recordNeverAgain = (
       if (added) changed.add(slug)
       vetoes.push({ person: slug, film, title, new: added })
     }
-    for (const [slug, person] of people) if (changed.has(slug)) yield* savePersonAndSync(db, person)
+    for (const [slug, person] of people)
+      if (changed.has(slug)) yield* savePersonAndSync(db, person)
     return vetoes
   })
 
@@ -780,11 +912,16 @@ export interface SeenBatchResult {
  * that is not tt... or a Nota off the scale refuses them all. */
 const readFilms = (films: ReadonlyArray<SeenFilm>) =>
   Effect.gen(function* () {
-    if (films.length === 0) return yield* invalidUsage('nenhum filme para gravar')
+    if (films.length === 0)
+      return yield* invalidUsage('nenhum filme para gravar')
     const read = new Map<string, number | null>()
     for (const { film, rating } of films) {
-      if (!film.startsWith('tt')) return yield* invalidUsage(`não é um ID de filme (tt...): ${film}`)
-      read.set(film, rating == null ? null : (yield* readRating(`${rating}/10`)).rating)
+      if (!film.startsWith('tt'))
+        return yield* invalidUsage(`não é um ID de filme (tt...): ${film}`)
+      read.set(
+        film,
+        rating == null ? null : (yield* readRating(`${rating}/10`)).rating,
+      )
     }
     return read
   })
@@ -824,10 +961,19 @@ const writeSeenBatch = (
 /** Records that the Pessoa has seen the films, each with her Nota when
  * given, in one commit: the Já vi em lote, with Fonte "Quem já viu?", or
  * "saga <label>" when they came from a Saga. */
-export const recordSeenBatch = (input: SeenBatchInput): Effect.Effect<SeenBatchResult, PersonWriteError, PersonServices> =>
+export const recordSeenBatch = (
+  input: SeenBatchInput,
+): Effect.Effect<SeenBatchResult, PersonWriteError, PersonServices> =>
   Effect.gen(function* () {
-    const source = input.saga === undefined ? SEEN_CHECK_SOURCE : `saga ${yield* sagaLabel(input.saga)}`
-    return yield* writeSeenBatch(input, source, (count) => `pessoa visto em lote ${input.person}: ${count}`)
+    const source =
+      input.saga === undefined
+        ? SEEN_CHECK_SOURCE
+        : `saga ${yield* sagaLabel(input.saga)}`
+    return yield* writeSeenBatch(
+      input,
+      source,
+      (count) => `pessoa visto em lote ${input.person}: ${count}`,
+    )
   })
 
 // The rating screen (#144), for a Dono with no Letterboxd nor Trakt: the Fila de Notas she rates from, and the
@@ -879,7 +1025,8 @@ type PoolFilm = FilmRef & {
   readonly runtime: number | null
 }
 
-const decadeOf = (film: PoolFilm) => (film.year === null ? null : Math.floor(film.year / 10))
+const decadeOf = (film: PoolFilm) =>
+  film.year === null ? null : Math.floor(film.year / 10)
 
 /** The pool reordered for variety (the module's comment). */
 function varied(pool: readonly PoolFilm[], limit: number): PoolFilm[] {
@@ -891,18 +1038,27 @@ function varied(pool: readonly PoolFilm[], limit: number): PoolFilm[] {
       .slice(-2)
       .map((f) => f.genre)
       .filter((g) => g !== null)
-    const otherDecade = (f: PoolFilm) => last === undefined || decadeOf(f) === null || decadeOf(f) !== decadeOf(last)
-    const otherGenre = (f: PoolFilm) => f.genre === null || !recentGenres.includes(f.genre)
-    const index = [left.findIndex((f) => otherDecade(f) && otherGenre(f)), left.findIndex(otherDecade), 0].find(
-      (i) => i !== -1,
-    ) as number
+    const otherDecade = (f: PoolFilm) =>
+      last === undefined ||
+      decadeOf(f) === null ||
+      decadeOf(f) !== decadeOf(last)
+    const otherGenre = (f: PoolFilm) =>
+      f.genre === null || !recentGenres.includes(f.genre)
+    const index = [
+      left.findIndex((f) => otherDecade(f) && otherGenre(f)),
+      left.findIndex(otherDecade),
+      0,
+    ].find((i) => i !== -1) as number
     order.push(...left.splice(index, 1))
   }
   return order
 }
 
 /** The films' directors' labels, in name order. */
-const directorsOf = (db: Connection, ids: readonly string[]): Effect.Effect<Map<string, string[]>, SqliteError> =>
+const directorsOf = (
+  db: Connection,
+  ids: readonly string[],
+): Effect.Effect<Map<string, string[]>, SqliteError> =>
   Effect.map(
     db.all(
       `SELECT a.filme_id, e.rotulo FROM arestas a JOIN entidades e ON e.id = a.entidade_id
@@ -950,11 +1106,18 @@ const queueOrder = (db: Connection, person: string, limit: number) =>
  * range, `unknown_person` on a name of no one. */
 export const ratingQueue = (
   request: RatingQueueRequest,
-): Effect.Effect<RatingQueue, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  RatingQueue,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const limit = request.limit ?? RATING_QUEUE_LIMIT
     if (!Number.isInteger(limit) || limit < 1 || limit > RATING_QUEUE_LIMIT_MAX)
-      return yield* engineError('invalid_usage', `o limite da fila vai de 1 a ${RATING_QUEUE_LIMIT_MAX}`)
+      return yield* engineError(
+        'invalid_usage',
+        `o limite da fila vai de 1 a ${RATING_QUEUE_LIMIT_MAX}`,
+      )
     const person = yield* resolvePerson(request.person)
     const { weights } = yield* Environment
     const sqlite = yield* Sqlite
@@ -996,7 +1159,11 @@ export interface PersonRatingsOfRequest {
  * rates a film again. */
 export const personRatingsOf = (
   request: PersonRatingsOfRequest,
-): Effect.Effect<Readonly<Record<string, number>>, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  Readonly<Record<string, number>>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const films = [...new Set(request.films)]
@@ -1009,7 +1176,9 @@ export const personRatingsOf = (
         ...films,
       ),
     )
-    return Object.fromEntries(rows.map((row) => [text(row, 'filme_id'), Number(row.nota) * 2]))
+    return Object.fromEntries(
+      rows.map((row) => [text(row, 'filme_id'), Number(row.nota) * 2]),
+    )
   })
 
 export interface PersonRatingOfRequest {
@@ -1033,7 +1202,11 @@ export interface CurrentRating {
  * (#923). Only a Nota of her own, no pairwise answer. */
 export const personRatingOf = (
   request: PersonRatingOfRequest,
-): Effect.Effect<CurrentRating | null, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  CurrentRating | null,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const row = yield* (yield* Sqlite).read((db) =>
@@ -1060,7 +1233,11 @@ export type SeenMark = number | 'seen'
  * `seen` without one. The Galeria (#562) stamps the poster with it. */
 export const personSeenOf = (
   request: PersonRatingsOfRequest,
-): Effect.Effect<Readonly<Record<string, SeenMark>>, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  Readonly<Record<string, SeenMark>>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const films = [...new Set(request.films)]
@@ -1077,7 +1254,10 @@ export const personSeenOf = (
       ),
     )
     return Object.fromEntries(
-      rows.map((row): [string, SeenMark] => [text(row, 'filme_id'), row.nota === null ? 'seen' : Number(row.nota) * 2]),
+      rows.map((row): [string, SeenMark] => [
+        text(row, 'filme_id'),
+        row.nota === null ? 'seen' : Number(row.nota) * 2,
+      ]),
     )
   })
 
@@ -1112,14 +1292,19 @@ export interface PersonRateResult {
  * with its Nota of 1 to 10, and the films she saw without one, in one
  * commit. A Nota off the scale or a film out of the Catálogo refuses them
  * all. */
-export const personRate = (input: PersonRateInput): Effect.Effect<PersonRateResult, PersonWriteError, PersonServices> =>
+export const personRate = (
+  input: PersonRateInput,
+): Effect.Effect<PersonRateResult, PersonWriteError, PersonServices> =>
   input.ratings.length === 0 && (input.seen ?? []).length === 0
     ? invalidUsage('nenhuma nota para gravar')
     : writeSeenBatch(
         {
           ...input,
           // A film also given a Nota keeps it: the later entry wins.
-          films: [...(input.seen ?? []).map((film) => ({ film, rating: null })), ...input.ratings],
+          films: [
+            ...(input.seen ?? []).map((film) => ({ film, rating: null })),
+            ...input.ratings,
+          ],
         },
         RATING_SCREEN_SOURCE,
         (count) => `pessoa notas ${input.person}: ${count}`,
@@ -1151,16 +1336,20 @@ export interface PersonRenameResult {
   readonly new: boolean
 }
 
-const refused = (message: string, reason: 'name_required' | 'name_too_long' | 'name_taken' | 'reserved_name') =>
-  Effect.fail(engineError('invalid_usage', message, reason))
+const refused = (
+  message: string,
+  reason: 'name_required' | 'name_too_long' | 'name_taken' | 'reserved_name',
+) => Effect.fail(engineError('invalid_usage', message, reason))
 
 /** The name as typed, one space between words; refused when empty or too
  * long. */
 const nameOf = (typed: string) => {
   const name = pyStrip(typed).replace(/\s+/gu, ' ')
   if (name === '') return refused('diga o nome', 'name_required')
-  if (name.length > NAME_MAX) return refused(`o nome tem mais de ${NAME_MAX} letras`, 'name_too_long')
-  if (casefold(name) === 'dono') return refused("'dono' é reservado para achar o Dono", 'reserved_name')
+  if (name.length > NAME_MAX)
+    return refused(`o nome tem mais de ${NAME_MAX} letras`, 'name_too_long')
+  if (casefold(name) === 'dono')
+    return refused("'dono' é reservado para achar o Dono", 'reserved_name')
   return Effect.succeed(name)
 }
 
@@ -1169,35 +1358,52 @@ const nameOf = (typed: string) => {
 const nameFreeFor = (slug: string, name: string) =>
   Effect.gen(function* () {
     const holder = (yield* readPeople).find(
-      (p) => p.slug !== slug && [p.slug, p.name, ...p.aliases].some((n) => casefold(n) === casefold(name)),
+      (p) =>
+        p.slug !== slug &&
+        [p.slug, p.name, ...p.aliases].some(
+          (n) => casefold(n) === casefold(name),
+        ),
     )
-    if (holder !== undefined) return yield* refused(`já existe uma Pessoa chamada '${name}'`, 'name_taken')
+    if (holder !== undefined)
+      return yield* refused(
+        `já existe uma Pessoa chamada '${name}'`,
+        'name_taken',
+      )
   })
 
 /** Changes the name she goes by; the slug stays. */
-export const personRename = (input: PersonRenameInput): Effect.Effect<PersonRenameResult, PersonWriteError, PersonServices> =>
+export const personRename = (
+  input: PersonRenameInput,
+): Effect.Effect<PersonRenameResult, PersonWriteError, PersonServices> =>
   Effect.gen(function* () {
     const name = yield* nameOf(input.name)
-    return yield* writePerson(input, `pessoa nome ${input.person}: ${name}`, (db) =>
-      Effect.gen(function* () {
-        const person = yield* resolvePerson(input.person)
-        const access = yield* AccountAccess
-        if (access !== null && access.self !== person.slug)
-          return yield* engineError('invalid_usage', 'só a própria Pessoa muda o nome dela', 'not_self')
-        const result = { person: person.slug, name }
-        if (person.name === name) return { ...result, new: false }
-        yield* nameFreeFor(person.slug, name)
-        const renamed = { ...person, name }
-        yield* savePersonAndSync(db, renamed)
-        if (db !== null && renamed.imports.length > 0) {
-          yield* requireImportTables(db)
-          yield* loadLetterboxd(db)
-          yield* reloadPersonTrakt(db, renamed)
-          yield* reloadPersonImdb(db, renamed)
-          yield* reloadPersonSimkl(db, renamed)
-        }
-        return { ...result, new: true }
-      }),
+    return yield* writePerson(
+      input,
+      `pessoa nome ${input.person}: ${name}`,
+      (db) =>
+        Effect.gen(function* () {
+          const person = yield* resolvePerson(input.person)
+          const access = yield* AccountAccess
+          if (access !== null && access.self !== person.slug)
+            return yield* engineError(
+              'invalid_usage',
+              'só a própria Pessoa muda o nome dela',
+              'not_self',
+            )
+          const result = { person: person.slug, name }
+          if (person.name === name) return { ...result, new: false }
+          yield* nameFreeFor(person.slug, name)
+          const renamed = { ...person, name }
+          yield* savePersonAndSync(db, renamed)
+          if (db !== null && renamed.imports.length > 0) {
+            yield* requireImportTables(db)
+            yield* loadLetterboxd(db)
+            yield* reloadPersonTrakt(db, renamed)
+            yield* reloadPersonImdb(db, renamed)
+            yield* reloadPersonSimkl(db, renamed)
+          }
+          return { ...result, new: true }
+        }),
     )
   })
 
@@ -1239,7 +1445,9 @@ export interface SetupGuideInput {
 }
 
 /** Her Notas on her scale; none without a database. */
-const ratingCount = (person: Person): Effect.Effect<number, EngineError | SqliteError, Environment | Sqlite> =>
+const ratingCount = (
+  person: Person,
+): Effect.Effect<number, EngineError | SqliteError, Environment | Sqlite> =>
   Effect.gen(function* () {
     const path = yield* (yield* Environment).path('database')
     if (!(yield* Effect.sync(() => existsSync(path)))) return 0
@@ -1249,7 +1457,11 @@ const ratingCount = (person: Person): Effect.Effect<number, EngineError | Sqlite
 /** Where the Pessoa stands in the setup guide. */
 export const setupGuide = (
   input: SetupGuideInput,
-): Effect.Effect<SetupGuide, EngineError | SqliteError, Environment | Sqlite | DataStore> =>
+): Effect.Effect<
+  SetupGuide,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const imported = person.imports.length > 0
@@ -1289,18 +1501,24 @@ export interface SkipSetupResult {
 }
 
 /** Keeps a step the Pessoa skipped in her file. */
-export const skipSetupStep = (input: SkipSetupInput): Effect.Effect<SkipSetupResult, PersonWriteError, PersonServices> =>
-  writePerson(input, `pessoa pular passo ${input.person}: ${input.step}`, (db) =>
-    Effect.gen(function* () {
-      const person = yield* resolvePerson(input.person)
-      const result = { person: person.slug, step: input.step }
-      if (person.skippedSetup.includes(input.step)) return { ...result, new: false }
-      yield* savePersonAndSync(db, {
-        ...person,
-        skippedSetup: [...person.skippedSetup, input.step],
-      })
-      return { ...result, new: true }
-    }),
+export const skipSetupStep = (
+  input: SkipSetupInput,
+): Effect.Effect<SkipSetupResult, PersonWriteError, PersonServices> =>
+  writePerson(
+    input,
+    `pessoa pular passo ${input.person}: ${input.step}`,
+    (db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        const result = { person: person.slug, step: input.step }
+        if (person.skippedSetup.includes(input.step))
+          return { ...result, new: false }
+        yield* savePersonAndSync(db, {
+          ...person,
+          skippedSetup: [...person.skippedSetup, input.step],
+        })
+        return { ...result, new: true }
+      }),
   )
 
 // Adding to and removing from the Lista do filmes (#564), one commit each. An entry an import brought is that
@@ -1332,7 +1550,10 @@ export interface WatchlistResult {
   readonly new: boolean
 }
 
-const entryJson = (slug: string, entry: WatchlistEntry): WatchlistEntryJson => ({
+const entryJson = (
+  slug: string,
+  entry: WatchlistEntry,
+): WatchlistEntryJson => ({
   ...entry,
   factId: watchlistId(slug, entry),
 })
@@ -1340,11 +1561,15 @@ const entryJson = (slug: string, entry: WatchlistEntry): WatchlistEntryJson => (
 const filmOf = (film: string) =>
   film.startsWith('tt')
     ? Effect.succeed(film)
-    : Effect.fail(invalidUsage(`a lista só tem filmes (tt...), não ${pyReprStr(film)}`))
+    : Effect.fail(
+        invalidUsage(`a lista só tem filmes (tt...), não ${pyReprStr(film)}`),
+      )
 
 /** Puts the film on the Pessoa's Lista do filmes. A film already there
  * keeps its entry. */
-export const watchlistAdd = (input: WatchlistAddInput): Effect.Effect<WatchlistResult, PersonWriteError, PersonServices> =>
+export const watchlistAdd = (
+  input: WatchlistAddInput,
+): Effect.Effect<WatchlistResult, PersonWriteError, PersonServices> =>
   writePerson(input, `lista ${input.person}: + ${input.film}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
@@ -1360,7 +1585,10 @@ export const watchlistAdd = (input: WatchlistAddInput): Effect.Effect<WatchlistR
         film,
         label: yield* targetLabel(yield* required(db), film),
         date: yield* dateOf(input.date),
-        addedBy: input.addedBy === undefined ? person.slug : (yield* resolvePerson(input.addedBy)).slug,
+        addedBy:
+          input.addedBy === undefined
+            ? person.slug
+            : (yield* resolvePerson(input.addedBy)).slug,
       }
       yield* savePersonAndSync(db, {
         ...person,
@@ -1396,7 +1624,10 @@ const notOnList = (db: Connection, person: Person, film: string) =>
   Effect.gen(function* () {
     const service = yield* importedFrom(db, person.slug, film)
     if (service === undefined)
-      return yield* engineError('unknown_watchlist', `${film} não está na lista do filmes de ${person.name}`)
+      return yield* engineError(
+        'unknown_watchlist',
+        `${film} não está na lista do filmes de ${person.name}`,
+      )
     return yield* engineError(
       'invalid_usage',
       `${yield* targetLabel(db, film)} está na lista do ${service}: tire o filme de lá`,
@@ -1405,12 +1636,15 @@ const notOnList = (db: Connection, person: Person, film: string) =>
   })
 
 /** Takes the film off the Pessoa's Lista do filmes. */
-export const watchlistRemove = (input: WatchlistInput): Effect.Effect<WatchlistResult, PersonWriteError, PersonServices> =>
+export const watchlistRemove = (
+  input: WatchlistInput,
+): Effect.Effect<WatchlistResult, PersonWriteError, PersonServices> =>
   writePerson(input, `lista ${input.person}: - ${input.film}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
       const entry = person.watchlist.find((e) => e.film === input.film)
-      if (entry === undefined) return yield* notOnList(yield* required(db), person, input.film)
+      if (entry === undefined)
+        return yield* notOnList(yield* required(db), person, input.film)
       yield* savePersonAndSync(db, {
         ...person,
         watchlist: person.watchlist.filter((e) => e !== entry),
@@ -1434,7 +1668,11 @@ export type WatchlistMark = string
  * over an imported one, and of these the latest entry. */
 export const personWatchlistOf = (
   request: PersonRatingsOfRequest,
-): Effect.Effect<Readonly<Record<string, WatchlistMark>>, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  Readonly<Record<string, WatchlistMark>>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const films = [...new Set(request.films)]
@@ -1453,7 +1691,10 @@ export const personWatchlistOf = (
       const film = text(row, 'filme_id')
       const id = text(row, 'fato_id')
       const source = id.slice(0, id.indexOf(':'))
-      marks[film] ??= source === FILMES_SOURCE ? FILMES_SOURCE : (WATCHLIST_SERVICES[source] ?? source)
+      marks[film] ??=
+        source === FILMES_SOURCE
+          ? FILMES_SOURCE
+          : (WATCHLIST_SERVICES[source] ?? source)
     }
     return marks
   })

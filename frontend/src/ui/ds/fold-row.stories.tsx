@@ -19,7 +19,9 @@ const foldRowMeta = {
   decorators: [
     (FoldRowStory) => (
       <div className="flex max-w-[480px] flex-col gap-xl rounded-card border border-rule bg-surface p-xl">
-        <p className="text-meta text-ink-2">Conecte a conta e o filmes lê sozinho.</p>
+        <p className="text-meta text-ink-2">
+          Conecte a conta e o filmes lê sozinho.
+        </p>
         <FoldRowStory />
       </div>
     ),
@@ -39,9 +41,13 @@ export const FoldRowClosed: FoldRowStory = {
     const canvas = within(canvasElement)
     const summary = canvas.getByText('Ou envie o ZIP do Trakt')
     const fold = summary.closest('details')!
-    await expect(canvas.getByText('Envie o ZIP aqui, sem abrir.')).not.toBeVisible()
+    await expect(
+      canvas.getByText('Envie o ZIP aqui, sem abrir.'),
+    ).not.toBeVisible()
     await expect(getComputedStyle(fold).borderLeftWidth).toBe('0px')
-    await expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    await expect(summary.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      44,
+    )
     await userEvent.click(summary)
     await expect(canvas.getByText('Envie o ZIP aqui, sem abrir.')).toBeVisible()
     await expect(fold.open).toBe(true)
@@ -80,7 +86,9 @@ const foldSectionMeta = {
     id: 'servicos',
     title: 'Serviços',
     summary: 'Netflix, Globoplay',
-    children: <p className="text-meta text-ink-2">Os streamings que a Casa tem.</p>,
+    children: (
+      <p className="text-meta text-ink-2">Os streamings que a Casa tem.</p>
+    ),
   },
   decorators: [
     (FoldSectionStory) => (
@@ -123,7 +131,12 @@ export const FoldSectionOpen: FoldSectionStory = {
 export const FoldSectionBare: FoldSectionStory = {
   render: (args) => <foldSectionMeta.component {...args} />,
   decorators: foldSectionMeta.decorators,
-  args: { ...foldSectionMeta.args, id: 'estatisticas', title: 'Estatísticas da Casa', boxed: false },
+  args: {
+    ...foldSectionMeta.args,
+    id: 'estatisticas',
+    title: 'Estatísticas da Casa',
+    boxed: false,
+  },
 }
 
 // The ⋯ of a list's row (#1368): closed, then open with its rows.
@@ -186,7 +199,9 @@ export const RowArrowInARow: RowArrowStory = {
     </a>
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('link', { name: 'Pessoas' })).toBeVisible()
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'Pessoas' }),
+    ).toBeVisible()
   },
 }
 
@@ -225,7 +240,10 @@ export const LinkListRows: LinkListStory = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByRole('heading', { name: 'Seu gosto' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /^Notas/ })).toHaveAttribute('href', '#notas')
+    await expect(page.getByRole('link', { name: /^Notas/ })).toHaveAttribute(
+      'href',
+      '#notas',
+    )
     await expect(page.getAllByRole('link')).toHaveLength(3)
   },
 }
@@ -271,7 +289,9 @@ export const LoadMoreReady: LoadMoreStory = {
   decorators: loadMoreMeta.decorators,
   args: loadMoreMeta.args,
   play: async ({ args, canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Mais filmes' }))
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Mais filmes' }),
+    )
     await expect(args.onMore).toHaveBeenCalledOnce()
   },
 }
@@ -284,7 +304,9 @@ export const LoadMoreLoading: LoadMoreStory = {
   args: { ...loadMoreMeta.args, loading: true },
   play: async ({ args, canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('status')).toHaveTextContent('Carregando mais filmes')
+    await expect(page.getByRole('status')).toHaveTextContent(
+      'Carregando mais filmes',
+    )
     await userEvent.click(page.getByRole('button', { name: 'Mais filmes' }))
     await expect(args.onMore).not.toHaveBeenCalled()
   },
@@ -297,8 +319,12 @@ export const LoadMoreFailed: LoadMoreStory = {
   decorators: [dark],
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('status')).toHaveTextContent('Não deu para trazer mais filmes.')
-    await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
+    await expect(page.getByRole('status')).toHaveTextContent(
+      'Não deu para trazer mais filmes.',
+    )
+    await expect(
+      page.getByRole('button', { name: 'Tentar de novo' }),
+    ).toBeVisible()
   },
 }
 
@@ -311,7 +337,11 @@ const virtualGridMeta = {
   args: {
     items: ITEMS,
     keyOf: (item: string) => item,
-    renderItem: (item: string) => <div className="flex aspect-[2/3] items-center justify-center rounded-case bg-surface-2 text-meta">{item}</div>,
+    renderItem: (item: string) => (
+      <div className="flex aspect-[2/3] items-center justify-center rounded-case bg-surface-2 text-meta">
+        {item}
+      </div>
+    ),
     columns: [
       { from: 0, count: 3 },
       { from: 560, count: 4 },
@@ -340,7 +370,9 @@ export const VirtualGridFirstRows: VirtualGridStory = {
   args: virtualGridMeta.args,
   play: async ({ canvasElement, args }) => {
     const list = within(canvasElement).getByRole('list', { name: 'Filmes' })
-    await waitFor(() => expect(within(list).getAllByRole('listitem').length).toBeLessThan(100))
+    await waitFor(() =>
+      expect(within(list).getAllByRole('listitem').length).toBeLessThan(100),
+    )
     await expect(within(list).getByText('Filme 1')).toBeVisible()
     await expect(list.getBoundingClientRect().height).toBeGreaterThan(10_000)
     await expect(args.onEnd).not.toHaveBeenCalled()
@@ -356,7 +388,9 @@ export const VirtualGridAtTheEnd: VirtualGridStory = {
   play: async ({ canvasElement, args }) => {
     const list = within(canvasElement).getByRole('list', { name: 'Filmes' })
     window.scrollTo(0, document.documentElement.scrollHeight)
-    await waitFor(() => expect(within(list).getByText('Filme 600')).toBeInTheDocument())
+    await waitFor(() =>
+      expect(within(list).getByText('Filme 600')).toBeInTheDocument(),
+    )
     await expect(within(list).queryByText('Filme 1')).toBeNull()
     await waitFor(() => expect(args.onEnd).toHaveBeenCalled())
     window.scrollTo(0, 0)

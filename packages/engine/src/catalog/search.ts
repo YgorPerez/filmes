@@ -1,9 +1,25 @@
 import { Effect } from 'effect'
-import { num, numOrNull, text, textOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
-import { type Connection, type SqliteError, Sqlite, type Row } from '../sqlite/Sqlite.ts'
+import {
+  num,
+  numOrNull,
+  text,
+  textOrNull,
+  LINK_PREDICATE,
+} from '../sqlite/row.ts'
+import {
+  type Connection,
+  type SqliteError,
+  Sqlite,
+  type Row,
+} from '../sqlite/Sqlite.ts'
 import type { Link } from '../evidence/ruler.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { genreInPortuguese, WIKIDATA_GENRE, searchKey, displayTitleSql } from './title.ts'
+import {
+  genreInPortuguese,
+  WIKIDATA_GENRE,
+  searchKey,
+  displayTitleSql,
+} from './title.ts'
 
 // What a Série de TV [show] has besides its row in `filmes` (#507, #512): its seasons, from its Episódios.
 
@@ -24,7 +40,10 @@ export const seasonsByShow = (db: Connection, ids: readonly string[]) =>
 
 /** How many seasons show `id` has with episodes, the specials (season 0)
  * left out. */
-const showSeasons = (db: Connection, id: string): Effect.Effect<number, SqliteError> =>
+const showSeasons = (
+  db: Connection,
+  id: string,
+): Effect.Effect<number, SqliteError> =>
   db
     .get(
       `SELECT count(DISTINCT temporada) AS n FROM episodios
@@ -44,7 +63,11 @@ export interface TitleSpan {
 }
 
 /** The span of title `id`, of `kind`. */
-export const titleSpan = (db: Connection, id: string, kind: 'film' | 'show'): Effect.Effect<TitleSpan, SqliteError> =>
+export const titleSpan = (
+  db: Connection,
+  id: string,
+  kind: 'film' | 'show',
+): Effect.Effect<TitleSpan, SqliteError> =>
   kind === 'film'
     ? Effect.succeed({ kind, endYear: null, seasons: null })
     : Effect.gen(function* () {
@@ -58,10 +81,15 @@ export const titleSpan = (db: Connection, id: string, kind: 'film' | 'show'): Ef
 
 /** A show as its Cartaz card says it: "série · 3 temporadas · episódios
  * de ~45 min". */
-export const showLine = (seasons: number, episodeMinutes: number | null): string =>
+export const showLine = (
+  seasons: number,
+  episodeMinutes: number | null,
+): string =>
   [
     'série',
-    ...(seasons > 0 ? [`${seasons} ${seasons === 1 ? 'temporada' : 'temporadas'}`] : []),
+    ...(seasons > 0
+      ? [`${seasons} ${seasons === 1 ? 'temporada' : 'temporadas'}`]
+      : []),
     ...(episodeMinutes ? [`episódios de ~${episodeMinutes} min`] : []),
   ].join(' · ')
 
@@ -77,7 +105,13 @@ export const showLine = (seasons: number, episodeMinutes: number | null): string
 // anywhere, a film by its best-matching title; among equals, the film with more IMDb votes, the entity with more
 // films.
 
-export const SEARCH_KINDS = ['film', 'show', 'person', 'genre', 'series'] as const
+export const SEARCH_KINDS = [
+  'film',
+  'show',
+  'person',
+  'genre',
+  'series',
+] as const
 export type SearchKind = (typeof SEARCH_KINDS)[number]
 /** The kinds a Wikidata entity answers. */
 type EntityKind = Exclude<SearchKind, 'film' | 'show'>
@@ -160,7 +194,9 @@ export const ENTITY_LINKS: Readonly<Record<EntityKind, Link[]>> = {
   series: ['series'],
 }
 
-const LINK_OF: ReadonlyMap<string, Link> = new Map(Object.entries(LINK_PREDICATE).map(([link, p]) => [p, link as Link]))
+const LINK_OF: ReadonlyMap<string, Link> = new Map(
+  Object.entries(LINK_PREDICATE).map(([link, p]) => [p, link as Link]),
+)
 
 /** "Título (2001)": the title and the year apart. */
 const WITH_YEAR = /^(.*\S)\s*\((\d{4})\)$/u
@@ -186,7 +222,8 @@ const keysWith = (keys: string, key: string): string =>
        WHERE r.chave >= ?5 AND r.chave < ?5 || char(1114111)`
 
 /** `?5` of `keysWith`: the key as one FTS phrase (a key has no quote). */
-const matchOf = (key: string): string => (key.length >= TRIGRAM ? `"${key}"` : key)
+const matchOf = (key: string): string =>
+  key.length >= TRIGRAM ? `"${key}"` : key
 
 const filmRef = (row: Row): FilmRef => ({
   id: text(row, 'id'),
@@ -210,7 +247,8 @@ interface Found {
   readonly exact: boolean
 }
 
-const FILM_COLUMNS = 'id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original'
+const FILM_COLUMNS =
+  'id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original'
 
 /** The Títulos of one kind with a title that has `key`, each once, by its best-matching
  * title's rank, then votes: the rows come by title, best first, so the
@@ -238,8 +276,11 @@ const bestTitles = (
       kind,
     )
     const best = new Map<string, number>()
-    for (const hit of hits) if (!best.has(text(hit, 'filme_id'))) best.set(text(hit, 'filme_id'), num(hit, 'posicao'))
-    if (best.size < limit && hits.length === read) return yield* bestTitles(db, kind, key, year, limit, read * 4)
+    for (const hit of hits)
+      if (!best.has(text(hit, 'filme_id')))
+        best.set(text(hit, 'filme_id'), num(hit, 'posicao'))
+    if (best.size < limit && hits.length === read)
+      return yield* bestTitles(db, kind, key, year, limit, read * 4)
     const films = [...best].slice(0, limit)
     const rows = yield* db.all(
       `SELECT ${FILM_COLUMNS} FROM filmes
@@ -255,21 +296,34 @@ const bestTitles = (
 
 /** The rows of one kind of Título that match the query: by id, or by
  * its best-matching title. */
-const findTitles = (db: Connection, query: string, kind: TitleKind, limit: number): Effect.Effect<Found[], SqliteError> =>
+const findTitles = (
+  db: Connection,
+  query: string,
+  kind: TitleKind,
+  limit: number,
+): Effect.Effect<Found[], SqliteError> =>
   Effect.gen(function* () {
     const trimmed = query.trim()
     const matched = WITH_YEAR.exec(trimmed)
     const year = matched ? Number(matched[2]) : null
     const key = searchKey(matched ? String(matched[1]) : trimmed)
     return FILM_ID.test(trimmed)
-      ? (yield* db.all(`SELECT ${FILM_COLUMNS} FROM filmes WHERE id = ? AND kind = ?`, trimmed, kind)).map((row) => ({
+      ? (yield* db.all(
+          `SELECT ${FILM_COLUMNS} FROM filmes WHERE id = ? AND kind = ?`,
+          trimmed,
+          kind,
+        )).map((row) => ({
           row,
           exact: true,
         }))
       : yield* bestTitles(db, kind, key, year, limit)
   })
 
-const searchFilms = (db: Connection, query: string, limit: number): Effect.Effect<FilmMatch[], SqliteError> =>
+const searchFilms = (
+  db: Connection,
+  query: string,
+  limit: number,
+): Effect.Effect<FilmMatch[], SqliteError> =>
   Effect.gen(function* () {
     const found = yield* findTitles(db, query, 'film', limit)
     return yield* Effect.forEach(found, ({ row, exact }) =>
@@ -287,7 +341,11 @@ const searchFilms = (db: Connection, query: string, limit: number): Effect.Effec
     )
   })
 
-const searchShows = (db: Connection, query: string, limit: number): Effect.Effect<ShowMatch[], SqliteError> =>
+const searchShows = (
+  db: Connection,
+  query: string,
+  limit: number,
+): Effect.Effect<ShowMatch[], SqliteError> =>
   Effect.gen(function* () {
     const found = yield* findTitles(db, query, 'show', limit)
     return yield* Effect.forEach(found, ({ row, exact }) =>
@@ -323,7 +381,9 @@ export const searchEntities = (
   Effect.gen(function* () {
     const trimmed = query.trim()
     const key = searchKey(trimmed)
-    const predicates = JSON.stringify(ENTITY_LINKS[kind].map((link) => LINK_PREDICATE[link]))
+    const predicates = JSON.stringify(
+      ENTITY_LINKS[kind].map((link) => LINK_PREDICATE[link]),
+    )
     const rows = ENTITY_ID.test(trimmed)
       ? yield* db.all(
           `SELECT r.entidade_id AS id, e.rotulo, r.filmes, 0 AS posicao
@@ -352,15 +412,24 @@ export const searchEntities = (
           JSON.stringify(kind === 'genre' ? imdbGenreAliases(key) : []),
           matchOf(key),
         )
-    return yield* Effect.forEach(rows, (row) => entityMatch(db, row, predicates))
+    return yield* Effect.forEach(rows, (row) =>
+      entityMatch(db, row, predicates),
+    )
   })
 
 /** An entity the search found (`id`, `rotulo`, `filmes`, `posicao`), with
  * its links and the films it is best known for. */
-const entityMatch = (db: Connection, row: Row, predicates: string): Effect.Effect<EntityMatch, SqliteError> =>
+const entityMatch = (
+  db: Connection,
+  row: Row,
+  predicates: string,
+): Effect.Effect<EntityMatch, SqliteError> =>
   Effect.gen(function* () {
     const id = text(row, 'id')
-    const links = yield* db.all('SELECT DISTINCT predicado FROM arestas WHERE entidade_id = ?', id)
+    const links = yield* db.all(
+      'SELECT DISTINCT predicado FROM arestas WHERE entidade_id = ?',
+      id,
+    )
     const known = yield* db.all(
       `SELECT DISTINCT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.votos FROM arestas a
        JOIN filmes f ON f.id = a.filme_id
@@ -374,7 +443,9 @@ const entityMatch = (db: Connection, row: Row, predicates: string): Effect.Effec
     return {
       id,
       label: text(row, 'rotulo'),
-      links: (Object.keys(LINK_PREDICATE) as Link[]).filter((link) => has.has(link)),
+      links: (Object.keys(LINK_PREDICATE) as Link[]).filter((link) =>
+        has.has(link),
+      ),
       filmCount: num(row, 'filmes'),
       knownFor: known.map(filmRef),
       exact: num(row, 'posicao') === 0,
@@ -386,7 +457,9 @@ const entityMatch = (db: Connection, row: Row, predicates: string): Effect.Effec
  * trigram index, or below a trigram the keys that start with it, as
  * `searchCatalog` matches. Null when the query is under
  * `SEARCH_MIN_LENGTH`. */
-export const titleClause = (query: string): { readonly sql: string; readonly params: string[] } | null => {
+export const titleClause = (
+  query: string,
+): { readonly sql: string; readonly params: string[] } | null => {
   const key = searchKey(query.trim())
   if (key.length < SEARCH_MIN_LENGTH) return null
   return key.length >= TRIGRAM
@@ -405,19 +478,34 @@ export const titleClause = (query: string): { readonly sql: string; readonly par
 
 /** Searches the Catálogo for `query` (a name, "Título (ano)", a tt… or a
  * Q…). Fails `invalid_usage` on a query too short or a limit out of range. */
-export const searchCatalog = (request: CatalogSearchRequest): Effect.Effect<CatalogSearch, EngineError | SqliteError, Sqlite> =>
+export const searchCatalog = (
+  request: CatalogSearchRequest,
+): Effect.Effect<CatalogSearch, EngineError | SqliteError, Sqlite> =>
   Effect.gen(function* () {
     const query = request.query.trim()
     if (searchKey(query).length < SEARCH_MIN_LENGTH)
-      return yield* engineError('invalid_usage', `buscar precisa de pelo menos ${SEARCH_MIN_LENGTH} letras ou números`)
+      return yield* engineError(
+        'invalid_usage',
+        `buscar precisa de pelo menos ${SEARCH_MIN_LENGTH} letras ou números`,
+      )
     const limit = request.limit ?? SEARCH_LIMIT
     if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_LIMIT_MAX)
-      return yield* engineError('invalid_usage', `o limite da busca vai de 1 a ${SEARCH_LIMIT_MAX}`)
-    const kinds = new Set<SearchKind>(request.kinds === undefined || request.kinds.length === 0 ? SEARCH_KINDS : request.kinds)
+      return yield* engineError(
+        'invalid_usage',
+        `o limite da busca vai de 1 a ${SEARCH_LIMIT_MAX}`,
+      )
+    const kinds = new Set<SearchKind>(
+      request.kinds === undefined || request.kinds.length === 0
+        ? SEARCH_KINDS
+        : request.kinds,
+    )
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
-        const entities = (kind: EntityKind) => (kinds.has(kind) ? searchEntities(db, query, kind, limit) : Effect.succeed([]))
+        const entities = (kind: EntityKind) =>
+          kinds.has(kind)
+            ? searchEntities(db, query, kind, limit)
+            : Effect.succeed([])
         return {
           query,
           films: kinds.has('film') ? yield* searchFilms(db, query, limit) : [],

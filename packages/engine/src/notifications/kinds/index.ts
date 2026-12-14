@@ -1,13 +1,34 @@
 import { Effect, Result, Clock, DateTime, Duration } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../../data/DataStore.ts'
-import { readHouseholdFile, readHouseholds, writeHousehold, type Household } from '../../households/Household.ts'
-import { readHouseholdOffers, writeHouseholdOffers, type StoredOffers } from '../../households/collection-file.ts'
+import {
+  readHouseholdFile,
+  readHouseholds,
+  writeHousehold,
+  type Household,
+} from '../../households/Household.ts'
+import {
+  readHouseholdOffers,
+  writeHouseholdOffers,
+  type StoredOffers,
+} from '../../households/collection-file.ts'
 import { readPeople, personFile } from '../../people/people.ts'
 import { wantedFilms, whoseList } from '../../households/households.ts'
-import { Environment, type EngineError, engineError, TIME_ZONE } from '../../runtime/EngineError.ts'
+import {
+  Environment,
+  type EngineError,
+  engineError,
+  TIME_ZONE,
+} from '../../runtime/EngineError.ts'
 import { Tmdb } from '../../sources/Tmdb.ts'
 import { serviceIds, type WatchProviders } from '../../sources/Source.ts'
-import { isMapping, pyStrValue, type YamlMapping, isSequence, pyTruthy, type YamlValue } from '../../data/yaml.ts'
+import {
+  isMapping,
+  pyStrValue,
+  type YamlMapping,
+  isSequence,
+  pyTruthy,
+  type YamlValue,
+} from '../../data/yaml.ts'
 import type { GitError } from '../../data/git.ts'
 import type { EngineServices } from '../../runtime/Engine.ts'
 import { Run, Owner } from '../../runtime/Run.ts'
@@ -43,7 +64,8 @@ import { authorFor } from '../../sessions/directory.ts'
 const NAME = 'arrival'
 
 /** The services offering the film without paying for it alone. */
-const freeToUs = (offers: WatchProviders | null) => (offers === null ? [] : [...offers.flatrate, ...offers.free, ...offers.ads])
+const freeToUs = (offers: WatchProviders | null) =>
+  offers === null ? [] : [...offers.flatrate, ...offers.free, ...offers.ads]
 
 /** A film that arrived, and the Casa's service it arrived on. */
 interface Arrival {
@@ -73,14 +95,20 @@ const checkHousehold = (household: Household, today: string) =>
     const ours = new Set(services.flatMap((ids) => [...ids]))
     const due = [...wanted.keys()]
       .filter((film) => !household.arrivals.has(film))
-      .toSorted((a, b) => (before[a]?.checked ?? '').localeCompare(before[b]?.checked ?? '') || a.localeCompare(b))
+      .toSorted(
+        (a, b) =>
+          (before[a]?.checked ?? '').localeCompare(before[b]?.checked ?? '') ||
+          a.localeCompare(b),
+      )
       .slice(0, weights.watch_providers.reach)
     const checked: Record<string, StoredOffers[string]> = {}
     const arrived: Arrival[] = []
     for (const film of due) {
       const answer = yield* Effect.result(tmdb.watchProviders(film))
       if (Result.isFailure(answer)) {
-        yield* Effect.logWarning(`notifications: arrival stopped for ${household.slug} at ${film}`)
+        yield* Effect.logWarning(
+          `notifications: arrival stopped for ${household.slug} at ${film}`,
+        )
         break
       }
       const offers = freeToUs(answer.success)
@@ -89,9 +117,12 @@ const checkHousehold = (household: Household, today: string) =>
         services: [...new Set(offers.map((o) => o.id))],
       }
       const last = before[film]
-      if (last === undefined || last.services.some((id) => ours.has(id))) continue
+      if (last === undefined || last.services.some((id) => ours.has(id)))
+        continue
       // The first of the Casa's services, in its order, that has it.
-      const on = services.map((ids) => offers.find((o) => ids.has(o.id))).find((o) => o !== undefined)
+      const on = services
+        .map((ids) => offers.find((o) => ids.has(o.id)))
+        .find((o) => o !== undefined)
       if (on !== undefined) arrived.push({ film, service: on.name })
     }
     // The films still wanted keep their last check; the others go.
@@ -106,7 +137,11 @@ const checkHousehold = (household: Household, today: string) =>
 
 /** One Casa's Avisos today, its checks and `arrivals:` written in one
  * commit by the engine. */
-const householdArrivals = (household: Household, today: string, names: ReadonlyMap<string, string>) =>
+const householdArrivals = (
+  household: Household,
+  today: string,
+  names: ReadonlyMap<string, string>,
+) =>
   Effect.gen(function* () {
     const { wanted, kept, arrived } = yield* checkHousehold(household, today)
     const store = yield* DataStore
@@ -151,10 +186,13 @@ const arrival: NotificationKind = {
     Effect.gen(function* () {
       const { sourceKeys } = yield* Environment
       if (sourceKeys.FILMES_TMDB_CHAVE === undefined) return []
-      const names = new Map((yield* readPeople).map((p) => [p.slug, p.name] as const))
+      const names = new Map(
+        (yield* readPeople).map((p) => [p.slug, p.name] as const),
+      )
       const due: FilmNotification[] = []
       for (const household of yield* readHouseholds)
-        if (household.services.length > 0) due.push(...(yield* householdArrivals(household, today, names)))
+        if (household.services.length > 0)
+          due.push(...(yield* householdArrivals(household, today, names)))
       return due
     }),
 }
@@ -169,7 +207,11 @@ const arrival: NotificationKind = {
  * (`tell`), or the Session link with the Pessoa chosen (`sessionLink`); an
  * Aviso about a film leads to the film's page (`film`, the Chegou, #657).
  * The sender builds the URL. */
-export type NotificationTarget = 'quickReaction' | 'tell' | 'sessionLink' | 'film'
+export type NotificationTarget =
+  | 'quickReaction'
+  | 'tell'
+  | 'sessionLink'
+  | 'film'
 
 interface NotificationBase {
   readonly kind: string
@@ -206,13 +248,19 @@ export interface NotificationKind {
    * it found here, so calling it again the same day finds nothing new. */
   readonly due: (
     today: string,
-  ) => Effect.Effect<ReadonlyArray<Notification>, EngineError | SqliteError | GitError, EngineServices | Run>
+  ) => Effect.Effect<
+    ReadonlyArray<Notification>,
+    EngineError | SqliteError | GitError,
+    EngineServices | Run
+  >
 }
 
 /** The slugs the Session's `field` says were notified. */
 const notifiedIn = (front: YamlMapping, field: string): ReadonlySet<string> => {
   const notified = front.get(field)
-  return new Set(isMapping(notified) ? [...notified.keys()].map(pyStrValue) : [])
+  return new Set(
+    isMapping(notified) ? [...notified.keys()].map(pyStrValue) : [],
+  )
 }
 
 // The Convite [invite] (#585, map #457): a Session's new Presentes learn of it at once. When a Dono opens a
@@ -230,7 +278,9 @@ const FIELD = 'invited'
 const newcomers = (front: YamlMapping): string[] => {
   const versions = sessionVersions(front)
   const previous = versions.at(-2)
-  const before = new Set(previous === undefined ? [] : sessionAttendees(previous))
+  const before = new Set(
+    previous === undefined ? [] : sessionAttendees(previous),
+  )
   return sessionAttendees(front).filter((p) => !before.has(p))
 }
 
@@ -277,7 +327,11 @@ const ReminderFIELD = 'reminded'
 const reacted = (front: YamlMapping): ReadonlySet<string> => {
   const feedback = front.get('feedback')
   const list = isMapping(feedback) ? feedback.get('reactions') : null
-  return new Set((isSequence(list) ? list : []).filter(isMapping).map((r) => pyStrValue(r.get('person') ?? null)))
+  return new Set(
+    (isSequence(list) ? list : [])
+      .filter(isMapping)
+      .map((r) => pyStrValue(r.get('person') ?? null)),
+  )
 }
 
 /** The film's title as some version's screen has it, else the Catalog's,
@@ -285,9 +339,13 @@ const reacted = (front: YamlMapping): ReadonlySet<string> => {
 const filmTitle = (front: YamlMapping, film: string) =>
   Effect.gen(function* () {
     for (const version of sessionVersions(front))
-      for (const shown of shownFilms(version)) if (shown.id === film && shown.title !== null) return shown.title
+      for (const shown of shownFilms(version))
+        if (shown.id === film && shown.title !== null) return shown.title
     const row = yield* (yield* Sqlite).read((db) =>
-      db.get(`SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`, film),
+      db.get(
+        `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
+        film,
+      ),
     )
     return row === undefined ? film : String(row['titulo'])
   })
@@ -305,12 +363,20 @@ const sessionFilm = (front: YamlMapping) =>
     return tonight === null ? null : { id: tonight.film, title: tonight.title }
   })
 
-const toldNothing = (front: YamlMapping): boolean => !isOpen(front) && !pyTruthy(front.get('chosen') ?? null)
+const toldNothing = (front: YamlMapping): boolean =>
+  !isOpen(front) && !pyTruthy(front.get('chosen') ?? null)
 
-const sessionReminders = (id: string, front: YamlMapping, owners: ReadonlySet<string>) =>
+const sessionReminders = (
+  id: string,
+  front: YamlMapping,
+  owners: ReadonlySet<string>,
+) =>
   Effect.gen(function* () {
     if (toldNothing(front)) return []
-    const skip = new Set([...reacted(front), ...notifiedIn(front, ReminderFIELD)])
+    const skip = new Set([
+      ...reacted(front),
+      ...notifiedIn(front, ReminderFIELD),
+    ])
     const film = yield* sessionFilm(front)
     return sessionAttendees(front)
       .filter((p) => !skip.has(p) && (film !== null || owners.has(p)))
@@ -338,7 +404,9 @@ const reminder: NotificationKind = {
   field: ReminderFIELD,
   due: (today) =>
     Effect.gen(function* () {
-      const owners = new Set((yield* readPeople).filter((p) => p.owner).map((p) => p.slug))
+      const owners = new Set(
+        (yield* readPeople).filter((p) => p.owner).map((p) => p.slug),
+      )
       const due: Notification[] = []
       for (const { id, frontmatter } of yield* quietSessions(today, 1, 3))
         due.push(...(yield* sessionReminders(id, frontmatter, owners)))
@@ -348,12 +416,18 @@ const reminder: NotificationKind = {
 
 // Deliver Avisos in this order.
 
-export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [reminder, invite, arrival]
+export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
+  reminder,
+  invite,
+  arrival,
+]
 
 /** The kind by name; an unknown one is `invalid_usage`. */
 const notificationKind = (name: string) => {
   const kind = NOTIFICATION_KINDS.find((k) => k.name === name)
-  return kind === undefined ? engineError('invalid_usage', `não há Aviso do tipo '${name}'`) : Effect.succeed(kind)
+  return kind === undefined
+    ? engineError('invalid_usage', `não há Aviso do tipo '${name}'`)
+    : Effect.succeed(kind)
 }
 
 // Who got an Aviso of a Session, so no one gets it twice: the kind's field in the Session file, `{<slug>: <date>}`
@@ -370,7 +444,9 @@ export interface MarkNotifiedRequest {
 /** The Session field of `kind`; a kind about no Session has none. */
 const sessionField = (kind: string) =>
   Effect.flatMap(notificationKind(kind), ({ field }) =>
-    field === null ? engineError('invalid_usage', `o Aviso '${kind}' não é de uma Sessão`) : Effect.succeed(field),
+    field === null
+      ? engineError('invalid_usage', `o Aviso '${kind}' não é de uma Sessão`)
+      : Effect.succeed(field),
   )
 
 /** Records that `person` got the Aviso `kind` of `session` on `date`, in
@@ -390,7 +466,9 @@ export const markNotified = (request: MarkNotifiedRequest) =>
         Effect.gen(function* () {
           const { frontmatter, body } = yield* readSessionFile(request.session)
           const before = frontmatter.get(field)
-          const notified = new Map<string, YamlValue>(isMapping(before) ? before : [])
+          const notified = new Map<string, YamlValue>(
+            isMapping(before) ? before : [],
+          )
           if (notified.has(request.person)) return false
           notified.set(request.person, request.date)
           const front = new Map(frontmatter)
@@ -471,15 +549,22 @@ export interface PushWriteOptions {
   readonly author?: string
 }
 
-type PushEffect<A> = Effect.Effect<A, EngineError | SqliteError | GitError, EngineServices | Run>
+type PushEffect<A> = Effect.Effect<
+  A,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+>
 
 /** Whether the subscription takes Avisos of `kind`. */
-export const takesKind = (subscription: PushSubscription, kind: string): boolean =>
-  subscription.kinds === null || subscription.kinds.includes(kind)
+export const takesKind = (
+  subscription: PushSubscription,
+  kind: string,
+): boolean => subscription.kinds === null || subscription.kinds.includes(kind)
 
 const pushFile = (slug: string) => `${PUSH_FOLDER}/${slug}.json`
 
-const invalid = (path: string) => engineError('invalid_data', `${path} não é uma lista de Inscrições de aviso`)
+const invalid = (path: string) =>
+  engineError('invalid_data', `${path} não é uma lista de Inscrições de aviso`)
 
 const isText = (value: unknown): value is string => typeof value === 'string'
 
@@ -517,7 +602,9 @@ const parseJson = (text: string): unknown => {
 const parse = (path: string, text: string) => {
   const json = parseJson(text)
   const list = Array.isArray(json) ? json.map(decodeEntry) : [null]
-  return list.every((s) => s !== null) ? Effect.succeed(list as PushSubscription[]) : invalid(path)
+  return list.every((s) => s !== null)
+    ? Effect.succeed(list as PushSubscription[])
+    : invalid(path)
 }
 
 const readFile = (path: string) =>
@@ -538,7 +625,10 @@ const writeFile = (path: string, list: ReadonlyArray<PushSubscription>) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     if (list.length === 0) return yield* store.remove(path)
-    yield* store.write(path, `${JSON.stringify(list.map(encodeEntry), null, 2)}\n`)
+    yield* store.write(
+      path,
+      `${JSON.stringify(list.map(encodeEntry), null, 2)}\n`,
+    )
   })
 
 /** Fails with `not_found` when the Pessoa has no file. */
@@ -546,7 +636,8 @@ const requirePerson = (slug: string) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     yield* store.ready
-    if ((yield* store.read(personFile(slug))) === null) return yield* engineError('not_found', `não há Pessoa '${slug}'`)
+    if ((yield* store.read(personFile(slug))) === null)
+      return yield* engineError('not_found', `não há Pessoa '${slug}'`)
   })
 
 const checkKinds = (kinds: ReadonlyArray<string> | null | undefined) => {
@@ -554,7 +645,10 @@ const checkKinds = (kinds: ReadonlyArray<string> | null | undefined) => {
   const unknown = (kinds ?? []).filter((k) => !known.has(k))
   return unknown.length === 0
     ? Effect.void
-    : engineError('invalid_usage', `não há Aviso do tipo ${unknown.map((k) => `'${k}'`).join(', ')}`)
+    : engineError(
+        'invalid_usage',
+        `não há Aviso do tipo ${unknown.map((k) => `'${k}'`).join(', ')}`,
+      )
 }
 
 /** One store transaction, signed by the caller. */
@@ -564,8 +658,13 @@ const write = <A>(
   use: Effect.Effect<A, EngineError, EngineServices | Run>,
 ): PushEffect<A> =>
   Effect.gen(function* () {
-    const author = yield* authorFor(options.author ?? (yield* Owner) ?? undefined)
-    return yield* (yield* DataStore).transactionFiles({ author, message }, () => use)
+    const author = yield* authorFor(
+      options.author ?? (yield* Owner) ?? undefined,
+    )
+    return yield* (yield* DataStore).transactionFiles(
+      { author, message },
+      () => use,
+    )
   })
 
 /** Takes the endpoint out of every file but `keep`'s; the Pessoas whose
@@ -584,7 +683,11 @@ const removeEverywhere = (endpoint: string, keep: string | null) =>
     return had
   })
 
-const subscribed = (before: PushSubscription | undefined, next: NewPushSubscription, today: string): PushSubscription => ({
+const subscribed = (
+  before: PushSubscription | undefined,
+  next: NewPushSubscription,
+  today: string,
+): PushSubscription => ({
   endpoint: next.endpoint,
   keys: { p256dh: next.keys.p256dh, auth: next.keys.auth },
   created_on: before?.created_on ?? today,
@@ -612,18 +715,27 @@ export const subscribePush = (
         const list = yield* readFile(path)
         const at = list.findIndex((s) => s.endpoint === subscription.endpoint)
         const entry = subscribed(list[at], subscription, today)
-        yield* writeFile(path, at === -1 ? [...list, entry] : list.with(at, entry))
+        yield* writeFile(
+          path,
+          at === -1 ? [...list, entry] : list.with(at, entry),
+        )
         return entry
       }),
     )
   })
 
 /** The Pessoa's Inscrições de aviso, in the order she subscribed. */
-export const pushSubscriptions = (person: string): Effect.Effect<ReadonlyArray<PushSubscription>, EngineError, DataStore> =>
+export const pushSubscriptions = (
+  person: string,
+): Effect.Effect<ReadonlyArray<PushSubscription>, EngineError, DataStore> =>
   Effect.andThen(requirePerson(person), readFile(pushFile(person)))
 
 /** Takes her browser out; true when she had it. */
-export const unsubscribePush = (person: string, endpoint: string, options: PushWriteOptions = {}): PushEffect<boolean> =>
+export const unsubscribePush = (
+  person: string,
+  endpoint: string,
+  options: PushWriteOptions = {},
+): PushEffect<boolean> =>
   Effect.gen(function* () {
     yield* requirePerson(person)
     const path = pushFile(person)
@@ -657,7 +769,11 @@ export const setPushKinds = (
       Effect.gen(function* () {
         const list = yield* readFile(path)
         const at = list.findIndex((s) => s.endpoint === endpoint)
-        if (at === -1) return yield* engineError('not_found', `${person} não tem essa Inscrição de aviso`)
+        if (at === -1)
+          return yield* engineError(
+            'not_found',
+            `${person} não tem essa Inscrição de aviso`,
+          )
         const entry = { ...list[at]!, kinds }
         yield* writeFile(path, list.with(at, entry))
         return entry
@@ -667,7 +783,10 @@ export const setPushKinds = (
 
 /** Drops an endpoint the push service said is gone, from whoever has it;
  * the Pessoas who had it. Signed by the engine unless an author is given. */
-export const dropPushSubscription = (endpoint: string, options: PushWriteOptions = {}): PushEffect<ReadonlyArray<string>> =>
+export const dropPushSubscription = (
+  endpoint: string,
+  options: PushWriteOptions = {},
+): PushEffect<ReadonlyArray<string>> =>
   write('push drop gone endpoint', options, removeEverywhere(endpoint, null))
 
 // How an Aviso reaches a Pessoa's browsers, for the daily sender (`daily.ts`, #584) and for the Convite, sent at
@@ -685,7 +804,10 @@ export const dropPushSubscription = (endpoint: string, options: PushWriteOptions
 export type PushOutcome = 'sent' | 'gone' | 'failed'
 
 /** Pushes one Aviso to one browser. A rejection counts as `failed`. */
-export type NotificationSend = (notification: Notification, subscription: PushSubscription) => Promise<PushOutcome>
+export type NotificationSend = (
+  notification: Notification,
+  subscription: PushSubscription,
+) => Promise<PushOutcome>
 
 /** What a run did: pushes a browser took, browsers dropped as gone,
  * pushes that failed. */
@@ -696,12 +818,20 @@ export interface Tally {
 }
 
 /** What the Aviso is about, for the log. */
-const subject = (notification: Notification) => notification.session ?? notification.film
+const subject = (notification: Notification) =>
+  notification.session ?? notification.film
 
 /** One Aviso to every browser of hers that takes its kind. */
-const deliver = (notification: Notification, date: string, send: NotificationSend, tally: Tally) =>
+const deliver = (
+  notification: Notification,
+  date: string,
+  send: NotificationSend,
+  tally: Tally,
+) =>
   Effect.gen(function* () {
-    const browsers = (yield* pushSubscriptions(notification.person)).filter((s) => takesKind(s, notification.kind))
+    const browsers = (yield* pushSubscriptions(notification.person)).filter(
+      (s) => takesKind(s, notification.kind),
+    )
     if (browsers.length === 0) return
     // An Aviso about a film was remembered by its kind (the Chegou).
     const mark =
@@ -716,7 +846,9 @@ const deliver = (notification: Notification, date: string, send: NotificationSen
     let reached = false
     let failed = false
     for (const browser of browsers) {
-      const outcome = yield* Effect.promise(() => send(notification, browser).catch((): PushOutcome => 'failed'))
+      const outcome = yield* Effect.promise(() =>
+        send(notification, browser).catch((): PushOutcome => 'failed'),
+      )
       if (outcome === 'sent') {
         reached = true
         tally.sent++
@@ -736,7 +868,12 @@ const deliver = (notification: Notification, date: string, send: NotificationSen
 
 /** Each Aviso, marked on `date`, to her browsers; one that fails on the
  * way counts as failed and the others still go. */
-const deliverAll = (notifications: ReadonlyArray<Notification>, date: string, send: NotificationSend, tally: Tally) =>
+const deliverAll = (
+  notifications: ReadonlyArray<Notification>,
+  date: string,
+  send: NotificationSend,
+  tally: Tally,
+) =>
   Effect.forEach(
     notifications,
     (notification) =>
@@ -744,7 +881,10 @@ const deliverAll = (notifications: ReadonlyArray<Notification>, date: string, se
         Effect.catchCause((cause) =>
           Effect.andThen(
             Effect.sync(() => tally.failed++),
-            Effect.logError(`notifications: ${notification.kind} for ${notification.person} in ${subject(notification)}`, cause),
+            Effect.logError(
+              `notifications: ${notification.kind} for ${notification.person} in ${subject(notification)}`,
+              cause,
+            ),
           ),
         ),
       ),
@@ -792,7 +932,8 @@ export const notificationDelay = (now: number): number => {
     second: 0,
     millisecond: 0,
   })
-  if (DateTime.toEpochMillis(next) <= now) next = DateTime.add(next, { days: 1 })
+  if (DateTime.toEpochMillis(next) <= now)
+    next = DateTime.add(next, { days: 1 })
   return DateTime.toEpochMillis(next) - now
 }
 
@@ -830,33 +971,38 @@ const writeRun = (message: string, run: NotificationRun) =>
   })
 
 /** The last day's run, or null before the first. */
-export const lastNotificationRun: Effect.Effect<NotificationRun | null, never, DataStore> = Effect.orElseSucceed(
-  readRun,
-  () => null,
-)
+export const lastNotificationRun: Effect.Effect<
+  NotificationRun | null,
+  never,
+  DataStore
+> = Effect.orElseSucceed(readRun, () => null)
 
-const nowIso = Effect.map(Clock.currentTimeMillis, (now) => new Date(now).toISOString())
+const nowIso = Effect.map(Clock.currentTimeMillis, (now) =>
+  new Date(now).toISOString(),
+)
 
 /** Claims `date`'s run; null when it was already claimed. */
 const claimDay = (date: string) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const started = yield* nowIso
-    return yield* store.transactionFiles({ author: ENGINE_AUTHOR, message: `notifications ${date}` }, () =>
-      Effect.gen(function* () {
-        const last = yield* readRun
-        if (last?.date === date) return null
-        const run: NotificationRun = {
-          date,
-          started_at: started,
-          finished_at: null,
-          sent: 0,
-          dropped: 0,
-          failed: 0,
-        }
-        yield* store.write(LAST_RUN, `${JSON.stringify(run, null, 2)}\n`)
-        return run
-      }),
+    return yield* store.transactionFiles(
+      { author: ENGINE_AUTHOR, message: `notifications ${date}` },
+      () =>
+        Effect.gen(function* () {
+          const last = yield* readRun
+          if (last?.date === date) return null
+          const run: NotificationRun = {
+            date,
+            started_at: started,
+            finished_at: null,
+            sent: 0,
+            dropped: 0,
+            failed: 0,
+          }
+          yield* store.write(LAST_RUN, `${JSON.stringify(run, null, 2)}\n`)
+          return run
+        }),
     )
   })
 
@@ -870,14 +1016,22 @@ export const sendDueNotifications = (
     const claimed = yield* claimDay(today)
     if (claimed === null) return null
     const tally: Tally = { sent: 0, dropped: 0, failed: 0 }
-    for (const kind of NOTIFICATION_KINDS) yield* deliverAll(yield* kind.due(today), today, send, tally)
+    for (const kind of NOTIFICATION_KINDS)
+      yield* deliverAll(yield* kind.due(today), today, send, tally)
     const run = { ...claimed, ...tally, finished_at: yield* nowIso }
     yield* writeRun(`notifications ${today}: ${tally.sent} sent`, run)
     return run
-  }).pipe(Effect.catchCause((cause) => Effect.as(Effect.logError('notifications: run failed', cause), null)))
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.as(Effect.logError('notifications: run failed', cause), null),
+    ),
+  )
 
 /** One run in a request of its own (its own `Run.today`), reported. */
-const runOnce = (send: NotificationSend, report: (run: NotificationRun | null) => void) =>
+const runOnce = (
+  send: NotificationSend,
+  report: (run: NotificationRun | null) => void,
+) =>
   sendDueNotifications(send).pipe(
     Effect.provide(Run.layer),
     Effect.flatMap((run) => Effect.sync(() => report(run))),
@@ -893,7 +1047,8 @@ export const notificationSchedule = (
   Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
     const here = DateTime.makeZonedUnsafe(now, { timeZone: TIME_ZONE })
-    if (DateTime.getPart(here, 'hour') >= SENDING_HOUR) yield* runOnce(send, report)
+    if (DateTime.getPart(here, 'hour') >= SENDING_HOUR)
+      yield* runOnce(send, report)
     return yield* Effect.forever(
       Effect.gen(function* () {
         const at = yield* Clock.currentTimeMillis
@@ -925,4 +1080,11 @@ export const sendSessionInvites = (
     const tally: Tally = { sent: 0, dropped: 0, failed: 0 }
     yield* deliverAll(yield* sessionInvites(session), today, send, tally)
     return tally
-  }).pipe(Effect.catchCause((cause) => Effect.as(Effect.logError(`notifications: invites of ${session}`, cause), null)))
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.as(
+        Effect.logError(`notifications: invites of ${session}`, cause),
+        null,
+      ),
+    ),
+  )

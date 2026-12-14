@@ -11,9 +11,27 @@ import {
 } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { Effect, Clock, DateTime, Layer } from 'effect'
-import { Environment, engineError, TIME_ZONE, Today } from '../runtime/EngineError.ts'
-import { DataStore, ENGINE_AUTHOR, identity, releaseUsers, openUsers } from './DataStore.ts'
-import { git, runGit, filesUnder, REMOTE, repoOf, type PushStatus } from './git.ts'
+import {
+  Environment,
+  engineError,
+  TIME_ZONE,
+  Today,
+} from '../runtime/EngineError.ts'
+import {
+  DataStore,
+  ENGINE_AUTHOR,
+  identity,
+  releaseUsers,
+  openUsers,
+} from './DataStore.ts'
+import {
+  git,
+  runGit,
+  filesUnder,
+  REMOTE,
+  repoOf,
+  type PushStatus,
+} from './git.ts'
 import type { DatabasePool } from '../sqlite/pool.ts'
 
 // `data:import` (#477): the migration of filmes-dados into users.sqlite. Every file git tracks in the work tree
@@ -34,7 +52,10 @@ const sqliteStoreOnly = (operation: string) =>
     env.dataStore === 'sqlite'
       ? Effect.void
       : Effect.fail(
-          engineError('invalid_usage', `${operation} trabalha sobre o users.sqlite: rode com FILMES_DATA_STORE=sqlite`),
+          engineError(
+            'invalid_usage',
+            `${operation} trabalha sobre o users.sqlite: rode com FILMES_DATA_STORE=sqlite`,
+          ),
         ),
   )
 
@@ -43,24 +64,39 @@ const workTree = (folder: string) =>
   Effect.gen(function* () {
     const top = yield* runGit(folder, ['rev-parse', '--show-toplevel'])
     if (top.code !== 0 || resolve(top.stdout.trim()) !== resolve(folder))
-      return yield* engineError('invalid_usage', `${folder} não é a raiz de um repositório git`)
-    const dirty = (yield* git(folder, ['status', '--porcelain', '--untracked-files=all']))
+      return yield* engineError(
+        'invalid_usage',
+        `${folder} não é a raiz de um repositório git`,
+      )
+    const dirty = (yield* git(folder, [
+      'status',
+      '--porcelain',
+      '--untracked-files=all',
+    ]))
       .split('\n')
       .filter((line) => line !== '')
     if (dirty.length > 0)
-      return yield* engineError('invalid_usage', `${folder} tem mudanças fora de um commit: ${dirty.slice(0, 5).join(', ')}`)
+      return yield* engineError(
+        'invalid_usage',
+        `${folder} tem mudanças fora de um commit: ${dirty.slice(0, 5).join(', ')}`,
+      )
   })
 
 /** The tracked files, each a regular file (a symlink or a submodule has no
  * bytes of its own to copy). */
 const trackedFiles = (folder: string) =>
   Effect.gen(function* () {
-    const entries = (yield* git(folder, ['ls-files', '--stage', '-z'])).split('\0').filter((entry) => entry !== '')
+    const entries = (yield* git(folder, ['ls-files', '--stage', '-z']))
+      .split('\0')
+      .filter((entry) => entry !== '')
     const paths: string[] = []
     for (const entry of entries) {
       const [info = '', path = ''] = entry.split('\t')
       if (!info.startsWith('100'))
-        return yield* engineError('invalid_data', `${path} não é um arquivo comum e não cabe no users.sqlite`)
+        return yield* engineError(
+          'invalid_data',
+          `${path} não é um arquivo comum e não cabe no users.sqlite`,
+        )
       paths.push(path)
     }
     return paths
@@ -116,7 +152,10 @@ export interface DataExported {
   readonly removed: number
 }
 
-const mayExportTo = (root: string) => !existsSync(root) || existsSync(join(root, '.git')) || readdirSync(root).length === 0
+const mayExportTo = (root: string) =>
+  !existsSync(root) ||
+  existsSync(join(root, '.git')) ||
+  readdirSync(root).length === 0
 
 /** Removes the folders under `root` that are left empty, but `.git`. */
 const removeEmptyFolders = (root: string, relative = ''): boolean => {
@@ -125,7 +164,12 @@ const removeEmptyFolders = (root: string, relative = ''): boolean => {
     withFileTypes: true,
   })) {
     const path = relative === '' ? entry.name : `${relative}/${entry.name}`
-    if (entry.isDirectory() && path !== '.git' && removeEmptyFolders(root, path)) rmdirSync(join(root, path))
+    if (
+      entry.isDirectory() &&
+      path !== '.git' &&
+      removeEmptyFolders(root, path)
+    )
+      rmdirSync(join(root, path))
     else empty = false
   }
   return empty
@@ -142,15 +186,17 @@ const writeIfChanged = (file: string, bytes: Uint8Array): boolean => {
 /** The documents of users.sqlite, at one moment, by path. */
 const snapshot = Effect.gen(function* () {
   const store = yield* DataStore
-  return yield* store.transactionFiles({ author: ENGINE_AUTHOR, message: 'export' }, () =>
-    Effect.gen(function* () {
-      const documents = new Map<string, Uint8Array>()
-      for (const path of yield* store.list('')) {
-        const bytes = yield* store.readBytes(path)
-        if (bytes !== null) documents.set(path, bytes)
-      }
-      return documents
-    }),
+  return yield* store.transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'export' },
+    () =>
+      Effect.gen(function* () {
+        const documents = new Map<string, Uint8Array>()
+        for (const path of yield* store.list('')) {
+          const bytes = yield* store.readBytes(path)
+          if (bytes !== null) documents.set(path, bytes)
+        }
+        return documents
+      }),
   )
 })
 
@@ -171,7 +217,8 @@ export const exportData = (folder: string) =>
       for (const path of stale) rmSync(join(root, path))
       removeEmptyFolders(root)
       let written = 0
-      for (const [path, bytes] of documents) if (writeIfChanged(join(root, path), bytes)) written++
+      for (const [path, bytes] of documents)
+        if (writeIfChanged(join(root, path), bytes)) written++
       return { files: documents.size, written, removed: stale.length }
     })
   })
@@ -246,7 +293,8 @@ export const nightlyDelay = (now: number): number => {
     second: 0,
     millisecond: 0,
   })
-  if (DateTime.toEpochMillis(next) <= now) next = DateTime.add(next, { days: 1 })
+  if (DateTime.toEpochMillis(next) <= now)
+    next = DateTime.add(next, { days: 1 })
   return DateTime.toEpochMillis(next) - now
 }
 
@@ -266,7 +314,11 @@ const copiesIn = (names: readonly string[]): string[] =>
 
 /** The copies made `MAX_COPY_AGE_DAYS` or more before `date`. */
 const tooOld = (names: readonly string[], date: string): string[] =>
-  copiesIn(names).filter((name) => Date.parse(date) - Date.parse(COPY.exec(name)![1]!) >= MAX_COPY_AGE_DAYS * DAY_MS)
+  copiesIn(names).filter(
+    (name) =>
+      Date.parse(date) - Date.parse(COPY.exec(name)![1]!) >=
+      MAX_COPY_AGE_DAYS * DAY_MS,
+  )
 
 /** The copies the rotation removes: all but the 7 newest and, older than
  * them, the newest of each of 4 weeks. */
@@ -291,7 +343,12 @@ const removeCopies = (folder: string, pick: (names: string[]) => string[]) =>
 
 /** The copies too old to keep, then `VACUUM INTO` tonight's copy
  * (replacing one of the same day), then the rotation. */
-const backUp = (pool: DatabasePool, usersPath: string, folder: string, date: string) =>
+const backUp = (
+  pool: DatabasePool,
+  usersPath: string,
+  folder: string,
+  date: string,
+) =>
   Effect.gen(function* () {
     const target = join(folder, `users-${date}.sqlite`)
     const part = `${target}.part`
@@ -314,9 +371,19 @@ const backUp = (pool: DatabasePool, usersPath: string, folder: string, date: str
  * before the first push or without a remote. */
 const lastPushed = (root: string) =>
   Effect.gen(function* () {
-    const branch = yield* runGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
+    const branch = yield* runGit(root, [
+      'symbolic-ref',
+      '--quiet',
+      '--short',
+      'HEAD',
+    ])
     const tracking = `refs/remotes/${REMOTE}/${branch.stdout.trim()}`
-    const known = yield* runGit(root, ['rev-parse', '--verify', '--quiet', tracking])
+    const known = yield* runGit(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      tracking,
+    ])
     return known.code === 0 ? tracking : 'HEAD'
   })
 
@@ -342,10 +409,25 @@ const replaceHead = (root: string, message: string) =>
   Effect.gen(function* () {
     yield* git(root, ['add', '--all'])
     const tree = (yield* git(root, ['write-tree'])).trim()
-    const before = yield* runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{tree}'])
-    const parent = yield* runGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD^'])
-    if (before.code === 0 && before.stdout.trim() === tree && parent.code !== 0) return null
-    const sha = (yield* git(root, ['commit-tree', tree, '-m', message], identity(ENGINE_AUTHOR))).trim()
+    const before = yield* runGit(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      'HEAD^{tree}',
+    ])
+    const parent = yield* runGit(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      'HEAD^',
+    ])
+    if (before.code === 0 && before.stdout.trim() === tree && parent.code !== 0)
+      return null
+    const sha = (yield* git(
+      root,
+      ['commit-tree', tree, '-m', message],
+      identity(ENGINE_AUTHOR),
+    )).trim()
     yield* git(root, ['update-ref', 'HEAD', sha])
     return sha
   })
@@ -370,7 +452,9 @@ const changesAfter = (pool: DatabasePool, usersPath: string, id: number) =>
     (db) =>
       Effect.sync(() =>
         db
-          .prepare('SELECT id, author_name, message FROM changes WHERE id > ? ORDER BY id')
+          .prepare(
+            'SELECT id, author_name, message FROM changes WHERE id > ? ORDER BY id',
+          )
           .all(id)
           .map((row): ChangeLine => ({
             id: Number(row['id']),
@@ -383,10 +467,19 @@ const changesAfter = (pool: DatabasePool, usersPath: string, id: number) =>
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-const commitMessage = (date: string, lines: readonly ChangeLine[], last: number) =>
+const commitMessage = (
+  date: string,
+  lines: readonly ChangeLine[],
+  last: number,
+) =>
   [
     `nightly export ${date}`,
-    ...(lines.length === 0 ? [] : ['', ...lines.map((l) => `- ${oneLine(l.author)}: ${oneLine(l.message)}`)]),
+    ...(lines.length === 0
+      ? []
+      : [
+          '',
+          ...lines.map((l) => `- ${oneLine(l.author)}: ${oneLine(l.message)}`),
+        ]),
     '',
     `${TRAILER}: ${last}`,
   ].join('\n')
@@ -409,7 +502,12 @@ export const nightlyBackup = Effect.gen(function* () {
   const env = yield* Environment
   const date = yield* (yield* Today).date
   const usersPath = yield* env.path('users')
-  const copies = yield* backUp(env.usersPool, usersPath, yield* env.path('backups'), date)
+  const copies = yield* backUp(
+    env.usersPool,
+    usersPath,
+    yield* env.path('backups'),
+    date,
+  )
 
   const root = yield* cloneOfData
   const since = yield* lastExported(root)
@@ -451,7 +549,9 @@ const nightlySchedule = Effect.forever(
           `nightly ${night.date}: ${night.backup}, ${night.changes} changes, commit ${night.commit ?? 'none'}, ${night.push.pending} to push`,
         ),
       ),
-      Effect.catchCause((cause) => Effect.logError('nightly backup failed', cause)),
+      Effect.catchCause((cause) =>
+        Effect.logError('nightly backup failed', cause),
+      ),
     )
   }),
 )
@@ -462,7 +562,8 @@ const nightlySchedule = Effect.forever(
 export const nightlyLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const env = yield* Environment
-    if (env.dataStore === 'sqlite' && env.paths.backups !== undefined) yield* Effect.forkScoped(nightlySchedule)
+    if (env.dataStore === 'sqlite' && env.paths.backups !== undefined)
+      yield* Effect.forkScoped(nightlySchedule)
   }),
 )
 
@@ -489,7 +590,10 @@ export const allDocuments = Effect.gen(function* () {
 
 /** Writes the documents into the empty users.sqlite, in one transaction
  * whose `changes` row says `message`. */
-export const writeDocuments = (documents: readonly StoredDocument[], message: string) =>
+export const writeDocuments = (
+  documents: readonly StoredDocument[],
+  message: string,
+) =>
   Effect.gen(function* () {
     yield* sqliteStoreOnly('writeDocuments')
     const store = yield* DataStore
@@ -499,7 +603,11 @@ export const writeDocuments = (documents: readonly StoredDocument[], message: st
         `${yield* store.locate('')} já tem documentos: a cópia só entra num users.sqlite vazio`,
       )
     yield* store.transactionFiles({ author: ENGINE_AUTHOR, message }, () =>
-      Effect.forEach(documents, (document) => store.write(document.path, document.body), { discard: true }),
+      Effect.forEach(
+        documents,
+        (document) => store.write(document.path, document.body),
+        { discard: true },
+      ),
     )
     return documents.length
   })

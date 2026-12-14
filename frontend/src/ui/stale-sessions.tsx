@@ -1,12 +1,22 @@
 import { AppLink, BusyLabel } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
-import type { StaleSession, FilmPage, PageEpisode, ShowPageProgress } from '@filmes/engine'
+import type {
+  StaleSession,
+  FilmPage,
+  PageEpisode,
+  ShowPageProgress,
+} from '@filmes/engine'
 import { feedbackPath, sessionPath, titlePath } from '#/content/paths'
 import { buttonVariants, STALE_SESSIONS } from './session-actions'
 import { buttonClass, MENU_ROW } from './ds/button-class'
 import { Icon, InlineIcon } from './ds/icons'
 import { ValidatedForm } from './post-form'
-import { SHOW_MARK_PATH, type ShowFormWhere, type ShowDone, SEASONS_ANCHOR } from '#/content/person-action'
+import {
+  SHOW_MARK_PATH,
+  type ShowFormWhere,
+  type ShowDone,
+  SEASONS_ANCHOR,
+} from '#/content/person-action'
 import { householdShowsSubmit } from '#/content/lists'
 import { showActionSubmit } from '#/content/gallery'
 import type { ShowEntry, ShowsView, WatchingShow } from '#/platform/film-page'
@@ -21,24 +31,49 @@ import { SHOW_PROGRESS } from './import-status'
 // shows it first; Pedir filme has a thin line of it (`live-count.tsx`, #1655).
 
 /** One stale Sessão's card. */
-function StaleCard({ session: s, today, back }: { session: StaleSession; today: string | null; back: string }) {
+function StaleCard({
+  session: s,
+  today,
+  back,
+}: {
+  session: StaleSession
+  today: string | null
+  back: string
+}) {
   const copy = STALE_SESSIONS
   return (
     <article className="flex flex-col items-start gap-2 rounded-md border border-line bg-raised p-4 text-fg">
-      <h2 className="text-title-m text-balance">{copy.title(s.tonight?.title ?? null, s.date, today)}</h2>
+      <h2 className="text-title-m text-balance">
+        {copy.title(s.tonight?.title ?? null, s.date, today)}
+      </h2>
       <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
       <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-        <AppLink href={feedbackPath(s.id)} className={buttonVariants({ variant: 'option' })}>
+        <AppLink
+          href={feedbackPath(s.id)}
+          className={buttonVariants({ variant: 'option' })}
+        >
           {copy.feedback}
         </AppLink>
-        <ValidatedForm submit={sessionDeletionSubmit} values={{ modo: 'keep_taste', voltar: back }} action={`${sessionPath(s.id)}/excluir`}>
+        <ValidatedForm
+          submit={sessionDeletionSubmit}
+          values={{ modo: 'keep_taste', voltar: back }}
+          action={`${sessionPath(s.id)}/excluir`}
+        >
           {(busy) => (
             <>
               {/* It deletes the Sessão: the danger outline and the bin, and
                   the words say so (#1366). */}
-              <button type="submit" disabled={busy} className={buttonClass({ variant: 'danger' })}>
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ variant: 'danger' })}
+              >
                 <Icon name="trash" size={20} className="shrink-0" />
-                <BusyLabel busy={busy} label={copy.nothing} pending={copy.deleting} />
+                <BusyLabel
+                  busy={busy}
+                  label={copy.nothing}
+                  pending={copy.deleting}
+                />
               </button>
             </>
           )}
@@ -49,7 +84,15 @@ function StaleCard({ session: s, today, back }: { session: StaleSession; today: 
 }
 
 /** Every stale Sessão, the latest first; nothing without one. */
-export function StaleSessions({ sessions, today, back }: { sessions: readonly StaleSession[]; today: string | null; back: string }) {
+export function StaleSessions({
+  sessions,
+  today,
+  back,
+}: {
+  sessions: readonly StaleSession[]
+  today: string | null
+  back: string
+}) {
   if (sessions.length === 0) return null
   return (
     <section aria-label={STALE_SESSIONS.label} className="flex flex-col gap-md">
@@ -65,22 +108,28 @@ const SHOW_SEASONS = {
   /** "Temporada 2". */
   season: (n: number) => `Temporada ${n}`,
   /** "2015 · 29min": what the IMDb gives of an episode. */
-  meta: (year: number | null, runtime: string | null) => [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
+  meta: (year: number | null, runtime: string | null) =>
+    [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
-  next: (code: string | null, title: string) => `A seguir: ${code ?? 'próximo episódio'} · ${title}`,
+  next: (code: string | null, title: string) =>
+    `A seguir: ${code ?? 'próximo episódio'} · ${title}`,
   stopped: (code: string) => `Você parou em ${code}.`,
   notStarted: 'Você ainda não começou esta série.',
   /** A show whose episodes the Catálogo lacks (#1042): no place to say. */
-  noEpisodes: 'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
-  finished: (code: string | null) => (code ? `Você terminou a série em ${code}.` : 'Você terminou a série.'),
+  noEpisodes:
+    'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
+  finished: (code: string | null) =>
+    code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
   watched: 'visto',
   mark: 'Marcar até aqui',
   marking: 'Salvando…',
   /** The button's name for a screen reader: up to which episode of which
    * show. */
-  markLabel: (code: string | null, show: string) => `Marcar até ${code ?? 'este episódio'} de ${show}`,
+  markLabel: (code: string | null, show: string) =>
+    `Marcar até ${code ?? 'este episódio'} de ${show}`,
   /** The ⋯ of an episode after the next (#1368). */
-  menuLabel: (code: string | null, show: string) => `Mais sobre ${code ?? 'este episódio'} de ${show}`,
+  menuLabel: (code: string | null, show: string) =>
+    `Mais sobre ${code ?? 'este episódio'} de ${show}`,
 } as const
 
 // Where the forms of a Continuar assistindo post: a Pessoa's list goes to `/series/marcar` (#520), a Casa's to its
@@ -97,7 +146,10 @@ export type ShowFormTarget = {
 }
 
 /** Her list's forms: `/series/marcar`, back to the page `where` names. */
-const personTarget = (person: string, where: ShowFormWhere): ShowFormTarget => ({
+const personTarget = (
+  person: string,
+  where: ShowFormWhere,
+): ShowFormTarget => ({
   action: SHOW_MARK_PATH,
   fields: { pessoa: person, voltar: where },
   seen: SHOW_PROGRESS.seen,
@@ -127,7 +179,12 @@ const bySeason = (episodes: readonly Episode[]) => {
 /** The episodes by season, on the next one. */
 function EpisodePicker({ id, entry }: { id: string; entry: WatchingShow }) {
   return (
-    <select id={id} name="ate" defaultValue={entry.next.episode} className="min-h-touch w-full rounded-md border border-line bg-raised px-md text-fg">
+    <select
+      id={id}
+      name="ate"
+      defaultValue={entry.next.episode}
+      className="min-h-touch w-full rounded-md border border-line bg-raised px-md text-fg"
+    >
       {bySeason(entry.episodes).map(([season, list]) => (
         <optgroup key={season ?? 'none'} label={SHOW_PROGRESS.season(season)}>
           {list.map((e) => (
@@ -143,7 +200,13 @@ function EpisodePicker({ id, entry }: { id: string; entry: WatchingShow }) {
 
 /** The sheet: pick the last episode she watched, then mark every one up
  * to it. It opens on the next episode. */
-function MarkSheet({ entry, target }: { entry: WatchingShow; target: ShowFormTarget }) {
+function MarkSheet({
+  entry,
+  target,
+}: {
+  entry: WatchingShow
+  target: ShowFormTarget
+}) {
   const id = `marcar-${entry.show}`
   return (
     <details className="rounded-md border border-line">
@@ -175,7 +238,11 @@ function MarkSheet({ entry, target }: { entry: WatchingShow; target: ShowFormTar
                 className: 'self-start',
               })}
             >
-              <BusyLabel busy={busy} label={SHOW_PROGRESS.markUpTo} pending={SHOW_PROGRESS.marking} />
+              <BusyLabel
+                busy={busy}
+                label={SHOW_PROGRESS.markUpTo}
+                pending={SHOW_PROGRESS.marking}
+              />
             </button>
           </>
         )}
@@ -185,20 +252,36 @@ function MarkSheet({ entry, target }: { entry: WatchingShow; target: ShowFormTar
 }
 
 /** A show in progress: cover, title, next episode, "Vi", the sheet. */
-function WatchingRow({ entry, target }: { entry: WatchingShow; target: ShowFormTarget }) {
+function WatchingRow({
+  entry,
+  target,
+}: {
+  entry: WatchingShow
+  target: ShowFormTarget
+}) {
   return (
     <li className="flex flex-col gap-md rounded-md border border-line bg-raised p-md">
       {/* The title's link covers the card's top (#922): the cover and the
           lines are one target, and "Vi" sits above it. */}
       <div className="relative flex items-start gap-md">
-        <SessionCover poster={entry.cover} title={entry.title} sizes="56px" className="w-14" />
+        <SessionCover
+          poster={entry.cover}
+          title={entry.title}
+          sizes="56px"
+          className="w-14"
+        />
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
           <h3 className="text-title-s">
-            <AppLink href={titlePath(entry.show, 'show')} className="underline after:absolute after:inset-0 after:content-['']">
+            <AppLink
+              href={titlePath(entry.show, 'show')}
+              className="underline after:absolute after:inset-0 after:content-['']"
+            >
               {entry.title}
             </AppLink>
           </h3>
-          <p className="text-control-s">{SHOW_PROGRESS.next(entry.next.code)}</p>
+          <p className="text-control-s">
+            {SHOW_PROGRESS.next(entry.next.code)}
+          </p>
           <p className="truncate text-caption text-fg-2">{entry.next.title}</p>
         </div>
         <ValidatedForm
@@ -217,7 +300,11 @@ function WatchingRow({ entry, target }: { entry: WatchingShow; target: ShowFormT
               <button
                 type="submit"
                 disabled={busy}
-                aria-label={SHOW_PROGRESS.seenLabel(target.seen, entry.next.code, entry.title)}
+                aria-label={SHOW_PROGRESS.seenLabel(
+                  target.seen,
+                  entry.next.code,
+                  entry.title,
+                )}
                 className={buttonVariants({ variant: 'commit' })}
               >
                 {target.seen}
@@ -235,12 +322,22 @@ function WatchingRow({ entry, target }: { entry: WatchingShow; target: ShowFormT
 function FinishedRow({ entry }: { entry: ShowEntry }) {
   return (
     <li className="relative flex items-center gap-md">
-      <SessionCover poster={entry.cover} title={entry.title} sizes="40px" className="w-10" />
+      <SessionCover
+        poster={entry.cover}
+        title={entry.title}
+        sizes="40px"
+        className="w-10"
+      />
       <div className="flex min-w-0 flex-col">
-        <AppLink href={titlePath(entry.show, 'show')} className="truncate text-title-s underline after:absolute after:inset-0 after:content-['']">
+        <AppLink
+          href={titlePath(entry.show, 'show')}
+          className="truncate text-title-s underline after:absolute after:inset-0 after:content-['']"
+        >
           {entry.title}
         </AppLink>
-        <span className="text-caption text-fg-2">{SHOW_PROGRESS.last(entry.last.code)}</span>
+        <span className="text-caption text-fg-2">
+          {SHOW_PROGRESS.last(entry.last.code)}
+        </span>
       </div>
     </li>
   )
@@ -248,13 +345,26 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
 
 /** What the last form did, with the undo of a marking. The title page
  * (#529) says it too. */
-function ShowDoneStatus({ done, title, target }: { done: ShowDone; title: string; target: ShowFormTarget }) {
-  if (done.kind === 'refused') return <Alert>{SHOW_PROGRESS.refused(title)}</Alert>
+function ShowDoneStatus({
+  done,
+  title,
+  target,
+}: {
+  done: ShowDone
+  title: string
+  target: ShowFormTarget
+}) {
+  if (done.kind === 'refused')
+    return <Alert>{SHOW_PROGRESS.refused(title)}</Alert>
   return (
     // A success, so the ds Notice `ok` with its check, not a grey box (#1366).
     <Notice tone="ok" as="div">
       <div className="flex flex-wrap items-center gap-x-sm">
-        <span>{done.kind === 'undone' ? SHOW_PROGRESS.undone(title) : SHOW_PROGRESS.marked(title, done.episodes.length)}</span>
+        <span>
+          {done.kind === 'undone'
+            ? SHOW_PROGRESS.undone(title)
+            : SHOW_PROGRESS.marked(title, done.episodes.length)}
+        </span>
         {done.kind === 'marked' && done.episodes.length > 0 && (
           <ValidatedForm
             submit={target.household ? householdShowsSubmit : showActionSubmit}
@@ -306,7 +416,13 @@ export function ShowProgress({
   /** In a slip, as every ficha of Meu gosto (#926). */
   slip?: boolean
 }) {
-  return <ShowListSection shows={shows} target={personTarget(shows.person, where)} {...rest} />
+  return (
+    <ShowListSection
+      shows={shows}
+      target={personTarget(shows.person, where)}
+      {...rest}
+    />
+  )
 }
 
 type ShowListSectionProps = {
@@ -319,7 +435,13 @@ type ShowListSectionProps = {
 
 /** A list's shows in progress and, with `finished`, the finished ones,
  * with forms sent to `target`: hers, or a Casa's (#526). */
-export function ShowListSection({ shows, target, done, finished = false, slip = false }: ShowListSectionProps) {
+export function ShowListSection({
+  shows,
+  target,
+  done,
+  finished = false,
+  slip = false,
+}: ShowListSectionProps) {
   const ended = finished ? shows.finished : []
   if (shows.watching.length === 0 && ended.length === 0 && !done) return null
   const body = (
@@ -327,7 +449,11 @@ export function ShowListSection({ shows, target, done, finished = false, slip = 
       {done && (
         <ShowDoneStatus
           done={done}
-          title={[...shows.watching, ...shows.finished].find((s) => s.show === done.show)?.title ?? SHOW_PROGRESS.someShow}
+          title={
+            [...shows.watching, ...shows.finished].find(
+              (s) => s.show === done.show,
+            )?.title ?? SHOW_PROGRESS.someShow
+          }
           target={target}
         />
       )}
@@ -340,8 +466,13 @@ export function ShowListSection({ shows, target, done, finished = false, slip = 
       )}
       {ended.length > 0 && (
         <>
-          <h3 className="text-overline text-fg-2 uppercase">{SHOW_PROGRESS.finished}</h3>
-          <ul aria-label={SHOW_PROGRESS.finished} className="flex flex-col gap-sm">
+          <h3 className="text-overline text-fg-2 uppercase">
+            {SHOW_PROGRESS.finished}
+          </h3>
+          <ul
+            aria-label={SHOW_PROGRESS.finished}
+            className="flex flex-col gap-sm"
+          >
             {ended.map((entry) => (
               <FinishedRow key={entry.show} entry={entry} />
             ))}
@@ -357,7 +488,11 @@ export function ShowListSection({ shows, target, done, finished = false, slip = 
       </Slip>
     )
   return (
-    <section id={ANCHOR} aria-labelledby={`${ANCHOR}-titulo`} className="flex scroll-mt-2xl flex-col gap-lg">
+    <section
+      id={ANCHOR}
+      aria-labelledby={`${ANCHOR}-titulo`}
+      className="flex scroll-mt-2xl flex-col gap-lg"
+    >
       <h2 id={`${ANCHOR}-titulo`} className="text-title-m">
         {SHOW_PROGRESS.title}
       </h2>
@@ -384,11 +519,15 @@ const minutes = (n: number | null) => (n === null ? null : `${n}min`)
  * none, never "terminou" (#1042). */
 function Where({ progress }: { progress: ShowPageProgress }) {
   const { last, next } = progress
-  if (next === null && last === null) return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
-  if (next === null) return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
+  if (next === null && last === null)
+    return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
+  if (next === null)
+    return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
   return (
     <div className="flex flex-col gap-1 rounded-md bg-sunken px-3.5 py-3">
-      <p className="text-caption text-fg-2">{last === null ? SHOW_SEASONS.notStarted : SHOW_SEASONS.stopped(last)}</p>
+      <p className="text-caption text-fg-2">
+        {last === null ? SHOW_SEASONS.notStarted : SHOW_SEASONS.stopped(last)}
+      </p>
       <p className="text-title-s">{SHOW_SEASONS.next(next.code, next.title)}</p>
     </div>
   )
@@ -426,7 +565,11 @@ function MarkUpTo({
             aria-label={SHOW_SEASONS.markLabel(episode.code, page.title)}
             className={inMenu ? MENU_ROW : buttonClass({ variant: 'quiet' })}
           >
-            <BusyLabel busy={busy} label={SHOW_SEASONS.mark} pending={SHOW_SEASONS.marking} />
+            <BusyLabel
+              busy={busy}
+              label={SHOW_SEASONS.mark}
+              pending={SHOW_SEASONS.marking}
+            />
           </button>
         </>
       )}
@@ -451,7 +594,9 @@ function EpisodeRow({
     <li className="flex min-h-11 items-center justify-between gap-3 border-b border-line py-2 last:border-b-0">
       <div className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 text-control-s tabular-nums">{episode.code}</span>
+          <span className="shrink-0 text-control-s tabular-nums">
+            {episode.code}
+          </span>
           <span className="truncate text-body-m">{episode.title}</span>
           {seen && (
             <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-2">
@@ -460,12 +605,21 @@ function EpisodeRow({
             </span>
           )}
         </span>
-        <span className="text-caption text-fg-2 tabular-nums">{SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}</span>
+        <span className="text-caption text-fg-2 tabular-nums">
+          {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
+        </span>
       </div>
-      {mark === 'next' && page.viewer && <MarkUpTo episode={episode} person={page.viewer.person} page={page} />}
+      {mark === 'next' && page.viewer && (
+        <MarkUpTo episode={episode} person={page.viewer.person} page={page} />
+      )}
       {mark === 'later' && page.viewer && (
         <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
-          <MarkUpTo episode={episode} person={page.viewer.person} page={page} inMenu />
+          <MarkUpTo
+            episode={episode}
+            person={page.viewer.person}
+            page={page}
+            inMenu
+          />
         </RowMenu>
       )}
     </li>
@@ -474,22 +628,43 @@ function EpisodeRow({
 
 /** An episode's "Marcar até aqui" by its place in the order against the
  * next episode's (`after`, -1 when none). */
-const markOf = (place: number, after: number) => (after < 0 || place < after ? null : place === after ? 'next' : 'later')
+const markOf = (place: number, after: number) =>
+  after < 0 || place < after ? null : place === after ? 'next' : 'later'
 
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
-export function ShowSeasons({ page, done }: { page: FilmPage; done?: ShowDone }) {
+export function ShowSeasons({
+  page,
+  done,
+}: {
+  page: FilmPage
+  done?: ShowDone
+}) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(progress?.watched ?? [])
   const order = page.seasons.flatMap((s) => s.episodes.map((e) => e.episode))
   const after = progress?.next ? order.indexOf(progress.next.episode) : -1
   return (
-    <section id={SEASONS_ANCHOR} aria-labelledby={`${SEASONS_ANCHOR}-titulo`} className="flex scroll-mt-6 flex-col gap-4">
+    <section
+      id={SEASONS_ANCHOR}
+      aria-labelledby={`${SEASONS_ANCHOR}-titulo`}
+      className="flex scroll-mt-6 flex-col gap-4"
+    >
       <h2 id={`${SEASONS_ANCHOR}-titulo`} className="text-title-m">
         {SHOW_SEASONS.title}
       </h2>
-      {done && page.viewer && <ShowDoneStatus done={done} title={page.title} target={personTarget(page.viewer.person, 'titulo')} />}
-      {page.seasons.length === 0 ? <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p> : progress && <Where progress={progress} />}
+      {done && page.viewer && (
+        <ShowDoneStatus
+          done={done}
+          title={page.title}
+          target={personTarget(page.viewer.person, 'titulo')}
+        />
+      )}
+      {page.seasons.length === 0 ? (
+        <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
+      ) : (
+        progress && <Where progress={progress} />
+      )}
       {page.seasons.map((season) => (
         <div key={season.number} className="flex flex-col gap-1">
           <h3 className="text-title-s">{SHOW_SEASONS.season(season.number)}</h3>

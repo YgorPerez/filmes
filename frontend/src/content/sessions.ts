@@ -1,5 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
-import { isNoteToken, noteToken, ownerMiddleware, pathSlug, requireOwner } from './owner'
+import {
+  isNoteToken,
+  noteToken,
+  ownerMiddleware,
+  pathSlug,
+  requireOwner,
+} from './owner'
 import { setResponseHeaders } from '@tanstack/react-start/server'
 import { sessionLinkHeaders, sessionLinkSearch } from './paths'
 import { correctionAttendees } from './session-request'
@@ -12,12 +18,18 @@ export const readSessions = createServerFn({ method: 'GET' })
   .handler(async ({ context, data: pendingOnly }) => {
     requireOwner(context.owner)
     const { appSessionList } = await import('#/platform/sessions')
-    return listedSessions(await appSessionList(context.owner.person), pendingOnly)
+    return listedSessions(
+      await appSessionList(context.owner.person),
+      pendingOnly,
+    )
   })
 
 /** The Sessions `/sessoes` lists. "Para contar": the open ones, which
  * still wait for their Feedback. */
-export const listedSessions = <S extends { open: boolean }>(sessions: S[] | null, pendingOnly: boolean): S[] | null =>
+export const listedSessions = <S extends { open: boolean }>(
+  sessions: S[] | null,
+  pendingOnly: boolean,
+): S[] | null =>
   pendingOnly ? (sessions?.filter((session) => session.open) ?? null) : sessions
 
 /** A Session that was already told, among `sessions`: what they saw
@@ -38,7 +50,8 @@ export function toldSession(
     told && {
       title: told.chosen?.title ?? null,
       // They saw a film the Catálogo does not have (#1034).
-      ...(told.chosen !== null && told.chosen.title === null && { outside: true as const }),
+      ...(told.chosen !== null &&
+        told.chosen.title === null && { outside: true as const }),
       // The Dono looking was there: she may correct it (#344).
       mine: told.attendees.some((a) => a.owner),
     }
@@ -51,11 +64,12 @@ export const readHomeLanding = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const [{ appHome }, { appStremioQuestions }, { appShows }] = await Promise.all([
-      import('#/platform/sessions'),
-      import('#/platform/push'),
-      import('#/platform/film-page'),
-    ])
+    const [{ appHome }, { appStremioQuestions }, { appShows }] =
+      await Promise.all([
+        import('#/platform/sessions'),
+        import('#/platform/push'),
+        import('#/platform/film-page'),
+      ])
     const [home, stremio, shows] = await Promise.all([
       appHome(context.owner),
       appStremioQuestions(context.owner.person),
@@ -118,7 +132,11 @@ const readHouseholdDraft = createServerFn({ method: 'GET' })
 
 /** The draft for a page's loader: the note of `?nota=`, else the Sessão
  * of `?repetir=`, else the Casa of `?casa=`, else none. */
-export const draftFor = (token: string | undefined, repeat?: string, household?: string) =>
+export const draftFor = (
+  token: string | undefined,
+  repeat?: string,
+  household?: string,
+) =>
   token !== undefined
     ? readNewSessionDraft({ data: token })
     : repeat !== undefined
@@ -202,7 +220,8 @@ export function sessionPageInput(value: unknown) {
  * read (#1221): short and few. */
 export const filterWords = (value: unknown): string[] | undefined => {
   const all = (Array.isArray(value) ? value : [value]).filter(
-    (word): word is string => typeof word === 'string' && word.trim() !== '' && word.length <= 200,
+    (word): word is string =>
+      typeof word === 'string' && word.trim() !== '' && word.length <= 200,
   )
   return all.length > 0 ? all.slice(0, 10) : undefined
 }
@@ -218,9 +237,17 @@ export const readSessionEdit = createServerFn({ method: 'GET' })
   }))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const [{ appSessionEditPage }, { appNewSessionDraft }] = await Promise.all([import('#/platform/households'), import('#/platform/sessions')])
+    const [{ appSessionEditPage }, { appNewSessionDraft }] = await Promise.all([
+      import('#/platform/households'),
+      import('#/platform/sessions'),
+    ])
     const draft = data.note ? appNewSessionDraft(data.note) : null
-    return appSessionEditPage(data.session, context.owner.person, draft?.fields, data.filters)
+    return appSessionEditPage(
+      data.session,
+      context.owner.person,
+      draft?.fields,
+      data.filters,
+    )
   })
 
 /** What the phone asks the next turn of: the Session, whose turn came
@@ -240,7 +267,8 @@ const SLUG = /^[\w-]{1,80}$/u
 function dealInput(value: unknown): PhoneDealInput {
   const v = (value ?? {}) as Record<string, unknown>
   const slug = (x: unknown) => typeof x === 'string' && SLUG.test(x)
-  if (typeof v.session !== 'string' || v.session === '') throw new Error('session required')
+  if (typeof v.session !== 'string' || v.session === '')
+    throw new Error('session required')
   const away = Array.isArray(v.away) ? v.away.filter(slug).slice(0, 50) : []
   return {
     session: v.session,
@@ -273,7 +301,15 @@ const MAX_FILMS = 30
 
 /** The films to check: IMDb ids, each once. */
 export const checkFilms = (value: unknown): string[] =>
-  Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string' && /^tt\d+$/.test(id)))].slice(0, MAX_FILMS) : []
+  Array.isArray(value)
+    ? [
+        ...new Set(
+          value.filter(
+            (id): id is string => typeof id === 'string' && /^tt\d+$/.test(id),
+          ),
+        ),
+      ].slice(0, MAX_FILMS)
+    : []
 
 /** The check of the Link da Sessão's search, for its chosen Presente. */
 export const readNominateCheck = createServerFn({ method: 'GET' })
@@ -293,7 +329,8 @@ export const readOwnerNominateCheck = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const { sessao, filmes } = (value ?? {}) as Record<string, unknown>
-    if (typeof sessao !== 'string' || !/^[\w-]{1,80}$/.test(sessao)) throw new Error('sessao required')
+    if (typeof sessao !== 'string' || !/^[\w-]{1,80}$/.test(sessao))
+      throw new Error('sessao required')
     return { sessao, filmes: checkFilms(filmes) }
   })
   .handler(async ({ data, context }) => {
@@ -324,7 +361,11 @@ export const readFeedbackCorrection = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appFeedbackCorrection } = await import('#/platform/sessions')
-    return appFeedbackCorrection(data.session, context.owner.person, data.attendees)
+    return appFeedbackCorrection(
+      data.session,
+      context.owner.person,
+      data.attendees,
+    )
   })
 
 /** The reactions and comments the Catálogo search kept, in the note
@@ -339,7 +380,10 @@ const readFeedbackDraft = createServerFn({ method: 'GET' })
   })
 
 /** The draft for the page's loader: none without `?nota=`. */
-export const feedbackDraftFor = (token: string | undefined) => (token === undefined ? Promise.resolve(null) : readFeedbackDraft({ data: token }))
+export const feedbackDraftFor = (token: string | undefined) =>
+  token === undefined
+    ? Promise.resolve(null)
+    : readFeedbackDraft({ data: token })
 
 /** What `/sessoes/<sessao>/contar` shows once the correction (#344) is
  * read: its page in place of the open one, what was told under what the

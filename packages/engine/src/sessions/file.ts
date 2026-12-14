@@ -55,14 +55,18 @@ import { Owner, Run } from '../runtime/Run.ts'
 export const SESSIONS_FOLDER = 'sessions'
 
 /** `sessions/<id>.md`: where a Session is, relative to filmes-dados. */
-export const sessionRelative = (id: string): string => `${SESSIONS_FOLDER}/${id}.md`
+export const sessionRelative = (id: string): string =>
+  `${SESSIONS_FOLDER}/${id}.md`
 
 /** The document of a Session id, relative to filmes-dados; an id that is
  * a path is `invalid_usage`. */
 export const sessionPath = (id: string): Effect.Effect<string, EngineError> =>
   Effect.gen(function* () {
     if (!id || basename(id) !== id || id === '.' || id === '..')
-      return yield* engineError('invalid_usage', 'passe o ID da Sessão sem o caminho do arquivo')
+      return yield* engineError(
+        'invalid_usage',
+        'passe o ID da Sessão sem o caminho do arquivo',
+      )
     return sessionRelative(id)
   })
 
@@ -85,7 +89,8 @@ export const sessionIds = idsWithSuffix('.md')
  * Session contents. */
 export const erasedSessionIds = idsWithSuffix(ERASED_SUFFIX)
 
-const erasedPath = (file: string) => file.slice(0, -'.md'.length) + ERASED_SUFFIX
+const erasedPath = (file: string) =>
+  file.slice(0, -'.md'.length) + ERASED_SUFFIX
 
 export const eraseSessionFile = (id: string) =>
   Effect.gen(function* () {
@@ -95,9 +100,11 @@ export const eraseSessionFile = (id: string) =>
     yield* store.remove(file)
   })
 
-export const isDeleted = (front: YamlMapping): boolean => pyTruthy(front.get('deleted_on'))
+export const isDeleted = (front: YamlMapping): boolean =>
+  pyTruthy(front.get('deleted_on'))
 
-const deletedSession = () => engineError('deleted_session', 'Esta Sessão foi excluída')
+const deletedSession = () =>
+  engineError('deleted_session', 'Esta Sessão foi excluída')
 
 export interface SessionFile {
   readonly id: string
@@ -114,13 +121,19 @@ const PROTOTYPE_LINE = /^(\d+)\. (.+) \((tt\d+)\)$/gmu
 /** The Session's frontmatter and body (`arquivo.ler`): `unknown_session`
  * when there is no file, `invalid_data` without `date`, `attendees` or
  * `rule`. The prototype's rule and body-only list are read as today's. */
-export const readSessionFile = (id: string): Effect.Effect<SessionFile, EngineError, DataStore> =>
+export const readSessionFile = (
+  id: string,
+): Effect.Effect<SessionFile, EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const path = yield* sessionPath(id)
-    if ((yield* store.read(erasedPath(path))) !== null) return yield* deletedSession()
+    if ((yield* store.read(erasedPath(path))) !== null)
+      return yield* deletedSession()
     if ((yield* store.read(path)) === null)
-      return yield* engineError('unknown_session', `não há Sessão '${id}' em ${yield* store.locate(SESSIONS_FOLDER)}`)
+      return yield* engineError(
+        'unknown_session',
+        `não há Sessão '${id}' em ${yield* store.locate(SESSIONS_FOLDER)}`,
+      )
     const file = yield* store.locate(path)
     const { frontmatter, body } = yield* readMarkdown(path)
     const front = new Map(isMapping(frontmatter) ? frontmatter : [])
@@ -130,8 +143,13 @@ export const readSessionFile = (id: string): Effect.Effect<SessionFile, EngineEr
       ['attendees', 'presentes'],
       ['rule', 'regra'],
     ] as const)
-      if (!front.has(key)) return yield* engineError('invalid_data', `${file}: falta o campo ${name}`)
-    if (front.get('rule') === LEGACY_RULE) front.set('rule', new Map([['name', 'default']]))
+      if (!front.has(key))
+        return yield* engineError(
+          'invalid_data',
+          `${file}: falta o campo ${name}`,
+        )
+    if (front.get('rule') === LEGACY_RULE)
+      front.set('rule', new Map([['name', 'default']]))
     if (!front.has('recommendation'))
       front.set(
         'recommendation',
@@ -174,12 +192,19 @@ export const readSession = (id: string) =>
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u
 
 /** A text date as a `date` object. */
-const asDate = (value: YamlValue): YamlValue => (typeof value === 'string' && ISO_DATE.test(value) ? pyDate(value) : value)
+const asDate = (value: YamlValue): YamlValue =>
+  typeof value === 'string' && ISO_DATE.test(value) ? pyDate(value) : value
 
-const eachMapping = (value: YamlValue, change: (item: YamlMapping) => YamlValue): YamlValue =>
-  isSequence(value) ? value.map((item) => (isMapping(item) ? change(item) : item)) : value
+const eachMapping = (
+  value: YamlValue,
+  change: (item: YamlMapping) => YamlValue,
+): YamlValue =>
+  isSequence(value)
+    ? value.map((item) => (isMapping(item) ? change(item) : item))
+    : value
 
-const datedReply = (reply: YamlMapping): YamlValue => new Map([...reply].map(([key, v]) => [key, key === 'date' ? asDate(v) : v]))
+const datedReply = (reply: YamlMapping): YamlValue =>
+  new Map([...reply].map(([key, v]) => [key, key === 'date' ? asDate(v) : v]))
 
 /** Where Python wrote a `date` object, which PyYAML writes plain: a
  * version's `date` and `redone_on`, a reply's `date`, the Feedback's
@@ -188,11 +213,20 @@ const datedReply = (reply: YamlMapping): YamlValue => new Map([...reply].map(([k
 const dated = (front: YamlMapping): YamlMapping =>
   new Map(
     [...front].map(([key, value]): [string, YamlValue] => {
-      if (key === 'date' || key === 'redone_on' || key === 'deleted_on') return [key, asDate(value)]
+      if (key === 'date' || key === 'redone_on' || key === 'deleted_on')
+        return [key, asDate(value)]
       if (key === 'replies') return [key, eachMapping(value, datedReply)]
       if (key === 'versions') return [key, eachMapping(value, dated)]
       if (key === 'feedback' && isMapping(value))
-        return [key, new Map([...value].map(([k, v]) => [k, k === 'recorded_on' || k === 'corrected_on' ? asDate(v) : v]))]
+        return [
+          key,
+          new Map(
+            [...value].map(([k, v]) => [
+              k,
+              k === 'recorded_on' || k === 'corrected_on' ? asDate(v) : v,
+            ]),
+          ),
+        ]
       return [key, value]
     }),
   )
@@ -201,14 +235,22 @@ const dated = (front: YamlMapping): YamlMapping =>
  * file in the same folder, so a reader never sees half of it. The dates
  * Python kept as `date` objects (`date`, `redone_on`, `recorded_on`, a
  * reply's and a version's `date`) go plain. */
-export const writeSession = (id: string, frontmatter: YamlMapping, body: string): Effect.Effect<void, EngineError, DataStore> =>
+export const writeSession = (
+  id: string,
+  frontmatter: YamlMapping,
+  body: string,
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.gen(function* () {
     const file = yield* sessionPath(id)
-    yield* (yield* DataStore).write(file, formatMarkdown(dated(frontmatter), body))
+    yield* (yield* DataStore).write(
+      file,
+      formatMarkdown(dated(frontmatter), body),
+    )
   })
 
 /** A Session with no Feedback yet (`arquivo.aberta`). */
-export const isOpen = (front: YamlMapping): boolean => !pyTruthy(front.get('feedback'))
+export const isOpen = (front: YamlMapping): boolean =>
+  !pyTruthy(front.get('feedback'))
 
 /** A Session to change: an unknown one is `invalid_usage`, and one with
  * Feedback is `closed_session`, saying `closed`. Its frontmatter comes as
@@ -222,7 +264,11 @@ export const readOpenSession = (id: string, closed: string) =>
       ),
     )
     const front = new Map<string, YamlValue>(session.frontmatter)
-    if (!isOpen(front)) return yield* engineError('closed_session', `a Sessão ${id} já tem Feedback; ${closed}`)
+    if (!isOpen(front))
+      return yield* engineError(
+        'closed_session',
+        `a Sessão ${id} já tem Feedback; ${closed}`,
+      )
     return { session, front }
   })
 
@@ -230,7 +276,9 @@ export const readOpenSession = (id: string, closed: string) =>
  * redo with new Presentes (#371) or a guest who joined (#399) changes. */
 export const sessionAttendees = (front: YamlMapping): string[] => {
   const attendees = front.get('attendees')
-  return attendees !== undefined && pyTruthy(attendees) && isSequence(attendees) ? attendees.map((a) => pyStrValue(a)) : []
+  return attendees !== undefined && pyTruthy(attendees) && isSequence(attendees)
+    ? attendees.map((a) => pyStrValue(a))
+    : []
 }
 
 /** An open Session with `person` among its Presentes, as the Link da
@@ -240,9 +288,16 @@ export const readAttendedSession = (session: string, person: string) =>
   Effect.gen(function* () {
     const file = yield* readSession(session)
     const { frontmatter } = file
-    if (!isOpen(frontmatter)) return yield* engineError('closed_session', `a Sessão ${session} já tem Feedback`)
+    if (!isOpen(frontmatter))
+      return yield* engineError(
+        'closed_session',
+        `a Sessão ${session} já tem Feedback`,
+      )
     if (!sessionAttendees(frontmatter).includes(person))
-      return yield* engineError('invalid_usage', `${person} não está entre os Presentes da Sessão ${session}`)
+      return yield* engineError(
+        'invalid_usage',
+        `${person} não está entre os Presentes da Sessão ${session}`,
+      )
     return file
   })
 
@@ -274,29 +329,43 @@ export const currentVersion = (front: YamlMapping): YamlMapping => {
     ['attendees', get('attendees')],
     ['context', get('context')],
     ['rule', get('rule')],
-    ['recommendation', pyTruthy(get('recommendation')) ? get('recommendation') : []],
+    [
+      'recommendation',
+      pyTruthy(get('recommendation')) ? get('recommendation') : [],
+    ],
   ])
-  for (const field of VERSION_EXTRAS) if (front.has(field)) version.set(field, get(field))
+  for (const field of VERSION_EXTRAS)
+    if (front.has(field)) version.set(field, get(field))
   return version
 }
 
 /** The versions of a Session in order, including the current one. */
-export const sessionVersions = (front: YamlMapping): ReadonlyArray<YamlMapping> => {
+export const sessionVersions = (
+  front: YamlMapping,
+): ReadonlyArray<YamlMapping> => {
   const earlier = front.get('versions')
-  return [...(isSequence(earlier) ? earlier.filter(isMapping) : []), currentVersion(front)]
+  return [
+    ...(isSequence(earlier) ? earlier.filter(isMapping) : []),
+    currentVersion(front),
+  ]
 }
 
 /** The Apostas saved with a version's Recomendação (one, or the
  * Descoberta's share, #488), even if they moved on the Cartaz. */
-export const storedBets = (version: YamlMapping): ReadonlyArray<YamlMapping> => {
+export const storedBets = (
+  version: YamlMapping,
+): ReadonlyArray<YamlMapping> => {
   const list = version.get('recommendation')
-  return (isSequence(list) ? list : []).filter(isMapping).filter((film) => pyTruthy(film.get('bet') ?? false))
+  return (isSequence(list) ? list : [])
+    .filter(isMapping)
+    .filter((film) => pyTruthy(film.get('bet') ?? false))
 }
 
 const isTrue = Schema.is(Schema.Literal(true))
 
 /** Whether the stored Aposta required a higher Nota prevista. */
-export const isCautiousBet = (film: YamlMapping | undefined): boolean => isTrue(film?.get('cautious_bet'))
+export const isCautiousBet = (film: YamlMapping | undefined): boolean =>
+  isTrue(film?.get('cautious_bet'))
 
 /** The list the Dono saw of a version: the Cartaz's `shown`, or else the
  * Recomendação (`arquivo.na_tela`). */
@@ -349,14 +418,21 @@ export const shownFilms = (version: YamlMapping): ReadonlyArray<ShownFilm> =>
 
 /** `<date>-<attendees>`, with -2, -3... when that name is taken
  * (`arquivo.novo_id`). */
-export const newSessionId = (date: string, parts: ReadonlyArray<string>): Effect.Effect<string, EngineError, DataStore> =>
+export const newSessionId = (
+  date: string,
+  parts: ReadonlyArray<string>,
+): Effect.Effect<string, EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const base = `${date}-${parts.join('-')}`
     for (let n = 1; ; n++) {
       const id = n === 1 ? base : `${base}-${n}`
       const file = yield* sessionPath(id)
-      if ((yield* store.read(file)) === null && (yield* store.read(erasedPath(file))) === null) return id
+      if (
+        (yield* store.read(file)) === null &&
+        (yield* store.read(erasedPath(file))) === null
+      )
+        return id
     }
   })
 
@@ -395,7 +471,9 @@ export interface BodyFilm {
 
 /** 104 is "1h44"; 120 is "2h00"; 45 is "45min" (`arquivo.duracao`). */
 export const sessionDuration = (minutes: number): string =>
-  minutes >= 60 ? `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}` : `${minutes}min`
+  minutes >= 60
+    ? `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`
+    : `${minutes}min`
 
 /** The mark at the end of a body line whose Evidence weighs against the
  * film (#272): the Cartaz draws it as such. A line without it is for the
@@ -404,14 +482,22 @@ const AGAINST_IN_BODY = ' · Sentido: contra'
 
 /** A body line without its mark of against, and whether it had it. */
 export const bodyDirection = (line: string): [string, boolean] =>
-  line.endsWith(AGAINST_IN_BODY) ? [line.slice(0, -AGAINST_IN_BODY.length), true] : [line, false]
+  line.endsWith(AGAINST_IN_BODY)
+    ? [line.slice(0, -AGAINST_IN_BODY.length), true]
+    : [line, false]
 
 /** One Evidence in the full line format (`arquivo.linha_completa`), with
  * the mark of against when its contribution is negative (#272). */
 export const fullLine = (evidence: EvidenceJson): string => {
   const parts = [`Evidência: ${evidence.text}`]
-  if (evidence.source) parts.push(`Fonte: ${evidence.source}${evidence.date ? `, ${evidence.date}` : ''}`)
-  parts.push(`Força: ${STRENGTH_IN_BODY[evidence.strength]}`, `Tipo: ${KIND_IN_BODY[evidence.kind]}`)
+  if (evidence.source)
+    parts.push(
+      `Fonte: ${evidence.source}${evidence.date ? `, ${evidence.date}` : ''}`,
+    )
+  parts.push(
+    `Força: ${STRENGTH_IN_BODY[evidence.strength]}`,
+    `Tipo: ${KIND_IN_BODY[evidence.kind]}`,
+  )
   return parts.join(' · ') + (evidence.contribution < 0 ? AGAINST_IN_BODY : '')
 }
 
@@ -425,7 +511,10 @@ const yearAndDuration = (film: BodyFilm): string => {
 /** The body: per film, each Presente's Evidence and the film's lines, all
  * of them, even those the answer does not show (`arquivo.corpo`). `names`
  * gives a Presente's name by slug. */
-export const sessionBody = (films: ReadonlyArray<BodyFilm>, names: ReadonlyMap<string, string>): string => {
+export const sessionBody = (
+  films: ReadonlyArray<BodyFilm>,
+  names: ReadonlyMap<string, string>,
+): string => {
   const lines = ['## Recomendação', '']
   for (const film of films) {
     let header = `${film.position}. ${film.title}${yearAndDuration(film)} · ${film.id}`
@@ -469,13 +558,21 @@ export interface FilmInBody {
 const FILM_HEADER = /^(\d+)\. .* · (tt\d+)( · sem fato que o sustente)?$/u
 const SOURCE_AND_DATE = /^(.*), (\d{4}-\d{2}-\d{2})$/u
 
-const fromBody = <A extends string>(table: Readonly<Record<A, string>>, value: string): A | undefined =>
+const fromBody = <A extends string>(
+  table: Readonly<Record<A, string>>,
+  value: string,
+): A | undefined =>
   (Object.keys(table) as A[]).find((name) => table[name] === value)
 
 /** Python's `str.rpartition`. */
-const rpartition = (text: string, separator: string): [string, string, string] => {
+const rpartition = (
+  text: string,
+  separator: string,
+): [string, string, string] => {
   const at = text.lastIndexOf(separator)
-  return at < 0 ? ['', '', text] : [text.slice(0, at), separator, text.slice(at + separator.length)]
+  return at < 0
+    ? ['', '', text]
+    : [text.slice(0, at), separator, text.slice(at + separator.length)]
 }
 
 /** A Já visto's line (`signals/lists.ts`), always against the film. */
@@ -514,7 +611,10 @@ const bodyEvidence = (full: string): BodyEvidence => {
  * position, id, whether it was only guesses, and each Presente's Evidence
  * in the written order. The groups go to the Presentes in order; the one
  * after them is the film's lines. */
-export const filmsInBody = (attendees: ReadonlyArray<string>, body: string): ReadonlyArray<FilmInBody> => {
+export const filmsInBody = (
+  attendees: ReadonlyArray<string>,
+  body: string,
+): ReadonlyArray<FilmInBody> => {
   const films: Array<{
     position: number
     id: string
@@ -556,7 +656,9 @@ export const filmsInBody = (attendees: ReadonlyArray<string>, body: string): Rea
 // The Session's open nominations (#506), as its frontmatter keeps them; `nominate.ts` says the rule.
 
 /** The Session's open nominations, in the order they were made. */
-export const storedNominations = (front: YamlMapping): ReadonlyArray<Nomination> => {
+export const storedNominations = (
+  front: YamlMapping,
+): ReadonlyArray<Nomination> => {
   const list = front.get('nominations')
   return (isSequence(list) ? list : []).filter(isMapping).map((item) => ({
     person: pyStrValue(item.get('person') ?? null),
@@ -566,13 +668,19 @@ export const storedNominations = (front: YamlMapping): ReadonlyArray<Nomination>
 }
 
 /** `stored` with `nomination` in place of the one of the same Presente. */
-export const replacingHers = (stored: ReadonlyArray<Nomination>, nomination: Nomination): ReadonlyArray<Nomination> => [
+export const replacingHers = (
+  stored: ReadonlyArray<Nomination>,
+  nomination: Nomination,
+): ReadonlyArray<Nomination> => [
   ...stored.filter((n) => n.person !== nomination.person),
   nomination,
 ]
 
 /** `nominations` as the frontmatter keeps them; none removes the field. */
-export const setNominations = (front: Map<string, YamlValue>, nominations: ReadonlyArray<Nomination>): void => {
+export const setNominations = (
+  front: Map<string, YamlValue>,
+  nominations: ReadonlyArray<Nomination>,
+): void => {
   if (nominations.length === 0) front.delete('nominations')
   else
     front.set(
@@ -592,7 +700,10 @@ export const setNominations = (front: Map<string, YamlValue>, nominations: Reado
 export const checkNominator = (front: YamlMapping, person: string) =>
   sessionAttendees(front).includes(person)
     ? Effect.void
-    : engineError('invalid_usage', `${person} não está entre os Presentes da Sessão; só um Presente indica filme`)
+    : engineError(
+        'invalid_usage',
+        `${person} não está entre os Presentes da Sessão; só um Presente indica filme`,
+      )
 
 // Opening a Session is idempotent (#547). Before a new Session is opened, the open looks for one it repeats: an
 // open Session of the same Dono, from today, with the same Presentes, that has no version yet (an open that broke
@@ -643,7 +754,8 @@ const sameGroup = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
 /** Whether the Session has a Recomendação: one with no films and no
  * earlier versions has none. */
 const hasVersion = (front: YamlMapping): boolean =>
-  pyTruthy(front.get('recommendation') ?? null) || pyTruthy(front.get('versions') ?? null)
+  pyTruthy(front.get('recommendation') ?? null) ||
+  pyTruthy(front.get('versions') ?? null)
 
 const openedAt = (front: YamlMapping): number => {
   const opened = front.get('opened_at')
@@ -651,7 +763,12 @@ const openedAt = (front: YamlMapping): number => {
 }
 
 /** Whether `front` is a Session of today that `ask` repeats, at `now`. */
-const repeats = (front: YamlMapping, ask: OpenAsk, today: string, now: number): boolean =>
+const repeats = (
+  front: YamlMapping,
+  ask: OpenAsk,
+  today: string,
+  now: number,
+): boolean =>
   isOpen(front) &&
   textOf(front.get('date')) === today &&
   textOf(front.get('owner')) === ask.owner &&
@@ -666,7 +783,11 @@ const repeats = (front: YamlMapping, ask: OpenAsk, today: string, now: number): 
  * undefined. Reads the files only. */
 const latestOfToday = (
   keeps: (front: YamlMapping, today: string) => boolean,
-): Effect.Effect<{ id: string; front: YamlMapping } | undefined, EngineError, DataStore | Run> =>
+): Effect.Effect<
+  { id: string; front: YamlMapping } | undefined,
+  EngineError,
+  DataStore | Run
+> =>
   Effect.gen(function* () {
     const { today } = yield* Run
     const found: Array<{ id: string; front: YamlMapping }> = []
@@ -676,11 +797,14 @@ const latestOfToday = (
       // hers to continue.
       const file = yield* readSession(id).pipe(
         Effect.catchIf(
-          (error) => error.code === 'deleted_session' || error.code === 'unknown_session',
+          (error) =>
+            error.code === 'deleted_session' ||
+            error.code === 'unknown_session',
           () => Effect.succeed(null),
         ),
       )
-      if (file !== null && keeps(file.frontmatter, today)) found.push({ id, front: file.frontmatter })
+      if (file !== null && keeps(file.frontmatter, today))
+        found.push({ id, front: file.frontmatter })
     }
     return found
       .map((s) => ({
@@ -692,11 +816,17 @@ const latestOfToday = (
 
 /** The Session of today that this open repeats, the latest opened, or
  * undefined. Reads the files only. */
-export const reusableSession = (ask: OpenAsk): Effect.Effect<ReusedSession | undefined, EngineError, DataStore | Run> =>
+export const reusableSession = (
+  ask: OpenAsk,
+): Effect.Effect<ReusedSession | undefined, EngineError, DataStore | Run> =>
   Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
-    const latest = yield* latestOfToday((front, today) => repeats(front, ask, today, now))
-    return latest === undefined ? undefined : { id: latest.id, versioned: hasVersion(latest.front) }
+    const latest = yield* latestOfToday((front, today) =>
+      repeats(front, ask, today, now),
+    )
+    return latest === undefined
+      ? undefined
+      : { id: latest.id, versioned: hasVersion(latest.front) }
   })
 
 /** An open Session of today, as a new Session offers to continue it
@@ -713,11 +843,18 @@ export interface SessionOfToday {
 /** The open Session of today the logged-in Dono is among the Presentes
  * of, opened last; null when there is none, or no one is logged in. A new
  * Session offers to continue it instead (#548). Reads the files only. */
-export const openSessionOfToday: Effect.Effect<SessionOfToday | null, EngineError, DataStore | Run> = Effect.gen(function* () {
+export const openSessionOfToday: Effect.Effect<
+  SessionOfToday | null,
+  EngineError,
+  DataStore | Run
+> = Effect.gen(function* () {
   const owner = yield* Owner
   if (owner === null) return null
   const latest = yield* latestOfToday(
-    (front, today) => isOpen(front) && textOf(front.get('date')) === today && attendeesOf(front).includes(owner),
+    (front, today) =>
+      isOpen(front) &&
+      textOf(front.get('date')) === today &&
+      attendeesOf(front).includes(owner),
   )
   return latest === undefined
     ? null
@@ -746,7 +883,8 @@ const REFUSED_CAUSES = new Set(['seen', 'swapped'])
 const allRefused = (version: YamlMapping, next: YamlMapping): boolean => {
   const refused = new Set(listOf(version.get('swapped')).map(pyStrValue))
   for (const drop of listOf(next.get('dropped')).filter(isMapping))
-    if (REFUSED_CAUSES.has(pyStrValue(drop.get('cause') ?? null))) refused.add(pyStrValue(drop.get('id') ?? null))
+    if (REFUSED_CAUSES.has(pyStrValue(drop.get('cause') ?? null)))
+      refused.add(pyStrValue(drop.get('id') ?? null))
   const screen = shownFilms(version)
   return screen.length > 0 && screen.every((film) => refused.has(film.id))
 }
@@ -757,11 +895,17 @@ export const asksRequest = (front: YamlMapping): boolean => {
   if (!isOpen(front)) return false
   const last = sessionVersions(front).slice(-(REFUSED_VERSIONS + 1))
   const pairs = last.slice(1).map((next, i) => [last[i], next] as const)
-  return pairs.length === REFUSED_VERSIONS && pairs.every(([version, next]) => version !== undefined && allRefused(version, next))
+  return (
+    pairs.length === REFUSED_VERSIONS &&
+    pairs.every(
+      ([version, next]) => version !== undefined && allRefused(version, next),
+    )
+  )
 }
 
 /** `asksRequest` of Session `id`. */
-export const sessionAsksRequest = (id: string) => Effect.map(readSession(id), ({ frontmatter }) => asksRequest(frontmatter))
+export const sessionAsksRequest = (id: string) =>
+  Effect.map(readSession(id), ({ frontmatter }) => asksRequest(frontmatter))
 
 // Como foi? (#546): the open Sessions of the logged-in Dono whose current version is from before today. Without
 // Feedback the Satisfação and the Aposta never learn, so the home asks how each went. A read: no rule changes,
@@ -777,7 +921,12 @@ export interface StaleSession {
   readonly tonight: { readonly film: string; readonly title: string } | null
 }
 
-const staleOf = (id: string, front: Parameters<typeof isOpen>[0], owner: string, today: string): StaleSession | null => {
+const staleOf = (
+  id: string,
+  front: Parameters<typeof isOpen>[0],
+  owner: string,
+  today: string,
+): StaleSession | null => {
   const attendees = sessionAttendees(front)
   const date = pyStrValue(currentVersion(front).get('date') ?? null)
   if (!isOpen(front) || !attendees.includes(owner) || date >= today) return null
@@ -804,7 +953,11 @@ export const staleSessions = Effect.gen(function* () {
         const stale = file && staleOf(id, file.frontmatter, owner, today)
         if (stale) sessions.push(stale)
       }
-      sessions.sort((a, b) => (a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date)))
+      sessions.sort((a, b) =>
+        a.date === b.date
+          ? b.id.localeCompare(a.id)
+          : b.date.localeCompare(a.date),
+      )
       return { sessions }
     }),
   )

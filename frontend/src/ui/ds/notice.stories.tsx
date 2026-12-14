@@ -1,6 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { Notice, Alert, PlainNotice, POST_FAILED, PostFailed, EmptyState } from './notice'
+import {
+  Notice,
+  Alert,
+  PlainNotice,
+  POST_FAILED,
+  PostFailed,
+  EmptyState,
+} from './notice'
 import { dark, light } from './theme-decorators'
 import { Button, PendingLine } from './button'
 import { Skeleton, SkeletonText } from './skeleton'
@@ -25,7 +32,9 @@ export const NoticeOk: NoticeStory = {
   decorators: noticeMeta.decorators,
   args: noticeMeta.args,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('status')).toHaveTextContent('Você segue Ana.')
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Você segue Ana.',
+    )
   },
 }
 
@@ -34,7 +43,11 @@ export const NoticeAlert: NoticeStory = {
   render: (args) => <noticeMeta.component {...args} />,
   parameters: noticeMeta.parameters,
   decorators: noticeMeta.decorators,
-  args: { ...noticeMeta.args, tone: 'alert', children: 'Não deu para mudar agora. Tente de novo daqui a pouco.' },
+  args: {
+    ...noticeMeta.args,
+    tone: 'alert',
+    children: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
+  },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('alert')).toBeVisible()
   },
@@ -45,7 +58,11 @@ export const NoticeInfo: NoticeStory = {
   render: (args) => <noticeMeta.component {...args} />,
   parameters: noticeMeta.parameters,
   decorators: noticeMeta.decorators,
-  args: { ...noticeMeta.args, tone: 'info', children: 'Só você vê esta página.' },
+  args: {
+    ...noticeMeta.args,
+    tone: 'info',
+    children: 'Só você vê esta página.',
+  },
 }
 
 export const NoticeDark: NoticeStory = {
@@ -73,7 +90,10 @@ export const StatusBoxed: StatusStory = {
   },
 }
 
-export const StatusStrip: StatusStory = { render: (args) => <statusMeta.component {...args} />, args: { ...statusMeta.args, strip: true } }
+export const StatusStrip: StatusStory = {
+  render: (args) => <statusMeta.component {...args} />,
+  args: { ...statusMeta.args, strip: true },
+}
 
 export const StatusNoticeOfSuccess: StatusStory = {
   args: statusMeta.args,
@@ -87,7 +107,9 @@ export const StatusPostFailedToConfirm: StatusStory = {
   args: statusMeta.args,
   render: () => <PostFailed failed />,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(POST_FAILED)
+    await expect(within(canvasElement).getByRole('alert')).toHaveTextContent(
+      POST_FAILED,
+    )
   },
 }
 
@@ -98,7 +120,8 @@ const emptyStateMeta = {
   args: {
     icon: 'filter',
     title: 'Nenhum filme com esses filtros',
-    children: 'Tire um dos filtros acima, ou limpe todos para ver o catálogo inteiro.',
+    children:
+      'Tire um dos filtros acima, ou limpe todos para ver o catálogo inteiro.',
     action: <Button variant="secondary">Limpar filtros</Button>,
   },
   decorators: [light],
@@ -113,8 +136,12 @@ export const EmptyStateNoResults: EmptyStateStory = {
   args: emptyStateMeta.args,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('heading', { name: 'Nenhum filme com esses filtros' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Limpar filtros' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Nenhum filme com esses filtros' }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Limpar filtros' }),
+    ).toBeVisible()
   },
 }
 
@@ -126,7 +153,8 @@ export const EmptyStateNoFriendsDark: EmptyStateStory = {
     ...emptyStateMeta.args,
     icon: 'friends',
     title: 'Você ainda não segue ninguém',
-    children: 'Siga quem esteve nas suas Sessões para ver o que elas andam vendo.',
+    children:
+      'Siga quem esteve nas suas Sessões para ver o que elas andam vendo.',
     action: <Button>Encontrar pessoas</Button>,
   },
 }
@@ -154,7 +182,10 @@ export const PendingLineInAStatus: PendingLineStory = {
   },
 }
 
-export const PendingLineWide: PendingLineStory = { render: pendingLineMeta.render, args: { ...pendingLineMeta.args, width: '14rem' } }
+export const PendingLineWide: PendingLineStory = {
+  render: pendingLineMeta.render,
+  args: { ...pendingLineMeta.args, width: '14rem' },
+}
 
 const skeletonMeta = {
   title: 'Design system/Skeleton',
@@ -214,7 +245,9 @@ export const BreakableAtSeparators: BreakableStory = {
   args: breakableMeta.args,
   play: async ({ canvasElement }) => {
     const text = canvasElement.querySelector('span')!
-    await expect(text.textContent).toBe('Nota 8 no CSV minhas_notas_do_letterboxd-2024.csv')
+    await expect(text.textContent).toBe(
+      'Nota 8 no CSV minhas_notas_do_letterboxd-2024.csv',
+    )
     await expect(text.querySelectorAll('wbr').length).toBe(5)
   },
 }

@@ -58,7 +58,12 @@ import {
   trimKeepers,
 } from '../../src/index.ts'
 import { watch, legacyEntry } from './watch.ts'
-import { useFixture, type Fixture, onSqlite, FIXTURE_TODAY } from '../fixture.ts'
+import {
+  useFixture,
+  type Fixture,
+  onSqlite,
+  FIXTURE_TODAY,
+} from '../fixture.ts'
 import { unzipStored } from '../imports/zip.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
@@ -86,7 +91,11 @@ describe('feed', () => {
       {},
       beto.as,
     )
-    await fixture.ok(watch(beto.person, { film: 'tt9000102', private: true }), {}, beto.as)
+    await fixture.ok(
+      watch(beto.person, { film: 'tt9000102', private: true }),
+      {},
+      beto.as,
+    )
     await fixture.ok(watch(caio.person, { film: 'tt9000103' }), {}, caio.as)
 
     const page = await fixture.ok(feed({ viewer: 'ana' }))
@@ -131,7 +140,11 @@ describe('feed', () => {
     await fixture.ok(listCreate({ title: 'Do Caio' }), {}, caio.as)
 
     await fixture.ok(unfollow({ handle: 'beto' }), {}, ana.as)
-    await fixture.ok(setProfilePublic({ person: 'caio', public: false }), {}, caio.as)
+    await fixture.ok(
+      setProfilePublic({ person: 'caio', public: false }),
+      {},
+      caio.as,
+    )
 
     expect(await fixture.ok(feed({ viewer: 'ana' }))).toEqual({
       next: null,
@@ -170,15 +183,27 @@ describe('feed', () => {
       on('2026-11-12'),
       beto.as,
     )
-    await fixture.ok(watch(beto.person, { film: 'tt9000401', rating: 8 }), {}, beto.as)
-    await fixture.ok(watch(beto.person, { film: 'tt9000501', rating: 2, private: true }), {}, beto.as)
+    await fixture.ok(
+      watch(beto.person, { film: 'tt9000401', rating: 8 }),
+      {},
+      beto.as,
+    )
+    await fixture.ok(
+      watch(beto.person, { film: 'tt9000501', rating: 2, private: true }),
+      {},
+      beto.as,
+    )
     return { ana, beto }
   }
 
   test('her switch off hides her whole Histórico, the Diário too; only her Conta turns it', async () => {
     const fixture = useFixture()
     const { ana, beto } = await setUp(fixture)
-    const opened = await fixture.ok(recommendSession({ attendees: ['beto'], count: 3 }), {}, { owner: 'beto', account: null })
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['beto'], count: 3 }),
+      {},
+      { owner: 'beto', account: null },
+    )
     await fixture.ok(
       recordFeedback({ session: opened.session.id, film: opened.films[0]!.id }),
       {},
@@ -186,24 +211,51 @@ describe('feed', () => {
     )
 
     await fixture.ok(personCreate({ name: 'Lia', author: AUTHOR }), {}, ana.as)
-    expect(await fixture.run(setShowHistory({ person: 'lia', show: false }), {}, ana.as)).toMatchObject({
+    expect(
+      await fixture.run(
+        setShowHistory({ person: 'lia', show: false }),
+        {},
+        ana.as,
+      ),
+    ).toMatchObject({
       exitCode: 2,
       output: { error: { code: 'invalid_usage', reason: 'not_self' } },
     })
-    const off = await fixture.ok(setShowHistory({ person: 'beto', show: false }), {}, beto.as)
+    const off = await fixture.ok(
+      setShowHistory({ person: 'beto', show: false }),
+      {},
+      beto.as,
+    )
 
     expect(off).toEqual({ person: 'beto', show: false, new: true })
-    expect((await fixture.ok(feed({ viewer: 'ana' }))).items.map((item) => item.kind)).toEqual([])
-    const page = await fixture.ok(profileWatched({ handle: 'beto', viewer: 'ana' }))
+    expect(
+      (await fixture.ok(feed({ viewer: 'ana' }))).items.map(
+        (item) => item.kind,
+      ),
+    ).toEqual([])
+    const page = await fixture.ok(
+      profileWatched({ handle: 'beto', viewer: 'ana' }),
+    )
     expect(page).toEqual({ films: [], total: 0, next: null })
-    const own = await fixture.ok(publicProfile({ handle: 'beto', viewer: 'beto' }))
+    const own = await fixture.ok(
+      publicProfile({ handle: 'beto', viewer: 'beto' }),
+    )
     expect(own.showHistory).toBe(false)
     expect(own.counts.watched).toBe(0)
     expect(own.counts.history).toBeGreaterThan(0)
-    expect((await fixture.ok(publicProfile({ handle: 'beto', viewer: 'ana' }))).counts.history).toBe(0)
+    expect(
+      (await fixture.ok(publicProfile({ handle: 'beto', viewer: 'ana' })))
+        .counts.history,
+    ).toBe(0)
 
-    await fixture.ok(setShowHistory({ person: 'beto', show: true }), {}, beto.as)
-    expect((await fixture.ok(feed({ viewer: 'ana' }))).items.length).toBeGreaterThan(1)
+    await fixture.ok(
+      setShowHistory({ person: 'beto', show: true }),
+      {},
+      beto.as,
+    )
+    expect(
+      (await fixture.ok(feed({ viewer: 'ana' }))).items.length,
+    ).toBeGreaterThan(1)
   })
   // Watched reactions
 
@@ -217,7 +269,9 @@ describe('feed', () => {
   /** A new Conta and her own Pessoa. */
 
   /** `ok`, or the error's code and, when it has one, its reason. */
-  const watchedReactionsCodeOf = async (outcome: ReturnType<Fixture['run']>) => {
+  const watchedReactionsCodeOf = async (
+    outcome: ReturnType<Fixture['run']>,
+  ) => {
     const done = await outcome
     if (done.exitCode === 0) return 'ok'
     const { code, reason } = done.output.error
@@ -231,7 +285,10 @@ describe('feed', () => {
     const beto = await signUp(fixture, 'beto', 'Beto')
     const carla = await signUp(fixture, 'carla', 'Carla')
     const path = `people/${carla.person}.md`
-    fixture.docs.write(path, fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'))
+    fixture.docs.write(
+      path,
+      fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'),
+    )
     await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
     await fixture.ok(
       personRate({
@@ -244,7 +301,11 @@ describe('feed', () => {
       {},
       beto.as,
     )
-    await fixture.ok(watch(beto.person, { film: 'tt9000401', rating: 8 }), {}, beto.as)
+    await fixture.ok(
+      watch(beto.person, { film: 'tt9000401', rating: 8 }),
+      {},
+      beto.as,
+    )
     return { ana, beto, carla }
   }
 
@@ -268,58 +329,88 @@ describe('feed', () => {
       { FILMES_HOJE: '2026-11-25' },
       beto.as,
     )
-    expect(await fixture.ok(watchedMark({ handle: 'beto', film: 'tt9000101', viewer: 'ana' }))).toMatchObject({
+    expect(
+      await fixture.ok(
+        watchedMark({ handle: 'beto', film: 'tt9000101', viewer: 'ana' }),
+      ),
+    ).toMatchObject({
       rating: 4,
       hearts: 1,
       comments: 1,
     })
 
-    await fixture.ok(setShowHistory({ person: 'beto', show: false }), {}, beto.as)
+    await fixture.ok(
+      setShowHistory({ person: 'beto', show: false }),
+      {},
+      beto.as,
+    )
     const hidden = [
-      () => fixture.run(heart({ target: watchedTarget('beto', 'tt9000201') }), {}, ana.as),
+      () =>
+        fixture.run(
+          heart({ target: watchedTarget('beto', 'tt9000201') }),
+          {},
+          ana.as,
+        ),
       () => fixture.run(comment({ target: MARK, text: 'De novo' }), {}, ana.as),
       () => fixture.run(socialCounts({ targets: [MARK], viewer: 'ana' })),
       () => fixture.run(publicComments({ target: MARK, viewer: 'ana' })),
-      () => fixture.run(watchedMark({ handle: 'beto', film: 'tt9000101', viewer: 'ana' })),
+      () =>
+        fixture.run(
+          watchedMark({ handle: 'beto', film: 'tt9000101', viewer: 'ana' }),
+        ),
     ]
-    for (const outcome of hidden) expect(await watchedReactionsCodeOf(outcome())).toBe('not_found')
+    for (const outcome of hidden)
+      expect(await watchedReactionsCodeOf(outcome())).toBe('not_found')
     // Stored, for his eyes only.
-    expect(await fixture.ok(socialCounts({ targets: [MARK], viewer: 'beto' }))).toEqual([
-      { target: MARK, hearts: 1, comments: 1, hearted: false },
-    ])
+    expect(
+      await fixture.ok(socialCounts({ targets: [MARK], viewer: 'beto' })),
+    ).toEqual([{ target: MARK, hearts: 1, comments: 1, hearted: false }])
 
-    await fixture.ok(setShowHistory({ person: 'beto', show: true }), {}, beto.as)
-    expect(await fixture.ok(socialCounts({ targets: [MARK], viewer: 'ana' }))).toEqual([
-      { target: MARK, hearts: 1, comments: 1, hearted: true },
-    ])
+    await fixture.ok(
+      setShowHistory({ person: 'beto', show: true }),
+      {},
+      beto.as,
+    )
+    expect(
+      await fixture.ok(socialCounts({ targets: [MARK], viewer: 'ana' })),
+    ).toEqual([{ target: MARK, hearts: 1, comments: 1, hearted: true }])
   })
 
   test('her Curtidas and comments on a watched mark go in her ZIP', async () => {
     const fixture = useFixture()
     const { ana } = await watchedReactionsSetUp(fixture)
-    const said = await fixture.ok(comment({ target: MARK, text: 'Boa' }), {}, ana.as)
+    const said = await fixture.ok(
+      comment({ target: MARK, text: 'Boa' }),
+      {},
+      ana.as,
+    )
     await fixture.ok(heart({ target: MARK }), {}, ana.as)
 
     const result = await fixture.ok(exportMyData({ account: ana.account }))
     const members = unzipStored(result.content)
 
     expect(members.has(`comments/seen/beto.tt9000101/${said.id}.md`)).toBe(true)
-    expect(new TextDecoder().decode(members.get('hearts/ana.md'))).toContain(MARK)
+    expect(new TextDecoder().decode(members.get('hearts/ana.md'))).toContain(
+      MARK,
+    )
   })
 
-  test.skipIf(!onSqlite)('deleting his account takes the reactions on his marks, and hers', async () => {
-    const fixture = useFixture()
-    const { ana, beto } = await watchedReactionsSetUp(fixture)
-    await fixture.ok(heart({ target: MARK }), {}, ana.as)
-    await fixture.ok(comment({ target: MARK, text: 'Boa' }), {}, ana.as)
-    await fixture.ok(flag({ target: MARK, reason: 'spam' }), {}, ana.as)
+  test.skipIf(!onSqlite)(
+    'deleting his account takes the reactions on his marks, and hers',
+    async () => {
+      const fixture = useFixture()
+      const { ana, beto } = await watchedReactionsSetUp(fixture)
+      await fixture.ok(heart({ target: MARK }), {}, ana.as)
+      await fixture.ok(comment({ target: MARK, text: 'Boa' }), {}, ana.as)
+      await fixture.ok(flag({ target: MARK, reason: 'spam' }), {}, ana.as)
 
-    await fixture.ok(deleteMyAccount({ confirm: 'beto' }), {}, beto.as)
+      await fixture.ok(deleteMyAccount({ confirm: 'beto' }), {}, beto.as)
 
-    expect(fixture.docs.read('hearts/ana.md')).not.toContain(MARK)
-    expect(fixture.docs.list('comments')).toEqual([])
-    expect(fixture.docs.exists('moderation/flags/000001.md')).toBe(false)
-  })
+      expect(fixture.docs.read('hearts/ana.md')).not.toContain(MARK)
+      expect(fixture.docs.list('comments')).toEqual([])
+      expect(fixture.docs.exists('moderation/flags/000001.md')).toBe(false)
+    },
+  )
 
   test('a followed Pessoa who closes her Perfil drops out, and nobody logged in has no friends', async () => {
     const fixture = useFixture()
@@ -327,10 +418,18 @@ describe('feed', () => {
     const beto = await signUp(fixture, 'beto', 'Beto')
     await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
     await fixture.ok(watch(beto.person, { film: FILM, rating: 7 }), {}, beto.as)
-    await fixture.ok(setProfilePublic({ person: 'beto', public: false }), {}, beto.as)
+    await fixture.ok(
+      setProfilePublic({ person: 'beto', public: false }),
+      {},
+      beto.as,
+    )
 
-    const closed = await fixture.ok(friendsWatched({ film: FILM, viewer: 'ana' }))
-    const nobody = await fixture.ok(friendsWatched({ film: FILM, viewer: null }))
+    const closed = await fixture.ok(
+      friendsWatched({ film: FILM, viewer: 'ana' }),
+    )
+    const nobody = await fixture.ok(
+      friendsWatched({ film: FILM, viewer: null }),
+    )
 
     expect(closed.friends).toEqual([])
     expect(nobody).toEqual({ film: FILM, friends: [], average: null })
@@ -348,28 +447,50 @@ describe('feed', () => {
     return { ana, beto, caio, dani }
   }
 
-  const favorite = (fixture: Fixture, who: { person: string; as: RunOptions }, films: readonly string[]) =>
-    fixture.ok(favoritesSet({ person: who.person, films }), {}, who.as)
+  const favorite = (
+    fixture: Fixture,
+    who: { person: string; as: RunOptions },
+    films: readonly string[],
+  ) => fixture.ok(favoritesSet({ person: who.person, films }), {}, who.as)
 
   test('a closed Perfil, a Bloqueio and an Oculto keep a Lista out', async () => {
     const fixture = useFixture()
     const { ana, beto, caio, dani } = await four(fixture)
     for (const who of [beto, caio, dani])
-      await fixture.ok(listCreate({ title: `De ${who.person}`, items: [{ film: FILM }] }), {}, who.as)
-    await fixture.ok(setProfilePublic({ person: 'beto', public: false }), {}, beto.as)
+      await fixture.ok(
+        listCreate({ title: `De ${who.person}`, items: [{ film: FILM }] }),
+        {},
+        who.as,
+      )
+    await fixture.ok(
+      setProfilePublic({ person: 'beto', public: false }),
+      {},
+      beto.as,
+    )
     await fixture.ok(block({ handle: 'ana' }), {}, caio.as)
     const path = `people/${ana.person}.md`
-    fixture.docs.write(path, fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'))
-    await fixture.ok(profileHide({ handle: 'dani', reason: 'spam' }), {}, ana.as)
+    fixture.docs.write(
+      path,
+      fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'),
+    )
+    await fixture.ok(
+      profileHide({ handle: 'dani', reason: 'spam' }),
+      {},
+      ana.as,
+    )
 
     const owners = async (viewer: string | null) =>
-      (await fixture.ok(listsWithFilm({ film: FILM, viewer }))).lists.map((list) => list.owner.handle)
+      (await fixture.ok(listsWithFilm({ film: FILM, viewer }))).lists.map(
+        (list) => list.owner.handle,
+      )
 
     // An admin passes the Oculto, never the closed Perfil or the Bloqueio.
     expect(await owners('ana')).toEqual(['dani'])
     expect(await owners(null)).toEqual(['caio'])
     expect(await owners('beto')).toEqual(['beto', 'caio'])
-    const unknown = await fixture.ok(listsWithFilm({ film: 'tt0000001', viewer: null }))
+    const unknown = await fixture.ok(
+      listsWithFilm({ film: 'tt0000001', viewer: null }),
+    )
     expect(unknown).toMatchObject({ title: null, total: 0, lists: [] })
   })
 
@@ -381,14 +502,18 @@ describe('feed', () => {
     db.exec('DELETE FROM favorites')
     db.close()
     await fixture.ok(reloadData)
-    expect(await fixture.ok(favoritedBy({ film: FILM, viewer: 'ana' }))).toMatchObject({
+    expect(
+      await fixture.ok(favoritedBy({ film: FILM, viewer: 'ana' })),
+    ).toMatchObject({
       total: 1,
       friends: [{ handle: 'beto', name: 'Beto' }],
     })
 
     await fixture.ok(block({ handle: 'ana' }), {}, beto.as)
 
-    expect(await fixture.ok(favoritedBy({ film: FILM, viewer: 'ana' }))).toMatchObject({ total: 0, friends: [], everyone: [] })
+    expect(
+      await fixture.ok(favoritedBy({ film: FILM, viewer: 'ana' })),
+    ).toMatchObject({ total: 0, friends: [], everyone: [] })
     void ana
   })
 })
@@ -414,7 +539,10 @@ describe('moderation', () => {
   const signUpAdmin = async (fixture: Fixture, sub: string, name: string) => {
     const user = await signUp(fixture, sub, name)
     const path = `people/${user.person}.md`
-    fixture.docs.write(path, fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'))
+    fixture.docs.write(
+      path,
+      fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'),
+    )
     return user
   }
 
@@ -433,7 +561,10 @@ describe('moderation', () => {
       expect(again.new).toBe(false)
       expect(undone).toEqual({ handle: 'beto', blocked: false, new: true })
       expect(twice.new).toBe(false)
-      expect((await fixture.ok(publicProfile({ handle: 'ana', viewer: 'beto' }))).counts).toMatchObject({
+      expect(
+        (await fixture.ok(publicProfile({ handle: 'ana', viewer: 'beto' })))
+          .counts,
+      ).toMatchObject({
         followers: 0,
         following: 0,
       })
@@ -444,10 +575,20 @@ describe('moderation', () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')
 
-    expect(await codeOf(fixture.run(flags({}), {}, ana.as))).toBe('invalid_usage/not_admin')
-    expect(await codeOf(fixture.run(flags({})))).toBe('invalid_usage/no_account')
-    expect(await codeOf(fixture.run(dismissFlag({ id: '000001' }), {}, ana.as))).toBe('invalid_usage/not_admin')
-    expect(await codeOf(fixture.run(profileHide({ handle: 'ana', reason: 'x' }), {}, ana.as))).toBe('invalid_usage/not_admin')
+    expect(await codeOf(fixture.run(flags({}), {}, ana.as))).toBe(
+      'invalid_usage/not_admin',
+    )
+    expect(await codeOf(fixture.run(flags({})))).toBe(
+      'invalid_usage/no_account',
+    )
+    expect(
+      await codeOf(fixture.run(dismissFlag({ id: '000001' }), {}, ana.as)),
+    ).toBe('invalid_usage/not_admin')
+    expect(
+      await codeOf(
+        fixture.run(profileHide({ handle: 'ana', reason: 'x' }), {}, ana.as),
+      ),
+    ).toBe('invalid_usage/not_admin')
   })
 
   test('an admin sees an Oculto item, but not a private one', async () => {
@@ -458,7 +599,9 @@ describe('moderation', () => {
 
     expect(await fixture.ok(canSee('vera', item))).toBe(true)
     expect(await fixture.ok(canSee('beto', item))).toBe(false)
-    expect(await fixture.ok(canSee('vera', { ...item, visibility: 'private' }))).toBe(false)
+    expect(
+      await fixture.ok(canSee('vera', { ...item, visibility: 'private' })),
+    ).toBe(false)
   })
 
   test('a watch in the Histórico, a Lista and a comment are reported and hidden', async () => {
@@ -467,31 +610,67 @@ describe('moderation', () => {
     const beto = await signUp(fixture, 'beto', 'Beto')
     const carla = await signUp(fixture, 'carla', 'Carla')
     const vera = await signUpAdmin(fixture, 'vera', 'Vera')
-    const entry = await fixture.ok(watch(ana.person, { film: 'tt9000101', rating: 9, text: 'O farol.' }), {}, ana.as)
-    const list = await fixture.ok(listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }), {}, ana.as)
+    const entry = await fixture.ok(
+      watch(ana.person, { film: 'tt9000101', rating: 9, text: 'O farol.' }),
+      {},
+      ana.as,
+    )
+    const list = await fixture.ok(
+      listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
+      {},
+      ana.as,
+    )
     const review = entry.target
-    const said = await fixture.ok(comment({ target: review, text: 'Spam' }), {}, beto.as)
+    const said = await fixture.ok(
+      comment({ target: review, text: 'Spam' }),
+      {},
+      beto.as,
+    )
     const targets = [review, `list:${list.id}`, `comment:${said.id}`]
-    for (const target of targets) await fixture.ok(flag({ target, reason: 'spam' }), {}, carla.as)
-    expect((await fixture.ok(flags({}), {}, vera.as)).map((f) => [f.target, f.owner])).toEqual([
+    for (const target of targets)
+      await fixture.ok(flag({ target, reason: 'spam' }), {}, carla.as)
+    expect(
+      (await fixture.ok(flags({}), {}, vera.as)).map((f) => [
+        f.target,
+        f.owner,
+      ]),
+    ).toEqual([
       [review, 'ana'],
       [`list:${list.id}`, 'ana'],
       [`comment:${said.id}`, 'beto'],
     ])
 
-    for (const target of targets) await fixture.ok(hide({ target, reason: 'spam' }), {}, vera.as)
+    for (const target of targets)
+      await fixture.ok(hide({ target, reason: 'spam' }), {}, vera.as)
 
     expect(await fixture.ok(flags({}), {}, vera.as)).toEqual([])
     const notice = { on: FIXTURE_TODAY, reason: 'spam' }
     // Gone for the others.
-    expect(await codeOf(fixture.run(historyWatch({ person: 'ana', id: entry.id, viewer: 'carla' })))).toBe('not_found')
-    expect((await fixture.ok(history({ person: 'ana', viewer: 'carla' }))).total).toBe(0)
-    expect(await codeOf(fixture.run(listGet({ id: list.id, viewer: 'carla' })))).toBe('not_found')
-    expect((await fixture.ok(listsOf({ handle: 'ana', viewer: 'carla' }))).lists).toEqual([])
-    expect((await fixture.ok(publicComments({ target: review, viewer: 'ana' }))).comments).toEqual([])
+    expect(
+      await codeOf(
+        fixture.run(
+          historyWatch({ person: 'ana', id: entry.id, viewer: 'carla' }),
+        ),
+      ),
+    ).toBe('not_found')
+    expect(
+      (await fixture.ok(history({ person: 'ana', viewer: 'carla' }))).total,
+    ).toBe(0)
+    expect(
+      await codeOf(fixture.run(listGet({ id: list.id, viewer: 'carla' }))),
+    ).toBe('not_found')
+    expect(
+      (await fixture.ok(listsOf({ handle: 'ana', viewer: 'carla' }))).lists,
+    ).toEqual([])
+    expect(
+      (await fixture.ok(publicComments({ target: review, viewer: 'ana' })))
+        .comments,
+    ).toEqual([])
     // Its author and the admins still see it, with the notice.
     for (const viewer of ['ana', 'vera']) {
-      expect(await fixture.ok(historyWatch({ person: 'ana', id: entry.id, viewer }))).toMatchObject({
+      expect(
+        await fixture.ok(historyWatch({ person: 'ana', id: entry.id, viewer })),
+      ).toMatchObject({
         id: entry.id,
         hidden: notice,
       })
@@ -503,14 +682,25 @@ describe('moderation', () => {
     // Shown again, the entry has no notice; the comment on it is still
     // hidden from the others.
     await fixture.ok(unhide({ target: review }), {}, vera.as)
-    expect(await fixture.ok(historyWatch({ person: 'ana', id: entry.id, viewer: 'carla' }))).not.toHaveProperty('hidden')
-    expect((await fixture.ok(publicComments({ target: review, viewer: 'carla' }))).comments).toEqual([])
+    expect(
+      await fixture.ok(
+        historyWatch({ person: 'ana', id: entry.id, viewer: 'carla' }),
+      ),
+    ).not.toHaveProperty('hidden')
+    expect(
+      (await fixture.ok(publicComments({ target: review, viewer: 'carla' })))
+        .comments,
+    ).toEqual([])
     for (const viewer of ['beto', 'vera'])
-      expect((await fixture.ok(publicComments({ target: review, viewer }))).comments).toMatchObject([
-        { id: said.id, hidden: notice },
-      ])
+      expect(
+        (await fixture.ok(publicComments({ target: review, viewer }))).comments,
+      ).toMatchObject([{ id: said.id, hidden: notice }])
     // Her own item is not hers to report.
-    expect(await codeOf(fixture.run(flag({ target: review, reason: 'spam' }), {}, ana.as))).toBe('invalid_usage/self_flag')
+    expect(
+      await codeOf(
+        fixture.run(flag({ target: review, reason: 'spam' }), {}, ana.as),
+      ),
+    ).toBe('invalid_usage/self_flag')
   })
 
   describe('blocking', () => {
@@ -528,7 +718,9 @@ describe('moderation', () => {
         { handle: 'beto', name: 'Beto', since: FIXTURE_TODAY },
         { handle: 'carla', name: 'Carla', since: FIXTURE_TODAY },
       ])
-      expect(await codeOf(fixture.run(blocking))).toBe('invalid_usage/no_account')
+      expect(await codeOf(fixture.run(blocking))).toBe(
+        'invalid_usage/no_account',
+      )
     })
   })
 
@@ -582,7 +774,11 @@ describe('moderation', () => {
     })
     await fixture.ok(reloadData)
     const entry = { id: '2026-11-20-1' }
-    const list = await fixture.ok(listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }), {}, ana.as)
+    const list = await fixture.ok(
+      listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
+      {},
+      ana.as,
+    )
     return {
       ana,
       beto,
@@ -606,20 +802,29 @@ describe('moderation', () => {
     expect(first).toEqual({ target: review, hearted: true, new: true })
     expect(again).toEqual({ target: review, hearted: true, new: false })
     expect(fixture.docs.read('hearts/beto.md')).toContain(review)
-    expect(await fixture.ok(socialCounts({ targets: [review, list], viewer: 'beto' }))).toEqual([
+    expect(
+      await fixture.ok(
+        socialCounts({ targets: [review, list], viewer: 'beto' }),
+      ),
+    ).toEqual([
       { target: review, hearts: 2, comments: 0, hearted: true },
       { target: list, hearts: 1, comments: 0, hearted: true },
     ])
-    expect(await fixture.ok(socialCounts({ targets: [review], viewer: null }))).toEqual([
-      { target: review, hearts: 2, comments: 0, hearted: false },
-    ])
+    expect(
+      await fixture.ok(socialCounts({ targets: [review], viewer: null })),
+    ).toEqual([{ target: review, hearts: 2, comments: 0, hearted: false }])
 
     const undone = await fixture.ok(unheart({ target: review }), {}, beto.as)
     const twice = await fixture.ok(unheart({ target: review }), {}, beto.as)
 
     expect(undone).toEqual({ target: review, hearted: false, new: true })
     expect(twice.new).toBe(false)
-    expect(rows(fixture.database, 'SELECT person, target, since FROM hearts ORDER BY person, target')).toEqual([
+    expect(
+      rows(
+        fixture.database,
+        'SELECT person, target, since FROM hearts ORDER BY person, target',
+      ),
+    ).toEqual([
       { person: 'beto', target: list, since: FIXTURE_TODAY },
       { person: 'carla', target: review, since: FIXTURE_TODAY },
     ])
@@ -672,7 +877,11 @@ describe('moderation', () => {
     title: 'Os melhores de terror',
     description: 'Pra ver de luz apagada',
     ranked: true,
-    items: [{ film: 'tt9000101', note: 'o primeiro que me assustou' }, { film: 'tt9000102' }, { film: 'tt9000103' }],
+    items: [
+      { film: 'tt9000101', note: 'o primeiro que me assustou' },
+      { film: 'tt9000102' },
+      { film: 'tt9000103' },
+    ],
   }
 
   test('is deleted by her, and another Conta neither edits nor deletes it', async () => {
@@ -681,15 +890,25 @@ describe('moderation', () => {
     const beto = await signUp(fixture, 'beto', 'Beto')
     const list = await fixture.ok(listCreate(TERROR), {}, ana.as)
 
-    expect(await listsCodeOf(fixture.run(listEdit({ id: list.id, title: 'minha' }), {}, beto.as))).toBe('not_found')
-    expect(await listsCodeOf(fixture.run(listDelete({ id: list.id }), {}, beto.as))).toBe('not_found')
+    expect(
+      await listsCodeOf(
+        fixture.run(listEdit({ id: list.id, title: 'minha' }), {}, beto.as),
+      ),
+    ).toBe('not_found')
+    expect(
+      await listsCodeOf(fixture.run(listDelete({ id: list.id }), {}, beto.as)),
+    ).toBe('not_found')
 
     expect(await fixture.ok(listDelete({ id: list.id }), {}, ana.as)).toEqual({
       id: list.id,
     })
     expect(fixture.docs.exists(`lists/ana/${list.id}.md`)).toBe(false)
-    expect(await listsCodeOf(fixture.run(listGet({ id: list.id, viewer: 'ana' })))).toBe('not_found')
-    expect(listsRows(fixture, `SELECT id FROM film_lists`).map((r) => r['id'])).toEqual([])
+    expect(
+      await listsCodeOf(fixture.run(listGet({ id: list.id, viewer: 'ana' }))),
+    ).toBe('not_found')
+    expect(
+      listsRows(fixture, `SELECT id FROM film_lists`).map((r) => r['id']),
+    ).toEqual([])
   })
 })
 
@@ -699,14 +918,19 @@ describe('profile', () => {
     return done.exitCode === 0 ? 'ok' : done.output.error.code
   }
 
-  const handles = (page: { people: readonly { handle: string }[] }) => page.people.map((p) => p.handle)
+  const handles = (page: { people: readonly { handle: string }[] }) =>
+    page.people.map((p) => p.handle)
 
   test('another Conta sees it too, though it keeps none of her', async () => {
     const fixture = useFixture()
     await signUp(fixture, 'ana', 'Ana')
     const beto = await signUp(fixture, 'beto', 'Beto')
 
-    const profile = await fixture.ok(publicProfile({ handle: 'ana', viewer: beto.person }), {}, beto.as)
+    const profile = await fixture.ok(
+      publicProfile({ handle: 'ana', viewer: beto.person }),
+      {},
+      beto.as,
+    )
 
     expect(profile.name).toBe('Ana')
   })
@@ -716,12 +940,22 @@ describe('profile', () => {
     const ana = await signUp(fixture, 'ana', 'Ana')
     // A kid is a Pessoa her parent's Conta creates and keeps.
     await fixture.ok(personCreate({ name: 'Lia', author: AUTHOR }), {}, ana.as)
-    const opened = await fixture.ok(recommendSession({ attendees: ['ana', 'lia'], count: 3 }), {}, ana.as)
-    const guest = await fixture.ok(joinSession({ session: opened.session.id, name: 'Marina' }))
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['ana', 'lia'], count: 3 }),
+      {},
+      ana.as,
+    )
+    const guest = await fixture.ok(
+      joinSession({ session: opened.session.id, name: 'Marina' }),
+    )
 
     // Bruno is a Pessoa of the fixture with no Conta.
     for (const handle of ['lia', guest.person, 'bruno', 'ninguem', '../ana'])
-      expect(await codeOf(fixture.run(publicProfile({ handle, viewer: 'ana' }), {}, ana.as))).toBe('not_found')
+      expect(
+        await codeOf(
+          fixture.run(publicProfile({ handle, viewer: 'ana' }), {}, ana.as),
+        ),
+      ).toBe('not_found')
   })
 
   test('only her own Conta turns it on or off, not a keeper', async () => {
@@ -729,7 +963,11 @@ describe('profile', () => {
     const ana = await signUp(fixture, 'ana', 'Ana')
     await fixture.ok(personCreate({ name: 'Lia', author: AUTHOR }), {}, ana.as)
 
-    const outcome = await fixture.run(setProfilePublic({ person: 'lia', public: false }), {}, ana.as)
+    const outcome = await fixture.run(
+      setProfilePublic({ person: 'lia', public: false }),
+      {},
+      ana.as,
+    )
 
     expect(outcome).toMatchObject({
       exitCode: 2,
@@ -742,14 +980,34 @@ describe('profile', () => {
   test('as a follower, she sees only what her followers see', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')
-    await fixture.ok(watch(ana.person, { film: 'tt9000101', watched: null }), {}, ana.as)
-    await fixture.ok(watch(ana.person, { film: 'tt9000102', watched: null, private: true }), {}, ana.as)
-    await fixture.ok(listCreate({ title: 'Minha', visibility: 'private' }), {}, ana.as)
+    await fixture.ok(
+      watch(ana.person, { film: 'tt9000101', watched: null }),
+      {},
+      ana.as,
+    )
+    await fixture.ok(
+      watch(ana.person, { film: 'tt9000102', watched: null, private: true }),
+      {},
+      ana.as,
+    )
+    await fixture.ok(
+      listCreate({ title: 'Minha', visibility: 'private' }),
+      {},
+      ana.as,
+    )
     const asFollower = { handle: 'ana', viewer: 'ana', as: 'follower' } as const
 
-    const own = await fixture.ok(publicProfile({ handle: 'ana', viewer: 'ana' }), {}, ana.as)
+    const own = await fixture.ok(
+      publicProfile({ handle: 'ana', viewer: 'ana' }),
+      {},
+      ana.as,
+    )
     const followed = await fixture.ok(publicProfile(asFollower), {}, ana.as)
-    const watches = await fixture.ok(history({ person: 'ana', viewer: 'ana', as: 'follower' }), {}, ana.as)
+    const watches = await fixture.ok(
+      history({ person: 'ana', viewer: 'ana', as: 'follower' }),
+      {},
+      ana.as,
+    )
     const lists = await fixture.ok(listsOf(asFollower), {}, ana.as)
 
     expect(own.counts).toMatchObject({ history: 2, lists: 1 })
@@ -773,14 +1031,17 @@ describe('profile', () => {
 
   /** users.sqlite as the fixture's engine finds it: beside the database on
    * the git store. */
-  const users = (fixture: Fixture) => fixture.vars['FILMES_USERS_DB'] ?? join(fixture.root, 'filmes-users.sqlite')
+  const users = (fixture: Fixture) =>
+    fixture.vars['FILMES_USERS_DB'] ?? join(fixture.root, 'filmes-users.sqlite')
 
   /** The rows of the derived `follows` table. */
   const followRows = (database: string) => {
     const db = new DatabaseSync(database, { readOnly: true })
     try {
       return db
-        .prepare('SELECT follower, followed, since FROM follows ORDER BY follower, followed')
+        .prepare(
+          'SELECT follower, followed, since FROM follows ORDER BY follower, followed',
+        )
         .all()
         .map((row) => ({ ...row }))
     } finally {
@@ -819,8 +1080,14 @@ describe('profile', () => {
   // anyone else only when the author is public, the item is public and it is
   // not Oculto.
 
-  const visibilitySignUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+  const visibilitySignUp = async (
+    fixture: Fixture,
+    sub: string,
+    name: string,
+  ) => {
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     return { account: result.account, owner: result.login.person }
   }
@@ -848,7 +1115,11 @@ describe('profile', () => {
     test('nothing of a closed Perfil is seen by others, even what is public', async () => {
       const fixture = useFixture()
       const ana = await visibilitySignUp(fixture, 'ana', 'Ana')
-      await fixture.ok(setProfilePublic({ person: 'ana', public: false }), {}, ana)
+      await fixture.ok(
+        setProfilePublic({ person: 'ana', public: false }),
+        {},
+        ana,
+      )
 
       expect(await fixture.ok(isPublic('ana'))).toBe(false)
       expect(await fixture.ok(canSee('beto', item()))).toBe(false)
@@ -868,7 +1139,11 @@ describe('profile', () => {
       const fixture = useFixture()
       const ana = await signUp(fixture, 'ana', 'Ana')
       await signUp(fixture, 'beto', 'Beto')
-      await fixture.ok(setProfilePublic({ person: 'ana', public: false }), {}, ana.as)
+      await fixture.ok(
+        setProfilePublic({ person: 'ana', public: false }),
+        {},
+        ana.as,
+      )
       const changes = fixture.trackChanges()
 
       const counted = await fixture.ok(openEveryProfile())
@@ -907,14 +1182,23 @@ describe('profile', () => {
       expect(changes()).toHaveLength(1)
       expect(changes()[0]?.message).toBe('ops: todos seguem todos (#1152)')
       // The follow she had keeps its day; the new ones are of the day it ran.
-      const anaFollows = await fixture.ok(following({ handle: 'ana', viewer: 'ana' }), later)
-      expect(anaFollows.people.map(({ handle, since }) => ({ handle, since }))).toEqual([
+      const anaFollows = await fixture.ok(
+        following({ handle: 'ana', viewer: 'ana' }),
+        later,
+      )
+      expect(
+        anaFollows.people.map(({ handle, since }) => ({ handle, since })),
+      ).toEqual([
         { handle: 'carla', since: '2026-12-01' },
         { handle: 'dani', since: '2026-12-01' },
         { handle: 'beto', since: FIXTURE_TODAY },
       ])
       // The derived table has them: the lists read it.
-      expect(handles(await fixture.ok(followers({ handle: 'beto', viewer: 'beto' })))).toEqual(['carla', 'dani', 'ana'])
+      expect(
+        handles(
+          await fixture.ok(followers({ handle: 'beto', viewer: 'beto' })),
+        ),
+      ).toEqual(['carla', 'dani', 'ana'])
       // The blocked pair follows neither way.
       expect(fixture.docs.read('follows/carla.md')).not.toContain('dani')
       expect(fixture.docs.read('follows/dani.md')).not.toContain('carla')
@@ -936,7 +1220,9 @@ describe('profile', () => {
         {},
         bruno.as,
       )
-      const kept = (await fixture.ok(accountAccess(bruno.account))).filter((access) => access.role === 'keeper')
+      const kept = (await fixture.ok(accountAccess(bruno.account))).filter(
+        (access) => access.role === 'keeper',
+      )
       return { bruno, iara, vera, kept }
     }
 
@@ -944,8 +1230,12 @@ describe('profile', () => {
       const fixture = useFixture()
       const { bruno, iara, vera } = await brunoKeepsAll(fixture)
 
-      const done = await fixture.ok(trimKeepers({ account: 'bruno', apply: true }))
-      const again = await fixture.ok(trimKeepers({ account: 'bruno', apply: true }))
+      const done = await fixture.ok(
+        trimKeepers({ account: 'bruno', apply: true }),
+      )
+      const again = await fixture.ok(
+        trimKeepers({ account: 'bruno', apply: true }),
+      )
 
       expect(done).toMatchObject({ applied: true, dropped: 3 })
       expect(again).toEqual({
@@ -955,13 +1245,15 @@ describe('profile', () => {
         onlyAccess: 1,
         dropped: 0,
       })
-      const left = (await fixture.ok(accountAccess(bruno.account))).map((access) => access.person)
+      const left = (await fixture.ok(accountAccess(bruno.account))).map(
+        (access) => access.person,
+      )
       // Vera has her own Conta and is in no Casa of his: he lets go. So he
       // does of Quim and Rosa, whom Vera keeps too.
       expect(await fixture.ok(personKeepers('vera'), {}, vera.as)).toEqual([])
-      expect((await fixture.ok(accountAccess(vera.account))).map((a) => a.person)).toEqual(
-        expect.arrayContaining(['quim', 'rosa']),
-      )
+      expect(
+        (await fixture.ok(accountAccess(vera.account))).map((a) => a.person),
+      ).toEqual(expect.arrayContaining(['quim', 'rosa']))
       // Iara has her own Conta too, but is in his Casa: he stays her keeper.
       expect(await fixture.ok(personKeepers('iara'), {}, iara.as)).toEqual([
         { person: 'bruno', name: 'Bruno' },

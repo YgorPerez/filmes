@@ -21,5 +21,7 @@ const hashOf = (slug: string): number => {
 const personColor = (slug: string): number => (hashOf(slug) % PERSON_COLORS) + 1
 
 /** Each slug's colour by `personColor`, whatever the list given. */
-export const personColors = (slugs: ReadonlyArray<string>): ReadonlyMap<string, number> =>
+export const personColors = (
+  slugs: ReadonlyArray<string>,
+): ReadonlyMap<string, number> =>
   new Map(slugs.map((slug) => [slug, personColor(slug)]))

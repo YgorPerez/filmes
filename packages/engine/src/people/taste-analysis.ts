@@ -1,7 +1,16 @@
 import { Effect } from 'effect'
 import { genreInPortuguese, displayTitleSql } from '../catalog/title.ts'
-import type { Weights, EngineError, Environment } from '../runtime/EngineError.ts'
-import { type Connection, type Row, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import type {
+  Weights,
+  EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
+import {
+  type Connection,
+  type Row,
+  type SqliteError,
+  Sqlite,
+} from '../sqlite/Sqlite.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import { resolvePerson } from './people.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -87,10 +96,13 @@ export interface TasteAnalysis {
 
 const median = (sorted: ReadonlyArray<number>): number => {
   const middle = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
+  return sorted.length % 2 === 1
+    ? sorted[middle]!
+    : (sorted[middle - 1]! + sorted[middle]!) / 2
 }
 
-const byRating = (a: TasteFilm, b: TasteFilm) => b.rating - a.rating || a.filmId.localeCompare(b.filmId)
+const byRating = (a: TasteFilm, b: TasteFilm) =>
+  b.rating - a.rating || a.filmId.localeCompare(b.filmId)
 
 /** The items of `links` (film, key, label) above `middle`, the furthest
  * above first. */
@@ -125,13 +137,20 @@ const above = (
       }
     })
     .filter(({ excess }) => excess > 0)
-    .toSorted((a, b) => b.excess - a.excess || a.item.label.localeCompare(b.item.label))
+    .toSorted(
+      (a, b) => b.excess - a.excess || a.item.label.localeCompare(b.item.label),
+    )
     .slice(0, tuning.top)
     .map(({ item }) => item)
 }
 
-const links = (rows: ReadonlyArray<Row>, label: (row: Row) => string = (row) => text(row, 'rotulo')) =>
-  rows.map((row) => [text(row, 'filme_id'), text(row, 'chave'), label(row)] as const)
+const links = (
+  rows: ReadonlyArray<Row>,
+  label: (row: Row) => string = (row) => text(row, 'rotulo'),
+) =>
+  rows.map(
+    (row) => [text(row, 'filme_id'), text(row, 'chave'), label(row)] as const,
+  )
 
 /** Her taste analysis, or null below `[rating_percentile] min_ratings`
  * Notas: under her own Escala, her median says little. */
@@ -142,7 +161,11 @@ export const personTasteAnalysis = (
 ): Effect.Effect<TasteAnalysis | null, SqliteError> =>
   Effect.gen(function* () {
     const rows = yield* db.all(FILMS, person)
-    if (rows.length === 0 || rows.length < weights.rating_percentile.min_ratings) return null
+    if (
+      rows.length === 0 ||
+      rows.length < weights.rating_percentile.min_ratings
+    )
+      return null
     const films = new Map(
       rows.map((row): [string, TasteFilm] => {
         const filmId = text(row, 'filme_id')
@@ -157,18 +180,25 @@ export const personTasteAnalysis = (
         ]
       }),
     )
-    const middle = median([...films.values()].map((f) => f.rating).toSorted((a, b) => a - b))
+    const middle = median(
+      [...films.values()].map((f) => f.rating).toSorted((a, b) => a - b),
+    )
     const decades = [...films.values()].flatMap((f) => {
       if (f.year === null) return []
       const decade = String(Math.floor(f.year / 10) * 10)
       return [[f.filmId, decade, decade] as const]
     })
-    const aboveMedian = (items: ReadonlyArray<readonly [string, string, string]>) =>
-      above(items, films, middle, weights.taste_analysis)
+    const aboveMedian = (
+      items: ReadonlyArray<readonly [string, string, string]>,
+    ) => above(items, films, middle, weights.taste_analysis)
     return {
       ratings: films.size,
       median: middle,
-      genres: aboveMedian(links(yield* db.all(GENRES, person), (row) => genreInPortuguese(text(row, 'rotulo')))),
+      genres: aboveMedian(
+        links(yield* db.all(GENRES, person), (row) =>
+          genreInPortuguese(text(row, 'rotulo')),
+        ),
+      ),
       directors: aboveMedian(links(yield* db.all(DIRECTORS, person))),
       actors: aboveMedian(links(yield* db.all(ACTORS, person))),
       decades: aboveMedian(decades),
@@ -204,7 +234,11 @@ export interface TasteSummary {
  * one. */
 export const tasteSummary = (
   request: TasteSummaryRequest,
-): Effect.Effect<TasteSummary, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+): Effect.Effect<
+  TasteSummary,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const sqlite = yield* Sqlite
@@ -212,7 +246,10 @@ export const tasteSummary = (
       Effect.gen(function* () {
         const liked = `SELECT DISTINCT filme_id FROM notas
                        WHERE pessoa = ? AND tipo = 'nota' AND nota >= ${LIKED}`
-        const count = yield* db.get(`SELECT COUNT(*) AS n FROM (${liked})`, person.slug)
+        const count = yield* db.get(
+          `SELECT COUNT(*) AS n FROM (${liked})`,
+          person.slug,
+        )
         const genres = yield* db.all(
           `SELECT genero, COUNT(*) AS n FROM generos_imdb
            WHERE filme_id IN (${liked})

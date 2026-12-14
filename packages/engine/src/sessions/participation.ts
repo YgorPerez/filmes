@@ -11,10 +11,21 @@ import {
   checkPeopleQuota,
   yamlToJson,
 } from '../data/yaml.ts'
-import { type EngineError, engineError, Environment } from '../runtime/EngineError.ts'
+import {
+  type EngineError,
+  engineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { type ReportLevel, syncSession } from './facts.ts'
-import { isPartial, authorFor, joinCodeOf, newJoinCode, attendingOwner, type SessionRecommendation } from './directory.ts'
+import {
+  isPartial,
+  authorFor,
+  joinCodeOf,
+  newJoinCode,
+  attendingOwner,
+  type SessionRecommendation,
+} from './directory.ts'
 import {
   isOpen,
   readSession,
@@ -29,17 +40,43 @@ import {
 } from './file.ts'
 import { type Author, DataStore } from '../data/DataStore.ts'
 import { syncPerson, readRatingScale, hasFewRatings } from '../people/facts.ts'
-import { createPerson, readPeople, keepFor, resolvePerson } from '../people/people.ts'
+import {
+  createPerson,
+  readPeople,
+  keepFor,
+  resolvePerson,
+} from '../people/people.ts'
 import { casefold, pyStrip, pyRound } from '../compat/text.ts'
 import { sessionOwner } from './feedback.ts'
-import { openSessionFront, redoWithAttendees, recommendSession, sessionRedoRequest, storedIn } from './redo.ts'
-import { groupSatisfaction, householdOfSession, satisfactionLine } from '../recommendation/header.ts'
+import {
+  openSessionFront,
+  redoWithAttendees,
+  recommendSession,
+  sessionRedoRequest,
+  storedIn,
+} from './redo.ts'
+import {
+  groupSatisfaction,
+  householdOfSession,
+  satisfactionLine,
+} from '../recommendation/header.ts'
 import { ownerOf, Run, Owner } from '../runtime/Run.ts'
 import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
-import { recordSeenBatch, type SeenBatchResult, type SeenFilm } from '../people/actions.ts'
-import { sagaFilms, sagasOfFilms, type SagaFilm } from '../catalog/list-filters.ts'
+import {
+  recordSeenBatch,
+  type SeenBatchResult,
+  type SeenFilm,
+} from '../people/actions.ts'
+import {
+  sagaFilms,
+  sagasOfFilms,
+  type SagaFilm,
+} from '../catalog/list-filters.ts'
 import type { FilmRef } from '../catalog/search.ts'
-import { inheritConstraints, readConstraints } from '../recommendation/constraints/index.ts'
+import {
+  inheritConstraints,
+  readConstraints,
+} from '../recommendation/constraints/index.ts'
 import { rankRequest } from '../recommendation/recommend.ts'
 import { text } from '../sqlite/row.ts'
 import type { GitError } from '../data/git.ts'
@@ -85,16 +122,25 @@ const toldReaction = (value: YamlValue): ToldReaction | null => {
   const comment = value.get('comment')
   return {
     person: pyStrValue(value.get('person') ?? null),
-    rating: value.get('kind') === 'rating' && rating !== null ? Math.round(rating * 2) : null,
-    report: value.get('kind') === 'report' && LEVELS.has(level ?? null) ? (level as ReportLevel) : null,
+    rating:
+      value.get('kind') === 'rating' && rating !== null
+        ? Math.round(rating * 2)
+        : null,
+    report:
+      value.get('kind') === 'report' && LEVELS.has(level ?? null)
+        ? (level as ReportLevel)
+        : null,
     comment: typeof comment === 'string' && comment !== '' ? comment : null,
   }
 }
 
-const upToOf = (value: YamlValue | undefined) => typeof value === 'string' && { upTo: value }
+const upToOf = (value: YamlValue | undefined) =>
+  typeof value === 'string' && { upTo: value }
 
 /** The Feedback of Session `id`, or null while it is open. */
-export const recordedFeedback = (id: string): Effect.Effect<ToldFeedback | null, EngineError, EngineServices> =>
+export const recordedFeedback = (
+  id: string,
+): Effect.Effect<ToldFeedback | null, EngineError, EngineServices> =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(id)
     if (isOpen(frontmatter)) return null
@@ -104,7 +150,9 @@ export const recordedFeedback = (id: string): Effect.Effect<ToldFeedback | null,
     return {
       session: id,
       chosen: pyTruthy(chosen) ? pyStrValue(chosen ?? null) : null,
-      reactions: isSequence(list) ? list.flatMap((r) => toldReaction(r) ?? []) : [],
+      reactions: isSequence(list)
+        ? list.flatMap((r) => toldReaction(r) ?? [])
+        : [],
       ...(isMapping(feedback) && upToOf(feedback.get('up_to'))),
       ...(isPartial(frontmatter) && { partial: true as const }),
     }
@@ -134,17 +182,29 @@ export interface JoinSessionRequest {
 }
 
 const slugsOf = (value: YamlValue | undefined): string[] =>
-  value !== undefined && pyTruthy(value) && isSequence(value) ? value.map((v) => pyStrValue(v)) : []
+  value !== undefined && pyTruthy(value) && isSequence(value)
+    ? value.map((v) => pyStrValue(v))
+    : []
 
 /** The Session's guests: the Pessoas who joined by its link. */
-export const sessionGuests = (front: YamlMapping): ReadonlyArray<string> => slugsOf(front.get('guests'))
+export const sessionGuests = (front: YamlMapping): ReadonlyArray<string> =>
+  slugsOf(front.get('guests'))
 
 /** The name as the Pessoa will have it; refused when empty or too long. */
 const nameOf = (typed: string) => {
   const name = pyStrip(typed).replace(/\s+/gu, ' ')
-  if (name === '') return Effect.fail(engineError('invalid_usage', 'diga o seu nome', 'name_required'))
+  if (name === '')
+    return Effect.fail(
+      engineError('invalid_usage', 'diga o seu nome', 'name_required'),
+    )
   if (name.length > MAX_NAME)
-    return Effect.fail(engineError('invalid_usage', `o nome tem mais de ${MAX_NAME} letras`, 'name_too_long'))
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        `o nome tem mais de ${MAX_NAME} letras`,
+        'name_too_long',
+      ),
+    )
   return Effect.succeed(name)
 }
 
@@ -153,25 +213,35 @@ const guestNamed = (front: YamlMapping, name: string) =>
   Effect.map(readPeople, (people) => {
     const guests = new Set(sessionGuests(front))
     const wanted = casefold(name)
-    return people.find((p) => guests.has(p.slug) && [p.slug, p.name, ...p.aliases].some((n) => casefold(n) === wanted))
+    return people.find(
+      (p) =>
+        guests.has(p.slug) &&
+        [p.slug, p.name, ...p.aliases].some((n) => casefold(n) === wanted),
+    )
   })
 
 /** Creates the Pessoa and adds her to the Session's `guests:`, in one
  * commit by the Session's Dono. */
 const createGuest = (session: string, name: string, author: Author) =>
   Effect.flatMap(DataStore, (writer) =>
-    writer.transaction({ author, message: `guest ${name} joins session ${session}` }, (db) =>
-      Effect.gen(function* () {
-        const { frontmatter, body } = yield* readSession(session)
-        if (!isOpen(frontmatter)) return yield* engineError('closed_session', `a Sessão ${session} já tem Feedback`)
-        const person = yield* createPerson({ name })
-        yield* syncPerson(db, person)
-        const front = new Map(frontmatter)
-        front.set('guests', [...sessionGuests(frontmatter), person.slug])
-        yield* syncSession(db, session, front)
-        yield* writeSession(session, front, body)
-        return person.slug
-      }),
+    writer.transaction(
+      { author, message: `guest ${name} joins session ${session}` },
+      (db) =>
+        Effect.gen(function* () {
+          const { frontmatter, body } = yield* readSession(session)
+          if (!isOpen(frontmatter))
+            return yield* engineError(
+              'closed_session',
+              `a Sessão ${session} já tem Feedback`,
+            )
+          const person = yield* createPerson({ name })
+          yield* syncPerson(db, person)
+          const front = new Map(frontmatter)
+          front.set('guests', [...sessionGuests(frontmatter), person.slug])
+          yield* syncSession(db, session, front)
+          yield* writeSession(session, front, body)
+          return person.slug
+        }),
     ),
   )
 
@@ -196,7 +266,10 @@ export const joinSession = (request: JoinSessionRequest) =>
     const current = yield* openSessionFront(session)
     const attendees = sessionAttendees(current)
     if (attendees.includes(person)) return { person, redone: null }
-    const redone = yield* redoWithAttendees(session, current, [...attendees, person])
+    const redone = yield* redoWithAttendees(session, current, [
+      ...attendees,
+      person,
+    ])
     return { person, redone }
   })
 
@@ -206,8 +279,15 @@ export const joinSession = (request: JoinSessionRequest) =>
 const sessionGuest = (session: string, person: string) =>
   Effect.gen(function* () {
     const { frontmatter: front } = yield* readSession(session)
-    if (!sessionGuests(front).includes(person) || !sessionAttendees(front).includes(person))
-      return yield* engineError('invalid_usage', `${person} não entrou pelo link da Sessão ${session}`, 'not_guest')
+    if (
+      !sessionGuests(front).includes(person) ||
+      !sessionAttendees(front).includes(person)
+    )
+      return yield* engineError(
+        'invalid_usage',
+        `${person} não entrou pelo link da Sessão ${session}`,
+        'not_guest',
+      )
     return front
   })
 
@@ -233,7 +313,11 @@ export const redoForGuest = (request: GuestRequest) =>
   Effect.gen(function* () {
     const front = yield* sessionGuest(request.session, request.person)
     if (!isOpen(front)) return null
-    return yield* redoWithAttendees(request.session, front, sessionAttendees(front))
+    return yield* redoWithAttendees(
+      request.session,
+      front,
+      sessionAttendees(front),
+    )
   })
 
 // The join code of an open Session from before #646, given on demand: the Cartaz asks for it when it shows the QR.
@@ -255,7 +339,10 @@ export const sessionJoinCode = (id: string) =>
       () =>
         Effect.gen(function* () {
           // Read again under the write: another request may have given it.
-          const { session, front } = yield* readOpenSession(id, 'não tem código')
+          const { session, front } = yield* readOpenSession(
+            id,
+            'não tem código',
+          )
           const again = joinCodeOf(front)
           if (again !== null) return again
           const code = yield* newJoinCode
@@ -294,7 +381,11 @@ export interface SatisfactionNow {
 export const satisfactionNow = (
   attendees: ReadonlyArray<string>,
   session?: string,
-): Effect.Effect<SatisfactionNow, EngineError | SqliteError, Environment | Sqlite | Run | DataStore> =>
+): Effect.Effect<
+  SatisfactionNow,
+  EngineError | SqliteError,
+  Environment | Sqlite | Run | DataStore
+> =>
   Effect.gen(function* () {
     if (attendees.length < 2)
       return {
@@ -307,20 +398,27 @@ export const satisfactionNow = (
       }
     const { weights } = yield* Environment
     const { today } = yield* Run
-    const names = new Map((yield* readPeople).map((p) => [p.slug, p.name] as const))
+    const names = new Map(
+      (yield* readPeople).map((p) => [p.slug, p.name] as const),
+    )
     const sqlite = yield* Sqlite
     const [group, scales, owner] = yield* sqlite.read((db) =>
       Effect.all([
-        Effect.flatMap(session === undefined ? Effect.succeed(null) : householdOfSession(db, session), (household) =>
-          groupSatisfaction(db, attendees, weights.satisfaction.window, {
-            household,
-          }),
+        Effect.flatMap(
+          session === undefined
+            ? Effect.succeed(null)
+            : householdOfSession(db, session),
+          (household) =>
+            groupSatisfaction(db, attendees, weights.satisfaction.window, {
+              household,
+            }),
         ),
         Effect.forEach(attendees, (p) => readRatingScale(db, p, weights)),
         ownerOf(db),
       ]),
     )
-    const nameOf = (slug: string) => (slug === owner ? 'Você' : (names.get(slug) ?? slug))
+    const nameOf = (slug: string) =>
+      slug === owner ? 'Você' : (names.get(slug) ?? slug)
     return {
       people: attendees.map((person, i) => {
         const own = group.people.get(person)
@@ -328,10 +426,15 @@ export const satisfactionNow = (
         return {
           person,
           satisfaction: own === undefined ? null : pyRound(own.satisfaction, 4),
-          line: group.behind.has(person) && scale ? satisfactionLine(person, nameOf, group, scale, '', today, owner).text : null,
+          line:
+            group.behind.has(person) && scale
+              ? satisfactionLine(person, nameOf, group, scale, '', today, owner)
+                  .text
+              : null,
         }
       }),
-      disagreement: group.disagreement === null ? null : pyRound(group.disagreement, 4),
+      disagreement:
+        group.disagreement === null ? null : pyRound(group.disagreement, 4),
     }
   })
 
@@ -363,7 +466,10 @@ export const answerSeenCheck = (answer: SeenCheckAnswer) =>
     if ((yield* Owner) !== null) yield* attendingOwner(front, 'marcar')
     const { slug } = yield* resolvePerson(answer.person)
     if (!sessionAttendees(front).includes(slug))
-      return yield* engineError('invalid_usage', `${slug} não está entre os Presentes da Sessão ${session}`)
+      return yield* engineError(
+        'invalid_usage',
+        `${slug} não está entre os Presentes da Sessão ${session}`,
+      )
     const author = yield* authorFor(yield* sessionOwner(session))
     const recorded = yield* recordSeenBatch({
       person: slug,
@@ -374,7 +480,8 @@ export const answerSeenCheck = (answer: SeenCheckAnswer) =>
     const shown = shownFilms(currentVersion(front)).map((f) => f.id)
     const keep = shown.filter((id) => !marked.has(id))
     // A film on the screen she had already seen leaves too.
-    if (recorded.added === 0 && keep.length === shown.length) return { ...recorded, redone: null } satisfies SeenCheckAnswered
+    if (recorded.added === 0 && keep.length === shown.length)
+      return { ...recorded, redone: null } satisfies SeenCheckAnswered
     const redone = yield* recommendSession({
       ...(yield* sessionRedoRequest(session)),
       keep: [keep.join(',')],
@@ -430,14 +537,23 @@ interface Asked {
 }
 
 /** The Presentes below the minimum, with their name and Já vistos. */
-const askedIn = (db: Connection, attendees: ReadonlyArray<string>): Effect.Effect<Asked[], SqliteError, Environment> =>
+const askedIn = (
+  db: Connection,
+  attendees: ReadonlyArray<string>,
+): Effect.Effect<Asked[], SqliteError, Environment> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const asked: Asked[] = []
     for (const person of attendees) {
       if (!(yield* hasFewRatings(db, person, weights))) continue
-      const [row] = yield* db.all('SELECT nome FROM pessoas WHERE slug = ?', person)
-      const seen = yield* db.all('SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?', person)
+      const [row] = yield* db.all(
+        'SELECT nome FROM pessoas WHERE slug = ?',
+        person,
+      )
+      const seen = yield* db.all(
+        'SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?',
+        person,
+      )
       asked.push({
         person,
         name: row === undefined ? person : text(row, 'nome'),
@@ -448,11 +564,23 @@ const askedIn = (db: Connection, attendees: ReadonlyArray<string>): Effect.Effec
   })
 
 /** The top of the Regra for the Session's current request. */
-const topOf = (session: string): Effect.Effect<ReadonlyArray<SeenCheckFilm>, EngineError | SqliteError, EngineServices | Run> =>
+const topOf = (
+  session: string,
+): Effect.Effect<
+  ReadonlyArray<SeenCheckFilm>,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(session)
-    const asking = inheritConstraints(yield* sessionRedoRequest(session), storedIn(frontmatter))
-    const asked = [...(yield* readConstraints(asking)), ...(asking.constraints ?? [])]
+    const asking = inheritConstraints(
+      yield* sessionRedoRequest(session),
+      storedIn(frontmatter),
+    )
+    const asked = [
+      ...(yield* readConstraints(asking)),
+      ...(asking.constraints ?? []),
+    ]
     const ranked = yield* rankRequest(asking, SEEN_CHECK_FILMS, asked)
     return ranked.films.map(({ id, title, year, poster }) => ({
       id,
@@ -469,18 +597,28 @@ const groupBySaga = (
   sagasOf: ReadonlyMap<string, ReadonlyArray<string>>,
 ): Map<string, string[]> => {
   const count = new Map<string, number>()
-  for (const film of films) for (const saga of sagasOf.get(film) ?? []) count.set(saga, (count.get(saga) ?? 0) + 1)
+  for (const film of films)
+    for (const saga of sagasOf.get(film) ?? [])
+      count.set(saga, (count.get(saga) ?? 0) + 1)
   const grouped = new Map<string, string[]>()
   for (const film of films) {
-    const [best] = [...(sagasOf.get(film) ?? [])].sort((a, b) => count.get(b)! - count.get(a)! || (a < b ? -1 : 1))
-    if (best !== undefined) grouped.set(best, [...(grouped.get(best) ?? []), film])
+    const [best] = [...(sagasOf.get(film) ?? [])].sort(
+      (a, b) => count.get(b)! - count.get(a)! || (a < b ? -1 : 1),
+    )
+    if (best !== undefined)
+      grouped.set(best, [...(grouped.get(best) ?? []), film])
   }
-  for (const [saga, listed] of grouped) if (listed.length < 2) grouped.delete(saga)
+  for (const [saga, listed] of grouped)
+    if (listed.length < 2) grouped.delete(saga)
   return grouped
 }
 
 /** Her sagas among `films`, each with all its films and what she saw. */
-const sagasFor = (person: string, films: ReadonlyArray<SeenCheckFilm>, sagasOf: ReadonlyMap<string, ReadonlyArray<string>>) =>
+const sagasFor = (
+  person: string,
+  films: ReadonlyArray<SeenCheckFilm>,
+  sagasOf: ReadonlyMap<string, ReadonlyArray<string>>,
+) =>
   Effect.forEach(
     groupBySaga(
       films.map((f) => f.id),
@@ -498,7 +636,11 @@ const sagasFor = (person: string, films: ReadonlyArray<SeenCheckFilm>, sagasOf: 
 /** The Quem já viu? list of Session `session`. */
 export const seenCheck = (
   session: string,
-): Effect.Effect<SeenCheck, EngineError | SqliteError, EngineServices | Run | Environment | DataStore> =>
+): Effect.Effect<
+  SeenCheck,
+  EngineError | SqliteError,
+  EngineServices | Run | Environment | DataStore
+> =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(session)
     if (!isOpen(frontmatter)) return { session, people: [] }
@@ -574,7 +716,12 @@ const voteOf = (value: YamlValue) => {
 
 /** `version` without `person`'s Votos on `film`, and without the film in
  * its `swapped` when her não put it there and `others` don't keep it. */
-const withoutHerNo = (version: YamlMapping, person: string, film: string, others: boolean): Map<string, YamlValue> => {
+const withoutHerNo = (
+  version: YamlMapping,
+  person: string,
+  film: string,
+  others: boolean,
+): Map<string, YamlValue> => {
   const next = new Map<string, YamlValue>(version)
   const votes = listOf(version.get('votes'))
   const kept = votes.filter((v) => {
@@ -589,7 +736,11 @@ const withoutHerNo = (version: YamlMapping, person: string, film: string, others
 /** `next` without `film` among the Trocados her não made: where her não
  * went (`voted`), the film leaves `swapped`; a redo after it recorded it in
  * `dropped` as swapped, which Fora da Sessão reads too. */
-const withoutHerSwap = (next: Map<string, YamlValue>, film: string, voted: boolean): Map<string, YamlValue> => {
+const withoutHerSwap = (
+  next: Map<string, YamlValue>,
+  film: string,
+  voted: boolean,
+): Map<string, YamlValue> => {
   const swapped = listOf(next.get('swapped')).map(pyStrValue)
   if (voted && swapped.includes(film))
     next.set(
@@ -598,7 +749,12 @@ const withoutHerSwap = (next: Map<string, YamlValue>, film: string, voted: boole
     )
   const dropped = listOf(next.get('dropped'))
   const stays = dropped.filter(
-    (item) => !(isMapping(item) && pyStrValue(item.get('id') ?? null) === film && item.get('cause') === 'swapped'),
+    (item) =>
+      !(
+        isMapping(item) &&
+        pyStrValue(item.get('id') ?? null) === film &&
+        item.get('cause') === 'swapped'
+      ),
   )
   if (stays.length < dropped.length) next.set('dropped', stays)
   return next
@@ -627,25 +783,46 @@ const replacementsOf = (front: YamlMapping, person: string, film: string) => {
 
 /** Whether some other Presente's standing Voto on `film` is a não. */
 const noFromOthers = (front: YamlMapping, person: string, film: string) =>
-  sessionAttendees(front).some((other) => other !== person && latestVotes(front, other).get(film) === 'no')
+  sessionAttendees(front).some(
+    (other) => other !== person && latestVotes(front, other).get(film) === 'no',
+  )
 
 /** Refuses unless `person`, a Presente of open Session `id`, has a
  * standing não on `film` and the Votos are still open. */
-const checkHerNo = (id: string, front: YamlMapping, person: string, film: string) =>
+const checkHerNo = (
+  id: string,
+  front: YamlMapping,
+  person: string,
+  film: string,
+) =>
   Effect.gen(function* () {
     const confirmed = storedTonight(front)
     if (confirmed !== null)
-      return yield* engineError('closed_session', `os Votos da Sessão ${id} fecharam: hoje é ${confirmed.title}`, 'votes_closed')
+      return yield* engineError(
+        'closed_session',
+        `os Votos da Sessão ${id} fecharam: hoje é ${confirmed.title}`,
+        'votes_closed',
+      )
     if (!sessionAttendees(front).includes(person))
-      return yield* engineError('invalid_usage', `${person} não está entre os Presentes da Sessão ${id}`)
+      return yield* engineError(
+        'invalid_usage',
+        `${person} não está entre os Presentes da Sessão ${id}`,
+      )
     if (latestVotes(front, person).get(film) !== 'no')
-      return yield* engineError('invalid_usage', `${person} não disse não a ${film} na Sessão ${id}`, 'not_a_no')
+      return yield* engineError(
+        'invalid_usage',
+        `${person} não disse não a ${film} na Sessão ${id}`,
+        'not_a_no',
+      )
   })
 
 const undo = (request: UndoNoRequest) =>
   Effect.gen(function* () {
     const { session: id, person, film } = request
-    const { session, front } = yield* readOpenSession(id, 'o Voto não vale mais')
+    const { session, front } = yield* readOpenSession(
+      id,
+      'o Voto não vale mais',
+    )
     yield* checkHerNo(id, front, person, film)
     const others = noFromOthers(front, person, film)
     const replacements = replacementsOf(front, person, film)
@@ -654,7 +831,9 @@ const undo = (request: UndoNoRequest) =>
     if (versions.length > 0)
       top.set(
         'versions',
-        versions.map((v) => (isMapping(v) ? withoutHerNo(v, person, film, others) : v)),
+        versions.map((v) =>
+          isMapping(v) ? withoutHerNo(v, person, film, others) : v,
+        ),
       )
     yield* writeSession(id, top, session.body)
     return undoneOf(id, top, film, others, replacements)
@@ -663,7 +842,13 @@ const undo = (request: UndoNoRequest) =>
 /** What undoing the não on `film` in Session `id`, now `top`, asks of the
  * screen: the film back by a redo unless `others` keep it out or it never
  * left. */
-const undoneOf = (id: string, top: YamlMapping, film: string, others: boolean, replacements: ReadonlyArray<string>): UndoNo => {
+const undoneOf = (
+  id: string,
+  top: YamlMapping,
+  film: string,
+  others: boolean,
+  replacements: ReadonlyArray<string>,
+): UndoNo => {
   const screen = shownFilms(currentVersion(top))
   const { keep } = leaving(top, screen)
   const back = others || screen.some((f) => f.id === film) ? [] : [film]
@@ -678,11 +863,18 @@ const undoneOf = (id: string, top: YamlMapping, film: string, others: boolean, r
 }
 
 /** Takes back `person`'s saved não on `film` (#1586). One commit. */
-export const undoNo = (request: UndoNoRequest): Effect.Effect<UndoNo, EngineError | SqliteError | GitError, EngineServices> =>
+export const undoNo = (
+  request: UndoNoRequest,
+): Effect.Effect<
+  UndoNo,
+  EngineError | SqliteError | GitError,
+  EngineServices
+> =>
   Effect.gen(function* () {
     const owner = yield* sessionOwner(request.session)
     const author = yield* authorFor(owner)
-    return yield* (yield* DataStore).transactionFiles({ author, message: `undo no session ${request.session}` }, () =>
-      undo(request),
+    return yield* (yield* DataStore).transactionFiles(
+      { author, message: `undo no session ${request.session}` },
+      () => undo(request),
     )
   })

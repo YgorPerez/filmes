@@ -1,8 +1,17 @@
 import { Effect } from 'effect'
-import { EngineError, engineError, type Environment } from '../runtime/EngineError.ts'
+import {
+  EngineError,
+  engineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
 import { createHash } from 'node:crypto'
 import { DataStore } from '../data/DataStore.ts'
-import { checkImportsQuota, isMapping, pyStrValue, type YamlMapping } from '../data/yaml.ts'
+import {
+  checkImportsQuota,
+  isMapping,
+  pyStrValue,
+  type YamlMapping,
+} from '../data/yaml.ts'
 import { savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import { Run } from '../runtime/Run.ts'
@@ -33,7 +42,10 @@ export const TRAKT_API_KIND = 'trakt-api'
 
 /** The Pessoa's import records of a kind. */
 const recordsOf = (person: Person, kind: string): YamlMapping[] =>
-  person.imports.filter((record): record is YamlMapping => isMapping(record) && record.get('kind') === kind)
+  person.imports.filter(
+    (record): record is YamlMapping =>
+      isMapping(record) && record.get('kind') === kind,
+  )
 
 /** Reads each stored file of the Pessoa's imports of a kind, in the order
  * recorded (`arquivos.registrados`); a recorded file missing from
@@ -54,7 +66,12 @@ export const storedImports = <A>(
           'invalid_data',
           `people/${person.slug}.md registra o import ${file}, que não está no repo de dados`,
         )
-      results.push(yield* read(yield* store.locate(file), Buffer.from(content.buffer, content.byteOffset, content.byteLength)))
+      results.push(
+        yield* read(
+          yield* store.locate(file),
+          Buffer.from(content.buffer, content.byteOffset, content.byteLength),
+        ),
+      )
     }
     return results
   })
@@ -78,8 +95,11 @@ export const storeImport = (
 ): Effect.Effect<Stored, EngineError, DataStore | Environment | Run> =>
   Effect.gen(function* () {
     const sha = createHash('sha256').update(content).digest('hex')
-    const same = recordsOf(person, kind).find((record) => record.get('sha256') === sha)
-    if (same !== undefined) return { person, file: pyStrValue(same.get('file') ?? null), new: false }
+    const same = recordsOf(person, kind).find(
+      (record) => record.get('sha256') === sha,
+    )
+    if (same !== undefined)
+      return { person, file: pyStrValue(same.get('file') ?? null), new: false }
     const { today } = yield* Run
     if (kind !== TRAKT_API_KIND) yield* checkImportsQuota(today, TRAKT_API_KIND)
     const file = `imports/${person.slug}/${kind}-${sha}.${extension}`
@@ -100,7 +120,14 @@ export const storeImport = (
 // `bigint`, a float a `number`, an object a `Map`. `JSON.parse` would make 9 and 9.0 the same number and refuse NaN
 // and Infinity, which Python takes.
 
-export type PyJson = null | boolean | string | bigint | number | PyJson[] | Map<string, PyJson>
+export type PyJson =
+  | null
+  | boolean
+  | string
+  | bigint
+  | number
+  | PyJson[]
+  | Map<string, PyJson>
 
 /** Python's text of a JSON document, or null where `json.loads` raises
  * (`ValueError`, `UnicodeError`). */
@@ -118,7 +145,8 @@ export const pyJsonLoads = (bytes: Uint8Array): { value: PyJson } | null => {
 // --- decoding (`json.detect_encoding`, errors="surrogatepass") ---------------
 
 const decode = (b: Uint8Array): string | null => {
-  const starts = (...prefix: number[]) => prefix.every((byte, i) => b[i] === byte)
+  const starts = (...prefix: number[]) =>
+    prefix.every((byte, i) => b[i] === byte)
   if (starts(0, 0, 0xfe, 0xff)) return utf32(b.subarray(4), false)
   if (starts(0xff, 0xfe, 0, 0)) return utf32(b.subarray(4), true)
   if (starts(0xfe, 0xff)) return utf16(b.subarray(2), false)
@@ -157,9 +185,13 @@ const utf32 = (b: Uint8Array, little: boolean): string | null => {
   return chunked(points, (part) => String.fromCodePoint(...part))
 }
 
-const chunked = (values: number[], make: (part: number[]) => string): string => {
+const chunked = (
+  values: number[],
+  make: (part: number[]) => string,
+): string => {
   let text = ''
-  for (let i = 0; i < values.length; i += 8192) text += make(values.slice(i, i + 8192))
+  for (let i = 0; i < values.length; i += 8192)
+    text += make(values.slice(i, i + 8192))
   return text
 }
 
@@ -297,7 +329,8 @@ class Parser {
       this.at++
       if (escape === 'u') {
         const hex = this.text.slice(this.at, this.at + 4)
-        if (!/^[0-9a-fA-F]{4}$/.test(hex)) throw new JsonError('Invalid \\uXXXX escape')
+        if (!/^[0-9a-fA-F]{4}$/.test(hex))
+          throw new JsonError('Invalid \\uXXXX escape')
         out += String.fromCharCode(Number.parseInt(hex, 16))
         this.at += 4
         continue
@@ -315,7 +348,8 @@ class Parser {
     if (this.literal('}')) return map
     for (;;) {
       this.space()
-      if (this.text[this.at] !== '"') throw new JsonError('Expecting property name')
+      if (this.text[this.at] !== '"')
+        throw new JsonError('Expecting property name')
       const key = this.string()
       this.space()
       if (!this.literal(':')) throw new JsonError("Expecting ':' delimiter")
@@ -377,12 +411,23 @@ export const leftOutFilm = (film: {
 })
 
 /** Whether the database has Wikidata's table (a fixture may lack it). */
-export const hasWikidata = (db: Connection): Effect.Effect<boolean, SqliteError> =>
-  Effect.map(db.get("SELECT 1 FROM sqlite_master WHERE name = 'metadados_wikidata'"), (row) => row !== undefined)
+export const hasWikidata = (
+  db: Connection,
+): Effect.Effect<boolean, SqliteError> =>
+  Effect.map(
+    db.get("SELECT 1 FROM sqlite_master WHERE name = 'metadados_wikidata'"),
+    (row) => row !== undefined,
+  )
 
 /** Whether the Catálogo has the film. */
-export const inCatalog = (db: Connection, tconst: string): Effect.Effect<boolean, SqliteError> =>
-  Effect.map(db.get('SELECT 1 FROM filmes WHERE id = ?', tconst), (row) => row !== undefined)
+export const inCatalog = (
+  db: Connection,
+  tconst: string,
+): Effect.Effect<boolean, SqliteError> =>
+  Effect.map(
+    db.get('SELECT 1 FROM filmes WHERE id = ?', tconst),
+    (row) => row !== undefined,
+  )
 
 /** The film's tconst and the id that gave it; null when neither does. */
 export const resolveFilmIds = (
@@ -391,7 +436,8 @@ export const resolveFilmIds = (
   wikidata: boolean,
 ): Effect.Effect<readonly [string, ResolvedBy] | null, SqliteError> =>
   Effect.gen(function* () {
-    if (film.imdb && (yield* inCatalog(db, film.imdb))) return [film.imdb, 'imdb'] as const
+    if (film.imdb && (yield* inCatalog(db, film.imdb)))
+      return [film.imdb, 'imdb'] as const
     if (!film.tmdb) return null
     const ids = new Set(
       (yield* db.all(
@@ -410,19 +456,28 @@ export const resolveFilmIds = (
       ))
         ids.add(String(row.id))
     const [only] = ids
-    return ids.size === 1 && only !== undefined ? ([only, 'tmdb'] as const) : null
+    return ids.size === 1 && only !== undefined
+      ? ([only, 'tmdb'] as const)
+      : null
   })
 
 /** Each row whose film the Catálogo has, with its tconst and the id that
  * gave it, and the films it does not have, each once: `key` tells two
  * rows of the same film apart, `resolve` finds the film, `unresolved` is
  * how the report shows one left out. */
-export const resolveRows = <Row extends { readonly film: Film }, Film, Unresolved>(
+export const resolveRows = <
+  Row extends { readonly film: Film },
+  Film,
+  Unresolved,
+>(
   db: Connection,
   rows: readonly Row[],
   how: {
     readonly key: (film: Film) => string
-    readonly resolve: (film: Film, wikidata: boolean) => Effect.Effect<FilmResolution, SqliteError>
+    readonly resolve: (
+      film: Film,
+      wikidata: boolean,
+    ) => Effect.Effect<FilmResolution, SqliteError>
     readonly unresolved: (film: Film) => Unresolved
   },
 ): Effect.Effect<
@@ -463,9 +518,14 @@ export interface ExportRows<Row> {
 
 /** The rows of every export, in record order, keeping the watchlist rows of
  * the latest export with a watchlist file only. */
-export const withLatestWatchlist = <Row>(exports: readonly ExportRows<Row>[], isWatchlist: (row: Row) => boolean): Row[] => {
+export const withLatestWatchlist = <Row>(
+  exports: readonly ExportRows<Row>[],
+  isWatchlist: (row: Row) => boolean,
+): Row[] => {
   const latest = exports.findLastIndex((e) => e.hasWatchlist)
-  return exports.flatMap((e, i) => (i === latest ? [...e.rows] : e.rows.filter((row) => !isWatchlist(row))))
+  return exports.flatMap((e, i) =>
+    i === latest ? [...e.rows] : e.rows.filter((row) => !isWatchlist(row)),
+  )
 }
 
 // What an import did to the Pessoa's taste, film by film (#274): the films that got their first Nota, the ones
@@ -505,12 +565,23 @@ export interface TasteChange {
 const FILMS = "filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')"
 
 /** Her Notas in force and seen films now. */
-export const tasteSnapshot = (db: Connection, slug: string): Effect.Effect<TasteSnapshot, SqliteError> =>
+export const tasteSnapshot = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<TasteSnapshot, SqliteError> =>
   Effect.gen(function* () {
-    const ratings = yield* db.all(`SELECT filme_id, nota FROM notas_vigentes WHERE pessoa = ? AND ${FILMS}`, slug)
-    const seen = yield* db.all(`SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ? AND ${FILMS}`, slug)
+    const ratings = yield* db.all(
+      `SELECT filme_id, nota FROM notas_vigentes WHERE pessoa = ? AND ${FILMS}`,
+      slug,
+    )
+    const seen = yield* db.all(
+      `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ? AND ${FILMS}`,
+      slug,
+    )
     return {
-      ratings: new Map(ratings.map((row) => [String(row.filme_id), Number(row.nota)])),
+      ratings: new Map(
+        ratings.map((row) => [String(row.filme_id), Number(row.nota)]),
+      ),
       seen: new Set(seen.map((row) => String(row.filme_id))),
     }
   })
@@ -526,9 +597,11 @@ export const tasteChange = (
   Effect.gen(function* () {
     const after = yield* tasteSnapshot(db, slug)
     const brought = new Set(
-      (yield* db.all('SELECT DISTINCT filme_id FROM notas WHERE pessoa = ? AND fato_id LIKE ?', slug, `${kind}:%`)).map((row) =>
-        String(row.filme_id),
-      ),
+      (yield* db.all(
+        'SELECT DISTINCT filme_id FROM notas WHERE pessoa = ? AND fato_id LIKE ?',
+        slug,
+        `${kind}:%`,
+      )).map((row) => String(row.filme_id)),
     )
     let newRatings = 0
     let repeatedRatings = 0
@@ -540,10 +613,14 @@ export const tasteChange = (
       else if (brought.has(film)) repeatedRatings += 1
     }
     let newSeen = 0
-    for (const film of after.seen) if (!before.seen.has(film) && !after.ratings.has(film)) newSeen += 1
+    for (const film of after.seen)
+      if (!before.seen.has(film) && !after.ratings.has(film)) newSeen += 1
     const titles = new Map<string, { title: string; year: number | null }>()
     for (const { film } of changed) {
-      const row = yield* db.get(`SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`, film)
+      const row = yield* db.get(
+        `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+        film,
+      )
       if (row !== undefined)
         titles.set(film, {
           title: String(row.titulo),
@@ -580,7 +657,10 @@ interface TitledFilm {
 
 /** The Catálogo's films of the years around the wanted ones, by
  * `<searchKey(title)>|<year>`. */
-const filmsAround = (db: Connection, years: ReadonlySet<number>): Effect.Effect<Map<string, string[]>, SqliteError> =>
+const filmsAround = (
+  db: Connection,
+  years: ReadonlySet<number>,
+): Effect.Effect<Map<string, string[]>, SqliteError> =>
   Effect.map(
     db.all(
       `SELECT DISTINCT f.id, t.chave, f.ano FROM filmes f
@@ -601,32 +681,45 @@ const filmsAround = (db: Connection, years: ReadonlySet<number>): Effect.Effect<
     },
   )
 
-const only = (ids: readonly string[]): string | null => (ids.length === 1 ? String(ids[0]) : null)
+const only = (ids: readonly string[]): string | null =>
+  ids.length === 1 ? String(ids[0]) : null
 
 /** Each wanted film's tconst, when one film alone answers; by
  * `<title>|<year>` as `titledKey` writes it. */
-export const filmsByTitle = (db: Connection, wanted: readonly TitledFilm[]): Effect.Effect<Map<string, string>, SqliteError> =>
+export const filmsByTitle = (
+  db: Connection,
+  wanted: readonly TitledFilm[],
+): Effect.Effect<Map<string, string>, SqliteError> =>
   Effect.gen(function* () {
     const found = new Map<string, string>()
     if (wanted.length === 0) return found
-    const years = new Set(wanted.flatMap((f) => [f.year - 1, f.year, f.year + 1]))
+    const years = new Set(
+      wanted.flatMap((f) => [f.year - 1, f.year, f.year + 1]),
+    )
     const index = yield* filmsAround(db, years)
     for (const film of wanted) {
       const key = searchKey(film.title)
       const at = (year: number) => index.get(`${key}|${year}`) ?? []
       const exact = at(film.year)
-      const id = exact.length > 0 ? only(exact) : only([...at(film.year - 1), ...at(film.year + 1)])
+      const id =
+        exact.length > 0
+          ? only(exact)
+          : only([...at(film.year - 1), ...at(film.year + 1)])
       if (id !== null) found.set(titledKey(film), id)
     }
     return found
   })
 
-export const titledKey = (film: TitledFilm): string => `${film.title}|${film.year}`
+export const titledKey = (film: TitledFilm): string =>
+  `${film.title}|${film.year}`
 
 /** Each title's tconst when one film of the Catálogo, of any year, has it
  * among its titles whole, folded (`searchKey`); by `searchKey(title)`. One pass over the
  * Catálogo for all of them. */
-const filmsByAnyTitle = (db: Connection, titles: readonly string[]): Effect.Effect<Map<string, string>, SqliteError> =>
+const filmsByAnyTitle = (
+  db: Connection,
+  titles: readonly string[],
+): Effect.Effect<Map<string, string>, SqliteError> =>
   Effect.gen(function* () {
     const keys = [...new Set(titles.map(searchKey))].filter((k) => k !== '')
     const found = new Map<string, string>()
@@ -650,10 +743,15 @@ const filmsByAnyTitle = (db: Connection, titles: readonly string[]): Effect.Effe
 
 /** The rows, those that look first at the Catálogo's titles with the film
  * named when one answers. */
-export const withCatalogTitles = (db: Connection, rows: readonly LetterboxdRow[]): Effect.Effect<LetterboxdRow[], SqliteError> =>
+export const withCatalogTitles = (
+  db: Connection,
+  rows: readonly LetterboxdRow[],
+): Effect.Effect<LetterboxdRow[], SqliteError> =>
   Effect.gen(function* () {
     const wanted = rows.flatMap((row) =>
-      row.byCatalogTitle && !row.imdb && row.year !== null ? [{ title: row.name, year: row.year }] : [],
+      row.byCatalogTitle && !row.imdb && row.year !== null
+        ? [{ title: row.name, year: row.year }]
+        : [],
     )
     const found = yield* filmsByTitle(db, wanted)
     const anyYear = yield* filmsByAnyTitle(

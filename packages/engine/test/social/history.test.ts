@@ -36,7 +36,14 @@ import {
   sessionWatchPrivacy,
 } from '../../src/index.ts'
 import { watch } from './watch.ts'
-import { ROOT, useFixture, type Fixture, doc, FIXTURE_TODAY, onSqlite } from '../fixture.ts'
+import {
+  ROOT,
+  useFixture,
+  type Fixture,
+  doc,
+  FIXTURE_TODAY,
+  onSqlite,
+} from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
 import { RECORDINGS } from '../sources/support.ts'
 const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
@@ -45,7 +52,8 @@ const TMDB_ON: Vars = {
   FILMES_GRAVACOES: RECORDINGS,
 }
 
-const DIARY_HEADER = 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n'
+const DIARY_HEADER =
+  'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n'
 
 /** Olga's export: a diary with Watched Dates and a Rewatch, the same film twice on a day, and films only in watched.csv. */
 const olgaExport = () =>
@@ -82,7 +90,9 @@ const withOlga = async (fixture: Fixture) => {
 
 /** A new Conta and her own Pessoa. */
 const signUp = async (fixture: Fixture, sub: string, name: string) => {
-  const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+  const result = await fixture.ok(
+    signIn({ sub, email: `${sub}@example.org`, name }),
+  )
   if (result.kind !== 'account') throw new Error('no account')
   const as: RunOptions = { account: result.account, owner: result.login.person }
   return { person: result.login.person, as }
@@ -108,11 +118,20 @@ const withBeto = async (fixture: Fixture) => {
     {},
     beto.as,
   )
-  await fixture.ok(watch(beto.person, { film: 'tt9000501', rating: 2, private: true }), {}, beto.as)
+  await fixture.ok(
+    watch(beto.person, { film: 'tt9000501', rating: 2, private: true }),
+    {},
+    beto.as,
+  )
   return { ana, beto, open }
 }
 
-const shape = (item: HistoryItem) => [item.title, item.day, item.rating, item.rewatch]
+const shape = (item: HistoryItem) => [
+  item.title,
+  item.day,
+  item.rating,
+  item.rewatch,
+]
 
 test('a Letterboxd export is one watch per film and day, newest first, with the Nota and the Reprise; the undated film comes last', async () => {
   const fixture = useFixture()
@@ -149,7 +168,9 @@ test('the cursor walks the whole Histórico in a total order', async () => {
   const seen: HistoryItem[] = []
   let before: string | undefined
   for (;;) {
-    const page = await fixture.ok(history({ person: 'olga', viewer: 'olga', before, limit: 2 }))
+    const page = await fixture.ok(
+      history({ person: 'olga', viewer: 'olga', before, limit: 2 }),
+    )
     expect(page.total).toBe(5)
     seen.push(...page.items)
     if (page.next === null) break
@@ -163,7 +184,10 @@ test('the cursor walks the whole Histórico in a total order', async () => {
 test('a page size outside 1 to 100 is invalid_usage', async () => {
   const fixture = useFixture()
   for (const limit of [0, 101, 1.5])
-    expect((await fixture.run(history({ person: 'bruno', viewer: 'bruno', limit }))).output).toMatchObject({
+    expect(
+      (await fixture.run(history({ person: 'bruno', viewer: 'bruno', limit })))
+        .output,
+    ).toMatchObject({
       error: { code: 'invalid_usage' },
     })
 })
@@ -174,7 +198,16 @@ test('her app watches are hers to edit; one has its text and spoiler, the privat
 
   const mine = await fixture.ok(history({ person: 'beto', viewer: 'beto' }))
 
-  expect(mine.items.map((item) => [item.film, item.day, item.rating, item.source.kind, item.visibility, item.editable])).toEqual([
+  expect(
+    mine.items.map((item) => [
+      item.film,
+      item.day,
+      item.rating,
+      item.source.kind,
+      item.visibility,
+      item.editable,
+    ]),
+  ).toEqual([
     ['tt9000501', '2026-11-20', 2, 'app', 'private', true],
     ['tt9000401', '2026-11-15', 8, 'app', 'public', true],
     // A Nota on Dar notas says no day: she does not remember it.
@@ -201,7 +234,10 @@ test('someone else sees her public watches, never the private one, and edits non
   const nobody = await fixture.ok(history({ person: 'beto', viewer: null }))
 
   for (const page of [theirs, nobody]) {
-    expect(page.items.map((item) => item.film)).toEqual(['tt9000401', 'tt9000101'])
+    expect(page.items.map((item) => item.film)).toEqual([
+      'tt9000401',
+      'tt9000101',
+    ])
     expect(page.total).toBe(2)
     expect(page.items.every((item) => !item.editable)).toBe(true)
   }
@@ -217,24 +253,41 @@ test('with "Mostrar meu Histórico no Perfil" off, the others see none of it, he
     total: 0,
     next: null,
   })
-  expect((await fixture.ok(history({ person: 'beto', viewer: 'beto' }))).total).toBe(3)
+  expect(
+    (await fixture.ok(history({ person: 'beto', viewer: 'beto' }))).total,
+  ).toBe(3)
 
-  await fixture.ok(setProfilePublic({ person: 'beto', public: false }), {}, beto.as)
-  expect((await fixture.run(history({ person: 'beto', viewer: 'ana' }))).output).toMatchObject({ error: { code: 'not_found' } })
-  expect((await fixture.ok(history({ person: 'beto', viewer: 'beto' }))).total).toBe(3)
+  await fixture.ok(
+    setProfilePublic({ person: 'beto', public: false }),
+    {},
+    beto.as,
+  )
+  expect(
+    (await fixture.run(history({ person: 'beto', viewer: 'ana' }))).output,
+  ).toMatchObject({ error: { code: 'not_found' } })
+  expect(
+    (await fixture.ok(history({ person: 'beto', viewer: 'beto' }))).total,
+  ).toBe(3)
 })
 
 test('the switch of #1677 left off in her file keeps her Histórico hidden; turning it on again shows it', async () => {
   const fixture = useFixture()
   const { beto } = await withBeto(fixture)
   const file = fixture.docs.read('people/beto.md')
-  fixture.docs.write('people/beto.md', file.replace(/^---\n/, '---\nprofile:\n  show_watched: false\n'))
+  fixture.docs.write(
+    'people/beto.md',
+    file.replace(/^---\n/, '---\nprofile:\n  show_watched: false\n'),
+  )
 
-  expect((await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).total).toBe(0)
+  expect(
+    (await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).total,
+  ).toBe(0)
 
   await fixture.ok(setShowHistory({ person: 'beto', show: true }), {}, beto.as)
   expect(fixture.docs.read('people/beto.md')).not.toContain('show_watched')
-  expect((await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).total).toBe(2)
+  expect(
+    (await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).total,
+  ).toBe(2)
 
   await fixture.ok(setShowHistory({ person: 'beto', show: false }), {}, beto.as)
   expect(fixture.docs.read('people/beto.md')).toContain('show_history: false')
@@ -242,7 +295,10 @@ test('the switch of #1677 left off in her file keeps her Histórico hidden; turn
 
 test("a Sessão's chosen film is a watch on the Sessão's day, with the Nota of that night", async () => {
   const fixture = useFixture()
-  const { session } = await fixture.ok(recommendSession({ attendees: ['dono', 'teo'] }), { FILMES_HOJE: '2026-11-20' })
+  const { session } = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'teo'] }),
+    { FILMES_HOJE: '2026-11-20' },
+  )
   await fixture.ok(
     recordFeedback({
       session: session.id,
@@ -266,7 +322,8 @@ test("a Sessão's chosen film is a watch on the Sessão's day, with the Nota of 
 
 test('a Trakt watch is hers to edit only while her Trakt is connected', async () => {
   const fixture = useFixture()
-  const file = (name: string) => readFileSync(join(ROOT, 'tests/fixture/trakt', name))
+  const file = (name: string) =>
+    readFileSync(join(ROOT, 'tests/fixture/trakt', name))
   await fixture.ok(
     importTrakt({
       person: 'teo',
@@ -298,7 +355,9 @@ test('a Trakt watch is hers to edit only while her Trakt is connected', async ()
   const off = await read(false)
 
   expect(on.length).toBeGreaterThan(0)
-  expect(on).toContainEqual(expect.objectContaining({ title: 'O Farol de Areia', day: '2025-02-03' }))
+  expect(on).toContainEqual(
+    expect.objectContaining({ title: 'O Farol de Areia', day: '2025-02-03' }),
+  )
   expect(on.every((item) => item.editable)).toBe(true)
   expect(off.every((item) => !item.editable)).toBe(true)
 })
@@ -315,7 +374,9 @@ describe('a watch given in the app', () => {
   }
 
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     const as: RunOptions = {
       account: result.account,
@@ -324,7 +385,8 @@ describe('a watch given in the app', () => {
     return { person: result.login.person, as }
   }
 
-  const mine = (fixture: Fixture, person: string) => fixture.ok(history({ person, viewer: person }))
+  const mine = (fixture: Fixture, person: string) =>
+    fixture.ok(history({ person, viewer: person }))
 
   test('a Nota given with the day, what she thought and a spoiler is a watch of that day in the Histórico', async () => {
     const fixture = useFixture()
@@ -375,9 +437,13 @@ describe('a watch given in the app', () => {
         watched: 'today',
       }),
     )
-    await fixture.ok(personSeen({ person: 'ana', film: CASA_CHEIA, watched: null }))
+    await fixture.ok(
+      personSeen({ person: 'ana', film: CASA_CHEIA, watched: null }),
+    )
 
-    expect((await mine(fixture, 'ana')).items.map((item) => [item.film, item.day])).toEqual([
+    expect(
+      (await mine(fixture, 'ana')).items.map((item) => [item.film, item.day]),
+    ).toEqual([
       [FAROL, FIXTURE_TODAY],
       [CASA_CHEIA, null],
     ])
@@ -406,8 +472,18 @@ describe('a watch given in the app', () => {
     const fixture = useFixture()
     await fixture.ok(personCreate({ name: 'Ana', slug: 'ana' }))
 
-    for (const extra of [{ watched: '2026-11-21' }, { watched: '21/11/2026' }, { text: 'a'.repeat(20_001) }])
-      expect((await fixture.run(personSeen({ person: 'ana', film: FAROL, ...extra }))).output).toMatchObject({
+    for (const extra of [
+      { watched: '2026-11-21' },
+      { watched: '21/11/2026' },
+      { text: 'a'.repeat(20_001) },
+    ])
+      expect(
+        (
+          await fixture.run(
+            personSeen({ person: 'ana', film: FAROL, ...extra }),
+          )
+        ).output,
+      ).toMatchObject({
         error: { code: 'invalid_usage' },
       })
   })
@@ -453,7 +529,9 @@ describe('a watch given in the app', () => {
         visibility: 'private',
       }),
     ])
-    expect((await fixture.ok(history({ person: ana.person, viewer: 'beto' }))).items).toEqual([])
+    expect(
+      (await fixture.ok(history({ person: ana.person, viewer: 'beto' }))).items,
+    ).toEqual([])
     expect(fixture.docs.read(doc('people', `${ana.person}.md`))).toContain(
       '· nota 4,5 · visto em 2026-11-01 · só eu · spoiler · achou "Muito bom."',
     )
@@ -492,7 +570,8 @@ describe('a watch given in the app', () => {
       }),
     )
 
-    const stats = (audience: 'self' | 'public') => fixture.ok(personStats({ person: 'ana', period: 'all', audience }))
+    const stats = (audience: 'self' | 'public') =>
+      fixture.ok(personStats({ person: 'ana', period: 'all', audience }))
 
     expect((await stats('self')).totals.films).toBe(1)
     expect((await stats('public')).totals.films).toBe(0)
@@ -542,7 +621,9 @@ describe('an import day', () => {
 
   /** A new Conta and her own Pessoa. */
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     const as: RunOptions = {
       account: result.account,
@@ -559,7 +640,8 @@ describe('an import day', () => {
     return reason === undefined ? code : `${code}/${reason}`
   }
 
-  const DIARY_HEADER = 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n'
+  const DIARY_HEADER =
+    'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n'
 
   /** Olga's Letterboxd: three films on 12 mar 2023, one on the 10th. */
   const olgaExport = () =>
@@ -583,7 +665,10 @@ describe('an import day', () => {
     const olga = await signUp(fixture, 'olga', 'Olga')
     const carla = await signUp(fixture, 'carla', 'Carla')
     const path = `people/${carla.person}.md`
-    fixture.docs.write(path, fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'))
+    fixture.docs.write(
+      path,
+      fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'),
+    )
     await fixture.ok(follow({ handle: 'olga' }), {}, ana.as)
     await fixture.ok(
       importLetterboxd({
@@ -610,7 +695,9 @@ describe('an import day', () => {
     expect(day).toMatchObject({ id: DAY, target: TARGET, day: '2023-03-12' })
 
     for (const viewer of ['ana', null]) {
-      const page = await fixture.ok(historyDay({ person: 'olga', viewer, id: DAY }))
+      const page = await fixture.ok(
+        historyDay({ person: 'olga', viewer, id: DAY }),
+      )
       expect(page).toMatchObject({
         id: DAY,
         target: TARGET,
@@ -618,7 +705,9 @@ describe('an import day', () => {
         source: { kind: 'letterboxd', session: null },
         visibility: 'public',
       })
-      expect(page.watches.map((w) => w.rating)).toEqual(expect.arrayContaining([6, 9, null]))
+      expect(page.watches.map((w) => w.rating)).toEqual(
+        expect.arrayContaining([6, 9, null]),
+      )
       expect(page.watches).toHaveLength(3)
     }
     // A lone film of a day is a page too, but no day nobody watched.
@@ -634,7 +723,11 @@ describe('an import day', () => {
       ).watches,
     ).toHaveLength(1)
     for (const id of ['letterboxd.2023-03-11', 'trakt.2023-03-12', 'x'])
-      expect(await codeOf(fixture.run(historyDay({ person: 'olga', viewer: 'ana', id })))).toBe('not_found')
+      expect(
+        await codeOf(
+          fixture.run(historyDay({ person: 'olga', viewer: 'ana', id })),
+        ),
+      ).toBe('not_found')
   })
 
   test('an import day takes Curtidas and comments while her Histórico shows', async () => {
@@ -643,18 +736,39 @@ describe('an import day', () => {
 
     await fixture.ok(heart({ target: TARGET }), {}, ana.as)
     await fixture.ok(comment({ target: TARGET, text: 'Que dia!' }), {}, ana.as)
-    expect(await codeOf(fixture.run(heart({ target: TARGET }), {}, olga.as))).toBe('invalid_usage/self_heart')
-    expect(await fixture.ok(socialCounts({ targets: [TARGET], viewer: 'ana' }))).toEqual([
-      { target: TARGET, hearts: 1, comments: 1, hearted: true },
+    expect(
+      await codeOf(fixture.run(heart({ target: TARGET }), {}, olga.as)),
+    ).toBe('invalid_usage/self_heart')
+    expect(
+      await fixture.ok(socialCounts({ targets: [TARGET], viewer: 'ana' })),
+    ).toEqual([{ target: TARGET, hearts: 1, comments: 1, hearted: true }])
+    for (const target of [
+      'imports:olga.letterboxd.2023-03-11',
+      'imports:ninguem.letterboxd.2023-03-12',
     ])
-    for (const target of ['imports:olga.letterboxd.2023-03-11', 'imports:ninguem.letterboxd.2023-03-12'])
-      expect(await codeOf(fixture.run(heart({ target }), {}, ana.as))).toBe('not_found')
+      expect(await codeOf(fixture.run(heart({ target }), {}, ana.as))).toBe(
+        'not_found',
+      )
 
-    await fixture.ok(setShowHistory({ person: 'olga', show: false }), {}, olga.as)
-    expect(await codeOf(fixture.run(comment({ target: TARGET, text: 'De novo' }), {}, ana.as))).toBe('not_found')
-    expect(await codeOf(fixture.run(historyDay({ person: 'olga', viewer: 'ana', id: DAY })))).toBe('not_found')
+    await fixture.ok(
+      setShowHistory({ person: 'olga', show: false }),
+      {},
+      olga.as,
+    )
+    expect(
+      await codeOf(
+        fixture.run(comment({ target: TARGET, text: 'De novo' }), {}, ana.as),
+      ),
+    ).toBe('not_found')
+    expect(
+      await codeOf(
+        fixture.run(historyDay({ person: 'olga', viewer: 'ana', id: DAY })),
+      ),
+    ).toBe('not_found')
     // She still sees her own day.
-    expect(await fixture.ok(historyDay({ person: 'olga', viewer: 'olga', id: DAY }))).toMatchObject({
+    expect(
+      await fixture.ok(historyDay({ person: 'olga', viewer: 'olga', id: DAY })),
+    ).toMatchObject({
       id: DAY,
       visibility: 'private',
     })
@@ -664,28 +778,41 @@ describe('an import day', () => {
     const fixture = useFixture()
     const { ana, olga, carla } = await setUp(fixture)
 
-    expect(await codeOf(fixture.run(flag({ target: TARGET, reason: 'spam' }), {}, olga.as))).toBe('invalid_usage/self_flag')
+    expect(
+      await codeOf(
+        fixture.run(flag({ target: TARGET, reason: 'spam' }), {}, olga.as),
+      ),
+    ).toBe('invalid_usage/self_flag')
     await fixture.ok(flag({ target: TARGET, reason: 'spoiler' }), {}, ana.as)
     await fixture.ok(hide({ target: TARGET, reason: 'Spoiler' }), {}, carla.as)
 
-    expect(await codeOf(fixture.run(historyDay({ person: 'olga', viewer: 'ana', id: DAY })))).toBe('not_found')
+    expect(
+      await codeOf(
+        fixture.run(historyDay({ person: 'olga', viewer: 'ana', id: DAY })),
+      ),
+    ).toBe('not_found')
     const { items } = await fixture.ok(feed({ viewer: 'ana' }))
     expect(items.some((item) => item.kind === 'imports')).toBe(false)
     for (const viewer of ['olga', 'carla'])
-      expect(await fixture.ok(historyDay({ person: 'olga', viewer, id: DAY }))).toMatchObject({ hidden: { reason: 'Spoiler' } })
+      expect(
+        await fixture.ok(historyDay({ person: 'olga', viewer, id: DAY })),
+      ).toMatchObject({ hidden: { reason: 'Spoiler' } })
   })
 
-  test.skipIf(!onSqlite)('deleting her account takes the reactions on her import days', async () => {
-    const fixture = useFixture()
-    const { ana, olga } = await setUp(fixture)
-    await fixture.ok(heart({ target: TARGET }), {}, ana.as)
-    await fixture.ok(comment({ target: TARGET, text: 'Boa' }), {}, ana.as)
+  test.skipIf(!onSqlite)(
+    'deleting her account takes the reactions on her import days',
+    async () => {
+      const fixture = useFixture()
+      const { ana, olga } = await setUp(fixture)
+      await fixture.ok(heart({ target: TARGET }), {}, ana.as)
+      await fixture.ok(comment({ target: TARGET, text: 'Boa' }), {}, ana.as)
 
-    await fixture.ok(deleteMyAccount({ confirm: 'olga' }), {}, olga.as)
+      await fixture.ok(deleteMyAccount({ confirm: 'olga' }), {}, olga.as)
 
-    expect(fixture.docs.read('hearts/ana.md')).not.toContain(TARGET)
-    expect(fixture.docs.list('comments')).toEqual([])
-  })
+      expect(fixture.docs.read('hearts/ana.md')).not.toContain(TARGET)
+      expect(fixture.docs.list('comments')).toEqual([])
+    },
+  )
 })
 
 // Who reads what of a watch (map #1740's review): anyone else never reads a Fonte or a Fato that names a Sessão; a Presente
@@ -700,7 +827,9 @@ describe('what anyone else reads of it', () => {
   }
 
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     const as: RunOptions = {
       account: result.account,
@@ -716,10 +845,14 @@ describe('what anyone else reads of it', () => {
     const ana = await signUp(fixture, 'ana', 'Ana')
     const beto = await signUp(fixture, 'beto', 'Beto')
     const caio = await signUp(fixture, 'caio', 'Caio')
-    const opened = await fixture.ok(recommendSession({ attendees: ['beto', 'caio', 'ana'], count: 3 }), on('2026-11-15'), {
-      owner: 'beto',
-      account: null,
-    })
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['beto', 'caio', 'ana'], count: 3 }),
+      on('2026-11-15'),
+      {
+        owner: 'beto',
+        account: null,
+      },
+    )
     const film = opened.films[0]!.id
     await fixture.ok(
       recordFeedback({
@@ -737,12 +870,16 @@ describe('what anyone else reads of it', () => {
     const fixture = useFixture()
     const { ana, session } = await sessionOfThree(fixture)
     // A Já vi of the Cartaz: its Fonte names the Sessão.
-    await fixture.ok(personSeen({ person: 'beto', film: FAROL, source: `cartaz ${session}` }))
+    await fixture.ok(
+      personSeen({ person: 'beto', film: FAROL, source: `cartaz ${session}` }),
+    )
 
     const hers = await fixture.ok(history({ person: 'beto', viewer: 'beto' }))
     expect(JSON.stringify(hers)).toContain(session)
 
-    const seen = await fixture.ok(history({ person: 'beto', viewer: ana.person }))
+    const seen = await fixture.ok(
+      history({ person: 'beto', viewer: ana.person }),
+    )
     expect(seen.items.length).toBeGreaterThanOrEqual(2)
     expect(JSON.stringify(seen)).not.toContain(session)
     for (const item of seen.items) {
@@ -758,7 +895,9 @@ describe('what anyone else reads of it', () => {
       }),
     )
     expect(JSON.stringify(one)).not.toContain(session)
-    expect(JSON.stringify(await fixture.ok(feed({ viewer: ana.person })))).not.toContain(session)
+    expect(
+      JSON.stringify(await fixture.ok(feed({ viewer: ana.person }))),
+    ).not.toContain(session)
   })
 
   test('a Presente keeps her watch of a Sessão to herself, and leaves the others\' "com quem"', async () => {
@@ -766,32 +905,67 @@ describe('what anyone else reads of it', () => {
     const { ana, caio, film } = await sessionOfThree(fixture)
     await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
     await fixture.ok(follow({ handle: 'caio' }), {}, ana.as)
-    const [own] = (await fixture.ok(history({ person: 'caio', viewer: 'caio' }))).items
+    const [own] = (
+      await fixture.ok(history({ person: 'caio', viewer: 'caio' }))
+    ).items
     expect(own).toMatchObject({ film, source: { kind: 'session' } })
 
-    const done = await fixture.ok(sessionWatchPrivacy({ person: 'caio', id: own!.id, private: true }), {}, caio.as)
+    const done = await fixture.ok(
+      sessionWatchPrivacy({ person: 'caio', id: own!.id, private: true }),
+      {},
+      caio.as,
+    )
 
     expect(done).toMatchObject({ private: true, new: true })
-    const after = (await fixture.ok(history({ person: 'caio', viewer: 'caio' }))).items
+    const after = (
+      await fixture.ok(history({ person: 'caio', viewer: 'caio' }))
+    ).items
     expect(after[0]).toMatchObject({ film, visibility: 'private' })
-    expect((await fixture.ok(history({ person: 'caio', viewer: ana.person }))).items).toEqual([])
-    const sessions = (await fixture.ok(feed({ viewer: ana.person }))).items.filter((item) => item.kind === 'session')
-    expect(sessions.map((item) => [item.person.handle, item.with.named])).toEqual([['beto', []]])
+    expect(
+      (await fixture.ok(history({ person: 'caio', viewer: ana.person }))).items,
+    ).toEqual([])
+    const sessions = (
+      await fixture.ok(feed({ viewer: ana.person }))
+    ).items.filter((item) => item.kind === 'session')
+    expect(
+      sessions.map((item) => [item.person.handle, item.with.named]),
+    ).toEqual([['beto', []]])
 
-    await fixture.ok(sessionWatchPrivacy({ person: 'caio', id: own!.id, private: false }), {}, caio.as)
-    const back = (await fixture.ok(feed({ viewer: ana.person }))).items.filter((item) => item.kind === 'session')
-    expect(back.map((item) => item.person.handle).toSorted()).toEqual(['beto', 'caio'])
+    await fixture.ok(
+      sessionWatchPrivacy({ person: 'caio', id: own!.id, private: false }),
+      {},
+      caio.as,
+    )
+    const back = (await fixture.ok(feed({ viewer: ana.person }))).items.filter(
+      (item) => item.kind === 'session',
+    )
+    expect(back.map((item) => item.person.handle).toSorted()).toEqual([
+      'beto',
+      'caio',
+    ])
   })
 
   test('only she marks her Sessão watch, and only a Sessão watch', async () => {
     const fixture = useFixture()
     const { ana } = await sessionOfThree(fixture)
-    const [own] = (await fixture.ok(history({ person: 'caio', viewer: 'caio' }))).items
-    const someone = await fixture.run(sessionWatchPrivacy({ person: 'caio', id: own!.id, private: true }), {}, ana.as)
+    const [own] = (
+      await fixture.ok(history({ person: 'caio', viewer: 'caio' }))
+    ).items
+    const someone = await fixture.run(
+      sessionWatchPrivacy({ person: 'caio', id: own!.id, private: true }),
+      {},
+      ana.as,
+    )
     expect(someone.exitCode).not.toBe(0)
     const app = await fixture.ok(watch('ana', { film: FAROL }))
-    const notSession = await fixture.run(sessionWatchPrivacy({ person: 'ana', id: app.id, private: true }), {}, ana.as)
-    expect(notSession.exitCode === 0 ? 'ok' : notSession.output.error.code).toBe('not_found')
+    const notSession = await fixture.run(
+      sessionWatchPrivacy({ person: 'ana', id: app.id, private: true }),
+      {},
+      ana.as,
+    )
+    expect(
+      notSession.exitCode === 0 ? 'ok' : notSession.output.error.code,
+    ).toBe('not_found')
   })
 
   test('a "só eu" app watch folded with an import shows the others only the import', async () => {
@@ -823,13 +997,17 @@ describe('what anyone else reads of it', () => {
       TMDB_ON,
     )
 
-    const [mine] = (await fixture.ok(history({ person: 'beto', viewer: 'beto' }))).items
+    const [mine] = (
+      await fixture.ok(history({ person: 'beto', viewer: 'beto' }))
+    ).items
     expect(mine).toMatchObject({
       day: '2024-01-10',
       visibility: 'private',
       text: 'Só para mim.',
     })
-    const [theirs] = (await fixture.ok(history({ person: 'beto', viewer: ana.person }))).items
+    const [theirs] = (
+      await fixture.ok(history({ person: 'beto', viewer: ana.person }))
+    ).items
     expect(theirs).toMatchObject({
       day: '2024-01-10',
       rating: 6,
@@ -859,7 +1037,11 @@ describe('what anyone else reads of it', () => {
       TMDB_ON,
     )
 
-    const items = (await fixture.ok(history({ person: 'olga', viewer: 'olga' }))).items
-    expect(items).toEqual([expect.objectContaining({ day: '2026-11-15', text: null })])
+    const items = (
+      await fixture.ok(history({ person: 'olga', viewer: 'olga' }))
+    ).items
+    expect(items).toEqual([
+      expect.objectContaining({ day: '2026-11-15', text: null }),
+    ])
   })
 })

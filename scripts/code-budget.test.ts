@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
+import config from '../vite.config.ts'
 import {
   AREAS,
   type CodeBudget,
@@ -7,6 +8,13 @@ import {
   judgeBudget,
   measureTree,
 } from './code-budget.ts'
+
+it('measures LOC at 80 columns without wider overrides', () => {
+  const { fmt } = config
+  expect(fmt?.printWidth).toBe(80)
+  for (const { options } of fmt?.overrides ?? [])
+    expect(options?.printWidth ?? 80).toBeLessThanOrEqual(80)
+})
 
 describe('isBudgetFile', () => {
   it('includes tracked source, test, story, css and sql files in the four areas', () => {

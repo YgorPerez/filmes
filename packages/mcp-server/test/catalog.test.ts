@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 
 describe('browse catalog', () => {
-  const ids = (page: { films: Array<{ id: string }> }) => page.films.map((f) => f.id)
+  const ids = (page: { films: Array<{ id: string }> }) =>
+    page.films.map((f) => f.id)
 
   describe('browse_catalog', () => {
     test('sorts by IMDb rating above 25,000 votes unless minVotes replaces the floor', async () => {
@@ -30,7 +31,9 @@ describe('browse catalog', () => {
 
       assert.equal(ranked.total, explicitFloor.total)
       assert.deepEqual(ids(ranked), ids(explicitFloor))
-      assert.ok(ranked.films.every((film: { votes: number }) => film.votes >= 25000))
+      assert.ok(
+        ranked.films.every((film: { votes: number }) => film.votes >= 25000),
+      )
       assert.equal(ids(lowerFloor)[0], 'tt9005605')
     })
 
@@ -50,14 +53,18 @@ describe('browse catalog', () => {
 describe('browse catalog offers', () => {
   const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
-  const ids = (page: { films: Array<{ id: string }> }) => page.films.map((f) => f.id)
+  const ids = (page: { films: Array<{ id: string }> }) =>
+    page.films.map((f) => f.id)
 
   test('offerTypes says which offers of a service count', async () => {
     const c = await connect(useFixture(), 'bruno', TMDB)
     const apple = { include: { services: [2] } }
 
     const plain = await c.ok('browse_catalog', apple)
-    const toBuy = await c.ok('browse_catalog', { ...apple, offerTypes: ['buy'] })
+    const toBuy = await c.ok('browse_catalog', {
+      ...apple,
+      offerTypes: ['buy'],
+    })
     const refused = await c.client.callTool({
       name: 'browse_catalog',
       arguments: { ...apple, offerTypes: ['pirate'] },
@@ -70,7 +77,9 @@ describe('browse catalog offers', () => {
 
   test('releaseYear is this year or the last, by Today', async () => {
     // The fixture has 2 films of 2023 and 4 of 2022.
-    const c = await connect(useFixture(), 'bruno', { FILMES_HOJE: '2023-06-01' })
+    const c = await connect(useFixture(), 'bruno', {
+      FILMES_HOJE: '2023-06-01',
+    })
 
     const now = await c.ok('browse_catalog', { releaseYear: 'this' })
     const last = await c.ok('browse_catalog', { releaseYear: 'last' })
@@ -140,7 +149,8 @@ describe('film details', () => {
   describe('recommend and billboard', () => {
     type Card = { id: string; ageRating: unknown; cast: unknown }
 
-    const byId = (films: Card[]) => Object.fromEntries(films.map((f) => [f.id, f]))
+    const byId = (films: Card[]) =>
+      Object.fromEntries(films.map((f) => [f.id, f]))
 
     test('carry each film ClassInd and the first names of its cast', async () => {
       const c = await connect(useFixture(), 'bruno')
@@ -204,7 +214,10 @@ describe('search tags', () => {
   describe('search_tags', () => {
     test('finds a tag by its pt-BR label, which recommend then takes', async () => {
       const fixture = useFixture()
-      writeFileSync(join(fixture.config, 'tag_labels.toml'), '["enemies to lovers"]\nlabel = "de inimigos a amantes"\n')
+      writeFileSync(
+        join(fixture.config, 'tag_labels.toml'),
+        '["enemies to lovers"]\nlabel = "de inimigos a amantes"\n',
+      )
       const c = await connect(fixture, 'bruno')
 
       const found = await c.ok('search_tags', { query: 'Inimigos' })
@@ -226,7 +239,11 @@ describe('search tags', () => {
         output.films.map((f: { title: string }) => f.title),
         ['Dia de Feira'],
       )
-      assert.ok(output.films[0].filmLines.some((l: { text: string }) => l.text === 'tag: de inimigos a amantes'))
+      assert.ok(
+        output.films[0].filmLines.some(
+          (l: { text: string }) => l.text === 'tag: de inimigos a amantes',
+        ),
+      )
     })
   })
 })
@@ -238,7 +255,10 @@ describe('releases', () => {
     const out = await c.ok('releases', {})
 
     assert.deepEqual(
-      out.items.map((item: { tmdbId: number; filmId: string | null }) => [item.tmdbId, item.filmId]),
+      out.items.map((item: { tmdbId: number; filmId: string | null }) => [
+        item.tmdbId,
+        item.filmId,
+      ]),
       [
         [64001, 'tt9000601'],
         [64002, null],
@@ -288,7 +308,10 @@ describe('sagas', () => {
     })
     const saga = await ok('saga_films', { saga: 'Q9016501', person: 'teo' })
     assert.deepEqual(
-      saga.films.map((f: { title: string; seen: boolean }) => [f.title, f.seen]),
+      saga.films.map((f: { title: string; seen: boolean }) => [
+        f.title,
+        f.seen,
+      ]),
       [
         ['Cais', true],
         ['Cais 2', false],
@@ -298,7 +321,10 @@ describe('sagas', () => {
     )
     const view = await ok('person', { action: 'view', person: 'teo' })
     assert.ok(
-      view.seen.some((s: { film: string; source: string }) => s.film === 'tt9016501' && s.source === 'saga Trilogia do Cais'),
+      view.seen.some(
+        (s: { film: string; source: string }) =>
+          s.film === 'tt9016501' && s.source === 'saga Trilogia do Cais',
+      ),
     )
   })
 })

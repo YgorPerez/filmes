@@ -49,8 +49,20 @@ import {
   personImports,
   personSeen,
 } from '../../src/index.ts'
-import { doc, ROOT, useFixture, type Fixture, suiteFixture } from '../fixture.ts'
-import { engineRecommendation, film, tasteWeights, weightsWith, expectRanking } from './support.ts'
+import {
+  doc,
+  ROOT,
+  useFixture,
+  type Fixture,
+  suiteFixture,
+} from '../fixture.ts'
+import {
+  engineRecommendation,
+  film,
+  tasteWeights,
+  weightsWith,
+  expectRanking,
+} from './support.ts'
 import { RECORDINGS } from '../sources/support.ts'
 import { Effect } from 'effect'
 import { zipOf } from '../imports/zip.ts'
@@ -60,9 +72,15 @@ describe('bet', () => {
 
   /** `config/weights.toml` with Bruno's taste neighbours on (k 3, 5 films
    * shared), and `more` replacements. */
-  const betWeights = (fixture: Fixture, ...more: ReadonlyArray<readonly [string, string]>): Vars => {
+  const betWeights = (
+    fixture: Fixture,
+    ...more: ReadonlyArray<readonly [string, string]>
+  ): Vars => {
     let text = readFileSync(join(ROOT, 'config/weights.toml'), 'utf8')
-    for (const [from, to] of [['k = 50\nmin_shared = 10', 'k = 3\nmin_shared = 5'], ...more] as const) {
+    for (const [from, to] of [
+      ['k = 50\nmin_shared = 10', 'k = 3\nmin_shared = 5'],
+      ...more,
+    ] as const) {
       if (!text.includes(from)) throw new Error(`weights.toml has no ${from}`)
       text = text.replace(from, to)
     }
@@ -71,16 +89,24 @@ describe('bet', () => {
     return { FILMES_PESOS: file }
   }
 
-  const bets = (out: Recommendation) => out.films.filter((f) => f.bet).map((f) => [f.position, f.id])
+  const bets = (out: Recommendation) =>
+    out.films.filter((f) => f.bet).map((f) => [f.position, f.id])
 
-  const candidate = (id: string, value: number, deviation: number, raters = 1): BetCandidate => ({
+  const candidate = (
+    id: string,
+    value: number,
+    deviation: number,
+    raters = 1,
+  ): BetCandidate => ({
     id,
     odds: new Map([['bruno', { value, deviation, raters }]]),
   })
 
   describe('the draw', () => {
     test('a sure prediction draws its own value', () => {
-      expect(drawBets('any', [candidate('a', 7.5, 0), candidate('b', 8.5, 0)], 7)).toEqual(['b', 'a'])
+      expect(
+        drawBets('any', [candidate('a', 7.5, 0), candidate('b', 8.5, 0)], 7),
+      ).toEqual(['b', 'a'])
     })
   })
 
@@ -90,9 +116,13 @@ describe('bet', () => {
   describe('the bet in the Recomendação', () => {
     test('a Nota prevista from fewer than 3 neighbours is no bet (#1793)', async () => {
       const fixture = useFixture()
-      const out = await bruno(fixture, betWeights(fixture, ['k = 3\nmin_shared = 5', 'k = 2\nmin_shared = 5']), {
-        seed: '2026-11-20-bruno',
-      })
+      const out = await bruno(
+        fixture,
+        betWeights(fixture, ['k = 3\nmin_shared = 5', 'k = 2\nmin_shared = 5']),
+        {
+          seed: '2026-11-20-bruno',
+        },
+      )
 
       expect(bets(out)).toEqual([])
     })
@@ -107,8 +137,14 @@ describe('bet', () => {
     })
   })
 
-  const session = async (fixture: Fixture, vars: Vars, request: RecommendSessionRequest): Promise<SessionRecommendation> =>
-    JSON.parse(JSON.stringify(await fixture.ok(recommendSession(request), vars))) as SessionRecommendation
+  const session = async (
+    fixture: Fixture,
+    vars: Vars,
+    request: RecommendSessionRequest,
+  ): Promise<SessionRecommendation> =>
+    JSON.parse(
+      JSON.stringify(await fixture.ok(recommendSession(request), vars)),
+    ) as SessionRecommendation
 
   describe('the bet in the Session', () => {
     test('an Aposta outside the year range cannot take a place from films inside it', async () => {
@@ -116,19 +152,30 @@ describe('bet', () => {
       const vars = betWeights(fixture)
       // The Session's "Só filmes que ninguém viu" holds in both (#996).
       const request = { attendees: ['bruno'], until: 2018, unseen: true }
-      const strict = await fixture.ok(recommend({ ...request, count: 100 }), vars)
+      const strict = await fixture.ok(
+        recommend({ ...request, count: 100 }),
+        vars,
+      )
       const out = await session(fixture, vars, {
         ...request,
         count: strict.films.length + 1,
       })
       expect(out.films).toHaveLength(strict.films.length + 1)
-      expect(out.films.slice(0, -1).every((film) => (film.year ?? 0) <= 2018)).toBe(true)
+      expect(
+        out.films.slice(0, -1).every((film) => (film.year ?? 0) <= 2018),
+      ).toBe(true)
     })
   })
 
   const HISTORY_FILM = 'tt9000105'
 
-  const pastBet = (fixture: Fixture, id: string, facts: string, date = '2026-11-19', owner = 'iara') => {
+  const pastBet = (
+    fixture: Fixture,
+    id: string,
+    facts: string,
+    date = '2026-11-19',
+    owner = 'iara',
+  ) => {
     fixture.docs.write(
       doc('sessions', `${id}.md`),
       `---
@@ -143,33 +190,39 @@ ${facts}
     )
   }
 
-  test.each(['erase', 'keep_taste'] as const)('drops the Aposta from the record after %s', async (mode) => {
-    const fixture = useFixture()
-    const vars = betWeights(fixture, ['min_success_rate = 0.3', 'min_success_rate = 1.0'])
-    const id = 'failed-bet'
-    const draw = () => bruno(fixture, vars, { seed: 'next-session' })
-    const fresh = bets(await draw())
-    expect(fresh).toEqual([[5, PEQUENOS_MILAGRES]])
-    pastBet(
-      fixture,
-      id,
-      `votes: [{person: bruno, film: ${HISTORY_FILM}, vote: 'no'}]
+  test.each(['erase', 'keep_taste'] as const)(
+    'drops the Aposta from the record after %s',
+    async (mode) => {
+      const fixture = useFixture()
+      const vars = betWeights(fixture, [
+        'min_success_rate = 0.3',
+        'min_success_rate = 1.0',
+      ])
+      const id = 'failed-bet'
+      const draw = () => bruno(fixture, vars, { seed: 'next-session' })
+      const fresh = bets(await draw())
+      expect(fresh).toEqual([[5, PEQUENOS_MILAGRES]])
+      pastBet(
+        fixture,
+        id,
+        `votes: [{person: bruno, film: ${HISTORY_FILM}, vote: 'no'}]
 chosen: tt9000101
 feedback:
   recorded_on: 2026-11-20
   reactions: [{person: iara, kind: rating, rating: 2}]`,
-      '2026-11-20',
-      'bruno',
-    )
-    await fixture.ok(rebuild)
-    expect(bets(await draw())).toEqual([])
+        '2026-11-20',
+        'bruno',
+      )
+      await fixture.ok(rebuild)
+      expect(bets(await draw())).toEqual([])
 
-    await fixture.ok(deleteSession({ session: id, mode }), undefined, {
-      owner: 'bruno',
-    })
-    await fixture.ok(rebuild)
-    expect(bets(await draw())).toEqual(fresh)
-  })
+      await fixture.ok(deleteSession({ session: id, mode }), undefined, {
+        owner: 'bruno',
+      })
+      await fixture.ok(rebuild)
+      expect(bets(await draw())).toEqual(fresh)
+    },
+  )
 
   describe('the bet record', () => {
     test('a Nota from a recorded pairwise answer also teaches through a seen drop', async () => {
@@ -184,7 +237,10 @@ feedback:
       )
       const id = 'pairwise-bet'
       pastBet(fixture, id, '', '2026-11-19', 'bruno')
-      const { pairs } = await fixture.ok(pairwiseQuestions({ session: id, person: 'bruno' }), vars)
+      const { pairs } = await fixture.ok(
+        pairwiseQuestions({ session: id, person: 'bruno' }),
+        vars,
+      )
       const pair = pairs.find((p) => p.some((f) => f.id === HISTORY_FILM))
       if (!pair) throw new Error('the Aposta was not in the pairwise questions')
       await fixture.ok(
@@ -196,7 +252,10 @@ feedback:
         }),
         vars,
       )
-      await fixture.ok(decidePairwise({ session: id, person: 'bruno', record: true }), vars)
+      await fixture.ok(
+        decidePairwise({ session: id, person: 'bruno', record: true }),
+        vars,
+      )
       const draw = () => bruno(fixture, vars, { seed: 'next-session' })
       expect(bets(await draw())).toEqual([[5, PEQUENOS_MILAGRES]])
 
@@ -228,14 +287,21 @@ feedback:
     }
 
     const group = (fixture: Fixture, vars: Vars, seed: string) =>
-      engineRecommendation(fixture, { attendees: ['bruno', 'iara'], seed }, vars)
+      engineRecommendation(
+        fixture,
+        { attendees: ['bruno', 'iara'], seed },
+        vars,
+      )
 
     const seeds = Array.from({ length: 8 }, (_, i) => `group-${i}`)
 
     test('a Presente with no history does not hold up a failing one', async () => {
       const fixture = useFixture()
       const vars = betWeights(fixture)
-      for (const seed of seeds) expect(bets(await group(fixture, vars, seed))).toEqual([[5, PEQUENOS_MILAGRES]])
+      for (const seed of seeds)
+        expect(bets(await group(fixture, vars, seed))).toEqual([
+          [5, PEQUENOS_MILAGRES],
+        ])
       misses(fixture, 'bruno', 8)
       for (const seed of seeds) {
         expect(bets(await group(fixture, vars, seed))).toEqual([])
@@ -255,16 +321,26 @@ feedback:
   const SHORT = 'tt9052801'
 
   const fitWeights = (fixture: Fixture) =>
-    betWeights(fixture, ['min_shared = 5', 'min_shared = 3'], ['min_votes = 1000', 'min_votes = 900'])
+    betWeights(
+      fixture,
+      ['min_shared = 5', 'min_shared = 3'],
+      ['min_votes = 1000', 'min_votes = 900'],
+    )
 
   const rosa = (fixture: Fixture, vars: Vars, more: object = {}) =>
-    engineRecommendation(fixture, { attendees: ['rosa'], seed: 'rosa-68', ...more }, vars)
+    engineRecommendation(
+      fixture,
+      { attendees: ['rosa'], seed: 'rosa-68', ...more },
+      vars,
+    )
 
   describe('what the bet may be (#999)', () => {
     test('the best draw is the bet, a short film too', async () => {
       const fixture = useFixture()
 
-      expect(bets(await rosa(fixture, fitWeights(fixture)))).toEqual([[5, SHORT]])
+      expect(bets(await rosa(fixture, fitWeights(fixture)))).toEqual([
+        [5, SHORT],
+      ])
     })
   })
 
@@ -299,7 +375,11 @@ describe('header', () => {
 
   const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
-  const ask = (fixture: Fixture, vars = {}, constraints: ConstraintRequest = {}): Promise<Recommendation> =>
+  const ask = (
+    fixture: Fixture,
+    vars = {},
+    constraints: ConstraintRequest = {},
+  ): Promise<Recommendation> =>
     engineRecommendation(fixture, { attendees: ['dono'], ...constraints }, vars)
 
   /** Every Candidate of the Dono, not the top five only. */
@@ -330,16 +410,20 @@ describe('header', () => {
     test('without the TMDB key the title is the Catálogo’s and the synopsis null', async () => {
       const out = await ask(useFixture(), { FILMES_GRAVACOES: RECORDINGS })
 
-      expect(out.films.every((f) => f.originalTitle === null && f.synopsis === null)).toBe(true)
+      expect(
+        out.films.every((f) => f.originalTitle === null && f.synopsis === null),
+      ).toBe(true)
       expect(film(out, 'As Horas Lentas').title).toBe('As Horas Lentas')
     })
   })
 
-  const all = (fixture: Fixture, vars: Vars = {}) => engineRecommendation(fixture, { attendees: ['dono'], count: 50 }, vars)
+  const all = (fixture: Fixture, vars: Vars = {}) =>
+    engineRecommendation(fixture, { attendees: ['dono'], count: 50 }, vars)
 
   const defaultEvidence = suiteFixture((fixture) => all(fixture))
 
-  const ofKind = (f: RecommendedFilm, kind: string) => (f.evidence['bruno'] ?? []).filter((e) => e.kind === kind)
+  const ofKind = (f: RecommendedFilm, kind: string) =>
+    (f.evidence['bruno'] ?? []).filter((e) => e.kind === kind)
 
   const metadata = (out: Recommendation, title: string) => {
     const found = ofKind(film(out, title), 'metadata')
@@ -365,7 +449,9 @@ describe('header', () => {
     })
 
     test('an unknown Presente is an error', async () => {
-      const outcome = await useFixture().run(recommend({ attendees: ['fulano'] }))
+      const outcome = await useFixture().run(
+        recommend({ attendees: ['fulano'] }),
+      )
 
       expect(outcome.exitCode).toBe(1)
       expect(outcome.output).toEqual({
@@ -383,7 +469,8 @@ describe('header', () => {
     // population (`notas_movielens.csv`), which gives what the old absolute
     // ruler gave. With a minimum of 10, on his own Notas: 5 is his top 10%
     // (strong), 4,5 moderate, and 4, near his median, only weak.
-    const own = (fixture: Fixture) => weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10')
+    const own = (fixture: Fixture) =>
+      weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10')
 
     test('the aggregated metadata counts only his high Notas', async () => {
       const fixture = useFixture()
@@ -407,7 +494,9 @@ describe('header', () => {
     return yield* sqlite.read((db) =>
       Effect.all({
         selection: prepareSelection(db, weights),
-        all: db.all("SELECT id, votos, nota_imdb FROM filmes WHERE kind = 'film' ORDER BY id"),
+        all: db.all(
+          "SELECT id, votos, nota_imdb FROM filmes WHERE kind = 'film' ORDER BY id",
+        ),
       }),
     )
   })
@@ -493,7 +582,10 @@ describe('header', () => {
       attendees: ['dono', 'lopo'],
       count: 100,
     })
-    expect(out.vetoes.map((v) => v.target)).toEqual(['silly_comedy', 'Q1054574'])
+    expect(out.vetoes.map((v) => v.target)).toEqual([
+      'silly_comedy',
+      'Q1054574',
+    ])
   })
 
   // Selection
@@ -524,7 +616,9 @@ describe('header', () => {
     const { prepared, full } = await useFixture().ok(both(options))
 
     expect(prepared.films).toEqual(full.films)
-    expect(prepared.films.length).toBe(Math.min(options.count, full.films.length))
+    expect(prepared.films.length).toBe(
+      Math.min(options.count, full.films.length),
+    )
   })
 
   describe('the slider Pedido ↔ Gosto', () => {
@@ -582,7 +676,8 @@ unseen = true
 
   const asVera = { owner: 'vera' }
 
-  const save = (fixture: Fixture, program = FRIDAY, owner = asBruno) => fixture.ok(programSave(program), {}, owner)
+  const save = (fixture: Fixture, program = FRIDAY, owner = asBruno) =>
+    fixture.ok(programSave(program), {}, owner)
 
   describe('a personal Programa', () => {
     test('another Pessoa does not see it', async () => {
@@ -593,14 +688,22 @@ unseen = true
       const asOwner = await fixture.ok(presets(), {}, asVera)
       const nobody = await fixture.ok(presets({ viewer: null }), {}, asBruno)
 
-      for (const list of [hers, asOwner, nobody]) expect(list.map((p) => p.name)).toEqual(['Noite com as crianças', 'Encontro'])
+      for (const list of [hers, asOwner, nobody])
+        expect(list.map((p) => p.name)).toEqual([
+          'Noite com as crianças',
+          'Encontro',
+        ])
     })
 
     test('another Pessoa cannot apply it', async () => {
       const fixture = useFixtureWithPresets()
       await save(fixture)
 
-      const outcome = await fixture.run(withProgram('Sexta com a Iara', ONLY_OWNER), {}, asVera)
+      const outcome = await fixture.run(
+        withProgram('Sexta com a Iara', ONLY_OWNER),
+        {},
+        asVera,
+      )
 
       expect(outcome).toMatchObject({
         exitCode: 1,
@@ -618,10 +721,18 @@ unseen = true
     test('another Pessoa still has the fixed one', async () => {
       const fixture = useFixtureWithPresets()
       await save(fixture, DATE)
-      await fixture.ok(programRemove({ name: 'Noite com as crianças' }), {}, asBruno)
+      await fixture.ok(
+        programRemove({ name: 'Noite com as crianças' }),
+        {},
+        asBruno,
+      )
 
       const listed = await fixture.ok(presets(), {}, asVera)
-      const request = await fixture.ok(withProgram('Encontro', ONLY_OWNER), {}, asVera)
+      const request = await fixture.ok(
+        withProgram('Encontro', ONLY_OWNER),
+        {},
+        asVera,
+      )
 
       expect(listed).toEqual([
         {
@@ -642,7 +753,11 @@ unseen = true
       const fixture = useFixtureWithPresets()
       await save(fixture)
       await save(fixture, DATE)
-      await fixture.ok(programRemove({ name: 'Noite com as crianças' }), {}, asBruno)
+      await fixture.ok(
+        programRemove({ name: 'Noite com as crianças' }),
+        {},
+        asBruno,
+      )
 
       const restored = await fixture.ok(programRestore(), {}, asBruno)
       const listed = await fixture.ok(presets(), {}, asBruno)
@@ -698,7 +813,9 @@ no_violence = true
 
   describe('the Leitura do pedido reads a Programa', () => {
     test('a Clima of its own joins the Programa’s', async () => {
-      const reading = await useFixtureWithPresets(READING_PRESETS).ok(readRequest({ text: 'encontro, algo tenso' }))
+      const reading = await useFixtureWithPresets(READING_PRESETS).ok(
+        readRequest({ text: 'encontro, algo tenso' }),
+      )
 
       expect(reading.request.moods).toEqual(['romântico', 'tenso'])
     })
@@ -728,7 +845,10 @@ no_violence = true
 
     const POPULARITY = PANEL.slice(
       PANEL.indexOf('[popularity]'),
-      PANEL.indexOf(']\n', PANEL.indexOf('steps', PANEL.indexOf('[popularity]'))) + 2,
+      PANEL.indexOf(
+        ']\n',
+        PANEL.indexOf('steps', PANEL.indexOf('[popularity]')),
+      ) + 2,
     )
 
     const refusal = async (fixture: Fixture, text: string) => {
@@ -739,7 +859,9 @@ no_violence = true
     }
 
     test('refuses a missing slider', async () => {
-      expect(await refusal(useFixture(), PANEL.replace(POPULARITY, ''))).toContain("falta a régua 'popularity'")
+      expect(
+        await refusal(useFixture(), PANEL.replace(POPULARITY, '')),
+      ).toContain("falta a régua 'popularity'")
     })
   })
 
@@ -789,7 +911,9 @@ describe('seed grid', () => {
       const before = await fixture.ok(seedGrid(both))
       const similar = before.tiles.find((t) => t.origin === 'similar')
       if (similar === undefined) throw new Error('no similar tile')
-      await fixture.ok(personVeto({ person: 'iara', text: 'nunca', target: similar.id }))
+      await fixture.ok(
+        personVeto({ person: 'iara', text: 'nunca', target: similar.id }),
+      )
       const after = await fixture.ok(seedGrid(both))
       expect(after.tiles.map((t) => t.id)).not.toContain(similar.id)
     })
@@ -798,16 +922,22 @@ describe('seed grid', () => {
       const fixture = useFixture()
       const grid = await fixture.ok(seedGrid({ attendees: ['teo'] }))
       expect(grid.tiles).toHaveLength(24)
-      expect(new Set(grid.tiles.map((t) => t.origin))).toEqual(new Set(['popular']))
+      expect(new Set(grid.tiles.map((t) => t.origin))).toEqual(
+        new Set(['popular']),
+      )
       // The fixture's most-voted Candidatos: Pequenos Milagres (80,000 votes)
       // and Deserto Branco (70,000).
-      expect(grid.tiles.slice(0, 2).map((t) => t.id)).toEqual(['tt9000601', 'tt9000701'])
+      expect(grid.tiles.slice(0, 2).map((t) => t.id)).toEqual([
+        'tt9000601',
+        'tt9000701',
+      ])
       expect(grid.tiles.every((t) => t.newToThem)).toBe(true)
     })
 
     test('a watchlist film is a seed too', async () => {
       const fixture = useFixture()
-      const watchlist = 'Date,Name,Year,Letterboxd URI\n2024-10-01,Jardim Suspenso,2017,https://boxd.it/9b1\n'
+      const watchlist =
+        'Date,Name,Year,Letterboxd URI\n2024-10-01,Jardim Suspenso,2017,https://boxd.it/9b1\n'
       await fixture.ok(
         importLetterboxd({
           person: 'teo',
@@ -832,7 +962,9 @@ describe('seed grid', () => {
   describe('seedGrid filters (#1582)', () => {
     test('seen keeps only films a Presente has seen, and measures nothing new', async () => {
       const fixture = useFixture()
-      const grid = await fixture.ok(seedGrid({ attendees: ['bruno', 'teo'], filters: { seen: 'seen' } }))
+      const grid = await fixture.ok(
+        seedGrid({ attendees: ['bruno', 'teo'], filters: { seen: 'seen' } }),
+      )
       expect(grid.tiles.length).toBeGreaterThan(0)
       for (const tile of grid.tiles) {
         expect(tile.newToThem).toBe(false)
@@ -843,7 +975,9 @@ describe('seed grid', () => {
 
     test('unseen keeps only films no Presente has seen', async () => {
       const fixture = useFixture()
-      const grid = await fixture.ok(seedGrid({ attendees: ['bruno'], filters: { seen: 'unseen' } }))
+      const grid = await fixture.ok(
+        seedGrid({ attendees: ['bruno'], filters: { seen: 'unseen' } }),
+      )
       expect(grid.tiles.length).toBeGreaterThan(0)
       for (const tile of grid.tiles) {
         expect(tile.newToThem).toBe(true)
@@ -859,9 +993,13 @@ describe('seed grid', () => {
   describe('seedGrid of Séries de TV (#531)', () => {
     test('with kind show, the tiles are Séries de TV only, the most voted first', async () => {
       const fixture = useFixture()
-      const grid = await fixture.ok(seedGrid({ attendees: ['teo'], kind: 'show' }))
+      const grid = await fixture.ok(
+        seedGrid({ attendees: ['teo'], kind: 'show' }),
+      )
       expect(grid.tiles.map((t) => t.id)).toEqual(SHOWS)
-      expect(new Set(grid.tiles.map((t) => t.origin))).toEqual(new Set(['popular']))
+      expect(new Set(grid.tiles.map((t) => t.origin))).toEqual(
+        new Set(['popular']),
+      )
     })
 
     test('a Nota of a show seeds the grid of shows, never the one of films', async () => {
@@ -873,9 +1011,15 @@ describe('seed grid', () => {
           author: { name: 'Dono', email: 'dono@example.org' },
         }),
       )
-      expect(await fixture.ok(personRatingsOf({ person: 'teo', films: ['tt9050703'] }))).toEqual({ tt9050703: 10 })
+      expect(
+        await fixture.ok(
+          personRatingsOf({ person: 'teo', films: ['tt9050703'] }),
+        ),
+      ).toEqual({ tt9050703: 10 })
 
-      const shows = await fixture.ok(seedGrid({ attendees: ['teo'], kind: 'show' }))
+      const shows = await fixture.ok(
+        seedGrid({ attendees: ['teo'], kind: 'show' }),
+      )
       expect(shows.tiles[0]).toMatchObject({
         id: 'tt9050703',
         origin: 'rating',
@@ -891,7 +1035,9 @@ describe('seed grid', () => {
       const fixture = useFixture()
       const grid = await fixture.ok(seedGrid({ attendees: ['bruno'] }))
       const shown = grid.tiles.map((t) => t.id)
-      const opened = await fixture.ok(expandSeed({ attendees: ['bruno'], filmId: 'tt9000101', shown }))
+      const opened = await fixture.ok(
+        expandSeed({ attendees: ['bruno'], filmId: 'tt9000101', shown }),
+      )
       expect(opened).toHaveLength(3)
       for (const tile of opened) {
         expect(shown).not.toContain(tile.id)
@@ -901,10 +1047,14 @@ describe('seed grid', () => {
 
     test('opens 3 similar films after a tile of the Já vi grid (#1582)', async () => {
       const fixture = useFixture()
-      const grid = await fixture.ok(seedGrid({ attendees: ['bruno'], filters: { seen: 'seen' } }))
+      const grid = await fixture.ok(
+        seedGrid({ attendees: ['bruno'], filters: { seen: 'seen' } }),
+      )
       const shown = grid.tiles.map((t) => t.id)
       expect(shown).toContain('tt9000101')
-      const opened = await fixture.ok(expandSeed({ attendees: ['bruno'], filmId: 'tt9000101', shown }))
+      const opened = await fixture.ok(
+        expandSeed({ attendees: ['bruno'], filmId: 'tt9000101', shown }),
+      )
       expect(opened).toHaveLength(3)
       for (const tile of opened) expect(shown).not.toContain(tile.id)
     })
@@ -924,7 +1074,8 @@ describe('watchlist', () => {
 
   const JARDIM = '2024-10-01,Jardim Suspenso,2017,https://boxd.it/9b1\n'
 
-  const letterboxdZip = (watchlist: string) => zipOf([['watchlist.csv', HEADER + watchlist]])
+  const letterboxdZip = (watchlist: string) =>
+    zipOf([['watchlist.csv', HEADER + watchlist]])
 
   const traktWatchlist = (items: readonly object[], name = 'watchlist.json') =>
     zipOf([[`trakt-export/${name}`, JSON.stringify(items)]])
@@ -989,21 +1140,29 @@ describe('watchlist', () => {
       }),
     )
 
-  const IMDB_WATCHLIST = readFileSync(join(ROOT, 'tests/fixture/imdb/teo-watchlist.csv'))
+  const IMDB_WATCHLIST = readFileSync(
+    join(ROOT, 'tests/fixture/imdb/teo-watchlist.csv'),
+  )
 
   const importImdbCsv = (fixture: Fixture, content: Uint8Array | string) =>
     fixture.ok(
       importImdb({
         person: 'teo',
         original: 'WATCHLIST.csv',
-        content: typeof content === 'string' ? new TextEncoder().encode(content) : content,
+        content:
+          typeof content === 'string'
+            ? new TextEncoder().encode(content)
+            : content,
         author: AUTHOR,
       }),
     )
 
   /** Teo's Evidence on Jardim Suspenso, alone in the round. */
   const teoOnJardim = async (fixture: Fixture) =>
-    film(await engineRecommendation(fixture, { attendees: ['teo'], count: 50 }), 'Jardim Suspenso').evidence['teo']
+    film(
+      await engineRecommendation(fixture, { attendees: ['teo'], count: 50 }),
+      'Jardim Suspenso',
+    ).evidence['teo']
 
   describe('the watchlist', () => {
     test('on both watchlists, the film gets one line: the latest', async () => {
@@ -1011,7 +1170,9 @@ describe('watchlist', () => {
       await importLetterboxdZip(fixture, letterboxdZip(JARDIM))
       await importTraktZip(fixture, traktWatchlist([JARDIM_ON_TRAKT]))
 
-      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['está na lista do Trakt'])
+      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual([
+        'está na lista do Trakt',
+      ])
     })
 
     test('a Já visto of the film wins: a seen film is no longer wanted', async () => {
@@ -1020,7 +1181,9 @@ describe('watchlist', () => {
       await importTraktZip(fixture, traktWatchlist([JARDIM_ON_TRAKT]))
       await fixture.ok(personSeen({ person: 'teo', film: 'tt9000301' }))
 
-      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['já viu'])
+      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual([
+        'já viu',
+      ])
     })
 
     test('a Letterboxd export without a watchlist leaves the earlier one', async () => {
@@ -1028,10 +1191,17 @@ describe('watchlist', () => {
       await importLetterboxdZip(fixture, letterboxdZip(JARDIM))
       await importLetterboxdZip(
         fixture,
-        zipOf([['watched.csv', `${HEADER}2025-01-02,O Farol de Areia,2012,https://boxd.it/9a1\n`]]),
+        zipOf([
+          [
+            'watched.csv',
+            `${HEADER}2025-01-02,O Farol de Areia,2012,https://boxd.it/9a1\n`,
+          ],
+        ]),
       )
 
-      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['está na lista do Letterboxd'])
+      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual([
+        'está na lista do Letterboxd',
+      ])
     })
 
     test('a new Trakt export replaces the watchlist of the earlier one', async () => {
@@ -1040,7 +1210,9 @@ describe('watchlist', () => {
       const report = await importTraktZip(fixture, traktWatchlist([]))
 
       expect(report.facts.watchlist).toBe(0)
-      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['sem fato'])
+      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual([
+        'sem fato',
+      ])
     })
 
     test('a new Simkl backup replaces the watchlist of the earlier one', async () => {
@@ -1048,7 +1220,9 @@ describe('watchlist', () => {
       await importSimklBackup(fixture, simklBackup('plantowatch'))
       await importSimklBackup(fixture, simklBackup('completed'))
 
-      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['já viu'])
+      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual([
+        'já viu',
+      ])
     })
 
     test('a film on the IMDb Watchlist is the same Declarado, from IMDb', async () => {
@@ -1056,7 +1230,9 @@ describe('watchlist', () => {
       const report = await importImdbCsv(fixture, IMDB_WATCHLIST)
 
       expect(report.newFacts).toEqual({ ratings: 0, watchlist: 1 })
-      expect(report.outsideCatalog).toEqual([{ film: 'tt9028502', title: 'Cais' }])
+      expect(report.outsideCatalog).toEqual([
+        { film: 'tt9028502', title: 'Cais' },
+      ])
       const lines = await teoOnJardim(fixture)
       expect(lines).toHaveLength(1)
       expect(lines?.[0]).toMatchObject({
@@ -1080,7 +1256,9 @@ describe('watchlist', () => {
         importMappedCsv({
           person: 'teo',
           original: 'quero-ver.csv',
-          content: new TextEncoder().encode('Filme;Ano;Quando\nJardim Suspenso;2017;2025-05-01\n'),
+          content: new TextEncoder().encode(
+            'Filme;Ano;Quando\nJardim Suspenso;2017;2025-05-01\n',
+          ),
           mapping: {
             kind: 'watchlist',
             title: 'Filme',
@@ -1107,7 +1285,9 @@ describe('watchlist', () => {
       const header = IMDB_WATCHLIST.toString('utf8').split('\n')[0]
       await importImdbCsv(fixture, `${header}\n`)
 
-      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['sem fato'])
+      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual([
+        'sem fato',
+      ])
     })
 
     test('an IMDb Watchlist with a bad date is refused, naming the line', async () => {
@@ -1116,7 +1296,9 @@ describe('watchlist', () => {
         importImdb({
           person: 'teo',
           original: 'WATCHLIST.csv',
-          content: new TextEncoder().encode('Position,Const,Created,Title\n1,tt9000301,ontem,Jardim Suspenso\n'),
+          content: new TextEncoder().encode(
+            'Position,Const,Created,Title\n1,tt9000301,ontem,Jardim Suspenso\n',
+          ),
           author: AUTHOR,
         }),
       )
@@ -1134,23 +1316,29 @@ describe('watchlist', () => {
       await importImdbCsv(fixture, IMDB_WATCHLIST)
       await fixture.ok(personSeen({ person: 'teo', film: 'tt9000301' }))
 
-      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual(['já viu'])
+      expect((await teoOnJardim(fixture))?.map((e) => e.text)).toEqual([
+        'já viu',
+      ])
     })
   })
 })
 
 describe('the predicted rating', () => {
-  const bruno = (fixture: Fixture, vars: Vars) => engineRecommendation(fixture, { attendees: ['bruno'], count: 50 }, vars)
+  const bruno = (fixture: Fixture, vars: Vars) =>
+    engineRecommendation(fixture, { attendees: ['bruno'], count: 50 }, vars)
 
   const neighbours = (out: Recommendation, title: string) =>
-    (film(out, title).evidence['bruno'] ?? []).filter((e) => e.text.includes('gosto parecido'))
+    (film(out, title).evidence['bruno'] ?? []).filter((e) =>
+      e.text.includes('gosto parecido'),
+    )
 
   test('comes from 1 or 2 neighbours too, with a low confidence and no Evidence (#1793)', async () => {
     const fixture = useFixture()
     const one = await bruno(fixture, tasteWeights(fixture, 1, 5))
     const two = await bruno(fixture, tasteWeights(fixture, 2, 5))
 
-    const of = (out: Recommendation) => film(out, 'Pequenos Milagres').predictedRating?.['bruno']
+    const of = (out: Recommendation) =>
+      film(out, 'Pequenos Milagres').predictedRating?.['bruno']
     expect(of(one)?.raters).toBe(1)
     expect(of(two)?.raters).toBe(2)
     // One or two neighbours who agree say no more than the prior: the spread is read as at least `prior_deviation` (2). One:

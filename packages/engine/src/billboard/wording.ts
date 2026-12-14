@@ -2,8 +2,19 @@ import { Effect, Schema } from 'effect'
 import { Environment, type EngineError } from '../runtime/EngineError.ts'
 import { phraseOf, phrasesOf } from '../reading/reader.ts'
 import type { ReadMarks } from './reply.ts'
-import { isMapping, isSequence, yamlToJson, type YamlMapping, type YamlValue } from '../data/yaml.ts'
-import { tagLabels, displayTitleSql, genreLabels, type GenreLabel } from '../catalog/title.ts'
+import {
+  isMapping,
+  isSequence,
+  yamlToJson,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
+import {
+  tagLabels,
+  displayTitleSql,
+  genreLabels,
+  type GenreLabel,
+} from '../catalog/title.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { constraintLabel } from '../recommendation/constraints/index.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
@@ -36,25 +47,39 @@ const trailingRating = (
   const before = keys.slice(0, -1)
   const word = before.at(-1)
   return {
-    keys: word !== undefined && ratingWords.has(word) ? before.slice(0, -1) : before,
+    keys:
+      word !== undefined && ratingWords.has(word)
+        ? before.slice(0, -1)
+        : before,
     rating,
   }
 }
 
 /** Reads the seen phrases and returns the reader of a comment. */
 export const seenCommentReader = Effect.gen(function* () {
-  const file = yield* (yield* Environment).readConfig('request_reading', Vocabulary)
-  const phrases = new Set(phrasesOf(file.seen_comment.phrases).map((p) => p.join(' ')))
+  const file = yield* (yield* Environment).readConfig(
+    'request_reading',
+    Vocabulary,
+  )
+  const phrases = new Set(
+    phrasesOf(file.seen_comment.phrases).map((p) => p.join(' ')),
+  )
   const ratingWords = new Set(file.seen_comment.rating.flatMap(phraseOf))
   const read: SeenComment = (comment) => {
     const split = trailingRating(phraseOf(comment), ratingWords)
-    return split !== null && phrases.has(split.keys.join(' ')) ? { rating: split.rating } : null
+    return split !== null && phrases.has(split.keys.join(' '))
+      ? { rating: split.rating }
+      : null
   }
   return read
 })
 
 /** The `já vi:` value with the Dono in it, as the button writes it. */
-const withOwner = (seen: string | null, owner: string, rating: number | null): string => {
+const withOwner = (
+  seen: string | null,
+  owner: string,
+  rating: number | null,
+): string => {
   const mark = rating === null ? owner : `${owner}=${rating}`
   if (seen === null) return mark
   if (seen === 'todos') return seen
@@ -128,14 +153,19 @@ const storedOf = (front: YamlMapping): StoredConstraint[] => {
     : []
 }
 
-const textOf = (count: number, label: string): string => `${count} ${count === 1 ? 'tirado' : 'tirados'} por ${label}`
+const textOf = (count: number, label: string): string =>
+  `${count} ${count === 1 ? 'tirado' : 'tirados'} por ${label}`
 
 /** The strip of an open Session's current version, by Restrição in the
  * order they first come; empty when nothing was taken out. */
 export const removedStrip = (
   db: Connection,
   front: YamlMapping,
-): Effect.Effect<ReadonlyArray<BillboardRemoved>, SqliteError | EngineError, Environment> =>
+): Effect.Effect<
+  ReadonlyArray<BillboardRemoved>,
+  SqliteError | EngineError,
+  Environment
+> =>
   Effect.gen(function* () {
     const stored = storedOf(front)
     const removals = removalsOf(front)
@@ -160,7 +190,8 @@ export const removedStrip = (
     }
     return [...groups].map(([constraint, films]) => {
       const own = stored.find((s) => s.name === constraint)
-      const label = (own && constraintLabel(own)) ?? constraint.replaceAll('_', ' ')
+      const label =
+        (own && constraintLabel(own)) ?? constraint.replaceAll('_', ' ')
       return { constraint, text: textOf(films.length, label), films }
     })
   })
@@ -183,11 +214,15 @@ WHERE a.predicado = 'genero'
   AND a.filme_id IN (SELECT value FROM json_each(?1))
 `
 
-const textOrNull = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
+const textOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value !== '' ? value : null
 
 /** A Portuguese label the line said with a leading "filme de", without
  * it (#1296); null when it has none. */
-const bareLabel = (label: GenreLabel, portuguese: string | null): string | null => {
+const bareLabel = (
+  label: GenreLabel,
+  portuguese: string | null,
+): string | null => {
   if (portuguese === null) return null
   const bare = label(portuguese, true)
   return bare === portuguese ? null : bare
@@ -195,12 +230,17 @@ const bareLabel = (label: GenreLabel, portuguese: string | null): string | null 
 
 /** The screen words of the genres of `films`; a film with none to change
  * has no entry. */
-export const genreWords = (db: Connection, films: ReadonlyArray<string>): Effect.Effect<GenreWords, SqliteError, Environment> =>
+export const genreWords = (
+  db: Connection,
+  films: ReadonlyArray<string>,
+): Effect.Effect<GenreWords, SqliteError, Environment> =>
   Effect.gen(function* () {
     const label = yield* genreLabels
     const out = new Map<string, Map<string, string>>()
     for (const row of yield* db.all(GENRES, JSON.stringify(films))) {
-      const said = ['rotulo', 'pt', 'pt_br', 'en'].flatMap((column) => textOrNull(row[column]) ?? [])
+      const said = ['rotulo', 'pt', 'pt_br', 'en'].flatMap(
+        (column) => textOrNull(row[column]) ?? [],
+      )
       const english = textOrNull(row['en'])
       const words =
         (english === null ? null : label(english, false)) ??
@@ -219,7 +259,14 @@ const GENRE_PHRASE = /(^|; )do gênero (.+?)(?=, como |$)/u
 
 /** A line with its genre in the screen words: "do gênero filme sobre
  * crimes, como ..." is "do gênero crime, como ...". */
-export const saidInWords = (text: string, words: ReadonlyMap<string, string> | undefined): string =>
+export const saidInWords = (
+  text: string,
+  words: ReadonlyMap<string, string> | undefined,
+): string =>
   words === undefined
     ? text
-    : text.replace(GENRE_PHRASE, (_whole: string, lead: string, genre: string) => `${lead}do gênero ${words.get(genre) ?? genre}`)
+    : text.replace(
+        GENRE_PHRASE,
+        (_whole: string, lead: string, genre: string) =>
+          `${lead}do gênero ${words.get(genre) ?? genre}`,
+      )

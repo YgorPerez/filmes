@@ -66,19 +66,41 @@ import { ratingOrigin } from './film-declared'
 import { FilmTitle, TapeCase } from './ds/film-cover'
 import { createPortal } from 'react-dom'
 import { Chip } from './ds/chip'
-import { NewSticker, PriceSticker, Sticker, ShelfLabel, SessionFrame } from './session-frame'
+import {
+  NewSticker,
+  PriceSticker,
+  Sticker,
+  ShelfLabel,
+  SessionFrame,
+} from './session-frame'
 import { TmdbImage } from './ds/tmdb-image'
-import { TrailerPlayer, SessionFilmSheet, BillboardEvidence, Predicted } from './film-view'
+import {
+  TrailerPlayer,
+  SessionFilmSheet,
+  BillboardEvidence,
+  Predicted,
+} from './film-view'
 import { useHydrated, MutationForm } from './post-form'
 import { usePageBody } from './page-pending'
 import { CardWantedToggle, CardWantedForms } from './guest-link'
 import { WatchProvidersBlock } from './explore-tabs'
-import { childLimitOf, isSetupWarning, plainWarnings } from '#/content/form-fields'
+import {
+  childLimitOf,
+  isSetupWarning,
+  plainWarnings,
+} from '#/content/form-fields'
 import { Notice } from './ds/notice'
 import { focusInToast } from './mutation-submit'
 import { closeOnOutside, HEAD_POPOVERS } from './ds/sheet-behaviour'
 import { Toast, ToastRegion } from './ds/toast'
-import { AgainstMark, StrengthMark, type EvidenceStrength, EvidenceKey, EvidenceLine, EvidenceText } from './ds/film-header'
+import {
+  AgainstMark,
+  StrengthMark,
+  type EvidenceStrength,
+  EvidenceKey,
+  EvidenceLine,
+  EvidenceText,
+} from './ds/film-header'
 import { replySubmit } from '#/content/session-mutations'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
 import { Poster as BillboardExamplePoster } from './ds/poster'
@@ -95,7 +117,13 @@ const PATHS = {
   chevron: 'M6 9l6 6 6-6',
 } as const
 
-function CartazIcon({ name, className = 'size-4' }: { name: keyof typeof PATHS; className?: string }) {
+function CartazIcon({
+  name,
+  className = 'size-4',
+}: {
+  name: keyof typeof PATHS
+  className?: string
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -112,13 +140,17 @@ function CartazIcon({ name, className = 'size-4' }: { name: keyof typeof PATHS; 
   )
 }
 
-const withTag = (title: string, tag: string | null) => (tag === null ? title : `${title} (${tag})`)
+const withTag = (title: string, tag: string | null) =>
+  tag === null ? title : `${title} (${tag})`
 
 const REMOVED = {
   /** The strip's folded line: "3 tirados por nada triste: 50/50
    * (deprimente), Deserto Branco". The tag is the pt-BR label, and a
    * film whose tag has none goes without it (#934). */
-  line: (text: string, films: readonly { title: string; tag: string | null }[]) => `${text}: ${films.map((f) => withTag(f.title, f.tag)).join(', ')}`,
+  line: (
+    text: string,
+    films: readonly { title: string; tag: string | null }[],
+  ) => `${text}: ${films.map((f) => withTag(f.title, f.tag)).join(', ')}`,
   bringBack: 'Trazer de volta',
   /** The pressed button: it goes with Enviar. */
   brought: 'Volta ✓',
@@ -139,7 +171,15 @@ type Props = {
   onMoods: (moods: string[]) => void
 }
 
-function Chips({ legend, hint, children }: { legend: string; hint?: string; children: ReactNode }) {
+function Chips({
+  legend,
+  hint,
+  children,
+}: {
+  legend: string
+  hint?: string
+  children: ReactNode
+}) {
   return (
     <fieldset className="flex flex-col gap-xs">
       <legend className="mb-xs text-control-s">
@@ -158,7 +198,8 @@ function Chips({ legend, hint, children }: { legend: string; hint?: string; chil
 
 /** The Climas with a chip: conhecido and desconhecido are Painel steps
  * (#1647), as on the request's Clima step. */
-const askMoods = (billboard: BillboardModel) => chipMoods(billboard.panelSliders, billboard.moodChoices)
+const askMoods = (billboard: BillboardModel) =>
+  chipMoods(billboard.panelSliders, billboard.moodChoices)
 
 /** The Clima chips: the version's on until the Dono taps one. A Painel
  * step the version asked for stays on, with no chip. */
@@ -172,7 +213,13 @@ function MoodChips({ billboard, marks, onMoods }: Omit<Props, 'onAddition'>) {
           name="pedir-clima"
           value={mood}
           checked={on.has(mood)}
-          onChange={(checked) => onMoods(billboard.moodChoices.filter((m) => (m === mood ? checked : on.has(m))))}
+          onChange={(checked) =>
+            onMoods(
+              billboard.moodChoices.filter((m) =>
+                m === mood ? checked : on.has(m),
+              ),
+            )
+          }
         >
           {mood}
         </Option>
@@ -181,7 +228,15 @@ function MoodChips({ billboard, marks, onMoods }: Omit<Props, 'onAddition'>) {
   )
 }
 
-function PresetChips({ presets, marks, onAddition }: { presets: readonly string[]; marks: Marks; onAddition: (text: string) => void }) {
+function PresetChips({
+  presets,
+  marks,
+  onAddition,
+}: {
+  presets: readonly string[]
+  marks: Marks
+  onAddition: (text: string) => void
+}) {
   if (presets.length === 0) return null
   const said = new Set(marks.addition.split(',').map((part) => part.trim()))
   return (
@@ -192,7 +247,9 @@ function PresetChips({ presets, marks, onAddition }: { presets: readonly string[
           name="pedir-programa"
           value={preset}
           checked={said.has(preset)}
-          onChange={(checked) => onAddition(withPreset(marks.addition, preset, checked))}
+          onChange={(checked) =>
+            onAddition(withPreset(marks.addition, preset, checked))
+          }
         >
           {preset}
         </Option>
@@ -205,18 +262,37 @@ function PresetChips({ presets, marks, onAddition }: { presets: readonly string[
 function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
   if (!billboard.open || !billboard.askRequest) return null
   return (
-    <section aria-labelledby="pedir" className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl">
-      <h2 id="pedir" className="text-display font-stretch-condensed text-balance">
+    <section
+      aria-labelledby="pedir"
+      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
+    >
+      <h2
+        id="pedir"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {ASK.title}
       </h2>
       <p className="text-caption text-pretty text-fg-2">{ASK.lead}</p>
-      {askMoods(billboard).length > 0 && <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />}
-      <PresetChips presets={billboard.askRequest.presets} marks={marks} onAddition={onAddition} />
+      {askMoods(billboard).length > 0 && (
+        <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
+      )}
+      <PresetChips
+        presets={billboard.askRequest.presets}
+        marks={marks}
+        onAddition={onAddition}
+      />
       <label className="flex flex-col gap-xs">
         <span className="text-control-s">
-          {ASK.request} <span className="font-normal text-fg-2">{ASK.requestHint}</span>
+          {ASK.request}{' '}
+          <span className="font-normal text-fg-2">{ASK.requestHint}</span>
         </span>
-        <textarea id="pedido-novo" rows={2} value={marks.addition} onChange={(e) => onAddition(e.target.value)} className={FIELD} />
+        <textarea
+          id="pedido-novo"
+          rows={2}
+          value={marks.addition}
+          onChange={(e) => onAddition(e.target.value)}
+          className={FIELD}
+        />
       </label>
     </section>
   )
@@ -228,8 +304,20 @@ function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
 // stickers. Why it is a bet (`betHint`) the card says in its text, beside the stamp: a hover `title` never opens on
 // the phone.
 
-function BetStamp({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <span className={`inline-block rounded-xs bg-mark px-1.5 py-0.5 text-overline text-on-mark uppercase ${className}`}>{children}</span>
+function BetStamp({
+  children,
+  className = '',
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <span
+      className={`inline-block rounded-xs bg-mark px-1.5 py-0.5 text-overline text-on-mark uppercase ${className}`}
+    >
+      {children}
+    </span>
+  )
 }
 
 // The kind of the Cartaz on screen (#804), for the words deep in its cards: a show Sessão says série where a film
@@ -274,7 +362,13 @@ function SkipToSend() {
  * fill and the quiet text, with a solid `line-strong` edge so it shows on
  * the raised bar (#1238); a faded velvet read at under 3:1 (#1091), and
  * the dashed outline that came after was the only dash left (#1423). */
-function SendButton({ sending = false, ready }: { sending?: boolean; ready: boolean }) {
+function SendButton({
+  sending = false,
+  ready,
+}: {
+  sending?: boolean
+  ready: boolean
+}) {
   return (
     <button
       id={SEND_ID}
@@ -324,23 +418,40 @@ type Unread = {
 
 /** The question stands while the acrescentar is the text it read. */
 const stillAsked = (unread: Unread | undefined, addition: string | undefined) =>
-  unread !== undefined && (unread.read === undefined || addition === undefined || unread.read === addition)
+  unread !== undefined &&
+  (unread.read === undefined ||
+    addition === undefined ||
+    unread.read === addition)
 
 /** The acrescentar's words the reading did not take: send it as it is,
  * or edit it (#272). A list filter it read goes to the request: Editar o
  * pedido comes filled with it, the way out it leads to (#1221). */
 function Unread({ unread }: { unread: Unread }) {
   const { filters = [], editRequest, excluded = [] } = unread
-  if (excluded.length > 0) return <Exclusion filters={filters} excluded={excluded} unread={unread} />
+  if (excluded.length > 0)
+    return <Exclusion filters={filters} excluded={excluded} unread={unread} />
   const toRequest = filters.length > 0 && editRequest !== undefined
   return (
     <div role="alert" className="flex flex-col gap-sm py-2xs">
-      <p className="text-caption text-pretty text-fg">{toRequest ? reply.unreadFilters(filters, unread.words) : reply.unread(unread.words)}</p>
+      <p className="text-caption text-pretty text-fg">
+        {toRequest
+          ? reply.unreadFilters(filters, unread.words)
+          : reply.unread(unread.words)}
+      </p>
       <div className="flex flex-wrap justify-end gap-sm">
-        <button type="button" onClick={unread.onEdit} className={buttonVariants({ variant: 'option' })}>
+        <button
+          type="button"
+          onClick={unread.onEdit}
+          className={buttonVariants({ variant: 'option' })}
+        >
           {reply.edit}
         </button>
-        <button type="submit" name="confirmar" value="sim" className={buttonVariants(toRequest ? { variant: 'option' } : {})}>
+        <button
+          type="submit"
+          name="confirmar"
+          value="sim"
+          className={buttonVariants(toRequest ? { variant: 'option' } : {})}
+        >
           {reply.sendAnyway}
         </button>
         {toRequest && (
@@ -356,15 +467,34 @@ function Unread({ unread }: { unread: Unread }) {
 /** An exclusion understood and nothing else left unread: "Tirar animação
  * e refazer" applies it, a redo with the films that stay; Corrigir goes
  * back to the acrescentar (#1411). */
-function Exclusion({ filters, excluded, unread }: { filters: readonly string[]; excluded: readonly string[]; unread: Unread }) {
+function Exclusion({
+  filters,
+  excluded,
+  unread,
+}: {
+  filters: readonly string[]
+  excluded: readonly string[]
+  unread: Unread
+}) {
   return (
     <div role="alert" className="flex flex-col gap-sm py-2xs">
-      <p className="text-caption text-pretty text-fg">{reply.understoodFilters(filters)}</p>
+      <p className="text-caption text-pretty text-fg">
+        {reply.understoodFilters(filters)}
+      </p>
       <div className="flex flex-wrap justify-end gap-sm">
-        <button type="button" onClick={unread.onEdit} className={buttonVariants({ variant: 'option' })}>
+        <button
+          type="button"
+          onClick={unread.onEdit}
+          className={buttonVariants({ variant: 'option' })}
+        >
           {reply.edit}
         </button>
-        <button type="submit" name="confirmar" value="filtros" className={buttonVariants()}>
+        <button
+          type="submit"
+          name="confirmar"
+          value="filtros"
+          className={buttonVariants()}
+        >
           {reply.applyExclusion(excluded)}
         </button>
       </div>
@@ -373,10 +503,19 @@ function Exclusion({ filters, excluded, unread }: { filters: readonly string[]; 
 }
 
 /** What was marked, and the Climas and the Painel chosen in bold. */
-function Marked({ summary, moods, panel }: { summary: string; moods: readonly string[] | null; panel: readonly string[] | null }) {
-  const chosen = [moods !== null && reply.moodsChosen(moods), panel !== null && reply.panelChosen(panel)].filter(
-    (item): item is string => typeof item === 'string',
-  )
+function Marked({
+  summary,
+  moods,
+  panel,
+}: {
+  summary: string
+  moods: readonly string[] | null
+  panel: readonly string[] | null
+}) {
+  const chosen = [
+    moods !== null && reply.moodsChosen(moods),
+    panel !== null && reply.panelChosen(panel),
+  ].filter((item): item is string => typeof item === 'string')
   return (
     <p className="min-w-0 flex-1 text-caption text-pretty text-fg-2">
       {summary || (chosen.length === 0 ? reply.hint : '')}
@@ -416,7 +555,17 @@ type ReplyBarProps = {
 /** The bar with what was marked, the status line and Enviar. It sticks
  * to the bottom while the Cartaz is on screen, so Enviar is a thumb away
  * from any film. */
-function ReplyBar({ summary, moods = null, panel = null, message, sending, unread, addition, ready = true, notice }: ReplyBarProps) {
+function ReplyBar({
+  summary,
+  moods = null,
+  panel = null,
+  message,
+  sending,
+  unread,
+  addition,
+  ready = true,
+  notice,
+}: ReplyBarProps) {
   return (
     <section
       data-action-bar=""
@@ -473,10 +622,17 @@ function Toggle({
       onClick={() => onChange(!pressed)}
       className={buttonVariants({
         variant: 'option',
-        className: compact ? 'gap-0.5 px-2xl aria-pressed:px-sm' : `gap-sm ${PRESSED_PILL}`,
+        className: compact
+          ? 'gap-0.5 px-2xl aria-pressed:px-sm'
+          : `gap-sm ${PRESSED_PILL}`,
       })}
     >
-      {pressed && <CartazIcon name="check" className={`shrink-0 ${compact ? 'size-3.5' : 'size-4'}`} />}
+      {pressed && (
+        <CartazIcon
+          name="check"
+          className={`shrink-0 ${compact ? 'size-3.5' : 'size-4'}`}
+        />
+      )}
       <MarkText>{children}</MarkText>
     </button>
   )
@@ -506,7 +662,9 @@ function SeenNote({
         {copy.note(person.owner ? null : person.name)}
       </span>
       {/* The one Nota scale (#1215); the same again takes the Nota off. */}
-      {rating === '' && <p className="text-caption text-fg-2">{copy.needsRating(who)}</p>}
+      {rating === '' && (
+        <p className="text-caption text-fg-2">{copy.needsRating(who)}</p>
+      )}
       <RatingScale
         label={copy.ratingLabel(who, position, kind)}
         showLabel={false}
@@ -540,7 +698,15 @@ function SeenNote({
 
 /** Five stars. Those the Dono gave in an earlier version show until she
  * gives others (#272): the card never shows the stars twice. */
-function Stars({ stars, before, onChange }: { stars: number; before: number; onChange: (stars: number) => void }) {
+function Stars({
+  stars,
+  before,
+  onChange,
+}: {
+  stars: number
+  before: number
+  onChange: (stars: number) => void
+}) {
   const { marks: copy } = BILLBOARD
   const shown = stars > 0 ? stars : before
   const id = useId()
@@ -604,7 +770,13 @@ function Comment({
 }
 
 /** Why the Trocar came on by itself, or nothing. */
-function SwapWhy({ marks, people }: { marks: FilmMarks; people: readonly BillboardPerson[] }) {
+function SwapWhy({
+  marks,
+  people,
+}: {
+  marks: FilmMarks
+  people: readonly BillboardPerson[]
+}) {
   const { swapWhy } = BILLBOARD.marks
   if (!marks.swap) return null
   const seen = new Set(marks.seen)
@@ -614,14 +786,32 @@ function SwapWhy({ marks, people }: { marks: FilmMarks; people: readonly Billboa
       : marks.swapWhy === 'stars'
         ? swapWhy.stars(marks.stars)
         : marks.swapWhy === 'seen'
-          ? swapWhy.seen(people.filter((p) => seen.has(p.slug)).map((p) => (p.owner ? 'você' : p.name)))
+          ? swapWhy.seen(
+              people
+                .filter((p) => seen.has(p.slug))
+                .map((p) => (p.owner ? 'você' : p.name)),
+            )
           : null
   return why && <p className="text-caption text-fg-2">{why}</p>
 }
 
 /** The stars, in the film's sheet (#1533). */
-function MoreRow({ film, marks, onChange }: { film: BillboardFilm; marks: FilmMarks; onChange: (marks: FilmMarks) => void }) {
-  return <Stars stars={marks.stars} before={film.notes?.stars ?? 0} onChange={(stars) => onChange({ ...marks, stars })} />
+function MoreRow({
+  film,
+  marks,
+  onChange,
+}: {
+  film: BillboardFilm
+  marks: FilmMarks
+  onChange: (marks: FilmMarks) => void
+}) {
+  return (
+    <Stars
+      stars={marks.stars}
+      before={film.notes?.stars ?? 0}
+      onChange={(stars) => onChange({ ...marks, stars })}
+    />
+  )
 }
 
 type MarksProps = {
@@ -657,10 +847,19 @@ function SeenChoices({ film, people, marks, onChange }: MarksProps) {
     })
   }
   return (
-    <div role="group" aria-label={copy.seenGroup(film.position, kind)} className="flex flex-wrap items-center gap-sm">
+    <div
+      role="group"
+      aria-label={copy.seenGroup(film.position, kind)}
+      className="flex flex-wrap items-center gap-sm"
+    >
       <SeenEveryone people={people} marks={marks} onChange={onChange} />
       {people.map((p) => (
-        <Toggle key={p.slug} compact pressed={seen.has(p.slug)} onChange={(on) => mark(p.slug, on)}>
+        <Toggle
+          key={p.slug}
+          compact
+          pressed={seen.has(p.slug)}
+          onChange={(on) => mark(p.slug, on)}
+        >
           {p.label}
         </Toggle>
       ))}
@@ -735,8 +934,17 @@ function SeenGroup(props: MarksProps) {
         {face}
       </button>
       {open && (
-        <Sheet open onClose={() => setOpen(false)} title={copy.seenSheet(film.title)}>
-          <SeenChoices film={film} people={people} marks={marks} onChange={onChange} />
+        <Sheet
+          open
+          onClose={() => setOpen(false)}
+          title={copy.seenSheet(film.title)}
+        >
+          <SeenChoices
+            film={film}
+            people={people}
+            marks={marks}
+            onChange={onChange}
+          />
         </Sheet>
       )}
     </>
@@ -745,7 +953,13 @@ function SeenGroup(props: MarksProps) {
 
 /** "Fatos de cada um" (#1533): the film's sheet, opened on each
  * Presente's tab. Before the script, the film's page. */
-function FactsButton({ film, onFacts }: { film: BillboardFilm; onFacts: () => void }) {
+function FactsButton({
+  film,
+  onFacts,
+}: {
+  film: BillboardFilm
+  onFacts: () => void
+}) {
   const kind = useTitleKind()
   const scripted = useScripted()
   const className = buttonVariants({
@@ -759,7 +973,13 @@ function FactsButton({ film, onFacts }: { film: BillboardFilm; onFacts: () => vo
       </AppLink>
     )
   return (
-    <button type="button" aria-haspopup="dialog" aria-label={BILLBOARD.marks.factsOf(film.title)} onClick={onFacts} className={className}>
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={BILLBOARD.marks.factsOf(film.title)}
+      onClick={onFacts}
+      className={className}
+    >
       {SESSION_SHEET.people}
     </button>
   )
@@ -770,7 +990,13 @@ function SeenEveryone({ people, marks, onChange }: Omit<MarksProps, 'film'>) {
     <Toggle
       compact
       pressed={marks.seen.length === people.length}
-      onChange={(on) => onChange(on ? { ...marks, seen: people.map((p) => p.slug), rewatch: [] } : { ...marks, seen: [] })}
+      onChange={(on) =>
+        onChange(
+          on
+            ? { ...marks, seen: people.map((p) => p.slug), rewatch: [] }
+            : { ...marks, seen: [] },
+        )
+      }
     >
       {BILLBOARD.marks.all}
     </Toggle>
@@ -794,7 +1020,14 @@ function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
         {BILLBOARD.marks.openComment}
       </button>
     )
-  return <Comment position={film.position} comment={marks.comment} opened={opened} onChange={(comment) => onChange({ ...marks, comment })} />
+  return (
+    <Comment
+      position={film.position}
+      comment={marks.comment}
+      opened={opened}
+      onChange={(comment) => onChange({ ...marks, comment })}
+    />
+  )
 }
 
 /** The marks a card shows (#934), in one row (#1409, #1533): Trocar,
@@ -814,17 +1047,32 @@ function FilmMarksControls({
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg">
       <div className="flex flex-wrap items-center gap-x-2xs gap-y-sm">
-        <Toggle compact pressed={marks.swap} onChange={(swap) => onChange({ ...marks, swap })}>
+        <Toggle
+          compact
+          pressed={marks.swap}
+          onChange={(swap) => onChange({ ...marks, swap })}
+        >
           {BILLBOARD.marks.swap}
         </Toggle>
-        <SeenGroup film={film} people={people} marks={marks} onChange={onChange} />
+        <SeenGroup
+          film={film}
+          people={people}
+          marks={marks}
+          onChange={onChange}
+        />
         <FactsButton film={film} onFacts={onFacts} />
       </div>
       <SwapWhy marks={marks} people={people} />
       {people
         .filter((p) => seen.has(p.slug))
         .map((p) => (
-          <SeenNote key={p.slug} person={p} position={film.position} marks={marks} onChange={onChange} />
+          <SeenNote
+            key={p.slug}
+            person={p}
+            position={film.position}
+            marks={marks}
+            onChange={onChange}
+          />
         ))}
       <SkipToSend />
     </div>
@@ -857,7 +1105,13 @@ type BillboardChosenLevel = 2 | 3
 
 /** The Presentes' lines, under a title of the caller's, each with her
  * avatar in the Session's colour. */
-function Lines({ reactions, people }: { reactions: readonly BillboardReaction[]; people: readonly BillboardPerson[] }) {
+function Lines({
+  reactions,
+  people,
+}: {
+  reactions: readonly BillboardReaction[]
+  people: readonly BillboardPerson[]
+}) {
   const known = new Map(people.map((p) => [p.slug, p]))
   const reacted = new Set(reactions.map((r) => r.person))
   const silent = people.filter((p) => !reacted.has(p.slug))
@@ -867,20 +1121,36 @@ function Lines({ reactions, people }: { reactions: readonly BillboardReaction[];
       {reactions.map((reaction) => {
         const person = known.get(reaction.person)
         return (
-          <li key={reaction.person} className="flex items-start gap-sm text-body-m tabular-nums text-pretty">
+          <li
+            key={reaction.person}
+            className="flex items-start gap-sm text-body-m tabular-nums text-pretty"
+          >
             {person && (
               <span aria-hidden="true" className="mt-px inline-flex">
                 <Avatar person={person} />
               </span>
             )}
             <span className="flex flex-col gap-2xs">
-              <span>{CHOSEN.reactionLine(person?.label ?? reaction.person, reaction)}</span>
-              {reaction.comment && <span className="text-body-m text-fg">{CHOSEN.comment(reaction.comment)}</span>}
+              <span>
+                {CHOSEN.reactionLine(
+                  person?.label ?? reaction.person,
+                  reaction,
+                )}
+              </span>
+              {reaction.comment && (
+                <span className="text-body-m text-fg">
+                  {CHOSEN.comment(reaction.comment)}
+                </span>
+              )}
             </span>
           </li>
         )
       })}
-      {silent.length > 0 && <li className="text-caption text-fg-2">{CHOSEN.noReaction(BILLBOARD.names(silent))}</li>}
+      {silent.length > 0 && (
+        <li className="text-caption text-fg-2">
+          {CHOSEN.noReaction(BILLBOARD.names(silent))}
+        </li>
+      )}
     </ul>
   )
 }
@@ -904,7 +1174,9 @@ export function ChosenReactions({
   if (bare) return <Lines reactions={reactions} people={people} />
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
-      <Label className="text-control-s text-fg-2 uppercase">{CHOSEN.title(kind)}</Label>
+      <Label className="text-control-s text-fg-2 uppercase">
+        {CHOSEN.title(kind)}
+      </Label>
       <Lines reactions={reactions} people={people} />
     </div>
   )
@@ -912,21 +1184,39 @@ export function ChosenReactions({
 
 /** The chosen film when no card shows it: its title, then each line.
  * Nothing when a card shows it or there is none. */
-function ChosenFilm({ chosen, people }: { chosen: BillboardChosen | undefined; people: readonly BillboardPerson[] }) {
+function ChosenFilm({
+  chosen,
+  people,
+}: {
+  chosen: BillboardChosen | undefined
+  people: readonly BillboardPerson[]
+}) {
   const kind = useTitleKind()
   if (!chosen) return null
   const id = `escolhido-${chosen.id}`
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl">
+    <section
+      aria-labelledby={id}
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
+    >
       <h2 id={id} className="text-control-s text-fg-2 uppercase">
         {CHOSEN.title(kind)}
       </h2>
       <div className="flex items-center gap-sm">
-        <FilmTitle as="p" title={chosen.title} year={chosen.year} titleClassName="text-title-m" />
-        {chosen.details.ageRating && <AgeRating rating={chosen.details.ageRating} />}
+        <FilmTitle
+          as="p"
+          title={chosen.title}
+          year={chosen.year}
+          titleClassName="text-title-m"
+        />
+        {chosen.details.ageRating && (
+          <AgeRating rating={chosen.details.ageRating} />
+        )}
       </div>
       <FilmDetails details={chosen.details} density="compact" />
-      {chosen.reactions.length > 0 && <Lines reactions={chosen.reactions} people={people} />}
+      {chosen.reactions.length > 0 && (
+        <Lines reactions={chosen.reactions} people={people} />
+      )}
     </section>
   )
 }
@@ -954,13 +1244,15 @@ function ChosenFilm({ chosen, people }: { chosen: BillboardChosen | undefined; p
 
 /** The outlined chips that leave the app: the IMDb and the trailer. The
  * link is 44px tall and the chip drawn inside it (#272, #277). */
-const LINK_CHIP = 'inline-flex min-h-touch items-center text-control-s font-bold text-fg tabular-nums no-underline'
+const LINK_CHIP =
+  'inline-flex min-h-touch items-center text-control-s font-bold text-fg tabular-nums no-underline'
 const LINK_CHIP_FACE = 'rounded-full border border-line px-2.25 py-1'
 
 /** The film's title level: 2 alone, 3 under a section's title. */
 type Level = 2 | 3
 
-const byslug = (people: readonly BillboardPerson[]) => new Map(people.map((p) => [p.slug, p]))
+const byslug = (people: readonly BillboardPerson[]) =>
+  new Map(people.map((p) => [p.slug, p]))
 
 /** Their names as the Cartaz says them: the Dono who looks is "Você"
  * (#277). */
@@ -971,7 +1263,10 @@ const namesOf = (people: readonly BillboardPerson[]) => BILLBOARD.names(people)
  * no Já vi marked on this Cartaz, is VISTO ANTES with the initials of who
  * saw it, always: her Já vi option stays unpressed, and the stamp does not
  * say she marked it (#272). */
-type Stamp = { kind: 'swap' } | { kind: 'seen'; who: BillboardPerson[] } | { kind: 'seenBefore'; who: BillboardPerson[] }
+type Stamp =
+  | { kind: 'swap' }
+  | { kind: 'seen'; who: BillboardPerson[] }
+  | { kind: 'seenBefore'; who: BillboardPerson[] }
 
 type PosterProps = {
   film: BillboardFilm
@@ -1039,7 +1334,15 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
 
 /** TROCAR or JÁ VI over the poster, with who saw it unless everyone
  * did. */
-function PosterStamp({ stamp, everyone, cover }: { stamp: Stamp; everyone: boolean; cover: boolean }) {
+function PosterStamp({
+  stamp,
+  everyone,
+  cover,
+}: {
+  stamp: Stamp
+  everyone: boolean
+  cover: boolean
+}) {
   const { card } = BILLBOARD
   return (
     <Sticker
@@ -1049,7 +1352,11 @@ function PosterStamp({ stamp, everyone, cover }: { stamp: Stamp; everyone: boole
       // the card's padding on a phone's 112px case (#351).
       className={`absolute left-1/2 inline-flex w-max max-w-[calc(100%+8px)] -translate-x-1/2 flex-wrap items-center justify-center gap-xs text-center ${cover ? 'top-[40%]' : 'top-[62%]'}`}
     >
-      {stamp.kind === 'swap' ? card.swapStamp : stamp.kind === 'seen' ? card.seenStamp : card.seenBeforeStamp}
+      {stamp.kind === 'swap'
+        ? card.swapStamp
+        : stamp.kind === 'seen'
+          ? card.seenStamp
+          : card.seenBeforeStamp}
       {stamp.kind !== 'swap' && (!everyone || stamp.kind === 'seenBefore') && (
         <>
           <span aria-hidden="true" className="inline-flex gap-0.5">
@@ -1057,7 +1364,11 @@ function PosterStamp({ stamp, everyone, cover }: { stamp: Stamp; everyone: boole
               <Avatar key={p.slug} person={p} />
             ))}
           </span>
-          <span className="sr-only">{(stamp.kind === 'seen' ? card.seenStampWho : card.seenBeforeStampWho)(stamp.who.map((p) => p.label))}</span>
+          <span className="sr-only">
+            {(stamp.kind === 'seen'
+              ? card.seenStampWho
+              : card.seenBeforeStampWho)(stamp.who.map((p) => p.label))}
+          </span>
         </>
       )}
     </Sticker>
@@ -1072,7 +1383,9 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
     <>
       {film.bet && (
         <>
-          <BetStamp className="absolute bottom-[17px] -left-sm">{card.bet}</BetStamp>
+          <BetStamp className="absolute bottom-[17px] -left-sm">
+            {card.bet}
+          </BetStamp>
           <span className="sr-only">{card.betHint}</span>
         </>
       )}
@@ -1136,13 +1449,22 @@ function BillboardCardChips({ film }: { film: BillboardFilm }) {
       {film.childRating ? (
         <span className="inline-flex items-center gap-xs">
           <AgeRating rating={film.childRating.rating} />
-          <span className="text-caption text-fg-2">{ratingOrigin(film.childRating.from)}</span>
+          <span className="text-caption text-fg-2">
+            {ratingOrigin(film.childRating.from)}
+          </span>
         </span>
       ) : (
         film.details.ageRating && <AgeRating rating={film.details.ageRating} />
       )}
-      <AppLink href={film.imdbUrl} target="_blank" rel="noopener noreferrer" className={LINK_CHIP}>
-        <span className={LINK_CHIP_FACE}>{card.imdb(film.imdbRatingText, film.votesText)}</span>
+      <AppLink
+        href={film.imdbUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={LINK_CHIP}
+      >
+        <span className={LINK_CHIP_FACE}>
+          {card.imdb(film.imdbRatingText, film.votesText)}
+        </span>
       </AppLink>
     </div>
   )
@@ -1166,7 +1488,11 @@ function OutsideRequest({ film }: { film: BillboardFilm }) {
  * then its awards, curated lists and critics. */
 function FilmNotes({ film }: { film: BillboardFilm }) {
   const notes = [film.nomination, film.collection, film.householdList]
-  const facts = [...(film.awards ?? []), ...(film.curatedLists ?? []), ...(film.critics ?? [])]
+  const facts = [
+    ...(film.awards ?? []),
+    ...(film.curatedLists ?? []),
+    ...(film.critics ?? []),
+  ]
   return (
     <>
       {notes.map(
@@ -1193,7 +1519,10 @@ function FilmNotes({ film }: { film: BillboardFilm }) {
 function Synopsis({ film }: { film: BillboardFilm }) {
   if (!film.synopsis) return null
   return (
-    <p lang={film.synopsisLanguage} className="max-w-[60ch] text-body-m text-pretty">
+    <p
+      lang={film.synopsisLanguage}
+      className="max-w-[60ch] text-body-m text-pretty"
+    >
       {film.synopsis}
     </p>
   )
@@ -1219,12 +1548,22 @@ function CompactHeader({
       {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
       <BillboardCardChips film={film} />
       <OutsideRequest film={film} />
-      {film.nomination && <p className="text-caption text-fg">{film.nomination}</p>}
+      {film.nomination && (
+        <p className="text-caption text-fg">{film.nomination}</p>
+      )}
     </div>
   )
 }
 
-function Header({ film, id, level }: { film: BillboardFilm; id: string; level: Level }) {
+function Header({
+  film,
+  id,
+  level,
+}: {
+  film: BillboardFilm
+  id: string
+  level: Level
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-sm">
       <TitleRow film={film} id={id} level={level} />
@@ -1243,9 +1582,13 @@ function Header({ film, id, level }: { film: BillboardFilm; id: string; level: L
 
 /** Whether a film has any reason of its own to show. */
 const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
-  film.lines.length > 0 || without.length > 0 || film.predictedRatings.length > 0 || Boolean(film.cautiousBetReason)
+  film.lines.length > 0 ||
+  without.length > 0 ||
+  film.predictedRatings.length > 0 ||
+  Boolean(film.cautiousBetReason)
 
-const lineKeyOf = (line: BillboardLine) => `${line.people.join(' ')}:${line.text}`
+const lineKeyOf = (line: BillboardLine) =>
+  `${line.people.join(' ')}:${line.text}`
 
 type WhyProps = {
   film: BillboardFilm
@@ -1269,20 +1612,43 @@ function Why({ film, people, open }: WhyProps) {
   // An Aposta nobody has a Nota prevista for says so in one sentence
   // (#1349), not "sem fato sobre este filme" after the line of who has none.
   const betNone = film.bet && film.predictedRatings.length === 0
-  const label = !open ? card.whyClosed : people.length === 1 ? card.whyAlone : card.why
-  const listed = Boolean(film.cautiousBetReason) || film.lines.length > 0 || without.length > 0
+  const label = !open
+    ? card.whyClosed
+    : people.length === 1
+      ? card.whyAlone
+      : card.why
+  const listed =
+    Boolean(film.cautiousBetReason) ||
+    film.lines.length > 0 ||
+    without.length > 0
   return (
     <div className="col-span-2 flex flex-col gap-sm border-t border-line pt-lg min-[560px]:col-span-1 min-[560px]:col-start-2">
       {listed && (
         <ul aria-label={label} className="flex flex-col gap-2.25">
-          {film.cautiousBetReason && <li className="text-body-m text-fg-2">{film.cautiousBetReason}</li>}
+          {film.cautiousBetReason && (
+            <li className="text-body-m text-fg-2">{film.cautiousBetReason}</li>
+          )}
           {film.lines.map((line) => (
-            <BillboardEvidence key={lineKeyOf(line)} line={line} people={known} />
+            <BillboardEvidence
+              key={lineKeyOf(line)}
+              line={line}
+              people={known}
+            />
           ))}
-          {without.length > 0 && <li className="text-body-m text-fg-2">{betNone ? card.betNone : card.withoutFact(namesOf(without), kind)}</li>}
+          {without.length > 0 && (
+            <li className="text-body-m text-fg-2">
+              {betNone
+                ? card.betNone
+                : card.withoutFact(namesOf(without), kind)}
+            </li>
+          )}
         </ul>
       )}
-      <Predicted ratings={film.predictedRatings} people={people} explain={false} />
+      <Predicted
+        ratings={film.predictedRatings}
+        people={people}
+        explain={false}
+      />
     </div>
   )
 }
@@ -1302,10 +1668,16 @@ function Notes({
   if (stars === null && notes.comments.length === 0) return null
   return (
     <p className="col-span-2 flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2 min-[560px]:col-span-1 min-[560px]:col-start-2">
-      <span className="text-control-s uppercase">{marking ? card.notesComments : card.notes}</span>
+      <span className="text-control-s uppercase">
+        {marking ? card.notesComments : card.notes}
+      </span>
       {stars !== null && (
         <span className="inline-flex items-center gap-xs">
-          <span role="img" aria-label={card.notesStars(stars)} className="inline-flex text-mark-ink">
+          <span
+            role="img"
+            aria-label={card.notesStars(stars)}
+            className="inline-flex text-mark-ink"
+          >
             {Array.from({ length: stars }, (_, i) => (
               <CartazIcon key={i} name="star" className="size-4 fill-current" />
             ))}
@@ -1378,17 +1750,35 @@ function BillboardCard({
   const [sheet, setSheet] = useState<'top' | 'people' | null>(null)
   const hydrated = useHydrated()
   const body = usePageBody()
-  const open = marking && hydrated ? (event: MouseEvent<HTMLAnchorElement>) => openSheet(event, () => setSheet('top')) : undefined
+  const open =
+    marking && hydrated
+      ? (event: MouseEvent<HTMLAnchorElement>) =>
+          openSheet(event, () => setSheet('top'))
+      : undefined
   return (
     <article
       aria-labelledby={`filme-${film.id}`}
       data-swap={marks?.swap || undefined}
       className="group/card grid grid-cols-[112px_1fr] content-start gap-xl rounded-md border border-line bg-raised px-xl pt-2xl pb-xl min-[560px]:grid-cols-[160px_1fr] min-[900px]:grid-cols-[240px_1fr] min-[900px]:gap-x-2xl"
     >
-      <Poster film={film} first={first} stamp={stamp} everyone={seen.length === people.length} onOpen={open} />
+      <Poster
+        film={film}
+        first={first}
+        stamp={stamp}
+        everyone={seen.length === people.length}
+        onOpen={open}
+      />
       {marking ? (
         <>
-          <ClosedCard film={film} people={people} level={level} marks={marks} onChange={onChange} onOpen={open} onFacts={() => setSheet('people')} />
+          <ClosedCard
+            film={film}
+            people={people}
+            level={level}
+            marks={marks}
+            onChange={onChange}
+            onOpen={open}
+            onFacts={() => setSheet('people')}
+          />
           {sheet !== null &&
             body !== null &&
             // Out of the Cartaz's form: the page in it posts forms of its
@@ -1401,7 +1791,12 @@ function BillboardCard({
                 onClose={() => setSheet(null)}
                 actions={
                   <>
-                    <SheetMarks film={film} people={people} marks={marks} onChange={onChange} />
+                    <SheetMarks
+                      film={film}
+                      people={people}
+                      marks={marks}
+                      onChange={onChange}
+                    />
                     <CardWantedToggle film={film.id} className="" />
                   </>
                 }
@@ -1435,7 +1830,13 @@ function OpenCard({
       <Extras film={film} />
       <Why film={film} people={people} open={marks !== undefined} />
       {film.notes && <Notes notes={film.notes} marking={marks !== undefined} />}
-      {film.reactions && <ChosenReactions reactions={film.reactions} people={people} level={level} />}
+      {film.reactions && (
+        <ChosenReactions
+          reactions={film.reactions}
+          people={people}
+          level={level}
+        />
+      )}
     </>
   )
 }
@@ -1473,23 +1874,45 @@ type ClosedCardProps = {
 /** The closed card of a Session that takes a reply (#934): the head, the
  * reason and Trocar, Já vi and "Fatos de cada um" (#1533). The stars and
  * comments of an earlier version stay in sight (#272). */
-function ClosedCard({ film, people, level, marks, onChange, onOpen, onFacts }: ClosedCardProps) {
+function ClosedCard({
+  film,
+  people,
+  level,
+  marks,
+  onChange,
+  onOpen,
+  onFacts,
+}: ClosedCardProps) {
   return (
     <>
-      <CompactHeader film={film} id={`filme-${film.id}`} level={level} onOpen={onOpen} />
+      <CompactHeader
+        film={film}
+        id={`filme-${film.id}`}
+        level={level}
+        onOpen={onOpen}
+      />
       <Why film={film} people={people} open />
       {/* What the Session says of it, which the film sheet does not: the
           Coleção and the Lista da Casa (#1533). */}
       {[film.collection, film.householdList].map(
         (note) =>
           note && (
-            <p key={note} className="col-span-2 text-caption text-fg min-[560px]:col-span-1 min-[560px]:col-start-2">
+            <p
+              key={note}
+              className="col-span-2 text-caption text-fg min-[560px]:col-span-1 min-[560px]:col-start-2"
+            >
               {note}
             </p>
           ),
       )}
       {film.notes && <Notes notes={film.notes} marking />}
-      <FilmMarksControls film={film} people={people} marks={marks} onChange={onChange} onFacts={onFacts} />
+      <FilmMarksControls
+        film={film}
+        people={people}
+        marks={marks}
+        onChange={onChange}
+        onFacts={onFacts}
+      />
     </>
   )
 }
@@ -1508,15 +1931,24 @@ type BillboardRemovedProps = {
 
 /** The marks with `id` toggled, in the order pressed. */
 const toggled = (bringBack: readonly string[], id: string) =>
-  bringBack.includes(id) ? bringBack.filter((other) => other !== id) : [...bringBack, id]
+  bringBack.includes(id)
+    ? bringBack.filter((other) => other !== id)
+    : [...bringBack, id]
 
-function RemovedStrip({ billboard, bringBack, onChange }: BillboardRemovedProps) {
+function RemovedStrip({
+  billboard,
+  bringBack,
+  onChange,
+}: BillboardRemovedProps) {
   if (!billboard.open || !billboard.removed?.length) return null
   const back = new Set(bringBack)
   return (
     <div className="flex flex-col gap-xs">
       {billboard.removed.map((group) => (
-        <details key={group.constraint} className="rounded-md border border-line bg-raised px-md py-xs text-caption text-fg">
+        <details
+          key={group.constraint}
+          className="rounded-md border border-line bg-raised px-md py-xs text-caption text-fg"
+        >
           {/* The Cartaz's fold: 44px, the chevron turned up open (#1359). */}
           <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-pretty [&::-webkit-details-marker]:hidden">
             {REMOVED.line(group.text, group.films)}
@@ -1529,10 +1961,15 @@ function RemovedStrip({ billboard, bringBack, onChange }: BillboardRemovedProps)
             {group.films.map((film) => {
               const on = back.has(film.id)
               return (
-                <li key={film.id} className="flex items-center justify-between gap-md">
+                <li
+                  key={film.id}
+                  className="flex items-center justify-between gap-md"
+                >
                   <span>
                     {film.title}
-                    {film.tag !== null && <span className="text-fg-2"> ({film.tag})</span>}
+                    {film.tag !== null && (
+                      <span className="text-fg-2"> ({film.tag})</span>
+                    )}
                   </span>
                   <button
                     type="button"
@@ -1568,7 +2005,8 @@ function RemovedStrip({ billboard, bringBack, onChange }: BillboardRemovedProps)
  * in from outside the request, it says the cards are marked. */
 function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
   const warnings = warningsOf(billboard, false)
-  if (!billboard.open || (!billboard.shortfall && warnings.length === 0)) return null
+  if (!billboard.open || (!billboard.shortfall && warnings.length === 0))
+    return null
   const marked = billboard.films.some((film) => film.outsideRequest)
   return (
     <div className="flex flex-col gap-xs">
@@ -1622,7 +2060,11 @@ function Warnings({ warnings }: { warnings: readonly string[] }) {
 function Legend() {
   const kind = useTitleKind()
   return (
-    <details ref={closeOnOutside} name={HEAD_POPOVERS} className="group/legend relative self-end">
+    <details
+      ref={closeOnOutside}
+      name={HEAD_POPOVERS}
+      className="group/legend relative self-end"
+    >
       <summary
         aria-label={BILLBOARD.legend}
         className="grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-control-m text-fg [&::-webkit-details-marker]:hidden"
@@ -1698,14 +2140,20 @@ export function Dropped({
     )
   return (
     <details open={why || undefined} className="text-caption text-fg-2">
-      <summary ref={fold} className="flex min-h-touch cursor-pointer list-none flex-wrap items-center gap-x-sm [&::-webkit-details-marker]:hidden">
+      <summary
+        ref={fold}
+        className="flex min-h-touch cursor-pointer list-none flex-wrap items-center gap-x-sm [&::-webkit-details-marker]:hidden"
+      >
         <span>{line}</span>
-        <span className="font-semibold text-fg underline underline-offset-2">{BILLBOARD.redoneWhy}</span>
+        <span className="font-semibold text-fg underline underline-offset-2">
+          {BILLBOARD.redoneWhy}
+        </span>
       </summary>
       <ul className="flex flex-col gap-2xs pb-xs">
         {dropped.map((d) => (
           <li key={d.id}>
-            {BILLBOARD.dropped} <span className="text-body-m text-fg">{d.title}</span> ({d.reason})
+            {BILLBOARD.dropped}{' '}
+            <span className="text-body-m text-fg">{d.title}</span> ({d.reason})
           </li>
         ))}
       </ul>
@@ -1812,7 +2260,11 @@ const subscribe = (changed: () => void) => {
 
 /** The marks: what the server's page had (none, no storage); in the
  * browser, the kept ones until the Dono changes one; none once sent. */
-function useMarks(billboard: BillboardModel, sent: boolean, onChange?: () => void) {
+function useMarks(
+  billboard: BillboardModel,
+  sent: boolean,
+  onChange?: () => void,
+) {
   const kept = useSyncExternalStore(
     subscribe,
     () => (sent ? null : storedMarks(billboard)),
@@ -1838,7 +2290,13 @@ function useMarks(billboard: BillboardModel, sent: boolean, onChange?: () => voi
  * she added since is no longer on it: the redo that used it said it
  * (#1407). Who came is not on it either: the page's head names them
  * (#1589). Nothing asked and no note, no label. */
-export function BillboardRequest({ billboard, after }: { billboard: BillboardModel; after?: ReactNode }) {
+export function BillboardRequest({
+  billboard,
+  after,
+}: {
+  billboard: BillboardModel
+  after?: ReactNode
+}) {
   const items = askedParts(billboard.request)
   const speech = billboard.request.speech
   const note = speech && !repeatsLabel(speech, items) ? speech : null
@@ -1855,18 +2313,27 @@ function useReplyMarks(billboard: BillboardModel, sent: boolean) {
 }
 
 /** Enviar posts only a reply: with no mark, the status line says so. */
-const submitOf = (text: string, post: BillboardProps['post'], setMessage: (m: string) => void) => (event: FormEvent<HTMLFormElement>) => {
-  if (hasMarks(text)) {
-    post?.onSubmit(event)
-    return
+const submitOf =
+  (
+    text: string,
+    post: BillboardProps['post'],
+    setMessage: (m: string) => void,
+  ) =>
+  (event: FormEvent<HTMLFormElement>) => {
+    if (hasMarks(text)) {
+      post?.onSubmit(event)
+      return
+    }
+    event.preventDefault()
+    setMessage(BILLBOARD.reply.nothing)
   }
-  event.preventDefault()
-  setMessage(BILLBOARD.reply.nothing)
-}
 
 function barMarks(billboard: BillboardModel, marks: Marks) {
   return {
-    summary: BILLBOARD.reply.summary({ ...markCounts(billboard, marks), mood: false }, titleKind(billboard)),
+    summary: BILLBOARD.reply.summary(
+      { ...markCounts(billboard, marks), mood: false },
+      titleKind(billboard),
+    ),
     moods: otherMoods(billboard, marks),
     panel: movedPanelWords(billboard, marks),
   }
@@ -1898,7 +2365,10 @@ export function Billboard(props: BillboardProps) {
 /** The Dono still answers the Cartaz: it is open, has films and its Hoje
  * é este is not confirmed (#966: the Votos closed, so Trocar, Já vi and
  * Enviar no longer apply). */
-const isReplying = (billboard: BillboardModel) => billboard.open && billboard.films.length > 0 && billboard.tonight?.confirmed !== true
+const isReplying = (billboard: BillboardModel) =>
+  billboard.open &&
+  billboard.films.length > 0 &&
+  billboard.tonight?.confirmed !== true
 
 /** The Cartaz, inside its kind's words (#804). */
 function KindedBillboard(props: BillboardProps) {
@@ -1910,7 +2380,13 @@ function KindedBillboard(props: BillboardProps) {
   if (!replying) return body
   return (
     <>
-      <ReplyForm action={props.action} onSubmit={reply.submit} text={reply.text} addition={marks.addition} busy={props.post?.busy}>
+      <ReplyForm
+        action={props.action}
+        onSubmit={reply.submit}
+        text={reply.text}
+        addition={marks.addition}
+        busy={props.post?.busy}
+      >
         <InReplyForm.Provider value>{body}</InReplyForm.Provider>
       </ReplyForm>
       <CardWantedForms films={billboard.films.map((film) => film.id)} />
@@ -1935,7 +2411,12 @@ function BillboardBody({
   const { marks } = reply
   // The bar only once something is marked (#1533), or while it has
   // something to say: a send that runs, a question about the words.
-  const barred = replying && (hasMarks(reply.text) || Boolean(post?.sending) || unread !== undefined || reply.message !== '')
+  const barred =
+    replying &&
+    (hasMarks(reply.text) ||
+      Boolean(post?.sending) ||
+      unread !== undefined ||
+      reply.message !== '')
   const redone = useRedone(billboard, justSent && !redoSaid, since, {
     busy: post?.busy,
     addition: marks.addition,
@@ -1946,7 +2427,11 @@ function BillboardBody({
   const bar = barred && (
     <ReplyBar
       {...barMarks(billboard, marks)}
-      message={post?.sending && redoesList(billboard, marks) ? BILLBOARD.reply.redoing : reply.message}
+      message={
+        post?.sending && redoesList(billboard, marks)
+          ? BILLBOARD.reply.redoing
+          : reply.message
+      }
       sending={post?.sending}
       unread={unread}
       addition={marks.addition}
@@ -1958,7 +2443,15 @@ function BillboardBody({
     <div className="flex flex-col gap-2xl">
       <PageTop
         billboard={billboard}
-        shelf={<Shelf billboard={billboard} replying={replying} marks={marks} change={reply.change} onEditAddition={unread?.change} />}
+        shelf={
+          <Shelf
+            billboard={billboard}
+            replying={replying}
+            marks={marks}
+            change={reply.change}
+            onEditAddition={unread?.change}
+          />
+        }
         after={after}
         request={request}
         legend={legend}
@@ -2021,20 +2514,26 @@ function useRedone(
   billboard: BillboardModel,
   justSent: boolean,
   since: number | undefined,
-  { busy, addition, docked }: { busy: boolean | undefined; addition: string; docked: boolean },
+  {
+    busy,
+    addition,
+    docked,
+  }: { busy: boolean | undefined; addition: string; docked: boolean },
 ) {
   const [state, setState] = useState<{
     version: number
     toast: 'shown' | 'closed' | 'why' | 'focus'
   }>({ version: billboard.version, toast: 'shown' })
   const toast = state.version === billboard.version ? state.toast : 'shown'
-  const set = (next: 'closed' | 'why' | 'focus') => setState({ version: billboard.version, toast: next })
+  const set = (next: 'closed' | 'why' | 'focus') =>
+    setState({ version: billboard.version, toast: next })
   // The acrescentar as the toast found it: her typing closes it (#1351).
   const [typed, setTyped] = useState(addition)
   const typing = addition !== typed
   if (typing) setTyped(addition)
   // Her next send closes it: what it said is about the list she answers.
-  if ((busy || typing) && toast === 'shown') set(focusInToast() ? 'focus' : 'closed')
+  if ((busy || typing) && toast === 'shown')
+    set(focusInToast() ? 'focus' : 'closed')
   const scripted = useSyncExternalStore(
     billboardNoStore,
     () => true,
@@ -2052,7 +2551,10 @@ function useRedone(
         onWhy={() => set('why')}
       />
     ) : null,
-    line: justSent && !shown ? { since, why: toast === 'why', focus: toast === 'focus' } : null,
+    line:
+      justSent && !shown
+        ? { since, why: toast === 'why', focus: toast === 'focus' }
+        : null,
   }
 }
 
@@ -2093,7 +2595,14 @@ function PageTop({
           </div>
         )}
         <ShortfallStrip billboard={billboard} />
-        {billboard.open && redone && <Dropped billboard={billboard} since={redone.since} why={redone.why} focus={redone.focus} />}
+        {billboard.open && redone && (
+          <Dropped
+            billboard={billboard}
+            since={redone.since}
+            why={redone.why}
+            focus={redone.focus}
+          />
+        )}
       </div>
       {shelf}
       {after}
@@ -2113,14 +2622,26 @@ type ShelfProps = {
 
 /** The shelf: why it is empty, what the Restrições took out, "Nada
  * agradou?", the Filme escolhido and the cards. */
-function Shelf({ billboard, replying, marks, change, onEditAddition }: ShelfProps) {
+function Shelf({
+  billboard,
+  replying,
+  marks,
+  change,
+  onEditAddition,
+}: ShelfProps) {
   const empty = billboard.films.length === 0
   return (
     <>
-      {empty && <p className="text-fg-2">{BILLBOARD.empty(titleKind(billboard))}</p>}
+      {empty && (
+        <p className="text-fg-2">{BILLBOARD.empty(titleKind(billboard))}</p>
+      )}
       {replying && (
         <>
-          <RemovedStrip billboard={billboard} bringBack={marks.bringBack ?? []} onChange={(bringBack) => change({ ...marks, bringBack })} />
+          <RemovedStrip
+            billboard={billboard}
+            bringBack={marks.bringBack ?? []}
+            onChange={(bringBack) => change({ ...marks, bringBack })}
+          />
           <AskRequest
             billboard={billboard}
             marks={marks}
@@ -2133,7 +2654,12 @@ function Shelf({ billboard, replying, marks, change, onEditAddition }: ShelfProp
         </>
       )}
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
-      <Cards billboard={billboard} replying={replying} marks={marks} change={change} />
+      <Cards
+        billboard={billboard}
+        replying={replying}
+        marks={marks}
+        change={change}
+      />
     </>
   )
 }
@@ -2141,7 +2667,11 @@ function Shelf({ billboard, replying, marks, change, onEditAddition }: ShelfProp
 type Film = BillboardModel['films'][number]
 
 /** A film without the lines and the "sem fato" its section says once. */
-const withoutShared = (film: Film, shared: ReadonlySet<string>, without: ReadonlySet<string>) =>
+const withoutShared = (
+  film: Film,
+  shared: ReadonlySet<string>,
+  without: ReadonlySet<string>,
+) =>
   shared.size === 0 && without.size === 0
     ? film
     : {
@@ -2151,14 +2681,25 @@ const withoutShared = (film: Film, shared: ReadonlySet<string>, without: Readonl
       }
 
 /** A film's marks changed: Trocar follows a Já vi with `unseen`. */
-const filmChange = (billboard: BillboardModel, marks: Marks, change: (next: Marks) => void, film: Film) => (next: FilmMarks) =>
-  change({
-    ...marks,
-    films: {
-      ...marks.films,
-      [film.id]: withSwap(marksOf(marks, film.id), next, billboard.request.unseen),
-    },
-  })
+const filmChange =
+  (
+    billboard: BillboardModel,
+    marks: Marks,
+    change: (next: Marks) => void,
+    film: Film,
+  ) =>
+  (next: FilmMarks) =>
+    change({
+      ...marks,
+      films: {
+        ...marks.films,
+        [film.id]: withSwap(
+          marksOf(marks, film.id),
+          next,
+          billboard.request.unseen,
+        ),
+      },
+    })
 
 /** The lines a section's films share, said once above them, and its
  * Motivo's reason: the shared lines that do not weigh against. */
@@ -2197,7 +2738,9 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
       first={film.id === billboard.films[0]?.id}
       level={grouped ? 3 : 2}
       marks={replying ? marksOf(marks, film.id) : undefined}
-      onChange={replying ? filmChange(billboard, marks, change, film) : undefined}
+      onChange={
+        replying ? filmChange(billboard, marks, change, film) : undefined
+      }
     />
   )
   if (!grouped) return <>{billboard.films.map((film) => card(film))}</>
@@ -2209,9 +2752,17 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
       {billboard.sections.map((section) => {
         const films = section.films.flatMap((id) => byId.get(id) ?? [])
         const { shared, without, own, none, reason } = sectionLines(films)
-        if (reason.length > 0 && !reasons.has(section.title)) reasons.set(section.title, reason)
+        if (reason.length > 0 && !reasons.has(section.title))
+          reasons.set(section.title, reason)
         return (
-          <Section key={section.films[0]} section={section} link={sectionLink(films)} shared={shared} without={without} people={billboard.attendees}>
+          <Section
+            key={section.films[0]}
+            section={section}
+            link={sectionLink(films)}
+            shared={shared}
+            without={without}
+            people={billboard.attendees}
+          >
             {films.map((film) =>
               card(
                 withReason(
@@ -2233,7 +2784,11 @@ function Cards({ billboard, replying, marks, change }: CardsProps) {
  * section that comes back; its own section says the reason above its
  * cards. */
 const withReason = (film: Film, reason: readonly BillboardLine[]): Film =>
-  reason.length > 0 && film.lines.length > 0 && film.lines.every((line) => line.against) ? { ...film, lines: [...reason, ...film.lines] } : film
+  reason.length > 0 &&
+  film.lines.length > 0 &&
+  film.lines.every((line) => line.against)
+    ? { ...film, lines: [...reason, ...film.lines] }
+    : film
 
 /** A section by Motivo (DESIGN.md, Seção do Cartaz): the title beside a 4px bar
  * in ink (the stamp's violet for the Aposta), "Também ..." when
@@ -2259,10 +2814,15 @@ function Section({
   const bet = section.kind === 'bet'
   return (
     <section aria-labelledby={id} className="flex flex-col gap-lg">
-      <h2 id={id} className={`scroll-mt-24 text-title-l text-balance font-stretch-semi-condensed ${bet ? 'text-mark-ink' : 'text-fg'}`}>
+      <h2
+        id={id}
+        className={`scroll-mt-24 text-title-l text-balance font-stretch-semi-condensed ${bet ? 'text-mark-ink' : 'text-fg'}`}
+      >
         {section.again ? BILLBOARD.section.again(title, section.kind) : title}
       </h2>
-      {(shared.length > 0 || without.length > 0) && <SharedLines lines={shared} without={without} people={people} />}
+      {(shared.length > 0 || without.length > 0) && (
+        <SharedLines lines={shared} without={without} people={people} />
+      )}
       {children}
     </section>
   )
@@ -2271,29 +2831,42 @@ function Section({
 /** The one elo the lines for a section's films go through (#1644), the
  * lines against them left out; null with none or more than one. */
 function sectionLink(films: readonly Film[]): LineLink | null {
-  const links = new Set(films.flatMap((film) => film.lines.filter((line) => !line.against).map(lineLink)))
+  const links = new Set(
+    films.flatMap((film) =>
+      film.lines.filter((line) => !line.against).map(lineLink),
+    ),
+  )
   links.delete(null)
   const [only] = links
   return links.size === 1 && only !== undefined ? only : null
 }
 
 /** An Evidência line by what it says and whose it is. */
-const lineKey = (line: BillboardLine) => `${line.people.join(' ')}:${line.strength}:${line.against}:${line.text}`
+const lineKey = (line: BillboardLine) =>
+  `${line.people.join(' ')}:${line.strength}:${line.against}:${line.text}`
 
 /** The lines every film of a section has, when it has two films or more
  * (#272): said once under the title, so each card keeps what is its own. */
-function sharedLines(films: readonly BillboardModel['films'][number][]): BillboardLine[] {
+function sharedLines(
+  films: readonly BillboardModel['films'][number][],
+): BillboardLine[] {
   const [first, ...rest] = films
   if (!first || rest.length === 0) return []
-  return first.lines.filter((line) => rest.every((film) => film.lines.some((l) => lineKey(l) === lineKey(line))))
+  return first.lines.filter((line) =>
+    rest.every((film) => film.lines.some((l) => lineKey(l) === lineKey(line))),
+  )
 }
 
 /** The Presentes with no Fato about any film of a section of two films
  * or more (#272): said once with its shared lines, never lost with them. */
-function sharedWithoutFact(films: readonly BillboardModel['films'][number][]): string[] {
+function sharedWithoutFact(
+  films: readonly BillboardModel['films'][number][],
+): string[] {
   const [first, ...rest] = films
   if (!first || rest.length === 0) return []
-  return first.withoutFact.filter((slug) => rest.every((film) => film.withoutFact.includes(slug)))
+  return first.withoutFact.filter((slug) =>
+    rest.every((film) => film.withoutFact.includes(slug)),
+  )
 }
 
 /** The shared lines and who has no Fato, under a section's title, folded
@@ -2313,7 +2886,11 @@ function SharedLines({
   const absent = new Set(without)
   const nobody = people.filter((p) => absent.has(p.slug))
   const kind = useTitleKind()
-  const none = nobody.length > 0 && <li className="text-body-m text-fg-2">{BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}</li>
+  const none = nobody.length > 0 && (
+    <li className="text-body-m text-fg-2">
+      {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}
+    </li>
+  )
   if (lines.length === 0)
     return (
       <ul aria-label={BILLBOARD.shared} className="flex flex-col">
@@ -2324,9 +2901,15 @@ function SharedLines({
     <details className="group/shared">
       <summary className="flex min-h-touch cursor-pointer list-none items-center gap-xs text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
         <span>{BILLBOARD.sharedCount(lines.length)}</span>
-        <InlineIcon name="chevron" className="size-4 shrink-0 transition-[rotate] group-open/shared:rotate-180 motion-reduce:transition-none" />
+        <InlineIcon
+          name="chevron"
+          className="size-4 shrink-0 transition-[rotate] group-open/shared:rotate-180 motion-reduce:transition-none"
+        />
       </summary>
-      <ul aria-label={BILLBOARD.shared} className="flex flex-col gap-2.25 pt-xs pl-md">
+      <ul
+        aria-label={BILLBOARD.shared}
+        className="flex flex-col gap-2.25 pt-xs pl-md"
+      >
         {lines.map((line) => (
           <BillboardEvidence key={lineKey(line)} line={line} people={known} />
         ))}
@@ -2458,12 +3041,15 @@ const EXAMPLE = {
   predicted: 'previsto',
   why: 'Por que cada um vai gostar',
   /** A Presente with no Fato about the film: said, never guessed. */
-  withoutFact: (person: string) => `${person}: sem fato sobre este filme. O filmes diz quando não sabe.`,
+  withoutFact: (person: string) =>
+    `${person}: sem fato sobre este filme. O filmes diz quando não sabe.`,
   votes: 'Votos',
   yes: 'sim',
   /** "Iara: sim, em 1º lugar", for a screen reader. */
-  voteLabel: (vote: ExampleVote) => `${vote.person}: sim, em ${vote.place} lugar`,
-  dropped: 'Saiu da lista: Sessão Maldita. Iara votou não, e um não basta para trocar o filme.',
+  voteLabel: (vote: ExampleVote) =>
+    `${vote.person}: sim, em ${vote.place} lugar`,
+  dropped:
+    'Saiu da lista: Sessão Maldita. Iara votou não, e um não basta para trocar o filme.',
   films: FILMS,
   cta: {
     title: 'Monte o Cartaz da sua noite',
@@ -2487,7 +3073,10 @@ const EXAMPLE = {
 function ExampleTonight() {
   const { tonight } = EXAMPLE
   return (
-    <section aria-labelledby="exemplo-hoje" className="flex flex-col gap-1 rounded-md border border-line bg-raised p-4">
+    <section
+      aria-labelledby="exemplo-hoje"
+      className="flex flex-col gap-1 rounded-md border border-line bg-raised p-4"
+    >
       <h2 id="exemplo-hoje" className="text-overline text-fg-2 uppercase">
         {tonight.label}
       </h2>
@@ -2507,7 +3096,10 @@ function ExampleVotes({ votes }: { votes: readonly ExampleVote[] }) {
         {votes.map((vote) => (
           <li key={vote.person} className="text-control-s">
             <span className="sr-only">{EXAMPLE.voteLabel(vote)}</span>
-            <span aria-hidden="true" className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="inline-flex items-center gap-1.5"
+            >
               {vote.person}
               <Sticker kind="yes">{EXAMPLE.yes}</Sticker>
               <span className="text-fg-2 tabular-nums">{vote.place}</span>
@@ -2527,7 +3119,11 @@ function ExampleWhy({ film }: { film: ExampleFilm }) {
       <h4 className="text-title-s">{EXAMPLE.why}</h4>
       <ul className="flex flex-col gap-2">
         {film.lines.map((line) => (
-          <EvidenceLine key={line.person} strength={line.strength} source={line.source}>
+          <EvidenceLine
+            key={line.person}
+            strength={line.strength}
+            source={line.source}
+          >
             <strong className="font-semibold">{line.person}</strong>
             {': '}
             <EvidenceText text={line.text} />
@@ -2545,10 +3141,19 @@ function ExampleWhy({ film }: { film: ExampleFilm }) {
 
 /** One film of the list: its number and written cover, its facts, the
  * Nota prevista of whoever has one, the "Por que" and the Votos. */
-function ExampleFilmCard({ film, position }: { film: ExampleFilm; position: number }) {
+function ExampleFilmCard({
+  film,
+  position,
+}: {
+  film: ExampleFilm
+  position: number
+}) {
   return (
     <li className="grid grid-cols-[88px_1fr] gap-x-4 gap-y-3 rounded-md border border-line bg-raised p-4 min-[900px]:grid-cols-[128px_1fr]">
-      <BillboardExamplePoster title={film.title} className="self-start min-[900px]:row-span-2" />
+      <BillboardExamplePoster
+        title={film.title}
+        className="self-start min-[900px]:row-span-2"
+      />
       <div className="flex min-w-0 flex-col gap-1">
         <h3 className="flex items-start gap-2 text-title-m font-stretch-condensed">
           <PriceSticker compact>{position}</PriceSticker>
@@ -2557,7 +3162,10 @@ function ExampleFilmCard({ film, position }: { film: ExampleFilm; position: numb
         <p className="text-caption text-fg-2">{film.facts.join(' · ')}</p>
         {film.predicted.length > 0 && (
           <p className="text-control-s text-mark-ink tabular-nums">
-            {[EXAMPLE.predicted, ...film.predicted.map((p) => `${p.person} ${p.value}`)].join(' · ')}
+            {[
+              EXAMPLE.predicted,
+              ...film.predicted.map((p) => `${p.person} ${p.value}`),
+            ].join(' · ')}
           </p>
         )}
       </div>
@@ -2573,12 +3181,18 @@ function ExampleFilmCard({ film, position }: { film: ExampleFilm; position: numb
 function ExampleNext({ signedIn }: { signedIn: boolean }) {
   const { cta } = EXAMPLE
   return (
-    <section aria-labelledby="exemplo-entrar" className="flex flex-col items-start gap-3 border-t border-line pt-6">
+    <section
+      aria-labelledby="exemplo-entrar"
+      className="flex flex-col items-start gap-3 border-t border-line pt-6"
+    >
       <h2 id="exemplo-entrar" className="text-title-m">
         {cta.title}
       </h2>
       <p className="text-body-m text-pretty text-fg-2">{cta.lead}</p>
-      <AppLink href={signedIn ? '/' : '/auth/google'} className={buttonClass({ className: 'w-full sm:w-auto' })}>
+      <AppLink
+        href={signedIn ? '/' : '/auth/google'}
+        className={buttonClass({ className: 'w-full sm:w-auto' })}
+      >
         {signedIn ? cta.home : cta.signIn}
       </AppLink>
     </section>
@@ -2595,25 +3209,41 @@ export function BillboardExample({
   return (
     <div className="flex min-h-dvh flex-col bg-canvas">
       <BrandBar column="max-w-page" />
-      <SessionFrame back={signedIn ? EXAMPLE.cta.home : EXAMPLE.back} backTo={signedIn ? '/' : '/entrar'}>
+      <SessionFrame
+        back={signedIn ? EXAMPLE.cta.home : EXAMPLE.back}
+        backTo={signedIn ? '/' : '/entrar'}
+      >
         <header className="flex flex-col gap-2">
-          <p className="text-overline text-fg-2 uppercase">{EXAMPLE.overline}</p>
-          <h1 className="text-display text-balance font-stretch-condensed">{EXAMPLE.title}</h1>
+          <p className="text-overline text-fg-2 uppercase">
+            {EXAMPLE.overline}
+          </p>
+          <h1 className="text-display text-balance font-stretch-condensed">
+            {EXAMPLE.title}
+          </h1>
           <p className="text-body-m text-pretty text-fg-2">{EXAMPLE.lead}</p>
         </header>
         <ShelfLabel items={request.items} note={request.speech} />
         <ExampleTonight />
-        <section aria-labelledby="exemplo-filmes" className="flex flex-col gap-3">
+        <section
+          aria-labelledby="exemplo-filmes"
+          className="flex flex-col gap-3"
+        >
           <h2 id="exemplo-filmes" className="text-title-m">
             {EXAMPLE.filmsLabel}
           </h2>
           <EvidenceKey />
           <ol className="flex flex-col gap-3">
             {EXAMPLE.films.map((film, index) => (
-              <ExampleFilmCard key={film.title} film={film} position={index + 1} />
+              <ExampleFilmCard
+                key={film.title}
+                film={film}
+                position={index + 1}
+              />
             ))}
           </ol>
-          <p className="text-caption text-pretty text-fg-2">{EXAMPLE.dropped}</p>
+          <p className="text-caption text-pretty text-fg-2">
+            {EXAMPLE.dropped}
+          </p>
         </section>
         <ExampleNext signedIn={signedIn} />
       </SessionFrame>

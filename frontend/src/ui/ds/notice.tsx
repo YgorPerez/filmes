@@ -30,9 +30,17 @@ export function Notice({
         className,
       )}
     >
-      {tone === 'ok' && <Icon name="check" size={20} className="mt-px shrink-0 text-ok" />}
-      {tone === 'alert' && <Icon name="alert" size={20} className="mt-px shrink-0 text-error" />}
-      {Tag === 'p' ? <span className="min-w-0">{children}</span> : <div className="min-w-0">{children}</div>}
+      {tone === 'ok' && (
+        <Icon name="check" size={20} className="mt-px shrink-0 text-ok" />
+      )}
+      {tone === 'alert' && (
+        <Icon name="alert" size={20} className="mt-px shrink-0 text-error" />
+      )}
+      {Tag === 'p' ? (
+        <span className="min-w-0">{children}</span>
+      ) : (
+        <div className="min-w-0">{children}</div>
+      )}
     </Tag>
   )
 }
@@ -42,10 +50,23 @@ export function Notice({
 // drops the box for the shell's strip under the top bar, and `className` adds the place's own (the surface on a card,
 // the width).
 
-export function Alert({ strip = false, className = '', children }: { strip?: boolean; className?: string; children: ReactNode }) {
-  const box = strip ? '' : 'rounded-field border-(length:--border-width-stroke) border-ink px-lg py-md'
+export function Alert({
+  strip = false,
+  className = '',
+  children,
+}: {
+  strip?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  const box = strip
+    ? ''
+    : 'rounded-field border-(length:--border-width-stroke) border-ink px-lg py-md'
   return (
-    <p role="alert" className={`flex items-start gap-sm text-ink ${box} ${className}`}>
+    <p
+      role="alert"
+      className={`flex items-start gap-sm text-ink ${box} ${className}`}
+    >
       <InlineIcon name="alert" className="mt-px size-[18px]" />
       <span>{children}</span>
     </p>
@@ -54,7 +75,10 @@ export function Alert({ strip = false, className = '', children }: { strip?: boo
 
 export function PlainNotice({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className="rounded-field border border-rule bg-surface-2 px-3 py-2.5">
+    <p
+      role="status"
+      className="rounded-field border border-rule bg-surface-2 px-3 py-2.5"
+    >
       {children}
     </p>
   )
@@ -63,7 +87,8 @@ export function PlainNotice({ children }: { children: ReactNode }) {
 /** What a form posted by `fetch` says when its post got no answer to go
  * by (`useMutationSubmit`'s `failed`): the server may have done it, so the Dono
  * looks before sending it again. */
-export const POST_FAILED = 'Não deu para confirmar o envio. Confira a conexão e, se nada mudou, tente de novo.'
+export const POST_FAILED =
+  'Não deu para confirmar o envio. Confira a conexão e, se nada mudou, tente de novo.'
 
 export function PostFailed({ failed }: { failed: boolean }) {
   return failed ? <Alert>{POST_FAILED}</Alert> : null

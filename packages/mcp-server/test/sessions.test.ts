@@ -9,7 +9,8 @@ describe('sessions', () => {
   describe('open_sessions and record_feedback', () => {
     test('nothing closes with no film, and film with it is refused', async () => {
       const { ok, call } = await connect(useFixture())
-      const session = (await ok('recommend', { attendees: ['iara'] })).session.id
+      const session = (await ok('recommend', { attendees: ['iara'] })).session
+        .id
 
       assert.match(
         failureText(
@@ -21,7 +22,10 @@ describe('sessions', () => {
         ),
         /film ou nothing/,
       )
-      assert.match(failureText(await call('record_feedback', { session })), /film ou nothing/)
+      assert.match(
+        failureText(await call('record_feedback', { session })),
+        /film ou nothing/,
+      )
 
       const nothing = await ok('record_feedback', { session, nothing: true })
       assert.equal(nothing.chosen, null)
@@ -29,10 +33,16 @@ describe('sessions', () => {
 
     test('correct replaces the Feedback of a told Session (#344)', async () => {
       const { ok, call } = await connect(useFixture())
-      const session = (await ok('recommend', { attendees: ['iara'] })).session.id
+      const session = (await ok('recommend', { attendees: ['iara'] })).session
+        .id
       await ok('record_feedback', { session, nothing: true })
 
-      assert.match(failureText(await call('record_feedback', { session, film: 'Noite de Estreia' })), /já tem Feedback/)
+      assert.match(
+        failureText(
+          await call('record_feedback', { session, film: 'Noite de Estreia' }),
+        ),
+        /já tem Feedback/,
+      )
       const corrected = await ok('record_feedback', {
         session,
         film: 'Noite de Estreia',
@@ -43,7 +53,8 @@ describe('sessions', () => {
 
     test('a rating outside the 1-10 scale is refused', async () => {
       const { ok, call } = await connect(useFixture())
-      const session = (await ok('recommend', { attendees: ['iara'] })).session.id
+      const session = (await ok('recommend', { attendees: ['iara'] })).session
+        .id
 
       assert.match(
         failureText(
@@ -78,7 +89,8 @@ describe('session edit', () => {
     return { session, film }
   }
 
-  const sessionNotas = (id: string) => consult(`SELECT count(*) FROM notas WHERE sessao = '${id}'`)
+  const sessionNotas = (id: string) =>
+    consult(`SELECT count(*) FROM notas WHERE sessao = '${id}'`)
 
   const sessionFile = (id: string) => doc('sessions', `${id}.md`)
 
@@ -87,7 +99,10 @@ describe('session edit', () => {
       const connected = await connect(useFixture())
       const { session } = await toldSession(connected)
 
-      assert.deepEqual(await connected.ok('delete_session', { session, mode: 'erase' }), { session })
+      assert.deepEqual(
+        await connected.ok('delete_session', { session, mode: 'erase' }),
+        { session },
+      )
 
       assert.equal(connected.fixture.docs.exists(sessionFile(session)), false)
       const { rows } = await connected.fixture.ok(sessionNotas(session))
@@ -104,7 +119,13 @@ describe('session edit', () => {
       })
       const session = first.session.id
       const [vetoed, kept, alsoKept] = first.films
-      await connected.fixture.ok(personVeto({ person: 'iara', target: vetoed.id, text: 'não vejo este' }))
+      await connected.fixture.ok(
+        personVeto({
+          person: 'iara',
+          target: vetoed.id,
+          text: 'não vejo este',
+        }),
+      )
 
       const edited = await connected.ok('edit_attendees', {
         session,
@@ -115,7 +136,10 @@ describe('session edit', () => {
       assert.deepEqual(edited.attendees, ['bruno', 'iara'])
       assert.deepEqual(edited.kept, [kept.id, alsoKept.id])
       assert.deepEqual(
-        edited.dropped.map((d: { id: string; cause: string }) => [d.id, d.cause]),
+        edited.dropped.map((d: { id: string; cause: string }) => [
+          d.id,
+          d.cause,
+        ]),
         [[vetoed.id, 'veto']],
       )
     })
@@ -126,7 +150,8 @@ describe('session edit', () => {
       const connected = await connect(useFixture())
       const first = await connected.ok('recommend', { attendees: ['dono'] })
       const session = first.session.id
-      const panelOf = async () => (await connected.ok('billboard', { session })).billboard.panel
+      const panelOf = async () =>
+        (await connected.ok('billboard', { session })).billboard.panel
 
       await connected.ok('edit_session_request', {
         session,
@@ -176,11 +201,14 @@ describe('tonight', () => {
       assert.equal(shown.billboard.tonight.confirmed, false)
       assert.deepEqual(shown.billboard.tonight.waiting, ['bruno'])
 
-      assert.deepEqual(await connected.ok('confirm_tonight', { session, film: films[0] }), {
-        session: { id: session, file: `sessions/${session}.md` },
-        film: films[0],
-        title: shown.billboard.tonight.title,
-      })
+      assert.deepEqual(
+        await connected.ok('confirm_tonight', { session, film: films[0] }),
+        {
+          session: { id: session, file: `sessions/${session}.md` },
+          film: films[0],
+          title: shown.billboard.tonight.title,
+        },
+      )
       const after = await connected.ok('billboard', { session })
       assert.equal(after.billboard.tonight.confirmed, true)
       const refused = await connected.fixture.run(
@@ -199,7 +227,8 @@ describe('tonight', () => {
 describe('seen', () => {
   // Bruno has 11 Notas: with a minimum of 10 he has his own scale, and Teo,
   // with none, is below it.
-  const own = (fixture: Fixture) => weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10')
+  const own = (fixture: Fixture) =>
+    weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10')
 
   describe('record_seen', () => {
     test('a Nota off the scale records nothing', async () => {
@@ -228,7 +257,12 @@ describe('seen', () => {
       )
       const [teo] = output.seenCheck.people
       assert.ok(teo.films.length > 0 && teo.films.length <= 30)
-      assert.deepEqual(Object.keys(teo.films[0]).sort(), ['id', 'poster', 'title', 'year'])
+      assert.deepEqual(Object.keys(teo.films[0]).sort(), [
+        'id',
+        'poster',
+        'title',
+        'year',
+      ])
       const shown = await ok('billboard', { session: output.session.id })
       assert.deepEqual(shown.seenCheck, output.seenCheck)
     })

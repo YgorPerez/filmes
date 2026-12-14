@@ -12,7 +12,11 @@ import {
   parseMarkdown,
   isSequence,
 } from '../data/yaml.ts'
-import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
 import { type ResultCache, Run, AccountAccess } from '../runtime/Run.ts'
 import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
 import { readPersonBySlug } from '../people/people.ts'
@@ -21,7 +25,14 @@ import { importDayItem } from './history-day.ts'
 import { diaryWatchItems } from './history.ts'
 import { importDayTargetParts, watchedTargetParts } from './target-names.ts'
 import { watchedFilms } from './watched.ts'
-import { type SocialItem, type Visibility, visibilityFor, type Viewer, hiddenNotice, type HiddenNotice } from './visibility.ts'
+import {
+  type SocialItem,
+  type Visibility,
+  visibilityFor,
+  type Viewer,
+  hiddenNotice,
+  type HiddenNotice,
+} from './visibility.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 
 // The Comentários públicos' documents (#601, map #459): one per file, at `comments/<kind>/<id>/<comment>.md` in the
@@ -57,7 +68,8 @@ interface CommentPath {
 }
 
 /** `comments/<kind>/<id>/<comment>.md`. */
-export const commentPath = (target: string, id: string) => `${COMMENTS_FOLDER}/${target.replace(':', '/')}/${id}.md`
+export const commentPath = (target: string, id: string) =>
+  `${COMMENTS_FOLDER}/${target.replace(':', '/')}/${id}.md`
 
 /** Every comment's path, with its target and id. */
 const commentPaths = Effect.gen(function* () {
@@ -86,39 +98,61 @@ const field = (fields: YamlMapping, key: string) => {
   return value === undefined || value === null ? null : pyStrValue(value)
 }
 
-const readComment = ({ path, target, id }: CommentPath): Effect.Effect<PublicComment, EngineError, DataStore> =>
+const readComment = ({
+  path,
+  target,
+  id,
+}: CommentPath): Effect.Effect<PublicComment, EngineError, DataStore> =>
   Effect.gen(function* () {
     const { frontmatter, body } = yield* readMarkdown(path)
     const fields: YamlMapping = isMapping(frontmatter) ? frontmatter : new Map()
     const author = field(fields, 'author')
     const written = field(fields, 'written')
     const edited = field(fields, 'edited')
-    if (author === null || written === null || !isIsoDate(written) || (edited !== null && !isIsoDate(edited)))
-      return yield* engineError('invalid_data', `${yield* (yield* DataStore).locate(path)}: Comentário público inválido`)
+    if (
+      author === null ||
+      written === null ||
+      !isIsoDate(written) ||
+      (edited !== null && !isIsoDate(edited))
+    )
+      return yield* engineError(
+        'invalid_data',
+        `${yield* (yield* DataStore).locate(path)}: Comentário público inválido`,
+      )
     return { id, target, author, text: body.trimEnd(), written, edited }
   })
 
 /** Every comment, oldest first. */
-export const readPublicComments: Effect.Effect<readonly PublicComment[], EngineError, DataStore> = Effect.flatMap(
-  commentPaths,
-  (paths) => Effect.map(Effect.forEach(paths, readComment), (comments) => comments.toSorted(oldestFirst)),
+export const readPublicComments: Effect.Effect<
+  readonly PublicComment[],
+  EngineError,
+  DataStore
+> = Effect.flatMap(commentPaths, (paths) =>
+  Effect.map(Effect.forEach(paths, readComment), (comments) =>
+    comments.toSorted(oldestFirst),
+  ),
 )
 
 /** By the day written, then the number of that day. */
 const oldestFirst = (a: PublicComment, b: PublicComment): number => {
-  const key = (c: PublicComment) => c.id.replace(/\d+$/, (n) => n.padStart(9, '0'))
+  const key = (c: PublicComment) =>
+    c.id.replace(/\d+$/, (n) => n.padStart(9, '0'))
   return key(a) < key(b) ? -1 : 1
 }
 
 /** The comment with that id, or `null`. */
-const findPublicComment = (id: string): Effect.Effect<PublicComment | null, EngineError, DataStore> =>
+const findPublicComment = (
+  id: string,
+): Effect.Effect<PublicComment | null, EngineError, DataStore> =>
   Effect.gen(function* () {
     const found = (yield* commentPaths).find((p) => p.id === id)
     return found === undefined ? null : yield* readComment(found)
   })
 
 /** Writes the comment whole. */
-const writePublicComment = (said: PublicComment): Effect.Effect<void, EngineError, DataStore> =>
+const writePublicComment = (
+  said: PublicComment,
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.flatMap(DataStore, (store) =>
     store.write(
       commentPath(said.target, said.id),
@@ -126,7 +160,9 @@ const writePublicComment = (said: PublicComment): Effect.Effect<void, EngineErro
         new Map<string, YamlValue>([
           ['author', said.author],
           ['written', pyDate(said.written)],
-          ...(said.edited === null ? [] : [['edited', pyDate(said.edited)] as const]),
+          ...(said.edited === null
+            ? []
+            : [['edited', pyDate(said.edited)] as const]),
         ]),
         `${said.text}\n`,
       ),
@@ -134,8 +170,12 @@ const writePublicComment = (said: PublicComment): Effect.Effect<void, EngineErro
   )
 
 /** Deletes the comment's document. */
-export const removePublicComment = (said: PublicComment): Effect.Effect<void, EngineError, DataStore> =>
-  Effect.flatMap(DataStore, (store) => store.remove(commentPath(said.target, said.id)))
+export const removePublicComment = (
+  said: PublicComment,
+): Effect.Effect<void, EngineError, DataStore> =>
+  Effect.flatMap(DataStore, (store) =>
+    store.remove(commentPath(said.target, said.id)),
+  )
 
 // Alvos (#601, map #459): a social item named by `<kind>:<id>`, as the Curtidas, the Comentários públicos and the Moderação
 // (#603) name what they are about. `diary:2026-11-20-1` is a watch of the Histórico that was that entry of the Diário
@@ -178,30 +218,45 @@ const diaryOwners = (ids: readonly string[]) =>
         ),
       ),
     ),
-    (rows) => new Map(rows.map((row) => [String(row['entry']), String(row['person'])])),
+    (rows) =>
+      new Map(rows.map((row) => [String(row['entry']), String(row['person'])])),
   )
 
 type FindError = EngineError | SqliteError
 
-const finders: Readonly<Record<string, (id: string) => Effect.Effect<SocialItem | null, FindError, Services>>> = {
+const finders: Readonly<
+  Record<
+    string,
+    (id: string) => Effect.Effect<SocialItem | null, FindError, Services>
+  >
+> = {
   diary: (id) =>
     Effect.flatMap(diaryOwners([id]), (owners) => {
       const owner = owners.get(id)
       return owner === undefined
         ? Effect.succeed(null)
-        : Effect.map(diaryWatchItems(owner), (items) => items.get(`diary:${id}`) ?? null)
+        : Effect.map(
+            diaryWatchItems(owner),
+            (items) => items.get(`diary:${id}`) ?? null,
+          )
     }),
   list: (id) =>
     Effect.map(readFilmList(id), (list) =>
-      list === null ? null : { owner: list.owner, visibility: list.visibility, hidden: false },
+      list === null
+        ? null
+        : { owner: list.owner, visibility: list.visibility, hidden: false },
     ),
   imports: (id) => {
     const day = importDayTargetParts(`imports:${id}`)
-    return day === null ? Effect.succeed(null) : importDayItem(day.handle, day.id)
+    return day === null
+      ? Effect.succeed(null)
+      : importDayItem(day.handle, day.id)
   },
   comment: (id) =>
     Effect.map(findPublicComment(id), (said) =>
-      said === null ? null : { owner: said.author, visibility: 'public', hidden: false },
+      said === null
+        ? null
+        : { owner: said.author, visibility: 'public', hidden: false },
     ),
 }
 
@@ -210,7 +265,11 @@ const finders: Readonly<Record<string, (id: string) => Effect.Effect<SocialItem 
  * read each. */
 const targetFinder = (
   targets: readonly string[],
-): Effect.Effect<(target: string) => Effect.Effect<SocialItem | null, FindError, Services>, FindError, Services> =>
+): Effect.Effect<
+  (target: string) => Effect.Effect<SocialItem | null, FindError, Services>,
+  FindError,
+  Services
+> =>
   Effect.gen(function* () {
     const marks = targets.flatMap((t) => watchedTargetParts(t) ?? [])
     const films = yield* watchedFilms(marks.map((mark) => mark.handle))
@@ -220,11 +279,15 @@ const targetFinder = (
       const name = parseTarget(t)
       return name?.kind === 'diary' ? [name.id] : []
     })
-    const owners: ReadonlyMap<string, string> = entries.length === 0 ? new Map() : yield* diaryOwners(entries)
+    const owners: ReadonlyMap<string, string> =
+      entries.length === 0 ? new Map() : yield* diaryOwners(entries)
     const diaries = new Map<string, SocialItem>()
     for (const owner of new Set(owners.values()))
-      for (const [target, item] of yield* diaryWatchItems(owner)) diaries.set(target, item)
-    const seen = (target: string): Effect.Effect<SocialItem | null, FindError, Services> => {
+      for (const [target, item] of yield* diaryWatchItems(owner))
+        diaries.set(target, item)
+    const seen = (
+      target: string,
+    ): Effect.Effect<SocialItem | null, FindError, Services> => {
       const mark = watchedTargetParts(target)
       if (mark === null) return Effect.succeed(null)
       const known = people.has(mark.handle)
@@ -235,7 +298,8 @@ const targetFinder = (
           exists
             ? {
                 owner: mark.handle,
-                visibility: shown?.has(mark.film) === true ? 'public' : 'private',
+                visibility:
+                  shown?.has(mark.film) === true ? 'public' : 'private',
                 hidden: false,
               }
             : null,
@@ -253,20 +317,28 @@ const targetFinder = (
               ? () => Effect.succeed(diaries.get(target) ?? null)
               : finders[name.kind]
       if (name === null || find === undefined) return Effect.succeed(null)
-      return Effect.map(find(name.id), (item) => (item === null ? null : { ...item, target }))
+      return Effect.map(find(name.id), (item) =>
+        item === null ? null : { ...item, target },
+      )
     }
   })
 
 /** Whether the Pessoa has a file. */
 const personExists = (slug: string) =>
-  Effect.map(readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)), (person) => person !== null)
+  Effect.map(
+    readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)),
+    (person) => person !== null,
+  )
 
 /** The item at `target`, with the target in it; `null` for none there or a
  * kind none of these is (a Perfil is the Moderação's own). */
-export const socialTarget = (target: string): Effect.Effect<SocialItem | null, FindError, Services> =>
+export const socialTarget = (
+  target: string,
+): Effect.Effect<SocialItem | null, FindError, Services> =>
   Effect.flatMap(targetFinder([target]), (find) => find(target))
 
-const notFound = (target: string) => engineError('not_found', `nada encontrado em '${target}'`)
+const notFound = (target: string) =>
+  engineError('not_found', `nada encontrado em '${target}'`)
 
 /** The target, when the rule's viewer sees it (her own private item too):
  * what the reads ask. A kind no Curtida or Comentário público is about is
@@ -274,7 +346,9 @@ const notFound = (target: string) => engineError('not_found', `nada encontrado e
 const visibleTarget = (
   rule: Visibility,
   target: string,
-  find: (target: string) => Effect.Effect<SocialItem | null, FindError, Services> = socialTarget,
+  find: (
+    target: string,
+  ) => Effect.Effect<SocialItem | null, FindError, Services> = socialTarget,
 ): Effect.Effect<SocialItem, FindError, Services> =>
   Effect.gen(function* () {
     const name = parseTarget(target)
@@ -291,7 +365,10 @@ const visibleTarget = (
 
 /** A public target the rule's viewer sees: what a Curtida or a Comentário
  * público may be about. Her own private item is `not_found` too. */
-const reactableTarget = (rule: Visibility, target: string): Effect.Effect<SocialItem, FindError, Services> =>
+const reactableTarget = (
+  rule: Visibility,
+  target: string,
+): Effect.Effect<SocialItem, FindError, Services> =>
   Effect.filterOrFail(
     visibleTarget(rule, target),
     (item) => item.visibility === 'public',
@@ -331,7 +408,9 @@ const decodeHeart = (file: string, item: YamlValue) => {
 }
 
 /** What the Pessoa hearted, as her document keeps it; none without one. */
-const readHearts = (slug: string): Effect.Effect<readonly Heart[], EngineError, DataStore> =>
+const readHearts = (
+  slug: string,
+): Effect.Effect<readonly Heart[], EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const path = heartsFile(slug)
@@ -339,8 +418,14 @@ const readHearts = (slug: string): Effect.Effect<readonly Heart[], EngineError, 
     if (text === null) return []
     const file = yield* store.locate(path)
     const { frontmatter } = yield* parseMarkdown(file, text)
-    const list = isMapping(frontmatter) ? (frontmatter.get('hearts') ?? []) : null
-    if (!isSequence(list)) return yield* engineError('invalid_data', `${file}: 'hearts' não é uma lista`)
+    const list = isMapping(frontmatter)
+      ? (frontmatter.get('hearts') ?? [])
+      : null
+    if (!isSequence(list))
+      return yield* engineError(
+        'invalid_data',
+        `${file}: 'hearts' não é uma lista`,
+      )
     return yield* Effect.forEach(list, (item) => decodeHeart(file, item))
   })
 
@@ -377,7 +462,8 @@ const writeHearts = (slug: string, hearts: readonly Heart[]) =>
   )
 
 /** The person of `hearts/<slug>.md`. */
-const heartsOwner = (path: string) => path.slice(HEARTS_FOLDER.length + 1, -'.md'.length)
+const heartsOwner = (path: string) =>
+  path.slice(HEARTS_FOLDER.length + 1, -'.md'.length)
 
 /** Takes the Curtidas on the targets that go out of every document but
  * those of `skip`, and out of the table (an account deletion, #606). */
@@ -401,7 +487,9 @@ export const forgetHearts = (
 
 /** Every `hearts/` document into the table (the rebuild step and the
  * start-up reload). */
-const loadHearts = (db: Connection): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+const loadHearts = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     yield* db.run('DELETE FROM hearts')
@@ -430,7 +518,11 @@ export interface HeartResult {
 const reactor = Effect.gen(function* () {
   const access = yield* AccountAccess
   if (access === null)
-    return yield* engineError('invalid_usage', 'só quem entrou com a própria Conta curte ou comenta', 'no_account')
+    return yield* engineError(
+      'invalid_usage',
+      'só quem entrou com a própria Conta curte ou comenta',
+      'no_account',
+    )
   return access.self
 })
 
@@ -439,17 +531,21 @@ const saveHearts = (
   input: HeartInput,
   message: string,
   self: string,
-  change: (hearts: readonly Heart[]) => Effect.Effect<readonly Heart[] | null, EngineError, Run>,
+  change: (
+    hearts: readonly Heart[],
+  ) => Effect.Effect<readonly Heart[] | null, EngineError, Run>,
 ) =>
   Effect.flatMap(DataStore, (store) =>
-    store.transactionFiles({ author: input.author ?? ENGINE_AUTHOR, message }, (db) =>
-      Effect.gen(function* () {
-        const changed = yield* change(yield* readHearts(self))
-        if (changed === null) return false
-        yield* writeHearts(self, changed)
-        if (db !== null) yield* syncHearts(db, self, changed)
-        return true
-      }),
+    store.transactionFiles(
+      { author: input.author ?? ENGINE_AUTHOR, message },
+      (db) =>
+        Effect.gen(function* () {
+          const changed = yield* change(yield* readHearts(self))
+          if (changed === null) return false
+          yield* writeHearts(self, changed)
+          if (db !== null) yield* syncHearts(db, self, changed)
+          return true
+        }),
     ),
   )
 
@@ -457,27 +553,51 @@ type HeartsServices = DataStore | Environment | Sqlite | ResultCache | Run
 
 /** She hearts a public item of someone else's that she sees, from today;
  * twice is one Curtida. */
-export const heart = (input: HeartInput): Effect.Effect<HeartResult, PersonWriteError, HeartsServices> =>
+export const heart = (
+  input: HeartInput,
+): Effect.Effect<HeartResult, PersonWriteError, HeartsServices> =>
   Effect.gen(function* () {
     const self = yield* reactor
-    const item = yield* reactableTarget(yield* visibilityFor(self), input.target)
-    if (item.owner === self) return yield* engineError('invalid_usage', 'ninguém curte o que é dela', 'self_heart')
-    const changed = yield* saveHearts(input, `curtir ${input.target}`, self, (hearts) =>
-      Effect.gen(function* () {
-        if (hearts.some((h) => h.target === input.target)) return null
-        const since = (yield* Run).today
-        return [...hearts, { target: input.target, since }]
-      }),
+    const item = yield* reactableTarget(
+      yield* visibilityFor(self),
+      input.target,
+    )
+    if (item.owner === self)
+      return yield* engineError(
+        'invalid_usage',
+        'ninguém curte o que é dela',
+        'self_heart',
+      )
+    const changed = yield* saveHearts(
+      input,
+      `curtir ${input.target}`,
+      self,
+      (hearts) =>
+        Effect.gen(function* () {
+          if (hearts.some((h) => h.target === input.target)) return null
+          const since = (yield* Run).today
+          return [...hearts, { target: input.target, since }]
+        }),
     )
     return { target: input.target, hearted: true, new: changed }
   })
 
 /** She takes her heart back; one she did not give is no change. */
-export const unheart = (input: HeartInput): Effect.Effect<HeartResult, PersonWriteError, HeartsServices> =>
+export const unheart = (
+  input: HeartInput,
+): Effect.Effect<HeartResult, PersonWriteError, HeartsServices> =>
   Effect.gen(function* () {
     const self = yield* reactor
-    const changed = yield* saveHearts(input, `descurtir ${input.target}`, self, (hearts) =>
-      Effect.succeed(hearts.some((h) => h.target === input.target) ? hearts.filter((h) => h.target !== input.target) : null),
+    const changed = yield* saveHearts(
+      input,
+      `descurtir ${input.target}`,
+      self,
+      (hearts) =>
+        Effect.succeed(
+          hearts.some((h) => h.target === input.target)
+            ? hearts.filter((h) => h.target !== input.target)
+            : null,
+        ),
     )
     return { target: input.target, hearted: false, new: changed }
   })
@@ -505,7 +625,8 @@ export interface PublicCommentJson extends PublicComment {
 
 type CommentsServices = DataStore | Environment | Sqlite | ResultCache | Run
 
-const noComment = (id: string) => engineError('not_found', `nenhum Comentário público é '${id}'`)
+const noComment = (id: string) =>
+  engineError('not_found', `nenhum Comentário público é '${id}'`)
 
 /** The comment, as the Visibilidade asks it. */
 const commentItem = (said: PublicComment): SocialItem => ({
@@ -517,9 +638,22 @@ const commentItem = (said: PublicComment): SocialItem => ({
 
 const textOf = (raw: string) => {
   const text = raw.trim()
-  if (text === '') return Effect.fail(engineError('invalid_usage', 'o comentário precisa de um texto', 'text_required'))
+  if (text === '')
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        'o comentário precisa de um texto',
+        'text_required',
+      ),
+    )
   if (text.length > COMMENT_MAX)
-    return Effect.fail(engineError('invalid_usage', `o comentário passa de ${COMMENT_MAX} letras`, 'text_too_long'))
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        `o comentário passa de ${COMMENT_MAX} letras`,
+        'text_too_long',
+      ),
+    )
   return Effect.succeed(text)
 }
 
@@ -551,7 +685,9 @@ const insert = (db: Connection, said: PublicComment) =>
   )
 
 /** Every comment into the table (the rebuild step and the reload). */
-const loadPublicComments = (db: Connection): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+const loadPublicComments = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     const all = yield* readPublicComments
     yield* db.run('DELETE FROM public_comments')
@@ -559,16 +695,23 @@ const loadPublicComments = (db: Connection): Effect.Effect<void, EngineError | S
   })
 
 /** One commit that writes the comment (or removes it) and its row. */
-const save = (by: WrittenBy, message: string, said: PublicComment, removed = false) =>
+const save = (
+  by: WrittenBy,
+  message: string,
+  said: PublicComment,
+  removed = false,
+) =>
   Effect.flatMap(DataStore, (store) =>
-    store.transactionFiles({ author: by.author ?? ENGINE_AUTHOR, message }, (db) =>
-      Effect.gen(function* () {
-        if (removed) yield* removePublicComment(said)
-        else yield* writePublicComment(said)
-        if (db === null) return
-        yield* db.run('DELETE FROM public_comments WHERE id = ?', said.id)
-        if (!removed) yield* insert(db, said)
-      }),
+    store.transactionFiles(
+      { author: by.author ?? ENGINE_AUTHOR, message },
+      (db) =>
+        Effect.gen(function* () {
+          if (removed) yield* removePublicComment(said)
+          else yield* writePublicComment(said)
+          if (db === null) return
+          yield* db.run('DELETE FROM public_comments WHERE id = ?', said.id)
+          if (!removed) yield* insert(db, said)
+        }),
     ),
   )
 
@@ -579,7 +722,9 @@ export interface CommentInput extends WrittenBy {
 }
 
 /** She writes under a public item she sees. */
-export const comment = (input: CommentInput): Effect.Effect<PublicCommentJson, PersonWriteError, CommentsServices> =>
+export const comment = (
+  input: CommentInput,
+): Effect.Effect<PublicCommentJson, PersonWriteError, CommentsServices> =>
   Effect.gen(function* () {
     const self = yield* reactor
     const text = yield* textOf(input.text)
@@ -603,12 +748,15 @@ export interface CommentEditInput extends WrittenBy {
 }
 
 /** She changes what she wrote; anyone else's comment is `not_found`. */
-export const commentEdit = (input: CommentEditInput): Effect.Effect<PublicCommentJson, PersonWriteError, CommentsServices> =>
+export const commentEdit = (
+  input: CommentEditInput,
+): Effect.Effect<PublicCommentJson, PersonWriteError, CommentsServices> =>
   Effect.gen(function* () {
     const self = yield* reactor
     const text = yield* textOf(input.text)
     const before = yield* findPublicComment(input.id)
-    if (before === null || before.author !== self) return yield* noComment(input.id)
+    if (before === null || before.author !== self)
+      return yield* noComment(input.id)
     const said = { ...before, text, edited: (yield* Run).today }
     yield* save(input, `editar comentário ${input.id}`, said)
     return yield* json(said)
@@ -632,7 +780,8 @@ export const commentRemove = (
     const self = yield* reactor
     const said = yield* findPublicComment(input.id)
     const about = said === null ? null : yield* socialTarget(said.target)
-    if (said === null || (said.author !== self && about?.owner !== self)) return yield* noComment(input.id)
+    if (said === null || (said.author !== self && about?.owner !== self))
+      return yield* noComment(input.id)
     yield* save(input, `apagar comentário ${input.id}`, said, true)
     return { id: said.id, removed: true as const }
   })
@@ -656,38 +805,53 @@ export interface CommentPage {
 
 /** The comments on `target` the rule lets through, oldest first. */
 const visibleComments = (db: Connection, rule: Visibility, target: string) =>
-  Effect.map(db.all('SELECT id, target, author, text, written, edited FROM public_comments WHERE target = ?', target), (rows) =>
-    rows
-      .map((row): PublicComment => ({
-        id: String(row['id']),
-        target: String(row['target']),
-        author: String(row['author']),
-        text: String(row['text']),
-        written: String(row['written']),
-        edited: row['edited'] === null ? null : String(row['edited']),
-      }))
-      .filter((said) => rule.canSee(commentItem(said)))
-      .toSorted(oldestFirst),
+  Effect.map(
+    db.all(
+      'SELECT id, target, author, text, written, edited FROM public_comments WHERE target = ?',
+      target,
+    ),
+    (rows) =>
+      rows
+        .map((row): PublicComment => ({
+          id: String(row['id']),
+          target: String(row['target']),
+          author: String(row['author']),
+          text: String(row['text']),
+          written: String(row['written']),
+          edited: row['edited'] === null ? null : String(row['edited']),
+        }))
+        .filter((said) => rule.canSee(commentItem(said)))
+        .toSorted(oldestFirst),
   )
 
 /** The comments on an item the viewer sees, a page at a time. */
 export const publicComments = (
   input: CommentsInput,
-): Effect.Effect<CommentPage, EngineError | SqliteError, DataStore | Environment | Sqlite | ResultCache | Run> =>
+): Effect.Effect<
+  CommentPage,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | ResultCache | Run
+> =>
   Effect.gen(function* () {
     const page = input.page ?? 1
-    if (!Number.isInteger(page) || page < 1) return yield* engineError('invalid_usage', `página inválida: ${page}`)
+    if (!Number.isInteger(page) || page < 1)
+      return yield* engineError('invalid_usage', `página inválida: ${page}`)
     const rule = yield* visibilityFor(input.viewer)
     yield* visibleTarget(rule, input.target)
     const sqlite = yield* Sqlite
-    const all = yield* sqlite.read((db) => visibleComments(db, rule, input.target))
+    const all = yield* sqlite.read((db) =>
+      visibleComments(db, rule, input.target),
+    )
     const start = (page - 1) * COMMENT_PAGE_SIZE
     return {
       target: input.target,
       page,
       total: all.length,
       more: start + COMMENT_PAGE_SIZE < all.length,
-      comments: yield* Effect.forEach(all.slice(start, start + COMMENT_PAGE_SIZE), (said) => json(said, rule)),
+      comments: yield* Effect.forEach(
+        all.slice(start, start + COMMENT_PAGE_SIZE),
+        (said) => json(said, rule),
+      ),
     }
   })
 
@@ -695,12 +859,17 @@ export const publicComments = (
 // `71_hearts_comments`), the start-up reload too, and each write syncs its own rows.
 
 /** `hearts` and `public_comments` from the documents, over what was there. */
-export const loadHeartsComments = (db: Connection): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+export const loadHeartsComments = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
   Effect.andThen(loadHearts(db), loadPublicComments(db))
 
 /** The reload's step, in its own write. */
-export const reloadHeartsComments: Effect.Effect<void, EngineError | SqliteError, Environment | Sqlite | DataStore> =
-  Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadHeartsComments))
+export const reloadHeartsComments: Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadHeartsComments))
 
 // The counts under an entry of the Diário, a Lista or a watched mark (#601, map #459; #1678, map #1676): how many
 // Curtidas and Comentários públicos the viewer may see, and whether she hearted it. Both from the derived tables,
@@ -723,9 +892,14 @@ export interface SocialCount {
 
 export const countOf = (db: Connection, rule: Visibility, target: string) =>
   Effect.gen(function* () {
-    const hearts = (yield* db.all('SELECT person FROM hearts WHERE target = ?', target))
+    const hearts = (yield* db.all(
+      'SELECT person FROM hearts WHERE target = ?',
+      target,
+    ))
       .map((row) => String(row['person']))
-      .filter((person) => rule.canSee({ owner: person, visibility: 'public', hidden: false }))
+      .filter((person) =>
+        rule.canSee({ owner: person, visibility: 'public', hidden: false }),
+      )
     return {
       target,
       hearts: hearts.length,
@@ -738,11 +912,19 @@ export const countOf = (db: Connection, rule: Visibility, target: string) =>
  * does not see is `not_found`. */
 export const socialCounts = (
   input: SocialCountsInput,
-): Effect.Effect<readonly SocialCount[], EngineError | SqliteError, DataStore | Environment | Sqlite | ResultCache | Run> =>
+): Effect.Effect<
+  readonly SocialCount[],
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | ResultCache | Run
+> =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)
     const find = yield* targetFinder(input.targets)
-    yield* Effect.forEach(input.targets, (target) => visibleTarget(rule, target, find))
+    yield* Effect.forEach(input.targets, (target) =>
+      visibleTarget(rule, target, find),
+    )
     const sqlite = yield* Sqlite
-    return yield* sqlite.read((db) => Effect.forEach(input.targets, (target) => countOf(db, rule, target)))
+    return yield* sqlite.read((db) =>
+      Effect.forEach(input.targets, (target) => countOf(db, rule, target)),
+    )
   })

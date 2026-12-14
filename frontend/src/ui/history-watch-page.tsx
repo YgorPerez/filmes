@@ -54,8 +54,14 @@ export function HistoryWatchScreen({
     >
       {cover && <EntryCover watch={watch} cover={cover} linked={linked} />}
       <article className="flex flex-col gap-4">
-        {watch.hidden && <Notice tone="alert">{REACTIONS.hidden(shortDate(watch.hidden.on), watch.hidden.reason)}</Notice>}
-        {watch.visibility === 'private' && <Notice>{PROFILE.entry.private}</Notice>}
+        {watch.hidden && (
+          <Notice tone="alert">
+            {REACTIONS.hidden(shortDate(watch.hidden.on), watch.hidden.reason)}
+          </Notice>
+        )}
+        {watch.visibility === 'private' && (
+          <Notice>{PROFILE.entry.private}</Notice>
+        )}
         <WatchText watch={watch} />
       </article>
       {reactions && (
@@ -73,21 +79,52 @@ export function HistoryWatchScreen({
 }
 
 /** The film's title, a link to its page for whoever is logged in. */
-function EntryTitle({ watch, linked }: { watch: HistoryItem; linked: boolean }) {
+function EntryTitle({
+  watch,
+  linked,
+}: {
+  watch: HistoryItem
+  linked: boolean
+}) {
   if (!linked) return watch.title
   return (
-    <a href={filmPath(watch.film)} className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">
+    <a
+      href={filmPath(watch.film)}
+      className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+    >
       {watch.title}
     </a>
   )
 }
 
 /** The film's poster, a link to its page too when the title is one. */
-function EntryCover({ watch, cover, linked }: { watch: HistoryItem; cover: string; linked: boolean }) {
-  if (!linked) return <Poster src={cover} title={watch.title} sizes="160px" priority className="w-28 min-[560px]:w-40" />
+function EntryCover({
+  watch,
+  cover,
+  linked,
+}: {
+  watch: HistoryItem
+  cover: string
+  linked: boolean
+}) {
+  if (!linked)
+    return (
+      <Poster
+        src={cover}
+        title={watch.title}
+        sizes="160px"
+        priority
+        className="w-28 min-[560px]:w-40"
+      />
+    )
   return (
     // The title above is the link a screen reader hears.
-    <a href={filmPath(watch.film)} tabIndex={-1} aria-hidden="true" className="block w-28 min-[560px]:w-40">
+    <a
+      href={filmPath(watch.film)}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="block w-28 min-[560px]:w-40"
+    >
       <Poster src={cover} title={watch.title} sizes="160px" priority />
     </a>
   )

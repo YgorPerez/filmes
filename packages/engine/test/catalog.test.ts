@@ -53,7 +53,11 @@ import {
 import { useFixture, type Fixture, ROOT } from './fixture.ts'
 import { RECORDINGS, cacheRows, RECORDED, OFFLINE } from './sources/support.ts'
 import { join } from 'node:path'
-import { tasteWeights, engineRecommendation, film } from './recommendation/support.ts'
+import {
+  tasteWeights,
+  engineRecommendation,
+  film,
+} from './recommendation/support.ts'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { titledCatalog } from './titled-catalog.ts'
 import { DatabaseSync } from 'node:sqlite'
@@ -87,7 +91,10 @@ describe('catalog browse', () => {
     test('a minimum IMDb rating leaves out the films without one', async () => {
       const fixture = useFixture()
 
-      expect(await ids(fixture, { minRating: 7 })).toEqual(['tt9000104', 'tt9005605'])
+      expect(await ids(fixture, { minRating: 7 })).toEqual([
+        'tt9000104',
+        'tt9005605',
+      ])
     })
   })
 
@@ -95,7 +102,9 @@ describe('catalog browse', () => {
     test('a kind that is neither fails', async () => {
       const fixture = useFixture()
 
-      const outcome = await fixture.run(browseCatalog({ kind: 'episode' as 'show' }))
+      const outcome = await fixture.run(
+        browseCatalog({ kind: 'episode' as 'show' }),
+      )
 
       expect(errorOf(outcome).code).toBe('invalid_usage')
     })
@@ -117,7 +126,11 @@ describe('catalog browse', () => {
       const fixture = useFixture()
 
       const bruno = await ids(fixture, { language: 'Q5146', seen: 'seen' })
-      const vera = await fixture.run(browseCatalog({ language: 'Q5146', seen: 'seen' }), {}, { owner: 'vera' })
+      const vera = await fixture.run(
+        browseCatalog({ language: 'Q5146', seen: 'seen' }),
+        {},
+        { owner: 'vera' },
+      )
 
       expect(bruno).toHaveLength(4)
       expect(vera.output).toMatchObject({ films: [], total: 0 })
@@ -128,7 +141,9 @@ describe('catalog browse', () => {
     test('a name of no one fails', async () => {
       const fixture = useFixture()
 
-      const outcome = await fixture.run(browseCatalog({ person: 'ninguém', seen: 'unseen' }))
+      const outcome = await fixture.run(
+        browseCatalog({ person: 'ninguém', seen: 'unseen' }),
+      )
 
       expect(errorOf(outcome).code).toBe('unknown_person')
     })
@@ -172,7 +187,10 @@ describe('catalog browse', () => {
     const films: BrowseFilm[] = []
     let cursor: string | undefined
     for (;;) {
-      const page = await fixture.ok(browseCatalog({ ...request, limit: 60, cursor }), vars)
+      const page = await fixture.ok(
+        browseCatalog({ ...request, limit: 60, cursor }),
+        vars,
+      )
       films.push(...page.films)
       if (page.next === null) return films
       cursor = page.next
@@ -228,26 +246,40 @@ describe('catalog browse', () => {
   // duration out, as the Duração máxima does; the minimum keeps it in, as
   // the Duração mínima does; a Série de TV's is its episodes' (#512).
 
-  const durationError = (outcome: { exitCode: number; output: unknown }) => (outcome.output as { error: { code: string } }).error
+  const durationError = (outcome: { exitCode: number; output: unknown }) =>
+    (outcome.output as { error: { code: string } }).error
 
-  const durationIds = async (fixture: ReturnType<typeof useFixture>, request: BrowseRequest) =>
-    (await fixture.ok(browseCatalog({ ...request, sort: 'title', limit: 60 }))).films.map((film) => film.id).sort()
+  const durationIds = async (
+    fixture: ReturnType<typeof useFixture>,
+    request: BrowseRequest,
+  ) =>
+    (
+      await fixture.ok(browseCatalog({ ...request, sort: 'title', limit: 60 }))
+    ).films
+      .map((film) => film.id)
+      .sort()
 
   test('the count reads the same duration, and a duration under a minute is refused', async () => {
     const fixture = useFixture()
 
     const all = await fixture.ok(browseCount({}))
     const short = await fixture.ok(browseCount({ maxDuration: 95 }))
-    expect(short.total).toBe((await durationIds(fixture, { maxDuration: 95 })).length)
+    expect(short.total).toBe(
+      (await durationIds(fixture, { maxDuration: 95 })).length,
+    )
     expect(short.total).toBeLessThan(all.total)
-    expect(durationError(await fixture.run(browseCount({ minDuration: 0 }))).code).toBe('invalid_usage')
+    expect(
+      durationError(await fixture.run(browseCount({ minDuration: 0 }))).code,
+    ).toBe('invalid_usage')
   })
 
   describe('a curated list', () => {
     test('outside curated_lists.toml is invalid_usage', async () => {
       const fixture = useFixture()
 
-      const outcome = await fixture.run(browseCatalog({ curatedList: 'Q9041100' }))
+      const outcome = await fixture.run(
+        browseCatalog({ curatedList: 'Q9041100' }),
+      )
 
       expect(errorOf(outcome).code).toBe('invalid_usage')
     })
@@ -272,25 +304,37 @@ describe('catalog filters', () => {
   const HOURS = 'tt9000104'
 
   /** Every film of `request`, all pages, sorted. */
-  async function all(fixture: Fixture, request: BrowseRequest = {}, vars = {}): Promise<string[]> {
+  async function all(
+    fixture: Fixture,
+    request: BrowseRequest = {},
+    vars = {},
+  ): Promise<string[]> {
     const seen: string[] = []
     let cursor: string | undefined
     for (;;) {
-      const page = await fixture.ok(browseCatalog({ ...request, limit: 60, cursor }), vars)
+      const page = await fixture.ok(
+        browseCatalog({ ...request, limit: 60, cursor }),
+        vars,
+      )
       seen.push(...page.films.map((f) => f.id))
       if (page.next === null) return seen.sort()
       cursor = page.next
     }
   }
 
-  const without = (from: ReadonlyArray<string>, out: ReadonlyArray<string>) => from.filter((id) => !out.includes(id))
+  const without = (from: ReadonlyArray<string>, out: ReadonlyArray<string>) =>
+    from.filter((id) => !out.includes(id))
 
   describe('exclude', () => {
     test('a streaming service takes out the film on it and keeps the ones TMDB knows nothing of', async () => {
       const fixture = useFixture()
       const everything = await all(fixture)
 
-      const rest = await all(fixture, { exclude: { services: [NETFLIX] } }, TMDB)
+      const rest = await all(
+        fixture,
+        { exclude: { services: [NETFLIX] } },
+        TMDB,
+      )
 
       expect(rest).toEqual(without(everything, [HOURS]))
     })
@@ -327,7 +371,10 @@ describe('catalog filters', () => {
 
   describe('the offer types of a service filter', () => {
     test('a type outside the list fails', async () => {
-      const outcome = await useFixture().run(browseCatalog({ services: [NETFLIX], offerTypes: ['pirate' as 'buy'] }), TMDB)
+      const outcome = await useFixture().run(
+        browseCatalog({ services: [NETFLIX], offerTypes: ['pirate' as 'buy'] }),
+        TMDB,
+      )
 
       expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
     })
@@ -335,7 +382,9 @@ describe('catalog filters', () => {
 
   describe('the year shortcuts', () => {
     test('a shortcut outside the list fails', async () => {
-      const outcome = await useFixture().run(browseCatalog({ releaseYear: 'next' as 'this' }))
+      const outcome = await useFixture().run(
+        browseCatalog({ releaseYear: 'next' as 'this' }),
+      )
 
       expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
     })
@@ -362,7 +411,9 @@ describe('catalog filters', () => {
       { id: 119, name: 'Prime Video' },
       { id: 337, name: 'Disney+' },
     ])
-    expect(new Set(options.services.map((s) => s.id)).size).toBe(options.services.length)
+    expect(new Set(options.services.map((s) => s.id)).size).toBe(
+      options.services.length,
+    )
   })
 
   // Watch providers
@@ -424,10 +475,16 @@ describe('catalog filters', () => {
     test('the answer is cached for 7 days, the card’s lookup for 6 months', async () => {
       const fixture = useFixture()
 
-      await fixture.ok(watchProviders({ film: 'tt9000104' }), WATCH_PROVIDERS_TMDB)
+      await fixture.ok(
+        watchProviders({ film: 'tt9000104' }),
+        WATCH_PROVIDERS_TMDB,
+      )
 
       const expiry = Object.fromEntries(
-        cacheRows(join(fixture.root, 'filmes-cache.sqlite')).map((row) => [row['chave'], row['expira_em']]),
+        cacheRows(join(fixture.root, 'filmes-cache.sqlite')).map((row) => [
+          row['chave'],
+          row['expira_em'],
+        ]),
       )
       expect(expiry).toEqual({
         'find-tt9000104-pt-BR': '2027-05-21',
@@ -439,22 +496,39 @@ describe('catalog filters', () => {
   describe('on the Cartaz', () => {
     test('without the TMDB key, no card has it, and the Cartaz warns', async () => {
       const fixture = useFixture()
-      const session = await fixture.ok(recommendSession({ attendees: ['dono'] }))
+      const session = await fixture.ok(
+        recommendSession({ attendees: ['dono'] }),
+      )
 
-      const out = await fixture.ok(billboard({ session: session.session.id }), NO_TMDB)
+      const out = await fixture.ok(
+        billboard({ session: session.session.id }),
+        NO_TMDB,
+      )
 
-      for (const film of out.billboard.films) expect(film).not.toHaveProperty('watchProviders')
-      expect(out.warnings.some((w) => w.includes('FILMES_TMDB_CHAVE'))).toBe(true)
+      for (const film of out.billboard.films)
+        expect(film).not.toHaveProperty('watchProviders')
+      expect(out.warnings.some((w) => w.includes('FILMES_TMDB_CHAVE'))).toBe(
+        true,
+      )
     })
 
     test('Hoje é este carries its card’s (#482)', async () => {
       const fixture = useFixture()
-      const session = await fixture.ok(recommendSession({ attendees: ['dono'] }))
+      const session = await fixture.ok(
+        recommendSession({ attendees: ['dono'] }),
+      )
       const id = session.session.id
       const { attendees } = await fixture.ok(billboardModel({ session: id }))
-      await fixture.ok(confirmTonight({ session: id, film: 'tt9000104' }), undefined, { owner: attendees[0]!.slug })
+      await fixture.ok(
+        confirmTonight({ session: id, film: 'tt9000104' }),
+        undefined,
+        { owner: attendees[0]!.slug },
+      )
 
-      const known = await fixture.ok(billboardModel({ session: id }), WATCH_PROVIDERS_TMDB)
+      const known = await fixture.ok(
+        billboardModel({ session: id }),
+        WATCH_PROVIDERS_TMDB,
+      )
       expect(known.tonight?.watchProviders).toEqual(WATCH_PROVIDERS_HOURS)
     })
   })
@@ -485,7 +559,8 @@ describe('catalog predictions', () => {
     return engine
   }
 
-  const page = (engine: Engine, request: BrowseRequest) => ok(engine.run(browseCatalog(request)))
+  const page = (engine: Engine, request: BrowseRequest) =>
+    ok(engine.run(browseCatalog(request)))
 
   /** Every page of `request`, `limit` films at a time. */
   async function walk(engine: Engine, request: BrowseRequest, limit: number) {
@@ -572,7 +647,9 @@ describe('catalog predictions', () => {
     const films: BrowseFilm[] = []
     let cursor: string | undefined
     for (;;) {
-      const page = await ok(engine.run(browseCatalog({ ...request, limit: 60, cursor })))
+      const page = await ok(
+        engine.run(browseCatalog({ ...request, limit: 60, cursor })),
+      )
       films.push(...page.films)
       if (page.next === null) return films
       cursor = page.next
@@ -584,7 +661,9 @@ describe('catalog predictions', () => {
       const fixture = useFixture()
       const { engine, asked } = withJobs(fixture)
 
-      const page = await ok(engine.run(browseCatalog({ sort: 'predicted', person: 'bruno' })))
+      const page = await ok(
+        engine.run(browseCatalog({ sort: 'predicted', person: 'bruno' })),
+      )
       const votes = await fixture.ok(browseCatalog({}))
 
       expect(page.predicted).toEqual({ computing: true })
@@ -610,7 +689,9 @@ describe('catalog predictions', () => {
           }),
         ),
       )
-      const after = await ok(engine.run(browseCatalog({ sort: 'predicted', person: 'bruno' })))
+      const after = await ok(
+        engine.run(browseCatalog({ sort: 'predicted', person: 'bruno' })),
+      )
 
       expect(asked).toEqual(['bruno'])
       expect(after.predicted).toEqual({ computing: false })
@@ -626,16 +707,22 @@ describe('catalog predictions', () => {
       const { engine, asked } = withJobs(fixture)
       await ok(engine.run(computePredictions({ person: 'bruno' })))
 
-      const out = await ok(engine.run(releases({ viewer: 'bruno', sort: 'predicted' })))
+      const out = await ok(
+        engine.run(releases({ viewer: 'bruno', sort: 'predicted' })),
+      )
       const shelf = await ok(engine.run(shelves({ person: 'bruno' })))
 
       expect(asked).toEqual([])
       // The order of releases.test.ts: Pequenos Milagres, Deserto Branco,
       // then Ventania, outside the Catálogo.
-      expect(out.items.map((item) => item.tmdbId)).toEqual([64001, 64004, 64002])
+      expect(out.items.map((item) => item.tmdbId)).toEqual([
+        64001, 64004, 64002,
+      ])
       expect(out.items[0]?.predicted).toBeGreaterThan(8)
       // The Aposta of shelves.test.ts: Pequenos Milagres.
-      expect(shelf.shelves.find((s) => s.key === 'bet')?.films.map((f) => f.id)).toEqual(['tt9000601'])
+      expect(
+        shelf.shelves.find((s) => s.key === 'bet')?.films.map((f) => f.id),
+      ).toEqual(['tt9000601'])
     })
   })
 
@@ -678,9 +765,13 @@ describe('catalog predictions', () => {
   function useEmbeddings() {
     const fixture = useFixture()
     const recordings = join(fixture.root, 'recordings')
-    cpSync(join(EMBEDDINGS_RECORDED, 'catalogo'), join(recordings, 'catalogo'), {
-      recursive: true,
-    })
+    cpSync(
+      join(EMBEDDINGS_RECORDED, 'catalogo'),
+      join(recordings, 'catalogo'),
+      {
+        recursive: true,
+      },
+    )
     const vars = {
       FILMES_CATALOGO: join(fixture.root, 'dumps'),
       FILMES_VERSOES: join(fixture.root, 'versions.json'),
@@ -688,7 +779,8 @@ describe('catalog predictions', () => {
     }
     const merge = (model: string, lines: ReadonlyArray<Line>) =>
       fixture.ok(mergeEmbeddings({ model, vectors: vectorsOf(lines) }), vars)
-    const query = async (sql: string) => (await fixture.ok(consult(sql), vars)).rows
+    const query = async (sql: string) =>
+      (await fixture.ok(consult(sql), vars)).rows
     const pins = () =>
       (
         JSON.parse(readFileSync(vars.FILMES_VERSOES, 'utf8')) as {
@@ -722,7 +814,9 @@ describe('catalog predictions', () => {
 
     await run.fixture.ok(rebuild, run.vars)
 
-    expect(await run.query('SELECT count(*) FROM vetores_do_enredo')).toEqual([[0]])
+    expect(await run.query('SELECT count(*) FROM vetores_do_enredo')).toEqual([
+      [0],
+    ])
   })
 })
 
@@ -765,7 +859,13 @@ describe('catalog search', () => {
     const useTitledSearch = () => {
       const fixture = useFixture()
       const vars = titled(fixture)
-      return async (query: string) => (await fixture.ok(searchCatalog({ query, kinds: ['film'] }), await vars)).films
+      return async (query: string) =>
+        (
+          await fixture.ok(
+            searchCatalog({ query, kinds: ['film'] }),
+            await vars,
+          )
+        ).films
     }
 
     test('two letters match the start of a title', async () => {
@@ -795,10 +895,26 @@ describe('catalog search', () => {
     const vars = await titledCatalog(fixture, FAROL)
     const as = { owner: 'bruno' }
 
-    const created = await fixture.ok(listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }), vars, as)
-    await fixture.ok(addToHouseholdList({ household: 'casa-do-bruno', film: 'tt9000101' }), vars, as)
-    const list = await fixture.ok(listGet({ id: created.id, viewer: 'bruno' }), vars, as)
-    const household = await fixture.ok(readHouseholdList({ household: 'casa-do-bruno' }), vars, as)
+    const created = await fixture.ok(
+      listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
+      vars,
+      as,
+    )
+    await fixture.ok(
+      addToHouseholdList({ household: 'casa-do-bruno', film: 'tt9000101' }),
+      vars,
+      as,
+    )
+    const list = await fixture.ok(
+      listGet({ id: created.id, viewer: 'bruno' }),
+      vars,
+      as,
+    )
+    const household = await fixture.ok(
+      readHouseholdList({ household: 'casa-do-bruno' }),
+      vars,
+      as,
+    )
 
     expect(list.items.map((i) => i.title)).toEqual(['O Farol'])
     expect(household.films.map((f) => f.title)).toEqual(['O Farol'])
@@ -806,9 +922,12 @@ describe('catalog search', () => {
 
   describe('filmCovers', () => {
     test('without the TMDB key every film has no cover, and nothing fails', async () => {
-      const covers = await useFixture().ok(filmCovers({ films: ['tt9000104'] }), {
-        FILMES_GRAVACOES: RECORDINGS,
-      })
+      const covers = await useFixture().ok(
+        filmCovers({ films: ['tt9000104'] }),
+        {
+          FILMES_GRAVACOES: RECORDINGS,
+        },
+      )
 
       expect(covers).toEqual({ tt9000104: null })
     })
@@ -846,11 +965,17 @@ describe('catalog search', () => {
       )
       expect(result).toEqual({ person: 'teo', added: 2 })
       const view = await fixture.ok(personView('teo'))
-      expect(view.seen.filter((s) => s.film.startsWith('tt90165')).map((s) => [s.film, s.source])).toEqual([
+      expect(
+        view.seen
+          .filter((s) => s.film.startsWith('tt90165'))
+          .map((s) => [s.film, s.source]),
+      ).toEqual([
         ['tt9016501', 'saga Trilogia do Cais'],
         ['tt9016503', 'saga Trilogia do Cais'],
       ])
-      const saga = await fixture.ok(sagaFilms({ saga: 'Q9016501', person: 'teo' }))
+      const saga = await fixture.ok(
+        sagaFilms({ saga: 'Q9016501', person: 'teo' }),
+      )
       expect(saga.films.map((f) => f.seen)).toEqual([true, false, true, false])
     })
   })
@@ -864,7 +989,10 @@ describe('catalog search', () => {
   // in (a `db:publish`) computes them again.
 
   /** Runs `task` on one engine over the fixture, for its whole life. */
-  async function withEngine<A>(fixture: Fixture, task: (engine: ReturnType<typeof makeEngine>) => Promise<A>): Promise<A> {
+  async function withEngine<A>(
+    fixture: Fixture,
+    task: (engine: ReturnType<typeof makeEngine>) => Promise<A>,
+  ): Promise<A> {
     const engine = makeEngine(fixture.vars)
     try {
       return await task(engine)
@@ -877,7 +1005,9 @@ describe('catalog search', () => {
    * in place. */
   const dropSimilarity = (path: string) => {
     const db = new DatabaseSync(path)
-    db.exec('DELETE FROM genoma_relevancias; DELETE FROM tags_do_modelo; DELETE FROM tags_movielens; DELETE FROM vizinhos')
+    db.exec(
+      'DELETE FROM genoma_relevancias; DELETE FROM tags_do_modelo; DELETE FROM tags_movielens; DELETE FROM vizinhos',
+    )
     db.close()
   }
 
@@ -909,9 +1039,13 @@ describe('film page', () => {
   // #473: a Nota from her file carries the fato_id that edits it in place.
   test('a Nota written on the site, with the fato_id that edits it', async () => {
     const fixture = useFixture()
-    const seen = await fixture.ok(personSeen({ person: 'bruno', film: 'tt9001801', rating: '6/10' }))
+    const seen = await fixture.ok(
+      personSeen({ person: 'bruno', film: 'tt9001801', rating: '6/10' }),
+    )
 
-    const page = await fixture.ok(filmPage({ id: 'tt9001801', viewer: 'bruno' }))
+    const page = await fixture.ok(
+      filmPage({ id: 'tt9001801', viewer: 'bruno' }),
+    )
 
     expect(page.viewer?.rating).toMatchObject({
       id: seen.seen.factId,
@@ -922,7 +1056,9 @@ describe('film page', () => {
   test('an id out of the Catálogo fails unknown_target', async () => {
     const fixture = useFixture()
 
-    const outcome = await fixture.run(filmDetails({ films: ['tt9055801', 'tt0000000'] }))
+    const outcome = await fixture.run(
+      filmDetails({ films: ['tt9055801', 'tt0000000'] }),
+    )
 
     expect(outcome.exitCode).toBe(1)
     expect(outcome.output).toEqual({
@@ -962,21 +1098,30 @@ describe('film page', () => {
 
   describe('releases by Nota prevista', () => {
     test('an unknown viewer is the engine refusal', async () => {
-      const outcome = await useFixture().run(releases({ viewer: 'ninguem' }), RECORDED)
+      const outcome = await useFixture().run(
+        releases({ viewer: 'ninguem' }),
+        RECORDED,
+      )
 
       expect(outcome.exitCode).toBe(1)
     })
   })
 
   describe('releases filters', () => {
-    const ids = (out: { items: ReadonlyArray<{ tmdbId: number }> }) => out.items.map((item) => item.tmdbId)
+    const ids = (out: { items: ReadonlyArray<{ tmdbId: number }> }) =>
+      out.items.map((item) => item.tmdbId)
 
     test('Já vi, Na minha lista and Nota prevista mínima drop the films outside the Catálogo and count them', async () => {
       const fixture = useFixture()
       const vars = { ...RECORDED, ...tasteWeights(fixture, 3, 5) }
-      await fixture.ok(recordSeenBatch({ person: 'bruno', films: [{ film: 'tt9000701' }] }))
-      await fixture.ok(watchlistAdd({ person: 'bruno', film: 'tt9000601', addedBy: 'bruno' }))
-      const asked = (request: Parameters<typeof releases>[0]) => fixture.ok(releases({ viewer: 'bruno', ...request }), vars)
+      await fixture.ok(
+        recordSeenBatch({ person: 'bruno', films: [{ film: 'tt9000701' }] }),
+      )
+      await fixture.ok(
+        watchlistAdd({ person: 'bruno', film: 'tt9000601', addedBy: 'bruno' }),
+      )
+      const asked = (request: Parameters<typeof releases>[0]) =>
+        fixture.ok(releases({ viewer: 'bruno', ...request }), vars)
 
       const seen = await asked({ seen: 'seen' })
       expect([ids(seen), seen.outside]).toEqual([[64004], 1])
@@ -1011,7 +1156,8 @@ describe('film page', () => {
       )
     ).rows
 
-  const DIARY_HEADER = 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n'
+  const DIARY_HEADER =
+    'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n'
 
   /** Olga's export: a diary with Watched Dates, a Rewatch=Yes line, the same
    * film twice on a day, and films only in watched.csv. */
@@ -1061,11 +1207,21 @@ describe('film page', () => {
 
     test("a Session's Filme escolhido is an Assistida on the Session's date", async () => {
       const fixture = useFixture()
-      const { session } = await fixture.ok(recommendSession({ attendees: ['dono', 'teo'] }), { FILMES_HOJE: '2026-11-20' })
-      await fixture.ok(recordFeedback({ session: session.id, film: 'tt9000302' }), { FILMES_HOJE: '2026-11-21' })
+      const { session } = await fixture.ok(
+        recommendSession({ attendees: ['dono', 'teo'] }),
+        { FILMES_HOJE: '2026-11-20' },
+      )
+      await fixture.ok(
+        recordFeedback({ session: session.id, film: 'tt9000302' }),
+        { FILMES_HOJE: '2026-11-21' },
+      )
 
       for (const person of ['bruno', 'teo'])
-        expect(await viewings(fixture, person)).toContainEqual(['Vento Norte', '2026-11-20', 0])
+        expect(await viewings(fixture, person)).toContainEqual([
+          'Vento Norte',
+          '2026-11-20',
+          0,
+        ])
     })
   })
 })
@@ -1086,15 +1242,21 @@ describe('tmdb', () => {
 
   const CATALOG = join(ROOT, 'tests/fixture/catalogo')
 
-  const catalogFile = (file: string) => readFileSync(join(CATALOG, file), 'utf8')
+  const catalogFile = (file: string) =>
+    readFileSync(join(CATALOG, file), 'utf8')
 
   test('the TMDB collection lists the other films in release order', async () => {
     const fixture = useFixture()
     const vars = await titledCatalog(fixture, {
       files: {
-        'filmes.csv': catalogFile('filmes.csv') + 'tt9055803,Ficha Nova,2020,90,500,,film,\n',
-        'estreias.csv': catalogFile('estreias.csv') + 'tt9055801,2020-12-01\ntt9055803,2020-05-01\n',
-        'colecoes_tmdb.csv': COLLECTION + 'tt9055803,9055700,Fichas - Coleção,TMDB,2026-11-20\n',
+        'filmes.csv':
+          catalogFile('filmes.csv') +
+          'tt9055803,Ficha Nova,2020,90,500,,film,\n',
+        'estreias.csv':
+          catalogFile('estreias.csv') +
+          'tt9055801,2020-12-01\ntt9055803,2020-05-01\n',
+        'colecoes_tmdb.csv':
+          COLLECTION + 'tt9055803,9055700,Fichas - Coleção,TMDB,2026-11-20\n',
       },
     })
 
@@ -1113,8 +1275,15 @@ describe('tmdb', () => {
     })
   })
 
-  const recommendSecond = async (fixture: Fixture, vars: Vars, seriesOrder?: 'off') => {
-    const out = await fixture.ok(recommend({ attendees: ['bruno'], since: 2020, count: 100, seriesOrder }), vars)
+  const recommendSecond = async (
+    fixture: Fixture,
+    vars: Vars,
+    seriesOrder?: 'off',
+  ) => {
+    const out = await fixture.ok(
+      recommend({ attendees: ['bruno'], since: 2020, count: 100, seriesOrder }),
+      vars,
+    )
     return out.films.find((film) => film.id === SECOND)
   }
 
@@ -1136,7 +1305,10 @@ describe('tmdb', () => {
       files: { 'colecoes_tmdb.csv': COLLECTION },
     })
     await setChoices(fixture, vars)
-    await fixture.ok(personSeen({ person: 'bruno', film: FIRST, rating: '9/10' }), vars)
+    await fixture.ok(
+      personSeen({ person: 'bruno', film: FIRST, rating: '9/10' }),
+      vars,
+    )
 
     const sequel = await recommendSecond(fixture, vars)
 
@@ -1163,7 +1335,10 @@ describe('tmdb', () => {
     await setChoices(fixture, vars, 0)
     const after = await recommendSecond(fixture, vars)
     expect(after).toMatchObject({ id: SECOND })
-    expect(after?.evidence.bruno?.filter((line) => line.text.includes('coleção')) ?? []).toEqual([])
+    expect(
+      after?.evidence.bruno?.filter((line) => line.text.includes('coleção')) ??
+        [],
+    ).toEqual([])
   })
 
   // Tag labels
@@ -1181,7 +1356,8 @@ describe('tmdb', () => {
     test('the committed file has lower-case keys and one of label or hidden', async () => {
       const { labels, hidden } = await useFixture().ok(tagLabels)
 
-      for (const tag of [...labels.keys(), ...hidden]) expect(tag).toBe(tag.toLowerCase())
+      for (const tag of [...labels.keys(), ...hidden])
+        expect(tag).toBe(tag.toLowerCase())
       for (const tag of hidden) expect(labels.has(tag)).toBe(false)
     })
 
@@ -1191,7 +1367,10 @@ describe('tmdb', () => {
       ['hidden = false', 'hidden = false'],
     ])('an entry with %s is invalid_config', async (_, body) => {
       const fixture = useFixture()
-      writeFileSync(join(fixture.config, 'tag_labels.toml'), `[good]\n${body}\n`)
+      writeFileSync(
+        join(fixture.config, 'tag_labels.toml'),
+        `[good]\n${body}\n`,
+      )
 
       expect(await errorOf(fixture)).toEqual({
         code: 'invalid_config',

@@ -54,7 +54,13 @@ function Score({
 }) {
   const body = (
     <>
-      <span className={mark ? 'text-title-m text-mark-ink tabular-nums' : 'text-title-m tabular-nums'}>
+      <span
+        className={
+          mark
+            ? 'text-title-m text-mark-ink tabular-nums'
+            : 'text-title-m tabular-nums'
+        }
+      >
         {formatNota(value)}
         {srLabel && <span className="sr-only"> {srLabel}</span>}
       </span>
@@ -82,11 +88,19 @@ function Backdrop({ src }: { src: string }) {
       data-testid="film-backdrop"
       className="absolute inset-x-0 top-0 -z-10 aspect-video max-h-80 overflow-hidden"
       style={{
-        maskImage: 'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
-        WebkitMaskImage: 'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
+        maskImage:
+          'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
+        WebkitMaskImage:
+          'linear-gradient(to bottom, var(--color-fg) 25%, transparent 72%)',
       }}
     >
-      <img src={src} alt="" decoding="async" fetchPriority="high" className="size-full object-cover opacity-80" />
+      <img
+        src={src}
+        alt=""
+        decoding="async"
+        fetchPriority="high"
+        className="size-full object-cover opacity-80"
+      />
     </div>
   )
 }
@@ -96,13 +110,25 @@ function Scores({ film }: { film: FilmHeaderFilm }) {
   if (film.imdb == null && film.predicted == null) return null
   return (
     <div className="flex gap-5 pt-3">
-      {film.imdb != null && <Score value={film.imdb} label={film.imdbVotes ? `IMDb · ${film.imdbVotes}` : 'IMDb'} href={film.imdbHref} />}
+      {film.imdb != null && (
+        <Score
+          value={film.imdb}
+          label={film.imdbVotes ? `IMDb · ${film.imdbVotes}` : 'IMDb'}
+          href={film.imdbHref}
+        />
+      )}
       {film.predicted != null && (
         <Score
           value={film.predicted}
-          label={film.predictedConfidence == null ? 'previsto' : `previsto · ${formatConfidence(film.predictedConfidence)}`}
+          label={
+            film.predictedConfidence == null
+              ? 'previsto'
+              : `previsto · ${formatConfidence(film.predictedConfidence)}`
+          }
           srLabel={
-            film.predictedConfidence == null ? 'previsto para você' : `previsto para você, ${formatConfidence(film.predictedConfidence)} de confiança`
+            film.predictedConfidence == null
+              ? 'previsto para você'
+              : `previsto para você, ${formatConfidence(film.predictedConfidence)} de confiança`
           }
           mark
         />
@@ -124,11 +150,23 @@ type FilmHeaderProps = {
   className?: string
 }
 
-export function FilmHeader({ film, actions, badge, as: Heading = 'h1', bleed = false, className }: FilmHeaderProps) {
+export function FilmHeader({
+  film,
+  actions,
+  badge,
+  as: Heading = 'h1',
+  bleed = false,
+  className,
+}: FilmHeaderProps) {
   const backdrop = film.backdropUrl ?? null
   return (
     <header
-      className={cx('@container relative isolate font-ui text-fg', bleed && '-mx-4 px-4', backdrop !== null && 'pt-28 @min-[35rem]:pt-44', className)}
+      className={cx(
+        '@container relative isolate font-ui text-fg',
+        bleed && '-mx-4 px-4',
+        backdrop !== null && 'pt-28 @min-[35rem]:pt-44',
+        className,
+      )}
     >
       {backdrop !== null && <Backdrop src={backdrop} />}
       <div className="flex gap-4">
@@ -140,8 +178,12 @@ export function FilmHeader({ film, actions, badge, as: Heading = 'h1', bleed = f
           className="w-30 shrink-0 self-end border border-line @min-[40rem]:w-45"
         />
         <div className="flex min-w-0 flex-1 flex-col justify-end">
-          <Heading className="text-display text-balance break-words font-stretch-condensed @min-[40rem]:text-display-wide">{film.title}</Heading>
-          {film.originalTitle && <p className="mt-1 text-caption text-fg-2">{film.originalTitle}</p>}
+          <Heading className="text-display text-balance break-words font-stretch-condensed @min-[40rem]:text-display-wide">
+            {film.title}
+          </Heading>
+          {film.originalTitle && (
+            <p className="mt-1 text-caption text-fg-2">{film.originalTitle}</p>
+          )}
           <p className="mt-2 flex flex-wrap items-center gap-2 text-caption text-fg-2 tabular-nums">
             <span>{film.facts}</span>
             {badge}
@@ -151,7 +193,10 @@ export function FilmHeader({ film, actions, badge, as: Heading = 'h1', bleed = f
       </div>
       {actions && <div className="mt-4 flex gap-2 *:flex-1">{actions}</div>}
       {film.synopsis && (
-        <p lang={film.synopsisLang} className="mt-4 max-w-[65ch] text-body-l text-pretty text-fg">
+        <p
+          lang={film.synopsisLang}
+          className="mt-4 max-w-[65ch] text-body-l text-pretty text-fg"
+        >
           {film.synopsis}
         </p>
       )}
@@ -210,7 +255,15 @@ export function FilmRow({
   /** An action at the end, in place of the chevron. */
   end?: ReactNode
 }) {
-  const body = <RowBody title={title} facts={facts} reason={reason} posterUrl={posterUrl} predicted={predicted} />
+  const body = (
+    <RowBody
+      title={title}
+      facts={facts}
+      reason={reason}
+      posterUrl={posterUrl}
+      predicted={predicted}
+    />
+  )
   const row = 'flex min-h-[100px] items-start gap-3 py-2.5 font-ui text-fg'
   if (href === undefined)
     return (
@@ -226,7 +279,13 @@ export function FilmRow({
         className="flex min-w-0 flex-1 items-start gap-3 rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
       >
         {body}
-        {end === undefined && <Icon name="chevronRight" size={20} className="shrink-0 self-center text-fg-2" />}
+        {end === undefined && (
+          <Icon
+            name="chevronRight"
+            size={20}
+            className="shrink-0 self-center text-fg-2"
+          />
+        )}
       </AppLink>
       {end && <div className="shrink-0 self-center">{end}</div>}
     </div>
@@ -249,11 +308,22 @@ function RowBody({
 }) {
   return (
     <>
-      <Poster src={posterUrl} title={title} sizes="56px" className="w-14 shrink-0 rounded-sm" />
+      <Poster
+        src={posterUrl}
+        title={title}
+        sizes="56px"
+        className="w-14 shrink-0 rounded-sm"
+      />
       <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 text-title-s font-stretch-semi-condensed">{title}</p>
-        {facts && <p className="mt-0.5 truncate text-caption text-fg-2">{facts}</p>}
-        {reason && <p className="mt-1 line-clamp-2 text-body-m text-fg-2">{reason}</p>}
+        <p className="line-clamp-2 text-title-s font-stretch-semi-condensed">
+          {title}
+        </p>
+        {facts && (
+          <p className="mt-0.5 truncate text-caption text-fg-2">{facts}</p>
+        )}
+        {reason && (
+          <p className="mt-1 line-clamp-2 text-body-m text-fg-2">{reason}</p>
+        )}
       </div>
       {predicted != null && (
         <span className="inline-flex shrink-0 items-center gap-0.5 self-center text-control-s text-mark-ink tabular-nums">
@@ -328,7 +398,9 @@ export function StrengthMark({
   const filled = LEVEL[strength]
   return (
     <span
-      {...(hidden ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `Força ${WORD[strength]}` })}
+      {...(hidden
+        ? { 'aria-hidden': true }
+        : { role: 'img', 'aria-label': `Força ${WORD[strength]}` })}
       data-level={filled}
       className="inline-flex gap-1"
     >
@@ -351,7 +423,8 @@ export function StrengthMark({
  * or hate, the list of high Notas ("nota alta: A", "nota alta, entre eles
  * A", #1348), or the film before it in that list. It ends before its
  * year. */
-const FILM_TITLE = /(?<=\d a |ou mais a |\bamam? |\bodeiam? |nota alta: |entre eles |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
+const FILM_TITLE =
+  /(?<=\d a |ou mais a |\bamam? |\bodeiam? |nota alta: |entre eles |\(\d{4}\), |\(\d{4}\) e |parecido com )(.+?)(?= \(\d{4}\))/gu
 
 /** An Evidência line's text with each film's title in italics (#1088):
  * "deu 8,5 de 10 a 50% (2011)" read "50%" as a score. */
@@ -376,7 +449,9 @@ export function EvidenceText({ text }: { text: string }) {
  * (#1348). Lower case, in its outline, never a chip in capitals. */
 export function AgainstMark() {
   return (
-    <span className="inline-block rounded-full border border-line px-1.5 align-[1px] text-control-s whitespace-nowrap text-fg-2">pesa contra</span>
+    <span className="inline-block rounded-full border border-line px-1.5 align-[1px] text-control-s whitespace-nowrap text-fg-2">
+      pesa contra
+    </span>
   )
 }
 
@@ -404,16 +479,25 @@ export function EvidenceDetails({
 }) {
   return (
     <details className="mt-1 font-ui text-caption text-fg-2">
-      <summary className="cursor-pointer underline-offset-2 hover:underline">ver de onde vem</summary>
+      <summary className="cursor-pointer underline-offset-2 hover:underline">
+        ver de onde vem
+      </summary>
       <ul className="mt-1 grid gap-1">
         {details.map((detail) => (
-          <li key={`${detail.text}:${detail.source ?? ''}`} className="grid grid-cols-[2rem_1fr] gap-2">
+          <li
+            key={`${detail.text}:${detail.source ?? ''}`}
+            className="grid grid-cols-[2rem_1fr] gap-2"
+          >
             <span className="flex h-lh items-center">
               <StrengthMark strength={detail.strength} />
             </span>
             <span className="min-w-0 text-pretty">
               <EvidenceText text={detail.text} />
-              {detail.source && <span className="block">Fonte: {sourceText(detail.source) ?? detail.source}</span>}
+              {detail.source && (
+                <span className="block">
+                  Fonte: {sourceText(detail.source) ?? detail.source}
+                </span>
+              )}
             </span>
           </li>
         ))}
@@ -444,21 +528,35 @@ export function EvidenceLine({
   return (
     <li
       data-against={against || undefined}
-      className={cx('grid grid-cols-[2.25rem_1fr] gap-2 font-ui text-body-m', against ? 'text-fg-2' : 'text-fg')}
+      className={cx(
+        'grid grid-cols-[2.25rem_1fr] gap-2 font-ui text-body-m',
+        against ? 'text-fg-2' : 'text-fg',
+      )}
     >
       <span className="flex h-lh items-center">
         <StrengthMark strength={strength} against={against} />
       </span>
       <span className="min-w-0 text-pretty">
-        {typeof children === 'string' ? <EvidenceText text={children} /> : children}
+        {typeof children === 'string' ? (
+          <EvidenceText text={children} />
+        ) : (
+          children
+        )}
         {against && (
           <>
             {' '}
             <AgainstMark />
           </>
         )}
-        {source && <span className="block text-caption text-fg-2">Fonte: {source}</span>}
-        {details && details.length > 0 && <EvidenceDetails details={details} {...(sourceText && { sourceText })} />}
+        {source && (
+          <span className="block text-caption text-fg-2">Fonte: {source}</span>
+        )}
+        {details && details.length > 0 && (
+          <EvidenceDetails
+            details={details}
+            {...(sourceText && { sourceText })}
+          />
+        )}
       </span>
     </li>
   )

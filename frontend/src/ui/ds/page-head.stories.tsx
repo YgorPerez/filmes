@@ -20,13 +20,21 @@ type PageHeadStory = StoryObj<typeof pageHeadMeta>
 
 export const PageHeadWithLead: PageHeadStory = {
   render: (args) => <pageHeadMeta.component {...args} />,
-  args: { ...pageHeadMeta.args, lead: 'Quem assiste com você: o gosto de cada um entra na conta.' },
+  args: {
+    ...pageHeadMeta.args,
+    lead: 'Quem assiste com você: o gosto de cada um entra na conta.',
+  },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('heading', { name: 'Pessoas' })).toBeVisible()
+    await expect(
+      within(canvasElement).getByRole('heading', { name: 'Pessoas' }),
+    ).toBeVisible()
   },
 }
 
-export const PageHeadTitleOnly: PageHeadStory = { render: (args) => <pageHeadMeta.component {...args} />, args: pageHeadMeta.args }
+export const PageHeadTitleOnly: PageHeadStory = {
+  render: (args) => <pageHeadMeta.component {...args} />,
+  args: pageHeadMeta.args,
+}
 
 const pageHeaderMeta = {
   title: 'Design system/Page header',
@@ -51,8 +59,13 @@ export const PageHeaderWithBack: PageHeaderStory = {
   args: pageHeaderMeta.args,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('link', { name: 'Explorar' })).toHaveAttribute('href', '#explorar')
-    await expect(page.getByRole('heading', { level: 1, name: 'Lançamentos' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Explorar' })).toHaveAttribute(
+      'href',
+      '#explorar',
+    )
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Lançamentos' }),
+    ).toBeVisible()
   },
 }
 
@@ -111,8 +124,13 @@ export const ScreenWithBack: ScreenStory = {
   args: screenMeta.args,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('link', { name: 'Você' })).toHaveAttribute('href', '#voce')
-    await expect(page.getByRole('heading', { level: 1, name: 'Listas' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Você' })).toHaveAttribute(
+      'href',
+      '#voce',
+    )
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Listas' }),
+    ).toBeVisible()
   },
 }
 
@@ -190,7 +208,9 @@ export const ColumnsByWeek: ColumnsStory = {
       name: 'Filmes por semana',
     })
     await expect(region.scrollWidth).toBeGreaterThan(region.clientWidth)
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth,
+    )
   },
 }
 
@@ -253,7 +273,9 @@ export const SlipWithTitle: SlipStory = {
   render: (args) => <slipMeta.component {...args} />,
   args: slipMeta.args,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('region', { name: 'Última Sessão' })).toBeVisible()
+    await expect(
+      within(canvasElement).getByRole('region', { name: 'Última Sessão' }),
+    ).toBeVisible()
   },
 }
 
@@ -294,8 +316,15 @@ export const TabBarToday: TabBarStory = {
       name: 'Principal',
     })
     const links = within(nav).getAllByRole('link')
-    await expect(links.map((l) => l.textContent)).toEqual(['Hoje', 'Explorar', 'Amigos', 'Você'])
-    await expect(within(nav).getByRole('link', { name: 'Hoje' })).toHaveAttribute('aria-current', 'page')
+    await expect(links.map((l) => l.textContent)).toEqual([
+      'Hoje',
+      'Explorar',
+      'Amigos',
+      'Você',
+    ])
+    await expect(
+      within(nav).getByRole('link', { name: 'Hoje' }),
+    ).toHaveAttribute('aria-current', 'page')
   },
 }
 

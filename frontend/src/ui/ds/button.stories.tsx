@@ -38,7 +38,12 @@ export const ButtonSecondary: ButtonStory = {
   render: (args) => <buttonMeta.component {...args} />,
   parameters: buttonMeta.parameters,
   decorators: buttonMeta.decorators,
-  args: { ...buttonMeta.args, variant: 'secondary', children: 'Já vi', icon: 'eye' },
+  args: {
+    ...buttonMeta.args,
+    variant: 'secondary',
+    children: 'Já vi',
+    icon: 'eye',
+  },
 }
 
 export const ButtonQuiet: ButtonStory = {
@@ -80,11 +85,18 @@ export const ButtonDisabled: ButtonStory = {
     const probe = canvasElement.querySelector('[data-probe]')
     if (!probe) throw new Error('no probe')
     await expect(button).toBeDisabled()
-    await expect(getComputedStyle(button).backgroundColor).toBe(getComputedStyle(probe).backgroundColor)
+    await expect(getComputedStyle(button).backgroundColor).toBe(
+      getComputedStyle(probe).backgroundColor,
+    )
   },
 }
 
-export const ButtonDisabledDark: ButtonStory = { parameters: buttonMeta.parameters, args: buttonMeta.args, ...ButtonDisabled, decorators: [dark] }
+export const ButtonDisabledDark: ButtonStory = {
+  parameters: buttonMeta.parameters,
+  args: buttonMeta.args,
+  ...ButtonDisabled,
+  decorators: [dark],
+}
 
 /** All four, in the dark room. */
 export const ButtonAllDark: ButtonStory = {
@@ -103,7 +115,9 @@ export const ButtonAllDark: ButtonStory = {
     </div>
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('button', { name: 'Filtros' })).toBeVisible()
+    await expect(
+      within(canvasElement).getByRole('button', { name: 'Filtros' }),
+    ).toBeVisible()
   },
 }
 
@@ -118,7 +132,11 @@ const busyLabelMeta = {
     pending: 'Salvando…',
   },
   render: (args) => (
-    <button type="button" disabled={args.busy} className={formButtonClass({ variant: 'option' })}>
+    <button
+      type="button"
+      disabled={args.busy}
+      className={formButtonClass({ variant: 'option' })}
+    >
       <BusyLabel {...args} />
     </button>
   ),
@@ -149,7 +167,9 @@ export const BusyLabelBusy: BusyLabelStory = {
     })
     await expect(button).toBeDisabled()
     await expect(button).toHaveAttribute('aria-busy', 'true')
-    await expect(within(button).getByText('Gravar e fechar a Sessão')).toBeVisible()
+    await expect(
+      within(button).getByText('Gravar e fechar a Sessão'),
+    ).toBeVisible()
   },
 }
 
@@ -175,9 +195,15 @@ export const ChipUncoloredGenre: ChipStory = {
   args: { ...chipMeta.args, children: 'Documentário' },
 }
 
-export const ChipYear: ChipStory = { render: (args) => <chipMeta.component {...args} />, args: { ...chipMeta.args, children: '1994' } }
+export const ChipYear: ChipStory = {
+  render: (args) => <chipMeta.component {...args} />,
+  args: { ...chipMeta.args, children: '1994' },
+}
 
-export const ChipDuration: ChipStory = { render: (args) => <chipMeta.component {...args} />, args: { ...chipMeta.args, children: '1h 42min' } }
+export const ChipDuration: ChipStory = {
+  render: (args) => <chipMeta.component {...args} />,
+  args: { ...chipMeta.args, children: '1h 42min' },
+}
 
 // The three-state chip: free, mine (included), taken (excluded) (#986).
 
@@ -204,7 +230,9 @@ export const TriChipIncluded: TriChipStory = {
   decorators: triChipMeta.decorators,
   args: { ...triChipMeta.args, state: 'include' },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('button', { name: /Drama.*incluído/ })).toBeVisible()
+    await expect(
+      within(canvasElement).getByRole('button', { name: /Drama.*incluído/ }),
+    ).toBeVisible()
   },
 }
 
@@ -217,7 +245,13 @@ export const TriChipExcluded: TriChipStory = {
 
 function Cycling() {
   const [state, setState] = useState<TriState>('none')
-  return <TriChip label="Comédia" state={state} onCycle={() => setState(nextTriState(state))} />
+  return (
+    <TriChip
+      label="Comédia"
+      state={state}
+      onCycle={() => setState(nextTriState(state))}
+    />
+  )
 }
 
 /** A tap moves it along: nothing, included, excluded, nothing. */
@@ -273,7 +307,10 @@ const pressedPillMeta = {
 
 type PressedPillStory = StoryObj<typeof pressedPillMeta>
 
-export const PressedPillUnpressed: PressedPillStory = { render: (args) => <pressedPillMeta.component {...args} />, args: pressedPillMeta.args }
+export const PressedPillUnpressed: PressedPillStory = {
+  render: (args) => <pressedPillMeta.component {...args} />,
+  args: pressedPillMeta.args,
+}
 
 export const PressedPillPressed: PressedPillStory = {
   render: (args) => <pressedPillMeta.component {...args} />,
@@ -314,7 +351,10 @@ export const OptionPill: OptionStory = {
   },
 }
 
-export const OptionMarked: OptionStory = { render: (args) => <optionMeta.component {...args} />, args: { ...optionMeta.args, defaultChecked: true } }
+export const OptionMarked: OptionStory = {
+  render: (args) => <optionMeta.component {...args} />,
+  args: { ...optionMeta.args, defaultChecked: true },
+}
 
 /** Chosen is the velvet outline on the light velvet, in ink (#1350): never
  * the filled velvet, which is the screen's one action. axe checks the text
@@ -334,10 +374,14 @@ export const OptionChosenIsTint: OptionStory = {
     </div>
   ),
   play: async ({ canvasElement }) => {
-    const chip = within(canvasElement).getByRole('checkbox', { name: 'leve' }).closest('label')
+    const chip = within(canvasElement)
+      .getByRole('checkbox', { name: 'leve' })
+      .closest('label')
     const probe = canvasElement.querySelector('[data-probe]')
     if (!chip || !probe) throw new Error('no chip or probe')
-    await expect(getComputedStyle(chip).backgroundColor).toBe(getComputedStyle(probe).backgroundColor)
+    await expect(getComputedStyle(chip).backgroundColor).toBe(
+      getComputedStyle(probe).backgroundColor,
+    )
   },
 }
 
@@ -345,7 +389,13 @@ export const OptionRows: OptionStory = {
   args: optionMeta.args,
   render: () => (
     <div className="flex flex-col gap-sm">
-      <Option type="radio" name="rule" value="default" shape="row" defaultChecked>
+      <Option
+        type="radio"
+        name="rule"
+        value="default"
+        shape="row"
+        defaultChecked
+      >
         Padrão: o filme que agrada a todos os Presentes
       </Option>
       <Option type="radio" name="rule" value="mean" shape="row">
@@ -369,7 +419,9 @@ export const OptionHeldByThePage: OptionStory = {
   render: () => <OptionHeld />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('checkbox'))
-    await expect(within(canvasElement).getByText('leve (marcado)')).toBeVisible()
+    await expect(
+      within(canvasElement).getByText('leve (marcado)'),
+    ).toBeVisible()
   },
 }
 
@@ -381,7 +433,13 @@ export const OptionInsideAFold: OptionStory = {
     <details open>
       <summary>Mais opções</summary>
       <div className="flex flex-col gap-sm">
-        <Option type="radio" name="rule" value="default" shape="row" defaultChecked>
+        <Option
+          type="radio"
+          name="rule"
+          value="default"
+          shape="row"
+          defaultChecked
+        >
           Padrão
         </Option>
         <Option name="no-slow">Nada lento</Option>
@@ -431,7 +489,13 @@ export const OptionChosenHintInk: OptionStory = {
           Bruno <OwnerTag />
         </span>
       </Option>
-      <Option type="radio" shape="row" name="vis" value="publica" defaultChecked>
+      <Option
+        type="radio"
+        shape="row"
+        name="vis"
+        value="publica"
+        defaultChecked
+      >
         <span className="flex flex-col">
           <span>Pública</span>
           <OptionHint>Aparece no seu Perfil.</OptionHint>
@@ -445,7 +509,9 @@ export const OptionChosenHintInk: OptionStory = {
       const part = canvas.getByText(text)
       const chip = part.closest('label')
       if (!chip) throw new Error('no option around the hint')
-      await expect(getComputedStyle(part).color).toBe(getComputedStyle(chip).color)
+      await expect(getComputedStyle(part).color).toBe(
+        getComputedStyle(chip).color,
+      )
     }
   },
 }

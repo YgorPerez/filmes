@@ -14,26 +14,78 @@ import type {
 } from '#/platform/operations'
 import { AppLink, BusyLabel } from './ds/button'
 import { moderationActionSubmit } from '#/content/lists'
-import type { FlagView, ConsultValue, SchemaTable, NotificationRun, PushStatus, SessionsReplay } from '@filmes/engine'
-import { FLAG_REASON_LABELS, MODERATION_ACTION, profilePath } from '#/content/person-action'
+import type {
+  FlagView,
+  ConsultValue,
+  SchemaTable,
+  NotificationRun,
+  PushStatus,
+  SessionsReplay,
+} from '@filmes/engine'
+import {
+  FLAG_REASON_LABELS,
+  MODERATION_ACTION,
+  profilePath,
+} from '#/content/person-action'
 import { buttonClass, FIELD } from './ds/button-class'
 import { ValidatedForm, useHydrated } from './post-form'
-import { Alert, Section, Disclosure, Submit, PostFailed, Item, Items, SelectField, ActionTextField } from './person-parts'
+import {
+  Alert,
+  Section,
+  Disclosure,
+  Submit,
+  PostFailed,
+  Item,
+  Items,
+  SelectField,
+  ActionTextField,
+} from './person-parts'
 import { MODERATION, targetLabel } from './account-labels'
-import { operationsActionSubmit, feedbackActionSubmit, quickReactionSubmit } from '#/content/session-mutations'
-import { type ReactNode, useEffect, useRef, useState, useId, type ComponentProps } from 'react'
+import {
+  operationsActionSubmit,
+  feedbackActionSubmit,
+  quickReactionSubmit,
+} from '#/content/session-mutations'
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useId,
+  type ComponentProps,
+} from 'react'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { Screen } from './ds/page-head'
 import { MutationForm } from '#/ui/post-form'
-import { REPORT_CHOICES, isFeedbackRefusal, type FeedbackDraft, type FeedbackRefusal } from '#/content/session-request'
+import {
+  REPORT_CHOICES,
+  isFeedbackRefusal,
+  type FeedbackDraft,
+  type FeedbackRefusal,
+} from '#/content/session-request'
 import { feedbackPath, sessionPath, NOT_SEEN } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/people'
-import type { FeedbackAttendee, FeedbackPage, QuickLink } from '#/platform/sessions'
+import type {
+  FeedbackAttendee,
+  FeedbackPage,
+  QuickLink,
+} from '#/platform/sessions'
 import { FEEDBACK } from './request-summary'
 import { CopyAddress } from './home'
-import { SessionFrame, Avatars, SessionDate, PersonAvatar, NightRequest, PriceSticker } from './session-frame'
-import { useMutationSubmit, refusalOn, useRefusalInPlace } from './mutation-submit'
+import {
+  SessionFrame,
+  Avatars,
+  SessionDate,
+  PersonAvatar,
+  NightRequest,
+  PriceSticker,
+} from './session-frame'
+import {
+  useMutationSubmit,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
 import { buttonVariants } from './session-actions'
 import { Option } from './ds/option'
 import { SessionFilmLookup } from './film-lookup'
@@ -51,9 +103,13 @@ const commits = (n: number) => (n === 1 ? '1 commit' : `${n} commits`)
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
-const decimal = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
+const decimal = (n: number) =>
+  n.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 
-const percent = (value: number | null) => (value === null ? '—' : `${(value * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`)
+const percent = (value: number | null) =>
+  value === null
+    ? '—'
+    : `${(value * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`
 
 /** "20 nov 2026, 22:54", in Brasília's time, as every date of the page. */
 const time = (iso: string) => {
@@ -87,10 +143,13 @@ type Change = { section: string; key: string; from: number | null; to: number }
 const OPERATIONS = {
   title: 'Operações',
   refusals: {
-    'em-andamento': 'Já tem uma avaliação em andamento. Espere terminar para iniciar outra.',
-    'sem-pasta': 'Configure a pasta de relatórios no servidor para rodar a avaliação.',
+    'em-andamento':
+      'Já tem uma avaliação em andamento. Espere terminar para iniciar outra.',
+    'sem-pasta':
+      'Configure a pasta de relatórios no servidor para rodar a avaliação.',
     pedido: 'Esse pedido não veio desta tela. Use o botão da ação.',
-    indisponivel: 'Não deu para rodar a ação agora. Tente de novo daqui a pouco.',
+    indisponivel:
+      'Não deu para rodar a ação agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para rodar a ação. O erro ficou registrado.',
   } satisfies Record<OperationsRefusal, string>,
   percent,
@@ -99,17 +158,22 @@ const OPERATIONS = {
   push: {
     title: 'Envio dos dados',
     lead: 'Os commits do filmes-dados vão para o GitHub.',
-    upToDate: (at: string | null) => (at === null ? 'Em dia.' : `Em dia. Último envio em ${time(at)}.`),
+    upToDate: (at: string | null) =>
+      at === null ? 'Em dia.' : `Em dia. Último envio em ${time(at)}.`,
     unavailable: 'Não deu para carregar a fila de envio. Recarregue a página.',
     off: 'O envio está desligado neste servidor. Os commits ficam só aqui, sem ir para o GitHub.',
     remoteSetting: 'FILMES_DATA_REMOTE',
     pending: (n: number) => `${commits(n)} na fila.`,
     /** The queue line over its list, while pushes fail. */
     pendingList: (total: number, shown: number) =>
-      shown < total ? `${commits(total)} na fila. Os ${shown} mais recentes:` : `${commits(total)} na fila:`,
+      shown < total
+        ? `${commits(total)} na fila. Os ${shown} mais recentes:`
+        : `${commits(total)} na fila:`,
     failing: 'O envio dos dados está falhando',
-    nextStep: 'Tente enviar agora. Se continuar falhando, confira a deploy key do filmes-dados na VPS e o último erro do Git, abaixo.',
-    failures: (n: number) => (n === 1 ? '1 falha seguida.' : `${n} falhas seguidas.`),
+    nextStep:
+      'Tente enviar agora. Se continuar falhando, confira a deploy key do filmes-dados na VPS e o último erro do Git, abaixo.',
+    failures: (n: number) =>
+      n === 1 ? '1 falha seguida.' : `${n} falhas seguidas.`,
     since: (iso: string) => `A primeira falha foi em ${time(iso)}.`,
     lastError: 'Último erro do Git',
     retry: 'Tentar enviar agora',
@@ -123,18 +187,23 @@ const OPERATIONS = {
     counts: (sent: number, dropped: number, failed: number) =>
       [
         sent === 1 ? '1 enviado' : `${count(sent)} enviados`,
-        dropped === 1 ? '1 aparelho tirado' : `${count(dropped)} aparelhos tirados`,
+        dropped === 1
+          ? '1 aparelho tirado'
+          : `${count(dropped)} aparelhos tirados`,
         failed === 1 ? '1 falha' : `${count(failed)} falhas`,
       ].join(' · '),
-    unfinished: (iso: string) => `O envio de ${time(iso)} começou e não terminou. O de amanhã tenta de novo.`,
+    unfinished: (iso: string) =>
+      `O envio de ${time(iso)} começou e não terminou. O de amanhã tenta de novo.`,
   },
   evaluation: {
     title: 'Avaliar a Recomendação',
     lead: 'Compara as Recomendações com as Notas e com o Feedback das últimas Sessões. O relatório fica salvo com a data de hoje, e outro no mesmo dia o substitui.',
-    unavailable: 'Não deu para carregar a configuração da avaliação. Recarregue a página.',
+    unavailable:
+      'Não deu para carregar a configuração da avaliação. Recarregue a página.',
     folderSetting: 'FILMES_AVALIACOES',
     grid: 'Testar outras combinações de pesos',
-    gridHint: 'Roda a avaliação para cada combinação e diz quais pesos se saíram melhor. Leva bem mais tempo.',
+    gridHint:
+      'Roda a avaliação para cada combinação e diz quais pesos se saíram melhor. Leva bem mais tempo.',
     run: 'Avaliar',
     running: 'Avaliando…',
     startedBy: (by: string, at: string, grid: boolean) =>
@@ -152,7 +221,8 @@ const OPERATIONS = {
       if (points === 0) return `Igual à de ${since}.`
       return `${points > 0 ? '+' : '−'}${Math.abs(points)} ${Math.abs(points) === 1 ? 'ponto' : 'pontos'} desde ${since}.`
     },
-    smallSample: 'Amostra pequena: com menos de 10 Pessoas, a medida muda muito de uma avaliação para outra.',
+    smallSample:
+      'Amostra pequena: com menos de 10 Pessoas, a medida muda muito de uma avaliação para outra.',
     legend:
       'Recall@50: das Notas altas que o teste esconde, quantas voltam entre os 50 primeiros da lista. Cobertura no top 5: quanto dos 5 primeiros tem alguma Evidência.',
     noMovielens: 'sem dados: falta o ml-32m no Catálogo',
@@ -183,10 +253,18 @@ const OPERATIONS = {
      * weights. `current`: the rank of today's weights among the best (0
      * first), -1 when they are not among them. */
     gridVerdict: (tried: number | null, current: number, shown: number) => {
-      const among = tried === null ? 'das combinações testadas' : `das ${count(tried)} combinações testadas`
+      const among =
+        tried === null
+          ? 'das combinações testadas'
+          : `das ${count(tried)} combinações testadas`
       if (current === 0) return `Nenhuma ${among} supera os pesos de hoje.`
-      if (current < 0) return shown === 1 ? `A melhor ${among} supera os pesos de hoje.` : `As ${shown} melhores ${among} superam os pesos de hoje.`
-      return current === 1 ? `Só a 1ª ${among} supera os pesos de hoje.` : `As ${current} primeiras ${among} superam os pesos de hoje.`
+      if (current < 0)
+        return shown === 1
+          ? `A melhor ${among} supera os pesos de hoje.`
+          : `As ${shown} melhores ${among} superam os pesos de hoje.`
+      return current === 1
+        ? `Só a 1ª ${among} supera os pesos de hoje.`
+        : `As ${current} primeiras ${among} superam os pesos de hoje.`
     },
     bestHint:
       'A ordem é pelo Recall@50. No empate, pela cobertura no top 5 e depois pela que muda menos pesos. Para usar uma, copie os pesos para o config/weights.toml.',
@@ -202,7 +280,10 @@ const OPERATIONS = {
       `${WEIGHT_NAMES[`${section}.${key}`] ?? `${section}.${key}`} ${from === null ? '—' : decimal(from)} → ${decimal(to)}`,
     toml: (changes: readonly Change[]) =>
       Object.entries(Object.groupBy(changes, (change) => change.section))
-        .map(([section, list]) => `[${section}]\n${(list ?? []).map((c) => `${c.key} = ${c.to}`).join('\n')}`)
+        .map(
+          ([section, list]) =>
+            `[${section}]\n${(list ?? []).map((c) => `${c.key} = ${c.to}`).join('\n')}`,
+        )
         .join('\n\n'),
     copyWeights: 'Copiar pesos',
     copyWeightsOf: (n: number) => `Copiar os pesos da ${n}ª combinação`,
@@ -213,7 +294,8 @@ const OPERATIONS = {
     noRatingsRow: 'sem Notas nesse corte',
     /** A report cell with no held-out Nota. */
     noRatingsCell: 'sem Notas',
-    shortHashes: 'Os hashes vão encurtados. Os inteiros estão no arquivo do relatório.',
+    shortHashes:
+      'Os hashes vão encurtados. Os inteiros estão no arquivo do relatório.',
     noReport: 'Ainda não há relatório.',
   },
   consult: {
@@ -230,7 +312,8 @@ const OPERATIONS = {
           ? '1 linha.'
           : `${count(total)} linhas.`,
     empty: 'A consulta retornou 0 linhas.',
-    sideways: (columns: number) => `${count(columns)} colunas. Role a tabela para o lado.`,
+    sideways: (columns: number) =>
+      `${count(columns)} colunas. Role a tabela para o lado.`,
     tables: (n: number) => `Tabelas e visões (${n})`,
     tablesHint: 'Escolha um nome para ver as primeiras 20 linhas.',
     view: 'visão',
@@ -259,7 +342,8 @@ const OPERATIONS = {
     ],
     errors: {
       read_only: 'O console só lê o banco. Use um SELECT.',
-      invalid_sql: 'O banco recusou o SQL. Confira a instrução e tente de novo.',
+      invalid_sql:
+        'O banco recusou o SQL. Confira a instrução e tente de novo.',
     } as Record<string, string>,
     other: 'Não deu para consultar o banco agora. Tente de novo daqui a pouco.',
     null: 'NULL',
@@ -271,11 +355,13 @@ const OPERATIONS = {
     again: 'Repetir de novo',
     sending: 'Pedindo…',
     running: 'Repetindo as Sessões…',
-    startedBy: (by: string, at: string) => `${by} pediu em ${time(at)}. Leva alguns minutos; o resto do site continua respondendo.`,
+    startedBy: (by: string, at: string) =>
+      `${by} pediu em ${time(at)}. Leva alguns minutos; o resto do site continua respondendo.`,
     refresh: 'Atualizar',
     done: (by: string, at: string) => `${by} pediu; terminou em ${time(at)}.`,
     none: 'Nenhuma Sessão com filmes para repetir.',
-    failed: 'Não deu para repetir as Sessões agora. Tente de novo daqui a pouco.',
+    failed:
+      'Não deu para repetir as Sessões agora. Tente de novo daqui a pouco.',
     summary: 'Média das Sessões',
     sessions: (n: number) => (n === 1 ? '1 Sessão' : `${count(n)} Sessões`),
     refused: 'Já vi ou Trocado no top 5',
@@ -284,7 +370,8 @@ const OPERATIONS = {
     session: 'Sessão',
     table: 'Cada Sessão repetida',
     number: (value: number | null) => (value === null ? '—' : decimal(value)),
-    votesOf: (value: number | null) => (value === null ? '—' : count(Math.round(value))),
+    votesOf: (value: number | null) =>
+      value === null ? '—' : count(Math.round(value)),
     percent,
   },
 } as const
@@ -294,7 +381,8 @@ const OPERATIONS = {
 
 /** A key that changes with each run, so a page loaded after a new run
  * starts from the loader's panel. */
-const jobKey = (job: EvaluationJob) => (job.state === 'idle' ? 'idle' : job.startedAt)
+const jobKey = (job: EvaluationJob) =>
+  job.state === 'idle' ? 'idle' : job.startedAt
 
 // The evaluation's report (`packages/engine/src/evaluation/report.ts`) read
 // for the page (#276): its `##` sections, each with its tables, lists,
@@ -334,7 +422,10 @@ const localize = (text: string) =>
         useGrouping: false,
       }),
     )
-    .replace(/^(Medida que decide: )(offline|online)$/, (_, label: string, value: string) => `${label}${PRIORITY[value]}`)
+    .replace(
+      /^(Medida que decide: )(offline|online)$/,
+      (_, label: string, value: string) => `${label}${PRIORITY[value]}`,
+    )
 
 const cells = (line: string) =>
   line
@@ -343,7 +434,12 @@ const cells = (line: string) =>
     .split('|')
     .map((cell) => localize(cell.trim()))
 
-const alignOf = (cell: string): Align => (cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : 'left')
+const alignOf = (cell: string): Align =>
+  cell.startsWith(':') && cell.endsWith(':')
+    ? 'center'
+    : cell.endsWith(':')
+      ? 'right'
+      : 'left'
 
 /** The blocks of one section's lines. */
 function blocksOf(lines: readonly string[]): ReportBlock[] {
@@ -360,7 +456,8 @@ function blocksOf(lines: readonly string[]): ReportBlock[] {
       i = stop + 1
     } else if (line.startsWith('|')) {
       const table: string[] = []
-      while (i < lines.length && lines[i]!.startsWith('|')) table.push(lines[i++]!)
+      while (i < lines.length && lines[i]!.startsWith('|'))
+        table.push(lines[i++]!)
       const [head = '', rule = '', ...rows] = table
       blocks.push({
         kind: 'table',
@@ -370,11 +467,17 @@ function blocksOf(lines: readonly string[]): ReportBlock[] {
       })
     } else if (line.startsWith('- ')) {
       const items: string[] = []
-      while (i < lines.length && lines[i]!.startsWith('- ')) items.push(localize(lines[i++]!.slice(2)))
+      while (i < lines.length && lines[i]!.startsWith('- '))
+        items.push(localize(lines[i++]!.slice(2)))
       blocks.push({ kind: 'list', items })
     } else {
       const text: string[] = []
-      while (i < lines.length && lines[i]!.trim() !== '' && !/^(```|\||- )/.test(lines[i]!)) text.push(lines[i++]!)
+      while (
+        i < lines.length &&
+        lines[i]!.trim() !== '' &&
+        !/^(```|\||- )/.test(lines[i]!)
+      )
+        text.push(lines[i++]!)
       blocks.push({ kind: 'paragraph', text: localize(text.join(' ')) })
     }
   }
@@ -386,7 +489,8 @@ function blocksOf(lines: readonly string[]): ReportBlock[] {
 function parseReport(text: string): ReportSection[] {
   const sections: { title: string; lines: string[] }[] = []
   for (const line of text.split('\n')) {
-    if (line.startsWith('## ')) sections.push({ title: line.slice(3).trim(), lines: [] })
+    if (line.startsWith('## '))
+      sections.push({ title: line.slice(3).trim(), lines: [] })
     else if (!line.startsWith('# ')) sections.at(-1)?.lines.push(line)
   }
   return sections.map(({ title, lines }) => ({
@@ -395,10 +499,14 @@ function parseReport(text: string): ReportSection[] {
   }))
 }
 
-const snakeCase = (name: string) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
+const snakeCase = (name: string) =>
+  name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
 
 /** A YAML scalar as TOML: numbers and booleans as they are, text quoted. */
-const tomlValue = (value: string) => (/^(-?\d+(\.\d+)?|true|false)$/.test(value) ? value : JSON.stringify(value.replace(/^'(.*)'$/, '$1')))
+const tomlValue = (value: string) =>
+  /^(-?\d+(\.\d+)?|true|false)$/.test(value)
+    ? value
+    : JSON.stringify(value.replace(/^'(.*)'$/, '$1'))
 
 /** The report's weights (YAML of mappings with camelCased keys) as the
  * `config/weights.toml` they came from, to paste back; null for a shape
@@ -422,7 +530,11 @@ function weightsToml(yaml: string): string | null {
     entries.push(`${snakeCase(key)} = ${tomlValue(value)}`)
     tables.set(table, entries)
   }
-  return [...tables].map(([table, entries]) => [...(table ? [`[${table}]`] : []), ...entries].join('\n')).join('\n\n')
+  return [...tables]
+    .map(([table, entries]) =>
+      [...(table ? [`[${table}]`] : []), ...entries].join('\n'),
+    )
+    .join('\n\n')
 }
 
 /** The section of the data versions, whose hashes the page shortens. */
@@ -455,20 +567,40 @@ const GRID_COUNT = /\bForam testados (\d+) conjuntos\b/
 const GRID_SECTION = 'Grade de pesos'
 
 /** The name of the Pessoa `slug`; the slug itself for anyone else. */
-const nameOf = (names: Readonly<Record<string, string>>, slug: string) => (Object.hasOwn(names, slug) ? names[slug]! : slug)
+const nameOf = (names: Readonly<Record<string, string>>, slug: string) =>
+  Object.hasOwn(names, slug) ? names[slug]! : slug
 
 /** A table row as the page shows it: the Pessoa by her name, and a row
  * with nothing measured in one cell that says why; on a row with numbers,
  * an empty cell says "sem Notas". */
-function tidyRow(row: string[], names: Readonly<Record<string, string>>, noMovielens: boolean): string[] {
+function tidyRow(
+  row: string[],
+  names: Readonly<Record<string, string>>,
+  noMovielens: boolean,
+): string[] {
   const [first = '', ...rest] = row
   const name = nameOf(names, first)
   if (rest.length > 0 && rest.every((cell) => EMPTY_CELL.test(cell)))
-    return [name, name === MOVIELENS && noMovielens ? OPERATIONS.evaluation.noMovielens : OPERATIONS.evaluation.noRatingsRow]
-  return [name, ...rest.map((cell) => (cell === '— (0/0)' ? OPERATIONS.evaluation.noRatingsCell : cell))]
+    return [
+      name,
+      name === MOVIELENS && noMovielens
+        ? OPERATIONS.evaluation.noMovielens
+        : OPERATIONS.evaluation.noRatingsRow,
+    ]
+  return [
+    name,
+    ...rest.map((cell) =>
+      cell === '— (0/0)' ? OPERATIONS.evaluation.noRatingsCell : cell,
+    ),
+  ]
 }
 
-function tidyBlock(block: ReportBlock, title: string, names: Readonly<Record<string, string>>, noMovielens: boolean): ReportBlock | null {
+function tidyBlock(
+  block: ReportBlock,
+  title: string,
+  names: Readonly<Record<string, string>>,
+  noMovielens: boolean,
+): ReportBlock | null {
   switch (block.kind) {
     case 'table':
       return {
@@ -478,16 +610,27 @@ function tidyBlock(block: ReportBlock, title: string, names: Readonly<Record<str
     case 'list': {
       const items = block.items
         .filter((item) => !(noMovielens && NO_MOVIELENS.test(item)))
-        .map((item) => item.replace(SATISFACTION, (_, lead: string, slug: string, tail: string) => `${lead}${nameOf(names, slug)}${tail}`))
+        .map((item) =>
+          item.replace(
+            SATISFACTION,
+            (_, lead: string, slug: string, tail: string) =>
+              `${lead}${nameOf(names, slug)}${tail}`,
+          ),
+        )
       return items.length === 0 ? null : { ...block, items }
     }
     case 'code':
-      return title === VERSIONS_SECTION ? { ...block, text: block.text.replace(LONG_HASH, '$1…') } : block
+      return title === VERSIONS_SECTION
+        ? { ...block, text: block.text.replace(LONG_HASH, '$1…') }
+        : block
     case 'paragraph':
       return title === GRID_SECTION
         ? {
             ...block,
-            text: block.text.replace(GRID_COUNT, (_, count: string) => `Foram testadas ${count} combinações`),
+            text: block.text.replace(
+              GRID_COUNT,
+              (_, count: string) => `Foram testadas ${count} combinações`,
+            ),
           }
         : block
     default:
@@ -501,16 +644,27 @@ function tidyBlock(block: ReportBlock, title: string, names: Readonly<Record<str
  * leaves the warnings); the data versions' hashes shortened, with a line
  * that says the whole ones are in the file. A section left with nothing
  * is dropped. */
-function tidyReport(sections: readonly ReportSection[], names: Readonly<Record<string, string>>): ReportSection[] {
+function tidyReport(
+  sections: readonly ReportSection[],
+  names: Readonly<Record<string, string>>,
+): ReportSection[] {
   const noMovielens = sections.some((section) =>
-    section.blocks.some((block) => block.kind === 'list' && block.items.some((item) => NO_MOVIELENS.test(item))),
+    section.blocks.some(
+      (block) =>
+        block.kind === 'list' &&
+        block.items.some((item) => NO_MOVIELENS.test(item)),
+    ),
   )
   return sections.flatMap((section) => {
     const blocks = section.blocks.flatMap((block) => {
       const tidy = tidyBlock(block, section.title, names, noMovielens)
       return tidy === null ? [] : [tidy]
     })
-    const shortened = section.title === VERSIONS_SECTION && section.blocks.some((block) => block.kind === 'code' && block.text.search(LONG_HASH) >= 0)
+    const shortened =
+      section.title === VERSIONS_SECTION &&
+      section.blocks.some(
+        (block) => block.kind === 'code' && block.text.search(LONG_HASH) >= 0,
+      )
     if (shortened)
       blocks.push({
         kind: 'paragraph',
@@ -539,7 +693,11 @@ const isProfile = (flag: FlagView) => flag.target.startsWith('profile:')
 /** One answer to the Denúncia, its own form. */
 function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
   return (
-    <ValidatedForm submit={moderationActionSubmit} values={{ acao: answer, denuncia: flag.id, voltar: '/operacoes' }} action={MODERATION_ACTION}>
+    <ValidatedForm
+      submit={moderationActionSubmit}
+      values={{ acao: answer, denuncia: flag.id, voltar: '/operacoes' }}
+      action={MODERATION_ACTION}
+    >
       {(busy) => (
         <>
           <button
@@ -549,7 +707,11 @@ function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
             })}
             disabled={busy}
           >
-            <BusyLabel busy={busy} label={LABELS[answer]} pending={MODERATION.queue.sending} />
+            <BusyLabel
+              busy={busy}
+              label={LABELS[answer]}
+              pending={MODERATION.queue.sending}
+            />
           </button>
         </>
       )}
@@ -561,20 +723,30 @@ function FlagItem({ flag }: { flag: FlagView }) {
   const label = targetLabel(flag.target, flag.ownerName)
   const answers = ANSWERS.filter((a) => !(a === 'ocultar' && isProfile(flag)))
   return (
-    <li aria-label={label} className="flex flex-col gap-sm rounded-field border border-rule p-lg">
+    <li
+      aria-label={label}
+      className="flex flex-col gap-sm rounded-field border border-rule p-lg"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-sm">
         {isProfile(flag) ? (
-          <AppLink href={profilePath(flag.owner)} className="font-semibold underline">
+          <AppLink
+            href={profilePath(flag.owner)}
+            className="font-semibold underline"
+          >
             {label}
           </AppLink>
         ) : (
           <span className="font-semibold">{label}</span>
         )}
-        <span className="text-meta text-ink-2">{MODERATION.queue.by(flag.reporterName, shortDate(flag.on))}</span>
+        <span className="text-meta text-ink-2">
+          {MODERATION.queue.by(flag.reporterName, shortDate(flag.on))}
+        </span>
       </div>
       <p>
         <span className="font-semibold">{FLAG_REASON_LABELS[flag.reason]}</span>
-        {flag.text !== '' && <span className="text-ink-2"> · “{flag.text}”</span>}
+        {flag.text !== '' && (
+          <span className="text-ink-2"> · “{flag.text}”</span>
+        )}
       </p>
       <div className="flex flex-wrap gap-sm">
         {answers.map((answer) => (
@@ -634,11 +806,20 @@ function ActionPost({
     enviar: [push.retry, push.sending],
   }[action]
   return (
-    <ValidatedForm submit={operationsActionSubmit} values={{ acao: action }} action="/operacoes/acao" className={className}>
+    <ValidatedForm
+      submit={operationsActionSubmit}
+      values={{ acao: action }}
+      action="/operacoes/acao"
+      className={className}
+    >
       {(sending) => (
         <>
           {children}
-          <Submit variant={primary ? 'primary' : 'option'} className={submitClassName} disabled={sending}>
+          <Submit
+            variant={primary ? 'primary' : 'option'}
+            className={submitClassName}
+            disabled={sending}
+          >
             {sending ? pending : (label ?? run)}
           </Submit>
         </>
@@ -650,7 +831,11 @@ function ActionPost({
 /** The technical half of a message, under the plain sentence: the code or
  * the setting an admin looks up, smaller and in ink-2. */
 function Detail({ children }: { children: ReactNode }) {
-  return <small className="mt-xs block text-meta wrap-anywhere text-ink-2">{children}</small>
+  return (
+    <small className="mt-xs block text-meta wrap-anywhere text-ink-2">
+      {children}
+    </small>
+  )
 }
 
 const COPY = OPERATIONS.consult
@@ -660,13 +845,18 @@ const COPY = OPERATIONS.consult
 const LONG_CELL = 40
 
 /** The console's address for `sql`, back at the console. */
-const consultHref = (sql: string) => `/operacoes?sql=${encodeURIComponent(sql)}#consultar`
+const consultHref = (sql: string) =>
+  `/operacoes?sql=${encodeURIComponent(sql)}#consultar`
 
 function Cell({ value }: { value: ConsultValue }) {
   if (value === null) return <span className="text-ink-2">{COPY.null}</span>
   const text = String(value)
   if (text.length <= LONG_CELL) return <>{text}</>
-  return <span className="block w-[32ch] whitespace-normal wrap-break-word">{text}</span>
+  return (
+    <span className="block w-[32ch] whitespace-normal wrap-break-word">
+      {text}
+    </span>
+  )
 }
 
 /** Whether the box's content runs past its right edge. False before the
@@ -694,7 +884,11 @@ function ConsultResult({ answer }: { answer: ConsultAnswer }) {
   return <ConsultTable answer={answer} />
 }
 
-function ConsultRefusal({ answer }: { answer: Extract<ConsultAnswer, { error: unknown }> }) {
+function ConsultRefusal({
+  answer,
+}: {
+  answer: Extract<ConsultAnswer, { error: unknown }>
+}) {
   const { code, message } = answer.error
   const known = COPY.errors[code]
   return (
@@ -710,7 +904,11 @@ function ConsultRefusal({ answer }: { answer: Extract<ConsultAnswer, { error: un
 
 /** The answer's rows. A table wider than the card scrolls sideways, and
  * a line above it says so. */
-function ConsultTable({ answer }: { answer: Exclude<ConsultAnswer, { error: unknown }> }) {
+function ConsultTable({
+  answer,
+}: {
+  answer: Exclude<ConsultAnswer, { error: unknown }>
+}) {
   const { box, wide } = useSideways<HTMLDivElement>()
   return (
     <div className="flex flex-col gap-xs border-t border-rule pt-xl">
@@ -718,9 +916,15 @@ function ConsultTable({ answer }: { answer: Exclude<ConsultAnswer, { error: unkn
         {COPY.results}
       </h3>
       <p role="status" className="text-meta text-ink-2">
-        {answer.total === 0 ? COPY.empty : COPY.rows(answer.total, answer.rows.length)}
+        {answer.total === 0
+          ? COPY.empty
+          : COPY.rows(answer.total, answer.rows.length)}
       </p>
-      {wide && <p className="text-meta text-ink-2">{COPY.sideways(answer.columns.length)}</p>}
+      {wide && (
+        <p className="text-meta text-ink-2">
+          {COPY.sideways(answer.columns.length)}
+        </p>
+      )}
       {answer.columns.length > 0 && (
         <div
           ref={box}
@@ -737,13 +941,21 @@ function ConsultTable({ answer }: { answer: Exclude<ConsultAnswer, { error: unkn
 }
 
 /** The answer's columns and rows. */
-function Rows({ answer }: { answer: Exclude<ConsultAnswer, { error: unknown }> }) {
+function Rows({
+  answer,
+}: {
+  answer: Exclude<ConsultAnswer, { error: unknown }>
+}) {
   return (
     <table className="w-max min-w-full text-left text-meta tabular-nums">
       <thead className="sticky top-0 bg-surface-2 font-display font-bold">
         <tr>
           {answer.columns.map((column) => (
-            <th key={column.key} scope="col" className="px-md py-xs whitespace-nowrap">
+            <th
+              key={column.key}
+              scope="col"
+              className="px-md py-xs whitespace-nowrap"
+            >
               {column.name}
             </th>
           ))}
@@ -753,7 +965,10 @@ function Rows({ answer }: { answer: Exclude<ConsultAnswer, { error: unknown }> }
         {answer.rows.map((row) => (
           <tr key={row.key} className="border-t border-rule">
             {row.cells.map((cell) => (
-              <td key={cell.key} className="px-md py-sm align-top whitespace-nowrap">
+              <td
+                key={cell.key}
+                className="px-md py-sm align-top whitespace-nowrap"
+              >
                 <Cell value={cell.value} />
               </td>
             ))}
@@ -780,9 +995,13 @@ function Tables({ schema }: { schema: readonly SchemaTable[] }) {
               >
                 {table.name}
               </AppLink>
-              {table.kind === 'view' && <span className="text-meta text-ink-2">{COPY.view}</span>}
+              {table.kind === 'view' && (
+                <span className="text-meta text-ink-2">{COPY.view}</span>
+              )}
             </span>
-            <span className="font-mono text-meta text-ink-2">{table.columns.join(', ')}</span>
+            <span className="font-mono text-meta text-ink-2">
+              {table.columns.join(', ')}
+            </span>
           </li>
         ))}
       </ul>
@@ -794,11 +1013,16 @@ function Tables({ schema }: { schema: readonly SchemaTable[] }) {
 function SavedQueries() {
   return (
     <nav aria-label={COPY.saved} className="flex flex-col gap-xs">
-      <p className="font-display text-label text-ink-2 uppercase">{COPY.saved}</p>
+      <p className="font-display text-label text-ink-2 uppercase">
+        {COPY.saved}
+      </p>
       <ul className="flex flex-wrap gap-xs">
         {COPY.queries.map((query) => (
           <li key={query.name}>
-            <AppLink href={consultHref(query.sql)} className={buttonClass({ variant: 'secondary' })}>
+            <AppLink
+              href={consultHref(query.sql)}
+              className={buttonClass({ variant: 'secondary' })}
+            >
               {query.name}
             </AppLink>
           </li>
@@ -812,7 +1036,15 @@ function SavedQueries() {
  * the address and works before the JavaScript loads. Consultar is the
  * page's orange button, except while pushes fail (`quiet`): then the push's
  * retry is. */
-function ConsultSection({ answer, schema, quiet = false }: { answer: ConsultAnswer | null; schema: readonly SchemaTable[] | null; quiet?: boolean }) {
+function ConsultSection({
+  answer,
+  schema,
+  quiet = false,
+}: {
+  answer: ConsultAnswer | null
+  schema: readonly SchemaTable[] | null
+  quiet?: boolean
+}) {
   return (
     <Section id="consultar" title={COPY.title} lead={COPY.lead}>
       <form method="get" action="/operacoes" className="flex flex-col gap-xl">
@@ -926,7 +1158,11 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
             <thead>
               <tr className="border-b border-rule font-display">
                 {block.head.map((cell, i) => (
-                  <th key={cell} scope="col" className={`whitespace-nowrap ${ALIGN[block.align[i] ?? 'left']}`}>
+                  <th
+                    key={cell}
+                    scope="col"
+                    className={`whitespace-nowrap ${ALIGN[block.align[i] ?? 'left']}`}
+                  >
                     {cell}
                   </th>
                 ))}
@@ -937,12 +1173,21 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
                 <tr key={row.join('|')} className="border-b border-rule">
                   {row.map((cell, i) =>
                     i === 0 ? (
-                      <th key={block.head[i] ?? cell} scope="row" className="text-left whitespace-nowrap">
+                      <th
+                        key={block.head[i] ?? cell}
+                        scope="row"
+                        className="text-left whitespace-nowrap"
+                      >
                         {cell}
                       </th>
-                    ) : i === row.length - 1 && row.length < block.head.length ? (
+                    ) : i === row.length - 1 &&
+                      row.length < block.head.length ? (
                       // A row with nothing measured: one line that says why.
-                      <td key="empty" colSpan={block.head.length - i} className="text-left text-ink-2 max-sm:block! max-sm:text-left!">
+                      <td
+                        key="empty"
+                        colSpan={block.head.length - i}
+                        className="text-left text-ink-2 max-sm:block! max-sm:text-left!"
+                      >
                         {cell}
                       </td>
                     ) : (
@@ -965,7 +1210,9 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
       const toml = weights ? weightsToml(block.text) : null
       return (
         <div className="flex flex-col gap-sm">
-          {toml && <CopyButton text={toml} label={OPERATIONS_REPORT_COPY.copyToml} />}
+          {toml && (
+            <CopyButton text={toml} label={OPERATIONS_REPORT_COPY.copyToml} />
+          )}
           <pre
             className={`max-h-[50vh] overflow-auto rounded-field bg-surface-2 p-md font-mono text-meta ${toml ? '' : 'wrap-anywhere whitespace-pre-wrap'}`}
           >
@@ -991,14 +1238,23 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
  * in a fold of its own, all closed: the summary above is the answer, the
  * report the reference. */
 function Report({ report }: { report: EvaluationReport | null }) {
-  if (report === null) return <p className="text-meta text-ink-2">{OPERATIONS_REPORT_COPY.noReport}</p>
+  if (report === null)
+    return (
+      <p className="text-meta text-ink-2">{OPERATIONS_REPORT_COPY.noReport}</p>
+    )
   const sections = tidyReport(parseReport(report.text), report.names)
   const file = `/operacoes/relatorio.md?data=${report.date}`
   return (
     <div className="flex flex-col gap-md border-t border-rule pt-xl">
       <div className="flex flex-wrap items-center justify-between gap-sm">
-        <h3 className="font-display text-step-title">{OPERATIONS_REPORT_COPY.report(report.date)}</h3>
-        <AppLink href={file} download className={buttonClass({ variant: 'quiet' })}>
+        <h3 className="font-display text-step-title">
+          {OPERATIONS_REPORT_COPY.report(report.date)}
+        </h3>
+        <AppLink
+          href={file}
+          download
+          className={buttonClass({ variant: 'quiet' })}
+        >
           {OPERATIONS_REPORT_COPY.download}
         </AppLink>
       </div>
@@ -1006,14 +1262,26 @@ function Report({ report }: { report: EvaluationReport | null }) {
         <Disclosure key={section.title} summary={section.title}>
           <div className="flex flex-col gap-md">
             {section.blocks
-              .filter((block) => section.title !== OperationsGRID_SECTION || block.kind !== 'code')
+              .filter(
+                (block) =>
+                  section.title !== OperationsGRID_SECTION ||
+                  block.kind !== 'code',
+              )
               .map((block) => (
-                <Block key={blockKey(block)} block={block} weights={section.title === WEIGHTS_SECTION} />
+                <Block
+                  key={blockKey(block)}
+                  block={block}
+                  weights={section.title === WEIGHTS_SECTION}
+                />
               ))}
             {section.title === OperationsGRID_SECTION && (
               <p className="text-meta">
                 {OPERATIONS_REPORT_COPY.gridFile}{' '}
-                <AppLink href={file} download className="underline underline-offset-3">
+                <AppLink
+                  href={file}
+                  download
+                  className="underline underline-offset-3"
+                >
                   {OPERATIONS_REPORT_COPY.download}
                 </AppLink>
               </p>
@@ -1045,12 +1313,19 @@ function useSettledFocus<T extends HTMLElement>(settled: boolean) {
   const target = useRef<T>(null)
   useEffect(() => {
     const active = document.activeElement
-    if (settled && (active === null || active === document.body)) target.current?.focus()
+    if (settled && (active === null || active === document.body))
+      target.current?.focus()
   }, [settled])
   return target
 }
 
-function Running({ job, focus }: { job: Extract<EvaluationJob, { state: 'running' }>; focus: boolean }) {
+function Running({
+  job,
+  focus,
+}: {
+  job: Extract<EvaluationJob, { state: 'running' }>
+  focus: boolean
+}) {
   // Just after Avaliar the page lands here: the status takes the focus, so
   // a screen reader says it and the keyboard goes on from it.
   const status = useRef<HTMLDivElement>(null)
@@ -1059,7 +1334,12 @@ function Running({ job, focus }: { job: Extract<EvaluationJob, { state: 'running
   }, [focus])
   return (
     <div className="flex flex-col gap-sm rounded-field bg-surface-2 p-lg">
-      <div ref={status} tabIndex={-1} aria-live="polite" className="flex justify-between gap-lg font-semibold">
+      <div
+        ref={status}
+        tabIndex={-1}
+        aria-live="polite"
+        className="flex justify-between gap-lg font-semibold"
+      >
         <p>{job.message || EVALUATION_COPY.running}</p>
         <p className="tabular-nums">{Math.floor(job.progress)}%</p>
       </div>
@@ -1071,7 +1351,10 @@ function Running({ job, focus }: { job: Extract<EvaluationJob, { state: 'running
       />
       <div className="flex flex-wrap items-center justify-between gap-sm text-meta text-ink-2">
         <p>{EVALUATION_COPY.startedBy(job.by, job.startedAt, job.grid)}</p>
-        <AppLink href="/operacoes#avaliar" className="inline-flex min-h-touch items-center text-ink underline underline-offset-3">
+        <AppLink
+          href="/operacoes#avaliar"
+          className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+        >
           {EVALUATION_COPY.refresh}
         </AppLink>
       </div>
@@ -1079,15 +1362,22 @@ function Running({ job, focus }: { job: Extract<EvaluationJob, { state: 'running
   )
 }
 
-const TABLE = 'w-full text-left text-meta tabular-nums [&_td]:py-xs [&_td]:pr-md [&_th]:py-xs [&_th]:pr-md'
+const TABLE =
+  'w-full text-left text-meta tabular-nums [&_td]:py-xs [&_td]:pr-md [&_th]:py-xs [&_th]:pr-md'
 
 const CAPTION = 'pb-xs text-left font-display text-label text-ink-2 uppercase'
 
 function Measures({ result }: { result: EvaluationSummary }) {
-  const noMovielens = result.warnings.some((w) => OperationsNO_MOVIELENS.test(w))
+  const noMovielens = result.warnings.some((w) =>
+    OperationsNO_MOVIELENS.test(w),
+  )
   const samples = [
     [EVALUATION_COPY.people, result.offline.people, EVALUATION_COPY.noSample],
-    [EVALUATION_COPY.movielens, result.offline.movielens, noMovielens ? EVALUATION_COPY.noMovielens : EVALUATION_COPY.noSample],
+    [
+      EVALUATION_COPY.movielens,
+      result.offline.movielens,
+      noMovielens ? EVALUATION_COPY.noMovielens : EVALUATION_COPY.noSample,
+    ],
   ] as const
   return (
     <div className="flex flex-col gap-xs">
@@ -1128,7 +1418,15 @@ function Measures({ result }: { result: EvaluationSummary }) {
 /** One of the grid's best sets. `gain`: it measured better than today's
  * weights, the only case where copying its weights is worth it. One tag at
  * most: "atual", "sem ganho", or "empate" between sets that gain. */
-function BestRow({ entry, rank, gain }: { entry: GridBest; rank: number; gain: boolean }) {
+function BestRow({
+  entry,
+  rank,
+  gain,
+}: {
+  entry: GridBest
+  rank: number
+  gain: boolean
+}) {
   const current = entry.changes.length === 0
   const noGain = !current && !gain
   // A tie says something only among the sets that beat today's weights:
@@ -1144,7 +1442,11 @@ function BestRow({ entry, rank, gain }: { entry: GridBest; rank: number; gain: b
           {current ? (
             <span className="text-ink-2">{EVALUATION_COPY.current}</span>
           ) : (
-            entry.changes.map((change) => <span key={`${change.section}.${change.key}`}>{EVALUATION_COPY.change(change)}</span>)
+            entry.changes.map((change) => (
+              <span key={`${change.section}.${change.key}`}>
+                {EVALUATION_COPY.change(change)}
+              </span>
+            ))
           )}
           {(current || tie || noGain) && (
             <span className="flex flex-wrap gap-xs">
@@ -1154,7 +1456,11 @@ function BestRow({ entry, rank, gain }: { entry: GridBest; rank: number; gain: b
             </span>
           )}
           {gain && (
-            <CopyButton text={EVALUATION_COPY.toml(entry.changes)} label={EVALUATION_COPY.copyWeights} name={EVALUATION_COPY.copyWeightsOf(rank)} />
+            <CopyButton
+              text={EVALUATION_COPY.toml(entry.changes)}
+              label={EVALUATION_COPY.copyWeights}
+              name={EVALUATION_COPY.copyWeightsOf(rank)}
+            />
           )}
         </span>
       </td>
@@ -1166,18 +1472,30 @@ function BestRow({ entry, rank, gain }: { entry: GridBest; rank: number; gain: b
 
 /** A word in a pill, after a row's name: "atual", "empate". */
 function Tag({ children }: { children: string }) {
-  return <span className="rounded-pill border border-rule px-sm font-display text-label text-ink-2 uppercase">{children}</span>
+  return (
+    <span className="rounded-pill border border-rule px-sm font-display text-label text-ink-2 uppercase">
+      {children}
+    </span>
+  )
 }
 
 /** The grid's best sets, under the line that says whether any beats
  * today's weights. The engine orders them by Recall@50, then coverage, then
  * fewest changes, so with today's weights among them (no change), only the
  * rows above it measured better. */
-function Best({ best, combinations }: { best: GridBest[]; combinations: number | null }) {
+function Best({
+  best,
+  combinations,
+}: {
+  best: GridBest[]
+  combinations: number | null
+}) {
   const current = best.findIndex((entry) => entry.changes.length === 0)
   return (
     <div className="flex flex-col gap-xs">
-      <p className="font-semibold text-pretty">{EVALUATION_COPY.gridVerdict(combinations, current, best.length)}</p>
+      <p className="font-semibold text-pretty">
+        {EVALUATION_COPY.gridVerdict(combinations, current, best.length)}
+      </p>
       <div className="scrollbar-pointer overflow-x-auto">
         <table className={TABLE}>
           <caption className={CAPTION}>{EVALUATION_COPY.best}</caption>
@@ -1191,7 +1509,12 @@ function Best({ best, combinations }: { best: GridBest[]; combinations: number |
           </thead>
           <tbody>
             {best.map((entry, i) => (
-              <BestRow key={EVALUATION_COPY.bestRow(i + 1)} entry={entry} rank={i + 1} gain={current < 0 || i < current} />
+              <BestRow
+                key={EVALUATION_COPY.bestRow(i + 1)}
+                entry={entry}
+                rank={i + 1}
+                gain={current < 0 || i < current}
+              />
             ))}
           </tbody>
         </table>
@@ -1203,7 +1526,15 @@ function Best({ best, combinations }: { best: GridBest[]; combinations: number |
 
 /** What the run says, first: how much the list gets right, the change
  * since the report before, and whether to trust it. */
-function Verdict({ result, previous, settled }: { result: EvaluationSummary; previous: PreviousMeasure | null; settled: boolean }) {
+function Verdict({
+  result,
+  previous,
+  settled,
+}: {
+  result: EvaluationSummary
+  previous: PreviousMeasure | null
+  settled: boolean
+}) {
   const line = useSettledFocus<HTMLParagraphElement>(settled)
   const { people } = result.offline
   const delta =
@@ -1212,11 +1543,17 @@ function Verdict({ result, previous, settled }: { result: EvaluationSummary; pre
       : null
   return (
     <div className="flex flex-col gap-xs">
-      <p ref={line} tabIndex={-1} className="font-display text-step-title text-pretty">
+      <p
+        ref={line}
+        tabIndex={-1}
+        className="font-display text-step-title text-pretty"
+      >
         {EVALUATION_COPY.verdict(people.recall50, people.people)}
         {delta && <span className="text-ink-2"> {delta}</span>}
       </p>
-      <p className="text-meta text-ink-2">{EVALUATION_COPY.priority(result.priority)}</p>
+      <p className="text-meta text-ink-2">
+        {EVALUATION_COPY.priority(result.priority)}
+      </p>
       {people.people < SMALL_SAMPLE && (
         <p className="flex items-start gap-sm text-meta">
           <InlineIcon name="alert" className="mt-px size-[16px] shrink-0" />
@@ -1227,9 +1564,19 @@ function Verdict({ result, previous, settled }: { result: EvaluationSummary; pre
   )
 }
 
-function Done({ job, previous, settled }: { job: Extract<EvaluationJob, { state: 'done' }>; previous: PreviousMeasure | null; settled: boolean }) {
+function Done({
+  job,
+  previous,
+  settled,
+}: {
+  job: Extract<EvaluationJob, { state: 'done' }>
+  previous: PreviousMeasure | null
+  settled: boolean
+}) {
   const { result } = job
-  const warnings = result.warnings.filter((w) => !OperationsNO_MOVIELENS.test(w))
+  const warnings = result.warnings.filter(
+    (w) => !OperationsNO_MOVIELENS.test(w),
+  )
   return (
     <div className="flex flex-col gap-xl">
       <p role="status" className="text-meta text-ink-2">
@@ -1240,7 +1587,12 @@ function Done({ job, previous, settled }: { job: Extract<EvaluationJob, { state:
         <Measures result={result} />
         <div className="flex flex-col">
           <h3 className={CAPTION}>{EVALUATION_COPY.onlineTitle}</h3>
-          <p className="text-meta">{EVALUATION_COPY.online(result.online.sessions, result.online.rateTop5)}</p>
+          <p className="text-meta">
+            {EVALUATION_COPY.online(
+              result.online.sessions,
+              result.online.rateTop5,
+            )}
+          </p>
         </div>
       </div>
       {warnings.length > 0 && (
@@ -1250,14 +1602,22 @@ function Done({ job, previous, settled }: { job: Extract<EvaluationJob, { state:
           ))}
         </ul>
       )}
-      {result.best && <Best best={result.best} combinations={result.combinations} />}
+      {result.best && (
+        <Best best={result.best} combinations={result.combinations} />
+      )}
     </div>
   )
 }
 
 /** Why the run stopped. Like the verdict, it takes the focus when the
  * page watched the run end. */
-function Failed({ job, settled }: { job: Extract<EvaluationJob, { state: 'failed' }>; settled: boolean }) {
+function Failed({
+  job,
+  settled,
+}: {
+  job: Extract<EvaluationJob, { state: 'failed' }>
+  settled: boolean
+}) {
   const box = useSettledFocus<HTMLDivElement>(settled)
   return (
     <div ref={box} tabIndex={-1}>
@@ -1271,7 +1631,17 @@ function Failed({ job, settled }: { job: Extract<EvaluationJob, { state: 'failed
   )
 }
 
-function Job({ job, previous, focus, settled }: { job: EvaluationJob; previous: PreviousMeasure | null; focus: boolean; settled: boolean }) {
+function Job({
+  job,
+  previous,
+  focus,
+  settled,
+}: {
+  job: EvaluationJob
+  previous: PreviousMeasure | null
+  focus: boolean
+  settled: boolean
+}) {
   switch (job.state) {
     case 'running':
       return <Running job={job} focus={focus} />
@@ -1286,7 +1656,11 @@ function Job({ job, previous, focus, settled }: { job: EvaluationJob; previous: 
 
 function RunForm() {
   return (
-    <ActionPost action="avaliar" className="flex flex-wrap items-center gap-xl border-t border-rule pt-xl" submitClassName="sm:ml-auto">
+    <ActionPost
+      action="avaliar"
+      className="flex flex-wrap items-center gap-xl border-t border-rule pt-xl"
+      submitClassName="sm:ml-auto"
+    >
       <label className="flex min-h-touch cursor-pointer items-center gap-md">
         {/* Drawn, not the browser's: the native box looks disabled in the
             dark theme. A 2px ring, and an ink fill with the check when on. */}
@@ -1299,7 +1673,10 @@ function RunForm() {
             aria-describedby="avaliar-pesos-ajuda"
             className="peer size-5 cursor-pointer appearance-none rounded-note border-2 border-ink-2 bg-surface checked:border-ink checked:bg-ink"
           />
-          <InlineIcon name="check" className="pointer-events-none absolute size-4 text-surface opacity-0 peer-checked:opacity-100" />
+          <InlineIcon
+            name="check"
+            className="pointer-events-none absolute size-4 text-surface opacity-0 peer-checked:opacity-100"
+          />
         </span>
         <span>
           <span id="avaliar-pesos" className="block font-semibold">
@@ -1325,7 +1702,9 @@ function FolderAlert({ folder }: { folder: EvaluationPanel['folder'] }) {
         </Detail>
       </Alert>
     )
-  return folder === 'unavailable' ? <Alert>{EVALUATION_COPY.unavailable}</Alert> : null
+  return folder === 'unavailable' ? (
+    <Alert>{EVALUATION_COPY.unavailable}</Alert>
+  ) : null
 }
 
 /** `evaluate` with its live progress: while a run goes on, the panel asks
@@ -1358,7 +1737,8 @@ function EvaluationSection({
     let live = true
     const timer = setTimeout(() => {
       void read().then((next) => {
-        if (live) setState({ panel: next, settled: next.job.state !== 'running' })
+        if (live)
+          setState({ panel: next, settled: next.job.state !== 'running' })
       })
     }, pollMs)
     return () => {
@@ -1368,9 +1748,18 @@ function EvaluationSection({
   }, [job, read, pollMs])
 
   return (
-    <Section id="avaliar" title={EVALUATION_COPY.title} lead={EVALUATION_COPY.lead}>
+    <Section
+      id="avaliar"
+      title={EVALUATION_COPY.title}
+      lead={EVALUATION_COPY.lead}
+    >
       <FolderAlert folder={panel.folder} />
-      <Job job={panel.job} previous={panel.previous} focus={started} settled={settled} />
+      <Job
+        job={panel.job}
+        previous={panel.previous}
+        focus={started}
+        settled={settled}
+      />
       {panel.folder === 'ready' && !running && (
         <>
           <Report report={panel.report} />
@@ -1387,16 +1776,32 @@ const OPERATIONS_NOTIFICATIONS_COPY = OPERATIONS.notifications
  * sent, dropped and failed; null before the first. */
 function NotificationsSection({ run }: { run: NotificationRun | null }) {
   return (
-    <Section id="avisos" title={OPERATIONS_NOTIFICATIONS_COPY.title} lead={OPERATIONS_NOTIFICATIONS_COPY.lead}>
+    <Section
+      id="avisos"
+      title={OPERATIONS_NOTIFICATIONS_COPY.title}
+      lead={OPERATIONS_NOTIFICATIONS_COPY.lead}
+    >
       {run === null ? (
-        <p className="text-meta text-ink-2">{OPERATIONS_NOTIFICATIONS_COPY.never}</p>
+        <p className="text-meta text-ink-2">
+          {OPERATIONS_NOTIFICATIONS_COPY.never}
+        </p>
       ) : run.finished_at === null ? (
-        <Alert>{OPERATIONS_NOTIFICATIONS_COPY.unfinished(run.started_at)}</Alert>
+        <Alert>
+          {OPERATIONS_NOTIFICATIONS_COPY.unfinished(run.started_at)}
+        </Alert>
       ) : (
         <div className="flex flex-col gap-2xs">
-          <p className="text-meta text-ink-2">{OPERATIONS_NOTIFICATIONS_COPY.last(run.started_at)}</p>
-          <p className={`tabular-nums ${run.failed > 0 ? 'font-semibold' : ''}`}>
-            {OPERATIONS_NOTIFICATIONS_COPY.counts(run.sent, run.dropped, run.failed)}
+          <p className="text-meta text-ink-2">
+            {OPERATIONS_NOTIFICATIONS_COPY.last(run.started_at)}
+          </p>
+          <p
+            className={`tabular-nums ${run.failed > 0 ? 'font-semibold' : ''}`}
+          >
+            {OPERATIONS_NOTIFICATIONS_COPY.counts(
+              run.sent,
+              run.dropped,
+              run.failed,
+            )}
           </p>
         </div>
       )}
@@ -1425,7 +1830,13 @@ function Queued({ status }: { status: PushStatus }) {
  * error on demand and a push now. After a push now (`retried`), the queue
  * line is the status that says how it went. A last error with no failure
  * means the queue itself could not be read. */
-function PushQueue({ status, retried }: { status: PushStatus; retried: boolean }) {
+function PushQueue({
+  status,
+  retried,
+}: {
+  status: PushStatus
+  retried: boolean
+}) {
   const failing = status.failures > 0
   const listed = failing && status.queued.length > 0
   return (
@@ -1436,10 +1847,14 @@ function PushQueue({ status, retried }: { status: PushStatus; retried: boolean }
       {failing && <p>{OPERATIONS_PUSH_COPY.nextStep}</p>}
       {status.lastError && (
         <Disclosure summary={OPERATIONS_PUSH_COPY.lastError}>
-          <pre className="text-meta break-words whitespace-pre-wrap">{status.lastError}</pre>
+          <pre className="text-meta break-words whitespace-pre-wrap">
+            {status.lastError}
+          </pre>
         </Disclosure>
       )}
-      {(status.pending > 0 || failing) && <ActionPost action="enviar" primary={failing} />}
+      {(status.pending > 0 || failing) && (
+        <ActionPost action="enviar" primary={failing} />
+      )}
     </>
   )
 }
@@ -1450,16 +1865,24 @@ function Failing({ status }: { status: PushStatus }) {
     <Alert>
       <strong className="font-semibold">{OPERATIONS_PUSH_COPY.failing}</strong>
       <Detail>
-        {OPERATIONS_PUSH_COPY.failures(status.failures)} {status.failingSince && OPERATIONS_PUSH_COPY.since(status.failingSince)}
+        {OPERATIONS_PUSH_COPY.failures(status.failures)}{' '}
+        {status.failingSince && OPERATIONS_PUSH_COPY.since(status.failingSince)}
       </Detail>
     </Alert>
   )
 }
 
 /** The queue in a line, or that it could not be read. */
-function QueueLine({ status, retried }: { status: PushStatus; retried: boolean }) {
+function QueueLine({
+  status,
+  retried,
+}: {
+  status: PushStatus
+  retried: boolean
+}) {
   const failing = status.failures > 0
-  if (!failing && status.lastError !== null) return <Alert>{OPERATIONS_PUSH_COPY.unavailable}</Alert>
+  if (!failing && status.lastError !== null)
+    return <Alert>{OPERATIONS_PUSH_COPY.unavailable}</Alert>
   const fine = status.pending === 0 && !failing
   const listed = failing && status.queued.length > 0
   const queue = fine
@@ -1468,7 +1891,14 @@ function QueueLine({ status, retried }: { status: PushStatus; retried: boolean }
       ? OPERATIONS_PUSH_COPY.pendingList(status.pending, status.queued.length)
       : OPERATIONS_PUSH_COPY.pending(status.pending)
   return (
-    <p role={retried ? 'status' : undefined} className={failing ? 'font-semibold tabular-nums' : 'text-meta text-ink-2 tabular-nums'}>
+    <p
+      role={retried ? 'status' : undefined}
+      className={
+        failing
+          ? 'font-semibold tabular-nums'
+          : 'text-meta text-ink-2 tabular-nums'
+      }
+    >
       {queue}
     </p>
   )
@@ -1476,9 +1906,19 @@ function QueueLine({ status, retried }: { status: PushStatus; retried: boolean }
 
 /** The push of filmes-dados (#121). `status` is null when the engine
  * cannot run here. */
-function PushSection({ status, retried }: { status: PushStatus | null; retried: boolean }) {
+function PushSection({
+  status,
+  retried,
+}: {
+  status: PushStatus | null
+  retried: boolean
+}) {
   return (
-    <Section id="envio" title={OPERATIONS_PUSH_COPY.title} lead={OPERATIONS_PUSH_COPY.lead}>
+    <Section
+      id="envio"
+      title={OPERATIONS_PUSH_COPY.title}
+      lead={OPERATIONS_PUSH_COPY.lead}
+    >
       {status === null ? (
         <Alert>{OPERATIONS_PUSH_COPY.unavailable}</Alert>
       ) : status.enabled ? (
@@ -1517,17 +1957,25 @@ function Summary({ replay }: { replay: SessionsReplay }) {
 /** One row per Session, oldest first. */
 function Sessions({ replay }: { replay: SessionsReplay }) {
   return (
-    <div role="region" aria-label={OPERATIONS_REPLAY_COPY.table} tabIndex={0} className="max-h-[60vh] overflow-auto rounded-field border border-rule">
+    <div
+      role="region"
+      aria-label={OPERATIONS_REPLAY_COPY.table}
+      tabIndex={0}
+      className="max-h-[60vh] overflow-auto rounded-field border border-rule"
+    >
       <table className="w-max min-w-full text-left text-meta tabular-nums">
         <thead className="sticky top-0 bg-surface-2 font-display font-bold">
           <tr>
-            {[OPERATIONS_REPLAY_COPY.session, OPERATIONS_REPLAY_COPY.refused, OPERATIONS_REPLAY_COPY.votes, OPERATIONS_REPLAY_COPY.old].map(
-              (name) => (
-                <th key={name} scope="col" className="px-md py-xs">
-                  {name}
-                </th>
-              ),
-            )}
+            {[
+              OPERATIONS_REPLAY_COPY.session,
+              OPERATIONS_REPLAY_COPY.refused,
+              OPERATIONS_REPLAY_COPY.votes,
+              OPERATIONS_REPLAY_COPY.old,
+            ].map((name) => (
+              <th key={name} scope="col" className="px-md py-xs">
+                {name}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -1537,8 +1985,12 @@ function Sessions({ replay }: { replay: SessionsReplay }) {
                 <code className="font-mono">{s.session}</code>
               </th>
               <td className="px-md py-xs">{s.refusedTop5}</td>
-              <td className="px-md py-xs">{OPERATIONS_REPLAY_COPY.votesOf(s.meanVotesTop5)}</td>
-              <td className="px-md py-xs">{OPERATIONS_REPLAY_COPY.percent(s.before1970Top5)}</td>
+              <td className="px-md py-xs">
+                {OPERATIONS_REPLAY_COPY.votesOf(s.meanVotesTop5)}
+              </td>
+              <td className="px-md py-xs">
+                {OPERATIONS_REPLAY_COPY.percent(s.before1970Top5)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -1550,13 +2002,23 @@ function Sessions({ replay }: { replay: SessionsReplay }) {
 /** How often the page asks for the replay while it runs. */
 const OPERATIONS_REPLAY_POLL_MS = 2000
 
-function OperationsReplayRunning({ job }: { job: Extract<ReplayJob, { state: 'running' }> }) {
+function OperationsReplayRunning({
+  job,
+}: {
+  job: Extract<ReplayJob, { state: 'running' }>
+}) {
   return (
-    <div aria-live="polite" className="flex flex-col gap-sm rounded-field bg-surface-2 p-lg">
+    <div
+      aria-live="polite"
+      className="flex flex-col gap-sm rounded-field bg-surface-2 p-lg"
+    >
       <p className="font-semibold">{OPERATIONS_REPLAY_COPY.running}</p>
       <div className="flex flex-wrap items-center justify-between gap-sm text-meta text-ink-2">
         <p>{OPERATIONS_REPLAY_COPY.startedBy(job.by, job.startedAt)}</p>
-        <AppLink href="/operacoes#repetir" className="inline-flex min-h-touch items-center text-ink underline underline-offset-3">
+        <AppLink
+          href="/operacoes#repetir"
+          className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+        >
           {OPERATIONS_REPLAY_COPY.refresh}
         </AppLink>
       </div>
@@ -1569,7 +2031,11 @@ function Result({ replay }: { replay: ReplayAnswer }) {
   return (
     <>
       <Summary replay={replay} />
-      {replay.sessions.length === 0 ? <p className="text-meta text-ink-2">{OPERATIONS_REPLAY_COPY.none}</p> : <Sessions replay={replay} />}
+      {replay.sessions.length === 0 ? (
+        <p className="text-meta text-ink-2">{OPERATIONS_REPLAY_COPY.none}</p>
+      ) : (
+        <Sessions replay={replay} />
+      )}
     </>
   )
 }
@@ -1603,15 +2069,24 @@ function ReplaySection({
   }, [job, read, pollMs])
 
   return (
-    <Section id="repetir" title={OPERATIONS_REPLAY_COPY.title} lead={OPERATIONS_REPLAY_COPY.lead}>
+    <Section
+      id="repetir"
+      title={OPERATIONS_REPLAY_COPY.title}
+      lead={OPERATIONS_REPLAY_COPY.lead}
+    >
       {job.state === 'running' ? (
         <OperationsReplayRunning job={job} />
       ) : (
-        <ActionPost action="repetir" {...(job.state === 'done' && { label: OPERATIONS_REPLAY_COPY.again })} />
+        <ActionPost
+          action="repetir"
+          {...(job.state === 'done' && { label: OPERATIONS_REPLAY_COPY.again })}
+        />
       )}
       {job.state === 'done' && (
         <>
-          <p className="text-meta text-ink-2">{OPERATIONS_REPLAY_COPY.done(job.by, job.finishedAt)}</p>
+          <p className="text-meta text-ink-2">
+            {OPERATIONS_REPLAY_COPY.done(job.by, job.finishedAt)}
+          </p>
           <Result replay={job.result} />
         </>
       )}
@@ -1638,23 +2113,39 @@ export function Operations({
   /** What other screens add at the foot: the Denúncias (#604). */
   children?: ReactNode
 }) {
-  const showRefusal = refusal && (refusal !== 'sem-pasta' || page.evaluation.folder !== 'unset')
+  const showRefusal =
+    refusal && (refusal !== 'sem-pasta' || page.evaluation.folder !== 'unset')
   const failing = (page.push?.failures ?? 0) > 0
   const push = <PushSection status={page.push} retried={notice === 'enviado'} />
   return (
     <Screen title={OPERATIONS.title} back={YOU_BACK} wide>
       {showRefusal && <Alert>{OPERATIONS.refusals[refusal]}</Alert>}
       {failing && push}
-      <div className={`grid grid-cols-1 gap-3xl ${failing ? '' : 'min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[900px]:items-start'}`}>
-        <ConsultSection answer={page.consult} schema={page.schema} quiet={failing} />
+      <div
+        className={`grid grid-cols-1 gap-3xl ${failing ? '' : 'min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[900px]:items-start'}`}
+      >
+        <ConsultSection
+          answer={page.consult}
+          schema={page.schema}
+          quiet={failing}
+        />
         <div className="flex flex-col gap-3xl min-[900px]:sticky min-[900px]:top-xl">
           {/* Beside a long console, the push stays in view. */}
           {!failing && push}
           <NotificationsSection run={page.notifications} />
         </div>
       </div>
-      <EvaluationSection key={jobKey(page.evaluation.job)} initial={page.evaluation} read={readEvaluation} started={notice === 'avaliando'} />
-      <ReplaySection key={`replay-${page.replay.state === 'idle' ? 'idle' : page.replay.startedAt}`} initial={page.replay} read={readReplay} />
+      <EvaluationSection
+        key={jobKey(page.evaluation.job)}
+        initial={page.evaluation}
+        read={readEvaluation}
+        started={notice === 'avaliando'}
+      />
+      <ReplaySection
+        key={`replay-${page.replay.state === 'idle' ? 'idle' : page.replay.startedAt}`}
+        initial={page.replay}
+        read={readReplay}
+      />
       {children}
     </Screen>
   )
@@ -1707,7 +2198,8 @@ export function FeedbackScreen({
     search,
     note,
     correcting,
-    attendees: editAttendees && page && page !== 'unknown' ? page.attendees : [],
+    attendees:
+      editAttendees && page && page !== 'unknown' ? page.attendees : [],
   })
   return (
     <SessionFrame back={FEEDBACK.back} backTo={sessionPath(session)}>
@@ -1758,25 +2250,44 @@ function pickHref({
     if (search) params.set('buscar', search.query)
     if (note) params.set('nota', note)
     if (correcting) params.set('corrigir', 'sim')
-    for (const attendee of attendees) params.append('presentes', attendee.person)
+    for (const attendee of attendees)
+      params.append('presentes', attendee.person)
     return `${feedbackPath(session)}?${params.toString()}`
   }
 }
 
 /** No open Session to tell (#272): told already, with what they saw and
  * the way to it, or none by that id. */
-function NotOpen({ session, told }: { session: string; told?: { title: string | null; outside?: true; mine: boolean } }) {
+function NotOpen({
+  session,
+  told,
+}: {
+  session: string
+  told?: { title: string | null; outside?: true; mine: boolean }
+}) {
   const { form } = FEEDBACK
   return (
     <section className="flex flex-col gap-lg">
-      <h1 className="text-display font-stretch-condensed">{told ? (told.outside ? form.toldOutside : form.told(told.title)) : form.unknown}</h1>
+      <h1 className="text-display font-stretch-condensed">
+        {told
+          ? told.outside
+            ? form.toldOutside
+            : form.told(told.title)
+          : form.unknown}
+      </h1>
       {!told && <p className="text-fg-2">{form.unknownLead}</p>}
       <div className="flex flex-wrap items-center gap-lg">
-        <AppLink href={told ? sessionPath(session) : '/sessoes'} className={buttonVariants({ variant: 'option' })}>
+        <AppLink
+          href={told ? sessionPath(session) : '/sessoes'}
+          className={buttonVariants({ variant: 'option' })}
+        >
           {told ? form.toSession : form.toList}
         </AppLink>
         {told?.mine && (
-          <AppLink href={`${feedbackPath(session)}?corrigir=sim`} className={buttonVariants({ variant: 'link' })}>
+          <AppLink
+            href={`${feedbackPath(session)}?corrigir=sim`}
+            className={buttonVariants({ variant: 'link' })}
+          >
             {form.correct}
           </AppLink>
         )}
@@ -1787,14 +2298,24 @@ function NotOpen({ session, told }: { session: string; told?: { title: string | 
 
 /** The page's head: the title, then who was there and when, and what the
  * Dono asked in her words, on the yellow paper. */
-function Heading({ page, correcting }: { page: FeedbackPage; correcting: boolean }) {
+function Heading({
+  page,
+  correcting,
+}: {
+  page: FeedbackPage
+  correcting: boolean
+}) {
   const { form } = FEEDBACK
   return (
     <div className="flex flex-col gap-lg">
-      <h1 className="text-display font-stretch-condensed">{correcting ? form.correctTitle : form.title}</h1>
+      <h1 className="text-display font-stretch-condensed">
+        {correcting ? form.correctTitle : form.title}
+      </h1>
       {correcting && <p className="text-fg-2">{form.correctLead}</p>}
       <div className="flex items-center gap-lg">
-        <Avatars people={page.attendees.map((a) => ({ slug: a.person, name: a.name }))} />
+        <Avatars
+          people={page.attendees.map((a) => ({ slug: a.person, name: a.name }))}
+        />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-caption text-fg-2">
             <SessionDate date={page.date} />
@@ -1809,7 +2330,11 @@ function Heading({ page, correcting }: { page: FeedbackPage; correcting: boolean
           </span>
         </span>
       </div>
-      <NightRequest items={sessionLabel(page)} note={page.request} added={page.additions} />
+      <NightRequest
+        items={sessionLabel(page)}
+        note={page.request}
+        added={page.additions}
+      />
     </div>
   )
 }
@@ -1830,10 +2355,17 @@ type FeedbackFormProps = {
 
 /** The film chosen, from the page or the search, and whether it is one
  * off the shelf. */
-function useChoice({ page, film, search, nothing }: Pick<FeedbackFormProps, 'page' | 'film' | 'search' | 'nothing'>) {
+function useChoice({
+  page,
+  film,
+  search,
+  nothing,
+}: Pick<FeedbackFormProps, 'page' | 'film' | 'search' | 'nothing'>) {
   const listed = shelfOf(page).some((item) => item.id === film)
   const other = !listed && (film !== undefined || search !== null)
-  const [choice, setChoice] = useState(() => firstChoice(page, film, other, nothing))
+  const [choice, setChoice] = useState(() =>
+    firstChoice(page, film, other, nothing),
+  )
   // A refusal about the film goes once a film is chosen (#272).
   const [fixed, setFixed] = useState(false)
   const choose = (value: typeof choice) => {
@@ -1850,15 +2382,20 @@ function ownRatings(page: FeedbackPage, draft: FeedbackDraft | null) {
   const values: Record<string, string> = {}
   for (const { person } of page.attendees) {
     const value = draft?.[person]?.reaction ?? ''
-    if (theirOwn.has(person) && keptRating(value) !== null) values[`reacao.${person}`] = value
+    if (theirOwn.has(person) && keptRating(value) !== null)
+      values[`reacao.${person}`] = value
   }
   return values
 }
 
 function FeedbackForm(props: FeedbackFormProps) {
-  const { session, page, film, search, draft, pick, refusal, correcting } = props
+  const { session, page, film, search, draft, pick, refusal, correcting } =
+    props
   const { other, choice, choose, fixed } = useChoice(props)
-  const { refused, alert, onAnswer } = useRefusalInPlace(refusal, refusalOn(isFeedbackRefusal, feedbackPath(session)))
+  const { refused, alert, onAnswer } = useRefusalInPlace(
+    refusal,
+    refusalOn(isFeedbackRefusal, feedbackPath(session)),
+  )
   const { onSubmit, busy, failed } = useMutationSubmit(onAnswer)
   return (
     <MutationForm
@@ -1866,7 +2403,9 @@ function FeedbackForm(props: FeedbackFormProps) {
       values={{
         ...(choice !== 'nada' && ownRatings(page, draft)),
         corrigir: correcting ? 'sim' : undefined,
-        presentes: props.editAttendees ? page.attendees.map((a) => a.person) : undefined,
+        presentes: props.editAttendees
+          ? page.attendees.map((a) => a.person)
+          : undefined,
       }}
 
       action={`/feedback/${encodeURIComponent(session)}/enviar`}
@@ -1888,7 +2427,15 @@ function FeedbackForm(props: FeedbackFormProps) {
         </div>
       )}
       <PostFailed failed={failed} />
-      <FilmChoice page={page} film={film} other={other} search={search} pick={pick} choice={choice} onChoose={choose} />
+      <FilmChoice
+        page={page}
+        film={film}
+        other={other}
+        search={search}
+        pick={pick}
+        choice={choice}
+        onChoose={choose}
+      />
       <EpisodeChoice page={page} show={choice} upTo={props.upTo} />
 
       <Reactions page={page} draft={draft} none={choice === 'nada'} />
@@ -1897,7 +2444,9 @@ function FeedbackForm(props: FeedbackFormProps) {
       {/* In a correction too, for whoever has no reaction yet (#936).
           Before the bar, which ends the page: a heading after it sat
           under the stuck bar (#1298). */}
-      {page.quickLinks && page.quickLinks.length > 0 && <QuickLinks links={page.quickLinks} />}
+      {page.quickLinks && page.quickLinks.length > 0 && (
+        <QuickLinks links={page.quickLinks} />
+      )}
       <SendBar
         busy={busy !== null}
         correcting={correcting}
@@ -1911,7 +2460,15 @@ function FeedbackForm(props: FeedbackFormProps) {
 
 /** The reactions once a film is chosen, before the JavaScript too; none
  * for "não vimos nada". */
-function Reactions({ page, draft, none }: { page: FeedbackPage; draft: FeedbackDraft | null; none: boolean }) {
+function Reactions({
+  page,
+  draft,
+  none,
+}: {
+  page: FeedbackPage
+  draft: FeedbackDraft | null
+  none: boolean
+}) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
   const theirOwn = new Set(page.theirOwn)
@@ -1923,7 +2480,11 @@ function Reactions({ page, draft, none }: { page: FeedbackPage; draft: FeedbackD
       <Section
         id="reacoes"
         title={form.reactions(alone)}
-        lead={page.kind === 'show' ? FEEDBACK.show.reactionsLead(alone) : form.reactionsLead(alone)}
+        lead={
+          page.kind === 'show'
+            ? FEEDBACK.show.reactionsLead(alone)
+            : form.reactionsLead(alone)
+        }
       >
         <div className="flex flex-col">
           {page.attendees.map((attendee) => (
@@ -1954,17 +2515,25 @@ type SendBarProps = {
 /** Over a Feedback only Como foi wrote (#1074), with another film or
  * "não vimos nada" chosen, only the form counts: each Presente's own Nota
  * there goes, said before it does (#1452). */
-function droppedNotes(page: FeedbackPage, draft: FeedbackDraft | null, choice: string | undefined): string[] {
+function droppedNotes(
+  page: FeedbackPage,
+  draft: FeedbackDraft | null,
+  choice: string | undefined,
+): string[] {
   const { form } = FEEDBACK
   const film = page.partialFilm
   if (film === undefined || choice === undefined || choice === film) return []
   const shelf = shelfOf(page)
   const title = (id: string) => shelf.find((item) => item.id === id)?.title
   const chosen =
-    choice === 'nada' ? `“${form.nothing(page.attendees.length === 1)}”` : ((choice === 'outro' ? undefined : title(choice)) ?? form.anotherFilm)
+    choice === 'nada'
+      ? `“${form.nothing(page.attendees.length === 1)}”`
+      : ((choice === 'outro' ? undefined : title(choice)) ?? form.anotherFilm)
   const theirOwn = new Set(page.theirOwn)
   return page.attendees.flatMap((attendee) => {
-    const rating = theirOwn.has(attendee.person) ? keptRating(draft?.[attendee.person]?.reaction ?? '') : null
+    const rating = theirOwn.has(attendee.person)
+      ? keptRating(draft?.[attendee.person]?.reaction ?? '')
+      : null
     if (rating === null) return []
     const name = attendee.owner ? form.you : attendee.name
     return [form.dropsTheirOwn(name, rating, title(film) ?? null, chosen)]
@@ -2030,7 +2599,11 @@ function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
             <BusyLabel busy={busy} label={label} pending={form.submitting} />
           </button>
         ) : (
-          <Submit variant="primary" disabled={busy} className="w-full sm:w-auto">
+          <Submit
+            variant="primary"
+            disabled={busy}
+            className="w-full sm:w-auto"
+          >
             <BusyLabel busy={busy} label={label} pending={form.submitting} />
           </Submit>
         )}
@@ -2041,7 +2614,12 @@ function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
           onClose={() => setAsking(false)}
           title={correcting ? form.confirmCorrect : form.confirm}
           description={correcting ? form.confirmCorrectLead : form.confirmLead}
-          footer={<ConfirmButtons correcting={correcting} close={() => setAsking(false)} />}
+          footer={
+            <ConfirmButtons
+              correcting={correcting}
+              close={() => setAsking(false)}
+            />
+          }
         >
           <DropsNotice drops={drops} />
         </Sheet>
@@ -2051,14 +2629,28 @@ function SendBar({ busy, correcting, ready, alone, drops }: SendBarProps) {
 }
 
 /** Back, or send: both close the sheet. */
-function ConfirmButtons({ correcting, close }: { correcting: boolean; close: () => void }) {
+function ConfirmButtons({
+  correcting,
+  close,
+}: {
+  correcting: boolean
+  close: () => void
+}) {
   const { form } = FEEDBACK
   return (
     <div className="flex flex-wrap justify-end gap-sm">
-      <button type="button" className={buttonVariants({ variant: 'option' })} onClick={close}>
+      <button
+        type="button"
+        className={buttonVariants({ variant: 'option' })}
+        onClick={close}
+      >
         {form.confirmBack}
       </button>
-      <button type="submit" className={buttonVariants({ variant: 'primary' })} onClick={close}>
+      <button
+        type="submit"
+        className={buttonVariants({ variant: 'primary' })}
+        onClick={close}
+      >
         {correcting ? form.confirmCorrectSubmit : form.confirmSubmit}
       </button>
     </div>
@@ -2068,7 +2660,12 @@ function ConfirmButtons({ correcting, close }: { correcting: boolean; close: () 
 /** The film radio marked first: "não vimos nada" when the corrected
  * Session told it (#344), a film of the list, `outro`, or with none asked,
  * the Hoje é este (#398), else none (#936). */
-function firstChoice(page: FeedbackPage, film: string | undefined, other: boolean, nothing: boolean): string | undefined {
+function firstChoice(
+  page: FeedbackPage,
+  film: string | undefined,
+  other: boolean,
+  nothing: boolean,
+): string | undefined {
   if (nothing) return 'nada'
   if (shelfOf(page).some((item) => item.id === film)) return film
   return other ? 'outro' : tonightFilm(page)
@@ -2076,13 +2673,18 @@ function firstChoice(page: FeedbackPage, film: string | undefined, other: boolea
 
 /** Every film the Session showed: the current shelf, then the ones that
  * left it in a redo (#272). */
-const shelfOf = (page: FeedbackPage) => [...page.recommendation, ...page.earlier]
+const shelfOf = (page: FeedbackPage) => [
+  ...page.recommendation,
+  ...page.earlier,
+]
 
 /** The film a Dono confirmed for tonight (Hoje é este, #398), if the
  * shelf showed it. Nothing else is guessed (#936): the stars of a film
  * the Dono Trocou made it the guess, and a wrong film was easy to record. */
 function tonightFilm(page: FeedbackPage): string | undefined {
-  return shelfOf(page).some((item) => item.id === page.tonight) ? page.tonight : undefined
+  return shelfOf(page).some((item) => item.id === page.tonight)
+    ? page.tonight
+    : undefined
 }
 
 /** A refusal as the page says it: of a show in a Sessão of séries
@@ -2096,7 +2698,15 @@ function refusalText(page: FeedbackPage, refused: FeedbackRefusal) {
  * chosen (#523): its episodes from the one the night starts at, that one
  * first marked, or the one told. Its field is the show's, so a show
  * chosen before the JavaScript posts only its own. */
-function EpisodeChoice({ page, show, upTo }: { page: FeedbackPage; show: string | undefined; upTo: string | undefined }) {
+function EpisodeChoice({
+  page,
+  show,
+  upTo,
+}: {
+  page: FeedbackPage
+  show: string | undefined
+  upTo: string | undefined
+}) {
   const episodes = show === undefined ? undefined : page.shows?.[show]
   if (show === undefined || episodes === undefined) return null
   const alone = page.attendees.length === 1
@@ -2111,7 +2721,11 @@ function EpisodeChoice({ page, show, upTo }: { page: FeedbackPage; show: string 
   if (options.length === 0) return null
   const told = options.some((o) => o.value === upTo) ? upTo : undefined
   return (
-    <Section id="episodio" title={FEEDBACK.show.episode(alone)} lead={FEEDBACK.show.episodeLead(alone)}>
+    <Section
+      id="episodio"
+      title={FEEDBACK.show.episode(alone)}
+      lead={FEEDBACK.show.episodeLead(alone)}
+    >
       <SelectField
         key={show}
         name={`episodio.${show}`}
@@ -2124,7 +2738,10 @@ function EpisodeChoice({ page, show, upTo }: { page: FeedbackPage; show: string 
 }
 
 /** The refusals a film's choice answers. */
-const FILM_REFUSALS: ReadonlySet<FeedbackRefusal> = new Set<FeedbackRefusal>(['filme', 'nada'])
+const FILM_REFUSALS: ReadonlySet<FeedbackRefusal> = new Set<FeedbackRefusal>([
+  'filme',
+  'nada',
+])
 
 type FilmChoiceProps = {
   page: FeedbackPage
@@ -2140,7 +2757,15 @@ type FilmChoiceProps = {
  * With the JavaScript, "Usar" takes the film in place: its radio when the
  * list has it, else "Outro filme" with its id in the field; before it,
  * "Usar" is a link (`pick`). */
-function FilmChoice({ page, film, other, search, pick, choice, onChoose }: FilmChoiceProps) {
+function FilmChoice({
+  page,
+  film,
+  other,
+  search,
+  pick,
+  choice,
+  onChoose,
+}: FilmChoiceProps) {
   const { form } = FEEDBACK
   const alone = page.attendees.length === 1
   const { title, setTitle, take } = useOtherFilm({
@@ -2163,9 +2788,18 @@ function FilmChoice({ page, film, other, search, pick, choice, onChoose }: FilmC
   return (
     <Section id="filme" title={form.film(alone)}>
       {/* Named by the section's heading: one "O que vocês viram?" (#936). */}
-      <fieldset aria-labelledby="filme" className="group/film flex min-w-0 flex-col gap-sm">
-        <ShelfOptions page={page} radio={radio} initialOpen={opensEarlier(page, choice)} />
-        <Option {...radio('outro')}>{page.kind === 'show' ? FEEDBACK.show.other : form.other}</Option>
+      <fieldset
+        aria-labelledby="filme"
+        className="group/film flex min-w-0 flex-col gap-sm"
+      >
+        <ShelfOptions
+          page={page}
+          radio={radio}
+          initialOpen={opensEarlier(page, choice)}
+        />
+        <Option {...radio('outro')}>
+          {page.kind === 'show' ? FEEDBACK.show.other : form.other}
+        </Option>
         <OtherFilm
           title={title}
           value={other ? (film ?? search?.query) : undefined}
@@ -2195,7 +2829,10 @@ function useOtherFilm({
   search: SearchAnswer | null
   onChoose: (value: string) => void
 }) {
-  const selected = search && 'found' in search ? search.found.films.find((item) => item.id === film) : undefined
+  const selected =
+    search && 'found' in search
+      ? search.found.films.find((item) => item.id === film)
+      : undefined
   const [title, setTitle] = useState(other ? selected?.title : undefined)
   const take = (picked: { id: string; label: string }) => {
     const inList = shelfOf(page).some((item) => item.id === picked.id)
@@ -2242,7 +2879,8 @@ function OtherFilm({
 /** The earlier versions' films start folded, unless the film marked is
  * one of them (#1036, #1452): open, a dozen of them sat under the stuck
  * bar, and the reactions came far below the list. */
-const opensEarlier = (page: FeedbackPage, choice: string | undefined) => page.earlier.some((item) => item.id === choice)
+const opensEarlier = (page: FeedbackPage, choice: string | undefined) =>
+  page.earlier.some((item) => item.id === choice)
 
 /** The films of the Cartaz, numbered, then the ones of earlier
  * versions, folded under their line unless `open` when the form
@@ -2280,7 +2918,10 @@ function ShelfOptions({
         <details open={startsOpen} className="group/earlier flex flex-col">
           <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-caption font-semibold text-fg-2 [&::-webkit-details-marker]:hidden">
             {FEEDBACK.form.earlierFolded(page.earlier.length)}
-            <Icon name="chevron" className="size-[18px] transition-[rotate] group-open/earlier:rotate-180 motion-reduce:transition-none" />
+            <Icon
+              name="chevron"
+              className="size-[18px] transition-[rotate] group-open/earlier:rotate-180 motion-reduce:transition-none"
+            />
           </summary>
           <div className="flex flex-col gap-sm pt-sm">{earlier}</div>
         </details>
@@ -2292,7 +2933,11 @@ function ShelfOptions({
 /** The stars the Cartaz gave a film, as a quiet note: "4 de 5 ★". */
 function Stars({ stars }: { stars: number | undefined }) {
   if (!stars) return null
-  return <span className="shrink-0 text-caption font-normal text-fg-2">{FEEDBACK.form.stars(stars)}</span>
+  return (
+    <span className="shrink-0 text-caption font-normal text-fg-2">
+      {FEEDBACK.form.stars(stars)}
+    </span>
+  )
 }
 
 /** The Nota a kept reaction holds, `nota:N`; none for the others. */
@@ -2328,14 +2973,19 @@ function Reaction({
     <fieldset className="flex min-w-0 flex-col border-line py-lg first:pt-0 not-first:border-t">
       <legend className="float-left w-full">
         <span className="flex items-center gap-sm text-title-s">
-          <PersonAvatar person={{ slug: attendee.person, name: attendee.name }} people={group} />
+          <PersonAvatar
+            person={{ slug: attendee.person, name: attendee.name }}
+            people={group}
+          />
           {attendee.owner ? form.you : attendee.name}
         </span>
       </legend>
       {hers === null ? (
         <ReactionChoice attendee={attendee} name={name} value={value} />
       ) : (
-        <p className="clear-left pt-sm text-body text-fg">{form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}</p>
+        <p className="clear-left pt-sm text-body text-fg">
+          {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
+        </p>
       )}
       <ReactionComment attendee={attendee} comment={kept?.comment} />
     </fieldset>
@@ -2343,7 +2993,15 @@ function Reaction({
 }
 
 /** The 1 to 10 and the pills of a reaction the Dono gives. */
-function ReactionChoice({ attendee, name, value }: { attendee: FeedbackAttendee; name: string; value: string }) {
+function ReactionChoice({
+  attendee,
+  name,
+  value,
+}: {
+  attendee: FeedbackAttendee
+  name: string
+  value: string
+}) {
   const { form } = FEEDBACK
   return (
     <>
@@ -2354,7 +3012,11 @@ function ReactionChoice({ attendee, name, value }: { attendee: FeedbackAttendee;
           name={name}
           formValue={(n) => `nota:${n}`}
           defaultValue={keptRating(value)}
-          label={attendee.owner ? form.ownRatingLabel : form.ratingLabel(attendee.name)}
+          label={
+            attendee.owner
+              ? form.ownRatingLabel
+              : form.ratingLabel(attendee.name)
+          }
           showLabel={false}
         />
       </div>
@@ -2366,7 +3028,15 @@ function ReactionChoice({ attendee, name, value }: { attendee: FeedbackAttendee;
 /** "sem nota" and, for the others, the Relato (gostou, neutro, não
  * gostou, #272) folded in "não sei a nota", so each row shows one scale
  * (#1074); open when the kept reaction is a Relato. */
-function ReactionPills({ attendee, name, value }: { attendee: FeedbackAttendee; name: string; value: string }) {
+function ReactionPills({
+  attendee,
+  name,
+  value,
+}: {
+  attendee: FeedbackAttendee
+  name: string
+  value: string
+}) {
   const { form } = FEEDBACK
   const none = (
     <Option type="radio" name={name} value="" defaultChecked={value === ''}>
@@ -2375,7 +3045,8 @@ function ReactionPills({ attendee, name, value }: { attendee: FeedbackAttendee; 
   )
   // The links under the pills stack 44px apart, with no gap of their
   // own between "não sei a nota" and "comentar" (#1358).
-  if (attendee.owner) return <div className="flex flex-wrap gap-sm pt-sm pb-xs">{none}</div>
+  if (attendee.owner)
+    return <div className="flex flex-wrap gap-sm pt-sm pb-xs">{none}</div>
   return (
     <div className="flex flex-col">
       <div className="flex flex-wrap gap-sm pt-sm pb-xs">{none}</div>
@@ -2385,7 +3056,13 @@ function ReactionPills({ attendee, name, value }: { attendee: FeedbackAttendee; 
         </summary>
         <div className="flex flex-wrap gap-sm pb-sm">
           {Object.entries(REPORT_CHOICES).map(([report, label]) => (
-            <Option key={report} type="radio" name={name} value={`relato:${report}`} defaultChecked={value === `relato:${report}`}>
+            <Option
+              key={report}
+              type="radio"
+              name={name}
+              value={`relato:${report}`}
+              defaultChecked={value === `relato:${report}`}
+            >
               {label}
             </Option>
           ))}
@@ -2397,7 +3074,13 @@ function ReactionPills({ attendee, name, value }: { attendee: FeedbackAttendee; 
 
 /** "comentar", open when a comment was kept; "Seu comentário" for the Dono
  * who looks (#346). */
-function ReactionComment({ attendee, comment }: { attendee: FeedbackAttendee; comment?: string | undefined }) {
+function ReactionComment({
+  attendee,
+  comment,
+}: {
+  attendee: FeedbackAttendee
+  comment?: string | undefined
+}) {
   const { form } = FEEDBACK
   return (
     <details open={Boolean(comment)} className="flex flex-col">
@@ -2406,7 +3089,9 @@ function ReactionComment({ attendee, comment }: { attendee: FeedbackAttendee; co
       </summary>
       <ActionTextField
         name={`comentario.${attendee.person}`}
-        label={attendee.owner ? form.ownComment : `${form.comment}: ${attendee.name}`}
+        label={
+          attendee.owner ? form.ownComment : `${form.comment}: ${attendee.name}`
+        }
         defaultValue={comment}
       />
     </details>
@@ -2416,7 +3101,11 @@ function ReactionComment({ attendee, comment }: { attendee: FeedbackAttendee; co
 function Satisfaction({ page }: { page: FeedbackPage }) {
   const { satisfaction } = FEEDBACK
   return (
-    <Section id="satisfacao" title={satisfaction.title} lead={satisfaction.lead}>
+    <Section
+      id="satisfacao"
+      title={satisfaction.title}
+      lead={satisfaction.lead}
+    >
       <Items empty={satisfaction.empty}>
         {page.satisfaction.flatMap((c) =>
           c.line === null || c.satisfaction === null
@@ -2442,7 +3131,11 @@ function QuickLinks({ links }: { links: ReadonlyArray<QuickLink> }) {
       <ul className="flex flex-col gap-md">
         {links.map(({ person, name, url }) => (
           <li key={person} className="flex flex-wrap items-center gap-sm">
-            <CopyAddress url={url} label={share.copy(name)} pasted={share.pasted(name)} />
+            <CopyAddress
+              url={url}
+              label={share.copy(name)}
+              pasted={share.pasted(name)}
+            />
           </li>
         ))}
       </ul>
@@ -2466,7 +3159,11 @@ type QuickReactionProps = {
 
 /** The page without a film to rate: the link expired, or the film is not
  * known yet. */
-function Unavailable({ view }: { view: Exclude<QuickReactionView, { state: 'film' }> }) {
+function Unavailable({
+  view,
+}: {
+  view: Exclude<QuickReactionView, { state: 'film' }>
+}) {
   if (view.state === 'expired')
     return (
       <Message title={QUICK_REACTION.expired} lead={QUICK_REACTION.expiredLead}>
@@ -2497,7 +3194,10 @@ function Unavailable({ view }: { view: Exclude<QuickReactionView, { state: 'film
     </Message>
   ) : (
     <Message title={QUICK_REACTION.tell} lead={QUICK_REACTION.tellLead}>
-      <AppLink href={view.tell} className={buttonVariants({ className: 'self-start' })}>
+      <AppLink
+        href={view.tell}
+        className={buttonVariants({ className: 'self-start' })}
+      >
         {QUICK_REACTION.tellLink}
       </AppLink>
     </Message>
@@ -2517,54 +3217,111 @@ export function QuickReactionExpired() {
  * home (#1239); without a film yet, a
  * Dono goes to Contar como foi and anyone else waits, with the way back to
  * the Link da Sessão (#939). */
-export function QuickReaction({ view, action, chave, change, changing = false, notSeen = false, failed = false }: QuickReactionProps) {
+export function QuickReaction({
+  view,
+  action,
+  chave,
+  change,
+  changing = false,
+  notSeen = false,
+  failed = false,
+}: QuickReactionProps) {
   if (view.state !== 'film') return <Unavailable view={view} />
   const { film, name, rating, session, taste } = view
-  const done = changing ? null : rating !== null ? QUICK_REACTION.rated(rating) : notSeen ? QUICK_REACTION.notSeenDone : null
+  const done = changing
+    ? null
+    : rating !== null
+      ? QUICK_REACTION.rated(rating)
+      : notSeen
+        ? QUICK_REACTION.notSeenDone
+        : null
   return (
     <div className="flex flex-col gap-6 font-ui text-fg">
       <div className="mx-auto w-[120px]">
         <Poster src={film.poster} title={film.title} sizes="120px" priority />
       </div>
-      <h1 className="text-center text-display font-stretch-condensed text-balance">{QUICK_REACTION.ask(film.title, name)}</h1>
+      <h1 className="text-center text-display font-stretch-condensed text-balance">
+        {QUICK_REACTION.ask(film.title, name)}
+      </h1>
       {done === null ? (
-        <Buttons action={action} chave={chave} failed={failed} current={changing ? rating : null} />
+        <Buttons
+          action={action}
+          chave={chave}
+          failed={failed}
+          current={changing ? rating : null}
+        />
       ) : (
         <div className="flex flex-col items-center gap-3">
           <p role="status" className="text-title-m">
             {done}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            <AppLink href={change} className={buttonVariants({ variant: 'option' })}>
+            <AppLink
+              href={change}
+              className={buttonVariants({ variant: 'option' })}
+            >
               {QUICK_REACTION.change}
             </AppLink>
             {session !== null && (
-              <AppLink href={session} className={buttonVariants({ variant: 'link' })}>
+              <AppLink
+                href={session}
+                className={buttonVariants({ variant: 'link' })}
+              >
                 {QUICK_REACTION.session}
               </AppLink>
             )}
           </div>
         </div>
       )}
-      {done !== null && taste !== null && <GuestTasteInvite href={taste} lead={GUEST_IMPORT.afterRatingLead} />}
+      {done !== null && taste !== null && (
+        <GuestTasteInvite href={taste} lead={GUEST_IMPORT.afterRatingLead} />
+      )}
     </div>
   )
 }
 
 /** The one Nota scale (`rating-draft.ts`, #1215), each cell posting its
  * Nota, then "Não vi"; on Mudar, her saved Nota is marked (#1074). */
-function Buttons({ action, chave, failed, current }: { action: string; chave: string; failed: boolean; current: number | null }) {
+function Buttons({
+  action,
+  chave,
+  failed,
+  current,
+}: {
+  action: string
+  chave: string
+  failed: boolean
+  current: number | null
+}) {
   return (
-    <ValidatedForm submit={quickReactionSubmit} values={{ chave: chave }} action={action} className="flex flex-col items-center gap-4">
+    <ValidatedForm
+      submit={quickReactionSubmit}
+      values={{ chave: chave }}
+      action={action}
+      className="flex flex-col items-center gap-4"
+    >
       {(busy) => (
         <>
-          {failed && <QuickReactionAlert>{QUICK_REACTION.failed}</QuickReactionAlert>}
+          {failed && (
+            <QuickReactionAlert>{QUICK_REACTION.failed}</QuickReactionAlert>
+          )}
 
           <p className="text-body-m text-fg-2">{QUICK_REACTION.lead}</p>
           <div className="w-full max-w-[360px]">
-            <RatingScale submit="nota" value={current} disabled={busy} showLabel={false} />
+            <RatingScale
+              submit="nota"
+              value={current}
+              disabled={busy}
+              showLabel={false}
+            />
           </div>
-          <button type="submit" name="nota" value={NOT_SEEN} disabled={busy} className={buttonVariants({ variant: 'link' })}>
+          <button
+            type="submit"
+            name="nota"
+            value={NOT_SEEN}
+            disabled={busy}
+            className={buttonVariants({ variant: 'link' })}
+          >
             {QUICK_REACTION.notSeen}
           </button>
         </>
@@ -2573,10 +3330,20 @@ function Buttons({ action, chave, failed, current }: { action: string; chave: st
   )
 }
 
-function Message({ title, lead, children }: { title: string; lead: string; children?: ReactNode }) {
+function Message({
+  title,
+  lead,
+  children,
+}: {
+  title: string
+  lead: string
+  children?: ReactNode
+}) {
   return (
     <div className="flex flex-col gap-3 font-ui text-fg">
-      <h1 className="text-display font-stretch-condensed text-balance">{title}</h1>
+      <h1 className="text-display font-stretch-condensed text-balance">
+        {title}
+      </h1>
       <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">{lead}</p>
       {children}
     </div>

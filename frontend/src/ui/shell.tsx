@@ -36,7 +36,9 @@ function useActionBarRoom() {
         bar = found
         if (bar) sizes.observe(bar)
       }
-      const next = bar ? `${Math.ceil(bar.getBoundingClientRect().height)}px` : ''
+      const next = bar
+        ? `${Math.ceil(bar.getBoundingClientRect().height)}px`
+        : ''
       if (next === room) return
       room = next
       if (next) root.style.setProperty('--action-bar-room', next)
@@ -60,11 +62,17 @@ function useActionBarRoom() {
 function PushStrip({ status }: { status: PushStatus }) {
   return (
     <div className="border-b border-line bg-sunken font-ui text-fg">
-      <p role="alert" className={`mx-auto flex items-start gap-2 px-4 py-3 text-body-m ${FRAME}`}>
+      <p
+        role="alert"
+        className={`mx-auto flex items-start gap-2 px-4 py-3 text-body-m ${FRAME}`}
+      >
         <Icon name="alert" size={20} className="mt-px shrink-0" />
         <span>
           {SHELL.pushBanner(status.pending, status.failures)}{' '}
-          <AppLink href="/operacoes#envio" className="font-semibold text-brand-ink underline underline-offset-3">
+          <AppLink
+            href="/operacoes#envio"
+            className="font-semibold text-brand-ink underline underline-offset-3"
+          >
             {SHELL.pushBannerLink}
           </AppLink>
         </span>
@@ -98,18 +106,34 @@ const LANDINGS: ReadonlySet<string> = new Set(Object.values(TAB_HREFS))
  * an admin, the page, and the tabs at the bottom on the phone.
  * `path` is the page's, to mark its tab (`""` marks none). Each page sets
  * its own column inside the frame's. */
-export function AppShell({ owner, path, alert, children }: { owner: ShellOwner; path: string; alert: PushStatus | null; children: ReactNode }) {
+export function AppShell({
+  owner,
+  path,
+  alert,
+  children,
+}: {
+  owner: ShellOwner
+  path: string
+  alert: PushStatus | null
+  children: ReactNode
+}) {
   useActionBarRoom()
   const tab = useShellTab(path, owner.person)
   return (
     <div className="group/shell flex min-h-dvh flex-col">
       <SkipLink />
-      <div data-tab-bar="" className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden">
+      <div
+        data-tab-bar=""
+        className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden"
+      >
         <TabBar current={tab} hrefs={TAB_HREFS} />
       </div>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
-      <div data-app-frame="" className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0">
+      <div
+        data-app-frame=""
+        className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"
+      >
         <SkipTarget>{children}</SkipTarget>
       </div>
     </div>

@@ -2,18 +2,35 @@ import { Effect } from 'effect'
 import { text, num, numOrNull, textOrNull, kindOf } from '../sqlite/row.ts'
 import type { Connection, SqliteError, Row } from '../sqlite/Sqlite.ts'
 import { compareTuple, pythonError } from '../compat/text.ts'
-import { makeEvidence, type Evidence, feedbackStrength, type RatingScale, type Kind, type Strength } from '../evidence/ruler.ts'
+import {
+  makeEvidence,
+  type Evidence,
+  feedbackStrength,
+  type RatingScale,
+  type Kind,
+  type Strength,
+} from '../evidence/ruler.ts'
 import { tenScaleText } from '../evidence/wording.ts'
 import { sessionOrder } from '../sessions/directory.ts'
 import { satisfaction } from '../sessions/shortfall.ts'
-import { displayTitleSql, filmTitles, genreInPortuguese } from '../catalog/title.ts'
+import {
+  displayTitleSql,
+  filmTitles,
+  genreInPortuguese,
+} from '../catalog/title.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/utf8.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { Candidate } from './candidates.ts'
 import type { TagRemoval } from './constraints.ts'
-import { readLine, readLink, sameReason, type FilmReason, type ReasonLink } from './reason.ts'
+import {
+  readLine,
+  readLink,
+  sameReason,
+  type FilmReason,
+  type ReasonLink,
+} from './reason.ts'
 
 // At most `[director_cap] max_films` films by the same director in a Session's list (#1115, map #1070). A film
 // whose director is already there that many times waits below the list, and the next film takes its place; a film
@@ -24,7 +41,10 @@ import { readLine, readLink, sameReason, type FilmReason, type ReasonLink } from
  * without passing the cap; each film it admits counts from then on. */
 export type DirectorCap = (
   present: ReadonlyArray<string>,
-) => Effect.Effect<(filmId: string) => Effect.Effect<boolean, SqliteError>, SqliteError>
+) => Effect.Effect<
+  (filmId: string) => Effect.Effect<boolean, SqliteError>,
+  SqliteError
+>
 
 /** The cap for one Recomendação, with each film's directors read once. */
 export const makeDirectorCap = (db: Connection, max: number): DirectorCap => {
@@ -118,33 +138,48 @@ const readHistory = (db: Connection): Effect.Effect<History, SqliteError> =>
       .sort((a, b) => compareTuple([...b.key], [...a.key]))
       .map(({ row }) => row)
     const attendeesOf = new Map<string, Set<string>>()
-    for (const row of yield* db.all('SELECT sessao, pessoa FROM sessao_presentes ORDER BY sessao, pessoa')) {
+    for (const row of yield* db.all(
+      'SELECT sessao, pessoa FROM sessao_presentes ORDER BY sessao, pessoa',
+    )) {
       const session = text(row, 'sessao')
-      attendeesOf.set(session, new Set([...(attendeesOf.get(session) ?? []), text(row, 'pessoa')]))
+      attendeesOf.set(
+        session,
+        new Set([...(attendeesOf.get(session) ?? []), text(row, 'pessoa')]),
+      )
     }
     const reactionsOf = new Map<string, Map<string, Row>>()
-    for (const row of yield* db.all('SELECT * FROM reacoes ORDER BY sessao, pessoa, fato_id')) {
+    for (const row of yield* db.all(
+      'SELECT * FROM reacoes ORDER BY sessao, pessoa, fato_id',
+    )) {
       const session = text(row, 'sessao')
       const reactions = reactionsOf.get(session) ?? new Map<string, Row>()
       reactions.set(text(row, 'pessoa'), row)
       reactionsOf.set(session, reactions)
     }
     const householdOf = new Map(
-      (yield* db.all('SELECT sessao, casa FROM sessao_casa')).map((row) => [text(row, 'sessao'), text(row, 'casa')] as const),
+      (yield* db.all('SELECT sessao, casa FROM sessao_casa')).map(
+        (row) => [text(row, 'sessao'), text(row, 'casa')] as const,
+      ),
     )
     return { sessions, attendeesOf, reactionsOf, householdOf }
   })
 
 /** Only the Sessions of Casa `household`; null when it has none. */
 const ofHousehold = (history: History, household: string): History | null => {
-  const sessions = history.sessions.filter((s) => history.householdOf.get(text(s, 'id')) === household)
+  const sessions = history.sessions.filter(
+    (s) => history.householdOf.get(text(s, 'id')) === household,
+  )
   return sessions.length === 0 ? null : { ...history, sessions }
 }
 
 /** The Casa a Session started from (#489), or null. */
-export const householdOfSession = (db: Connection, session: string): Effect.Effect<string | null, SqliteError> =>
-  Effect.map(db.all('SELECT casa FROM sessao_casa WHERE sessao = ?', session), (rows) =>
-    rows[0] === undefined ? null : text(rows[0], 'casa'),
+export const householdOfSession = (
+  db: Connection,
+  session: string,
+): Effect.Effect<string | null, SqliteError> =>
+  Effect.map(
+    db.all('SELECT casa FROM sessao_casa WHERE sessao = ?', session),
+    (rows) => (rows[0] === undefined ? null : text(rows[0], 'casa')),
   )
 
 /** The Pessoa's window: her most recent reactions in Sessions she shared
@@ -161,7 +196,12 @@ const windowOf = (
     const id = text(session, 'id')
     const there = history.attendeesOf.get(id) ?? new Set<string>()
     const reaction = history.reactionsOf.get(id)?.get(person)
-    if (reaction === undefined || there.size < 2 || ![...there].some((p) => p !== person && othersToday.has(p))) continue
+    if (
+      reaction === undefined ||
+      there.size < 2 ||
+      ![...there].some((p) => p !== person && othersToday.has(p))
+    )
+      continue
     shared.push({ session, reaction })
     if (shared.length === window) break
   }
@@ -197,7 +237,9 @@ const measure = (
       people.set(person, {
         satisfaction: own.satisfaction,
         sessions: shared.length,
-        lowest: shared.reduce((low, s) => (num(s.reaction, 'valor') < num(low.reaction, 'valor') ? s : low)),
+        lowest: shared.reduce((low, s) =>
+          num(s.reaction, 'valor') < num(low.reaction, 'valor') ? s : low,
+        ),
       })
     }
     const values = [...people.values()].map((p) => p.satisfaction)
@@ -209,7 +251,9 @@ const measure = (
       behind: new Map(
         highest === null
           ? []
-          : [...people].filter(([, p]) => p.satisfaction < highest).map(([person, p]) => [person, highest - p.satisfaction]),
+          : [...people]
+              .filter(([, p]) => p.satisfaction < highest)
+              .map(([person, p]) => [person, highest - p.satisfaction]),
       ),
     }
   })
@@ -247,7 +291,10 @@ export const satisfactionHistory = (
 ): Effect.Effect<ReadonlyArray<SatisfactionAfter>, SqliteError> =>
   Effect.gen(function* () {
     const all = yield* readHistory(db)
-    const history = household === null ? all : (ofHousehold(all, household) ?? { ...all, sessions: [] })
+    const history =
+      household === null
+        ? all
+        : (ofHousehold(all, household) ?? { ...all, sessions: [] })
     const after: SatisfactionAfter[] = []
     for (const [index, session] of history.sessions.entries()) {
       if (!sessions.has(text(session, 'id'))) continue
@@ -286,14 +333,19 @@ export const satisfactionLine = (
   viewer: string | null = null,
 ): Evidence => {
   const own = group.people.get(person)
-  if (own === undefined || group.highest === null) throw pythonError('KeyError', `'${person}'`)
+  if (own === undefined || group.highest === null)
+    throw pythonError('KeyError', `'${person}'`)
   const { session, reaction } = own.lowest
   const film = textOrNull(session, 'titulo') || text(session, 'escolhido')
   const kind = kindOf(text(reaction, 'tipo')) as 'rating' | 'report'
   const rating = numOrNull(reaction, 'nota')
   const reported = REPORTED[String(reaction['reacao'])]
-  if (kind === 'report' && reported === undefined) throw pythonError('KeyError', `'${String(reaction['reacao'])}'`)
-  const reacted = kind === 'rating' ? `deu ${tenScaleText(rating ?? Number.NaN)} a ${film}` : (reported?.(film) ?? '')
+  if (kind === 'report' && reported === undefined)
+    throw pythonError('KeyError', `'${String(reaction['reacao'])}'`)
+  const reacted =
+    kind === 'rating'
+      ? `deu ${tenScaleText(rating ?? Number.NaN)} a ${film}`
+      : (reported?.(film) ?? '')
   const you = person === viewer
   const who = you ? 'você' : nameOf(person)
   return makeEvidence({
@@ -302,7 +354,13 @@ export const satisfactionLine = (
     text: `Nas últimas noites, ${who} gostou menos (${reacted}). A escolha puxa para ${you ? 'o seu lado' : `o lado de ${who}`}.`,
     source: text(reaction, 'fonte'),
     date: text(reaction, 'data'),
-    strength: feedbackStrength(kind, scale, rating ?? 0, text(reaction, 'data'), today),
+    strength: feedbackStrength(
+      kind,
+      scale,
+      rating ?? 0,
+      text(reaction, 'data'),
+      today,
+    ),
     kind,
     factId: text(reaction, 'fato_id'),
     base: 0.0,
@@ -333,7 +391,22 @@ export interface FilmHeader {
 
 /** Abbreviations that end in a period without ending the sentence ("o Dr.
  * Lemos"). */
-const ABBREVIATIONS = new Set(['sr', 'sra', 'srta', 'dr', 'dra', 'prof', 'profa', 'st', 'sto', 'sta', 'jr', 'mr', 'mrs', 'ms'])
+const ABBREVIATIONS = new Set([
+  'sr',
+  'sra',
+  'srta',
+  'dr',
+  'dra',
+  'prof',
+  'profa',
+  'st',
+  'sto',
+  'sta',
+  'jr',
+  'mr',
+  'mrs',
+  'ms',
+])
 
 const SPACE = PY_WHITESPACE_CLASS
 
@@ -352,7 +425,12 @@ export const firstSentence = (overview: string | null): string | null => {
   if (!overview) return null
   for (const end of overview.matchAll(SENTENCE_END)) {
     const word = lastWord(overview.slice(0, end.index))
-    if (end[0] === '.' && word !== undefined && ABBREVIATIONS.has(word.toLowerCase())) continue
+    if (
+      end[0] === '.' &&
+      word !== undefined &&
+      ABBREVIATIONS.has(word.toLowerCase())
+    )
+      continue
     return overview.slice(0, end.index + end[0].length)
   }
   return overview
@@ -375,7 +453,10 @@ export const filmHeader = (
   Effect.gen(function* () {
     const genres = loaded
       ? (loaded.get(film.id) ?? [])
-      : yield* db.all('SELECT genero FROM generos_imdb WHERE filme_id = ? ORDER BY ordem', film.id)
+      : yield* db.all(
+          'SELECT genero FROM generos_imdb WHERE filme_id = ? ORDER BY ordem',
+          film.id,
+        )
     const card = yield* (yield* Tmdb).card(film.id)
     return {
       imdbUrl: `https://www.imdb.com/title/${film.id}/`,
@@ -432,10 +513,13 @@ interface TitleLine {
 /** A Wikidata label in a title, lower-cased as the rest (#1088): "Filme
  * carcerário" is "filme carcerário"; "LGBT" stays. */
 export const lowerLabel = (label: string): string =>
-  /^\p{Lu}\p{Ll}/u.test(label) ? label.charAt(0).toLocaleLowerCase('pt-BR') + label.slice(1) : label
+  /^\p{Lu}\p{Ll}/u.test(label)
+    ? label.charAt(0).toLocaleLowerCase('pt-BR') + label.slice(1)
+    : label
 
 /** "Corra! (2017)" is "Corra!". */
-export const withoutYear = (film: string): string => film.replace(/ \(\d{4}\)$/u, '')
+export const withoutYear = (film: string): string =>
+  film.replace(/ \(\d{4}\)$/u, '')
 
 /** An entity Motivo's link as its title says it, when no one it shows
  * likes it through a Declarado or a link capped at strong (#1088): the
@@ -453,7 +537,13 @@ export const NEUTRAL: Partial<Record<ReasonLink, (name: string) => string>> = {
 }
 
 /** The links whose line may say she "gosta de" the entity (Teto do elo). */
-const LIKED_LINKS: ReadonlySet<ReasonLink> = new Set<ReasonLink>(['stated', 'director', 'series', 'tmdbCollection', 'creator'])
+const LIKED_LINKS: ReadonlySet<ReasonLink> = new Set<ReasonLink>([
+  'stated',
+  'director',
+  'series',
+  'tmdbCollection',
+  'creator',
+])
 
 /** The link an entity section's lines show: the one link they all show
  * (`only`, null when they differ or none reads as one) and, for a cast
@@ -470,7 +560,9 @@ export const runLink = (lines: ReadonlyArray<TitleLine>): EntityLink => {
   if (kinds.size !== 1 || only === undefined) return { only: null }
   const seeds = new Set(links.map((l) => l?.seed))
   const [seed] = seeds
-  return only === 'cast' && seeds.size === 1 && seed !== undefined ? { only, seed } : { only }
+  return only === 'cast' && seeds.size === 1 && seed !== undefined
+    ? { only, seed }
+    : { only }
 }
 
 /** A seed Nota's value on 1 to 10: "deu 9 de 10 a", or "deu 4,5 a" of a
@@ -503,7 +595,10 @@ export const likesThrough = (lines: ReadonlyArray<TitleLine>): boolean =>
  * it that is for the film (the Dica, #1348): "Porque você gosta de X" only
  * when that line lets it, else the link alone ("Dirigido por X",
  * "Parecidos com X"). */
-export const soloReasonTitle = (reason: FilmReason, lines: ReadonlyArray<TitleLine>): string | null => {
+export const soloReasonTitle = (
+  reason: FilmReason,
+  lines: ReadonlyArray<TitleLine>,
+): string | null => {
   if (reason.kind === 'taste') return 'Gente de gosto parecido com o seu gostou'
   const name = reason.name
   if (name === undefined) return null
@@ -513,11 +608,15 @@ export const soloReasonTitle = (reason: FilmReason, lines: ReadonlyArray<TitleLi
     return read !== null && sameReason(read, reason)
   })
   if (reason.kind === 'film')
-    return line !== undefined && likedLine(line) ? `Porque você gostou de ${name}` : `Parecidos com ${name}`
+    return line !== undefined && likedLine(line)
+      ? `Porque você gostou de ${name}`
+      : `Parecidos com ${name}`
   if (line !== undefined && likesThrough([line]))
     return `Porque você gosta de ${runLink([line]).only === 'genre' ? lowerLabel(name) : name}`
   const { only, seed } = runLink(line === undefined ? [] : [line])
   const neutral = only === null ? undefined : NEUTRAL[only]
   if (neutral === undefined) return `Ligados a ${name}`
-  return seed === undefined ? neutral(name) : `${neutral(name)}, de ${withoutYear(seed)}`
+  return seed === undefined
+    ? neutral(name)
+    : `${neutral(name)}, de ${withoutYear(seed)}`
 }

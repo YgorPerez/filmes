@@ -74,7 +74,11 @@ ${facts}
 
   test('the Aposta hit rate of each, by the Histórico de apostas', async () => {
     const fixture = useFixture()
-    pastBet(fixture, 'said-no', `votes: [{person: bruno, film: ${BET_FILM}, vote: 'no', date: 2026-11-19}]`)
+    pastBet(
+      fixture,
+      'said-no',
+      `votes: [{person: bruno, film: ${BET_FILM}, vote: 'no', date: 2026-11-19}]`,
+    )
     pastBet(
       fixture,
       'liked-it',
@@ -99,7 +103,11 @@ feedback:
     await answer('owner-swap', 'trocar')
     await fixture.ok(rebuild)
 
-    const stats = await fixture.ok(groupStats({ people: ['iara', 'bruno'] }), undefined, AS_BRUNO)
+    const stats = await fixture.ok(
+      groupStats({ people: ['iara', 'bruno'] }),
+      undefined,
+      AS_BRUNO,
+    )
 
     expect(stats.bets).toEqual([
       { person: 'iara', successes: 1, failures: 0, rate: 1 },
@@ -115,10 +123,17 @@ feedback:
   // Vôlei Bruno hated the film and Quim loved it, in the Casa da Praia the
   // other way round, and a night of the two with no Casa counts in neither.
 
-  const recommend = async (fixture: Fixture, request: RecommendSessionRequest) =>
+  const recommend = async (
+    fixture: Fixture,
+    request: RecommendSessionRequest,
+  ) =>
     fixture.ok(recommendSession({ count: 5, ...request }), undefined, AS_BRUNO)
 
-  const householdStatsTold = async (fixture: Fixture, request: RecommendSessionRequest, ratings: string[]) => {
+  const householdStatsTold = async (
+    fixture: Fixture,
+    request: RecommendSessionRequest,
+    ratings: string[],
+  ) => {
     const { session } = await recommend(fixture, request)
     await fixture.ok(
       recordFeedback({
@@ -133,13 +148,27 @@ feedback:
   }
 
   const casa = async (fixture: Fixture, name: string) =>
-    (await fixture.ok(createHousehold({ name, members: ['quim'] }), undefined, AS_BRUNO)).household
+    (
+      await fixture.ok(
+        createHousehold({ name, members: ['quim'] }),
+        undefined,
+        AS_BRUNO,
+      )
+    ).household
 
   const twoCasas = async (fixture: Fixture) => {
     const volei = await casa(fixture, 'Casa do Vôlei')
     const praia = await casa(fixture, 'Casa da Praia')
-    const voleiNight = await householdStatsTold(fixture, { attendees: [], household: volei }, ['bruno=1', 'quim=5'])
-    const praiaNight = await householdStatsTold(fixture, { attendees: [], household: praia }, ['bruno=5', 'quim=1'])
+    const voleiNight = await householdStatsTold(
+      fixture,
+      { attendees: [], household: volei },
+      ['bruno=1', 'quim=5'],
+    )
+    const praiaNight = await householdStatsTold(
+      fixture,
+      { attendees: [], household: praia },
+      ['bruno=5', 'quim=1'],
+    )
     return { volei, praia, voleiNight, praiaNight }
   }
 
@@ -156,7 +185,9 @@ feedback:
       )
     ).household
     // Iara claims her Pessoa: her Conta sees only herself, not Bruno.
-    const iara = await fixture.ok(signIn({ sub: 'g-iara', email: 'iara@example.org', name: 'Iara' }))
+    const iara = await fixture.ok(
+      signIn({ sub: 'g-iara', email: 'iara@example.org', name: 'Iara' }),
+    )
     if (iara.kind !== 'account') throw new Error('no account')
 
     const stats = await fixture.ok(groupStats({ household }), undefined, {
@@ -176,13 +207,18 @@ feedback:
         attendees: [],
         household: volei,
       })
-      const now = (id?: string) => fixture.ok(satisfactionNow(['bruno', 'quim'], id), undefined, AS_BRUNO)
+      const now = (id?: string) =>
+        fixture.ok(satisfactionNow(['bruno', 'quim'], id), undefined, AS_BRUNO)
 
-      expect((await now(session.id)).people.map((p) => p.satisfaction)).toEqual([0.1111, 1])
+      expect((await now(session.id)).people.map((p) => p.satisfaction)).toEqual(
+        [0.1111, 1],
+      )
       expect((await now(session.id)).people[0]?.line).toBe(
         'Nas últimas noites, você gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o seu lado.',
       )
-      expect((await now()).people.map((p) => p.satisfaction)).toEqual([0.5556, 0.5556])
+      expect((await now()).people.map((p) => p.satisfaction)).toEqual([
+        0.5556, 0.5556,
+      ])
     })
   })
 
@@ -190,17 +226,30 @@ feedback:
     test('a Casa with no told Session has no Satisfação, and another Dono does not see it', async () => {
       const fixture = useFixture()
       const nova = await casa(fixture, 'Casa Nova')
-      await householdStatsTold(fixture, { attendees: ['bruno', 'quim'] }, ['bruno=1', 'quim=5'])
+      await householdStatsTold(fixture, { attendees: ['bruno', 'quim'] }, [
+        'bruno=1',
+        'quim=5',
+      ])
 
-      const history = await fixture.ok(householdHistory({ household: nova }), undefined, AS_BRUNO)
+      const history = await fixture.ok(
+        householdHistory({ household: nova }),
+        undefined,
+        AS_BRUNO,
+      )
 
       expect(history.sessions).toEqual([])
       expect(history.satisfaction).toEqual([
         { person: 'bruno', satisfaction: null, sessions: 0 },
         { person: 'quim', satisfaction: null, sessions: 0 },
       ])
-      const refused = await fixture.run(householdHistory({ household: nova }), undefined, { owner: 'vera' })
-      expect(refused.exitCode === 0 ? null : refused.output.error.code).toBe('unknown_household')
+      const refused = await fixture.run(
+        householdHistory({ household: nova }),
+        undefined,
+        { owner: 'vera' },
+      )
+      expect(refused.exitCode === 0 ? null : refused.output.error.code).toBe(
+        'unknown_household',
+      )
     })
   })
 
@@ -226,8 +275,14 @@ feedback:
     const fixture = useFixture()
     const weights = weightsWith(fixture, MIN_SHARED, LOW_MIN)
 
-    const compared = await fixture.ok(compareStats({ a: 'bruno', b: 'quim' }), weights)
-    const { others } = await fixture.ok(personCompatibility({ person: 'bruno' }), weights)
+    const compared = await fixture.ok(
+      compareStats({ a: 'bruno', b: 'quim' }),
+      weights,
+    )
+    const { others } = await fixture.ok(
+      personCompatibility({ person: 'bruno' }),
+      weights,
+    )
 
     const quim = others.find((o) => o.person === 'quim')
     expect(compared.minShared).toBe(2)
@@ -240,8 +295,10 @@ feedback:
     const fixture = useFixture()
     await fixture.ok(personCreate({ name: 'Olga' }))
     await fixture.ok(personCreate({ name: 'Pia' }))
-    for (const film of ['tt9000201', 'tt9001902']) await fixture.ok(personSeen({ person: 'olga', film, author: AUTHOR }))
-    for (const film of ['tt9000201', 'tt9003501']) await fixture.ok(personSeen({ person: 'pia', film, author: AUTHOR }))
+    for (const film of ['tt9000201', 'tt9001902'])
+      await fixture.ok(personSeen({ person: 'olga', film, author: AUTHOR }))
+    for (const film of ['tt9000201', 'tt9003501'])
+      await fixture.ok(personSeen({ person: 'pia', film, author: AUTHOR }))
 
     const compared = await fixture.ok(compareStats({ a: 'olga', b: 'pia' }))
 
@@ -256,9 +313,16 @@ feedback:
     const compared = await fixture.ok(compareStats({ a: 'bruno', b: 'quim' }))
 
     const [bruno, quim] = compared.people
-    expect([bruno.person, bruno.name, quim.person, quim.name]).toEqual(['bruno', 'Bruno', 'quim', 'Quim'])
+    expect([bruno.person, bruno.name, quim.person, quim.name]).toEqual([
+      'bruno',
+      'Bruno',
+      'quim',
+      'Quim',
+    ])
     for (const side of compared.people) {
-      const stats = await fixture.ok(personStats({ person: side.person, period: 'all' }))
+      const stats = await fixture.ok(
+        personStats({ person: side.person, period: 'all' }),
+      )
       expect(side.films).toBe(stats.totals.films)
       expect(side.ratings).toEqual(stats.ratings)
       expect(side.decades).toEqual(stats.decades)
@@ -291,7 +355,9 @@ feedback:
 
   /** A new Conta and her own Pessoa. */
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     const as: RunOptions = {
       account: result.account,
@@ -326,7 +392,15 @@ feedback:
       TMDB_ON,
       ana.as,
     )
-    await fixture.ok(watch(ana.person, { film: 'tt9000101', watched: '2026-11-18', rating: 9 }), {}, ana.as)
+    await fixture.ok(
+      watch(ana.person, {
+        film: 'tt9000101',
+        watched: '2026-11-18',
+        rating: 9,
+      }),
+      {},
+      ana.as,
+    )
     await fixture.ok(
       watch(ana.person, {
         film: 'tt9000102',
@@ -337,8 +411,16 @@ feedback:
       {},
       ana.as,
     )
-    await fixture.ok(personCreate({ name: 'Lia', author: PUBLIC_STATS_AUTHOR }), {}, ana.as)
-    const opened = await fixture.ok(recommendSession({ attendees: ['ana', 'lia'], count: 3 }), {}, ana.as)
+    await fixture.ok(
+      personCreate({ name: 'Lia', author: PUBLIC_STATS_AUTHOR }),
+      {},
+      ana.as,
+    )
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['ana', 'lia'], count: 3 }),
+      {},
+      ana.as,
+    )
     return { fixture, ana, session: opened.session.id }
   }
 
@@ -356,13 +438,19 @@ feedback:
     )
 
     for (const handle of ['ana', 'lia', guest.person, 'bruno', 'ninguem'])
-      expect(await codeOf(fixture.run(publicStats({ handle, viewer: null, period: 'all' })))).toBe('not_found')
+      expect(
+        await codeOf(
+          fixture.run(publicStats({ handle, viewer: null, period: 'all' })),
+        ),
+      ).toBe('not_found')
   })
 
   test('a year counts her public entry and not the private one', async () => {
     const { fixture } = await withAna(useFixture())
 
-    const stats = await fixture.ok(publicStats({ handle: 'ana', viewer: null, period: { year: 2026 } }))
+    const stats = await fixture.ok(
+      publicStats({ handle: 'ana', viewer: null, period: { year: 2026 } }),
+    )
 
     // Both entries have a watch day in 2026 (#630); only the public one shows.
     expect(stats.totals.films).toBe(1)
@@ -376,7 +464,9 @@ feedback:
   test('her story of the year, without her Sessions', async () => {
     const { fixture, session } = await withAna(useFixture())
 
-    const review = await fixture.ok(publicYearInReview({ handle: 'ana', viewer: null, year: 2025 }))
+    const review = await fixture.ok(
+      publicYearInReview({ handle: 'ana', viewer: null, year: 2025 }),
+    )
 
     expect(review).toMatchObject({ handle: 'ana', name: 'Ana', year: 2025 })
     expect(review.totals).toMatchObject({ films: 1, viewings: 1 })
@@ -408,7 +498,11 @@ describe('person stats', () => {
    * Cidade de Vidro only in watched.csv. */
   const olgaExport = () =>
     zipOf([
-      ['watched.csv', 'Date,Name,Year,Letterboxd URI\n' + '2024-03-12,Cidade de Vidro,2018,https://boxd.it/w2\n'],
+      [
+        'watched.csv',
+        'Date,Name,Year,Letterboxd URI\n' +
+          '2024-03-12,Cidade de Vidro,2018,https://boxd.it/w2\n',
+      ],
       [
         'diary.csv',
         'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
@@ -431,9 +525,13 @@ describe('person stats', () => {
       TMDB_ON,
     )
     // Rolo Perdido (tt9061001) has no runtime.
-    await fixture.ok(personSeen({ person: 'olga', film: 'tt9061001', author: AUTHOR }))
+    await fixture.ok(
+      personSeen({ person: 'olga', film: 'tt9061001', author: AUTHOR }),
+    )
 
-    const { totals } = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
+    const { totals } = await fixture.ok(
+      personStats({ person: 'olga', period: 'all' }),
+    )
 
     expect(totals.films).toBe(4)
     // 112 + 98 + 121 once each, and 112 + 98 again for the two Reprises.
@@ -444,7 +542,9 @@ describe('person stats', () => {
   test('a Pessoa without Já vistos has empty sections', async () => {
     const fixture = useFixture()
 
-    const stats = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
+    const stats = await fixture.ok(
+      personStats({ person: 'teo', period: 'all' }),
+    )
 
     expect(stats.totals).toEqual({
       films: 0,
@@ -472,7 +572,9 @@ describe('person stats', () => {
       }),
     )
 
-    const stats = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
+    const stats = await fixture.ok(
+      personStats({ person: 'teo', period: 'all' }),
+    )
 
     expect(stats.totals.films).toBe(0)
     expect(stats.ratings.count).toBe(0)
@@ -486,7 +588,9 @@ describe('person stats', () => {
   test('a name of no one is unknown_person, as on her page', async () => {
     const fixture = useFixture()
 
-    const outcome = await fixture.run(personStats({ person: 'ninguém', period: 'all' }))
+    const outcome = await fixture.run(
+      personStats({ person: 'ninguém', period: 'all' }),
+    )
 
     expect(outcome.exitCode).toBe(1)
     expect(outcome.output).toMatchObject({ error: { code: 'unknown_person' } })
@@ -496,7 +600,9 @@ describe('person stats', () => {
     const fixture = useFixture()
     await fixture.ok(personCreate({ name: 'Olga' }))
 
-    const { themes } = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
+    const { themes } = await fixture.ok(
+      personStats({ person: 'olga', period: 'all' }),
+    )
 
     expect(themes).toEqual({
       tags: { mostWatched: [], highestRated: [] },
@@ -519,7 +625,12 @@ describe('person stats', () => {
 
   const ESTACAO = 'tt9050703'
 
-  const mark = (fixture: Fixture, show: string, episodes: ReadonlyArray<string>, date?: string) =>
+  const mark = (
+    fixture: Fixture,
+    show: string,
+    episodes: ReadonlyArray<string>,
+    date?: string,
+  ) =>
     fixture.ok(
       markEpisodes({
         person: 'olga',
@@ -547,7 +658,9 @@ describe('person stats', () => {
   test('all time counts every episode, the special without a day too, and her years', async () => {
     const fixture = await withOlgaShows(useFixture())
 
-    const stats = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
+    const stats = await fixture.ok(
+      personStats({ person: 'olga', period: 'all' }),
+    )
 
     expect(stats.shows).toMatchObject({
       shows: 3,
@@ -561,15 +674,22 @@ describe('person stats', () => {
       ],
     })
     expect(stats.shows.finished.map((f) => f.showId)).toEqual([VILA])
-    expect(stats.shows.creators.mostWatched.map((c) => [c.key, c.films])).toEqual([['Q9050901', 2]])
+    expect(
+      stats.shows.creators.mostWatched.map((c) => [c.key, c.films]),
+    ).toEqual([['Q9050901', 2]])
   })
 
   test('the Retrospectiva is offered for a year with episodes only, and tells her shows', async () => {
     const fixture = await withOlgaShows(useFixture())
     const december = { FILMES_HOJE: '2026-12-02' }
 
-    expect(await fixture.ok(yearsInReview({ person: 'olga' }), december)).toEqual([2025, 2024])
-    const review = await fixture.ok(yearInReview({ person: 'olga', year: 2025 }), december)
+    expect(
+      await fixture.ok(yearsInReview({ person: 'olga' }), december),
+    ).toEqual([2025, 2024])
+    const review = await fixture.ok(
+      yearInReview({ person: 'olga', year: 2025 }),
+      december,
+    )
     expect(review.totals.films).toBe(0)
     expect(review.shows).toMatchObject({ shows: 2, episodes: 6, started: 2 })
     expect(review.shows.finished.map((f) => f.showId)).toEqual([VILA])
@@ -577,7 +697,9 @@ describe('person stats', () => {
 
   test('her Perfil shows her shows too', async () => {
     const fixture = useFixture()
-    const signed = await fixture.ok(signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }))
+    const signed = await fixture.ok(
+      signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+    )
     if (signed.kind !== 'account') throw new Error('no account')
     await fixture.ok(
       markEpisodes({
@@ -588,14 +710,18 @@ describe('person stats', () => {
       }),
     )
 
-    const stats = await fixture.ok(publicStats({ handle: 'ana', viewer: null, period: { year: 2025 } }))
+    const stats = await fixture.ok(
+      publicStats({ handle: 'ana', viewer: null, period: { year: 2025 } }),
+    )
 
     expect(stats.shows).toMatchObject({ shows: 1, episodes: 1, minutes: 44 })
   })
 
   test('the Galeria of a creator includes her shows', async () => {
     const fixture = useFixture()
-    const result = await fixture.ok(browseCatalog({ kind: 'show', include: { people: ['Q9050901'] } }))
+    const result = await fixture.ok(
+      browseCatalog({ kind: 'show', include: { people: ['Q9050901'] } }),
+    )
     expect(result.films.map((f) => f.id).sort()).toEqual([VILA, ESTACAO])
   })
 
@@ -609,7 +735,9 @@ describe('person stats', () => {
 
   /** A new Conta and her own Pessoa. */
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     const as: RunOptions = {
       account: result.account,
@@ -623,7 +751,8 @@ describe('person stats', () => {
    * day. */
   const withAnaDiary = async (fixture: Fixture) => {
     const ana = await signUp(fixture, 'ana', 'Ana')
-    const add = (id: string, fields: LegacyEntry) => legacyEntry(fixture.docs, ana.person, id, fields)
+    const add = (id: string, fields: LegacyEntry) =>
+      legacyEntry(fixture.docs, ana.person, id, fields)
     add('2024-01-01-1', { film: 'tt9000101', watched: '2024-01-01', rating: 8 })
     add('2024-03-05-1', {
       film: 'tt9000101',
@@ -643,8 +772,12 @@ describe('person stats', () => {
   test('a private Diário entry is out of the public stats', async () => {
     const { fixture, person } = await withAnaDiary(useFixture())
 
-    const year = await fixture.ok(personStats({ person, period: { year: 2024 }, audience: 'public' }))
-    const all = await fixture.ok(personStats({ person, period: 'all', audience: 'public' }))
+    const year = await fixture.ok(
+      personStats({ person, period: { year: 2024 }, audience: 'public' }),
+    )
+    const all = await fixture.ok(
+      personStats({ person, period: 'all', audience: 'public' }),
+    )
 
     expect(year.calendar.days).toEqual([
       { date: '2024-01-01', viewings: 1 },
@@ -697,7 +830,9 @@ describe('person stats', () => {
       rating: 5,
     })
 
-    const all = await fixture.ok(personStats({ person: ana.person, period: 'all' }))
+    const all = await fixture.ok(
+      personStats({ person: ana.person, period: 'all' }),
+    )
     expect(all.mostWatchedFilms).toEqual([])
     expect(all.calendar.repeats).toEqual({ first: 2, repeats: 0 })
     expect(all.totals).toMatchObject({ films: 2, minutes: 112 + 98 })
@@ -709,9 +844,13 @@ describe('person stats', () => {
       rewatched: true,
       created: '2026-11-20',
     })
-    const again = await fixture.ok(personStats({ person: ana.person, period: 'all' }))
+    const again = await fixture.ok(
+      personStats({ person: ana.person, period: 'all' }),
+    )
     expect(again.calendar.repeats).toEqual({ first: 2, repeats: 1 })
-    expect(again.mostWatchedFilms.map((film) => [film.filmId, film.viewings])).toEqual([['tt9000101', 2]])
+    expect(
+      again.mostWatchedFilms.map((film) => [film.filmId, film.viewings]),
+    ).toEqual([['tt9000101', 2]])
   })
 })
 
@@ -734,15 +873,22 @@ describe('progress', () => {
         content: zipOf([
           [
             'trakt-export/watchlist.json',
-            JSON.stringify([item('tt9000301', 'Jardim Suspenso', 2017), item('tt9016501', 'Cais', 2010)]),
+            JSON.stringify([
+              item('tt9000301', 'Jardim Suspenso', 2017),
+              item('tt9016501', 'Cais', 2010),
+            ]),
           ],
         ]),
         author: AUTHOR,
       }),
     )
-    await fixture.ok(personSeen({ person: 'teo', film: 'tt9016501', author: AUTHOR }))
+    await fixture.ok(
+      personSeen({ person: 'teo', film: 'tt9016501', author: AUTHOR }),
+    )
 
-    const { progress } = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
+    const { progress } = await fixture.ok(
+      personStats({ person: 'teo', period: 'all' }),
+    )
 
     expect(progress.watchlist).toMatchObject({
       current: 1,
@@ -766,7 +912,9 @@ describe('progress', () => {
 
   /** A new Conta and her own Pessoa. */
   const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    const result = await fixture.ok(
+      signIn({ sub, email: `${sub}@example.org`, name }),
+    )
     if (result.kind !== 'account') throw new Error('no account')
     const as: RunOptions = {
       account: result.account,
@@ -775,18 +923,30 @@ describe('progress', () => {
     return { person: result.login.person, as }
   }
 
-  const saw = async (fixture: Fixture, person: string, films: ReadonlyArray<string>) => {
-    for (const film of films) await fixture.ok(personSeen({ person, film, author: AUTHOR }))
+  const saw = async (
+    fixture: Fixture,
+    person: string,
+    films: ReadonlyArray<string>,
+  ) => {
+    for (const film of films)
+      await fixture.ok(personSeen({ person, film, author: AUTHOR }))
   }
 
-  const items = (films: ReadonlyArray<string>) => films.map((film) => ({ film }))
+  const items = (films: ReadonlyArray<string>) =>
+    films.map((film) => ({ film }))
 
   test('a keeper never sees her private Lista in her stats', async () => {
     const fixture = useFixture()
-    const vera = await fixture.ok(signIn({ sub: 'g-vera', email: 'vera@example.org', name: null }))
+    const vera = await fixture.ok(
+      signIn({ sub: 'g-vera', email: 'vera@example.org', name: null }),
+    )
     if (vera.kind !== 'account') throw new Error('no account')
     const asVera: RunOptions = { account: vera.account, owner: 'vera' }
-    const { token } = await fixture.ok(createClaimLink({ person: 'teo' }), {}, asVera)
+    const { token } = await fixture.ok(
+      createClaimLink({ person: 'teo' }),
+      {},
+      asVera,
+    )
     const teo = await fixture.ok(
       claimByLink({
         token,
@@ -805,12 +965,24 @@ describe('progress', () => {
       asTeo,
     )
 
-    const his = await fixture.ok(personStats({ person: 'teo', period: 'all' }), {}, asTeo)
+    const his = await fixture.ok(
+      personStats({ person: 'teo', period: 'all' }),
+      {},
+      asTeo,
+    )
     expect(his.progress.filmLists.map((l) => l.title)).toEqual(['Segredo'])
 
-    const kept = await fixture.ok(personStats({ person: 'teo', period: 'all' }), {}, asVera)
+    const kept = await fixture.ok(
+      personStats({ person: 'teo', period: 'all' }),
+      {},
+      asVera,
+    )
     expect(kept.progress.filmLists).toEqual([])
-    const narrowed = await fixture.run(personStats({ person: 'teo', period: 'all', list: secret.id }), {}, asVera)
+    const narrowed = await fixture.run(
+      personStats({ person: 'teo', period: 'all', list: secret.id }),
+      {},
+      asVera,
+    )
     expect(narrowed.output).toMatchObject({ error: { code: 'not_found' } })
   })
 
@@ -834,7 +1006,11 @@ describe('progress', () => {
     expect(await fixture.ok(browseCount(request), {}, ana.as)).toEqual({
       total: 1,
     })
-    const denied = await fixture.run(browseCatalog({ filmList: list.id }), {}, beto.as)
+    const denied = await fixture.run(
+      browseCatalog({ filmList: list.id }),
+      {},
+      beto.as,
+    )
     expect(denied.output).toMatchObject({ error: { code: 'not_found' } })
   })
 
@@ -861,7 +1037,8 @@ describe('progress', () => {
     ['Jardim Suspenso', 2017, '3'],
   ] as const
 
-  const day = (offset: number) => new Date(Date.UTC(2025, 0, 1 + offset)).toISOString().slice(0, 10)
+  const day = (offset: number) =>
+    new Date(Date.UTC(2025, 0, 1 + offset)).toISOString().slice(0, 10)
 
   /** 101 days in a row from 2025-01-01, one film a day, the six in turn,
    * one film in 2024 and one in 2026. */
@@ -874,7 +1051,14 @@ describe('progress', () => {
       '2024-06-01,O Farol de Areia,2012,https://boxd.it/old,,,,2024-06-01',
       '2026-03-01,Cidade de Vidro,2018,https://boxd.it/new,,,,2026-03-01',
     )
-    return zipOf([['diary.csv', 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' + rows.join('\n') + '\n']])
+    return zipOf([
+      [
+        'diary.csv',
+        'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
+          rows.join('\n') +
+          '\n',
+      ],
+    ])
   }
 
   const withOlgaYear = async (fixture: Fixture) => {
@@ -895,7 +1079,9 @@ describe('progress', () => {
     const fixture = await withOlgaYear(useFixture())
 
     // 2024 has one film of hers, O Farol de Areia: everyone in it is at 1.
-    const review = await fixture.ok(yearInReview({ person: 'olga', year: 2024 }))
+    const review = await fixture.ok(
+      yearInReview({ person: 'olga', year: 2024 }),
+    )
 
     expect(review.totals.films).toBe(1)
     expect(review.director).toBeNull()
@@ -905,9 +1091,13 @@ describe('progress', () => {
   test('the Sessions she was in and the Filme escolhido she liked most', async () => {
     const fixture = useFixture()
     const tell = async (rating: string) => {
-      const { session, films } = await fixture.ok(recommendSession({ attendees: ['bruno', 'iara'] }), DECEMBER, {
-        owner: 'bruno',
-      })
+      const { session, films } = await fixture.ok(
+        recommendSession({ attendees: ['bruno', 'iara'] }),
+        DECEMBER,
+        {
+          owner: 'bruno',
+        },
+      )
       await fixture.ok(
         recordFeedback({
           session: session.id,
@@ -922,7 +1112,11 @@ describe('progress', () => {
     const loved = await tell('4.5')
     await tell('3.5')
 
-    const review = await fixture.ok(yearInReview({ person: 'bruno', year: 2026 }), DECEMBER, { owner: 'bruno' })
+    const review = await fixture.ok(
+      yearInReview({ person: 'bruno', year: 2026 }),
+      DECEMBER,
+      { owner: 'bruno' },
+    )
 
     expect(review.sessions).toBe(2)
     expect(review.favouriteChoice).toMatchObject({
@@ -935,7 +1129,9 @@ describe('progress', () => {
   test('a name of no one is unknown_person', async () => {
     const fixture = useFixture()
 
-    const outcome = await fixture.run(yearInReview({ person: 'ninguem', year: 2025 }))
+    const outcome = await fixture.run(
+      yearInReview({ person: 'ninguem', year: 2025 }),
+    )
 
     expect(outcome.output).toMatchObject({ error: { code: 'unknown_person' } })
   })
@@ -944,8 +1140,12 @@ describe('progress', () => {
   test('her years with an Assistida, the current one only from December 1st', async () => {
     const fixture = await withOlgaYear(useFixture())
 
-    expect(await fixture.ok(yearsInReview({ person: 'olga' }))).toEqual([2025, 2024])
-    expect(await fixture.ok(yearsInReview({ person: 'olga' }), DECEMBER)).toEqual([2026, 2025, 2024])
+    expect(await fixture.ok(yearsInReview({ person: 'olga' }))).toEqual([
+      2025, 2024,
+    ])
+    expect(
+      await fixture.ok(yearsInReview({ person: 'olga' }), DECEMBER),
+    ).toEqual([2026, 2025, 2024])
   })
 
   // Year in review group
@@ -963,7 +1163,11 @@ describe('progress', () => {
     request: RecommendSessionRequest,
     reaction: Omit<FeedbackRequest, 'session' | 'film'>,
   ) => {
-    const { session } = await fixture.ok(recommendSession({ count: 5, ...request }), undefined, AS_BRUNO)
+    const { session } = await fixture.ok(
+      recommendSession({ count: 5, ...request }),
+      undefined,
+      AS_BRUNO,
+    )
     await fixture.ok(
       recordFeedback({
         session: session.id,
@@ -977,20 +1181,44 @@ describe('progress', () => {
   }
 
   const casa = async (fixture: Fixture, name: string) =>
-    (await fixture.ok(createHousehold({ name, members: ['quim'] }), undefined, AS_BRUNO)).household
+    (
+      await fixture.ok(
+        createHousehold({ name, members: ['quim'] }),
+        undefined,
+        AS_BRUNO,
+      )
+    ).household
 
   const year = async (fixture: Fixture) => {
     const volei = await casa(fixture, 'Casa do Vôlei')
     const praia = await casa(fixture, 'Casa da Praia')
-    const divided = await told(fixture, { attendees: [], household: volei }, { ratings: ['bruno=1', 'quim=5'] })
-    await told(fixture, { attendees: [], household: praia }, { ratings: ['bruno=5', 'quim=5'] })
-    const liked = await told(fixture, { attendees: [], household: volei }, { ratings: ['bruno=4', 'quim=4'] })
-    const alone = await told(fixture, { attendees: ['bruno', 'quim'] }, { ratings: ['bruno=3', 'quim=3'] })
+    const divided = await told(
+      fixture,
+      { attendees: [], household: volei },
+      { ratings: ['bruno=1', 'quim=5'] },
+    )
+    await told(
+      fixture,
+      { attendees: [], household: praia },
+      { ratings: ['bruno=5', 'quim=5'] },
+    )
+    const liked = await told(
+      fixture,
+      { attendees: [], household: volei },
+      { ratings: ['bruno=4', 'quim=4'] },
+    )
+    const alone = await told(
+      fixture,
+      { attendees: ['bruno', 'quim'] },
+      { ratings: ['bruno=3', 'quim=3'] },
+    )
     return { volei, divided, liked, alone }
   }
 
-  const review = (fixture: Fixture, request: Parameters<typeof groupYearInReview>[0]) =>
-    fixture.ok(groupYearInReview(request), DECEMBER, AS_BRUNO)
+  const review = (
+    fixture: Fixture,
+    request: Parameters<typeof groupYearInReview>[0],
+  ) => fixture.ok(groupYearInReview(request), DECEMBER, AS_BRUNO)
 
   test('a group’s year: every Session they were all in, Casa or not', async () => {
     const fixture = useFixture()
@@ -1012,11 +1240,17 @@ describe('progress', () => {
   test('the years on offer: with a Session, the current one from December 1st', async () => {
     const fixture = useFixture()
     const { volei } = await year(fixture)
-    const years = (vars?: Vars) => fixture.ok(groupYearsInReview({ household: volei }), vars, AS_BRUNO)
+    const years = (vars?: Vars) =>
+      fixture.ok(groupYearsInReview({ household: volei }), vars, AS_BRUNO)
 
-    const november = await fixture.run(groupYearInReview({ household: volei, year: 2026 }), undefined, AS_BRUNO)
+    const november = await fixture.run(
+      groupYearInReview({ household: volei, year: 2026 }),
+      undefined,
+      AS_BRUNO,
+    )
 
-    const history = (vars?: Vars) => fixture.ok(householdHistory({ household: volei }), vars, AS_BRUNO)
+    const history = (vars?: Vars) =>
+      fixture.ok(householdHistory({ household: volei }), vars, AS_BRUNO)
 
     expect(await years()).toEqual([])
     expect(await years(DECEMBER)).toEqual([2026])
@@ -1024,6 +1258,12 @@ describe('progress', () => {
     expect((await history()).reviewYears).toEqual([])
     expect((await history(DECEMBER)).reviewYears).toEqual([2026])
     expect(november.output).toMatchObject({ error: { code: 'invalid_usage' } })
-    expect(await fixture.ok(groupYearsInReview({ people: ['bruno', 'iara'] }), DECEMBER, AS_BRUNO)).toEqual([])
+    expect(
+      await fixture.ok(
+        groupYearsInReview({ people: ['bruno', 'iara'] }),
+        DECEMBER,
+        AS_BRUNO,
+      ),
+    ).toEqual([])
   })
 })

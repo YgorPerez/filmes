@@ -30,12 +30,21 @@ const HOLLOW = [
   'border-person-5 text-person-5',
   'border-person-6 text-person-6',
 ]
-const colorOf = (person: Person, hollow: boolean) => (hollow ? HOLLOW : FILLED)[(person.color - 1) % FILLED.length]
+const colorOf = (person: Person, hollow: boolean) =>
+  (hollow ? HOLLOW : FILLED)[(person.color - 1) % FILLED.length]
 
 /** A Presente's initial in her colour, 24px; hollow when she has no Fato.
  * `named`: her name sits beside it, so one letter is enough, never the
  * two that tell Iara from Isa in a row of initials (#1298). */
-export function Avatar({ person, hollow = false, named = false }: { person: Person; hollow?: boolean; named?: boolean }) {
+export function Avatar({
+  person,
+  hollow = false,
+  named = false,
+}: {
+  person: Person
+  hollow?: boolean
+  named?: boolean
+}) {
   return (
     <span
       className={`inline-flex size-6 shrink-0 items-center justify-center rounded-round border-2 font-display text-avatar ${
@@ -82,5 +91,11 @@ export function Breakable({ text }: { text: string }) {
 // `LinkList` and `FilmRow`, in `ink-2`; the long arrow made the Pessoas rows the odd ones out (#1366).
 
 export function RowArrow({ className = '' }: { className?: string }) {
-  return <Icon name="chevronRight" size={16} className={`shrink-0 text-ink-2 ${className}`} />
+  return (
+    <Icon
+      name="chevronRight"
+      size={16}
+      className={`shrink-0 text-ink-2 ${className}`}
+    />
+  )
 }

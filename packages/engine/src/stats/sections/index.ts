@@ -16,8 +16,16 @@ import {
   watchlistProgress,
   seriesProgress,
 } from '../film-set.ts'
-import { displayTitleSql, genreInPortuguese, tagLabels } from '../../catalog/title.ts'
-import { type Weights, type EngineError, Environment } from '../../runtime/EngineError.ts'
+import {
+  displayTitleSql,
+  genreInPortuguese,
+  tagLabels,
+} from '../../catalog/title.ts'
+import {
+  type Weights,
+  type EngineError,
+  Environment,
+} from '../../runtime/EngineError.ts'
 
 import { TOP_BILLED } from '../../people/taste-analysis.ts'
 import { GENOME_MIN_RELEVANCE } from '../../evidence/ruler.ts'
@@ -77,7 +85,8 @@ const PUBLIC_SHOW_RATINGS = `SELECT count(*) AS n FROM (
 
 /** Her Escala's Notas of the set as its audience may see them, with her slug
  * bound as `?1` and the films as `?2`. */
-const scaleRatings = (set: Pick<FilmSet, 'audience'>): string => (set.audience === 'self' ? SCALE_RATINGS : PUBLIC_SCALE_RATINGS)
+const scaleRatings = (set: Pick<FilmSet, 'audience'>): string =>
+  set.audience === 'self' ? SCALE_RATINGS : PUBLIC_SCALE_RATINGS
 
 /** Her Escala's Nota of the film `film` (a column of the outer query), as
  * `audience` may see it, 0,5 to 5, or NULL: the Nota in force of the film,
@@ -96,17 +105,28 @@ const scaleRatingOf = (
   ORDER BY n.data DESC, n.fato_id LIMIT 1)`
 
 /** A Nota of 0,5 to 5 on 1 to 10. */
-const outOfTen = (rating: number): number => Math.min(10, Math.max(1, Math.round(rating * 2)))
+const outOfTen = (rating: number): number =>
+  Math.min(10, Math.max(1, Math.round(rating * 2)))
 
-export const ratings = (db: Connection, set: FilmSet): Effect.Effect<StatsRatings, SqliteError> =>
+export const ratings = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<StatsRatings, SqliteError> =>
   Effect.gen(function* () {
     const rows = yield* db.all(scaleRatings(set), set.person, asJson(set.films))
     const showRatings =
       set.year === null && set.within === null
-        ? num((yield* db.all(set.audience === 'self' ? SHOW_RATINGS : PUBLIC_SHOW_RATINGS, set.person))[0]!, 'n')
+        ? num(
+            (yield* db.all(
+              set.audience === 'self' ? SHOW_RATINGS : PUBLIC_SHOW_RATINGS,
+              set.person,
+            ))[0]!,
+            'n',
+          )
         : 0
     const notes = rows.map((row) => outOfTen(num(row, 'nota')))
-    if (notes.length === 0) return { count: 0, mean: null, buckets: [], showRatings }
+    if (notes.length === 0)
+      return { count: 0, mean: null, buckets: [], showRatings }
     const buckets = Array.from({ length: 10 }, (_, i) => ({
       rating: i + 1,
       count: notes.filter((n) => n === i + 1).length,
@@ -191,11 +211,17 @@ type Label = (raw: string) => string | undefined
 /** By key; with `byShown`, by the label shown, so two keys of one label
  * are one item, each film once (the themes' tags, #1239), keyed by the
  * first. */
-const grouped = (rows: ReadonlyArray<Row>, label: Label, byShown = false): ReadonlyArray<Group> => {
+const grouped = (
+  rows: ReadonlyArray<Row>,
+  label: Label,
+  byShown = false,
+): ReadonlyArray<Group> => {
   const groups = new Map<string, Group>()
   for (const row of rows) {
     const raw = text(row, 'chave')
-    const shown = byShown ? label(text(row, 'rotulo')) : (groups.get(raw)?.label ?? label(text(row, 'rotulo')))
+    const shown = byShown
+      ? label(text(row, 'rotulo'))
+      : (groups.get(raw)?.label ?? label(text(row, 'rotulo')))
     if (shown === undefined) continue
     const at = byShown ? shown : raw
     const group = groups.get(at) ?? { key: raw, label: shown, films: [] }
@@ -208,7 +234,8 @@ const grouped = (rows: ReadonlyArray<Row>, label: Label, byShown = false): Reado
 }
 
 const highestFirst = (a: StatsFilm, b: StatsFilm): number =>
-  (b.rating ?? -1) - (a.rating ?? -1) || (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR')
+  (b.rating ?? -1) - (a.rating ?? -1) ||
+  (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR')
 
 const filmSummary = (films: readonly StatsFilm[], maxFilms: number) => {
   const ratings = films.flatMap((f) => (f.rating === null ? [] : [f.rating]))
@@ -221,7 +248,8 @@ const filmSummary = (films: readonly StatsFilm[], maxFilms: number) => {
   }
 }
 
-const byLabel = (a: StatsItem, b: StatsItem): number => a.label.localeCompare(b.label, 'pt-BR')
+const byLabel = (a: StatsItem, b: StatsItem): number =>
+  a.label.localeCompare(b.label, 'pt-BR')
 
 /** The ranking of rows of (filme_id, chave, rotulo, titulo, ano, nota),
  * one per film and item. */
@@ -237,18 +265,33 @@ const rankRows = (
     ...filmSummary(films, tuning.max_films),
   }))
   return {
-    mostWatched: items.toSorted((a, b) => b.films - a.films || byLabel(a, b)).slice(0, tuning.top),
+    mostWatched: items
+      .toSorted((a, b) => b.films - a.films || byLabel(a, b))
+      .slice(0, tuning.top),
     highestRated: items
       .filter((i) => i.rated >= tuning.min_films_highest_rated)
-      .toSorted((a, b) => (b.mean ?? 0) - (a.mean ?? 0) || b.films - a.films || byLabel(a, b))
+      .toSorted(
+        (a, b) =>
+          (b.mean ?? 0) - (a.mean ?? 0) || b.films - a.films || byLabel(a, b),
+      )
       .slice(0, tuning.top),
   }
 }
 
 /** Every film of the set as a row of (filme_id, titulo, ano, nota), for
  * items the engine finds outside SQL. */
-export const filmRows = (db: Connection, set: FilmSet): Effect.Effect<ReadonlyArray<Row>, SqliteError> =>
-  db.all(linked(set, 'SELECT value AS filme_id, NULL AS chave, NULL AS rotulo FROM json_each(?2)'), set.person, asJson(set.films))
+export const filmRows = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<ReadonlyArray<Row>, SqliteError> =>
+  db.all(
+    linked(
+      set,
+      'SELECT value AS filme_id, NULL AS chave, NULL AS rotulo FROM json_each(?2)',
+    ),
+    set.person,
+    asJson(set.films),
+  )
 
 /** The ranking of the items `links` ties her films to. */
 const ranking = (
@@ -259,7 +302,10 @@ const ranking = (
   label?: Label,
   byShown = false,
 ): Effect.Effect<StatsRanking, SqliteError> =>
-  Effect.map(db.all(linked(set, links), set.person, asJson(set.films)), (rows) => rankRows(rows, tuning, label, byShown))
+  Effect.map(
+    db.all(linked(set, links), set.person, asJson(set.films)),
+    (rows) => rankRows(rows, tuning, label, byShown),
+  )
 
 // Calendar (#614): her Assistidas of the set per month, ISO week and weekday, the days with 2 or more films, the
 // longest streak of ISO weeks in a row with one, Reprises against first viewings, films released in the year
@@ -357,7 +403,10 @@ const months = (set: FilmSet): ReadonlyArray<StatsMonth> => {
   const keys = set.viewings.map((v) => v.date.slice(0, 7))
   const [first, last] = [keys[0], keys.at(-1)]
   if (first === undefined || last === undefined) return []
-  const range = set.year === null ? monthRange(first, last) : monthRange(`${set.year}-01`, `${set.year}-12`)
+  const range =
+    set.year === null
+      ? monthRange(first, last)
+      : monthRange(`${set.year}-01`, `${set.year}-12`)
   const counts = tally(keys)
   return range.map((month) => ({ month, viewings: counts.get(month) ?? 0 }))
 }
@@ -382,7 +431,8 @@ interface Run extends StatsStreak {
 const extend = (run: Run | null, { date }: Viewing): Run => {
   const monday = mondayOf(date)
   if (run !== null && run.monday === monday) return { ...run, end: date }
-  if (run !== null && followsWeek(run.monday, monday)) return { ...run, weeks: run.weeks + 1, end: date, monday }
+  if (run !== null && followsWeek(run.monday, monday))
+    return { ...run, weeks: run.weeks + 1, end: date, monday }
   return { weeks: 1, start: date, end: date, monday }
 }
 
@@ -391,9 +441,12 @@ const streak = (viewings: ReadonlyArray<Viewing>): StatsStreak | null => {
   let best: Run | null = null
   for (const viewing of viewings) {
     run = extend(run, viewing)
-    if (best === null || run.weeks > best.weeks || run.start === best.start) best = run
+    if (best === null || run.weeks > best.weeks || run.start === best.start)
+      best = run
   }
-  return best === null ? null : { weeks: best.weeks, start: best.start, end: best.end }
+  return best === null
+    ? null
+    : { weeks: best.weeks, start: best.start, end: best.end }
 }
 
 const released = (db: Connection, set: FilmSet) =>
@@ -405,8 +458,14 @@ const released = (db: Connection, set: FilmSet) =>
       }))
 
 /** Every year she has an Assistida in, the oldest first: the year tabs. */
-const viewingYears = (db: Connection, set: FilmSet): Effect.Effect<ReadonlyArray<number>, SqliteError> =>
-  Effect.map(db.all(YEARS, set.person, set.audience === 'public' ? 1 : 0), (rows) => rows.map((row) => num(row, 'ano')))
+const viewingYears = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<ReadonlyArray<number>, SqliteError> =>
+  Effect.map(
+    db.all(YEARS, set.person, set.audience === 'public' ? 1 : 0),
+    (rows) => rows.map((row) => num(row, 'ano')),
+  )
 
 /** Each key's films, once each, at her latest watch day there, the most
  * recent first (ties by title): every film behind the bar, none cut. */
@@ -420,7 +479,8 @@ const calendarGrouped = (
     const key = keyOf(viewing)
     const latest = groups.get(key) ?? new Map<string, string>()
     const date = latest.get(viewing.film)
-    if (date === undefined || viewing.date > date) latest.set(viewing.film, viewing.date)
+    if (date === undefined || viewing.date > date)
+      latest.set(viewing.film, viewing.date)
     groups.set(key, latest)
   }
   return Object.fromEntries(
@@ -431,15 +491,23 @@ const calendarGrouped = (
           const film = films.get(id)
           return film === undefined ? [] : [{ film, date }]
         })
-        .toSorted((a, b) => b.date.localeCompare(a.date) || (a.film.title ?? '').localeCompare(b.film.title ?? '', 'pt-BR'))
+        .toSorted(
+          (a, b) =>
+            b.date.localeCompare(a.date) ||
+            (a.film.title ?? '').localeCompare(b.film.title ?? '', 'pt-BR'),
+        )
         .map(({ film }) => film),
     ]),
   )
 }
 
-const titles = (db: Connection, set: FilmSet): Effect.Effect<StatsCalendarTitles, SqliteError> => {
+const titles = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<StatsCalendarTitles, SqliteError> => {
   const { viewings } = set
-  if (viewings.length === 0) return Effect.succeed({ years: {}, months: {}, weekdays: [] })
+  if (viewings.length === 0)
+    return Effect.succeed({ years: {}, months: {}, weekdays: [] })
   return Effect.map(filmRows(db, set), (rows) => {
     const films = new Map(
       rows.map((row) => {
@@ -447,7 +515,11 @@ const titles = (db: Connection, set: FilmSet): Effect.Effect<StatsCalendarTitles
         return [film.filmId, film] as const
       }),
     )
-    const days = calendarGrouped(viewings, (v) => String(weekday(v.date)), films)
+    const days = calendarGrouped(
+      viewings,
+      (v) => String(weekday(v.date)),
+      films,
+    )
     return {
       years: calendarGrouped(viewings, (v) => v.date.slice(0, 4), films),
       months: calendarGrouped(viewings, (v) => v.date.slice(0, 7), films),
@@ -456,7 +528,10 @@ const titles = (db: Connection, set: FilmSet): Effect.Effect<StatsCalendarTitles
   })
 }
 
-export const calendar = (db: Connection, set: FilmSet): Effect.Effect<StatsCalendar, SqliteError> =>
+export const calendar = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<StatsCalendar, SqliteError> =>
   Effect.gen(function* () {
     const { viewings } = set
     const repeats = viewings.filter((v) => v.repeat).length
@@ -483,7 +558,11 @@ FROM main_countries m JOIN entidades e ON e.id = m.country_id
 WHERE m.film_id IN (SELECT value FROM json_each(?2))
 `
 
-const countries = (db: Connection, set: FilmSet, tuning: RankingTuning): Effect.Effect<StatsRanking, SqliteError> =>
+const countries = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsRanking, SqliteError> =>
   ranking(db, set, COUNTRIES, tuning)
 
 // Genres (#615): the IMDb genres of her films, in Portuguese, as a ranking. The key stays the IMDb genre.
@@ -493,7 +572,11 @@ SELECT DISTINCT filme_id, genero AS chave, genero AS rotulo FROM generos_imdb
 WHERE filme_id IN (SELECT value FROM json_each(?2))
 `
 
-export const genres = (db: Connection, set: FilmSet, tuning: RankingTuning): Effect.Effect<StatsRanking, SqliteError> =>
+export const genres = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsRanking, SqliteError> =>
   ranking(db, set, GENRES, tuning, genreInPortuguese)
 
 // Languages (#615): the original languages of her films (P364, as the language Restrição reads them), as a ranking.
@@ -505,7 +588,11 @@ WHERE filme_id IN (SELECT value FROM json_each(?2))
 GROUP BY filme_id, idioma_id
 `
 
-const languages = (db: Connection, set: FilmSet, tuning: RankingTuning): Effect.Effect<StatsRanking, SqliteError> =>
+const languages = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsRanking, SqliteError> =>
   ranking(db, set, LANGUAGES, tuning)
 
 // Crew (#615): the directors, cast, writers, cinematographers, producers, composers and studios of her films, each
@@ -530,11 +617,20 @@ WHERE a.predicado = '${predicate}'
 `
 
 /** Her directors alone, for the comparison of two Pessoas (#622). */
-export const directors = (db: Connection, set: FilmSet, tuning: RankingTuning): Effect.Effect<StatsRanking, SqliteError> =>
+export const directors = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsRanking, SqliteError> =>
   ranking(db, set, edges('diretor'), tuning)
 
-export const crew = (db: Connection, set: FilmSet, tuning: RankingTuning): Effect.Effect<StatsCrew, SqliteError> => {
-  const rank = (predicate: string, filter?: string) => ranking(db, set, edges(predicate, filter), tuning)
+export const crew = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsCrew, SqliteError> => {
+  const rank = (predicate: string, filter?: string) =>
+    ranking(db, set, edges(predicate, filter), tuning)
   return Effect.all(
     {
       directors: directors(db, set, tuning),
@@ -601,11 +697,17 @@ const moods = (
     const vocabulary = (yield* readMoods).filter((m) => m.popularity === null)
     const membership = yield* Effect.forEach(
       vocabulary,
-      (mood) => Effect.map(moodFilms(db, [mood], weights, asJson(set.films), 'few'), (of) => ({ mood, of })),
+      (mood) =>
+        Effect.map(
+          moodFilms(db, [mood], weights, asJson(set.films), 'few'),
+          (of) => ({ mood, of }),
+        ),
       { concurrency: 'unbounded' },
     )
     for (const { mood, of } of membership) {
-      for (const row of films) if (of.has(text(row, 'filme_id'))) rows.push({ ...row, chave: mood.name, rotulo: mood.name })
+      for (const row of films)
+        if (of.has(text(row, 'filme_id')))
+          rows.push({ ...row, chave: mood.name, rotulo: mood.name })
     }
     return rankRows(rows, tuning)
   })
@@ -656,19 +758,28 @@ SELECT count(DISTINCT country_id) AS n FROM main_countries
 WHERE film_id IN (SELECT value FROM json_each(?1))
 `
 
-const totals = (db: Connection, set: FilmSet): Effect.Effect<StatsTotals, SqliteError> =>
+const totals = (
+  db: Connection,
+  set: FilmSet,
+): Effect.Effect<StatsTotals, SqliteError> =>
   Effect.gen(function* () {
     const films = asJson(set.films)
     const runtime = yield* db.get(RUNTIME, films)
     const repeats = yield* db.get(RUNTIME, asJson(set.repeats))
     const count = (predicate: string) =>
-      Effect.map(db.get(ENTITIES, films, predicate), (row) => (row === undefined ? 0 : num(row, 'n')))
+      Effect.map(db.get(ENTITIES, films, predicate), (row) =>
+        row === undefined ? 0 : num(row, 'n'),
+      )
     return {
       films: set.films.length,
-      minutes: (runtime === undefined ? 0 : num(runtime, 'minutos')) + (repeats === undefined ? 0 : num(repeats, 'minutos')),
+      minutes:
+        (runtime === undefined ? 0 : num(runtime, 'minutos')) +
+        (repeats === undefined ? 0 : num(repeats, 'minutos')),
       withoutDuration: runtime === undefined ? 0 : num(runtime, 'sem_duracao'),
       directors: yield* count('diretor'),
-      countries: yield* Effect.map(db.get(ViewingsCOUNTRIES, films), (row) => (row === undefined ? 0 : num(row, 'n'))),
+      countries: yield* Effect.map(db.get(ViewingsCOUNTRIES, films), (row) =>
+        row === undefined ? 0 : num(row, 'n'),
+      ),
     }
   })
 
@@ -732,8 +843,16 @@ const mostWatchedFilms = (
   set: FilmSet,
   tuning: RankingTuning,
 ): Effect.Effect<ReadonlyArray<WatchedFilm>, SqliteError> =>
-  Effect.map(db.all(MOST_WATCHED(set), set.person, asJson(set.films), asJson(set.repeats), tuning.top), (rows) =>
-    rows.map((row) => ({ ...statsFilm(row), viewings: num(row, 'vezes') })),
+  Effect.map(
+    db.all(
+      MOST_WATCHED(set),
+      set.person,
+      asJson(set.films),
+      asJson(set.repeats),
+      tuning.top,
+    ),
+    (rows) =>
+      rows.map((row) => ({ ...statsFilm(row), viewings: num(row, 'vezes') })),
   )
 
 // Her Notas against the crowd (#616): each Nota of her Escala on 1 to 10 minus the film's IMDb rating, the
@@ -786,7 +905,11 @@ const crowdFilm = (row: Row): CrowdFilm => {
 const ranked = (films: ReadonlyArray<CrowdFilm>, sign: 1 | -1, top: number) =>
   films
     .filter((f) => sign * f.difference > 0)
-    .toSorted((a, b) => sign * (b.difference - a.difference) || a.title.localeCompare(b.title, 'pt-BR'))
+    .toSorted(
+      (a, b) =>
+        sign * (b.difference - a.difference) ||
+        a.title.localeCompare(b.title, 'pt-BR'),
+    )
     .slice(0, top)
 
 const summary = (films: ReadonlyArray<CrowdFilm>, top: number): StatsCrowd => {
@@ -802,8 +925,14 @@ const summary = (films: ReadonlyArray<CrowdFilm>, top: number): StatsCrowd => {
   }
 }
 
-const crowd = (db: Connection, set: FilmSet, tuning: RankingTuning): Effect.Effect<StatsCrowd, SqliteError> =>
-  Effect.map(db.all(CROWD(set), set.person, asJson(set.films)), (rows) => summary(rows.map(crowdFilm), tuning.top))
+const crowd = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsCrowd, SqliteError> =>
+  Effect.map(db.all(CROWD(set), set.person, asJson(set.films)), (rows) =>
+    summary(rows.map(crowdFilm), tuning.top),
+  )
 
 // Progress (#617): Letterboxd's "n of N" for her set. The official lists (curated lists, the top awards' winners,
 // the highest IMDb ratings of the Catalog), the Séries de filmes she started and her watchlist.
@@ -924,9 +1053,12 @@ interface Episode {
   readonly minutes: number | null
 }
 
-const MONTHS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
+const MONTHS = Array.from({ length: 12 }, (_, i) =>
+  String(i + 1).padStart(2, '0'),
+)
 
-const inPeriod = (set: FilmSet) => (e: Episode) => set.year === null || (!e.undated && e.date.startsWith(`${set.year}-`))
+const inPeriod = (set: FilmSet) => (e: Episode) =>
+  set.year === null || (!e.undated && e.date.startsWith(`${set.year}-`))
 
 const count = <K>(keys: ReadonlyArray<K>): Map<K, number> => {
   const counts = new Map<K, number>()
@@ -935,12 +1067,18 @@ const count = <K>(keys: ReadonlyArray<K>): Map<K, number> => {
 }
 
 /** The day she watched each show's last numbered episode, when she did. */
-const finishedOn = (db: Connection, shows: ReadonlyArray<string>, mine: ReadonlyArray<Episode>) =>
+const finishedOn = (
+  db: Connection,
+  shows: ReadonlyArray<string>,
+  mine: ReadonlyArray<Episode>,
+) =>
   Effect.map(
     Effect.forEach(shows, (show) =>
       Effect.map(orderedEpisodes(db, show), (episodes) => {
         const last = episodes.at(-1)
-        const seen = mine.find((e) => e.show === show && e.episode === last?.episode)
+        const seen = mine.find(
+          (e) => e.show === show && e.episode === last?.episode,
+        )
         return seen === undefined ? [] : [{ show, seen }]
       }),
     ),
@@ -964,7 +1102,11 @@ const herShows = (db: Connection, set: FilmSet) =>
     const episodes = all.filter(inPeriod(set))
     const ids =
       set.year === null
-        ? (yield* db.all(SEEN_SHOWS, set.person, set.audience === 'public' ? 1 : 0))
+        ? (yield* db.all(
+            SEEN_SHOWS,
+            set.person,
+            set.audience === 'public' ? 1 : 0,
+          ))
             .map((row) => text(row, 'filme_id'))
             .filter(kept)
         : [...new Set(episodes.map((e) => e.show))]
@@ -973,7 +1115,11 @@ const herShows = (db: Connection, set: FilmSet) =>
 
 /** The years of her dated episodes, the oldest first, with their count. */
 const yearsOf = (all: ReadonlyArray<Episode>) =>
-  [...count(all.filter((e) => !e.undated).map((e) => Number(e.date.slice(0, 4))))]
+  [
+    ...count(
+      all.filter((e) => !e.undated).map((e) => Number(e.date.slice(0, 4))),
+    ),
+  ]
     .toSorted(([a], [b]) => a - b)
     .map(([year, n]) => ({ year, episodes: n }))
 
@@ -984,7 +1130,10 @@ const yearsOf = (all: ReadonlyArray<Episode>) =>
 export const showsPresence = (
   db: Connection,
   set: FilmSet,
-): Effect.Effect<{ readonly any: boolean; readonly years: ReadonlyArray<number> }, SqliteError> =>
+): Effect.Effect<
+  { readonly any: boolean; readonly years: ReadonlyArray<number> },
+  SqliteError
+> =>
   Effect.map(herShows(db, set), ({ all, episodes }) => ({
     any: episodes.length > 0,
     years: yearsOf(all).map((y) => y.year),
@@ -999,30 +1148,53 @@ export const noShows = (set: FilmSet): StatsShows => ({
   withoutDuration: 0,
   started: 0,
   finished: [],
-  months: set.year === null ? [] : MONTHS.map((m) => ({ month: `${set.year}-${m}`, episodes: 0 })),
+  months:
+    set.year === null
+      ? []
+      : MONTHS.map((m) => ({ month: `${set.year}-${m}`, episodes: 0 })),
   years: [],
   mostWatched: [],
   creators: { mostWatched: [], highestRated: [] },
   genres: { mostWatched: [], highestRated: [] },
 })
 
-export const shows = (db: Connection, set: FilmSet, tuning: RankingTuning): Effect.Effect<StatsShows, SqliteError> =>
+export const shows = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsShows, SqliteError> =>
   Effect.gen(function* () {
     const { all, episodes, ids } = yield* herShows(db, set)
     const showSet = { ...set, films: ids.toSorted(), repeats: [] }
     const perShow = count(episodes.map((e) => e.show))
-    const minutesOf = (list: ReadonlyArray<Episode>) => list.reduce((sum, e) => sum + (e.minutes ?? 0), 0)
+    const minutesOf = (list: ReadonlyArray<Episode>) =>
+      list.reduce((sum, e) => sum + (e.minutes ?? 0), 0)
 
     const dated = all.filter((e) => !e.undated)
     const firstDay = new Map<string, string>()
-    for (const e of dated) if (!firstDay.has(e.show)) firstDay.set(e.show, e.date)
-    const started = [...firstDay.values()].filter((date) => set.year === null || date.startsWith(`${set.year}-`)).length
+    for (const e of dated)
+      if (!firstDay.has(e.show)) firstDay.set(e.show, e.date)
+    const started = [...firstDay.values()].filter(
+      (date) => set.year === null || date.startsWith(`${set.year}-`),
+    ).length
 
-    const finished = (yield* finishedOn(db, [...new Set(all.map((e) => e.show))], all))
+    const finished = (yield* finishedOn(
+      db,
+      [...new Set(all.map((e) => e.show))],
+      all,
+    ))
       .filter(({ seen }) => inPeriod(set)(seen))
-      .toSorted((a, b) => b.seen.date.localeCompare(a.seen.date) || a.show.localeCompare(b.show))
+      .toSorted(
+        (a, b) =>
+          b.seen.date.localeCompare(a.seen.date) ||
+          a.show.localeCompare(b.show),
+      )
 
-    const rows = yield* db.all(showsOf(set), set.person, JSON.stringify(showSet.films))
+    const rows = yield* db.all(
+      showsOf(set),
+      set.person,
+      JSON.stringify(showSet.films),
+    )
     const info = new Map(rows.map((row) => [text(row, 'id'), row] as const))
     const titleOf = (show: string) => {
       const row = info.get(show)
@@ -1042,7 +1214,11 @@ export const shows = (db: Connection, set: FilmSet, tuning: RankingTuning): Effe
           rating: rating === null ? null : rating * 2,
         }
       })
-      .toSorted((a, b) => b.episodes - a.episodes || (a.title ?? a.showId).localeCompare(b.title ?? b.showId, 'pt-BR'))
+      .toSorted(
+        (a, b) =>
+          b.episodes - a.episodes ||
+          (a.title ?? a.showId).localeCompare(b.title ?? b.showId, 'pt-BR'),
+      )
       .slice(0, tuning.top)
 
     const byMonth = count(episodes.map((e) => e.date.slice(5, 7)))
@@ -1091,14 +1267,21 @@ export const filmSections = (
   countries: timedPart('countries', countries(db, set, tuning)),
   languages: timedPart('languages', languages(db, set, tuning)),
   crew: timedPart('crew', crew(db, set, tuning)),
-  mostWatchedFilms: timedPart('mostWatchedFilms', mostWatchedFilms(db, set, tuning)),
+  mostWatchedFilms: timedPart(
+    'mostWatchedFilms',
+    mostWatchedFilms(db, set, tuning),
+  ),
   crowd: timedPart('crowd', crowd(db, set, tuning)),
   progress: timedPart('progress', progress(db, set, tuning, config, filmLists)),
   themes: timedPart('themes', themes(db, set, tuning)),
 })
 
 /** The section of her Séries de TV over the set, timed as a part. */
-export const showSection = (db: Connection, set: FilmSet, tuning: RankingTuning) => timedPart('shows', shows(db, set, tuning))
+export const showSection = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+) => timedPart('shows', shows(db, set, tuning))
 
 // ISO weeks of the Estatísticas' calendar (#614): a week runs Monday to Sunday and belongs to the year of its
 // Thursday, as Letterboxd counts its streaks.
@@ -1108,13 +1291,15 @@ const DAY = 86_400_000
 const utc = (date: string): number => Date.parse(`${date}T00:00:00Z`)
 
 /** 0 for Monday to 6 for Sunday. */
-const weekday = (date: string): number => (new Date(utc(date)).getUTCDay() + 6) % 7
+const weekday = (date: string): number =>
+  (new Date(utc(date)).getUTCDay() + 6) % 7
 
 /** The Monday of the day's week, in ms since the epoch. */
 const mondayOf = (date: string): number => utc(date) - weekday(date) * DAY
 
 /** Whether `next` is the week right after `previous`, both Mondays. */
-const followsWeek = (previous: number, next: number): boolean => next - previous === 7 * DAY
+const followsWeek = (previous: number, next: number): boolean =>
+  next - previous === 7 * DAY
 
 /** `2024-W01` for 2024-01-01. */
 const isoWeek = (date: string): string => {

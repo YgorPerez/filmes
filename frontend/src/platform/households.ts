@@ -1,5 +1,17 @@
-import type { HouseholdCollectionCommand, HouseholdDefaultsCommand, HouseholdCreateCommand, HouseholdActionCommand } from '#/content/lists'
-import { type Result, authorize, identity, isResult, destination, failureOf } from './form-post'
+import type {
+  HouseholdCollectionCommand,
+  HouseholdDefaultsCommand,
+  HouseholdCreateCommand,
+  HouseholdActionCommand,
+} from '#/content/lists'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 import {
   addToCollection,
   householdCollection,
@@ -107,12 +119,15 @@ export async function sessionPeople(
   keep: readonly string[] = [],
 ): Promise<Outcome<SessionPerson[]>> {
   const found = await peopleToName(engine, viewer, toChoose, keep)
-  return found.exitCode === 0 ? { exitCode: 0, output: found.output.people } : found
+  return found.exitCode === 0
+    ? { exitCode: 0, output: found.output.people }
+    : found
 }
 
 /** Whom the Dono `viewer` may call as a Presente, she first, and the Casa
  * Nova Sessão opens on: the one of her last Session that had one (#1156). */
-export const attendeeChoices = (engine: Engine, viewer: string | null) => peopleToName(engine, viewer, true, [])
+export const attendeeChoices = (engine: Engine, viewer: string | null) =>
+  peopleToName(engine, viewer, true, [])
 
 async function peopleToName(
   engine: Engine,
@@ -130,14 +145,21 @@ async function peopleToName(
     const offered = await engine.run(attendeeOptions, as)
     if (offered.exitCode !== 0) return offered
     const order = attendeeOrder(offered.output, keep)
-    chosen = listed.output.filter((p) => order.has(p.slug)).toSorted((a, b) => (order.get(a.slug) ?? 0) - (order.get(b.slug) ?? 0))
+    chosen = listed.output
+      .filter((p) => order.has(p.slug))
+      .toSorted((a, b) => (order.get(a.slug) ?? 0) - (order.get(b.slug) ?? 0))
     lastHousehold = offered.output.lastHousehold
   }
   // Without the ages the forms only miss "por causa de": the engine still
   // applies the Restrição.
-  const [ages, years] = await Promise.all([engine.run(childAges, as), engine.run(childBirthYears, as)])
-  const ageOf = (slug: string) => (ages.exitCode === 0 ? ages.output[slug] : undefined)
-  const yearOf = (slug: string) => (years.exitCode === 0 ? years.output[slug] : undefined)
+  const [ages, years] = await Promise.all([
+    engine.run(childAges, as),
+    engine.run(childBirthYears, as),
+  ])
+  const ageOf = (slug: string) =>
+    ages.exitCode === 0 ? ages.output[slug] : undefined
+  const yearOf = (slug: string) =>
+    years.exitCode === 0 ? years.output[slug] : undefined
   return {
     exitCode: 0,
     output: {
@@ -151,7 +173,8 @@ async function peopleToName(
             name: p.name,
             owner: viewer === null ? p.owner : p.slug === viewer,
             ...(childAge !== undefined && { childAge }),
-            ...(childAge !== undefined && childBirthYear !== undefined && { childBirthYear }),
+            ...(childAge !== undefined &&
+              childBirthYear !== undefined && { childBirthYear }),
           }
         })
         .toSorted((a, b) => Number(b.owner) - Number(a.owner)),
@@ -161,7 +184,10 @@ async function peopleToName(
 
 /** Where each Pessoa to choose comes: the Dono, the members of her Casas,
  * the Presentes kept, then the rest by name. */
-const attendeeOrder = (offered: AttendeeOptions, keep: readonly string[]): Map<string, number> => {
+const attendeeOrder = (
+  offered: AttendeeOptions,
+  keep: readonly string[],
+): Map<string, number> => {
   const order = new Map<string, number>()
   for (const slug of [
     offered.owner.person,
@@ -178,10 +204,11 @@ export const moodChoices = (moods: ReadonlyArray<Mood>) => ({
   moods: moods.map((m) => m.name),
   noMoods: moods.filter((m) => m.popularity === null).map((m) => m.name),
   /** The IMDb genres of each Clima that has some (#1424). */
-  moodGenres: Object.fromEntries(moods.filter((m) => m.imdbGenres.length > 0).map((m) => [m.name, [...m.imdbGenres]])) as Record<
-    string,
-    readonly string[]
-  >,
+  moodGenres: Object.fromEntries(
+    moods
+      .filter((m) => m.imdbGenres.length > 0)
+      .map((m) => [m.name, [...m.imdbGenres]]),
+  ) as Record<string, readonly string[]>,
 })
 
 /** The filter sheet's values (#989): the Galeria's, with the Climas Só de
@@ -266,14 +293,21 @@ export interface SessionEdits {
   >
   /** The Pessoas `viewer`'s Conta can choose, and the Presentes
    * `attendees` the Session already has. */
-  people(viewer: string, attendees: readonly string[]): Promise<Outcome<SessionPerson[]>>
+  people(
+    viewer: string,
+    attendees: readonly string[],
+  ): Promise<Outcome<SessionPerson[]>>
   /** The list filters in `words`, each a run the Cartaz's acrescentar
    * read as one (#1221), as the Dono `owner` reads them; none it cannot
    * read. */
   filters(words: readonly string[], owner: string): Promise<ReadFields>
   /** Redoes Session `id` with `form`, as the Dono `owner` (a slug); gives
    * the Recomendação's warnings. */
-  edit(id: string, form: SessionRequestEditForm, owner: string): Promise<Outcome<{ warnings: string[] }>>
+  edit(
+    id: string,
+    form: SessionRequestEditForm,
+    owner: string,
+  ): Promise<Outcome<{ warnings: string[] }>>
 }
 
 export function sessionEditsFromEngine(engine: Engine): SessionEdits {
@@ -294,7 +328,10 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
     ours: async (household, viewer) => {
       const listed = await run(streamingServices)
       const offered = listed.exitCode === 0 ? listed.output.services : null
-      const casa = household === undefined ? null : await run(readHousehold({ household }), { owner: viewer })
+      const casa =
+        household === undefined
+          ? null
+          : await run(readHousehold({ household }), { owner: viewer })
       // A Casa gone, or one she is not in, gives no services.
       const theirs = casa?.exitCode === 0 ? casa.output : null
       return {
@@ -310,10 +347,16 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
     },
     moods: async () => {
       const read = await run(readMoods)
-      return read.exitCode === 0 ? { exitCode: 0, output: moodChoices(read.output) } : read
+      return read.exitCode === 0
+        ? { exitCode: 0, output: moodChoices(read.output) }
+        : read
     },
     panel: async () => {
-      const [sliders, popular, browse] = await Promise.all([run(panelSliders), run(popularTags()), run(browseOptions)])
+      const [sliders, popular, browse] = await Promise.all([
+        run(panelSliders),
+        run(popularTags()),
+        run(browseOptions),
+      ])
       if (sliders.exitCode !== 0) return sliders
       if (popular.exitCode !== 0) return popular
       return {
@@ -325,18 +368,26 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
         },
       }
     },
-    people: (viewer, attendees) => sessionPeople(engine, viewer, true, attendees),
+    people: (viewer, attendees) =>
+      sessionPeople(engine, viewer, true, attendees),
     filters: async (words, owner) => {
-      const reads = await Promise.all(words.map((text) => run(readRequest({ text, fields: ['filters'] }), { owner })))
+      const reads = await Promise.all(
+        words.map((text) =>
+          run(readRequest({ text, fields: ['filters'] }), { owner }),
+        ),
+      )
       return reads.reduce<ReadFields>((read, done) => {
-        if (done.exitCode === 0) return mergeReadFields(read, done.output.request)
+        if (done.exitCode === 0)
+          return mergeReadFields(read, done.output.request)
         logEngineError(done)
         return read
       }, {})
     },
     edit: async (id, form, owner) => {
       const done = await run(editSessionRequest(id, form), { owner })
-      return done.exitCode === 0 ? { exitCode: 0, output: { warnings: [...done.output.warnings] } } : done
+      return done.exitCode === 0
+        ? { exitCode: 0, output: { warnings: [...done.output.warnings] } }
+        : done
     },
   }
 }
@@ -358,7 +409,9 @@ const draftFields = ({
 
 /** Why there is no draft: an unknown or told Session; null, logged, for
  * anything else. */
-const noDraft = (failed: { readonly output: ErrorOutput }): 'unknown' | 'closed' | null => {
+const noDraft = (failed: {
+  readonly output: ErrorOutput
+}): 'unknown' | 'closed' | null => {
   const { code } = failed.output.error
   if (code === 'unknown_session') return 'unknown'
   if (code === 'closed_session') return 'closed'
@@ -374,7 +427,12 @@ const logged = (failed: Parameters<typeof logEngineError>[0]): null => {
 /** The current request with the list filters the Cartaz's acrescentar
  * read (`words`, #1221) added, as the filter sheet adds them; and what
  * they changed, as it was. */
-async function withFilters(current: SessionRequestEditForm, words: readonly string[], viewer: string, edits: SessionEdits) {
+async function withFilters(
+  current: SessionRequestEditForm,
+  words: readonly string[],
+  viewer: string,
+  edits: SessionEdits,
+) {
   if (words.length === 0) return { fields: current }
   const read = await edits.filters(words, viewer)
   if (Object.keys(read).length === 0) return { fields: current }
@@ -404,7 +462,9 @@ export async function sessionEditPage(
   const current = await edits.draft(id)
   if (current.exitCode !== 0) return noDraft(current)
   const { attendees, household, kind, ...asked } = current.output
-  const { fields, filled } = draft ? { fields: asked, filled: undefined } : await withFilters(asked, filters, viewer, edits)
+  const { fields, filled } = draft
+    ? { fields: asked, filled: undefined }
+    : await withFilters(asked, filters, viewer, edits)
   if (!attendees.includes(viewer)) return 'absent'
   const moods = await edits.moods()
   if (moods.exitCode !== 0) return logged(moods)
@@ -423,7 +483,9 @@ export async function sessionEditPage(
     ...moods.output,
     ours,
     ...picker,
-    lists: browse ? listOptionsOf(browse, moods.output, picker.popularTags) : null,
+    lists: browse
+      ? listOptionsOf(browse, moods.output, picker.popularTags)
+      : null,
     kind: kind === 'show' ? 'show' : 'film',
   }
 }
@@ -433,8 +495,12 @@ export async function sessionEditPage(
 export const appEdits = () => sessionEditsFromEngine(appEngine())
 
 /** The edit page for the app; `draft`, a new Session's choices. */
-export const appSessionEditPage = (id: string, viewer: string, draft?: Partial<SessionRequestForm> | null, filters?: readonly string[]) =>
-  sessionEditPage(id, viewer, appEdits(), draft, filters)
+export const appSessionEditPage = (
+  id: string,
+  viewer: string,
+  draft?: Partial<SessionRequestForm> | null,
+  filters?: readonly string[],
+) => sessionEditPage(id, viewer, appEdits(), draft, filters)
 
 // A Casa's Coleção (#656): the Casa page reads it as the logged-in Dono (`householdCollection`), and its forms post
 // to `/casas/<slug>/colecao`, which puts a film in or takes it out and goes back to the Casa page with what happened
@@ -447,15 +513,23 @@ export type CollectionFilm = CollectionFilmJson
 /** What the Coleção needs from the engine, as the Dono. */
 interface HouseholdCollectionPort {
   read(household: string, owner: Owner): Promise<Outcome<CollectionFilm[]>>
-  act(household: string, action: CollectionAction, owner: Owner): Promise<Outcome<unknown>>
+  act(
+    household: string,
+    action: CollectionAction,
+    owner: Owner,
+  ): Promise<Outcome<unknown>>
 }
 
-const householdCollectionFromEngine = (engine: Engine): HouseholdCollectionPort => ({
+const householdCollectionFromEngine = (
+  engine: Engine,
+): HouseholdCollectionPort => ({
   read: async (household, owner) => {
     const read = await engine.run(householdCollection({ household }), {
       owner: owner.person,
     })
-    return read.exitCode === 0 ? { exitCode: 0, output: [...read.output.films] } : read
+    return read.exitCode === 0
+      ? { exitCode: 0, output: [...read.output.films] }
+      : read
   },
   act: (household, action, owner) =>
     engine.run(
@@ -471,7 +545,11 @@ const householdCollectionFromEngine = (engine: Engine): HouseholdCollectionPort 
 })
 
 /** The Coleção for the page; null when it cannot be read (logged). */
-async function collectionOf(port: HouseholdCollectionPort, household: string, owner: Owner): Promise<CollectionFilm[] | null> {
+async function collectionOf(
+  port: HouseholdCollectionPort,
+  household: string,
+  owner: Owner,
+): Promise<CollectionFilm[] | null> {
   const read = await port.read(household, owner)
   if (read.exitCode === 0) return read.output
   logEngineError(read)
@@ -488,14 +566,17 @@ async function householdCollectionAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const back = (query: string) => destination(`${householdPath(household)}?${query}#colecao`)
+  const back = (query: string) =>
+    destination(`${householdPath(household)}?${query}#colecao`)
   const refused = (why: CollectionRefusal) => back(`colecao-erro=${why}`)
   const action = parseCollectionAction(request.data)
   if (typeof action === 'string') return refused(action)
   const done = await port.act(household, action, poster)
-  if (done.exitCode === 0) return back(`colecao=${action.kind === 'add' ? 'posto' : 'tirado'}`)
+  if (done.exitCode === 0)
+    return back(`colecao=${action.kind === 'add' ? 'posto' : 'tirado'}`)
   const { code } = done.output.error
-  if (code === 'unknown_household') return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
+  if (code === 'unknown_household')
+    return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
   if (code === 'unknown_target') return refused('catalogo')
   logEngineError(done)
   return refused(failureOf(done))
@@ -505,9 +586,13 @@ async function householdCollectionAction(
 
 const appPort = () => householdCollectionFromEngine(appEngine())
 
-export const appHouseholdCollection = (household: string, owner: Owner) => collectionOf(appPort(), household, owner)
+export const appHouseholdCollection = (household: string, owner: Owner) =>
+  collectionOf(appPort(), household, owner)
 
-export const serveHouseholdCollection = async (request: HouseholdCollectionCommand, household: string) => {
+export const serveHouseholdCollection = async (
+  request: HouseholdCollectionCommand,
+  household: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return householdCollectionAction(request, household, owner, appPort(), origin)
 }
@@ -533,16 +618,21 @@ const DEFAULT_FIELDS = [
 
 /** The defaults the form asks for, or why not. An empty list is no
  * default: `moods: []` is left out. */
-export function parseHouseholdDefaults(form: HouseholdDefaultsCommand['data']): { ok: HouseholdDefaults } | { refused: HouseholdDefaultsRefusal } {
+export function parseHouseholdDefaults(
+  form: HouseholdDefaultsCommand['data'],
+): { ok: HouseholdDefaults } | { refused: HouseholdDefaultsRefusal } {
   const parsed = parseRestrictions(form.filters)
   if ('refused' in parsed)
     return {
-      refused: isHouseholdDefaultsRefusal(parsed.refused) ? parsed.refused : 'pedido',
+      refused: isHouseholdDefaultsRefusal(parsed.refused)
+        ? parsed.refused
+        : 'pedido',
     }
   const defaults: HouseholdDefaults = {}
   for (const field of DEFAULT_FIELDS) {
     const value = parsed.ok[field]
-    if (value === undefined || (Array.isArray(value) && value.length === 0)) continue
+    if (value === undefined || (Array.isArray(value) && value.length === 0))
+      continue
     Object.assign(defaults, { [field]: value })
   }
   if (parsed.ok.onlyOurs) Object.assign(defaults, { onlyOurs: {} })
@@ -560,10 +650,16 @@ export type DefaultsChoices = {
 /** What the Padrões need from the engine, as the Dono. */
 export interface HouseholdDefaultsPort {
   choices(): Promise<Outcome<DefaultsChoices>>
-  set(household: string, defaults: HouseholdDefaults, owner: Owner): Promise<Outcome<unknown>>
+  set(
+    household: string,
+    defaults: HouseholdDefaults,
+    owner: Owner,
+  ): Promise<Outcome<unknown>>
 }
 
-export const householdDefaultsFromEngine = (engine: Engine): HouseholdDefaultsPort => ({
+export const householdDefaultsFromEngine = (
+  engine: Engine,
+): HouseholdDefaultsPort => ({
   choices: async () => {
     const moods = await engine.run(readMoods)
     if (moods.exitCode !== 0) return moods
@@ -581,7 +677,9 @@ export const householdDefaultsFromEngine = (engine: Engine): HouseholdDefaultsPo
 })
 
 /** The Climas for the form; null when the engine cannot run (logged). */
-export async function defaultsChoices(port: HouseholdDefaultsPort): Promise<DefaultsChoices | null> {
+export async function defaultsChoices(
+  port: HouseholdDefaultsPort,
+): Promise<DefaultsChoices | null> {
   const choices = await port.choices()
   if (choices.exitCode === 0) return choices.output
   logEngineError(choices)
@@ -598,14 +696,16 @@ async function householdDefaultsAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const back = (query: string) => destination(`${householdPath(household)}?${query}#padroes`)
+  const back = (query: string) =>
+    destination(`${householdPath(household)}?${query}#padroes`)
   const refused = (why: HouseholdDefaultsRefusal) => back(`padroes-erro=${why}`)
   const parsed = parseHouseholdDefaults(request.data)
   if ('refused' in parsed) return refused(parsed.refused)
   const done = await port.set(household, parsed.ok, poster)
   if (done.exitCode === 0) return back('padroes=salvos')
   const { code } = done.output.error
-  if (code === 'unknown_household') return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
+  if (code === 'unknown_household')
+    return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
   if (code === 'invalid_usage') return refused('pedido')
   logEngineError(done)
   return refused(failureOf(done))
@@ -617,9 +717,18 @@ const householdsAppPort = () => householdDefaultsFromEngine(appEngine())
 
 export const appDefaultsChoices = () => defaultsChoices(householdsAppPort())
 
-export const serveHouseholdDefaults = async (request: HouseholdDefaultsCommand, household: string) => {
+export const serveHouseholdDefaults = async (
+  request: HouseholdDefaultsCommand,
+  household: string,
+) => {
   const { owner, origin } = await identity(request.http)
-  return householdDefaultsAction(request, household, owner, householdsAppPort(), origin)
+  return householdDefaultsAction(
+    request,
+    household,
+    owner,
+    householdsAppPort(),
+    origin,
+  )
 }
 
 // The Casa pages (#487): the Dono's Casas, a new one, and a Casa's page with its members. Every read and write runs
@@ -720,7 +829,11 @@ interface Households {
   list(owner: Owner): Promise<Outcome<readonly HouseholdJson[]>>
   read(household: string, owner: Owner): Promise<Outcome<HouseholdJson>>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
-  act(household: string, action: HouseholdAction, owner: Owner): Promise<Outcome<unknown>>
+  act(
+    household: string,
+    action: HouseholdAction,
+    owner: Owner,
+  ): Promise<Outcome<unknown>>
 }
 
 /** The outcome's value through `f`; an error goes on as it is. */
@@ -730,37 +843,63 @@ const mapped =
     done.exitCode === 0 ? { exitCode: 0, output: f(done.output) } : done
 
 /** The Pessoas as the Casa pages show them. */
-const shown = mapped((people: readonly Person[]) => people.map(({ slug, name, owner }) => ({ person: slug, name, owner })))
+const shown = mapped((people: readonly Person[]) =>
+  people.map(({ slug, name, owner }) => ({ person: slug, name, owner })),
+)
 
 function householdsFromEngine(engine: Engine): Households {
   return {
     people: () => engine.run(readPeople).then(shown),
-    pickable: (owner) => engine.run(readVisiblePeople, { owner: owner.person }).then(shown),
+    pickable: (owner) =>
+      engine.run(readVisiblePeople, { owner: owner.person }).then(shown),
     services: () => engine.run(streamingServices),
-    history: (household, owner) => engine.run(householdHistory({ household }), { owner: owner.person }),
-    list: (owner) => engine.run(listHouseholds({}), { owner: owner.person }).then(mapped((list) => list.households)),
-    read: (household, owner) => engine.run(readHousehold({ household }), { owner: owner.person }),
-    create: (input, owner) => engine.run(createHousehold(input), { owner: owner.person }).then(mapped((made) => made.household)),
+    history: (household, owner) =>
+      engine.run(householdHistory({ household }), { owner: owner.person }),
+    list: (owner) =>
+      engine
+        .run(listHouseholds({}), { owner: owner.person })
+        .then(mapped((list) => list.households)),
+    read: (household, owner) =>
+      engine.run(readHousehold({ household }), { owner: owner.person }),
+    create: (input, owner) =>
+      engine
+        .run(createHousehold(input), { owner: owner.person })
+        .then(mapped((made) => made.household)),
     act(household, action, owner) {
       const as = { owner: owner.person }
       switch (action.kind) {
         case 'rename':
-          return engine.run(renameHousehold({ household, name: action.name }), as)
+          return engine.run(
+            renameHousehold({ household, name: action.name }),
+            as,
+          )
         case 'add':
-          return engine.run(addHouseholdMember({ household, person: action.person }), as)
+          return engine.run(
+            addHouseholdMember({ household, person: action.person }),
+            as,
+          )
         case 'remove':
-          return engine.run(removeHouseholdMember({ household, person: action.person }), as)
+          return engine.run(
+            removeHouseholdMember({ household, person: action.person }),
+            as,
+          )
         case 'delete':
           return engine.run(deleteHousehold({ household }), as)
         case 'services':
-          return engine.run(setHouseholdServices({ household, services: action.services }), as)
+          return engine.run(
+            setHouseholdServices({ household, services: action.services }),
+            as,
+          )
       }
     },
   }
 }
 
 /** The members by name; one whose file is gone keeps her slug. */
-const membersOf = (household: HouseholdJson, people: readonly HouseholdPerson[]): HouseholdPerson[] =>
+const membersOf = (
+  household: HouseholdJson,
+  people: readonly HouseholdPerson[],
+): HouseholdPerson[] =>
   household.members.map(
     (slug) =>
       people.find((p) => p.person === slug) ?? {
@@ -770,7 +909,10 @@ const membersOf = (household: HouseholdJson, people: readonly HouseholdPerson[])
       },
   )
 
-const entryOf = (household: HouseholdJson, people: readonly HouseholdPerson[]): HouseholdEntry => ({
+const entryOf = (
+  household: HouseholdJson,
+  people: readonly HouseholdPerson[],
+): HouseholdEntry => ({
   household: household.household,
   name: household.name,
   members: membersOf(household, people),
@@ -778,8 +920,14 @@ const entryOf = (household: HouseholdJson, people: readonly HouseholdPerson[]): 
 
 /** `/casas`: the Casas the Dono is in, by name; null when the engine
  * cannot run here (the log says why). */
-async function householdsList(households: Households, owner: Owner): Promise<HouseholdEntry[] | null> {
-  const [list, people] = await Promise.all([households.list(owner), households.people()])
+async function householdsList(
+  households: Households,
+  owner: Owner,
+): Promise<HouseholdEntry[] | null> {
+  const [list, people] = await Promise.all([
+    households.list(owner),
+    households.people(),
+  ])
   if (list.exitCode !== 0) return failed(list)
   if (people.exitCode !== 0) return failed(people)
   return list.output.map((h) => entryOf(h, people.output))
@@ -787,7 +935,10 @@ async function householdsList(households: Households, owner: Owner): Promise<Hou
 
 /** `/casas/nova`: the Pessoas the Dono can put in a new Casa (everyone
  * but her, who is always in it); null when the engine cannot run. */
-async function newHouseholdPage(households: Households, owner: Owner): Promise<HouseholdPerson[] | null> {
+async function newHouseholdPage(
+  households: Households,
+  owner: Owner,
+): Promise<HouseholdPerson[] | null> {
   const people = await households.pickable(owner)
   if (people.exitCode !== 0) return failed(people)
   return people.output.filter((p) => p.person !== owner.person)
@@ -795,7 +946,11 @@ async function newHouseholdPage(households: Households, owner: Owner): Promise<H
 
 /** `/casas/<slug>`: the Casa, `unknown` when there is none the Dono is in
  * (the 404), null when the engine cannot run. */
-async function householdPage(household: string, households: Households, owner: Owner): Promise<HouseholdPage | 'unknown' | null> {
+async function householdPage(
+  household: string,
+  households: Households,
+  owner: Owner,
+): Promise<HouseholdPage | 'unknown' | null> {
   const [found, people, pickable, services, history] = await Promise.all([
     households.read(household, owner),
     households.people(),
@@ -803,7 +958,10 @@ async function householdPage(household: string, households: Households, owner: O
     households.services(),
     households.history(household, owner),
   ])
-  if (found.exitCode !== 0) return found.output.error.code === 'unknown_household' ? 'unknown' : failed(found)
+  if (found.exitCode !== 0)
+    return found.output.error.code === 'unknown_household'
+      ? 'unknown'
+      : failed(found)
   if (people.exitCode !== 0) return failed(people)
   if (pickable.exitCode !== 0) return failed(pickable)
   const h = found.output
@@ -822,15 +980,20 @@ async function householdPage(household: string, households: Households, owner: O
 
 /** The Casa's Sessions with names for slugs; null when they did not
  * open (logged). */
-function historyOf(history: Outcome<HouseholdHistory>, people: readonly HouseholdPerson[]): HouseholdHistoryView | null {
+function historyOf(
+  history: Outcome<HouseholdHistory>,
+  people: readonly HouseholdPerson[],
+): HouseholdHistoryView | null {
   if (history.exitCode !== 0) return failed(history)
-  const nameOf = (slug: string) => people.find((p) => p.person === slug)?.name ?? slug
+  const nameOf = (slug: string) =>
+    people.find((p) => p.person === slug)?.name ?? slug
   return {
     sessions: history.output.sessions.map((s) => ({
       id: s.id,
       date: s.date,
       open: s.open,
-      film: s.chosen === null ? null : (s.chosenTitle ?? HISTORY.outsideCatalog),
+      film:
+        s.chosen === null ? null : (s.chosenTitle ?? HISTORY.outsideCatalog),
       reactions: s.reactions.map((r) => ({
         name: nameOf(r.person),
         rating: r.rating,
@@ -855,7 +1018,10 @@ function historyOf(history: Outcome<HouseholdHistory>, people: readonly Househol
 
 /** The Casa's Serviços by name, and the list to pick from; without the
  * list (the log says why when it failed), each keeps its id. */
-function servicesOf(household: HouseholdJson, services: Outcome<StreamingServicesJson>): HouseholdServices {
+function servicesOf(
+  household: HouseholdJson,
+  services: Outcome<StreamingServicesJson>,
+): HouseholdServices {
   if (services.exitCode !== 0) logEngineError(services)
   const offered = services.exitCode === 0 ? services.output.services : null
   return {
@@ -917,7 +1083,10 @@ async function householdCreateAction(
   return destination(`${householdPath(made.output)}?feito=criada`)
 }
 
-const NOTICES: Record<Exclude<HouseholdAction['kind'], 'delete'>, HouseholdNotice> = {
+const NOTICES: Record<
+  Exclude<HouseholdAction['kind'], 'delete'>,
+  HouseholdNotice
+> = {
   rename: 'renomeada',
   add: 'posta',
   remove: 'tirada',
@@ -937,13 +1106,19 @@ async function householdAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const back = (query: string) => destination(`${householdPath(household)}?${query}`)
+  const back = (query: string) =>
+    destination(`${householdPath(household)}?${query}`)
   const action = parseHouseholdAction(request.data)
   if (typeof action === 'string') return back(`erro=${action}`)
   const done = await households.act(household, action, poster)
-  if (done.exitCode !== 0) return done.output.error.code === 'unknown_household' ? goneTo() : back(`erro=${refusalOf(done)}`)
-  if (action.kind === 'delete') return destination(`${HOUSEHOLDS_PATH}?feito=excluida`)
-  if (action.kind === 'remove' && action.person === poster.person) return destination(HOUSEHOLDS_PATH)
+  if (done.exitCode !== 0)
+    return done.output.error.code === 'unknown_household'
+      ? goneTo()
+      : back(`erro=${refusalOf(done)}`)
+  if (action.kind === 'delete')
+    return destination(`${HOUSEHOLDS_PATH}?feito=excluida`)
+  if (action.kind === 'remove' && action.person === poster.person)
+    return destination(HOUSEHOLDS_PATH)
   return back(`feito=${NOTICES[action.kind]}`)
 }
 
@@ -951,18 +1126,24 @@ async function householdAction(
 
 const appHouseholds = () => householdsFromEngine(appEngine())
 
-export const appHouseholdsList = (owner: Owner) => householdsList(appHouseholds(), owner)
+export const appHouseholdsList = (owner: Owner) =>
+  householdsList(appHouseholds(), owner)
 
-export const appNewHouseholdPage = (owner: Owner) => newHouseholdPage(appHouseholds(), owner)
+export const appNewHouseholdPage = (owner: Owner) =>
+  newHouseholdPage(appHouseholds(), owner)
 
-export const appHouseholdPage = (household: string, owner: Owner) => householdPage(household, appHouseholds(), owner)
+export const appHouseholdPage = (household: string, owner: Owner) =>
+  householdPage(household, appHouseholds(), owner)
 
 export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
   const { owner, origin } = await identity(request.http)
   return householdCreateAction(request, owner, appHouseholds(), origin)
 }
 
-export const serveHouseholdAction = async (request: HouseholdActionCommand, household: string) => {
+export const serveHouseholdAction = async (
+  request: HouseholdActionCommand,
+  household: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return householdAction(request, household, owner, appHouseholds(), origin)
 }

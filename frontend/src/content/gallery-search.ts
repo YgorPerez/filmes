@@ -17,8 +17,17 @@ import type {
   NameRoleFilms,
 } from '@filmes/engine'
 import { type RateModeInput, within, field } from './form-fields'
-import type { NominateFromGalleryInput, MarkSeenInput, ToggleWatchlistInput } from '#/content/gallery'
-import type { MutationFields, ProgramsInput, RateInput, LinkSeenCheckInput } from '#/content/form-fields'
+import type {
+  NominateFromGalleryInput,
+  MarkSeenInput,
+  ToggleWatchlistInput,
+} from '#/content/gallery'
+import type {
+  MutationFields,
+  ProgramsInput,
+  RateInput,
+  LinkSeenCheckInput,
+} from '#/content/form-fields'
 import type { RequestCommand } from './session-mutations'
 import type { QueueActionCommand } from './operations'
 
@@ -48,7 +57,12 @@ export type ListOptions = {
 }
 
 /** The fields of each group: what it includes and what it excludes. */
-export type ListParams = Readonly<Record<ListFilterField, { readonly include: string; readonly exclude: string }>>
+export type ListParams = Readonly<
+  Record<
+    ListFilterField,
+    { readonly include: string; readonly exclude: string }
+  >
+>
 
 /** The groups in the order the sheet shows them. */
 export const LIST_GROUPS = [
@@ -68,7 +82,15 @@ export const LIST_GROUPS = [
 ] as const satisfies ReadonlyArray<ListFilterField>
 
 /** The groups of Origem e prêmios. */
-export const ORIGIN_GROUPS = ['countries', 'languages', 'awards', 'curatedLists', 'sagas', 'composers', 'studios'] as const
+export const ORIGIN_GROUPS = [
+  'countries',
+  'languages',
+  'awards',
+  'curatedLists',
+  'sagas',
+  'composers',
+  'studios',
+] as const
 
 const pair = (include: string) => ({ include, exclude: `sem-${include}` })
 
@@ -113,7 +135,8 @@ const VALID: Readonly<Record<ListFilterField, (value: string) => boolean>> = {
   studios: (v) => QID.test(v),
   curatedLists: (v) => QID.test(v),
   awards: (v) => /^Q\d+(-indicado)?$/.test(v),
-  decades: (v) => /^\d{4}$/.test(v) && Number(v) % 10 === 0 && Number(v) >= 1870,
+  decades: (v) =>
+    /^\d{4}$/.test(v) && Number(v) % 10 === 0 && Number(v) >= 1870,
   services: (v) => /^[1-9]\d{0,8}$/.test(v),
 }
 
@@ -131,22 +154,31 @@ function readValues(value: unknown, group: ListFilterField): string[] {
 }
 
 /** The sheet's state: per group, per value, included or excluded. */
-export type ListState = Readonly<Record<string, Readonly<Record<string, 'include' | 'exclude'>>>>
+export type ListState = Readonly<
+  Record<string, Readonly<Record<string, 'include' | 'exclude'>>>
+>
 
 /** The plain form's three-way field of one value (#1294): the group's
  * include field, `~` and the value, as `genero~Drama`. A radio group per
  * value, so `TRI.include` (`so`), `TRI.exclude` (`sem`) or empty, "tanto
  * faz"; a value she never touched sends nothing. */
-export const triName = (params: ListParams, group: ListFilterField) => `${params[group].include}~`
+export const triName = (params: ListParams, group: ListFilterField) =>
+  `${params[group].include}~`
 
 export const TRI = { include: 'so', exclude: 'sem' } as const
 
 /** The last word of a field, a form's repeated one as its last value. */
-const lastOf = (value: unknown): unknown => (Array.isArray(value) ? value.at(-1) : value)
+const lastOf = (value: unknown): unknown =>
+  Array.isArray(value) ? value.at(-1) : value
 
 /** The three-way fields of `group` in `source` over `values`: each one
  * sets its value, empty takes it out. */
-function readTri(source: Readonly<Record<string, unknown>>, prefix: string, group: ListFilterField, values: Record<string, 'include' | 'exclude'>) {
+function readTri(
+  source: Readonly<Record<string, unknown>>,
+  prefix: string,
+  group: ListFilterField,
+  values: Record<string, 'include' | 'exclude'>,
+) {
   for (const [key, raw] of Object.entries(source)) {
     if (!key.startsWith(prefix)) continue
     const value = key.slice(prefix.length).trim()
@@ -161,12 +193,17 @@ function readTri(source: Readonly<Record<string, unknown>>, prefix: string, grou
 /** The state the fields of `source` say (an address's query, or a form's
  * fields as `fieldsOf` reads them); a value both included and excluded is
  * excluded, and a three-way field (`triName`) says last. */
-export function listStateOf(source: Readonly<Record<string, unknown>>, params: ListParams): ListState {
+export function listStateOf(
+  source: Readonly<Record<string, unknown>>,
+  params: ListParams,
+): ListState {
   const state: Record<string, Record<string, 'include' | 'exclude'>> = {}
   for (const group of LIST_GROUPS) {
     const values: Record<string, 'include' | 'exclude'> = {}
-    for (const v of readValues(source[params[group].include], group)) values[v] = 'include'
-    for (const v of readValues(source[params[group].exclude], group)) values[v] = 'exclude'
+    for (const v of readValues(source[params[group].include], group))
+      values[v] = 'include'
+    for (const v of readValues(source[params[group].exclude], group))
+      values[v] = 'exclude'
     readTri(source, triName(params, group), group, values)
     if (Object.keys(values).length > 0) state[group] = values
   }
@@ -176,18 +213,26 @@ export function listStateOf(source: Readonly<Record<string, unknown>>, params: L
 /** A form's fields by name, a repeated one as the list of its values. */
 export function fieldsOf(form: MutationFields): Record<string, string[]> {
   const fields: Record<string, string[]> = {}
-  for (const [key, value] of form) if (typeof value === 'string') (fields[key] ??= []).push(value)
+  for (const [key, value] of form)
+    if (typeof value === 'string') (fields[key] ??= []).push(value)
   return fields
 }
 
-const sideOf = (state: ListState, group: string, side: 'include' | 'exclude'): string[] =>
+const sideOf = (
+  state: ListState,
+  group: string,
+  side: 'include' | 'exclude',
+): string[] =>
   Object.entries(state[group] ?? {})
     .filter(([, s]) => s === side)
     .map(([value]) => value)
 
 /** The fields of the state, each a comma list, for an address: only the
  * fields with a value. */
-function listQueryOf(state: ListState, params: ListParams): Record<string, string> {
+function listQueryOf(
+  state: ListState,
+  params: ListParams,
+): Record<string, string> {
   const query: Record<string, string> = {}
   for (const group of LIST_GROUPS)
     for (const side of ['include', 'exclude'] as const) {
@@ -198,9 +243,16 @@ function listQueryOf(state: ListState, params: ListParams): Record<string, strin
 }
 
 /** The fields of the state as a form posts them: one per value. */
-export function listFieldsOf(state: ListState, params: ListParams): ReadonlyArray<readonly [string, string]> {
+export function listFieldsOf(
+  state: ListState,
+  params: ListParams,
+): ReadonlyArray<readonly [string, string]> {
   return LIST_GROUPS.flatMap((group) =>
-    (['include', 'exclude'] as const).flatMap((side) => sideOf(state, group, side).map((value) => [params[group][side], value] as const)),
+    (['include', 'exclude'] as const).flatMap((side) =>
+      sideOf(state, group, side).map(
+        (value) => [params[group][side], value] as const,
+      ),
+    ),
   )
 }
 
@@ -209,7 +261,11 @@ export const NOMINATED = '-indicado'
 
 /** One side of the state as the engine's `ListFilter`; an award's
  * `-indicado` left out (the request's `awardStatus` says it). */
-function filterOf(state: ListState, side: 'include' | 'exclude', only: ReadonlyArray<ListFilterField>): ListFilter | undefined {
+function filterOf(
+  state: ListState,
+  side: 'include' | 'exclude',
+  only: ReadonlyArray<ListFilterField>,
+): ListFilter | undefined {
   const entries = only.flatMap((group) => {
     const values = sideOf(state, group, side)
     if (values.length === 0) return []
@@ -221,12 +277,17 @@ function filterOf(state: ListState, side: 'include' | 'exclude', only: ReadonlyA
           : values
     return [[group, typed] as const]
   })
-  return entries.length === 0 ? undefined : (Object.fromEntries(entries) as ListFilter)
+  return entries.length === 0
+    ? undefined
+    : (Object.fromEntries(entries) as ListFilter)
 }
 
 /** The state as the engine's `ListFilters`, of the groups `only` (all of
  * them when absent); nothing when no value is on. */
-export function listFiltersOf(state: ListState, only: ReadonlyArray<ListFilterField> = LIST_GROUPS): ListFilters | undefined {
+export function listFiltersOf(
+  state: ListState,
+  only: ReadonlyArray<ListFilterField> = LIST_GROUPS,
+): ListFilters | undefined {
   const include = filterOf(state, 'include', only)
   const exclude = filterOf(state, 'exclude', only)
   if (include === undefined && exclude === undefined) return undefined
@@ -237,10 +298,13 @@ export function listFiltersOf(state: ListState, only: ReadonlyArray<ListFilterFi
 }
 
 /** Whether an included award asks for its nominees. */
-const asksNominees = (state: ListState) => sideOf(state, 'awards', 'include').some((v) => v.endsWith(NOMINATED))
+const asksNominees = (state: ListState) =>
+  sideOf(state, 'awards', 'include').some((v) => v.endsWith(NOMINATED))
 
 /** The state of `filters` (a Session's, #988), for the sheet. */
-export function listStateOfFilters(filters: ListFilters | undefined): ListState {
+export function listStateOfFilters(
+  filters: ListFilters | undefined,
+): ListState {
   const state: Record<string, Record<string, 'include' | 'exclude'>> = {}
   for (const side of ['include', 'exclude'] as const)
     for (const group of LIST_GROUPS)
@@ -260,7 +324,11 @@ export function listStateOfFilters(filters: ListFilters | undefined): ListState 
 
 /** Why a Programa was not saved, in the form's `?erro=`: no name or a name
  * too long, a name another Programa has, nothing marked. */
-export const PROGRAM_SAVE_REFUSALS = ['programa-nome', 'programa-usado', 'programa-vazio'] as const
+export const PROGRAM_SAVE_REFUSALS = [
+  'programa-nome',
+  'programa-usado',
+  'programa-vazio',
+] as const
 export type ProgramSaveRefusal = (typeof PROGRAM_SAVE_REFUSALS)[number]
 
 /** What Meu gosto hears back in `?programa=`: done, or why not (a field
@@ -283,16 +351,23 @@ export const isProgramAnswer = within(PROGRAM_ANSWERS)
 export const PROGRAMS_ACTION = '/meu-gosto/programas/enviar'
 
 /** Where they come back to: Meu gosto at its "Programas". */
-export const programsBack = (answer: ProgramAnswer) => `/meu-gosto?programa=${answer}#programas`
+export const programsBack = (answer: ProgramAnswer) =>
+  `/meu-gosto?programa=${answer}#programas`
 
 /** Whether a session form asks to save itself as a Programa: by its
  * button, or by Enter while the name field holds one (Enter elsewhere, with
  * no name, sends the form as always). */
 export function programSaveAsked(form: RequestCommand['data']): boolean {
-  return form.saveProgram === 'sim' || (form.key === 'enter' && Boolean(form.programName?.trim()))
+  return (
+    form.saveProgram === 'sim' ||
+    (form.key === 'enter' && Boolean(form.programName?.trim()))
+  )
 }
 
-export type ProgramAction = { kind: 'edit'; name: string; previous: string } | { kind: 'remove'; name: string } | { kind: 'restore' }
+export type ProgramAction =
+  | { kind: 'edit'; name: string; previous: string }
+  | { kind: 'remove'; name: string }
+  | { kind: 'restore' }
 
 /** Meu gosto's form as an action; null for one it does not send. A new
  * name left empty is the engine's to refuse. What an edit marks is read
@@ -302,7 +377,9 @@ export function parseProgramAction(form: ProgramsInput): ProgramAction | null {
   switch (form.action) {
     case 'editar': {
       const previous = form.previous?.trim() || undefined
-      return previous === undefined ? null : { kind: 'edit', name: name ?? '', previous }
+      return previous === undefined
+        ? null
+        : { kind: 'edit', name: name ?? '', previous }
     }
     case 'tirar':
       return name === undefined ? null : { kind: 'remove', name }
@@ -361,7 +438,9 @@ export const isRatingRefusal = within(RATING_REFUSALS)
 /** How many Notas were written, from `?feito=`. */
 export const writtenCount = (value: unknown): number | undefined => {
   const text = typeof value === 'number' ? String(value) : value
-  return typeof text === 'string' && /^\d{1,4}$/.test(text) ? Number(text) : undefined
+  return typeof text === 'string' && /^\d{1,4}$/.test(text)
+    ? Number(text)
+    : undefined
 }
 
 // What the Quem já viu? grid posts (#543): each marked film as `filme` with its Nota in `nota-<id>`, and a marked
@@ -373,13 +452,16 @@ export const SAGA_FILM_FIELD = 'saga-filme'
 
 /** A Nota of 1 to 10, or undefined. */
 const ratingOf = (value: unknown): number | undefined => {
-  if (typeof value !== 'string' || !/^(?:[1-9]|10)$/.test(value)) return undefined
+  if (typeof value !== 'string' || !/^(?:[1-9]|10)$/.test(value))
+    return undefined
   return Number(value)
 }
 
 /** The films to record: each single film with its Nota (one without is
  * dropped), then each saga film, with the Nota it was given, if any. */
-export function seenCheckFilms(form: LinkSeenCheckInput): { film: string; rating?: number }[] {
+export function seenCheckFilms(
+  form: LinkSeenCheckInput,
+): { film: string; rating?: number }[] {
   const single = form.films.flatMap((film) => {
     const rating = ratingOf(form.ratings[`nota-${film}`]?.[0])
     return rating === undefined ? [] : [{ film, rating }]
@@ -443,7 +525,9 @@ export function csvMappingOf(form: MutationFields): CsvMapping | null {
  * Windows encoding a spreadsheet saves in. */
 export function csvTextOf(bytes: Uint8Array): string {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, '')
+    return new TextDecoder('utf-8', { fatal: true })
+      .decode(bytes)
+      .replace(/^﻿/, '')
   } catch {
     return new TextDecoder('windows-1252').decode(bytes)
   }
@@ -489,10 +573,15 @@ const GUESSES: Readonly<Record<CsvColumn, RegExp>> = {
   rating: /^(?:nota|rating|your rating|avalia[cç][aã]o|score)$/i,
 }
 
-export const guessColumn = (columns: readonly string[], of: CsvColumn): string => columns.find((name) => GUESSES[of].test(name.trim())) ?? ''
+export const guessColumn = (
+  columns: readonly string[],
+  of: CsvColumn,
+): string => columns.find((name) => GUESSES[of].test(name.trim())) ?? ''
 
 /** The preview as the page shows it, or why it could not be made. */
-export type CsvPreviewAnswer = { ok: true; preview: CsvPreview } | { ok: false; message: string }
+export type CsvPreviewAnswer =
+  | { ok: true; preview: CsvPreview }
+  | { ok: false; message: string }
 
 /** What the mapper asks the server for the preview. */
 export type CsvPreviewRequest = {
@@ -502,17 +591,23 @@ export type CsvPreviewRequest = {
   mapping: CsvMapping
 }
 
-export type CsvPreviewer = (request: CsvPreviewRequest) => Promise<CsvPreviewAnswer>
+export type CsvPreviewer = (
+  request: CsvPreviewRequest,
+) => Promise<CsvPreviewAnswer>
 
 const KINDS = new Set<string>(Object.values(CSV_KINDS))
 const SCALE_VALUES = new Set<unknown>([5, 10, 100])
 const MAX_TEXT = 20 * 1024 * 1024
 
-const optional = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
+const optional = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined
 
 /** The preview request a server function takes; anything else throws. */
 export function csvPreviewRequest(value: unknown): CsvPreviewRequest {
-  const { person, original, text, mapping } = (value ?? {}) as Record<string, unknown>
+  const { person, original, text, mapping } = (value ?? {}) as Record<
+    string,
+    unknown
+  >
   const map = (mapping ?? {}) as Record<string, unknown>
   if (
     typeof person !== 'string' ||
@@ -587,7 +682,10 @@ const LETTERBOXD_USER = '[A-Za-z0-9_]+'
 
 const USER_FORMS = [
   new RegExp(`^@?(${LETTERBOXD_USER})$`),
-  new RegExp(`^(?:https?://)?(?:www\\.)?letterboxd\\.com/(${LETTERBOXD_USER})(?:[/?#].*)?$`, 'i'),
+  new RegExp(
+    `^(?:https?://)?(?:www\\.)?letterboxd\\.com/(${LETTERBOXD_USER})(?:[/?#].*)?$`,
+    'i',
+  ),
 ]
 
 /** The user in what the Dono typed: `ygorperez`, `@ygorperez` or the
@@ -606,7 +704,10 @@ const TRAKT_USER = '[A-Za-z0-9][A-Za-z0-9_.-]*'
 
 const TRAKT_FORMS = [
   new RegExp(`^@?(${TRAKT_USER})$`),
-  new RegExp(`^(?:https?://)?(?:www\\.|app\\.)?trakt\\.tv/users/(${TRAKT_USER})(?:[/?#].*)?$`, 'i'),
+  new RegExp(
+    `^(?:https?://)?(?:www\\.|app\\.)?trakt\\.tv/users/(${TRAKT_USER})(?:[/?#].*)?$`,
+    'i',
+  ),
 ]
 
 /** The user in what the Dono typed: `olga`, `@olga` or the profile's
@@ -624,22 +725,34 @@ function traktUser(typed: string): string | null {
 const DEFAULT_DISCARD_REASON = 'ignorar'
 
 /** Why an import form cannot run, before the engine sees it. */
-type ImportFormError = 'pedido' | 'arquivo' | 'consentimento' | 'usuario' | 'trakt-usuario'
+type ImportFormError =
+  | 'pedido'
+  | 'arquivo'
+  | 'consentimento'
+  | 'usuario'
+  | 'trakt-usuario'
 
 /** The form → the action. An upload with no file is `arquivo`; the RSS
  * with something that is no Letterboxd user is `usuario`, and without the
  * Pessoa's consent `consentimento`, unless `own` (the Dono's own page,
  * where she answers for herself). */
-export async function parseImport(form: MutationFields, own = false): Promise<ImportAction | ImportFormError> {
+export async function parseImport(
+  form: MutationFields,
+  own = false,
+): Promise<ImportAction | ImportFormError> {
   const parse = IMPORT_PARSERS.get(field(form, 'acao') ?? '')
   return parse ? parse(form, own) : 'pedido'
 }
 
-type ImportParser = (form: MutationFields, own: boolean) => ImportAction | ImportFormError | Promise<ImportAction | ImportFormError>
+type ImportParser = (
+  form: MutationFields,
+  own: boolean,
+) => ImportAction | ImportFormError | Promise<ImportAction | ImportFormError>
 
 /** Whether the Pessoa said yes to reading her profile: on the Dono's own
  * page (`own`) she answers for herself. */
-const consented = (form: MutationFields, own: boolean) => own || field(form, 'consentimento') === 'sim'
+const consented = (form: MutationFields, own: boolean) =>
+  own || field(form, 'consentimento') === 'sim'
 
 /** The file of the form, or null without one. */
 const uploadOf = async (form: MutationFields, fallback: string) => {
@@ -697,7 +810,9 @@ const IMPORT_PARSERS: ReadonlyMap<string, ImportParser> = new Map([
   ['csv', parseCsv],
 ])
 
-export function parseQueue(form: QueueActionCommand['data']): QueueAction | null {
+export function parseQueue(
+  form: QueueActionCommand['data'],
+): QueueAction | null {
   const action = form.action?.trim() || undefined
   if (action === 'reprocessar') return { kind: 'reprocess' }
   const id = form.id?.trim() || undefined
@@ -836,11 +951,20 @@ export type ImportForm = (typeof IMPORT_FORMS)[number]
 /** The form a refusal shows under: the profile's are the profile's, an
  * upload's the upload that was sent (`sent`, the Letterboxd one when it is
  * not known); the others belong to the page. */
-export function refusedForm(refusal: ImportRefusal, sent: ImportForm | undefined): ImportForm | null {
+export function refusedForm(
+  refusal: ImportRefusal,
+  sent: ImportForm | undefined,
+): ImportForm | null {
   if (sent === 'trakt') return 'trakt'
-  if (sent === 'csv' && ['arquivo', 'origem', 'grande', 'pedido'].includes(refusal)) return 'csv'
-  if (['consentimento', 'usuario', 'rss', 'fonte'].includes(refusal)) return 'perfil'
-  if (['arquivo', 'origem', 'grande'].includes(refusal)) return sent === 'outro' || sent === 'trakt-zip' ? sent : 'letterboxd'
+  if (
+    sent === 'csv' &&
+    ['arquivo', 'origem', 'grande', 'pedido'].includes(refusal)
+  )
+    return 'csv'
+  if (['consentimento', 'usuario', 'rss', 'fonte'].includes(refusal))
+    return 'perfil'
+  if (['arquivo', 'origem', 'grande'].includes(refusal))
+    return sent === 'outro' || sent === 'trakt-zip' ? sent : 'letterboxd'
   return null
 }
 
@@ -852,7 +976,12 @@ export const isQueueRefusal = within(QUEUE_REFUSALS)
 
 /** A count of the query: a whole number, or nothing. */
 export const countOf = (value: unknown): number | undefined => {
-  const n = typeof value === 'number' ? value : typeof value === 'string' && /^[0-9]+$/.test(value) ? Number(value) : NaN
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^[0-9]+$/.test(value)
+        ? Number(value)
+        : NaN
   return Number.isSafeInteger(n) && n >= 0 ? n : undefined
 }
 
@@ -863,7 +992,13 @@ export type ChangedRating = { title: string; from: number; to: number }
 /** The changed Notas in the query: `Maré Baixa (2015)~9~1`, joined by
  * `|`; nothing when none changed. */
 export const changesParam = (changes: readonly ChangedRating[] = []) =>
-  changes.length === 0 ? undefined : changes.map(({ title, from, to }) => [title.replaceAll(/[~|]/g, ' '), from, to].join('~')).join('|')
+  changes.length === 0
+    ? undefined
+    : changes
+        .map(({ title, from, to }) =>
+          [title.replaceAll(/[~|]/g, ' '), from, to].join('~'),
+        )
+        .join('|')
 
 const NOTE = /^(?:10|[1-9])$/
 
@@ -873,7 +1008,9 @@ const changesOf = (value: unknown): ChangedRating[] =>
     ? []
     : value.split('|').flatMap((entry) => {
         const [title, from, to] = entry.split('~')
-        return title && from && to && NOTE.test(from) && NOTE.test(to) ? [{ title, from: Number(from), to: Number(to) }] : []
+        return title && from && to && NOTE.test(from) && NOTE.test(to)
+          ? [{ title, from: Number(from), to: Number(to) }]
+          : []
       })
 
 export { IMPORT_REFUSALS }
@@ -884,7 +1021,8 @@ export const TRAKT_DISCONNECT = '/trakt/desconectar'
 
 const ERRORS = ['login', 'trakt', 'consentimento'] as const
 export type TraktError = (typeof ERRORS)[number]
-export const isTraktError = (value: unknown): value is TraktError => (ERRORS as readonly unknown[]).includes(value)
+export const isTraktError = (value: unknown): value is TraktError =>
+  (ERRORS as readonly unknown[]).includes(value)
 
 // The Galeria's query (#556, map #452): every filter lives in the address, so a filtered Galeria is a link. The pages
 // are not in it: the app adds them as the grid scrolls (#894). What the query says becomes `browseCatalog`'s request.
@@ -894,7 +1032,16 @@ export const isTraktError = (value: unknown): value is TraktError => (ERRORS as 
 export const GALLERY_PATH = '/explorar'
 
 /** The orders, in the Ordenar menu's order (#1543). */
-export const GALLERY_SORTS = ['votos', 'prevista', 'nota', 'ano', 'antigos', 'curtos', 'longos', 'titulo'] as const
+export const GALLERY_SORTS = [
+  'votos',
+  'prevista',
+  'nota',
+  'ano',
+  'antigos',
+  'curtos',
+  'longos',
+  'titulo',
+] as const
 type GallerySort = (typeof GALLERY_SORTS)[number]
 
 const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
@@ -979,14 +1126,20 @@ export type GallerySearch = ListFields & {
 export const GALLERY_AGE_RATINGS = ['L', 10, 12, 14, 16] as const
 type GalleryAgeRating = (typeof GALLERY_AGE_RATINGS)[number]
 
-const ageRating = (value: unknown) => GALLERY_AGE_RATINGS.find((badge) => String(badge) === String(value))
+const ageRating = (value: unknown) =>
+  GALLERY_AGE_RATINGS.find((badge) => String(badge) === String(value))
 
 /** The engine's badge of the query's. */
 const badgeOf = (rating: GalleryAgeRating) => String(rating) as ClassIndRating
 
 /** The offers a service filter may count (#1177), as the address names
  * them, in the order it writes them. */
-export const GALLERY_OFFERS = ['assinatura', 'gratis', 'aluguel', 'compra'] as const
+export const GALLERY_OFFERS = [
+  'assinatura',
+  'gratis',
+  'aluguel',
+  'compra',
+] as const
 export type GalleryOffer = (typeof GALLERY_OFFERS)[number]
 
 /** What counts with no `oferta`: as before the choice (#559). */
@@ -1009,7 +1162,9 @@ export function offerField(chosen: ReadonlyArray<string>): string | undefined {
 /** The offers that count for the query: its own, or the default. A
  * form's repeated `oferta` reaches a first render as a list, before the
  * address is rewritten as a comma list. */
-export function offersOf(search: { readonly oferta?: string | ReadonlyArray<string> }): ReadonlyArray<GalleryOffer> {
+export function offersOf(search: {
+  readonly oferta?: string | ReadonlyArray<string>
+}): ReadonlyArray<GalleryOffer> {
   if (search.oferta === undefined) return DEFAULT_OFFERS
   const chosen = [search.oferta].flat().flatMap((value) => value.split(','))
   return GALLERY_OFFERS.filter((offer) => chosen.includes(offer))
@@ -1018,8 +1173,11 @@ export function offersOf(search: { readonly oferta?: string | ReadonlyArray<stri
 /** The address's `oferta` (a form's repeated field, or a comma list),
  * which only a service filter reads: with none on, it is dropped. */
 function offers(value: unknown, lists: Readonly<Record<string, unknown>>) {
-  if (lists.servico === undefined && lists['sem-servico'] === undefined) return undefined
-  const values = (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string').flatMap((v) => v.split(','))
+  if (lists.servico === undefined && lists['sem-servico'] === undefined)
+    return undefined
+  const values = (Array.isArray(value) ? value : [value])
+    .filter((v): v is string => typeof v === 'string')
+    .flatMap((v) => v.split(','))
   return offerField(values)
 }
 
@@ -1045,7 +1203,12 @@ const KEYS = [
 
 /** A number from the URL (a string) or from the router (already a number). */
 const numberOf = (value: unknown): number | undefined => {
-  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN
   return Number.isFinite(n) ? n : undefined
 }
 
@@ -1069,19 +1232,27 @@ function titleQuery(value: unknown) {
   return text === '' ? undefined : text
 }
 
-const sort = (value: unknown) => GALLERY_SORTS.find((s) => s === value && s !== 'votos')
+const sort = (value: unknown) =>
+  GALLERY_SORTS.find((s) => s === value && s !== 'votos')
 
 /** A list field of digits alone (one decade, one service) as a number:
  * the router writes a string that reads as a number in quotes
  * (`decada=%221990%22`), and a number plainly (`decada=1990`), so the
  * address stays the one a link writes (#1040). */
 const plainly = (lists: Readonly<Record<string, string>>) =>
-  Object.fromEntries(Object.entries(lists).map(([key, value]) => [key, /^\d+$/.test(value) ? Number(value) : value]))
+  Object.fromEntries(
+    Object.entries(lists).map(([key, value]) => [
+      key,
+      /^\d+$/.test(value) ? Number(value) : value,
+    ]),
+  )
 
 /** The Galeria's query from the address; a value that is not a filter's
  * is dropped, so a broken link opens the plain Galeria. */
 export function gallerySearch(search: Record<string, unknown>): GallerySearch {
-  const lists = plainly(listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS))
+  const lists = plainly(
+    listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS),
+  )
   const read: Record<string, unknown> = {
     tipo: search.tipo === 'serie' ? 'serie' : undefined,
     q: titleQuery(search.q),
@@ -1091,30 +1262,48 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     classificacao: ageRating(search.classificacao),
     oferta: offers(search.oferta, lists),
     ano: GALLERY_YEARS.find((year) => year === search.ano),
-    visto: search.visto === 'sim' || search.visto === 'nao' ? search.visto : undefined,
+    visto:
+      search.visto === 'sim' || search.visto === 'nao'
+        ? search.visto
+        : undefined,
     lista_id:
-      (typeof search.lista_id === 'string' || typeof search.lista_id === 'number') && /^[0-9a-f]{10}$/.test(String(search.lista_id))
+      (typeof search.lista_id === 'string' ||
+        typeof search.lista_id === 'number') &&
+      /^[0-9a-f]{10}$/.test(String(search.lista_id))
         ? String(search.lista_id)
         : undefined,
     lista: search.lista === 'sim' ? 'sim' : undefined,
     maior_nota: search.maior_nota === 'sim' ? 'sim' : undefined,
     ordem: sort(search.ordem),
   }
-  return Object.fromEntries(KEYS.flatMap((key) => (read[key] === undefined ? [] : [[key, read[key]]]))) as GallerySearch
+  return Object.fromEntries(
+    KEYS.flatMap((key) => (read[key] === undefined ? [] : [[key, read[key]]])),
+  ) as GallerySearch
 }
 
 /** The list filters of the query, as the filter sheet holds them. */
-export const galleryListState = (search: GallerySearch): ListState => listStateOf(search, GALLERY_PARAMS)
+export const galleryListState = (search: GallerySearch): ListState =>
+  listStateOf(search, GALLERY_PARAMS)
 
 /** The query with the list filters of `state` in place of its own. */
-export function withListState(search: GallerySearch, state: ListState): GallerySearch {
-  const rest = Object.fromEntries(Object.entries(search).filter(([key]) => !(LIST_KEYS as readonly string[]).includes(key)))
+export function withListState(
+  search: GallerySearch,
+  state: ListState,
+): GallerySearch {
+  const rest = Object.fromEntries(
+    Object.entries(search).filter(
+      ([key]) => !(LIST_KEYS as readonly string[]).includes(key),
+    ),
+  )
   return gallerySearch({ ...rest, ...listQueryOf(state, GALLERY_PARAMS) })
 }
 
 /** `browseCatalog`'s request for the query, about the Pessoa `person`
  * (whoever looks), with no page: the platform walks the pages. */
-export function browseRequestOf(search: GallerySearch, person: string): BrowseRequest {
+export function browseRequestOf(
+  search: GallerySearch,
+  person: string,
+): BrowseRequest {
   const state = galleryListState(search)
   const lists = listFiltersOf(state)
   return {
@@ -1122,7 +1311,9 @@ export function browseRequestOf(search: GallerySearch, person: string): BrowseRe
     ...(search.q !== undefined && { q: search.q }),
     ...lists,
     ...(state.awards !== undefined && {
-      awardStatus: asksNominees(state) ? ('nominated' as const) : ('won' as const),
+      awardStatus: asksNominees(state)
+        ? ('nominated' as const)
+        : ('won' as const),
     }),
     ...(search.nota !== undefined && { minRating: search.nota }),
     ...(search.votos !== undefined && { minVotes: search.votos }),
@@ -1133,9 +1324,12 @@ export function browseRequestOf(search: GallerySearch, person: string): BrowseRe
       offerTypes: offersOf(search).map((offer) => OFFER_TYPE[offer]),
     }),
     ...(search.ano !== undefined && {
-      releaseYear: search.ano === 'este' ? ('this' as const) : ('last' as const),
+      releaseYear:
+        search.ano === 'este' ? ('this' as const) : ('last' as const),
     }),
-    ...((search.visto !== undefined || search.lista !== undefined || search.ordem === 'prevista') && {
+    ...((search.visto !== undefined ||
+      search.lista !== undefined ||
+      search.ordem === 'prevista') && {
       person,
     }),
     ...(search.visto !== undefined && {
@@ -1177,8 +1371,10 @@ export type OtherFilter = (typeof OTHER_FILTERS)[number]
 /** How many filters the query turns on: each list value, and each other
  * filter; not the kind, the title search nor the order. */
 export const filtersOn = (search: GallerySearch) =>
-  Object.values(galleryListState(search)).reduce((n, values) => n + Object.keys(values).length, 0) +
-  OTHER_FILTERS.filter((key) => search[key] !== undefined).length
+  Object.values(galleryListState(search)).reduce(
+    (n, values) => n + Object.keys(values).length,
+    0,
+  ) + OTHER_FILTERS.filter((key) => search[key] !== undefined).length
 
 /** The query with only its kind and its title search: "buscar sem os
  * filtros" (#1478). */
@@ -1211,7 +1407,8 @@ const REFUSALS = [
   'falha',
 ] as const
 export type RatingModeRefusal = (typeof REFUSALS)[number]
-const isRefusal = (value: unknown): value is RatingModeRefusal => (REFUSALS as readonly unknown[]).includes(value)
+const isRefusal = (value: unknown): value is RatingModeRefusal =>
+  (REFUSALS as readonly unknown[]).includes(value)
 
 /** The query: the Galeria's filters but "Já vi?", which is always "não". */
 export type RatingModeSearch = Omit<GallerySearch, 'visto'> & {
@@ -1226,10 +1423,15 @@ export type RatingModeSearch = Omit<GallerySearch, 'visto'> & {
   readonly sagas?: 'sim'
 }
 
-const slug = (value: unknown) => (typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value) ? value : undefined)
+const slug = (value: unknown) =>
+  typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value)
+    ? value
+    : undefined
 
 /** The rating mode's query from the address; what is not one is dropped. */
-export function ratingModeSearch(search: Record<string, unknown>): RatingModeSearch {
+export function ratingModeSearch(
+  search: Record<string, unknown>,
+): RatingModeSearch {
   const { visto: _seen, ...filters } = gallerySearch(search)
   const read = {
     ...filters,
@@ -1239,17 +1441,29 @@ export function ratingModeSearch(search: Record<string, unknown>): RatingModeSea
     erro: isRefusal(search.erro) ? search.erro : undefined,
     sagas: search.sagas === 'sim' ? ('sim' as const) : undefined,
   }
-  return Object.fromEntries(Object.entries(read).filter(([, value]) => value !== undefined)) as RatingModeSearch
+  return Object.fromEntries(
+    Object.entries(read).filter(([, value]) => value !== undefined),
+  ) as RatingModeSearch
 }
 
 /** The query `browseCatalog` reads: the filters, and "não vi". */
-export const unseenSearch = ({ pessoa: _p, feito: _f, vistos: _v, erro: _e, sagas: _s, ...filters }: RatingModeSearch): GallerySearch => ({
+export const unseenSearch = ({
+  pessoa: _p,
+  feito: _f,
+  vistos: _v,
+  erro: _e,
+  sagas: _s,
+  ...filters
+}: RatingModeSearch): GallerySearch => ({
   ...filters,
   visto: 'nao',
 })
 
 /** The address of the rating mode (or of `path`, Pronto's) for `search`. */
-export function ratingModeHref(search: RatingModeSearch, path: string = RATING_MODE_PATH): string {
+export function ratingModeHref(
+  search: RatingModeSearch,
+  path: string = RATING_MODE_PATH,
+): string {
   const { visto: _seen, ...filters } = unseenSearch(search)
   const query = new URLSearchParams(galleryHref(filters).split('?')[1] ?? '')
   for (const key of ['pessoa', 'sagas', 'feito', 'vistos', 'erro'] as const) {
@@ -1262,7 +1476,9 @@ export function ratingModeHref(search: RatingModeSearch, path: string = RATING_M
 
 /** The ClassInd badge a child of `age` may see (#1116): the highest one
  * at or under her age, L under 10. */
-export const badgeForAge = (age: number): GalleryAgeRating => GALLERY_AGE_RATINGS.findLast((badge) => (badge === 'L' ? 0 : badge) <= age) ?? 'L'
+export const badgeForAge = (age: number): GalleryAgeRating =>
+  GALLERY_AGE_RATINGS.findLast((badge) => (badge === 'L' ? 0 : badge) <= age) ??
+  'L'
 
 /** The rating mode for Pessoa `slug`: a child (her age, #1116) starts
  * with "Classificação até" at hers, which the Dono may take away. */
@@ -1280,7 +1496,9 @@ const RATING = /^(?:[1-9]|10)$/
 
 /** What Pronto posts: the Notas and the films seen without one, or null
  * when there is nothing or a field holds what the page never sends. */
-export function parseRatingMode(form: RateModeInput): { ratings: GivenRating[]; seen: string[] } | null {
+export function parseRatingMode(
+  form: RateModeInput,
+): { ratings: GivenRating[]; seen: string[] } | null {
   const ratings: GivenRating[] = []
   const seen: string[] = []
   for (const [name, values] of Object.entries(form.marks)) {
@@ -1288,7 +1506,8 @@ export function parseRatingMode(form: RateModeInput): { ratings: GivenRating[]; 
       const [, kind, film] = FIELD.exec(name) ?? []
       const text = value.trim()
       if (kind === 'visto' && film !== undefined) seen.push(film)
-      else if (kind === 'nota' && film !== undefined && RATING.test(text)) ratings.push({ film, rating: Number(text) })
+      else if (kind === 'nota' && film !== undefined && RATING.test(text))
+        ratings.push({ film, rating: Number(text) })
       else return null
     }
   }
@@ -1299,14 +1518,24 @@ export function parseRatingMode(form: RateModeInput): { ratings: GivenRating[]; 
 
 /** Each source the import reads, as the Guia de início's "Traga o seu
  * gosto" names it (#1512): `fonte` on the import page opens its row. */
-export const IMPORT_SOURCES = ['letterboxd', 'trakt', 'imdb', 'netflix', 'tvtime', 'simkl', 'csv'] as const
+export const IMPORT_SOURCES = [
+  'letterboxd',
+  'trakt',
+  'imdb',
+  'netflix',
+  'tvtime',
+  'simkl',
+  'csv',
+] as const
 
 export type ImportSource = (typeof IMPORT_SOURCES)[number]
 
-const isImportSource = (value: unknown): value is ImportSource => (IMPORT_SOURCES as readonly unknown[]).includes(value)
+const isImportSource = (value: unknown): value is ImportSource =>
+  (IMPORT_SOURCES as readonly unknown[]).includes(value)
 
 /** The import page of `path` with the row of `source` open. */
-export const sourcePath = (path: string, source: ImportSource) => `${path}?fonte=${source}`
+export const sourcePath = (path: string, source: ImportSource) =>
+  `${path}?fonte=${source}`
 
 /** The import page's query, as its routes keep it: what the last form
  * did (`feito`, with `novos` (a removal's Fatos out, #932), `notas`, `vistos`, `mudaram`, `mudou`,
@@ -1371,10 +1600,12 @@ export const doneOf = ({
 /** Why `/pessoas` shows a refusal: the Pessoa of a form is gone
  * (`pessoa`), or the one whose CSV was asked for (`baixar`). */
 export type PeopleRefusal = 'pessoa' | 'baixar'
-export const isPeopleRefusal = (value: unknown): value is PeopleRefusal => value === 'pessoa' || value === 'baixar'
+export const isPeopleRefusal = (value: unknown): value is PeopleRefusal =>
+  value === 'pessoa' || value === 'baixar'
 
 /** What `/pessoas` says after a Pessoa was taken out (`?feito=removida`). */
-export const isPeopleNotice = (value: unknown): value is 'removida' => value === 'removida'
+export const isPeopleNotice = (value: unknown): value is 'removida' =>
+  value === 'removida'
 
 // The Galeria's Indicação (#567, map #452): a poster's menu posts to `GALLERY_NOMINATE` the open Session (`sessao`)
 // and the film (`filme`), and gets JSON back (`NominateAnswer`). With no open Session, the menu offers a new one like
@@ -1402,10 +1633,15 @@ type NominateFailure = 'pedido' | 'sessao' | 'indisponivel' | 'falha'
 /** The film entered the Session (`entrou`) or was already on its list
  * (`na-lista`); the engine refused it and says why (`refused`); or it
  * failed. */
-export type NominateAnswer = { readonly nominated: 'entrou' | 'na-lista' } | { readonly refused: string } | { readonly error: NominateFailure }
+export type NominateAnswer =
+  | { readonly nominated: 'entrou' | 'na-lista' }
+  | { readonly refused: string }
+  | { readonly error: NominateFailure }
 
 /** The menu's form, or null for one the page never sends. */
-export function parseNominate(form: NominateFromGalleryInput): NominateRequest | null {
+export function parseNominate(
+  form: NominateFromGalleryInput,
+): NominateRequest | null {
   const session = form.session
   const film = form.film
   if (typeof film !== 'string' || !/^tt\d+$/.test(film)) return null
@@ -1414,7 +1650,8 @@ export function parseNominate(form: NominateFromGalleryInput): NominateRequest |
 }
 
 /** "Nova Sessão com este": the form with the Parecido filled (#473). */
-export const newSessionLike = (film: string) => `/sessoes/nova?parecido=${encodeURIComponent(film)}`
+export const newSessionLike = (film: string) =>
+  `/sessoes/nova?parecido=${encodeURIComponent(film)}`
 
 // The Galeria's one-tap Já vi (#562, map #452): the strip on a poster posts to `GALLERY_SEEN` the film (`filme`) and
 // what she says of it (`nota`: 1 to 10, `sem` for "Vi, sem nota", `reveria` for "Já vi, mas reveria"), or the Fatos
@@ -1451,15 +1688,21 @@ function saidOf(value: string | null): SeenSaid | null {
   return value !== null && /^(10|[1-9])$/.test(value) ? Number(value) : null
 }
 
-const isToken = (value: unknown): value is UndoToken => typeof value === 'string' && /^(seen|stated):[\w:-]{1,128}$/.test(value)
+const isToken = (value: unknown): value is UndoToken =>
+  typeof value === 'string' && /^(seen|stated):[\w:-]{1,128}$/.test(value)
 
 /** The strip's form, or null for one the page never sends. */
 export function parseSeen(form: MarkSeenInput): SeenRequest | null {
   const tokens = form.undo
-  if (tokens.length > 0) return tokens.length <= 2 && tokens.every(isToken) ? { kind: 'undo', tokens } : null
+  if (tokens.length > 0)
+    return tokens.length <= 2 && tokens.every(isToken)
+      ? { kind: 'undo', tokens }
+      : null
   const film = form.film ?? null
   const said = saidOf(form.rating ?? null)
-  return film !== null && /^tt\d+$/.test(film) && said !== null ? { kind: 'mark', film, said } : null
+  return film !== null && /^tt\d+$/.test(film) && said !== null
+    ? { kind: 'mark', film, said }
+    : null
 }
 
 // The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu posts to `GALLERY_WATCHLIST` the film
@@ -1476,14 +1719,23 @@ export interface WatchlistRequest {
 
 /** Why the toggle wrote nothing: `importado` is a film only an imported
  * list has, removed at its service. */
-export type WatchlistRefusal = 'pedido' | 'alvo' | 'importado' | 'indisponivel' | 'falha'
+export type WatchlistRefusal =
+  | 'pedido'
+  | 'alvo'
+  | 'importado'
+  | 'indisponivel'
+  | 'falha'
 
 /** The list the film is on now (`filmes`, or the imported service's
  * name; null for none), or why nothing was written. */
-export type WatchlistAnswer = { readonly watchlist: string | null } | { readonly error: WatchlistRefusal }
+export type WatchlistAnswer =
+  | { readonly watchlist: string | null }
+  | { readonly error: WatchlistRefusal }
 
 /** The toggle's form, or null for one the page never sends. */
-export function parseWatchlist(form: ToggleWatchlistInput): WatchlistRequest | null {
+export function parseWatchlist(
+  form: ToggleWatchlistInput,
+): WatchlistRequest | null {
   const film = form.film
   const on = form.on
   if (typeof film !== 'string' || !/^tt\d+$/.test(film)) return null
@@ -1491,14 +1743,20 @@ export function parseWatchlist(form: ToggleWatchlistInput): WatchlistRequest | n
   return { film, on: on === 'sim' }
 }
 
-const BACK_PATHS = new Set<string>([RATING_MODE_PATH, '/meu-gosto/notas', '/meu-gosto/importar'])
+const BACK_PATHS = new Set<string>([
+  RATING_MODE_PATH,
+  '/meu-gosto/notas',
+  '/meu-gosto/importar',
+])
 
 export function ownerSagaBack(value: string | null) {
   const back = new URL('/meu-gosto/notas', 'https://local.invalid')
   if (!value?.startsWith('/')) return back
   const candidate = URL.parse(value, back)
   if (candidate === null) return back
-  return candidate.origin === back.origin && BACK_PATHS.has(candidate.pathname) ? candidate : back
+  return candidate.origin === back.origin && BACK_PATHS.has(candidate.pathname)
+    ? candidate
+    : back
 }
 
 export function ownerSagaAction(back: string, person?: string) {
@@ -1549,7 +1807,8 @@ export type SagaReaders = {
 export const SAGA_COVERS = 12
 
 /** Whether `value` is a Wikidata id, as a saga's is. */
-export const isSagaId = (value: unknown): value is string => typeof value === 'string' && /^Q\d+$/u.test(value)
+export const isSagaId = (value: unknown): value is string =>
+  typeof value === 'string' && /^Q\d+$/u.test(value)
 
 // The name page's shelves (#1368): each role's newest films, as posters, over the one list of them all. The engine
 // gives each role's films newest first, films without a year last.
@@ -1564,4 +1823,6 @@ export const shelfOf = (role: NameRoleFilms) => role.films.slice(0, SHELF_FILMS)
 export const hasMore = (role: NameRoleFilms) => role.films.length > SHELF_FILMS
 
 /** The films of every shelf, each once: the posters to ask TMDB for. */
-export const shelfFilmIds = (page: NamePage): readonly string[] => [...new Set(page.roles.flatMap((role) => shelfOf(role).map((f) => f.id)))]
+export const shelfFilmIds = (page: NamePage): readonly string[] => [
+  ...new Set(page.roles.flatMap((role) => shelfOf(role).map((f) => f.id))),
+]
