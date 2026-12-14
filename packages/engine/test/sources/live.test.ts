@@ -9,13 +9,23 @@ import {
   Tmdb,
   makeEngine,
   Run,
+  filmCard,
+  filmCards,
+  recommendSession,
+  billboard,
 } from '../../src/index.ts'
-import { useFixture } from '../fixture.ts'
+import {
+  engineRecommendation,
+  film,
+  titles,
+} from '../recommendation/support.ts'
+import { suiteFixture, useFixture } from '../fixture.ts'
 import {
   cacheRows,
   withWarnings,
   OFFLINE,
   RECORDED,
+  RECORDINGS,
   recordFailure,
   recording,
   recordingsCopy,
@@ -1253,4 +1263,129 @@ test('the run keeps the warnings in the order the sources gave them', async () =
     OMDB_WITHOUT_KEY,
     'Does the Dog Die sem chave de API (defina FILMES_DDD_CHAVE); o gatilho fica sem informação e nenhum filme sai por ele',
   ])
+})
+
+// TMDB for a show (#510): the recordings answer the /find with
+// `tv_results` and the /tv/<id> endpoints; a request to /movie/<id> for a
+// show finds a failing recording and the source warns.
+//   Vila Serena (9501): pt-BR poster and overview, a pt-BR trailer, rated
+//     16 in BR (TV-14 in the US).
+//   O Vale Calado (9502): no pt-BR overview (the English one from
+//     /tv/9502), TV-PG in the US, 15 in GB.
+//   Estação Norte (9503): a poster, no overview in the /find (the card
+//     has none), a pt-BR one from /tv/9503 for the Cartaz (#934), rated
+//     only in DE.
+const SHOWS_TMDB = {
+  FILMES_TMDB_CHAVE: 'chave-de-teste',
+  FILMES_GRAVACOES: RECORDINGS,
+} as const
+
+// TMDB for a Série de TV (#510):
+test('the card of a show: poster and synopsis from the tv lookup, the year range and the seasons', async () => {
+  const card = await useFixture().ok(
+    filmCard({ film: 'tt9050701' }),
+    SHOWS_TMDB,
+  )
+
+  expect(card).toMatchObject({
+    title: 'Vila Serena',
+    originalTitle: null,
+    kind: 'show',
+    year: 2019,
+    endYear: 2022,
+    seasons: 3,
+    poster: 'https://image.tmdb.org/t/p/w185/vIlAsErEnA9501.jpg',
+    synopsis: expect.stringContaining('vila de pescadores'),
+  })
+  expect(card.attributions).toHaveLength(1)
+})
+
+test('a film’s card says it is a film, with no seasons', async () => {
+  const card = await useFixture().ok(filmCard({ film: 'tt9000601' }))
+
+  expect(card).toMatchObject({ kind: 'film', endYear: null, seasons: null })
+})
+
+test('the public card carries the kind, the year range and the seasons', async () => {
+  const [show, film] = await useFixture().ok(
+    filmCards(['tt9050703', 'tt9000102']),
+    SHOWS_TMDB,
+  )
+
+  expect(show).toMatchObject({
+    kind: 'show',
+    year: 2015,
+    endYear: null,
+    seasons: 2,
+    poster: 'https://image.tmdb.org/t/p/w342/eStAcAoNoRtE9503.jpg',
+    synopsis: null,
+  })
+  expect(film).toMatchObject({ kind: 'film', seasons: null })
+})
+
+const showBillboard = suiteFixture(async (fixture) => {
+  const opened = await fixture.ok(
+    recommendSession({ attendees: ['dono'], count: 3, kind: 'show' }),
+  )
+
+  return fixture.ok(billboard({ session: opened.session.id }), SHOWS_TMDB)
+})
+
+test('the Cartaz of a show: the tv trailer and the English synopsis, no /movie/ request', () => {
+  const out = showBillboard()
+
+  const byId = new Map(out.billboard.films.map((f) => [f.id, f]))
+  expect(byId.get('tt9050701')).toMatchObject({
+    trailer: 'https://www.youtube.com/watch?v=vIlAsErEnA1',
+    synopsis: expect.stringContaining('vila de pescadores'),
+  })
+  expect(byId.get('tt9050702')).toMatchObject({
+    synopsis: expect.stringContaining('A detective returns'),
+    synopsisLanguage: 'en',
+  })
+  expect(byId.get('tt9050702')).not.toHaveProperty('trailer')
+  expect(out.warnings).toEqual([])
+})
+
+test('a show whose /find has no pt-BR overview takes the one /tv gives in pt-BR (#934)', () => {
+  const out = showBillboard()
+
+  const show = out.billboard.films.find((f) => f.id === 'tt9050703')
+  expect(show?.synopsis).toContain('fim da linha')
+  expect(show).not.toHaveProperty('synopsisLanguage')
+})
+
+// the child Restrição on a show (#510):
+test('reads the TMDB content rating, BR first, then US; with neither, the show is out', async () => {
+  const out = await engineRecommendation(
+    useFixture(),
+    { attendees: ['dono'], count: 10, kind: 'show', child: 10 },
+    SHOWS_TMDB,
+  )
+
+  // Vila Serena is 16 in BR (its TV-14 does not count); Estação Norte
+  // has only a German rating.
+  expect(titles(out)).toEqual(['O Vale Calado'])
+  expect(
+    film(out, 'O Vale Calado')
+      .filmLines.filter((e) => e.text.startsWith('classificação'))
+      .map((e) => [e.text, e.source]),
+  ).toEqual([
+    ['classificação 10 (TV Parental Guidelines TV-PG convertida)', 'TMDB'],
+  ])
+})
+
+test('childAge 16 lets the show rated 16 in BR in', async () => {
+  const out = await engineRecommendation(
+    useFixture(),
+    { attendees: ['dono'], count: 10, kind: 'show', child: 16 },
+    SHOWS_TMDB,
+  )
+
+  expect(titles(out).toSorted()).toEqual(['O Vale Calado', 'Vila Serena'])
+  expect(
+    film(out, 'Vila Serena').filmLines.find((e) =>
+      e.text.startsWith('classificação'),
+    )?.text,
+  ).toBe('classificação 16 (ClassInd)')
 })
