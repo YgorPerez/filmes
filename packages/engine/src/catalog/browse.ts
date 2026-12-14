@@ -1080,19 +1080,16 @@ const computeBrowseOptions: Effect.Effect<
 })
 
 const browseScope = (request: BrowseCountRequest) => {
-  const people = request.person !== undefined ? [request.person] : undefined
-  const viewer =
-    request.seen !== undefined || request.onWatchlist === true
-      ? true
-      : undefined
-  const social = request.filmList !== undefined ? true : undefined
-  return people || viewer || social
-    ? {
-        ...(people && { people }),
-        ...(viewer && { viewer }),
-        ...(social && { social }),
-      }
-    : { catalog: true }
+  const scope: {
+    people?: readonly string[]
+    viewer?: boolean
+    social?: boolean
+  } = {}
+  if (request.person !== undefined) scope.people = [request.person]
+  if (request.seen !== undefined || request.onWatchlist === true)
+    scope.viewer = true
+  if (request.filmList !== undefined) scope.social = true
+  return Object.keys(scope).length > 0 ? scope : { catalog: true }
 }
 
 /** One page of the Galeria, from the cache of results when the data did

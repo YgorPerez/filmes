@@ -200,6 +200,46 @@ const readFrom =
     )
   }
 
+/** `readMany` over a connection that may not be there. */
+const readManyFrom =
+  (
+    connection: Effect.Effect<DatabaseSync | undefined, CacheError>,
+    memory: ReturnType<typeof makeMemoryLru>,
+  ) =>
+  (source: string, keys: ReadonlyArray<string>, today: string) =>
+    Effect.suspend(() => {
+      const result = new Map<string, CachedAnswer>()
+      const missing: string[] = []
+      for (const key of keys) {
+        const hit = memory.get(source, key, today)
+        if (hit !== undefined) result.set(key, hit)
+        else missing.push(key)
+      }
+      if (missing.length === 0) return Effect.succeed(result)
+      return Effect.flatMap(connection, (opened) =>
+        opened === undefined
+          ? Effect.succeed(result)
+          : Effect.try({
+              try: () => {
+                for (const [key, entry] of readManyAnswers(
+                  opened,
+                  source,
+                  missing,
+                  today,
+                )) {
+                  memory.set(source, key, entry)
+                  result.set(key, {
+                    body: entry.body,
+                    fetchedOn: entry.fetchedOn,
+                  })
+                }
+                return result
+              },
+              catch: fail,
+            }),
+      )
+    })
+
 export class SourceCache extends Context.Service<
   SourceCache,
   {
@@ -277,40 +317,7 @@ export class SourceCache extends Context.Service<
 
         return SourceCache.of({
           read: readFrom(open, memory),
-          readMany: (source, keys, today) =>
-            Effect.suspend(() => {
-              const result = new Map<string, CachedAnswer>()
-              const missing: string[] = []
-              for (const key of keys) {
-                const hit = memory.get(source, key, today)
-                if (hit !== undefined) result.set(key, hit)
-                else missing.push(key)
-              }
-              if (missing.length === 0) return Effect.succeed(result)
-              return Effect.flatMap(openExisting, (opened) =>
-                opened === undefined
-                  ? Effect.succeed(result)
-                  : Effect.try({
-                      try: () => {
-                        const rows = readManyAnswers(
-                          opened,
-                          source,
-                          missing,
-                          today,
-                        )
-                        for (const [key, entry] of rows) {
-                          memory.set(source, key, entry)
-                          result.set(key, {
-                            body: entry.body,
-                            fetchedOn: entry.fetchedOn,
-                          })
-                        }
-                        return result
-                      },
-                      catch: fail,
-                    }),
-              )
-            }),
+          readMany: readManyFrom(openExisting, memory),
           peek: readFrom(openExisting, memory),
           write: (source, key, body, today, validityDays) =>
             Effect.flatMap(open, (opened) =>

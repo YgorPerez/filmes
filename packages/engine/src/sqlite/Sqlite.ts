@@ -530,44 +530,41 @@ export class Sqlite extends Context.Service<
         map.set(key, (map.get(key) ?? 0) + 1)
       }
 
+      const PERSON_HEADS = new Set(['people', 'imports'])
+      const SOCIAL_HEADS = new Set([
+        'diary',
+        'lists',
+        'favorites',
+        'follows',
+        'reactions',
+        'comments',
+        'social',
+      ])
+
+      const bumpPath = (raw: string) => {
+        const [head = '', second = ''] = raw.replace(/^\/+/u, '').split('/')
+        const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
+        if (PERSON_HEADS.has(head) && slug) {
+          bumpMap(personVersions, slug)
+          socialVersion += 1
+        } else if (head === 'sessions' && slug) {
+          bumpMap(sessionVersions, slug)
+          sessionsVersion += 1
+          socialVersion += 1
+        } else if (SOCIAL_HEADS.has(head)) {
+          socialVersion += 1
+          if (slug) bumpMap(personVersions, slug)
+        } else {
+          globalVersion += 1
+        }
+      }
+
       const bumpForPaths = (paths: Iterable<string>) => {
         anyWriteVersion += 1
         let sawAny = false
         for (const raw of paths) {
           sawAny = true
-          const p = raw.replace(/^\/+/u, '')
-          const parts = p.split('/')
-          const head = parts[0]
-          const second = parts[1]
-          if (head === 'people' && second) {
-            const slug = second.replace(/\.md$/u, '')
-            bumpMap(personVersions, slug)
-            socialVersion += 1
-          } else if (head === 'imports' && second) {
-            bumpMap(personVersions, second)
-            socialVersion += 1
-          } else if (head === 'sessions' && second) {
-            const id = second.replace(/\.md$/u, '')
-            bumpMap(sessionVersions, id)
-            sessionsVersion += 1
-            socialVersion += 1
-          } else if (
-            head === 'diary' ||
-            head === 'lists' ||
-            head === 'favorites' ||
-            head === 'follows' ||
-            head === 'reactions' ||
-            head === 'comments' ||
-            head === 'social'
-          ) {
-            socialVersion += 1
-            if (second) {
-              const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
-              bumpMap(personVersions, slug)
-            }
-          } else {
-            globalVersion += 1
-          }
+          bumpPath(raw)
         }
         if (!sawAny) globalVersion += 1
       }

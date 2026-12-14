@@ -401,6 +401,29 @@ const appBillboards = () => billboardsFromEngine(appEngine())
 
 /** One Session's page for the app, as the logged-in Dono `viewer` sees
  * it. */
+async function withOpenSessionLinks(
+  page: CartazPage,
+  id: string,
+  viewer: string,
+  sessionLink: string | null,
+  engine: ReturnType<typeof appEngine>,
+): Promise<CartazPage> {
+  // Every Dono among the Presentes votes and nominates as herself, not
+  // only the one who opened it (#1076).
+  const attends = page.session.attendees.some((p) => p.person === viewer)
+  const tonight = page.billboard?.tonight
+  const voted = tonight !== undefined && !tonight.waiting.includes(viewer)
+  return {
+    ...page,
+    sessionLink,
+    joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
+    voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
+    voted,
+    nominateLink:
+      sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
+  }
+}
+
 export async function appCartazPage(
   id: string,
   note: string | undefined,
@@ -435,7 +458,7 @@ export async function appCartazPage(
       ? issueSessionLink(id, viewer, engine, AUTH_DATABASE_PATH, APP_ORIGIN)
       : Promise.resolve(null),
   ])
-  const page = {
+  const page: CartazPage = {
     ...made,
     pairwise,
     wanted,
@@ -448,20 +471,7 @@ export async function appCartazPage(
   // Satisfação of now, which later Sessions change (#272). Contar and the
   // next Nova Sessão show that.
   if (!page.session.open) return page
-  // Every Dono among the Presentes votes and nominates as herself, not
-  // only the one who opened it (#1076).
-  const attends = page.session.attendees.some((p) => p.person === viewer)
-  const tonight = page.billboard?.tonight
-  const voted = tonight !== undefined && !tonight.waiting.includes(viewer)
-  return {
-    ...page,
-    sessionLink,
-    joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
-    voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
-    voted,
-    nominateLink:
-      sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
-  }
+  return withOpenSessionLinks(page, id, viewer, sessionLink, engine)
 }
 
 /** The public page of a Link da Sessão, for the app, as `viewer` (the
