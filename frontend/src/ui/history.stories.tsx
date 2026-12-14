@@ -37,7 +37,9 @@ export const Own: Story = {
     await expect(page.getByText(HISTORY.forgotten)).toBeVisible()
     await expect(page.getByText(HISTORY.onlyYou)).toBeVisible()
     // The Spoiler stays folded until asked.
-    const spoiler = page.getByText('O barco afunda no final.')
+    const spoiler = page.getByText('O barco afunda no final.', {
+      selector: 'p',
+    })
     await expect(spoiler).not.toBeVisible()
     await userEvent.click(page.getByText(HISTORY.spoiler))
     await expect(spoiler).toBeVisible()

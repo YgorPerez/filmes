@@ -61,7 +61,10 @@ test('a Nota is a watch she edits and removes in her Histórico', async ({
   await expect(notice(page)).toHaveText('Pronto: mudou.')
   await expect(row).toContainText('18 nov 2026')
   await expect(row).toContainText('7 de 10')
-  await expect(row.getByText('A última meia hora, no farol.')).toBeHidden()
+  // Folded behind the Spoiler (the Editar form's textarea holds it too).
+  await expect(
+    row.locator('p', { hasText: 'A última meia hora, no farol.' }),
+  ).toBeHidden()
 
   await row.getByText('Apagar', { exact: true }).click()
   await row.getByRole('button', { name: 'Sim, apagar' }).click()

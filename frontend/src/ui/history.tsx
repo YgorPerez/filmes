@@ -71,7 +71,10 @@ export function HistoryScreen({
       {refusal && <Alert>{HISTORY.refusals[refusal]}</Alert>}
       <p className="text-meta text-ink-2">
         {HISTORY.register}{' '}
-        <a href="/explorar" className="underline underline-offset-3">
+        <a
+          href="/explorar"
+          className="inline-flex min-h-11 items-center underline underline-offset-3"
+        >
           {HISTORY.search}
         </a>
       </p>

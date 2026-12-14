@@ -145,7 +145,7 @@ export const NoEntries: Story = {
         followers: 0,
         following: 0,
         watched: 0,
-        history: HISTORY_COUNT,
+        history: 0,
       },
       favorites: [],
     },
