@@ -14,14 +14,18 @@
 //
 // On a Candidate, the neighbours who rated it give its prediction: the mean
 // of their percentiles, read back as a Nota on her scale
-// (`ratingAtPercentile`) and doubled to the 1 to 10 of the Cartaz. Fewer
-// than `MIN_TASTE_RATERS` give none. Her scale is the ruler's, so the same
-// percentile is a higher Nota for someone who rates high.
+// (`ratingAtPercentile`) and doubled to the 1 to 10 of the Cartaz. One
+// rater is enough (#1793): the confidence of a prediction from fewer than
+// `MIN_TASTE_RATERS` is low (`prediction-confidence.ts`), and only from
+// `MIN_TASTE_RATERS` on do they give Evidence or a bet. Her scale is the
+// ruler's, so the same percentile is a higher Nota for someone who rates
+// high.
 //
 // The prediction is then calibrated to her (#210,
 // `prediction-calibration.ts`): on each film she rated, the neighbours
-// chosen without that film predict it, and a line from their percentile
-// to hers corrects every prediction. The Evidence keeps the neighbours'
+// chosen without that film predict it (from `MIN_TASTE_RATERS` of them on,
+// so one or two raters do not bend her line), and a line from their
+// percentile to hers corrects every prediction. The Evidence keeps the neighbours'
 // own percentile; the Nota prevista and its deviation are the calibrated
 // ones, and `raw` keeps the one before.
 //
@@ -435,14 +439,14 @@ export interface Rater {
 }
 
 /** A Candidate's prediction from what its raters gave it, calibrated to
- * her, or `null` with too few raters or an empty scale. */
+ * her, or `null` with no rater or an empty scale. */
 export const predict = (
   scale: RatingScale,
   calibration: PredictionCalibration,
   raters: ReadonlyArray<Rater>,
   residual = 0,
 ): TastePrediction | null => {
-  if (raters.length < MIN_TASTE_RATERS) return null
+  if (raters.length === 0) return null
   const percentiles = raters.map((r) => r.percentile)
   const percentile = mean(percentiles)
   const value = onHerScale(scale, calibrate(calibration, percentile))

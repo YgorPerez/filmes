@@ -598,6 +598,26 @@ describe('the predicted rating', () => {
     ).toBeCloseTo(9.49, 2)
   })
 
+  test('comes from 1 or 2 neighbours too, with a low confidence and no Evidence (#1793)', async () => {
+    const fixture = useFixture()
+    const one = await bruno(fixture, tasteWeights(fixture, 1, 5))
+    const two = await bruno(fixture, tasteWeights(fixture, 2, 5))
+
+    const of = (out: Recommendation) =>
+      film(out, 'Pequenos Milagres').predictedRating?.['bruno']
+    expect(of(one)?.raters).toBe(1)
+    expect(of(two)?.raters).toBe(2)
+    // One or two neighbours who agree say no more than the prior: the
+    // spread is read as at least `prior_deviation` (2). One: √((4 + 4) / 2)
+    // = 2, erf(1 / (2√2)) = 0,38; two: √((8 + 4) / 3 / 2) = 1,41, 0,52.
+    // Three who spread that much would read 1,15 and 0,61.
+    expect(of(one)?.confidence).toBe(0.38)
+    expect(of(two)?.confidence).toBe(0.52)
+    // The Evidence of the neighbours still asks for 3.
+    expect(neighbours(one, 'Pequenos Milagres')).toEqual([])
+    expect(neighbours(two, 'Pequenos Milagres')).toEqual([])
+  })
+
   test('is absent for a Presente with no neighbour', async () => {
     const fixture = useFixture()
     const out = await engineRecommendation(

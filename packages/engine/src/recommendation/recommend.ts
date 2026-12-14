@@ -41,7 +41,7 @@ import {
   type Evidence,
   type EvidenceJson,
 } from '../evidence/Evidence.ts'
-import type { RatingScale } from '../evidence/ruler.ts'
+import { MIN_TASTE_RATERS, type RatingScale } from '../evidence/ruler.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -812,7 +812,8 @@ const betCandidates = (
         const odds = new Map<string, BetOdds>()
         for (const p of r.options.attendees) {
           const prediction = (yield* predictRatings(r.round, p)).get(film.id)
-          if (prediction !== undefined) odds.set(p, prediction)
+          if (prediction !== undefined && prediction.raters >= MIN_TASTE_RATERS)
+            odds.set(p, prediction)
         }
         if (odds.size > 0) betOdds.set(film.id, { id: film.id, odds })
       }
@@ -1091,7 +1092,7 @@ const placeBestBets = (
         : new Map(
             [...computed.keys()].flatMap((id) => {
               const odds = stored.get(id)
-              return odds === undefined
+              return odds === undefined || odds.raters < MIN_TASTE_RATERS
                 ? []
                 : [[id, { id, odds: new Map([[person, odds]]) }] as const]
             }),

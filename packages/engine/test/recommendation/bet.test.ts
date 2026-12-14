@@ -181,6 +181,17 @@ describe('the bet in the Recomendação', () => {
     expect(out.films).toEqual(plain.films)
   })
 
+  test('a Nota prevista from fewer than 3 neighbours is no bet (#1793)', async () => {
+    const fixture = useFixture()
+    const out = await bruno(
+      fixture,
+      betWeights(fixture, ['k = 3\nmin_shared = 5', 'k = 2\nmin_shared = 5']),
+      { seed: '2026-11-20-bruno' },
+    )
+
+    expect(bets(out)).toEqual([])
+  })
+
   test('a Restrição holds for the bet', async () => {
     const fixture = useFixture()
     // Pequenos Milagres runs 1h36.

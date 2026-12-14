@@ -16,6 +16,10 @@ const decimal = (n: number) =>
 
 const isYou = (who: string) => who === 'Você'
 
+/** Below this many raters, the taste neighbours give no Evidence and the
+ * Nota prevista a low confidence (`MIN_TASTE_RATERS`, #1793). */
+const FEW_RATERS = 3
+
 const BREAKDOWN = {
   title: 'Como chegamos nisso',
   /** Once, at the end of the "previsto" line whose names open the panel
@@ -25,15 +29,23 @@ const BREAKDOWN = {
   tap: 'Toque no nome.',
   open: (who: string, value: string) => `${who} ${value}: como chegamos nisso`,
   raters: (raters: number, neighbors: number) =>
-    `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido deram nota a este filme.`,
-  spread: (who: string, min: number, median: number, max: number) => {
+    `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido ${raters === 1 ? 'deu' : 'deram'} nota a este filme.`,
+  spread: (
+    who: string,
+    raters: number,
+    { min, median, max }: { min: number; median: number; max: number },
+  ) => {
     const scale = isYou(who) ? 'Na sua escala' : `Na escala de ${who}`
+    if (raters === 1) return `${scale}, ela daria ${decimal(min)}.`
     return min === max
       ? `${scale}, todas dariam ${decimal(min)}.`
       : `${scale}, dariam de ${decimal(min)} a ${decimal(max)}; no meio, ${decimal(median)}.`
   },
-  shared: (who: string, films: number) =>
-    `Cada uma tem por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
+  shared: (who: string, raters: number, films: number) =>
+    `${raters === 1 ? 'Ela tem' : 'Cada uma tem'} por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
+  /** Below 3 raters (#1793), the Nota prevista still shows, less sure. */
+  few: (raters: number) =>
+    `Com ${raters === 1 ? 'uma pessoa só' : 'só duas pessoas'}, a confiança fica baixa: elas não dizem quanto as outras discordariam.`,
   steps: (raw: number, value: number) =>
     `Antes da Calibração: ${decimal(raw)} · depois: ${decimal(value)}`,
   calibration: (who: string, films: number, shift: number) => {
@@ -93,15 +105,13 @@ function PredictionBreakdownPanel({
       ) : (
         <ul className="flex flex-col gap-xs text-evidence tabular-nums">
           <li>{BREAKDOWN.raters(breakdown.raters, breakdown.neighbors)}</li>
+          <li>{BREAKDOWN.spread(who, breakdown.raters, prediction.spread)}</li>
           <li>
-            {BREAKDOWN.spread(
-              who,
-              prediction.spread.min,
-              prediction.spread.median,
-              prediction.spread.max,
-            )}
+            {BREAKDOWN.shared(who, breakdown.raters, prediction.sharedFilms)}
           </li>
-          <li>{BREAKDOWN.shared(who, prediction.sharedFilms)}</li>
+          {breakdown.raters < FEW_RATERS && (
+            <li>{BREAKDOWN.few(breakdown.raters)}</li>
+          )}
           <li>{BREAKDOWN.steps(prediction.raw, prediction.value)}</li>
           <li>
             {BREAKDOWN.calibration(
