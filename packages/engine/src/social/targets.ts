@@ -4,9 +4,9 @@
 // that entry of the Diário (#1744: it keeps the entry's target),
 // `list:0123456789` a Lista, `comment:2026-11-20-1` a Comentário público.
 // `seen:beto.tt0000001` is a watched mark (#1678, map #1676): Beto's film in
-// his Perfil's "Já viu", one target per Pessoa and film whatever marks it
-// (an import, a Nota, a Sessão), so a re-import or a new Nota keeps its
-// Curtidas and comments. Each kind finds its item, with the target in it,
+// his Perfil's "Já viu", the target of every watch of the film that was no
+// Diário entry, and `imports:olga.letterboxd.2023-03-12` an import day of
+// the Histórico (#1747; both named in `target-names.ts`). Each kind finds its item, with the target in it,
 // so the Oculto keyed by target (#603) reaches it through `visibilityFor`.
 // A watched mark is public while the film is in her "Já viu" (the switch
 // on, a Já visto outside her public Diário); when it goes, the item turns
@@ -21,11 +21,13 @@ import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { readFilmList } from './FilmList.ts'
 import { findPublicComment } from './comment-file.ts'
+import { importDayItem } from './history-day.ts'
+import { importDayTargetParts, watchedTargetParts } from './target-names.ts'
 import { watchedFilms } from './watched.ts'
 import type { SocialItem, Visibility } from './visibility.ts'
 
 /** The kinds a Curtida or a Comentário público is about. */
-const REACTABLE_KINDS = ['diary', 'list', 'seen'] as const
+const REACTABLE_KINDS = ['diary', 'list', 'seen', 'imports'] as const
 
 /** A target's kind and id. */
 interface TargetName {
@@ -44,23 +46,6 @@ const parseTarget = (target: string): TargetName | null => {
 type Services = DataStore | Environment | Sqlite
 
 type FindError = EngineError | SqliteError
-
-/** The target of her watched mark of `film`. */
-export const watchedTarget = (handle: string, film: string) =>
-  `seen:${handle}.${film}`
-
-const SEEN_ID = /^([0-9a-z-]+)\.([0-9a-z]+)$/
-
-/** The Pessoa and the film of a watched mark's target, or `null`. */
-export const watchedTargetParts = (
-  target: string,
-): { readonly handle: string; readonly film: string } | null => {
-  const name = parseTarget(target)
-  const match = name?.kind === 'seen' ? SEEN_ID.exec(name.id) : null
-  return match === null
-    ? null
-    : { handle: match[1] ?? '', film: match[2] ?? '' }
-}
 
 const finders: Readonly<
   Record<
@@ -95,6 +80,12 @@ const finders: Readonly<
         ? null
         : { owner: list.owner, visibility: list.visibility, hidden: false },
     ),
+  imports: (id) => {
+    const day = importDayTargetParts(`imports:${id}`)
+    return day === null
+      ? Effect.succeed(null)
+      : importDayItem(day.handle, day.id)
+  },
   comment: (id) =>
     Effect.map(findPublicComment(id), (said) =>
       said === null
@@ -185,7 +176,7 @@ export const visibleTarget = (
     if (name === null || !REACTABLE_KINDS.some((kind) => kind === name.kind))
       return yield* engineError(
         'invalid_usage',
-        `alvo inválido: '${target}' (diary:<id>, list:<id> ou seen:<pessoa>.<filme>)`,
+        `alvo inválido: '${target}' (diary:<id>, list:<id>, seen:<pessoa>.<filme> ou imports:<pessoa>.<fonte>.<dia>)`,
         'invalid_target',
       )
     const item = yield* find(target)

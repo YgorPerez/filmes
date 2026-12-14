@@ -6,6 +6,7 @@
 
 import {
   filmCovers,
+  historyDay,
   historyWatch,
   listsOf,
   publicProfile,
@@ -14,6 +15,7 @@ import {
   type Engine,
   type FavoriteJson,
   type FilmListJson,
+  type HistoryDay,
   type HistoryItem,
   type PublicProfile,
   type ViewAs,
@@ -130,6 +132,7 @@ async function closedToFollowers(
  * Histórico, by its id or the id of the Diário entry it was (#1744); its
  * Curtidas and comments come from `readReactions`. */
 export type HistoryWatchPage = {
+  kind: 'watch'
   author: { readonly handle: string; readonly name: string }
   watch: HistoryItem
   /** The film's poster, null where TMDB has none (#1039). */
@@ -154,10 +157,42 @@ export async function historyWatchPage(
   if (profile === null || profile === 'unknown') return profile
   const covers = await engine.run(filmCovers({ films: [watch.output.film] }))
   return {
+    kind: 'watch',
     author: { handle, name: profile.name },
     watch: watch.output,
     cover:
       covers.exitCode === 0 ? (covers.output[watch.output.film] ?? null) : null,
+  }
+}
+
+/** One import day of her Histórico (#1747): its films; its Curtidas and
+ * comments come from `readReactions`. */
+export type HistoryDayPage = {
+  kind: 'day'
+  author: { readonly handle: string; readonly name: string }
+  day: HistoryDay
+}
+
+/** Her import day `id` as `viewer` sees it; `'unknown'` where he cannot,
+ * null when the engine cannot run. */
+export async function historyDayPage(
+  engine: Engine,
+  handle: string,
+  id: string,
+  viewer: string | null,
+): Promise<HistoryDayPage | 'unknown' | null> {
+  const day = await engine.run(historyDay({ person: handle, id, viewer }))
+  if (day.exitCode !== 0) {
+    if (day.output.error.code === 'not_found') return 'unknown'
+    logEngineError(day)
+    return null
+  }
+  const profile = await profileOf(engine, handle, viewer)
+  if (profile === null || profile === 'unknown') return profile
+  return {
+    kind: 'day',
+    author: { handle, name: profile.name },
+    day: day.output,
   }
 }
 
@@ -266,6 +301,13 @@ export const appHistoryWatchPage = (
   id: string,
   viewer: string | null,
 ) => historyWatchPage(appEngine(), handle, id, viewer)
+
+/** `historyDayPage` for the app. */
+export const appHistoryDayPage = (
+  handle: string,
+  id: string,
+  viewer: string | null,
+) => historyDayPage(appEngine(), handle, id, viewer)
 
 /** Meu gosto's switch for the app. */
 export const appProfileSwitch = (owner: Owner) =>

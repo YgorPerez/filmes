@@ -68,29 +68,34 @@ export const readProfilePage = createServerFn({ method: 'GET' })
   })
 
 /** A watch's id: a fato_id, or the id of the Diário entry it was
- * (#1744). */
+ * (#1744); or an import day's, `<kind>.<day>` (#1747). */
 const WATCH_ID = /^(?:[a-z_]+:[\w-]+|\d{4}-\d{2}-\d{2}-\d+)$/
+const DAY_ID = /^[a-z]+\.r?\d{4}-\d{2}-\d{2}$/
 
-/** One watch of her Histórico with its Curtidas and comments (#602,
- * #1743), as the logged-in Pessoa (or nobody) sees it. */
+/** One watch of her Histórico, or one import day (#1747), with its
+ * Curtidas and comments (#602, #1743), as the logged-in Pessoa (or nobody)
+ * sees it. */
 export const readHistoryWatchPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((data: unknown) => {
     const { handle, id } = (data ?? {}) as { handle?: unknown; id?: unknown }
     return {
       handle: pathSlug(handle),
-      id: typeof id === 'string' && WATCH_ID.test(id) ? id : null,
+      id:
+        typeof id === 'string' && (WATCH_ID.test(id) || DAY_ID.test(id))
+          ? id
+          : null,
     }
   })
   .handler(async ({ context, data }) => {
     // No watch has an id like that.
     if (data.id === null) return 'unknown' as const
-    const { appHistoryWatchPage } = await import('#/platform/profile')
-    return appHistoryWatchPage(
-      data.handle,
-      data.id,
-      context.owner?.person ?? null,
-    )
+    const { appHistoryDayPage, appHistoryWatchPage } =
+      await import('#/platform/profile')
+    const viewer = context.owner?.person ?? null
+    return DAY_ID.test(data.id)
+      ? appHistoryDayPage(data.handle, data.id, viewer)
+      : appHistoryWatchPage(data.handle, data.id, viewer)
   })
 
 /** Meu gosto's switch: whether her Perfil is open; null without a Conta. */

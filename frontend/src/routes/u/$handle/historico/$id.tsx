@@ -3,11 +3,13 @@ import { moderationSearch } from '#/content/moderation-form'
 import { PROFILE_HEADERS, readHistoryWatchPage } from '#/content/profile'
 import {
   commentParam,
+  historyWatchPath,
   watchPagePath,
   isReactionAnswer,
 } from '#/content/reaction-form'
 import { readReactions } from '#/content/reactions'
 import { CommentModeration } from '#/ui/comment-moderation'
+import { HistoryDayScreen } from '#/ui/history-day-page'
 import {
   HistoryWatchScreen,
   HistoryWatchSkeleton,
@@ -17,7 +19,8 @@ import { PublicNotFound, PublicShell } from '#/ui/shell'
 
 // One watch of a Pessoa's Histórico (#1743, map #1740), with its Curtidas
 // and comments (#602, map #459), by its id or by the id of the Diário entry
-// it was (#1744; the old `/u/<h>/diario/<id>` comes here): open to whoever
+// it was (#1744; the old `/u/<h>/diario/<id>` comes here), or one import day
+// of it, `<kind>.<day>` (#1747): open to whoever
 // sees her Perfil, outside `_owner` as the Perfil is. A watch he cannot see
 // ("só eu", closed Perfil, a Bloqueio either way, Oculto, her Histórico
 // off), of someone else or gone, is the 404. Never indexed.
@@ -37,9 +40,10 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
     // The engine cannot run here: the page that failed to open.
     if (page === null) throw new Error('history watch unavailable')
     // A "só eu" watch takes no Curtida nor comment.
+    const item = page.kind === 'day' ? page.day : page.watch
     const reactions =
-      page.watch.visibility === 'public'
-        ? await readReactions({ data: { target: page.watch.target } })
+      item.visibility === 'public'
+        ? await readReactions({ data: { target: item.target } })
         : null
     return { page, reactions }
   },
@@ -70,6 +74,30 @@ function EntryRoute() {
   const { owner } = Route.useRouteContext()
   const { page, reactions } = Route.useLoaderData()
   const search = Route.useSearch()
+  const notice = (
+    <ModerationNotice
+      notice={search.moderacao}
+      refusal={search['moderacao-erro']}
+    />
+  )
+  if (page.kind === 'day') {
+    const back = historyWatchPath(page.author.handle, page.day.id)
+    return (
+      <PublicShell owner={owner} handle={page.author.handle}>
+        <HistoryDayScreen
+          author={page.author}
+          day={page.day}
+          reactions={reactions}
+          answer={search.reacao}
+          editing={search.comentario}
+          notice={notice}
+          moderation={(said) => (
+            <CommentModeration said={said} owner={owner} back={back} />
+          )}
+        />
+      </PublicShell>
+    )
+  }
   const back = watchPagePath(page.author.handle, page.watch)
   return (
     <PublicShell owner={owner} handle={page.author.handle}>
@@ -81,12 +109,7 @@ function EntryRoute() {
         reactions={reactions}
         answer={search.reacao}
         editing={search.comentario}
-        notice={
-          <ModerationNotice
-            notice={search.moderacao}
-            refusal={search['moderacao-erro']}
-          />
-        }
+        notice={notice}
         moderation={(said) => (
           <CommentModeration said={said} owner={owner} back={back} />
         )}

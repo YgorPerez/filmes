@@ -35,7 +35,7 @@ export function FriendsWatched({
       ) : (
         <ul className="flex flex-col">
           {friends.friends.map((friend) => (
-            <Friend key={friend.entry.id} friend={friend} film={friends.film} />
+            <Friend key={friend.entry.id} friend={friend} />
           ))}
         </ul>
       )}
@@ -48,7 +48,7 @@ export function FriendsWatched({
   )
 }
 
-function Friend({ friend, film }: { friend: FriendWatched; film: string }) {
+function Friend({ friend }: { friend: FriendWatched }) {
   const { person, entry } = friend
   const who = entry.rewatched
     ? FEED.rewatched(person.name)
@@ -57,7 +57,7 @@ function Friend({ friend, film }: { friend: FriendWatched; film: string }) {
     <li className="flex flex-col gap-1 border-t border-line py-3">
       <p className="text-caption text-fg-2">
         <a
-          href={watchPagePath(person.handle, { ...entry, film })}
+          href={watchPagePath(person.handle, entry)}
           className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
         >
           {who}

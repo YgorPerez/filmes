@@ -48,8 +48,12 @@ A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um i
 _Evitar_: permissão, privacidade
 
 **Histórico** [history; uma vez no Histórico [history item, `HistoryItem`]]:
-Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. Ela vê todo o dela; os outros, o que o Perfil, o interruptor "Mostrar meu Histórico no Perfil" (`showHistory`) e o "só eu" deixam (#1741, #1743). A página é `/historico`, e o Perfil o mostra na seção dele.
+Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. Ela vê todo o dela; os outros, o que o Perfil, o interruptor "Mostrar meu Histórico no Perfil" (`showHistory`) e o "só eu" deixam (#1741, #1743). A página é `/historico`, e o Perfil o mostra na seção dele. Cada vez tem a página dela, `/u/<slug>/historico/<id>`, com Curtidas e comentários (#1747).
 _Evitar_: diário (o que ele substitui), log, timeline
+
+**Dia de import** [import day, `HistoryDay`]:
+As vezes do Histórico que um import (Letterboxd, Trakt, um CSV...) trouxe para um mesmo dia em que ela viu: um item só do Feed ("Ana viu 3 filmes em 12 mar 2023"), com a página dele (`/u/<slug>/historico/<fonte>.<dia>`), as Curtidas e os comentários. As vezes sem dia se juntam pelo dia em que entraram (#1747, mapa #1740).
+_Evitar_: lote, importação
 
 **Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
 O registro, que a própria Pessoa fazia, de cada vez que viu um filme. Saiu (#1744): cada entrada virou uma vez do app no Histórico, com o mesmo Fato (`diario:...`) e o mesmo Alvo (`diary:<id>`), e "diário" ficou só o nome da Fonte dela. O de hoje é o Histórico.

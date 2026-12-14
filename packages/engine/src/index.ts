@@ -1643,11 +1643,18 @@ export {
   type SocialCount,
   type SocialCountsInput,
 } from './social/social-counts.ts'
+export { socialTarget } from './social/targets.ts'
 export {
-  socialTarget,
+  importDayTarget,
+  importDayTargetParts,
   watchedTarget,
   watchedTargetParts,
-} from './social/targets.ts'
+} from './social/target-names.ts'
+export {
+  historyDay,
+  type HistoryDay,
+  type HistoryDayInput,
+} from './social/history-day.ts'
 export {
   FOLLOW_PAGE_SIZE,
   follow,

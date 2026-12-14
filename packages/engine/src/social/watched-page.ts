@@ -10,7 +10,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { countOf } from './social-counts.ts'
-import { watchedTarget } from './targets.ts'
+import { watchedTarget } from './target-names.ts'
 import {
   hiddenNotice,
   visibilityFor,

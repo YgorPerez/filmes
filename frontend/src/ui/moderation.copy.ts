@@ -109,6 +109,11 @@ const TARGET_KINDS: Readonly<
     label: (name) => `Filme que ${name} viu`,
     subject: (name) => `o filme que ${name} viu`,
   },
+  // An import day of her Histórico (#1747).
+  imports: {
+    label: (name) => `Dia de import de ${name}`,
+    subject: (name) => `o dia de import de ${name}`,
+  },
   comment: {
     label: (name) => `Comentário de ${name}`,
     subject: (name) => `o comentário de ${name}`,

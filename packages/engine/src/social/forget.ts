@@ -9,7 +9,7 @@
 //                             `hearts/<slug>.md`, go with her documents)
 //   comments/<kind>/<id>/     her Comentários públicos go, and so do those
 //                             of others on her entries, Listas and watched
-//                             marks (`seen:<slug>.<film>`)
+//                             marks and import days (`seen:`, `imports:`)
 //   follows/<other>.md        the Seguir of others to her go
 //   blocks/<other>.md         the Bloqueios of others on her go
 //   moderation/flags/<id>.md  a Denúncia she made, or about something of
@@ -35,7 +35,7 @@ import {
 } from './comment-file.ts'
 import { dropFollow } from './follows.ts'
 import { forgetHearts } from './hearts.ts'
-import { watchedTargetParts } from './targets.ts'
+import { historyTargetOwner } from './target-names.ts'
 import {
   flagFile,
   readBlocks,
@@ -69,7 +69,7 @@ const goneTarget = (
   target: string,
   slugs: ReadonlySet<string>,
   items: ReadonlySet<string>,
-) => items.has(target) || slugs.has(watchedTargetParts(target)?.handle ?? '')
+) => items.has(target) || slugs.has(historyTargetOwner(target) ?? '')
 
 /** Her Comentários públicos, and the others' on her items. */
 const goneComment = (

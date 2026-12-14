@@ -13,7 +13,7 @@ import { field, within } from './form-fields'
 export const REACTIONS_SEND_PATH = '/reacoes/enviar'
 
 /** The public page of a watch of her Histórico (#1743), by its id or by
- * the id of the Diário entry it was (#1744). */
+ * the id of the Diário entry it was (#1744), or of an import day (#1747). */
 export const historyWatchPath = (handle: string, id: string) =>
   `/u/${encodeURIComponent(handle)}/historico/${encodeURIComponent(id)}`
 
@@ -22,19 +22,24 @@ export const historyWatchPath = (handle: string, id: string) =>
 export const watchedPath = (handle: string, film: string) =>
   `/u/${encodeURIComponent(handle)}/viu/${encodeURIComponent(film)}`
 
-/** A watch's own page, where its Curtidas and comments are: the Diário
- * entry's it was (#1744), else her mark of the film (#1682). */
+/** A watch's own page, where its Curtidas and comments are (#1747): by the
+ * id of the Diário entry it was (#1744), else by its own. */
 export const watchPagePath = (
   handle: string,
-  watch: { readonly target: string; readonly film: string },
+  watch: { readonly target: string; readonly id: string },
 ) =>
-  watch.target.startsWith('diary:')
-    ? historyWatchPath(handle, watch.target.slice('diary:'.length))
-    : watchedPath(handle, watch.film)
+  historyWatchPath(
+    handle,
+    watch.target.startsWith('diary:')
+      ? watch.target.slice('diary:'.length)
+      : watch.id,
+  )
 
-/** An item a Curtida or a comment is about: `diary:<id>`, `list:<id>` or
- * `seen:<slug>.<tconst>`, a film she watched (#1678). */
-const TARGET = /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+)$/
+/** An item a Curtida or a comment is about: `diary:<id>`, `list:<id>`,
+ * `seen:<slug>.<tconst>`, a film she watched (#1678), or
+ * `imports:<slug>.<kind>.<day>`, an import day (#1747). */
+const TARGET =
+  /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+|imports:[0-9a-z-]+\.[a-z]+\.r?\d{4}-\d{2}-\d{2})$/
 
 const isReactionTarget = (value: unknown): value is string =>
   typeof value === 'string' && TARGET.test(value)
@@ -44,8 +49,9 @@ const isCommentId = (value: unknown): value is string =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}-\d+$/.test(value)
 
 /** A path of this site to go back to, with no query: never another
- * site's (`//host`). */
-const BACK = /^\/(?!\/)[\w.~/-]*$/
+ * site's (`//host`). The only escape is the `:` of a watch's id (`%3A`,
+ * #1747). */
+const BACK = /^\/(?!\/)(?:[\w.~/-]|%3A)*$/
 
 /** One post: a Curtida, its undoing, a comment, its edit, its removal. The
  * page it came from (`back`) is where the answer goes. */
