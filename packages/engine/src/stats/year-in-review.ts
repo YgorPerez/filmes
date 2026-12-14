@@ -182,7 +182,7 @@ const fromDatabase = (
     const viewings = viewingsOf(set, films)
     const { minutes } = yield* runtime(db, set.repeats)
     const once = yield* runtime(db, set.films)
-    const days = yield* calendar(db, set)
+    const days = yield* calendar(db, set, tuning)
     const people = yield* crew(db, set, tuning)
     return {
       person: slug,

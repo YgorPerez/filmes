@@ -21,6 +21,21 @@ const MONTHS = [
   'dez.',
 ] as const
 
+const FULL_MONTHS = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+] as const
+
 /** A month of `YYYY-MM`, short: "jan.". */
 export const monthName = (month: string) =>
   MONTHS[Number(month.slice(5, 7)) - 1] ?? month
@@ -196,6 +211,24 @@ export const STATS = {
     weekdays: 'Filmes por dia da semana',
     weekdaysHead: ['Dia', 'Filmes'] as const,
     weekdayNames: ['seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.', 'dom.'],
+    /** A bar's name and the title of the films it opens (#1724): "34
+     * filmes em 2024", "5 filmes em março de 2024", "2 filmes às terças". */
+    bar: (n: number, when: string) =>
+      `${count(n)} ${n === 1 ? 'filme' : 'filmes'} ${when}`,
+    inYearBar: (year: string) => `em ${year}`,
+    inMonthBar: (month: string) =>
+      `em ${FULL_MONTHS[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`,
+    onWeekday: [
+      'às segundas',
+      'às terças',
+      'às quartas',
+      'às quintas',
+      'às sextas',
+      'aos sábados',
+      'aos domingos',
+    ],
+    /** Under the films of a bar: back to the calendar, closing them. */
+    closeBar: 'Fechar',
   },
   crowd: {
     title: 'Contra o IMDb',

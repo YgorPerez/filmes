@@ -1,8 +1,8 @@
 // The calendar of the Estatísticas (#621): a year, with its days, months
-// and weekdays, under their titles, all time, by year, and a streak of one
-// day (#927).
+// and weekdays, under their titles, all time, by year, a streak of one
+// day (#927), and a bar opening its films (#1724).
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { CalendarSlip } from './stats-calendar'
 import { FULL, YEAR } from './stats.fixture'
 
@@ -66,6 +66,26 @@ export const DecemberYear: Story = {
     await expect(inView(canvasElement, 'Filmes por dia em 2025', 'dez.')).toBe(
       true,
     )
+  },
+}
+
+/** A bar opens the films behind it (#1724): a plain link to a `#part`,
+ * whose block the CSS shows; "Fechar" hides it again. */
+export const OpenABar: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const block = () =>
+      canvasElement.ownerDocument.getElementById('calendario-2025-02')!
+    await expect(block()).not.toBeVisible()
+    await userEvent.click(
+      canvas.getByRole('link', { name: '3 filmes em fevereiro de 2025' }),
+    )
+    await expect(block()).toBeVisible()
+    await expect(
+      within(block()).getByRole('link', { name: 'Maré Baixa (2015)' }),
+    ).toHaveAttribute('href', '/filme/tt0000002')
+    await userEvent.click(within(block()).getByRole('link', { name: 'Fechar' }))
+    await expect(block()).not.toBeVisible()
   },
 }
 

@@ -8,6 +8,13 @@ import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num } from '../../sqlite/row.ts'
 import { asJson, NOT_SHOW, type FilmSet, type Viewing } from '../film-set.ts'
+import {
+  filmRows,
+  filmSummary,
+  statsFilm,
+  type RankingTuning,
+  type StatsFilm,
+} from '../ranking.ts'
 import { followsWeek, isoWeek, mondayOf, weekday } from '../weeks.ts'
 
 export interface StatsMonth {
@@ -57,6 +64,17 @@ export interface StatsCalendar {
   } | null
   /** Every year she has an Assistida in, the oldest first. */
   readonly years: ReadonlyArray<number>
+  /** The films behind each bar (#1724): per year (`YYYY`), per month
+   * (`YYYY-MM`, only those with an Assistida) and per weekday (Monday
+   * first), each film once, her highest Notas first, at most
+   * `[stats] max_films`. */
+  readonly titles: StatsCalendarTitles
+}
+
+export interface StatsCalendarTitles {
+  readonly years: Readonly<Record<string, ReadonlyArray<StatsFilm>>>
+  readonly months: Readonly<Record<string, ReadonlyArray<StatsFilm>>>
+  readonly weekdays: ReadonlyArray<ReadonlyArray<StatsFilm>>
 }
 
 const RELEASED = `
@@ -154,9 +172,58 @@ const viewingYears = (
     (rows) => rows.map((row) => num(row, 'ano')),
   )
 
+/** Each key's films, once each, her highest Notas first. */
+const grouped = (
+  viewings: ReadonlyArray<Viewing>,
+  keyOf: (viewing: Viewing) => string,
+  films: ReadonlyMap<string, StatsFilm>,
+  maxFilms: number,
+): Record<string, ReadonlyArray<StatsFilm>> => {
+  const groups = new Map<string, Set<string>>()
+  for (const viewing of viewings) {
+    const key = keyOf(viewing)
+    groups.set(key, (groups.get(key) ?? new Set()).add(viewing.film))
+  }
+  return Object.fromEntries(
+    [...groups].map(([key, ids]) => [
+      key,
+      filmSummary(
+        [...ids].flatMap((id) => films.get(id) ?? []),
+        maxFilms,
+      ).titles,
+    ]),
+  )
+}
+
+const titles = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<StatsCalendarTitles, SqliteError> => {
+  const { viewings } = set
+  if (viewings.length === 0)
+    return Effect.succeed({ years: {}, months: {}, weekdays: [] })
+  return Effect.map(filmRows(db, set), (rows) => {
+    const films = new Map(
+      rows.map((row) => {
+        const film = statsFilm(row)
+        return [film.filmId, film] as const
+      }),
+    )
+    const max = tuning.max_films
+    const days = grouped(viewings, (v) => String(weekday(v.date)), films, max)
+    return {
+      years: grouped(viewings, (v) => v.date.slice(0, 4), films, max),
+      months: grouped(viewings, (v) => v.date.slice(0, 7), films, max),
+      weekdays: Array.from({ length: 7 }, (_, day) => days[day] ?? []),
+    }
+  })
+}
+
 export const calendar = (
   db: Connection,
   set: FilmSet,
+  tuning: RankingTuning,
 ): Effect.Effect<StatsCalendar, SqliteError> =>
   Effect.gen(function* () {
     const { viewings } = set
@@ -172,5 +239,6 @@ export const calendar = (
       repeats: { first: viewings.length - repeats, repeats },
       released: yield* released(db, set),
       years: yield* viewingYears(db, set),
+      titles: yield* titles(db, set, tuning),
     }
   })

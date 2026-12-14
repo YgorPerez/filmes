@@ -207,6 +207,40 @@ test('calendar: her viewings of a year per month, week and weekday', async () =>
   expect(calendar.years).toEqual([2023, 2024])
 })
 
+test('calendar: the films behind each year, month and weekday (#1724)', async () => {
+  const fixture = await withOlgaDiary(useFixture())
+
+  const year = await fixture.ok(
+    personStats({ person: 'olga', period: { year: 2024 } }),
+  )
+  const all = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
+
+  const names = (films: ReadonlyArray<{ title: string | null }> = []) =>
+    films.map((film) => film.title ?? '').toSorted((a, b) => a.localeCompare(b))
+  // January: two on 01-01, O Farol on 01-09 and Linha Cruzada on 01-17.
+  expect(names(year.calendar.titles.months['2024-01'])).toEqual([
+    'Cidade de Vidro',
+    'Linha Cruzada',
+    'Maré Baixa',
+    'O Farol de Areia',
+  ])
+  expect(names(year.calendar.titles.months['2024-03'])).toEqual(['Maré Baixa'])
+  expect(year.calendar.titles.months['2024-02']).toBeUndefined()
+  // Tuesdays: O Farol on 01-09 and Maré Baixa on 03-05.
+  expect(names(year.calendar.titles.weekdays[1])).toEqual([
+    'Maré Baixa',
+    'O Farol de Areia',
+  ])
+  expect(year.calendar.titles.weekdays[3]).toEqual([])
+  // All time, each film once per year: the 2023 O Farol, and 2024's four.
+  expect(names(all.calendar.titles.years['2023'])).toEqual(['O Farol de Areia'])
+  expect(all.calendar.titles.years['2024']).toHaveLength(4)
+  expect(all.calendar.titles.years['2024']?.[0]).toMatchObject({
+    filmId: expect.stringMatching(/^tt/),
+    year: expect.any(Number),
+  })
+})
+
 test('calendar: the longest streak of ISO weeks, inside the year or across years', async () => {
   const fixture = await withOlgaDiary(useFixture())
 
@@ -260,6 +294,7 @@ test('a year without Assistidas has empty sections and still lists her years', a
     repeats: { first: 0, repeats: 0 },
     released: { inYear: 0, earlier: 0 },
     years: [2023, 2024],
+    titles: { years: {}, months: {}, weekdays: [] },
   })
 })
 
