@@ -651,4 +651,9 @@ const catalogPage = (
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
-  cachedRead('filmPage', request, { perViewer: true }, computeFilmPage(request))
+  cachedRead(
+    'filmPage',
+    request,
+    { perViewer: true, scope: { viewer: true, social: true, sessions: true } },
+    computeFilmPage(request),
+  )

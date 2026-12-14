@@ -177,6 +177,6 @@ export const personStats = (
   cachedRead(
     'personStats',
     request,
-    { perViewer: true },
+    { perViewer: true, scope: { people: [request.person], sessions: true } },
     computePersonStats(request),
   )

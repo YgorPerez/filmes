@@ -14,8 +14,8 @@
     "gitForks": 0
   },
   "gallery": {
-    "filmesQueries": 286,
-    "rowsReturned": 153,
+    "filmesQueries": 6,
+    "rowsReturned": 63,
     "usersOpens": 2,
     "usersQueries": 4,
     "gitForks": 0
@@ -44,8 +44,8 @@
   "sessionPage": {
     "filmesQueries": 0,
     "rowsReturned": 0,
-    "usersOpens": 9,
-    "usersQueries": 18,
+    "usersOpens": 4,
+    "usersQueries": 8,
     "gitForks": 0
   }
 }

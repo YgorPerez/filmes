@@ -708,7 +708,7 @@ const predictedPager = (
         viewer,
         set: [set.generation, set.catalog, set.ratings],
       },
-      { perViewer: true },
+      { perViewer: true, scope: { people: [viewer], catalog: true } },
       predictedRanking(where, params, viewer, set),
     )
     const setIds = JSON.stringify([...set.films.keys()])
@@ -1079,6 +1079,22 @@ const computeBrowseOptions: Effect.Effect<
   return { ...counted, moods, services }
 })
 
+const browseScope = (request: BrowseCountRequest) => {
+  const people = request.person !== undefined ? [request.person] : undefined
+  const viewer =
+    request.seen !== undefined || request.onWatchlist === true
+      ? true
+      : undefined
+  const social = request.filmList !== undefined ? true : undefined
+  return people || viewer || social
+    ? {
+        ...(people && { people }),
+        ...(viewer && { viewer }),
+        ...(social && { social }),
+      }
+    : { catalog: true }
+}
+
 /** One page of the Galeria, from the cache of results when the data did
  * not change (#890). Per viewer only when a filter reads a Pessoa's Já
  * vistos, watchlist or Listas. Fails as `computeBrowseCatalog`. */
@@ -1096,6 +1112,7 @@ export const browseCatalog = (request: BrowseRequest) =>
             request.person !== undefined ||
             request.seen !== undefined ||
             request.onWatchlist === true,
+          scope: browseScope(request),
         },
         computeBrowseCatalog(request),
       )
@@ -1112,6 +1129,7 @@ export const browseCount = (request: BrowseCountRequest) =>
         request.person !== undefined ||
         request.seen !== undefined ||
         request.onWatchlist === true,
+      scope: browseScope(request),
     },
     computeBrowseCount(request),
   )

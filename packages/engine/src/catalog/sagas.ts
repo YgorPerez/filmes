@@ -247,7 +247,10 @@ export const sagaFilms = (request: SagaFilmsRequest) =>
     return yield* cachedRead(
       'sagaFilms',
       { saga: saga.id, person },
-      { perViewer: false },
+      {
+        perViewer: false,
+        scope: person ? { people: [person] } : { catalog: true },
+      },
       computeSagaFilms(publicSaga(saga), person),
     )
   })

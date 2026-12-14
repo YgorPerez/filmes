@@ -81,6 +81,7 @@ const makeSqliteStore = Effect.gen(function* () {
   const committed = <A, E, R>(
     options: WriteOptions,
     use: Effect.Effect<A, E, R>,
+    paths: Set<string> = new Set(),
   ) =>
     Effect.acquireUseRelease(
       Effect.flatMap(usersPath, openUsers),
@@ -90,7 +91,7 @@ const makeSqliteStore = Effect.gen(function* () {
             try: () => db.exec('BEGIN IMMEDIATE'),
             catch: sqliteError,
           })
-          const tx: Transaction = { db, paths: new Set() }
+          const tx: Transaction = { db, paths }
           const result = yield* Effect.provideService(
             use,
             CurrentTransaction,
@@ -137,8 +138,10 @@ const makeSqliteStore = Effect.gen(function* () {
         if (change(tx.db, clean, at)) tx.paths.add(clean)
         return
       }
+      const paths = new Set<string>()
       yield* sqlite
-        .exclusive(
+        .exclusiveScoped(
+          () => paths,
           committed(
             { author: ENGINE_AUTHOR, message: `${message} ${clean}` },
             Effect.flatMap(CurrentTransaction, (own) =>
@@ -147,6 +150,7 @@ const makeSqliteStore = Effect.gen(function* () {
                   own.paths.add(clean)
               }),
             ),
+            paths,
           ),
         )
         .pipe(Effect.catchTag('SqliteError', Effect.die))
@@ -208,17 +212,30 @@ const makeSqliteStore = Effect.gen(function* () {
               .changes,
           ) > 0,
       ),
-    transaction: (options, use) =>
-      sqlite.write((db) => committed(options, use(db))),
+    transaction: (options, use) => {
+      const paths = new Set<string>()
+      return sqlite.writeScoped(
+        () => paths,
+        (db) => committed(options, use(db), paths),
+      )
+    },
     transactionFiles: (options, use) =>
       Effect.gen(function* () {
+        const paths = new Set<string>()
         const database = yield* env.path('database')
         if (yield* Effect.sync(() => existsSync(database)))
-          return yield* sqlite.write((db) => committed(options, use(db)))
-        return yield* sqlite.exclusive(committed(options, use(null)))
+          return yield* sqlite.writeScoped(
+            () => paths,
+            (db) => committed(options, use(db), paths),
+          )
+        return yield* sqlite.exclusiveScoped(
+          () => paths,
+          committed(options, use(null), paths),
+        )
       }),
     push: pusher.push,
     status: pusher.status,
+    alertStatus: pusher.alertStatus,
   })
 })
 

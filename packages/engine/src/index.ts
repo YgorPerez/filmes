@@ -125,7 +125,12 @@ export {
   type FilmCard,
   type FilmCardRequest,
 } from './catalog/film-card.ts'
-export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
+export {
+  filmCards,
+  filmTileMeta,
+  type FilmTileMeta,
+  type PublicFilmCard,
+} from './catalog/cards.ts'
 export {
   contentNotes,
   type ContentNote,
@@ -472,6 +477,7 @@ export {
   listSessions,
   openSession,
   openSessions,
+  readSessionSummary,
   recommendationFields,
   sessionContext,
   type OpenSession,
@@ -767,6 +773,7 @@ export {
   authorOf,
   DataStore,
   ENGINE_AUTHOR,
+  pushAlertStatus,
   pushNow,
   pushStatus,
   storeAnswers,

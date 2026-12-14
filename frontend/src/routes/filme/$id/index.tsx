@@ -1,11 +1,8 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { filmSearch } from '#/content/film-action'
 import {
-  readFilmPage,
-  readFilmSocial,
-  readFriendsWatched,
+  readTitleBundle,
   readTitleFrame,
-  readWatchProviders,
   TITLE_HEADERS,
 } from '#/content/film-page'
 import { signInPath } from '#/content/login-back'
@@ -25,15 +22,11 @@ import { OpenShell } from '#/ui/shell'
 export const Route = createFileRoute('/filme/$id/')({
   // What the last action did (#473), or why not.
   validateSearch: filmSearch,
-  loader: async ({ params, context: { owner } }) => {
-    const [page, friends, providers, social, [alert, origin]] =
+  loader: async ({ params, context: { owner, queryClient } }) => {
+    const [{ page, friends, providers, social }, [alert, origin]] =
       await Promise.all([
-        readFilmPage({ data: params.id }),
-        // Null with nobody logged in.
-        readFriendsWatched({ data: params.id }),
-        readWatchProviders({ data: params.id }),
-        readFilmSocial({ data: params.id }),
-        readTitleFrame(owner),
+        readTitleBundle({ data: { id: params.id, includeFriends: true } }),
+        readTitleFrame(owner, queryClient),
       ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'show')

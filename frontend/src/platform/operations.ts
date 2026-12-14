@@ -18,6 +18,7 @@ import {
   evaluationsFolder,
   lastNotificationRun,
   progressTo,
+  pushAlertStatus,
   pushNow,
   pushStatus,
   readPeople,
@@ -181,6 +182,7 @@ export interface Operations {
   consult(sql: string): Promise<Outcome<ConsultResult>>
   schema(): Promise<Outcome<readonly SchemaTable[]>>
   pushStatus(): Promise<Outcome<PushStatus>>
+  pushAlertStatus?(): Promise<Outcome<PushStatus>>
   /** Every Pessoa's slug and name. */
   people(): Promise<Outcome<readonly { slug: string; name: string }[]>>
   push(): Promise<Outcome<PushStatus>>
@@ -220,6 +222,7 @@ export function operationsFromEngine(
     consult: (sql) => engine.run(consult(sql)),
     schema: () => engine.run(consultSchema),
     pushStatus: () => engine.run(pushStatus),
+    pushAlertStatus: () => engine.run(pushAlertStatus),
     people: () => engine.run(readPeople),
     push: () => engine.run(pushNow),
     notificationRun: () => engine.run(lastNotificationRun),
@@ -548,7 +551,9 @@ export async function pushAlert(
   operations: Operations,
 ): Promise<PushStatus | null> {
   if (!owner.admin) return null
-  const status = await operations.pushStatus()
+  const status = await (operations.pushAlertStatus
+    ? operations.pushAlertStatus()
+    : operations.pushStatus())
   return status.exitCode === 0 && status.output.alert ? status.output : null
 }
 

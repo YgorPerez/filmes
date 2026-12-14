@@ -610,6 +610,36 @@ const withCatalogTitles = (sessions: SessionSummary[]) =>
     )
   })
 
+/** One Session's summary, or `null` when it does not exist, was deleted, or
+ * is not visible to the request's Conta. Reads only that Session's file. */
+export const readSessionSummary = (
+  id: string,
+): Effect.Effect<SessionSummary | null, EngineError, EngineServices> =>
+  Effect.gen(function* () {
+    const file = yield* readAnySession(id).pipe(
+      Effect.catchIf(
+        (error) =>
+          error.code === 'unknown_session' ||
+          error.code === 'deleted_session' ||
+          error.code === 'invalid_usage',
+        () => Effect.succeed(null),
+      ),
+    )
+    if (file === null || !(yield* canSeeSession(file.frontmatter))) return null
+    const viewer = yield* Owner
+    const today = yield* (yield* Today).date
+    const front = file.frontmatter
+    const slug = householdOf(front)
+    const one = summary(
+      id,
+      front,
+      slug === null ? null : yield* sessionHousehold(slug, viewer),
+      today,
+    )
+    const [titled] = yield* withCatalogTitles([one])
+    return titled ?? one
+  })
+
 /** Every Session the request's Conta sees (#516), the latest first: by date, then, on the same day, by
  * when it was opened (#346; a Session from before has no time and comes
  * after), then by id. Reads the files only. */

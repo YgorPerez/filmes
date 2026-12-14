@@ -5,12 +5,11 @@ import {
   browseCatalog,
   diaryAdd,
   feed,
-  filmCards,
   filmDetails,
+  filmTileMeta,
   follow,
-  listSessions,
   personStats,
-  readSession,
+  readSessionSummary,
   recommendSession,
   shelves,
   staleSessions,
@@ -29,7 +28,7 @@ const operations = {
     ok(billboard({ session }), {}, owner),
   gallery: async ({ ok }: Fixture) => {
     const page = await ok(browseCatalog({ limit: 24 }), {}, owner)
-    await ok(filmCards(page.films.map((film) => film.id)), {}, owner)
+    await ok(filmTileMeta(page.films.map((film) => film.id)), {}, owner)
   },
   feed: ({ ok }: Fixture) => ok(feed({ viewer: 'ana' }), {}, { owner: 'ana' }),
   filmDetails: ({ ok }: Fixture) =>
@@ -37,8 +36,7 @@ const operations = {
   personStats: ({ ok }: Fixture) =>
     ok(personStats({ person: 'bruno', period: 'all' }), {}, owner),
   sessionPage: async ({ ok }: Fixture, session: string) => {
-    await ok(listSessions, {}, owner)
-    await ok(readSession(session), {}, owner)
+    await ok(readSessionSummary(session), {}, owner)
   },
 }
 

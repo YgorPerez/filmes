@@ -43,7 +43,7 @@
 // A variable wins over `[paths]` in local.toml. An empty variable counts as
 // unset, as in Python.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, join } from 'node:path'
 import { Context, Effect, Layer, Redacted, Schema } from 'effect'
@@ -348,6 +348,43 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const pinned = get('FILMES_HOJE')
   const today = pinned === undefined ? undefined : yield* checkToday(pinned)
 
+  const configCache = new WeakMap<
+    object,
+    Map<ConfigName, { readonly stamp: string; readonly value: unknown }>
+  >()
+
+  const readMemoizedConfig = <S extends Schema.ConstraintDecoder<unknown>>(
+    name: ConfigName,
+    schema: S,
+  ): Effect.Effect<S['Type'], EngineError> =>
+    Effect.suspend(() => {
+      const path = join(config, `${name}.toml`)
+      const stat = statSync(path, { throwIfNoEntry: false })
+      if (stat === undefined)
+        return Effect.fail(
+          engineError(
+            'missing_config',
+            `arquivo de config não encontrado: ${path}`,
+          ),
+        )
+      const stamp = `${stat.mtimeMs}:${stat.size}`
+      let byName = configCache.get(schema)
+      const cached = byName?.get(name)
+      if (cached !== undefined && cached.stamp === stamp)
+        return Effect.succeed(cached.value as S['Type'])
+      return readConfigFile(path, schema).pipe(
+        Effect.tap((value) =>
+          Effect.sync(() => {
+            if (byName === undefined) {
+              byName = new Map()
+              configCache.set(schema, byName)
+            }
+            byName.set(name, { stamp, value })
+          }),
+        ),
+      )
+    })
+
   return Environment.of({
     config,
     paths,
@@ -361,8 +398,7 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     resultCacheBytes: Number(resultCache) * 1024 * 1024,
     fixedToday: today,
     path: pathIn(paths),
-    readConfig: (name, schema) =>
-      readConfigFile(join(config, `${name}.toml`), schema),
+    readConfig: readMemoizedConfig,
   })
 })
 

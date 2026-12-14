@@ -32,6 +32,13 @@ CREATE TABLE IF NOT EXISTS respostas (
 /** How long a write waits for another process's lock. */
 const BUSY_TIMEOUT_MS = 5000
 
+/** Max entries kept in the in-process LRU mirror of `respostas`. */
+const MAX_MEMORY_ENTRIES = 4096
+
+interface MemoryEntry extends CachedAnswer {
+  readonly expiresOn: string
+}
+
 /** One answer as the cache keeps it. */
 export interface CachedAnswer {
   /** The JSON the source answered, as it came (a "not found" included). */
@@ -80,11 +87,11 @@ const readAnswer = (
   source: string,
   key: string,
   today: string,
-): CachedAnswer | undefined => {
+): MemoryEntry | undefined => {
   let statement = readStatements.get(opened)
   if (statement === undefined) {
     statement = opened.prepare(
-      'SELECT corpo, obtido_em FROM respostas WHERE fonte = ? AND chave = ? AND expira_em > ?',
+      'SELECT corpo, obtido_em, expira_em FROM respostas WHERE fonte = ? AND chave = ? AND expira_em > ?',
     )
     readStatements.set(opened, statement)
   }
@@ -94,35 +101,104 @@ const readAnswer = (
     : {
         body: JSON.parse(String(row['corpo'])),
         fetchedOn: String(row['obtido_em']),
+        expiresOn: String(row['expira_em']),
       }
+}
+
+const readManyStatements = new WeakMap<DatabaseSync, StatementSync>()
+
+const readManyAnswers = (
+  opened: DatabaseSync,
+  source: string,
+  keys: readonly string[],
+  today: string,
+): Map<string, MemoryEntry> => {
+  const found = new Map<string, MemoryEntry>()
+  if (keys.length === 0) return found
+  let statement = readManyStatements.get(opened)
+  if (statement === undefined) {
+    statement = opened.prepare(
+      'SELECT chave, corpo, obtido_em, expira_em FROM respostas WHERE fonte = ? AND expira_em > ? AND chave IN (SELECT value FROM json_each(?))',
+    )
+    readManyStatements.set(opened, statement)
+  }
+  for (const row of statement.all(source, today, JSON.stringify(keys))) {
+    found.set(String(row['chave']), {
+      body: JSON.parse(String(row['corpo'])),
+      fetchedOn: String(row['obtido_em']),
+      expiresOn: String(row['expira_em']),
+    })
+  }
+  return found
 }
 
 const writeAnswer = (
   opened: DatabaseSync,
   answer: { source: string; key: string; body: unknown; today: string },
   validityDays: number,
-): CachedAnswer => {
+): MemoryEntry => {
   const { source, key, body, today } = answer
+  const expiresOn = addDays(today, validityDays)
   opened
     .prepare(
       'INSERT OR REPLACE INTO respostas (fonte, chave, corpo, obtido_em, expira_em) VALUES (?, ?, ?, ?, ?)',
     )
-    .run(source, key, JSON.stringify(body), today, addDays(today, validityDays))
-  return { body, fetchedOn: today }
+    .run(source, key, JSON.stringify(body), today, expiresOn)
+  return { body, fetchedOn: today, expiresOn }
+}
+
+const makeMemoryLru = () => {
+  const map = new Map<string, MemoryEntry>()
+  const k = (source: string, key: string) => `${source}\0${key}`
+  return {
+    get(source: string, key: string, today: string): CachedAnswer | undefined {
+      const full = k(source, key)
+      const entry = map.get(full)
+      if (entry === undefined) return undefined
+      if (!(today < entry.expiresOn)) {
+        map.delete(full)
+        return undefined
+      }
+      map.delete(full)
+      map.set(full, entry)
+      return { body: entry.body, fetchedOn: entry.fetchedOn }
+    },
+    set(source: string, key: string, entry: MemoryEntry) {
+      const full = k(source, key)
+      map.delete(full)
+      map.set(full, entry)
+      if (map.size > MAX_MEMORY_ENTRIES) {
+        const oldest = map.keys().next().value
+        if (oldest !== undefined) map.delete(oldest)
+      }
+    },
+  }
 }
 
 /** `read` over a connection that may not be there. */
 const readFrom =
-  (connection: Effect.Effect<DatabaseSync | undefined, CacheError>) =>
-  (source: string, key: string, today: string) =>
-    Effect.flatMap(connection, (opened) =>
+  (
+    connection: Effect.Effect<DatabaseSync | undefined, CacheError>,
+    memory: ReturnType<typeof makeMemoryLru>,
+  ) =>
+  (source: string, key: string, today: string) => {
+    const hit = memory.get(source, key, today)
+    if (hit !== undefined) return Effect.succeed(hit)
+    return Effect.flatMap(connection, (opened) =>
       opened === undefined
         ? Effect.undefined
         : Effect.try({
-            try: () => readAnswer(opened, source, key, today),
+            try: () => {
+              const entry = readAnswer(opened, source, key, today)
+              if (entry !== undefined) memory.set(source, key, entry)
+              return entry === undefined
+                ? undefined
+                : { body: entry.body, fetchedOn: entry.fetchedOn }
+            },
             catch: fail,
           }),
     )
+  }
 
 export class SourceCache extends Context.Service<
   SourceCache,
@@ -133,6 +209,13 @@ export class SourceCache extends Context.Service<
       key: string,
       today: string,
     ) => Effect.Effect<CachedAnswer | undefined, CacheError>
+    /** The answers of `source` for `keys` that are still valid `today`,
+     * fetched in one batched query (after checking the in-memory LRU). */
+    readonly readMany: (
+      source: string,
+      keys: ReadonlyArray<string>,
+      today: string,
+    ) => Effect.Effect<ReadonlyMap<string, CachedAnswer>, CacheError>
     /** `read`, without creating the file when there is none (the import
      * queue only looks at what an earlier import fetched). */
     readonly peek: (
@@ -155,6 +238,7 @@ export class SourceCache extends Context.Service<
       SourceCache,
       Effect.gen(function* () {
         const environment = yield* Environment
+        const memory = makeMemoryLru()
         let db: DatabaseSync | undefined
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -192,17 +276,54 @@ export class SourceCache extends Context.Service<
         )
 
         return SourceCache.of({
-          read: readFrom(open),
-          peek: readFrom(openExisting),
+          read: readFrom(open, memory),
+          readMany: (source, keys, today) =>
+            Effect.suspend(() => {
+              const result = new Map<string, CachedAnswer>()
+              const missing: string[] = []
+              for (const key of keys) {
+                const hit = memory.get(source, key, today)
+                if (hit !== undefined) result.set(key, hit)
+                else missing.push(key)
+              }
+              if (missing.length === 0) return Effect.succeed(result)
+              return Effect.flatMap(openExisting, (opened) =>
+                opened === undefined
+                  ? Effect.succeed(result)
+                  : Effect.try({
+                      try: () => {
+                        const rows = readManyAnswers(
+                          opened,
+                          source,
+                          missing,
+                          today,
+                        )
+                        for (const [key, entry] of rows) {
+                          memory.set(source, key, entry)
+                          result.set(key, {
+                            body: entry.body,
+                            fetchedOn: entry.fetchedOn,
+                          })
+                        }
+                        return result
+                      },
+                      catch: fail,
+                    }),
+              )
+            }),
+          peek: readFrom(openExisting, memory),
           write: (source, key, body, today, validityDays) =>
             Effect.flatMap(open, (opened) =>
               Effect.try({
-                try: () =>
-                  writeAnswer(
+                try: () => {
+                  const entry = writeAnswer(
                     opened,
                     { source, key, body, today },
                     validityDays,
-                  ),
+                  )
+                  memory.set(source, key, entry)
+                  return { body: entry.body, fetchedOn: entry.fetchedOn }
+                },
                 catch: fail,
               }),
             ),

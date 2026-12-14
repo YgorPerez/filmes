@@ -89,7 +89,7 @@ export async function householdSeenLines(
  * none, or the engine cannot run. */
 export async function cartazWanted(
   engine: Engine,
-  owner: Owner,
+  owner: Pick<Owner, 'person'>,
   household: string | null,
 ): Promise<WantedList[]> {
   const as = { owner: owner.person }
@@ -98,12 +98,14 @@ export async function cartazWanted(
   const casas = mine.output.households.filter(
     (h) => household === null || h.household === household,
   )
+  const loaded = await Promise.all(
+    casas.map(async (h) => ({
+      h,
+      list: await engine.run(readHouseholdList({ household: h.household }), as),
+    })),
+  )
   const lists: WantedList[] = []
-  for (const h of casas) {
-    const list = await engine.run(
-      readHouseholdList({ household: h.household }),
-      as,
-    )
+  for (const { h, list } of loaded) {
     if (list.exitCode !== 0) return failed(list) ?? []
     lists.push({
       household: h.household,
@@ -172,9 +174,6 @@ export const appHouseholdSeenLines = (
   films: readonly string[],
   owner: Owner,
 ) => householdSeenLines(appEngine(), household, films, owner)
-
-export const appCartazWanted = (owner: Owner, household: string | null) =>
-  cartazWanted(appEngine(), owner, household)
 
 export const serveHouseholdList = async (
   request: Request,

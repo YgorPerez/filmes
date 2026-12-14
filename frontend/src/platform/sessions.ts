@@ -21,6 +21,7 @@ import {
   readPeople,
   listSessions,
   openSessionOfToday,
+  readSessionSummary,
   mergeReadFields,
   type ReadFields,
   panelSliders,
@@ -175,6 +176,8 @@ export type TodaySession = {
 export interface Sessions {
   /** Every Session, the latest first. */
   list(): Promise<Outcome<SessionItem[]>>
+  /** One Session by id, or null when missing/deleted/not visible. */
+  one?(id: string): Promise<Outcome<SessionItem | null>>
   options(): Promise<Outcome<RequestOptions>>
   /** The Programas, in `presets.toml`'s order, then the viewer's own. */
   presets(): Promise<Outcome<ReadonlyArray<SessionPreset>>>
@@ -310,6 +313,20 @@ export function sessionsFromEngine(
       const byslug = new Map(known.output.map((p) => [p.person, p]))
       return ok(listed.output.sessions.map((s) => item(s, byslug)))
     },
+    async one(id) {
+      const [found, known] = await Promise.all([
+        run(
+          readSessionSummary(id),
+          viewer === null ? undefined : { owner: viewer },
+        ),
+        people(),
+      ])
+      if (found.exitCode !== 0) return found
+      if (found.output === null) return ok(null)
+      if (known.exitCode !== 0) return known
+      const byslug = new Map(known.output.map((p) => [p.person, p]))
+      return ok(item(found.output, byslug))
+    },
     async options() {
       // Side by side: TMDB's list of services may wait on the network.
       const [
@@ -433,6 +450,14 @@ export async function sessionPage(
   id: string,
   sessions: Sessions,
 ): Promise<SessionItem | 'unknown' | null> {
+  if (sessions.one) {
+    const outcome = await sessions.one(id)
+    if (outcome.exitCode !== 0) {
+      logEngineError(outcome)
+      return null
+    }
+    return outcome.output ?? 'unknown'
+  }
   const list = await sessionList(sessions)
   if (list === null) return null
   return list.find((s) => s.id === id) ?? 'unknown'
