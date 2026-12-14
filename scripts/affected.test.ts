@@ -92,7 +92,7 @@ describe('planForDiff', () => {
     }
   })
 
-  it('docs-only diffs skip e2e and stories; non-docs diffs include the smoke spec', () => {
+  it('docs-only diffs skip e2e and stories; non-docs diffs include the smoke specs', () => {
     expect(planForDiff(['README.md'])).toMatchObject({
       e2e: [],
       stories: false,
@@ -100,6 +100,7 @@ describe('planForDiff', () => {
     expect(planForDiff([]).e2e).toEqual([])
     expect(planForDiff(['scripts/verify-push.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
     ])
   })
 
@@ -132,25 +133,28 @@ describe('planForDiff', () => {
       })
   })
 
-  it("an app area runs the smoke spec and that area's e2e specs", () => {
+  it("an app area runs the smoke specs and that area's e2e specs", () => {
     expect(planForDiff(['frontend/src/routes/importar/index.tsx']).e2e).toEqual(
-      ['login.e2e.ts', 'imports.e2e.ts'],
+      ['login.e2e.ts', 'perf-budget.e2e.ts', 'imports.e2e.ts'],
     )
     expect(planForDiff(['frontend/src/platform/billboard.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'billboard.e2e.ts',
     ])
   })
 
-  it('an app file no area claims runs only the smoke spec', () => {
+  it('an app file no area claims runs only the smoke specs', () => {
     expect(planForDiff(['frontend/src/ui/base.css']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
     ])
   })
 
   it('an engine area runs the e2e specs of the screens over it', () => {
     expect(planForDiff(['packages/engine/src/export/imdb.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'export.e2e.ts',
     ])
   })
@@ -158,12 +162,13 @@ describe('planForDiff', () => {
   it('the MCP server runs the MCP e2e spec', () => {
     expect(
       planForDiff(['packages/mcp-server/src/tools/recommend.ts']).e2e,
-    ).toEqual(['login.e2e.ts', 'mcp.e2e.ts'])
+    ).toEqual(['login.e2e.ts', 'perf-budget.e2e.ts', 'mcp.e2e.ts'])
   })
 
   it('a changed e2e spec runs itself', () => {
     expect(planForDiff(['frontend/e2e/owners.e2e.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'owners.e2e.ts',
     ])
   })
@@ -238,7 +243,7 @@ describe('E2E_BY_AREA', () => {
     .filter((file) => file.endsWith('.e2e.ts'))
     .sort()
   const mappedSpecs = new Set([
-    SMOKE_E2E,
+    ...SMOKE_E2E,
     ...E2E_BY_AREA.flatMap(([, specs]) => specs),
   ])
 

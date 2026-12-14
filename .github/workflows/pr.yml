@@ -326,6 +326,10 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Bundle budget
+        if: matrix.shard == 1
+        run: node scripts/bundle-budget.ts
+
       # Without a Dono logged in, `/` leads to the login page.
       - name: Serve /entrar
         working-directory: frontend
