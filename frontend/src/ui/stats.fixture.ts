@@ -27,6 +27,54 @@ const ranking = (
 
 const EMPTY_RANKING = ranking([])
 
+const FAROL = {
+  filmId: 'tt0000001',
+  title: 'O Farol de Areia',
+  year: 2012,
+  rating: 9,
+}
+const MARE = { filmId: 'tt0000002', title: 'Maré Baixa', year: 2015, rating: 7 }
+
+/** `n` films behind a bar, the most recently watched first: O Farol de
+ * Areia, Maré Baixa, then numbered ones. */
+const barFilms = (n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    i === 0
+      ? FAROL
+      : i === 1
+        ? MARE
+        : {
+            filmId: `tt01000${String(i).padStart(2, '0')}`,
+            title: `Filme ${i + 1}`,
+            year: 2000 + i,
+            rating: null,
+          },
+  )
+
+/** The films behind each bar of a calendar (#1724): one per viewing, all
+ * of them, so a busy month lists more than `[stats] max_films`. */
+const calendarTitles = (
+  months: PersonStats['calendar']['months'],
+  weekdays: PersonStats['calendar']['weekdays'],
+): PersonStats['calendar']['titles'] => {
+  const years = new Map<string, number>()
+  for (const { month, viewings } of months)
+    years.set(month.slice(0, 4), (years.get(month.slice(0, 4)) ?? 0) + viewings)
+  return {
+    years: Object.fromEntries(
+      [...years]
+        .filter(([, n]) => n > 0)
+        .map(([year, n]) => [year, barFilms(n)]),
+    ),
+    months: Object.fromEntries(
+      months
+        .filter((m) => m.viewings > 0)
+        .map((m) => [m.month, barFilms(m.viewings)]),
+    ),
+    weekdays: weekdays.map((n) => barFilms(n)),
+  }
+}
+
 const CALENDAR: PersonStats['calendar'] = {
   months: [],
   weeks: [],
@@ -37,6 +85,7 @@ const CALENDAR: PersonStats['calendar'] = {
   repeats: { first: 0, repeats: 0 },
   released: null,
   years: [],
+  titles: { years: {}, months: {}, weekdays: [] },
 }
 
 const CROWD: PersonStats['crowd'] = {
@@ -237,13 +286,14 @@ const BRUNO_PROGRESS: PersonStats['progress'] = {
 }
 
 /** Bruno's Assistidas: four years, the last one busy. */
+const BRUNO_MONTHS = [
+  { month: '2024-11', viewings: 6 },
+  { month: '2024-12', viewings: 9 },
+  { month: '2025-01', viewings: 14 },
+  { month: '2025-02', viewings: 3 },
+]
 const BRUNO_CALENDAR: PersonStats['calendar'] = {
-  months: [
-    { month: '2024-11', viewings: 6 },
-    { month: '2024-12', viewings: 9 },
-    { month: '2025-01', viewings: 14 },
-    { month: '2025-02', viewings: 3 },
-  ],
+  months: BRUNO_MONTHS,
   weeks: [
     { week: '2024-W48', viewings: 2 },
     { week: '2025-W01', viewings: 5 },
@@ -255,6 +305,7 @@ const BRUNO_CALENDAR: PersonStats['calendar'] = {
   repeats: { first: 28, repeats: 4 },
   released: null,
   years: [2022, 2024, 2025],
+  titles: calendarTitles(BRUNO_MONTHS, [3, 2, 4, 1, 6, 9, 7]),
 }
 
 /** Bruno: hundreds of films, Notas all over, every ranking filled. */
@@ -373,6 +424,13 @@ export const EMPTY: StatsPage = {
   reviewYears: [],
 }
 
+const YEAR_MONTHS = [14, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(
+  (viewings, i) => ({
+    month: `2025-${String(i + 1).padStart(2, '0')}`,
+    viewings,
+  }),
+)
+
 /** Bruno's 2025: a busy January, a streak, and a film seen twice. */
 export const YEAR: StatsPage = {
   ...FULL,
@@ -389,10 +447,7 @@ export const YEAR: StatsPage = {
     decades: [{ decade: 2020, films: 16, rated: 12, mean: 7.4, titles: [] }],
     mostWatchedFilms: [],
     calendar: {
-      months: [14, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map((viewings, i) => ({
-        month: `2025-${String(i + 1).padStart(2, '0')}`,
-        viewings,
-      })),
+      months: YEAR_MONTHS,
       weeks: [
         { week: '2025-W01', viewings: 5 },
         { week: '2025-W02', viewings: 4 },
@@ -412,6 +467,7 @@ export const YEAR: StatsPage = {
       repeats: { first: 16, repeats: 1 },
       released: { inYear: 4, earlier: 12 },
       years: [2022, 2024, 2025],
+      titles: calendarTitles(YEAR_MONTHS, [3, 2, 4, 1, 2, 3, 2]),
     },
   }),
 }

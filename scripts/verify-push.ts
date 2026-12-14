@@ -7,17 +7,11 @@
 // - Every other ref goes through the suppressions audit
 //   (`.github/scripts/suppressions.ts`) against the target branch: the remote
 //   branch the commit is closest to, `master` or a `spec/*`.
-// - And through the tests of only what the push affects (`affected.ts`):
-//   Vitest with `--changed` in the affected folders (without it when the
-//   plan runs everything). On the branch's first push, since the merge-base with the
-//   target; on later ones, since what the remote already had. The full suite
-//   belongs to the PR's CI.
+// - Tests run in CI. The hook never starts a test runner.
 // - `master` only moves forward.
 // - A commit the remote does not have yet, with an author or committer e-mail
 //   at `infotera.com.br`, refuses the push: GitHub credits it to the work
 //   account, and this repository's commits go as YgorPerez (#1501).
-// - `SKIP_TESTS="<reason>" git push ...` skips the tests, not the audit. The
-//   reason goes to `<git-common-dir>/push-skip-tests.log`.
 //
 // A hook belongs to the client: `git push --no-verify` skips it, and the
 // server checks none of this. It catches mistakes, not someone set on getting
@@ -26,9 +20,7 @@
 // Runs on plain `node`, without `node_modules`.
 
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { planForDiff } from './affected.ts'
+import { readFileSync } from 'node:fs'
 import { envWithoutHookGit } from './git-env.ts'
 
 const MAIN = 'refs/heads/master'
@@ -59,11 +51,7 @@ export function chooseTarget(
   return [...candidates].sort((a, b) => a.ahead - b.ahead)[0]?.ref ?? null
 }
 
-export type Run = (
-  command: string[],
-  folder: string,
-  env?: NodeJS.ProcessEnv,
-) => number | null
+export type Run = (command: string[], folder: string) => number | null
 
 export function verifyPush({
   root,
@@ -71,14 +59,12 @@ export function verifyPush({
   input,
   run,
   say,
-  env,
 }: {
   root: string
   remote: string
   input: string
   run: Run
   say: (text: string) => void
-  env: NodeJS.ProcessEnv
 }) {
   const git = (...args: string[]) =>
     spawnSync('git', args, {
@@ -87,7 +73,6 @@ export function verifyPush({
       env: envWithoutHookGit(),
     })
   const line = (...args: string[]) => git(...args).stdout.trim()
-  const skipTests = env.SKIP_TESTS?.trim()
   let fetched = false
   let refused = false
 
@@ -132,7 +117,7 @@ export function verifyPush({
   }
 
   for (const text of input.split(/\r?\n/).filter((l) => l.trim())) {
-    const [, sha = '', ref = '', remoteSha = ''] = text.trim().split(/\s+/)
+    const [, sha = '', ref = ''] = text.trim().split(/\s+/)
     if (ZERO.test(sha)) {
       if (ref === MAIN) {
         say('deleting master is not allowed.')
@@ -188,74 +173,8 @@ export function verifyPush({
       )
       refused = true
     }
-
-    // Since what the remote already had of this branch, if it is an
-    // ancestor; otherwise, since the merge-base with the target.
-    const alreadyHad =
-      !ZERO.test(remoteSha) &&
-      git('merge-base', '--is-ancestor', remoteSha, sha).status === 0
-    const base = alreadyHad ? remoteSha : line('merge-base', targetSha, sha)
-    const files = line('diff', '--name-only', '--no-renames', base, sha)
-      .split('\n')
-      .filter(Boolean)
-    const plan = planForDiff(files)
-    const commands: { command: string[]; folder: string }[] = plan.vitest.map(
-      (folder) => ({
-        // A full plan runs every test: what changed is outside the import
-        // graph, so `--changed` would pick none.
-        command: [
-          'pnpm',
-          'exec',
-          'vp',
-          'test',
-          'run',
-          ...(plan.full ? [] : ['--changed', base]),
-          '--passWithNoTests',
-        ],
-        folder: join(root, folder),
-      }),
-    )
-    if (commands.length === 0) {
-      say(`${ref}: nothing to test since ${base.slice(0, 7)}.`)
-      continue
-    }
-    if (skipTests !== undefined) {
-      if (skipTests === '') {
-        say('SKIP_TESTS needs the reason: SKIP_TESTS="<reason>" git push ...')
-        refused = true
-        continue
-      }
-      const common = line(
-        'rev-parse',
-        '--path-format=absolute',
-        '--git-common-dir',
-      )
-      appendFileSync(
-        join(common, 'push-skip-tests.log'),
-        `${new Date().toISOString()} ${sha} ${skipTests}\n`,
-      )
-      say(`${ref}: without the tests: ${skipTests}`)
-      continue
-    }
-    say(
-      `${ref}: tests since ${base.slice(0, 7)}: ${commands
-        .map((c) => c.command.join(' '))
-        .join('; ')}` + (plan.full ? ` (everything: ${plan.full})` : ''),
-    )
-    // The slow engine tests the plan leaves out (`packages/engine/vite.config.ts`).
-    const skip = { FILMES_TEST_SKIP: plan.skip.join(' ') }
-    for (const { command, folder } of commands) {
-      if (run(command, folder, skip) !== 0) {
-        say(`${ref}: \`${command.join(' ')}\` failed.`)
-        refused = true
-      }
-    }
   }
-  if (refused)
-    say(
-      'Push refused. To push without the tests, give the reason: `SKIP_TESTS="<reason>" git push ...`; the audit still runs. ' +
-        '`git push --no-verify` skips the whole hook: do not use it to get past what is above.',
-    )
+  if (refused) say('Push refused. Fix the issues above before pushing again.')
   return { refused }
 }
 
@@ -264,16 +183,15 @@ if (import.meta.main) {
     root: process.cwd(),
     remote: process.argv[2] ?? 'origin',
     input: readFileSync(0, 'utf8'),
-    run: (command, folder, env) =>
+    run: (command, folder) =>
       spawnSync(command[0] as string, command.slice(1), {
         cwd: folder,
-        env: { ...envWithoutHookGit(), ...env },
+        env: envWithoutHookGit(),
         // Output goes to stderr: the hook's stdout belongs to git.
         stdio: ['ignore', 2, 2],
         shell: process.platform === 'win32',
       }).status,
     say: (text) => console.error(`[pre-push] ${text}`),
-    env: process.env,
   })
   process.exit(refused ? 1 : 0)
 }

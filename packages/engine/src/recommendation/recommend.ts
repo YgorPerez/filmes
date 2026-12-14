@@ -158,8 +158,12 @@ export interface PredictedRating {
   /** How uncertain `value` is: the standard deviation of each neighbour's
    * reading on her scale, 1 to 10, rounded to 2 places. */
   readonly deviation: number
+  /** How far her Calibração misses her own Notas, 1 to 10, rounded to 2
+   * places (#1723). */
+  readonly residual: number
   /** The chance her Nota lands within `[prediction_confidence] margin` of
-   * `value`, 0 to 1, from `raters` and `deviation` (#1702). */
+   * `value`, 0 to 1, from `raters`, `deviation` and `residual` (#1702,
+   * #1723). */
   readonly confidence: number
 }
 
@@ -1270,6 +1274,7 @@ const predictedRatingsOf = (
       if (prediction !== undefined) {
         const value = pyRound(prediction.value, 2)
         const deviation = pyRound(prediction.deviation, 2)
+        const residual = pyRound(prediction.residual, 2)
         const { raters } = prediction
         predicted.push([
           p,
@@ -1278,8 +1283,9 @@ const predictedRatingsOf = (
             raw: pyRound(prediction.raw, 2),
             raters,
             deviation,
+            residual,
             confidence: predictionConfidence(
-              { value, raters, deviation },
+              { value, raters, deviation, residual },
               round.weights.prediction_confidence,
             ).confidence,
           },

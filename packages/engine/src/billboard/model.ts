@@ -628,6 +628,7 @@ const predictionsOf = (
     if (number === undefined) return []
     const raters = numberOf(get(prediction, 'raters'))
     const deviation = numberOf(get(prediction, 'deviation'))
+    const residual = numberOf(get(prediction, 'residual'))
     return [
       {
         person,
@@ -638,7 +639,12 @@ const predictionsOf = (
           raters !== undefined &&
           deviation !== undefined && {
             confidence: predictionConfidence(
-              { value: number, raters, deviation },
+              {
+                value: number,
+                raters,
+                deviation,
+                ...(residual !== undefined && { residual }),
+              },
               confidence,
             ).confidence,
           }),

@@ -107,8 +107,10 @@ describe('releases by Nota prevista', () => {
     ])
     expect(predicted('tt9000601')).toBeGreaterThan(8)
     // 3 neighbours, deviation 0,82: √((3 × 0,82² + 2²) / 4) / √3 = 0,708
-    // of error, erf(1 / (0,708 × √2)) = 0,84 of confidence (#1702).
-    expect(out.items[0]).toMatchObject({ confidence: 0.84, safe: 8.13 })
+    // of standard error (#1702), and his Calibração misses him by 1,47
+    // (#1723): √(0,708² + 1,47²) = 1,632 of error, erf(1 / (1,632 × √2))
+    // = 0,46 of confidence and 8,84 − 1,63 = 7,21 of safe score.
+    expect(out.items[0]).toMatchObject({ confidence: 0.46, safe: 7.21 })
   })
 
   test('without the TMDB key, a warning and an empty list', async () => {

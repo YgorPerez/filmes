@@ -1,7 +1,7 @@
 # The pull request gate, modeled on pesquisa-relacionamentos' `pr.yml`.
 #
-# A PR into a `spec/*` runs only what its diff affects, like the push hook
-# (`scripts/verify-push.ts`): format, lint, types, the suppressions audit,
+# A PR into a `spec/*` runs only what its diff affects, using `scripts/affected.ts`:
+# format, lint, types, the suppressions audit,
 # Vitest `--changed` in the folders `scripts/affected.ts` picks (everything
 # when its plan says so) and the e2e specs of what changed, with the smoke
 # spec always. A PR into `master` (which deploys) and a `workflow_call` (the

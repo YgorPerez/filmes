@@ -1514,6 +1514,7 @@ export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'
 export type { StatsDecade } from './stats/sections/decades.ts'
 export type {
   StatsCalendar,
+  StatsCalendarTitles,
   StatsDay,
   StatsMonth,
   StatsStreak,

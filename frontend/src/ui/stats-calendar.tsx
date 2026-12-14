@@ -1,6 +1,7 @@
-import type { StatsCalendar } from '@filmes/engine'
+import type { StatsCalendar, StatsFilm } from '@filmes/engine'
 import { CalendarHeat } from './kit/calendar-heat'
-import { Columns } from './kit/columns'
+import { Columns, type ColumnItem } from './kit/columns'
+import { StatsTitles } from './stats-ranking'
 import { Panel } from './ds/panel'
 import { StatTile } from './kit/stat-tile'
 import { monthName, STATS } from './stats.copy'
@@ -11,16 +12,102 @@ import { monthName, STATS } from './stats.copy'
 // per month (per year of all time) and per weekday. No chart per week: 52
 // numbered columns said less than the day heat above them (#1428).
 // Without an Assistida with a date, there is nothing to draw.
+// Each bar above 0 is a link to the films behind it (#1724): a `#part` of
+// the page, whose block the CSS `:target` shows under the charts, so it
+// works without JavaScript; "Fechar" goes back to the calendar.
+
+/** A bar with the films it opens. */
+interface Bar extends ColumnItem {
+  /** The `#part` of its films. */
+  readonly id: string
+  readonly name: string
+  readonly titles: readonly StatsFilm[]
+}
+
+const bar = (
+  label: string,
+  value: number,
+  key: string,
+  when: string,
+  titles: readonly StatsFilm[] | undefined,
+): Bar => {
+  const id = `calendario-${key}`
+  return {
+    label,
+    value,
+    id,
+    href: `#${id}`,
+    name: STATS.calendar.bar(value, when),
+    titles: titles ?? [],
+  }
+}
 
 /** All time, the months summed per year. */
-const yearsOf = (months: StatsCalendar['months']) => {
+const yearsOf = (calendar: StatsCalendar): readonly Bar[] => {
   const counts = new Map<string, number>()
-  for (const { month, viewings } of months)
+  for (const { month, viewings } of calendar.months)
     counts.set(
       month.slice(0, 4),
       (counts.get(month.slice(0, 4)) ?? 0) + viewings,
     )
-  return [...counts].map(([label, value]) => ({ label, value }))
+  return [...counts].map(([year, value]) =>
+    bar(
+      year,
+      value,
+      year,
+      STATS.calendar.inYearBar(year),
+      calendar.titles.years[year],
+    ),
+  )
+}
+
+const monthsOf = (calendar: StatsCalendar): readonly Bar[] =>
+  calendar.months.map((m) =>
+    bar(
+      monthName(m.month),
+      m.viewings,
+      m.month,
+      STATS.calendar.inMonthBar(m.month),
+      calendar.titles.months[m.month],
+    ),
+  )
+
+const weekdaysOf = (calendar: StatsCalendar): readonly Bar[] =>
+  calendar.weekdays.map((value, i) =>
+    bar(
+      STATS.calendar.weekdayNames[i] ?? String(i),
+      value,
+      `dia-${i + 1}`,
+      STATS.calendar.onWeekday[i] ?? '',
+      calendar.titles.weekdays[i],
+    ),
+  )
+
+/** The films of each bar above 0, hidden until its link targets them. */
+function BarFilms({ bars }: { bars: readonly Bar[] }) {
+  return (
+    <>
+      {bars
+        .filter((b) => b.value > 0)
+        .map((b) => (
+          <section
+            key={b.id}
+            id={b.id}
+            aria-label={b.name}
+            className="hidden scroll-mt-lg flex-col gap-xs rounded-plate bg-surface-2 p-sm target:flex"
+          >
+            <p className="text-meta-strong text-ink">{b.name}</p>
+            <StatsTitles titles={b.titles} search={null} />
+            <a
+              className="self-start py-2 text-control-s text-brand-ink"
+              href="#calendario"
+            >
+              {STATS.calendar.closeBar}
+            </a>
+          </section>
+        ))}
+    </>
+  )
 }
 
 export function CalendarSlip({
@@ -49,11 +136,9 @@ export function CalendarSlip({
       <Columns
         caption={copy.weekdays}
         head={copy.weekdaysHead}
-        items={calendar.weekdays.map((value, i) => ({
-          label: copy.weekdayNames[i] ?? String(i),
-          value,
-        }))}
+        items={weekdaysOf(calendar)}
       />
+      <BarFilms bars={weekdaysOf(calendar)} />
     </Panel>
   )
 }
@@ -98,11 +183,14 @@ function CalendarTiles({ calendar, year }: CalendarProps) {
 function CalendarCharts({ calendar, year }: CalendarProps) {
   const copy = STATS.calendar
   return year === null ? (
-    <Columns
-      caption={copy.years}
-      head={copy.yearsHead}
-      items={yearsOf(calendar.months)}
-    />
+    <>
+      <Columns
+        caption={copy.years}
+        head={copy.yearsHead}
+        items={yearsOf(calendar)}
+      />
+      <BarFilms bars={yearsOf(calendar)} />
+    </>
   ) : (
     <>
       <CalendarHeat
@@ -116,11 +204,9 @@ function CalendarCharts({ calendar, year }: CalendarProps) {
       <Columns
         caption={copy.months}
         head={copy.monthsHead}
-        items={calendar.months.map((m) => ({
-          label: monthName(m.month),
-          value: m.viewings,
-        }))}
+        items={monthsOf(calendar)}
       />
+      <BarFilms bars={monthsOf(calendar)} />
     </>
   )
 }

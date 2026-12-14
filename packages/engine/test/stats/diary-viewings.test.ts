@@ -161,3 +161,44 @@ test('a former Diário entry without the Revisão on an imported film is the sam
     again.mostWatchedFilms.map((film) => [film.filmId, film.viewings]),
   ).toEqual([['tt9000101', 2]])
 })
+
+test('a Calendário bar opens every film behind it, past [stats] max_films (#1724)', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  // Twelve films in June 2025, more than the 10 of [stats] max_films.
+  const films = [
+    'tt9000101',
+    'tt9000102',
+    'tt9000103',
+    'tt9000104',
+    'tt9000105',
+    'tt9000201',
+    'tt9000202',
+    'tt9000203',
+    'tt9000301',
+    'tt9000302',
+    'tt9000303',
+    'tt9000401',
+  ]
+  for (const [i, film] of films.entries())
+    await fixture.ok(
+      diaryAdd({ film, watched: `2025-06-${String(i + 1).padStart(2, '0')}` }),
+      {},
+      ana.as,
+    )
+
+  const { calendar } = await fixture.ok(
+    personStats({ person: ana.person, period: { year: 2025 } }),
+  )
+
+  // All twelve, the last watched first.
+  expect(calendar.titles.months['2025-06']?.map((f) => f.filmId)).toEqual(
+    films.toReversed(),
+  )
+  expect(
+    calendar.titles.weekdays
+      .flat()
+      .map((f) => f.filmId)
+      .toSorted(),
+  ).toEqual(films)
+})
