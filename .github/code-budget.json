@@ -11,7 +11,7 @@
     },
     "packages/engine/test": {
       "files": 296,
-      "loc": 73007
+      "loc": 73011
     },
     "packages/mcp-server": {
       "files": 82,
@@ -20,6 +20,6 @@
   },
   "total": {
     "files": 2520,
-    "loc": 394166
+    "loc": 394170
   }
 }

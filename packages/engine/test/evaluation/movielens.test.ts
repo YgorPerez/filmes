@@ -43,14 +43,18 @@ const links =
   '7,,7\r\n'
 
 /** 1,100 users, so 100 stay out of the sample and feed the neighbours. */
-const manyRatings = () => {
+const manyRatings = (mappedUsers = 1100) => {
   const rows: string[] = []
-  for (let user = 1; user <= 1100; user++)
+  for (let user = 1; user <= mappedUsers; user++)
     for (let film = 1; film <= 6; film++)
       if ((user + film) % 3 !== 0)
         rows.push(
           `${user},${film},${((user * film) % 5) + 1}${film % 2 ? '.5' : ''},${1_600_000_000 + user * 1000 + film * 7}`,
         )
+  // Keep the draw fixed. Users beyond the test population only rated
+  // movie 7, which has no IMDb id and cannot enter the evaluation.
+  for (let user = mappedUsers + 1; user <= 1100; user++)
+    rows.push(`${user},7,3,1600000000`)
   // A repeated rating: the later one wins, an earlier one is ignored.
   rows.push('5,1,1,1600005000', '5,1,5,1500000000')
   return ratings(rows)
@@ -211,7 +215,7 @@ describe('avaliar on MovieLens files', () => {
 const sampleOf = async (fixture: Fixture, users: readonly number[]) => {
   const catalog = catalogWith(fixture, {
     'links.csv': links,
-    'ratings.csv': manyRatings(),
+    'ratings.csv': manyRatings(100),
   })
   const rows = users.flatMap((user) =>
     FILMS.flatMap((film, i) =>
