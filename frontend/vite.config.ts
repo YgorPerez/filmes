@@ -103,15 +103,18 @@ export default defineConfig({
                 { name: 'shared', minShareCount: 25, priority: 5 },
                 // Home and Friends share the tab landing and feed dependencies.
                 // Keep profile editing and the Histórico out of this group.
+                // The shelf row, the film search and `useQuery` came here with
+                // the Feed's "Já viu" (#1681); since the Histórico (#1746) they
+                // are named, so they stay in the one request.
                 {
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/shell\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/shell\.tsx$|ui\/ds\/shelf-row\.tsx$|ui\/film-search\.tsx?$|@tanstack\/react-query\/build\/modern\/useQuery\.js$)/,
                   priority: 2,
                   includeDependenciesRecursively: true,
                 },
                 {
                   name: 'profiles',
-                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index|historico\/index)|u\/\$handle\/(?:index|seguindo|seguidores|historico\/\$id))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],
