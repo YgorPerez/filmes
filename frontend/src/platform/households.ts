@@ -40,6 +40,7 @@ import {
   tvDebrid,
   playbackCredential,
   tvSession,
+  tvSearch,
   tvShelves,
   tvTonight,
   tvWatched,
@@ -1613,6 +1614,12 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof film === 'string' &&
     validOffset(position)
       ? result(await engine.run(tvPosition(token, person, film, position)))
+      : invalid(),
+  buscar: async (engine, token, { person, query }) =>
+    typeof person === 'string' &&
+    typeof query === 'string' &&
+    query.length <= 120
+      ? result(await engine.run(tvSearch(token, person, query)))
       : invalid(),
   prateleiras: async (engine, token, { person }) =>
     typeof person === 'string'
