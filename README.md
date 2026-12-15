@@ -6,7 +6,7 @@ O planejamento está no mapa do wayfinder (issue com label `wayfinder:map`). As 
 
 ## Usar
 
-O filmes roda em [cinema.temestudo.cloud](https://cinema.temestudo.cloud): o app web, com login pelo Google, e o servidor MCP, que se conecta ao Claude como conector remoto. A Recomendação aparece no Claude como Cartaz (MCP Apps) e no app web.
+O filmes roda em [finder.temestudo.cloud](https://finder.temestudo.cloud) (o endereço antigo, cinema.temestudo.cloud, leva para lá): o app web, com login pelo Google, e o servidor MCP, que se conecta ao Claude como conector remoto. A Recomendação aparece no Claude como Cartaz (MCP Apps) e no app web.
 
 ## Desenvolver
 
