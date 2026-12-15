@@ -1174,9 +1174,15 @@ describe('Finder TV', () => {
     const second = await f.ok(pairTv(tvCasa), {}, bruno)
     await f.ok(revokeTv(tvCasa, id), {}, bruno)
     expect((await f.run(tvProfiles(deviceToken))).exitCode).not.toBe(0)
-    expect(await f.ok(tvProfiles(second.deviceToken))).toHaveProperty('profiles')
+    expect(await f.ok(tvProfiles(second.deviceToken))).toHaveProperty(
+      'profiles',
+    )
     await f.ok(deleteHousehold({ household: tvCasa }), {}, bruno)
-    await f.ok(createHousehold({ name: 'Casa do Bruno', members: [] }), {}, bruno)
+    await f.ok(
+      createHousehold({ name: 'Casa do Bruno', members: [] }),
+      {},
+      bruno,
+    )
     expect((await f.run(tvProfiles(second.deviceToken))).exitCode).not.toBe(0)
   })
 
@@ -1198,9 +1204,9 @@ describe('Finder TV', () => {
       bruno,
     )
     expect((await f.run(tvShelves(token, 'iara'))).exitCode).not.toBe(0)
-    expect((await f.run(tvSession(token, ['bruno', 'iara']))).exitCode).not.toBe(
-      0,
-    )
+    expect(
+      (await f.run(tvSession(token, ['bruno', 'iara']))).exitCode,
+    ).not.toBe(0)
   })
 
   test('even two guests can watch together, and only this TV can confirm its own list', async () => {
@@ -1217,7 +1223,8 @@ describe('Finder TV', () => {
       bruno,
     )
     expect(
-      (await f.run(tvTonight(token, web.session.id, web.films[0]!.id))).exitCode,
+      (await f.run(tvTonight(token, web.session.id, web.films[0]!.id)))
+        .exitCode,
     ).not.toBe(0)
     expect((await f.run(tvTonight(other, session, film))).exitCode).not.toBe(0)
     expect(
@@ -1236,7 +1243,10 @@ describe('Finder TV', () => {
         (s) => s.source === 'Finder TV',
       )
     const both = [{ person: 'iara' }, { person: 'bruno' }]
-    for (const invalid of [{ person: 'vera' }, { person: 'bruno', rating: 11 }]) {
+    for (const invalid of [
+      { person: 'vera' },
+      { person: 'bruno', rating: 11 },
+    ]) {
       expect(
         (await f.run(tvWatched(token, film, [{ person: 'iara' }, invalid])))
           .exitCode,

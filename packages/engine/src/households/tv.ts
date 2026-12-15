@@ -38,9 +38,10 @@ const signedIn = Effect.gen(function* () {
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
   const h = yield* visible(household, yield* requester)
-  return [...tvGrants(h)].map(
-    ([id, { pairedOn }]): TvDevice => ({ id, pairedOn }),
-  )
+  return [...tvGrants(h)].map(([id, { pairedOn }]): TvDevice => ({
+    id,
+    pairedOn,
+  }))
 })
 
 /** Only the pairing exchange gets the token. Neither the code nor the
