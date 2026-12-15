@@ -634,17 +634,19 @@ export const isClaimKey = (value: unknown): value is string =>
   key(value) !== undefined
 
 // Where a login goes back to (#1175): a title's page, which anyone opens, sends a visitor to `/entrar?voltar=<its
-// path>`, and the login lands her there again. A title, a name (#1633) or a TV pairing code (#1810) is a way
-// back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
+// path>`, and the login lands her there again. A title, a name (#1633), a membership link (#1847) or a TV
+// pairing code (#1810) is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
 // reads it in the entry chunk.
 
 const TITLE_PAGE = /^\/(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}$/
 
+const MEMBERS_PAGE = /^\/casas\/[a-z0-9-]+#membros$/
 const TV_PAGE = /^\/tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>
-  typeof value === 'string' && (TITLE_PAGE.test(value) || TV_PAGE.test(value))
+  typeof value === 'string' &&
+  (TITLE_PAGE.test(value) || TV_PAGE.test(value) || MEMBERS_PAGE.test(value))
     ? value
     : undefined
 
