@@ -1,6 +1,13 @@
-import type { FilmPageWatch, PlaybackProfile } from '@filmes/engine'
+import type { FilmPageWatch } from '@filmes/engine'
 import { clockText } from '@filmes/finder/live'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import {
+  usePlayer,
+  reportViewing,
+  watched,
+  type FilmPlayerProps,
+  type Source,
+} from '@filmes/finder/web-player'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { brDay } from '#/content/form-fields'
@@ -42,28 +49,7 @@ export function FilmWatchForm({
           <h3 className="text-title-s">{FILM_WATCH.title}</h3>
           <input type="hidden" name="acao" value="vez" />
           <input type="hidden" name="id" value={id} />
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-0 flex-1 basis-[200px]">
-              <TextField
-                name="dia"
-                label={FILM_WATCH.day}
-                hint={FILM_WATCH.dayHint}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder={FILM_WATCH.dayFormat}
-                pattern="\d{1,2}/\d{1,2}/\d{4}"
-                defaultValue={watch.watched ? brDay(watch.watched) : ''}
-              />
-            </div>
-            <Option name="nao-lembro" defaultChecked={watch.watched === null}>
-              {FILM_WATCH.forgot}
-            </Option>
-          </div>
-          <div className="self-start">
-            <Option name="revisto" defaultChecked={watch.rewatch}>
-              {FILM_WATCH.rewatch}
-            </Option>
-          </div>
+          <WatchDate watch={watch} />
           <TextArea
             name="achou"
             rows={3}
@@ -100,114 +86,33 @@ export function FilmWatchForm({
   )
 }
 
-// HTMLMediaElement.audioTracks is optional in browsers. Leave native
-// selection alone when the file or browser exposes no matching language.
-type Audio = { language: string; enabled: boolean }
-type Tracks = ArrayLike<Audio> & EventTarget
-
-const language = (code: string) => code.toLowerCase().split('-')[0]
-
-function preferred<T extends { language: string }>(tracks: T[], code: string) {
+function WatchDate({ watch }: { watch: FilmPageWatch }) {
   return (
-    tracks.find((t) => t.language.toLowerCase() === code.toLowerCase()) ??
-    tracks.find((t) => language(t.language) === language(code))
+    <>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1 basis-[200px]">
+          <TextField
+            name="dia"
+            label={FILM_WATCH.day}
+            hint={FILM_WATCH.dayHint}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={FILM_WATCH.dayFormat}
+            pattern="\d{1,2}/\d{1,2}/\d{4}"
+            defaultValue={watch.watched ? brDay(watch.watched) : ''}
+          />
+        </div>
+        <Option name="nao-lembro" defaultChecked={watch.watched === null}>
+          {FILM_WATCH.forgot}
+        </Option>
+      </div>
+      <div className="self-start">
+        <Option name="revisto" defaultChecked={watch.rewatch}>
+          {FILM_WATCH.rewatch}
+        </Option>
+      </div>
+    </>
   )
-}
-
-function hideSubtitles(audio: Tracks | undefined, profile: PlaybackProfile) {
-  const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
-  return (
-    profile.subtitlesOnlyWhenAudioDiffers &&
-    spoken &&
-    language(spoken) === language(profile.subtitleLanguage)
-  )
-}
-
-function playbackTracks(video: HTMLVideoElement, profile: PlaybackProfile) {
-  const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
-    .audioTracks
-  const text = video.textTracks
-  function subtitles() {
-    const hide = hideSubtitles(audio, profile)
-    const tracks = Array.from(text).filter(
-      (t) => t.kind === 'subtitles' || t.kind === 'captions',
-    )
-    const match = preferred(tracks, profile.subtitleLanguage)
-    if (hide || match)
-      for (const track of tracks)
-        track.mode = !hide && track === match ? 'showing' : 'disabled'
-  }
-  function select() {
-    if (audio) {
-      const tracks = Array.from(audio)
-      const choice =
-        preferred(tracks, profile.preferredAudioLanguage) ??
-        preferred(tracks, profile.fallbackAudioLanguage)
-      if (choice) for (const track of tracks) track.enabled = track === choice
-    }
-    subtitles()
-  }
-  select()
-  video.addEventListener('loadedmetadata', select)
-  audio?.addEventListener('addtrack', select)
-  audio?.addEventListener('change', subtitles)
-  text.addEventListener('addtrack', subtitles)
-  return () => {
-    video.removeEventListener('loadedmetadata', select)
-    audio?.removeEventListener('addtrack', select)
-    audio?.removeEventListener('change', subtitles)
-    text.removeEventListener('addtrack', subtitles)
-  }
-}
-
-type FilmPlayerProps = {
-  episode?: { season: number; episode: number; code: string }
-  household: string
-  person: string
-  film: string
-  position: number
-  profile: PlaybackProfile
-}
-type Source = { url: string; next: number }
-
-class NoSource extends Error {}
-
-async function post(
-  { household, film, episode }: FilmPlayerProps,
-  action: string,
-  data: object,
-) {
-  const response = await fetch('/api/tv/' + action, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      household,
-      film,
-      season: episode?.season,
-      episode: episode?.episode,
-      ...data,
-    }),
-    keepalive: action === 'posicao',
-  })
-  if (action === 'resolver' && response.status === 404) throw new NoSource()
-  if (!response.ok) throw new Error('Playback request failed')
-  return response
-}
-
-function watched(video: HTMLVideoElement) {
-  return video.duration > 0 && video.currentTime > video.duration * 0.9
-}
-
-async function reportViewing(
-  props: FilmPlayerProps,
-  day?: string,
-  rating?: number,
-): Promise<{ watched: string }> {
-  const response = await post(props, 'assistida', {
-    viewers: [{ person: props.person, rating }],
-    day,
-  })
-  return (await response.json()) as { watched: string }
 }
 
 function useViewing(props: FilmPlayerProps) {
@@ -268,65 +173,16 @@ function useViewing(props: FilmPlayerProps) {
   }
 }
 
-function usePlayer(props: FilmPlayerProps) {
-  const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
-  const [pending, setPending] = useState(false)
-  const position = useRef(props.position / 1000)
-  const viewing = useViewing(props)
-  const { profile, person } = props
-  async function play(from: number) {
-    if (pending) return
-    setPending(true)
-    setFailure(undefined)
-    if (!from) setSource(undefined)
-    try {
-      const response = await post(props, 'resolver', {
-        attendees: [person],
-        from,
-      })
-      setSource((await response.json()) as Source)
-    } catch (error) {
-      setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
-    }
-    setPending(false)
-  }
-  function save(video: HTMLVideoElement) {
-    if (props.episode || !video.readyState || video.error) return
-    const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
-    void post(props, 'posicao', { person, position: ms }).catch(() => undefined)
-  }
-  function track(video: HTMLVideoElement) {
-    if (video.readyState) position.current = video.currentTime
-    viewing.progress(video)
-  }
-  const attach = useCallback(
-    (video: HTMLVideoElement | null) =>
-      video ? playbackTracks(video, profile) : undefined,
-    [profile],
-  )
-  return {
-    source,
-    pending,
-    failure,
-    play,
-    position,
-    track,
-    viewing,
-    save,
-    attach,
-  }
-}
-
 export function FilmPlayer(props: FilmPlayerProps) {
-  const player = usePlayer(props)
+  const viewing = useViewing(props)
+  const player = usePlayer(props, viewing.progress)
   const startEpisode = useEffectEvent(() => {
     if (props.episode) void player.play(0)
   })
   useEffect(() => {
     startEpisode()
   }, [])
-  const { source, play, position, track, viewing, save, attach } = player
+  const { source, play, position, track, save, attach } = player
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
@@ -348,9 +204,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onLoadedMetadata={(event) => {
             const video = event.currentTarget
             video.currentTime = position.current
-            void video.play().catch(() => video.focus())
+            if (player.resume.current)
+              void video.play().catch(() => video.focus())
           }}
           onTimeUpdate={(event) => track(event.currentTarget)}
+          onPlay={player.started}
           onPause={(event) => save(event.currentTarget)}
           onError={() => void play(source.next)}
         />
@@ -391,21 +249,27 @@ function SourceActions({
               : 'Reproduzir filme'}
         </Button>
       ) : (
-        <Button
-          variant="quiet"
-          disabled={pending}
-          onClick={() => void play(failure ? 0 : source.next)}
-        >
-          {failure ? 'Tentar novamente' : 'Trocar fonte'}
-        </Button>
+        <SourceChoices player={player} source={source} />
       )}
-      {failure && (
-        <p role="alert">
-          {failure === 'exhausted'
-            ? 'Nenhuma outra fonte disponível.'
-            : 'Não foi possível buscar a fonte. Tente novamente.'}
-        </p>
-      )}
+      {failure && <SourceError failure={failure} source={source} />}
+    </>
+  )
+}
+
+function SourceError({
+  failure,
+  source,
+}: {
+  failure: string
+  source?: Source
+}) {
+  return (
+    <>
+      <p role="alert">
+        {failure === 'exhausted'
+          ? 'Nenhuma outra fonte disponível.'
+          : 'Não foi possível buscar a fonte. Tente novamente.'}
+      </p>
       {failure === 'exhausted' && source && (
         <AppLink
           href={'vlc://' + source.url}
@@ -416,5 +280,48 @@ function SourceActions({
         </AppLink>
       )}
     </>
+  )
+}
+
+function SourceChoices({
+  player,
+  source,
+}: {
+  player: ReturnType<typeof usePlayer>
+  source: Source
+}) {
+  const { pending, failure, play } = player
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {!failure && (
+        <span className="text-caption text-fg-2">Fonte {source.next}</span>
+      )}
+      {source.sources.length > 1 && (
+        <details key={source.next}>
+          <summary className={buttonClass({ variant: 'quiet' })}>
+            Trocar fonte
+          </summary>
+          <div className="flex flex-wrap gap-2">
+            {source.sources
+              .filter((n) => failure || n !== source.next)
+              .map((n) => (
+                <Button
+                  key={n}
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => void play(n - 1)}
+                >
+                  Fonte {n}
+                </Button>
+              ))}
+          </div>
+        </details>
+      )}
+      {failure && (
+        <Button variant="quiet" disabled={pending} onClick={() => void play(0)}>
+          Tentar novamente
+        </Button>
+      )}
+    </div>
   )
 }

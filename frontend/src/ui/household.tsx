@@ -1,6 +1,6 @@
 import { HouseholdLoginForm } from './login'
 import {
-  clockText,
+  playbackStatus,
   liveController,
   playbackButtons,
   type RemoteFrame,
@@ -2165,10 +2165,7 @@ function ControlPanel({
       {frame.type === 'idle' && <p>Sem reprodução na TV.</p>}
       {frame.type === 'state' && (
         <>
-          <p className="tabular-nums">
-            {frame.playing ? 'Em reprodução' : 'Em pausa'} ·{' '}
-            {clockText(frame.position)} / {clockText(frame.duration)}
-          </p>
+          <p className="tabular-nums">{playbackStatus(frame)}</p>
           <div className="flex flex-wrap gap-sm">
             {playbackButtons(frame, control.remote).map(({ label, run }) => (
               <Button key={label} variant="secondary" onClick={run}>

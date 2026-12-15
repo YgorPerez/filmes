@@ -25,9 +25,9 @@ class EpisodePlayback(private val session: JSONObject) {
     private var positionMs = 0L
     private var playWhenReady = true
 
-    fun remember(media: Player) {
-        positionMs = media.currentPosition.coerceAtLeast(0)
-        playWhenReady = media.playWhenReady
+    fun remember(current: LivePlayer) {
+        positionMs = current.currentPosition.toLong()
+        playWhenReady = current.isPlaying
     }
 
     fun open(media: Player, url: String) {

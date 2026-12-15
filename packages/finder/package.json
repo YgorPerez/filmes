@@ -9,6 +9,7 @@
     "./title-search": "./title-search.ts",
     "./screens": "./screens.tsx",
     "./live": "./live.ts",
+    "./web-player": "./web-player.ts",
     "./client": "./client.ts"
   },
   "scripts": {
