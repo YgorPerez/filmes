@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import androidx.core.view.allViews
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -25,7 +26,11 @@ class SourceTest {
     class Phone : ViewingActivity() {
         override val token = "fixture"
         lateinit var answer: (JSONObject?) -> Unit
-        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) { answer = done }
+        lateinit var request: JSONObject
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            request = body
+            answer = done
+        }
     }
 
     private fun source(n: Int) = JSONObject("""{"url":"https://fixture.test/$n","next":$n,"sources":[1,2]}""")
@@ -33,7 +38,7 @@ class SourceTest {
     private val phone by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup().get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
     private val video by lazy { screen.getChildAt(0) as PhoneVideo }
-    private val button by lazy { screen.getChildAt(2) as Button }
+    private val button by lazy { screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Fonte") } }
 
     private fun start() {
         phone.answer(source(1))
@@ -50,6 +55,39 @@ class SourceTest {
     private fun error() {
         shadowOf(video).onErrorListener.onError(MediaPlayer(), 1, 0)
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun qualityAndSourceShareTheCursorAndReturnTheLastPausedFilm() {
+        fun clip(n: Int, height: Int) = source(n).put("resolution", height)
+            .put("qualities", org.json.JSONArray("[1080,480]"))
+        assertTrue(phone.request.getBoolean("sources"))
+        assertTrue(phone.request.getBoolean("qualities"))
+        phone.answer(clip(1, 1080))
+        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        val quality = screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Qualidade") }
+        quality.performClick()
+        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 1, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(480, phone.request.getInt("resolution"))
+        assertTrue(video.isPlaying)
+        video.seekTo(17000)
+        video.pause()
+        phone.answer(clip(2, 480))
+        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        assertEquals("Fonte 2 · Trocar", button.text)
+        assertEquals("Qualidade · 480p", quality.text)
+        switch()
+        assertEquals(0, phone.request.getInt("from"))
+        assertFalse(phone.request.has("resolution"))
+        phone.answer(clip(1, 1080))
+        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        assertEquals("Qualidade · 1080p", quality.text)
+        assertFalse(video.isPlaying)
+        phone.finish()
+        val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
+        assertEquals("bruno", result.getString("person"))
+        assertEquals(17000, result.getInt("position"))
+        assertEquals(1080, result.getInt("resolution"))
     }
 
     @Test fun completingDuringASwitchDiscardsTheLateSource() {

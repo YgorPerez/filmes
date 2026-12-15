@@ -127,8 +127,12 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
   }
 }
 
-function serveClip(range: string | undefined, response: ServerResponse) {
-  const clip = readFileSync(new URL('./fixture.webm', import.meta.url))
+function serveClip(
+  path: string,
+  range: string | undefined,
+  response: ServerResponse,
+) {
+  const clip = readFileSync(new URL('.' + path, import.meta.url))
   const start = Number(/^bytes=(\d+)-/.exec(range ?? '')?.[1] ?? 0)
   if (range)
     response.setHeader(
@@ -145,8 +149,8 @@ function serveClip(range: string | undefined, response: ServerResponse) {
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
-  if (url.pathname === '/fixture.webm')
-    return serveClip(request.headers.range, response)
+  if (url.pathname === '/fixture.webm' || url.pathname === '/fixture-96.webm')
+    return serveClip(url.pathname, request.headers.range, response)
   const reply = await route(request, url)
   response.writeHead(reply.status, {
     'content-type': reply.type ?? 'application/json',

@@ -161,12 +161,16 @@ class DownloadTest {
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
         assertEquals(store.file("bruno", film.id)!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
-        assertTrue(content.allViews.none { it is android.widget.Button })
+        assertTrue(content.allViews.none { it is android.widget.Button && it.text.contains("Fonte") })
+        shadowOf(video).onPreparedListener.onPrepared(android.media.MediaPlayer())
+        video.seekTo(13000)
+        activity.finish()
+        assertNull(shadowOf(activity).resultIntent)
         assertTrue(shadowOf(video).onErrorListener.onError(android.media.MediaPlayer(), 1, 0))
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(store.file("bruno", film.id)!!.absolutePath, shadowOf(video).videoPath)
         assertEquals("Não foi possível reproduzir o filme baixado.",
-            content.allViews.filterIsInstance<android.widget.TextView>().single().text)
+            content.allViews.filterIsInstance<android.widget.TextView>().single { it !is android.widget.Button }.text)
     }
 
     @Test fun onlyCompleteFilmsSurviveRestartForTheirProfile() {

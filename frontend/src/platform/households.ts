@@ -1429,7 +1429,7 @@ const exposesKey = (value: string, key?: string) =>
 
 const fixtureClip = (value: string, url: URL) =>
   /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
-  /^http:\/\/localhost:\d+\/fixture\.webm$/.test(value) &&
+  /^http:\/\/localhost:\d+\/fixture(?:-96)?\.webm$/.test(value) &&
   url.origin === process.env.GOOGLE_STUB_ORIGIN
 
 function directLink(value: unknown, key?: string) {
@@ -1636,27 +1636,60 @@ async function resolvePlayback(
   const available = playbackSources(request)
   if (!available) return response({ error: 'unavailable' }, 503)
   const options = sourcesForQuality(available, quality)
+  const { resolution } = body
+  if (resolution !== undefined && !validResolution(resolution)) return invalid()
   const sources =
     body.sources === true
       ? options.flatMap((source, i) =>
           authorizedSource(source, access.output) ? [i + 1] : [],
         )
       : undefined
-  return nextSource(options, from, access.output, sources, async (key) => {
-    const current = await authorizePlayback()
-    return current.exitCode === 0 && sameService(current.output, key)
-  })
+  const qualities =
+    body.qualities === true
+      ? [
+          ...new Set(
+            options.flatMap((source) =>
+              validResolution(source.resolution) &&
+              authorizedSource(source, access.output)
+                ? [source.resolution]
+                : [],
+            ),
+          ),
+        ]
+      : undefined
+  return nextSource(
+    options,
+    from,
+    access.output,
+    { resolution, sources, qualities },
+    async (key) => {
+      const current = await authorizePlayback()
+      return current.exitCode === 0 && sameService(current.output, key)
+    },
+  )
 }
+
+const validResolution = (value: unknown): value is number =>
+  validOffset(value) && value > 0 && value <= 8640
 
 async function nextSource(
   options: PlaybackSource[],
   from: number,
   credential: PlaybackCredential,
-  sources: number[] | undefined,
+  {
+    resolution,
+    sources,
+    qualities,
+  }: {
+    resolution: number | undefined
+    sources: number[] | undefined
+    qualities: number[] | undefined
+  },
   stillAuthorized: (key: string) => Promise<boolean>,
 ) {
   const signal = AbortSignal.timeout(8000)
   for (const [offset, source] of options.slice(from).entries()) {
+    if (resolution !== undefined && source.resolution !== resolution) continue
     const authorized = authorizedSource(source, credential)
     if (!authorized) continue
     let url: string | null
@@ -1667,7 +1700,17 @@ async function nextSource(
       if (!(await stillAuthorized(authorized.key)))
         return response({ error: 'unauthorized' }, 401)
     } else url = authorized.url
-    if (url) return response({ url, next: from + offset + 1, sources })
+    if (url)
+      return response({
+        url,
+        next: from + offset + 1,
+        sources,
+        qualities,
+        resolution:
+          qualities && validResolution(source.resolution)
+            ? source.resolution
+            : undefined,
+      })
   }
   return response({ error: 'no_source' }, 404)
 }

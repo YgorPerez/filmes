@@ -3,6 +3,8 @@ package cloud.temestudo.finder
 import android.app.Activity
 import android.app.AlertDialog
 import android.media.MediaPlayer
+import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -36,7 +38,7 @@ open class ViewingActivity : Activity() {
     private var episodeView: PlayerView? = null
     private lateinit var status: TextView
     private lateinit var access: Button
-    private data class Source(val url: String, val next: Int, val choices: List<Int>)
+    private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>)
     private var prepared: Source? = null
     private var resolution = 0
     private var generation = 0
@@ -85,31 +87,38 @@ open class ViewingActivity : Activity() {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsetsCompat.Type.systemBars())
             }
-            video = PhoneVideo(this, ::remember)
-            val layout = FrameLayout(this).apply {
-                setBackgroundColor(android.graphics.Color.BLACK)
-                addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-                addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            }
-            setContentView(layout)
             val film = session.getString("film")
+            val phone = if (!offline && session.has("episode")) null else PhoneVideo(this) { phone ->
+                if (controls.prepared != null) {
+                    if (phone.isPlaying) controls.replay()
+                    position = phone.currentPosition.coerceAtLeast(0)
+                    playing = phone.isPlaying
+                }
+            }
+            video = phone ?: VideoView(this)
+            val layout = phone?.screen { choice ->
+                if (!offline && choice != phone.resolution && phone.canSwitch) resolve(film, 0, choice)
+            } ?: FrameLayout(this).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                addView(video)
+            }
+            layout.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            setContentView(layout)
             if (offline) {
                 val file = DownloadStore(this).file(session.getString("person"), film) ?: return finish()
                 status.visibility = View.GONE
-                video.setOnErrorListener { _, _, _ ->
+                requireNotNull(phone).prepare(JSONObject().put("url", file.absolutePath), 0) {
                     status.text = "Não foi possível reproduzir o filme baixado."
                     status.visibility = View.VISIBLE
-                    true
                 }
-                video.setVideoPath(file.absolutePath)
-                video.start()
                 return
             }
             sourceButton = Button(this).apply {
                 isAllCaps = false
                 setOnClickListener { chooseSource() }
             }
-            layout.addView(sourceButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+            if (phone != null) phone.addSourceButton(sourceButton)
+            else layout.addView(sourceButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
             play(film)
             return
         }
@@ -270,16 +279,19 @@ open class ViewingActivity : Activity() {
         savePosition()
         titleId = id
         controls.prepared = null
-        position = 0
+        val resume = if (video is PhoneVideo) session.optJSONObject("resume") else null
+        position = resume?.optInt("position") ?: 0
         playing = true
         active = 0
         choices = emptyList()
         episode = if (session.has("episode") && id == session.optString("film")) EpisodePlayback(session) else null
-        resolve(id, 0)
+        resolve(id, 0, resume?.optInt("resolution")?.takeIf { it > 0 })
     }
 
-    private fun resolve(id: String, from: Int) {
+    private fun resolve(id: String, from: Int, choice: Int? = null) {
         val request = ++resolution
+        val phone = video as? PhoneVideo
+        val target = phone?.switchTarget
         sourceButton.visibility = View.GONE
         if (controls.prepared == null) {
             stopSource()
@@ -290,8 +302,13 @@ open class ViewingActivity : Activity() {
             .put("attendees", session.getJSONArray("attendees"))
             .put("from", from)
         body.put("sources", true)
+        if (phone != null) {
+            body.put("qualities", true)
+            if (choice != null) body.put("resolution", choice)
+        }
         requestSource(body) { response ->
             if (isFinishing || isDestroyed || request != resolution) return@requestSource
+            if (target != null && phone.switchTarget != target) return@requestSource
             val source = response?.let { runCatching { parseSource(it) }.getOrNull() }
                 ?.takeIf { it.next > from }
             if (source != null) {
@@ -299,12 +316,13 @@ open class ViewingActivity : Activity() {
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
+                    if (choice != null) return@requestSource resolve(id, 0)
                     active = 0
                     status.text = if (episode == null) "Não foi possível reproduzir o filme."
                         else "Não foi possível reproduzir o episódio."
                     sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
                 } else unavailable()
-                sourceButton.visibility = View.VISIBLE
+                sourceButton.visibility = if (controls.prepared == null || choices.size > 1) View.VISIBLE else View.GONE
             }
         }
     }
@@ -315,7 +333,7 @@ open class ViewingActivity : Activity() {
         val values = if (response.has("sources")) response.getJSONArray("sources") else null
         val numbers = if (values == null) listOf(next) else List(values.length()) { values.getInt(it) }
         require(url.toHttpUrlOrNull() != null && next in numbers && numbers.all { it > 0 })
-        return Source(url, next, numbers)
+        return Source(response, url, next, numbers)
     }
 
     private fun unavailable() {
@@ -340,12 +358,19 @@ open class ViewingActivity : Activity() {
     }
 
     private fun load(id: String, source: Source, previous: Source?) {
-        if (controls.prepared != null) stopSource()
+        val phone = video as? PhoneVideo
+        if (controls.prepared != null) {
+            if (phone == null) stopSource()
+            else {
+                ++generation
+                controls.prepared = null
+            }
+        }
         val version = generation
         val next = source.next
         choices = source.choices
         // Prepared media can still fail before rendering a single frame.
-        var rollback = previous
+        var rollback = previous.takeIf { phone == null }
         fun failed() {
             if (version != generation) return
             ++resolution
@@ -361,10 +386,10 @@ open class ViewingActivity : Activity() {
                 }
             }
         }
-        fun ready(current: LivePlayer) {
-            prepared = source
-            active = next
-            sourceButton.text = "Fonte $next · Trocar"
+        fun ready(current: LivePlayer, actual: Source = source) {
+            prepared = actual
+            active = actual.next
+            sourceButton.text = "Fonte $active · Trocar"
             if (choices.size > 1) sourceButton.visibility = View.VISIBLE
             controls.prepared = current
             if (!isTelevision()) status.visibility = View.GONE
@@ -379,7 +404,21 @@ open class ViewingActivity : Activity() {
         }
         val selection = episode
         if (selection != null) {
-            playEpisode(selection, id, version, source, ::ready, ::failed) { rollback = null }
+            playEpisode(selection, id, version, source, { ready(it) }, ::failed) { rollback = null }
+            return
+        }
+        if (phone != null) {
+            phone.prepare(source.data, position, playing, { data, media ->
+                if (version != generation) return@prepare
+                val actual = parseSource(data)
+                choices = actual.choices
+                runCatching { plan?.applyTo(media) }
+                ready(LivePlayer(media, id, version, actual.next), actual)
+            }, ::completePlayback, {
+                ++resolution
+                controls.prepared = null
+                sourceButton.visibility = View.GONE
+            }, ::failed)
             return
         }
         video.setOnErrorListener { _, _, _ ->
@@ -394,12 +433,10 @@ open class ViewingActivity : Activity() {
                 false
             }
             ready(LivePlayer(media, id, version, next))
-            if (isTelevision()) {
-                status.text = (0 until films.length()).map { films.getJSONObject(it) }
-                    .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
-                (application as FinderApplication).reactNativeHost.reactInstanceManager
-                    .currentReactContext?.emitDeviceEvent("FinderPlaying", id)
-            }
+            status.text = (0 until films.length()).map { films.getJSONObject(it) }
+                .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
+            (application as FinderApplication).reactNativeHost.reactInstanceManager
+                .currentReactContext?.emitDeviceEvent("FinderPlaying", id)
             media.setOnSeekCompleteListener {
                 if (version != generation) return@setOnSeekCompleteListener
                 remember()
@@ -411,7 +448,9 @@ open class ViewingActivity : Activity() {
             }
             if (position == 0) report()
         }
-        video.replaceSource(source.url, position, playing)
+        video.setVideoPath(source.url)
+        if (position > 0) video.seekTo(position)
+        if (playing) video.start()
     }
 
     internal open fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
@@ -421,6 +460,23 @@ open class ViewingActivity : Activity() {
             }.getOrNull()
             main.post { done(source) }
         }
+    }
+
+    override fun onPictureInPictureModeChanged(active: Boolean, config: Configuration) {
+        super.onPictureInPictureModeChanged(active, config)
+        if (::video.isInitialized) (video as? PhoneVideo)?.pictureMode(active)
+    }
+
+    override fun finish() {
+        val phone = if (::video.isInitialized) video as? PhoneVideo else null
+        phone?.takeUnless { session.optBoolean("offline") }?.resultPosition?.let { position ->
+            val state = JSONObject().put("film", session.getString("film"))
+                .put("person", session.getJSONArray("attendees").getString(0))
+                .put("position", position)
+            if (phone.resolution > 0) state.put("resolution", phone.resolution)
+            setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))
+        }
+        super.finish()
     }
 
     private fun releaseEpisode() {
