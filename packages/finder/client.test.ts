@@ -1,6 +1,11 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { finderClient, phoneAction, afterViewing, updateLibrary } from './client.ts'
+import {
+  finderClient,
+  phoneAction,
+  afterViewing,
+  updateLibrary,
+} from './client.ts'
 
 await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
