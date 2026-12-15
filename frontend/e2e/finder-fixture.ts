@@ -9,7 +9,8 @@ const { serverOf } = await import('./servers.ts')
 const file = 'live.e2e.ts'
 process.env.PORT = process.env.E2E_GOOGLE_PORT
 const { google } = await import('./fake-google.ts')
-google.unref()
+process.once('SIGTERM', () => google.close(() => process.exit(0)))
+process.once('SIGINT', () => google.close(() => process.exit(0)))
 for (const entry of appEnv(serverOf(file), file)) {
   const at = entry.indexOf('=')
   process.env[entry.slice(0, at)] = entry.slice(at + 1)
