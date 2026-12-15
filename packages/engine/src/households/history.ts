@@ -334,25 +334,42 @@ export interface TvViewer {
 
 const source = 'Finder TV'
 
-/** A later Nota edits today's same Assistida. A retry without the Nota
+/** How far back the TV may date a viewing: its queue of offline reports. */
+const TV_DAYS_BACK = 7
+
+/** The day a TV report says she watched, or null when it is no day at all,
+ * after Hoje, or more than `TV_DAYS_BACK` days before it. */
+const reportedDay = (day: string | undefined, today: string) => {
+  if (day === undefined) return today
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
+  const at = Date.parse(`${day}T00:00:00Z`)
+  const back = (Date.parse(`${today}T00:00:00Z`) - at) / 86_400_000
+  return new Date(at).toISOString().slice(0, 10) === day &&
+    back >= 0 &&
+    back <= TV_DAYS_BACK
+    ? day
+    : null
+}
+
+/** A later Nota edits the same day's Assistida. A retry without the Nota
  * cannot erase it. */
 const viewing = Effect.fnUntraced(function* (
   person: Person,
   film: string,
   label: string,
-  today: string,
+  day: string,
   rating: number | null,
 ) {
   const previous = (yield* items(person, 'seen')).find(
-    (s) => s.target === film && s.watched === today && s.source === source,
+    (s) => s.target === film && s.watched === day && s.source === source,
   )
   if (previous)
     return rating === null || previous.rating === rating
       ? null
       : yield* replaceItem(person, 'seen', previous, { ...previous, rating })
   return (yield* addItem(person, 'seen', {
-    date: today,
-    watched: today,
+    date: day,
+    watched: day,
     source,
     target: film,
     label,
@@ -364,6 +381,7 @@ export const tvWatched = Effect.fnUntraced(function* (
   token: string,
   film: string,
   viewers: readonly TvViewer[],
+  day?: string,
 ) {
   const store = yield* DataStore
   const today = yield* requestToday
@@ -372,6 +390,12 @@ export const tvWatched = Effect.fnUntraced(function* (
     (db) =>
       Effect.gen(function* () {
         const { members } = yield* paired(token)
+        const watched = reportedDay(day, today)
+        if (watched === null)
+          return yield* engineError(
+            'invalid_usage',
+            `O dia vai de ${TV_DAYS_BACK} dias atrás até hoje, como AAAA-MM-DD.`,
+          )
         if (
           !/^tt\d+$/.test(film) ||
           !includesAll(
@@ -393,12 +417,12 @@ export const tvWatched = Effect.fnUntraced(function* (
             member,
             film,
             label,
-            today,
+            watched,
             rating === undefined ? null : rating / 2,
           )
           if (updated) yield* savePersonAndSync(db, updated)
         }
-        return { film, watched: today }
+        return { film, watched }
       }),
   )
 })

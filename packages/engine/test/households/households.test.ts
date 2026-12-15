@@ -27,7 +27,6 @@ import {
   type EngineServices,
   type Run,
   createHousehold,
-  householdDebridCredential,
   readHouseholdDebrid,
   removeHouseholdDebrid,
   setHouseholdDebrid,
@@ -874,13 +873,6 @@ test('debrid: stores an encrypted write-only key and returns only its service an
       DEBRID_AS_BRUNO,
     ),
   ).toEqual(saved)
-  expect(
-    await fixture.ok(
-      householdDebridCredential({ household: DEBRID_CASA }),
-      DEBRID_ENV,
-      DEBRID_AS_BRUNO,
-    ),
-  ).toEqual({ service: 'torbox', key: DEBRID_KEY })
   const tv = await fixture.ok(pairTv(DEBRID_CASA), {}, DEBRID_AS_BRUNO)
   expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
     debrid: { service: 'torbox', key: DEBRID_KEY },
@@ -908,12 +900,14 @@ test('debrid: replaces the credential, removes it, and refuses to return the key
     DEBRID_AS_BRUNO,
   )
   expect(replacement.service).toBe('real-debrid')
+  const tv = await fixture.ok(pairTv(DEBRID_CASA), {}, DEBRID_AS_BRUNO)
+  expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
+    debrid: { service: 'real-debrid', key: 'another-fake-key' },
+  })
   expect(
-    await fixture.run(
-      householdDebridCredential({ household: DEBRID_CASA }),
-      { FILMES_DEBRID_CHAVE: undefined },
-      DEBRID_AS_BRUNO,
-    ),
+    await fixture.run(tvDebrid(tv.deviceToken), {
+      FILMES_DEBRID_CHAVE: undefined,
+    }),
   ).toMatchObject({
     exitCode: 2,
     output: { error: { code: 'invalid_usage' } },
@@ -930,6 +924,9 @@ test('debrid: replaces the credential, removes it, and refuses to return the key
       DEBRID_AS_BRUNO,
     ),
   ).toBeNull()
+  expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
+    debrid: null,
+  })
 })
 
 test('debrid: only a Dono member can manage a credential', async () => {
@@ -1415,4 +1412,36 @@ test('Finder TV: one dated viewing per selected member, ratings can arrive later
     { film, watched: FIXTURE_TODAY, rating: null },
   ])
   expect(await watched('teo')).toHaveLength(0)
+})
+
+test('Finder TV: a queued report keeps the day it was watched, up to 7 days back, and a later Nota on that day updates it', async () => {
+  const f = useFixture()
+  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const film = 'tt9000301'
+  const watched = async () =>
+    (await f.ok(personView('iara'))).seen.filter(
+      (s) => s.source === 'Finder TV',
+    )
+  for (const day of [
+    '2026-11-21',
+    '2026-11-12',
+    '2026-11-19T22:00',
+    '19/11/2026',
+    '2026-11-31',
+  ])
+    expect(
+      await f.run(tvWatched(token, film, [{ person: 'iara' }], day)),
+    ).toMatchObject({ output: { error: { code: 'invalid_usage' } } })
+  expect(await watched()).toHaveLength(0)
+  expect(
+    await f.ok(tvWatched(token, film, [{ person: 'iara' }], '2026-11-19')),
+  ).toEqual({ film, watched: '2026-11-19' })
+  await f.ok(
+    tvWatched(token, film, [{ person: 'iara', rating: 8 }], '2026-11-19'),
+  )
+  await f.ok(tvWatched(token, film, [{ person: 'iara' }], '2026-11-13'))
+  expect(await watched()).toMatchObject([
+    { film, watched: '2026-11-19', rating: 4 },
+    { film, watched: '2026-11-13', rating: null },
+  ])
 })

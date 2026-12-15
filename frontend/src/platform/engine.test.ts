@@ -2223,6 +2223,17 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
       })
     ).status,
   ).toBe(200)
+  const iara = [{ person: 'iara' }]
+  for (const day of [20261119, '2026-11-21'])
+    expect(
+      (await api('assistida', token, { film, viewers: iara, day })).status,
+    ).toBe(400)
+  const queued = await api('assistida', token, {
+    film,
+    viewers: iara,
+    day: '2026-11-19',
+  })
+  expect(await queued.json()).toEqual({ film, watched: '2026-11-19' })
 })
 
 test('Finder TV: one client cannot keep requesting codes or guessing them', async () => {

@@ -350,21 +350,8 @@ interface DebridCredential {
   readonly key: string
 }
 
-/** Server side only: the paired-TV endpoint uses this to hand a key to its Casa. */
-export const householdDebridCredential = (input: {
-  readonly household: string
-}): Effect.Effect<
-  DebridCredential | null,
-  EngineError,
-  DataStore | Run | Environment
-> =>
-  Effect.gen(function* () {
-    yield* visible(input.household, yield* requester)
-    return yield* debridCredentialOf(input.household)
-  })
-
 /** The clear key, for a caller that already proved its right to the Casa:
- * a Dono member, or the device token of a TV paired with it. */
+ * only `tvDebrid`, after the device token of a TV paired with it. */
 export const debridCredentialOf = (
   household: string,
 ): Effect.Effect<
@@ -390,13 +377,12 @@ export const debridCredentialOf = (
         ])
         return clear.toString('utf8')
       },
-      catch: () => null,
-    }).pipe(Effect.orElseSucceed(() => null))
-    if (clear === null)
-      return yield* engineError(
-        'invalid_usage',
-        'não foi possível abrir a chave do serviço de debrid',
-      )
+      catch: () =>
+        engineError(
+          'invalid_usage',
+          'não foi possível abrir a chave do serviço de debrid',
+        ),
+    })
     return { service: row.service, key: clear }
   })
 
