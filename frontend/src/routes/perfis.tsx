@@ -3,7 +3,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { ProfilePicker, Shelf } from '@filmes/finder/screens'
 import { OutsideShell } from '#/ui/outside-shell'
-import { HouseholdLoginForm } from '#/ui/household-login'
+import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
 import { PosterCard } from '#/ui/ds/poster'
@@ -14,7 +14,7 @@ const readProfiles = createServerFn({ method: 'GET' })
   .validator((value: unknown) => (typeof value === 'string' ? value : ''))
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const { householdView } = await import('#/platform/household-login')
+    const { householdView } = await import('#/platform/households')
     return householdView(getRequest(), data)
   })
 

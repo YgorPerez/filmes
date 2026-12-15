@@ -1,4 +1,4 @@
-import { HouseholdLoginForm } from './household-login'
+import { HouseholdLoginForm } from './login'
 import {
   clockText,
   liveController,

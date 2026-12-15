@@ -1,4 +1,4 @@
-import { createHousehold, pairTv } from '@filmes/engine'
+import { createHousehold, pairTv, setHouseholdLogin } from '@filmes/engine'
 import { engineRun, expect, loginAsBruno, notice, snap, test } from './support'
 
 test(
@@ -99,8 +99,23 @@ test(
     await page.goto(casa)
     await expect(page).toHaveURL(/\/entrar/)
     await page.goto('/perfis')
+    const shared = await context.cookies()
     await page.getByRole('button', { name: 'Sair da Casa' }).click()
     await expect(page).toHaveURL(/\/entrar$/)
+    await context.addCookies(shared)
+    await page.goto('/perfis?pessoa=iara')
+    await expect(
+      page.getByRole('button', { name: 'Entrar na Casa' }),
+    ).toBeVisible()
+    await enter(password)
+    await expect(
+      page.getByRole('link', { name: 'Iara', exact: true }),
+    ).toBeVisible()
+    await engineRun((engine) =>
+      engine.run(setHouseholdLogin(slug, identifier, 'outra senha da Casa'), {
+        owner: 'bruno',
+      }),
+    )
     await page.goto('/perfis?pessoa=iara')
     await expect(
       page.getByRole('button', { name: 'Entrar na Casa' }),

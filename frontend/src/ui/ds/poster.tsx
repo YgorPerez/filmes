@@ -1,4 +1,4 @@
-import { tmdbSrcSet } from '../tmdb-src-set'
+import { tmdbSrcSet } from './tmdb-image'
 import { coverWordStyle, predictedText } from './nota'
 import { cx } from './cx'
 import type { ReactNode } from 'react'
