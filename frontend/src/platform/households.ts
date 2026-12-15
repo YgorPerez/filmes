@@ -1433,7 +1433,7 @@ function directLink(value: unknown, key?: string) {
     const url = new URL(value)
     if (url.protocol !== 'https:' && !fixtureClip(value, url)) return null
     if (url.username || url.password || url.hash) return null
-    if (exposesKey(value, key) || exposesKey(url.href, key)) return null
+    if ([value, url.href].some((link) => exposesKey(link, key))) return null
     return url.href
   } catch {
     return null

@@ -251,11 +251,15 @@ function useViewing(props: FilmPlayerProps) {
   }
 }
 
+function playbackFailure(error: unknown, film: string, failed?: Source) {
+  if (!(error instanceof NoSource)) return 'unavailable' as const
+  if (!failed) return 'exhausted' as const
+  return playbackLinks({ film }, failed.url, navigator.userAgent, location.href)
+}
+
 function usePlayer(props: FilmPlayerProps) {
   const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<
-    'exhausted' | 'unavailable' | 'unsupported'
-  >()
+  const [failure, setFailure] = useState<ReturnType<typeof playbackFailure>>()
   const [pending, setPending] = useState(false)
   const position = useRef(props.position / 1000)
   const viewing = useViewing(props)
@@ -272,9 +276,9 @@ function usePlayer(props: FilmPlayerProps) {
       })
       setSource((await response.json()) as Source)
     } catch (error) {
-      if (error instanceof NoSource)
-        setFailure(mediaFailed ? 'unsupported' : 'exhausted')
-      else setFailure('unavailable')
+      setFailure(
+        playbackFailure(error, props.film, mediaFailed ? source : undefined),
+      )
     }
     setPending(false)
   }
@@ -311,7 +315,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
-      {source && player.failure !== 'unsupported' && (
+      {source && !Array.isArray(player.failure) && (
         <video
           key={source.next}
           className="w-full rounded-md"
@@ -332,18 +336,16 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onError={() => void play(source.next, true)}
         />
       )}
-      <SourceActions film={props.film} player={player} start={props.position} />
+      <SourceActions player={player} start={props.position} />
       {viewing.prompt}
     </div>
   )
 }
 
 function SourceActions({
-  film,
   player,
   start,
 }: {
-  film: string
   player: ReturnType<typeof usePlayer>
   start: number
 }) {
@@ -368,31 +370,8 @@ function SourceActions({
           {failure ? 'Tentar novamente' : 'Trocar fonte'}
         </Button>
       )}
-      {failure === 'unsupported' && source ? (
-        <div id="player" className="flex flex-col gap-2">
-          <p role="alert">Não foi possível reproduzir neste navegador.</p>
-          <div className="flex flex-wrap gap-2">
-            {playbackLinks(
-              { film },
-              source.url,
-              navigator.userAgent,
-              location.href,
-            ).map(({ label, href }) => (
-              <AppLink
-                key={label}
-                href={href}
-                rel="noreferrer"
-                className={buttonClass({ variant: 'secondary' })}
-              >
-                {label}
-              </AppLink>
-            ))}
-          </div>
-          <p className="text-caption text-fg-2">
-            Se o player não abrir, confira se está instalado ou tente novamente
-            no navegador.
-          </p>
-        </div>
+      {Array.isArray(failure) ? (
+        <PlayerHandoff links={failure} />
       ) : (
         failure && (
           <p role="alert">
@@ -403,5 +382,29 @@ function SourceActions({
         )
       )}
     </>
+  )
+}
+
+function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
+  return (
+    <div id="player" className="flex flex-col gap-2">
+      <p role="alert">Não foi possível reproduzir neste navegador.</p>
+      <div className="flex flex-wrap gap-2">
+        {links.map(({ label, href }) => (
+          <AppLink
+            key={label}
+            href={href}
+            rel="noreferrer"
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {label}
+          </AppLink>
+        ))}
+      </div>
+      <p className="text-caption text-fg-2">
+        Se o player não abrir, confira se está instalado ou tente novamente no
+        navegador.
+      </p>
+    </div>
   )
 }
