@@ -15,6 +15,7 @@ import org.json.JSONObject
 // Only these operations cross the bridge. Neither bearer is returned to JS.
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
+    private val downloads = PhoneDownloads(context, store)
     private val worker = Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private var pending: String? = null
@@ -24,6 +25,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
     override fun invalidate() {
         reactApplicationContext.runOnUiQueueThread { remote.close() }
+        downloads.close()
         worker.shutdownNow()
     }
 
@@ -68,11 +70,20 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (action == "sair") {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     pending = null
+                    downloads.cancel()
                     store.logout { request("sair", it) }
                     promise.resolve("{}")
                     return@execute
                 }
+                if (action == "downloads" && !reactApplicationContext.isTelevision()) {
+                    promise.resolve(downloads.list(body))
+                    return@execute
+                }
                 val token = store.deviceToken()
+                if (action == "download" && !reactApplicationContext.isTelevision()) {
+                    downloads.start(JSONObject(requireNotNull(body)), requireNotNull(token), promise)
+                    return@execute
+                }
                 if (action == "perfis" && token == null) {
                     promise.reject("pair", "Pair this device")
                     return@execute
@@ -88,6 +99,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     val rejected = status == 401 || status == 410
                     if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) {
                         reactApplicationContext.runOnUiQueueThread { remote.close() }
+                        downloads.cancel()
                         store.revoke(token)
                     }
                     promise.reject(if (rejected) "pair" else "offline", "Device request failed")
@@ -106,6 +118,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                             promise.resolve("""{"status":"pending"}""")
                         } else {
                             require(status == 200)
+                            downloads.cancel()
                             pending = null
                             promise.resolve(store.acceptGrant(result))
                         }

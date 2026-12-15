@@ -10,30 +10,45 @@ const val ORIGIN = BuildConfig.ORIGIN
 class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     private val preferences = ProtectedProfilePreferences(context, "finder_device", "finder_device_$ORIGIN", key)
     private val settings = FinderQualitySettings(context)
+    private val downloads = DownloadStore(context)
 
     fun deviceToken() = preferences.read(0)
-    @Synchronized fun signOut() = preferences.write(0, null)
 
-    fun logout(post: (String) -> Unit) {
-        val token = try { deviceToken() } finally { signOut() }
-        if (token != null) try { post(token) } catch (_: java.io.IOException) {
-            // Offline sign-out still removes the local credential.
+    fun beginDownload(token: String, film: Download) =
+        downloads.Pending(film) { token == deviceToken() }
+
+    fun revoke(token: String) = synchronized(DownloadStore.lock) {
+        if (token == deviceToken()) {
+            check(downloads.discardInterrupted())
+            preferences.write(0, null)
         }
     }
 
-    @Synchronized fun revoke(token: String) {
-        if (token == deviceToken()) signOut()
+    fun signOut() = synchronized(DownloadStore.lock) {
+        downloads.clear()
+        preferences.write(0, null)
     }
 
-    @Synchronized fun pair(token: String) {
-        check(deviceToken() == null) { "Sign out before replacing this pairing" }
+    fun pair(token: String) = synchronized(DownloadStore.lock) {
+        check(deviceToken() == null && downloads.profiles().isEmpty()) { "Sign out before replacing this pairing" }
+        check(downloads.discardInterrupted())
         preferences.write(0, token)
+    }
+
+    fun logout(post: (String) -> Unit) {
+        val token = synchronized(DownloadStore.lock) {
+            try { deviceToken() } finally { signOut() }
+        }
+        if (token != null) try { post(token) } catch (_: java.io.IOException) {
+            // Offline sign-out still removes the local credential.
+        }
     }
 
     fun acceptGrant(response: JSONObject): String {
         pair(response.getString("deviceToken"))
         return "{}"
     }
+
     fun quality() = settings.read()
 
     // The 1085 WatchDelivery envelope. Never send one Casa's activity to another.

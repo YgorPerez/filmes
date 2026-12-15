@@ -12,6 +12,7 @@ export type Profile = {
     subtitleStyle: string
   }
 }
+export type Download = Pick<Film, 'id' | 'title'> & { quality: number }
 export type ShelfData = { title: string; films: readonly Film[] }
 
 export function afterViewing<
@@ -32,10 +33,17 @@ type Request = (
     | 'perfis'
     | 'prateleiras'
     | 'codigo'
-    | 'token',
+    | 'token'
+    | 'downloads'
+    | 'download',
   body?: Record<string, unknown>,
 ) => Promise<unknown>
 
+export type Downloads = {
+  kind: 'downloads'
+  profiles: Pick<Profile, 'person' | 'name'>[]
+  revoked?: boolean
+}
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
   | { kind: 'login'; refused?: boolean }
@@ -53,6 +61,18 @@ function needsPairing(error: unknown) {
 }
 
 export function finderClient(request: Request) {
+  async function downloads(): Promise<Downloads> {
+    return {
+      kind: 'downloads',
+      profiles: (await request('downloads')) as Downloads['profiles'],
+    }
+  }
+  async function onlinePhone(): Promise<Downloads | Home> {
+    const screen = await home()
+    if (screen.kind !== 'login') return screen
+    const local = await downloads()
+    return local.profiles.length ? { ...local, revoked: true } : screen
+  }
   async function home(): Promise<Home> {
     try {
       const { profiles, household, id, target } = (await request('perfis')) as {
@@ -88,6 +108,22 @@ export function finderClient(request: Request) {
         return { kind: 'login', refused: true }
       }
       return home()
+    },
+    downloads,
+    onlinePhone,
+    download(
+      film: Download & { person: string; name: string; household: string },
+      cellular = false,
+    ) {
+      const body = { ...film, cellular }
+      return request('download', body)
+    },
+    async library(person: string) {
+      return (await request('downloads', { person })) as Download[]
+    },
+    async startPhone() {
+      const local = await downloads()
+      return local.profiles.length ? local : onlinePhone()
     },
     async resume(pair: Pairing): Promise<Home> {
       try {
