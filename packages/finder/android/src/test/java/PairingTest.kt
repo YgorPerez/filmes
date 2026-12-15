@@ -19,6 +19,12 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PairingTest {
+    @Test fun membershipOpensOnlyInThePhoneBrowserWithoutTheDeviceGrant() {
+        assertEquals("$ORIGIN/casas/casa-do-bruno#membros", membershipUrl("casa-do-bruno", false))
+        assertNull(membershipUrl("casa-do-bruno", true))
+        assertNull(membershipUrl("../tv?codigo=ABCDEFGH", false))
+    }
+
     @Test fun theTvCodeScansToThePublicApprovalPageWithoutThePollToken() {
         val url = "$ORIGIN/tv?codigo=ABCDEFGH"
         val response = JSONObject().put("url", url).put("code", "ABCDEFGH").put("pollToken", "secret")

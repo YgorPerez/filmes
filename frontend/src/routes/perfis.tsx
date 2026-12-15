@@ -14,7 +14,7 @@ import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { ProfilePicker } from '@filmes/finder/screens'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
-import { buttonClass } from '#/ui/ds/button-class'
+import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { Alert } from '#/ui/ds/notice'
@@ -60,7 +60,7 @@ export const Route = createFileRoute('/perfis')({
 function Profiles() {
   const data = Route.useLoaderData()
   const selected = data?.selected
-  const { pessoa, explorar, filme } = Route.useSearch()
+  const { explorar } = Route.useSearch()
   return (
     <OutsideShell>
       <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
@@ -71,23 +71,14 @@ function Profiles() {
             <div className="flex items-center justify-between gap-3">
               <p className="text-title-m">{data.name}</p>
               <form method="post" action="/api/casa/sair">
-                <button
-                  type="submit"
-                  className={buttonClass({ variant: 'quiet' })}
-                >
+                <button type="submit" className={quietClass}>
                   Sair da Casa
                 </button>
               </form>
             </div>
             {selected ? (
               explorar !== undefined ? (
-                <Explore
-                  key={explorar}
-                  person={pessoa}
-                  query={explorar}
-                  film={filme}
-                  page={selected.page ?? null}
-                />
+                <Explore key={explorar} page={selected.page ?? null} />
               ) : (
                 <ProfileShelves selected={selected} />
               )
@@ -122,11 +113,7 @@ function SharedLogin() {
         </Alert>
       )}
       <HouseholdLoginForm />
-      <AppLink
-        href="/entrar"
-        data-reload
-        className={buttonClass({ variant: 'quiet' })}
-      >
+      <AppLink href="/entrar" data-reload className={quietClass}>
         Voltar para a entrada
       </AppLink>
     </div>
@@ -138,25 +125,18 @@ function ProfileShelves({
 }: {
   selected: NonNullable<View['selected']>
 }) {
+  const { pessoa } = Route.useSearch()
+  const group = pessoa.split(',').slice(1).join(',')
   return (
     <>
-      <AppLink
-        href="/perfis"
-        data-reload
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'self-start',
-        })}
-      >
-        Trocar perfil
+      <AppLink href="/perfis" data-reload className={backClass}>
+        Trocar quem vai assistir
       </AppLink>
-      <h1 className="text-display font-stretch-condensed">
-        Prateleiras de {selected.name}
-      </h1>
+      <h1 className="text-display font-stretch-condensed">{selected.title}</h1>
       <AppLink
         data-reload
-        href={address(Route.useSearch().pessoa, {})}
-        className={buttonClass({ className: 'self-start' })}
+        href={address(pessoa, group ? { grupo: group } : {})}
+        className={primaryClass}
       >
         Explorar
       </AppLink>
@@ -166,6 +146,9 @@ function ProfileShelves({
       {selected.shelves.map((row) => (
         <section key={row.slug} className="flex flex-col gap-3">
           <h2 className="text-title-m">{row.title}</h2>
+          {row.slug === 'grupo' && !row.films.length && (
+            <p>Não encontramos filmes para este grupo.</p>
+          )}
           <ProfileShelf films={row.films} />
         </section>
       ))}
@@ -173,30 +156,58 @@ function ProfileShelves({
   )
 }
 
+function profileChoice(
+  { person, name, avatar }: View['profiles'][number],
+  selected: boolean | undefined,
+  toggle: () => void,
+) {
+  const content = (
+    <>
+      <span aria-hidden="true">
+        <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />
+      </span>
+      {name}
+      {selected && <span aria-hidden="true">✓</span>}
+    </>
+  )
+  const style = buttonClass({
+    variant: 'secondary',
+    className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
+  })
+  return selected === undefined ? (
+    <AppLink data-reload key={person} href={address(person)} className={style}>
+      {content}
+    </AppLink>
+  ) : (
+    <button
+      type="button"
+      key={person}
+      aria-pressed={selected}
+      onClick={toggle}
+      className={style}
+    >
+      {content}
+    </button>
+  )
+}
+
 function Picker({ profiles }: { profiles: View['profiles'] }) {
   return (
     <ProfilePicker
       profiles={profiles}
-      choice={(profile) => (
+      choice={profileChoice}
+      mode={(title, toggle) => (
+        <button type="button" onClick={toggle} className={backClass}>
+          {title}
+        </button>
+      )}
+      submit={(title, group) => (
         <AppLink
           data-reload
-          key={profile.person}
-          href={'/perfis?pessoa=' + encodeURIComponent(profile.person)}
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'mb-3 mr-3 min-h-16',
-          })}
+          href={address(group.map((p) => p.person).join(','))}
+          className={primaryClass}
         >
-          <span aria-hidden="true">
-            <Avatar
-              person={{
-                ...profile.avatar,
-                color: profile.avatar.color ?? 0,
-                name: profile.name,
-              }}
-            />
-          </span>
-          {profile.name}
+          {title}
         </AppLink>
       )}
     />
@@ -223,24 +234,27 @@ function address(person: string, filters?: Filters, film?: string) {
   return '/perfis?' + params.toString()
 }
 
-function Explore({
-  person,
-  query,
-  film,
-  page,
-}: {
-  person: string
-  query: string
-  film?: string
-  page: Discovery | null
-}) {
+function Explore({ page }: { page: Discovery | null }) {
+  const { pessoa: person, explorar: query, filme: film } = Route.useSearch()
   const applied =
     query === 'todos' ? {} : Object.fromEntries(new URLSearchParams(query))
   const state = useDiscovery(applied, page, (field, query) =>
     lookup({ data: { field, query } }),
   )
   const item = page?.films.find((f) => f.id === film)
-  if (item) return <ExploreFilm item={item} href={address(person, applied)} />
+  if (item)
+    return (
+      <>
+        <AppLink
+          className={backClass}
+          data-reload
+          href={address(person, applied)}
+        >
+          Voltar a Explorar
+        </AppLink>
+        <ProfileFilm item={item} />
+      </>
+    )
   return (
     <>
       <AppLink className={backClass} data-reload href={address(person)}>
@@ -259,24 +273,9 @@ function Explore({
   )
 }
 
+const primaryClass = buttonClass({ className: 'self-start' })
+const quietClass = buttonClass({ variant: 'quiet' })
 const backClass = buttonClass({ variant: 'secondary', className: 'self-start' })
-
-function ExploreFilm({
-  item,
-  href,
-}: {
-  item: Discovery['films'][number]
-  href: string
-}) {
-  return (
-    <>
-      <AppLink className={backClass} data-reload href={href}>
-        Voltar a Explorar
-      </AppLink>
-      <ProfileFilm item={item} />
-    </>
-  )
-}
 
 function ExploreForm({
   person,
@@ -308,52 +307,33 @@ function ExploreForm({
           }
         />
       )}
-      <FilterButtons groups={groups} state={state} />
+      <div className="flex flex-wrap gap-2">
+        <DiscoveryFilters
+          groups={groups}
+          {...state}
+          button={(key, text, action, on) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={on}
+              onClick={action}
+              className={buttonClass({
+                variant: 'secondary',
+                className:
+                  'aria-pressed:bg-brand-tint aria-pressed:border-brand',
+              })}
+            >
+              {text}
+            </button>
+          )}
+        />
+      </div>
       <OptionSearch state={state} />
       <p>Um toque inclui, outro exclui e o terceiro remove um item da lista.</p>
-      <button
-        type="submit"
-        className={buttonClass({ className: 'self-start' })}
-      >
+      <button type="submit" className={primaryClass}>
         Aplicar filtros
       </button>
     </form>
-  )
-}
-
-function FilterButtons({
-  groups,
-  state,
-}: {
-  groups: Discovery['groups']
-  state: DiscoveryState
-}) {
-  const { filters, active, open, change, found } = state
-  return (
-    <div className="flex flex-wrap gap-2">
-      <DiscoveryFilters
-        groups={groups}
-        filters={filters}
-        active={active}
-        open={open}
-        change={change}
-        found={found}
-        button={(key, text, action, on) => (
-          <button
-            type="button"
-            key={key}
-            aria-pressed={on}
-            onClick={action}
-            className={buttonClass({
-              variant: 'secondary',
-              className: 'aria-pressed:bg-brand-tint aria-pressed:border-brand',
-            })}
-          >
-            {text}
-          </button>
-        )}
-      />
-    </div>
   )
 }
 

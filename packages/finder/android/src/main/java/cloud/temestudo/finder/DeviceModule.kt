@@ -171,6 +171,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         return@execute
                     }
                 }
+                if (action == "perfis") {
+                    result.put("membershipUrl", membershipUrl(result.getString("household"), reactApplicationContext.isTelevision()))
+                }
                 promise.resolve(result.toString())
                 if (action == "perfis") {
                     runCatching { requests.drain(requireNotNull(token)) }

@@ -19,8 +19,8 @@ export function readHandoff(url: string): Target | null {
 export function playbackLinks(
   target: Target,
   url: string,
-  agent: string,
-  page: string,
+  agent = navigator.userAgent,
+  page = location.href,
 ) {
   if (!/Android/i.test(agent))
     return [{ label: 'Abrir no VLC', href: 'vlc://' + url }]

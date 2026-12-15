@@ -170,6 +170,7 @@ type FilmPlayerProps = {
   profile: PlaybackProfile
 }
 type Source = { url: string; next: number }
+type PlayerLinks = ReturnType<typeof playbackLinks>
 
 class NoSource extends Error {}
 
@@ -271,9 +272,7 @@ function useViewing(props: FilmPlayerProps) {
 
 function usePlayer(props: FilmPlayerProps) {
   const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<
-    string | ReturnType<typeof playbackLinks>
-  >()
+  const [failure, setFailure] = useState<string | PlayerLinks>()
   const [pending, setPending] = useState(false)
   const position = useRef(props.position / 1000)
   const viewing = useViewing(props)
@@ -293,14 +292,7 @@ function usePlayer(props: FilmPlayerProps) {
       if (!(error instanceof NoSource))
         setFailure('Não foi possível buscar a fonte. Tente novamente.')
       else if (mediaFailed && source)
-        setFailure(
-          playbackLinks(
-            playbackTarget(props),
-            source.url,
-            navigator.userAgent,
-            location.href,
-          ),
-        )
+        setFailure(playbackLinks(playbackTarget(props), source.url))
       else setFailure('Nenhuma outra fonte disponível.')
     }
     setPending(false)
@@ -396,7 +388,7 @@ function SourceActions(actions: PlayerActions) {
   )
 }
 
-function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
+function PlayerHandoff({ links }: { links: PlayerLinks }) {
   return (
     <div id="player" className="flex flex-col gap-2">
       <p role="alert">Não foi possível reproduzir neste navegador.</p>

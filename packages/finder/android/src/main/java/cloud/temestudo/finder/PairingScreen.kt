@@ -24,3 +24,8 @@ fun pairingScreen(response: JSONObject, television: Boolean): JSONObject {
     bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
     return screen.put("qr", "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
 }
+
+internal fun membershipUrl(household: String, television: Boolean): String? =
+    if (!television && household.matches(Regex("[a-z0-9-]+")))
+        "$ORIGIN/casas/$household#membros"
+    else null
