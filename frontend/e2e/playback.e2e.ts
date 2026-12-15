@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { personRate, personView } from '@filmes/engine'
 import {
   engineRun,
@@ -233,13 +234,28 @@ test('a manual switch at the last working source does not offer handoff', async 
   await reactHydrated(start)
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(0)
-  await page.getByRole('button', { name: 'Trocar fonte' }).click()
+  for (const height of [48, 96]) {
+    await expect
+      .poll(() =>
+        video.evaluate((v: HTMLVideoElement) =>
+          !v.paused && v.currentTime > 0 ? v.videoHeight : 0,
+        ),
+      )
+      .toBe(height)
+    await page.getByRole('button', { name: 'Trocar fonte' }).click()
+  }
   await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
 })
+
+async function failBothSources(page: Page) {
+  const attempts: string[] = []
+  await page.route(/\/fixture(?:-96)?\.webm$/, async (route) => {
+    attempts.push(new URL(route.request().url()).pathname)
+    await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
+  })
+  return attempts
+}
 
 test.describe('Android fallback', () => {
   test.use({
@@ -254,15 +270,11 @@ test.describe('Android fallback', () => {
     await page.goto('/filme/tt9000101')
     const start = page.getByRole('button', { name: 'Reproduzir filme' })
     await reactHydrated(start)
-    let attempts = 0
-    await page.route('**/fixture.webm', async (route) => {
-      attempts++
-      await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
-    })
+    const attempts = await failBothSources(page)
     await start.click()
     const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
     await expect(vlc).toBeVisible()
-    expect(attempts).toBe(2)
+    expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
     await snap(
       page,
       info,
@@ -276,7 +288,7 @@ test.describe('Android fallback', () => {
     )
     const href = (await vlc.getAttribute('href'))!
     const clip =
-      /^intent:(\/\/localhost:\d+\/fixture\.webm)#Intent;scheme=http;type=video\/\*;package=org.videolan.vlc;/.exec(
+      /^intent:(\/\/localhost:\d+\/fixture-96\.webm)#Intent;scheme=http;type=video\/\*;package=org.videolan.vlc;/.exec(
         href,
       )
     expect(clip).toBeTruthy()
@@ -311,16 +323,12 @@ for (const [device, agent] of [
       await page.goto('/serie/tt9050703')
       const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
       await reactHydrated(start)
-      let attempts = 0
-      await page.route('**/fixture.webm', async (route) => {
-        attempts++
-        await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
-      })
+      const attempts = await failBothSources(page)
       await start.click()
       await expect(
         page.getByRole('link', { name: 'Abrir no VLC' }),
       ).toBeVisible()
-      expect(attempts).toBe(2)
+      expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
       const app = page.getByRole('link', { name: 'Abrir no Finder' })
       if (device !== 'phone') {
         await expect(app).toHaveCount(0)
