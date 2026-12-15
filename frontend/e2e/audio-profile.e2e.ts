@@ -98,7 +98,22 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await snap(page, info, 'unlock')
   await submit('0482')
   await expect(page.getByText('Prateleiras de Iara')).toBeVisible()
+  await page.getByRole('link', { name: 'Explorar' }).click()
+  await expect(page.getByLabel('Buscar um título')).toBeVisible()
+  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
   await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  const group = '/perfis?pessoa=bruno&explorar=grupo%3Diara'
+  await page.goto(group)
+  await expect(
+    page.getByRole('button', { name: 'Aplicar filtros' }),
+  ).toHaveCount(0)
+  await submit('0482')
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Iara' }),
+  ).toBeVisible()
+  await page.goto('/perfis')
+  await page.goto(group)
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
   await page.goto('/perfis?pessoa=iara')
   await expect(page.getByLabel('PIN de Iara')).toBeVisible()
   const denied = await page.request.post('/api/casa/pin', {

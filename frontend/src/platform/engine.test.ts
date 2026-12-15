@@ -11,6 +11,7 @@ import {
   setProfilePin,
   type ErrorCode,
   type Outcome,
+  computePredictions,
   recommendSession,
   recordFeedback,
   type SetupGuide,
@@ -2124,12 +2125,26 @@ describe('Finder shared Casa login', () => {
   })
 })
 
-function tvPairingSetup(fixture: Fixture) {
-  const engine = makeEngine({
-    ...fixture.vars,
-    FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
-  })
+function tvEngine(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = makeEngine(
+    {
+      ...fixture.vars,
+      FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+    },
+    options,
+  )
   onTestFinished(engine.dispose)
+  return engine
+}
+
+function tvPairingSetup(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = tvEngine(fixture, options)
   let now = 0
   const pairing = tvPairing(() => now)
   const api = (action: string, token?: string, body?: object) => {
@@ -2252,9 +2267,147 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   expect((await api('token', pollToken)).status).toBe(410)
 })
 
+async function pairedDevice(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const { engine, api, pair, act } = tvPairingSetup(fixture, options)
+  const { deviceToken, id } = await pair()
+  const explore = (filters: object, person = 'bruno') =>
+    api('explorar', deviceToken, { person, filters })
+  return { engine, api, act, id, deviceToken, explore }
+}
+
+test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
+  const { engine, explore } = await pairedDevice(useFixture())
+  for (const filters of [
+    {
+      genero: 'Drama,Comedy',
+      'sem-genero': 'Horror',
+      visto: 'sim',
+      ordem: 'nota',
+    },
+    { tipo: 'serie', q: 'Vila Serena' },
+    { q: 'zzzzzz' },
+  ] as const) {
+    const page = await galleryPage(engine, 'bruno', filters)
+    expect(page).not.toBeNull()
+    const response = await explore(filters)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      films: page!.films.map(({ id }) => ({ id })),
+      total: page!.total,
+    })
+  }
+})
+
+test('Finder discovery offers gallery filters and credit lookup', async () => {
+  const { api, deviceToken, explore } = await pairedDevice(useFixture())
+  const menu = (await (await explore({})).json()) as {
+    groups: { key: string; options: { label: string }[] }[]
+  }
+  const keys = menu.groups.map((group) => group.key)
+  const expected = [
+    'genero clima decada servico pais idioma premio curadoria tag com',
+    'saga compositor estudio ordem nota votos classificacao visto lista',
+    'maior_nota ano tipo oferta',
+  ]
+    .join(' ')
+    .split(' ')
+  expect(keys).toEqual(expect.arrayContaining(expected))
+  const labels = (key: string) =>
+    menu.groups.find((g) => g.key === key)?.options.map((o) => o.label)
+  expect(labels('nota')).toEqual(expect.arrayContaining(['9', '9,5']))
+  expect(labels('votos')).toContain('50.000')
+  expect(menu.groups.find((g) => g.key === 'genero')?.options).toContainEqual({
+    label: 'Drama',
+    value: 'Drama',
+  })
+  const names = await api('explorar', deviceToken, {
+    person: 'bruno',
+    field: 'com',
+    query: 'Helena',
+  })
+  expect(await names.json()).toMatchObject({
+    options: expect.arrayContaining([
+      expect.objectContaining({ label: 'Helena Prado' }),
+    ]),
+  })
+})
+
+test('Finder discovery warns when streaming is unavailable and never counts unfiltered titles', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  for (const grupo of ['', 'iara']) {
+    expect(await (await explore({ grupo, servico: '8' })).json()).toMatchObject(
+      {
+        total: null,
+        warnings: expect.arrayContaining([
+          expect.stringContaining('filtro de streaming não vale'),
+        ]),
+      },
+    )
+  }
+})
+
+test('Finder discovery reports the provisional prediction order', async () => {
+  const { engine, explore } = await pairedDevice(useFixture(), {
+    predictions: () => {},
+  })
+  const read = async () => (await explore({ ordem: 'prevista' })).json()
+  expect(await read()).toMatchObject({ computing: true })
+  expect(
+    (await engine.run(computePredictions({ person: 'bruno' }))).exitCode,
+  ).toBe(0)
+  expect(await read()).not.toHaveProperty('computing')
+})
+
+test('Finder discovery ranks groups like a new Session', async () => {
+  const { engine, explore } = await pairedDevice(useFixture())
+  for (const thresholds of [
+    {},
+    { minRating: 9 },
+    { minRating: 9.5 },
+    { minVotes: 50000 },
+    { unseen: false },
+    { filters: { include: { genres: ['Drama'] } } },
+  ]) {
+    const group = await engine.run(
+      recommendSession({
+        attendees: ['bruno', 'iara'],
+        household: tvCasa,
+        ...thresholds,
+      }),
+      { owner: 'bruno' },
+    )
+    if (group.exitCode !== 0) throw new Error(group.output.error.message)
+    const page = await (
+      await explore({
+        grupo: 'iara',
+        genero: thresholds.filters?.include.genres.join(','),
+        visto: thresholds.unseen === false ? 'todos' : undefined,
+        nota: thresholds.minRating,
+        votos: thresholds.minVotes,
+      })
+    ).json()
+    expect(page).toMatchObject({
+      films: group.output.films.map(({ id }) => ({ id })),
+    })
+  }
+})
+
+test('Finder discovery restricts attendees to paired profiles', async () => {
+  const { api, explore } = await pairedDevice(useFixture())
+  expect((await explore({ grupo: 'iara,iara' })).status).toBe(400)
+  expect((await explore({ grupo: 'bruno' })).status).toBe(400)
+  expect((await explore({ grupo: 'vera' })).status).toBe(400)
+  expect((await explore({}, 'vera')).status).toBe(400)
+  expect(
+    (await api('explorar', 'invalid', { person: 'bruno', filters: {} })).status,
+  ).toBe(401)
+})
+
 test('Finder TV: a paired member searches films and shows outside shelves', async () => {
-  const { api, pair } = tvPairingSetup(useFixture())
-  const { deviceToken } = await pair()
+  const { api, deviceToken } = await pairedDevice(useFixture())
   const search = (query: string, person = 'iara', token = deviceToken) =>
     api('buscar', token, { person, query })
   expect(await (await search('farol')).json()).toMatchObject({
@@ -2272,8 +2425,7 @@ test('Finder TV: a paired member searches films and shows outside shelves', asyn
 })
 
 test('Finder TV: the bearer opens shelves and a session, confirms the film and records the selected viewers', async () => {
-  const { api, pair } = tvPairingSetup(useFixture())
-  const { deviceToken: token } = await pair()
+  const { api, deviceToken: token } = await pairedDevice(useFixture())
   expect((await api('nada', token, {})).status).toBe(404)
   expect((await api('prateleiras', token)).status).toBe(400)
   expect((await api('prateleiras', token, { person: 1 })).status).toBe(400)
@@ -2329,8 +2481,7 @@ test('Finder TV: one client cannot keep requesting codes or guessing them', asyn
 })
 
 test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
-  const { api, pair, engine } = tvPairingSetup(useFixture())
-  const { deviceToken } = await pair()
+  const { api, deviceToken, engine } = await pairedDevice(useFixture())
   await engine.run(
     setHouseholdDebrid({
       household: tvCasa,
@@ -2366,8 +2517,12 @@ function sources(...entries: object[]) {
 }
 
 test('Finder playback: a phone can switch between authorized resolutions of this film', async () => {
-  const { api, pair } = tvPairingSetup(useFixture())
-  const { deviceToken } = await pair()
+  const { api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
   const low = 'https://media.example/480.mp4'
   sources(
     { ...direct, resolution: 1080 },
@@ -2401,8 +2556,7 @@ test('Finder playback: a phone can switch between authorized resolutions of this
 })
 
 test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {
-  const { api, pair, act } = tvPairingSetup(useFixture())
-  const { deviceToken, id } = await pair()
+  const { api, act, deviceToken, id } = await pairedDevice(useFixture())
   sources(
     { ...direct, household: 'other' },
     { ...direct, film: 'tt0000002' },
@@ -2444,23 +2598,8 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
   expect((await resolve({ from: 2 })).status).toBe(401)
 })
 
-function personalTv(
-  engine: Engine,
-  action: string,
-  body: object,
-  owner = tvOwner,
-  headers: Record<string, string> = {},
-) {
-  const request = new Request(tvOrigin + '/api/tv/' + action, {
-    method: 'POST',
-    headers: { origin: tvOrigin, ...headers },
-    body: JSON.stringify(body),
-  })
-  return tvRequest(request, action, engine, tvPairing(), tvOrigin, owner)
-}
-
 test('Finder playback: a same-origin personal session resolves only its own profile and the requested episode', async () => {
-  const { engine } = tvPairingSetup(useFixture())
+  const { post } = personalPlayback(useFixture())
   sources(direct, {
     ...direct,
     season: 1,
@@ -2468,12 +2607,11 @@ test('Finder playback: a same-origin personal session resolves only its own prof
     url: 'https://media.example/s01e02.mp4',
   })
   const resolve = (owner = tvOwner, origin = tvOrigin, attendees = ['bruno']) =>
-    personalTv(
-      engine,
+    post(
       'resolver',
       { ...playback, attendees, season: 1, episode: 2 },
-      owner,
       { origin },
+      owner,
     )
   expect(await (await resolve()).json()).toEqual({
     url: 'https://media.example/s01e02.mp4',
@@ -2487,21 +2625,9 @@ test('Finder playback: a same-origin personal session resolves only its own prof
 })
 
 test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
-  const { engine } = tvPairingSetup(useFixture())
   const film = 'tt9000102'
+  const { post } = personalPlayback(useFixture(), { household: tvCasa, film })
   sources({ ...direct, film })
-  const post = (
-    action: string,
-    data: object,
-    headers: Record<string, string> = {},
-  ) =>
-    personalTv(
-      engine,
-      action,
-      { household: tvCasa, film, ...data },
-      tvOwner,
-      headers,
-    )
   const position = { person: 'bruno', position: 15000 }
   const report = { viewers: [{ person: 'bruno' }] }
   expect(
@@ -2535,15 +2661,38 @@ test('Finder playback: only the signed-in member can report their own viewing an
   })
 })
 
-function episodeReport(fixture: ReturnType<typeof useFixture>) {
-  const { engine } = tvPairingSetup(fixture)
+function personalPlayback(fixture: Fixture, target: object = {}) {
+  const engine = tvEngine(fixture)
+  const post = (
+    action: string,
+    data: object,
+    headers: Record<string, string> = {},
+    owner = tvOwner,
+  ) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/' + action, {
+        method: 'POST',
+        headers: { origin: tvOrigin, ...headers },
+        body: JSON.stringify({ ...target, ...data }),
+      }),
+      action,
+      engine,
+      tvPairing(),
+      tvOrigin,
+      owner,
+    )
+  return { post, engine }
+}
+
+function episodeReport(fixture: Fixture) {
   const target = { household: tvCasa, film: 'tt9050703', season: 2, episode: 1 }
+  const { post, engine } = personalPlayback(fixture, target)
   sources({ ...direct, ...target })
   const report = (changes: object = {}, owner = tvOwner) =>
-    personalTv(
-      engine,
+    post(
       'assistida',
-      { ...target, viewers: [{ person: owner.person }], ...changes },
+      { viewers: [{ person: owner.person }], ...changes },
+      {},
       owner,
     )
   return { report, engine, target }
@@ -2614,8 +2763,7 @@ function premiumizeFixture(key: string, link: string) {
 }
 
 test('Finder playback: only verified Premiumize files resolve, skipping links that expose the service key', async () => {
-  const { api, pair, engine } = tvPairingSetup(useFixture())
-  const { deviceToken } = await pair()
+  const { api, deviceToken, engine } = await pairedDevice(useFixture())
   const key = 'private-fixture-key'
   const saved = await engine.run(
     setHouseholdDebrid({ household: tvCasa, service: 'premiumize', key }),
@@ -2712,8 +2860,7 @@ test('Casa device credentials grant viewing and ratings without cookies or a leg
 
 test('Finder TV: only a paired member can list and report episodes', async () => {
   const fixture = useFixture()
-  const { api, pair } = tvPairingSetup(fixture)
-  const { deviceToken } = await pair()
+  const { api, deviceToken } = await pairedDevice(fixture)
   const show = 'tt9050701'
   const shelves = await api('prateleiras', deviceToken, { person: 'iara' })
   expect(await shelves.json()).toMatchObject({
@@ -2800,4 +2947,41 @@ test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolutio
   expect((await api('resolver', bearer, playback)).status).toBe(200)
   expect((await api('assistida', bearer, viewing)).status).toBe(200)
   expect((await api('sessao', bearer, playback)).status).toBe(200)
+})
+
+test('Finder discovery checks each profile proof on every filter and lookup', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const protect = async (person: string, pin: string) => {
+    expect(
+      (await engine.run(setProfilePin(person, pin), { owner: 'bruno' }))
+        .exitCode,
+    ).toBe(0)
+  }
+  const unlock = async (person: string, pin: string) => {
+    const reply = await api('desbloquear', deviceToken, { person, pin })
+    expect(reply.status).toBe(200)
+    return ((await reply.json()) as { unlock: string }).unlock
+  }
+  await protect('bruno', '0123')
+  await protect('iara', '0456')
+  const group = { person: 'bruno', filters: { grupo: 'iara', genero: 'Drama' } }
+  const individual = {
+    person: 'iara',
+    filters: { visto: 'sim', ordem: 'prevista' },
+  }
+  const lookup = { person: 'iara', field: 'com', query: 'Helena' }
+  const partial = deviceToken + '.' + (await unlock('bruno', '0123'))
+  expect(
+    (await api('explorar', partial, { person: 'bruno', filters: {} })).status,
+  ).toBe(200)
+  const both = partial + '.' + (await unlock('iara', '0456'))
+  for (const body of [group, individual, lookup]) {
+    expect((await api('explorar', partial, body)).status).toBe(403)
+    expect((await api('explorar', both, body)).status).toBe(200)
+  }
+  await protect('iara', '9876')
+  for (const body of [group, individual, lookup])
+    expect((await api('explorar', both, body)).status).toBe(403)
+  expect((await api('perfis', both)).status).toBe(200)
 })

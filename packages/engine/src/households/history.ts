@@ -404,13 +404,14 @@ export const signInDevice = Effect.fnUntraced(function* (
 
 export const sharedProfiles = Effect.fnUntraced(function* (
   access: HouseholdAccess,
+  proofs: string[] = [],
 ) {
   const h = yield* sharedHousehold(access)
   const members = yield* currentMembers(h)
   return profileList(
     h,
     members,
-    yield* lockedProfiles(members, access.session, []),
+    yield* lockedProfiles(members, access.session, proofs),
   )
 })
 
