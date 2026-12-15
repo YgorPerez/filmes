@@ -12,24 +12,28 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.util.concurrent.Executors
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /** A viewing owns the approvals. Replacing the prepared media keeps that viewing. */
-class ViewingActivity : Activity() {
+open class ViewingActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
     private val films by lazy { session.getJSONArray("films") }
-    private val token by lazy { FinderStore(this).deviceToken() }
+    internal open val token: String? by lazy { FinderStore(this).deviceToken() }
     private val socket = LiveSocket(::receive)
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
     private lateinit var video: VideoView
     private lateinit var status: TextView
     private lateinit var access: Button
+    private data class Source(val url: String, val next: Int, val choices: List<Int>)
+    private var prepared: Source? = null
+    private var resolution = 0
     private var generation = 0
     private val ready = ReadyPlayer()
     private var player: LivePlayer? = null
@@ -67,7 +71,7 @@ class ViewingActivity : Activity() {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsetsCompat.Type.systemBars())
             }
-            video = PhoneVideo(this)
+            video = PhoneVideo(this, ::remember)
             sourceButton = Button(this).apply {
                 isAllCaps = false
                 setOnClickListener { chooseSource() }
@@ -104,6 +108,7 @@ class ViewingActivity : Activity() {
                 video.pause()
                 savePosition()
             } else video.start()
+            remember()
             report()
         }.requestFocus()
         button("+10 s") { seek(10000) }
@@ -140,10 +145,11 @@ class ViewingActivity : Activity() {
         socket.connect(requireNotNull(token), hello.toString())
     }
 
+    internal fun state(): JSONObject =
+        if (generation == 0) ready.state() else player?.state() ?: JSONObject().put("type", "idle")
+
     private fun report() {
-        if (!connected) return
-        val frame = if (generation == 0) ready.state() else player?.state() ?: JSONObject().put("type", "idle")
-        socket.send(frame.toString())
+        if (connected) socket.send(state().toString())
     }
 
     private fun decision(id: String, approve: Boolean) {
@@ -168,7 +174,7 @@ class ViewingActivity : Activity() {
         controllers.clear()
     }
 
-    private fun receive(frame: JSONObject) {
+    internal fun receive(frame: JSONObject) {
         val id = frame.optString("controller")
         when (frame.getString("type")) {
             "hosting" -> {
@@ -195,8 +201,11 @@ class ViewingActivity : Activity() {
                 if (!frame.optBoolean("revoked")) main.postDelayed(::connect, 3000)
             }
             else -> {
-                player?.applyCommand(frame)
-                if (frame.optString("type") == "pause" && !video.isPlaying) savePosition()
+                player?.applyCommand(frame) { at, running ->
+                    position = at
+                    playing = running
+                    if (!running) savePosition()
+                }
                 report()
             }
         }
@@ -232,17 +241,111 @@ class ViewingActivity : Activity() {
     }
 
     private fun resolve(id: String, from: Int) {
-        remember()
-        val version = ++generation
-        player = null
-        video.stopPlayback()
-        report()
+        val request = ++resolution
         sourceButton.visibility = View.GONE
-        status.visibility = View.VISIBLE
-        status.text = "Preparando o filme…"
+        if (player == null) {
+            stopSource()
+            status.visibility = View.VISIBLE
+            status.text = "Preparando o filme…"
+        }
         val body = JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
             .put("sources", true).put("from", from)
+        requestSource(body) { response ->
+            if (isFinishing || isDestroyed || request != resolution) return@requestSource
+            val source = response?.let { runCatching { parseSource(it) }.getOrNull() }
+            if (source != null) {
+                remember()
+                load(id, source, if (player != null) prepared else null)
+            } else {
+                if (player == null) {
+                    active = 0
+                    status.text = "Não foi possível reproduzir o filme."
+                    sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
+                } else unavailable()
+                sourceButton.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun parseSource(response: JSONObject): Source {
+        val url = response.getString("url")
+        val next = response.getInt("next")
+        val values = if (response.has("sources")) response.getJSONArray("sources") else null
+        val numbers = if (values == null) listOf(next) else List(values.length()) { values.getInt(it) }
+        require(url.toHttpUrlOrNull() != null && next in numbers && numbers.all { it > 0 })
+        return Source(url, next, numbers)
+    }
+
+    private fun unavailable() {
+        Toast.makeText(this, "Fonte indisponível.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopSource() {
+        ++generation
+        player = null
+        prepared = null
+        video.stopPlayback()
+        report()
+    }
+
+    private fun load(id: String, source: Source, previous: Source?) {
+        if (player != null) stopSource()
+        val version = generation
+        val next = source.next
+        choices = source.choices
+        video.setOnErrorListener { _, _, _ ->
+            if (version == generation) {
+                val restore = if (prepared == null) previous else null
+                player = null
+                main.post {
+                    if (version == generation && !isFinishing && !isDestroyed) {
+                        if (restore == null) resolve(id, next)
+                        else {
+                            unavailable()
+                            stopSource()
+                            load(id, restore, null)
+                        }
+                    }
+                }
+            }
+            true
+        }
+        video.setOnPreparedListener { media ->
+            if (version != generation) return@setOnPreparedListener
+            runCatching { plan?.applyTo(media) }
+            prepared = source
+            active = next
+            sourceButton.text = "Fonte $next · Trocar"
+            if (choices.size > 1) sourceButton.visibility = View.VISIBLE
+            player = LivePlayer(media, id, version, next)
+            if (!isTelevision()) status.visibility = View.GONE
+            else status.text = (0 until films.length()).map { films.getJSONObject(it) }
+                .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
+            media.setOnSeekCompleteListener {
+                if (version != generation) return@setOnSeekCompleteListener
+                remember()
+                if (!video.isPlaying) savePosition()
+                report()
+            }
+            video.setOnCompletionListener {
+                savePosition(completed = true)
+                player = null
+                report()
+            }
+            if (position == 0) report()
+            main.postDelayed(object : Runnable {
+                override fun run() {
+                    if (version != generation || player == null) return
+                    remember()
+                    main.postDelayed(this, 1000)
+                }
+            }, 1000)
+        }
+        video.replaceSource(source.url, position, playing)
+    }
+
+    internal open fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
         worker.execute {
             val source = runCatching {
                 val request = Request.Builder().url("$ORIGIN/api/tv/resolver")
@@ -252,58 +355,7 @@ class ViewingActivity : Activity() {
                     if (it.isSuccessful) JSONObject(it.body!!.string()) else null
                 }
             }.getOrNull()
-            main.post {
-                if (isFinishing || isDestroyed || version != generation) return@post
-                if (source == null) {
-                    active = 0
-                    status.text = "Não foi possível reproduzir o filme."
-                    sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
-                    sourceButton.visibility = View.VISIBLE
-                    return@post
-                }
-                val next = source.getInt("next")
-                val values = source.optJSONArray("sources")
-                choices = if (values == null) listOf(next) else List(values.length()) { values.getInt(it) }
-                video.setOnErrorListener { _, _, _ ->
-                    if (version == generation) {
-                        player = null
-                        main.post {
-                            if (version == generation && !isFinishing) resolve(id, next)
-                        }
-                    }
-                    true
-                }
-                video.setOnPreparedListener { media ->
-                    if (version != generation) return@setOnPreparedListener
-                    runCatching { plan?.applyTo(media) }
-                    active = next
-                    sourceButton.text = "Fonte $next · Trocar"
-                    if (choices.size > 1) sourceButton.visibility = View.VISIBLE
-                    player = LivePlayer(media, id, version, next)
-                    if (!isTelevision()) status.visibility = View.GONE
-                    else status.text = (0 until films.length()).map { films.getJSONObject(it) }
-                        .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
-                    media.setOnSeekCompleteListener {
-                        remember()
-                        if (!video.isPlaying) savePosition()
-                        report()
-                    }
-                    video.setOnCompletionListener {
-                        savePosition(completed = true)
-                        player = null
-                        report()
-                    }
-                    if (position == 0) report()
-                    main.postDelayed(object : Runnable {
-                        override fun run() {
-                            if (version != generation || player == null) return
-                            remember()
-                            main.postDelayed(this, 1000)
-                        }
-                    }, 1000)
-                }
-                video.replaceSource(source.getString("url"), position, playing)
-            }
+            main.post { done(source) }
         }
     }
 

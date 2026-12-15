@@ -16,7 +16,9 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
         film,
         url: process.env.GOOGLE_STUB_ORIGIN + '/fixture.webm',
       }
-      // The search test corrupts the first response for this film.
-      return film === 'tt9000101' ? [source, source] : [source]
+      // The playback tests break the first source before or after playback starts.
+      return film === 'tt9000101' || film === 'tt9000102'
+        ? [source, source]
+        : [source]
     }),
 )

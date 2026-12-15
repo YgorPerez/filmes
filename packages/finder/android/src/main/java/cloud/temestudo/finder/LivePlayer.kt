@@ -29,15 +29,17 @@ class LivePlayer(
         .put("person", person).put("film", film)
         .put("position", media.currentPosition.coerceAtLeast(0))
 
-    fun applyCommand(message: JSONObject) {
+    fun applyCommand(message: JSONObject, transport: (Int, Boolean) -> Unit = { _, _ -> }) {
         if (spent || message.optInt("generation") != generation ||
             message.optLong("sample") != sample || now() - reported >= 10000) return
         spent = true
         when (message.optString("type")) {
             "pause" -> if (media.isPlaying) media.pause()
             "play" -> if (!media.isPlaying) media.start()
-            "seek" -> media.seekTo(message.getInt("position").coerceIn(0, media.duration.coerceAtLeast(0)))
+            "seek" -> return media.seekTo(message.getInt("position").coerceIn(0, media.duration.coerceAtLeast(0)))
+            else -> return
         }
+        transport(media.currentPosition.coerceAtLeast(0), media.isPlaying)
     }
 }
 

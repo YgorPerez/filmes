@@ -4,7 +4,17 @@ import android.app.Activity
 import android.widget.MediaController
 import android.widget.VideoView
 
-class PhoneVideo(activity: Activity) : VideoView(activity) {
+class PhoneVideo(activity: Activity, private val changed: () -> Unit = {}) : VideoView(activity) {
+    override fun pause() {
+        super.pause()
+        changed()
+    }
+
+    override fun start() {
+        super.start()
+        changed()
+    }
+
     init {
         setMediaController(MediaController(activity))
     }

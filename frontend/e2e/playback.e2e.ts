@@ -267,3 +267,49 @@ test('an unplayable last source offers an external player and a fresh attempt', 
     page.getByRole('button', { name: /Continuar de 0:1[2-5]/ }),
   ).toBeVisible()
 })
+
+test('a media error after playback keeps the pause and manual subtitles', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 13
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[1]?.mode))
+    .toBe('showing')
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    const changed = new Promise<void>((resolve) =>
+      v.textTracks.addEventListener('change', () => resolve(), { once: true }),
+    )
+    v.textTracks[1]!.mode = 'disabled'
+    v.textTracks[0]!.mode = 'showing'
+    await changed
+    v.src = 'data:video/webm,broken'
+  })
+  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => [
+        v.paused,
+        v.currentTime,
+        v.textTracks[0]?.mode,
+      ]),
+    )
+    .toEqual([true, 13, 'showing'])
+})

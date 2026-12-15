@@ -1,0 +1,108 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.media.MediaPlayer
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class SourceTest {
+    class Phone : ViewingActivity() {
+        override val token = "fixture"
+        lateinit var answer: (JSONObject?) -> Unit
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) { answer = done }
+    }
+
+    private fun source(n: Int) = JSONObject("""{"url":"https://fixture.test/$n","next":$n,"sources":[1,2]}""")
+    private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
+    private val phone by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup().get() }
+    private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
+    private val video by lazy { screen.getChildAt(0) as PhoneVideo }
+    private val button by lazy { screen.getChildAt(2) as Button }
+
+    private fun start() {
+        phone.answer(source(1))
+        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        video.seekTo(13000)
+    }
+
+    private fun switch() {
+        button.performClick()
+        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 0, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun error() {
+        shadowOf(video).onErrorListener.onError(MediaPlayer(), 1, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun unavailableOrMalformedResolutionKeepsThePreparedSource() {
+        start()
+        for (response in listOf(null, source(2).put("url", "invalid"), JSONObject())) {
+            switch()
+            phone.answer(response)
+            assertTrue(video.isPlaying)
+            assertEquals(13000, video.currentPosition)
+            assertEquals("Fonte 1 · Trocar", button.text)
+            assertEquals(View.VISIBLE, button.visibility)
+        }
+    }
+
+    @Test fun unplayableReplacementRestoresThePreviousSourceAtTheLatestPause() {
+        start()
+        switch()
+        video.seekTo(17000)
+        video.pause()
+        phone.answer(source(2))
+        error()
+        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
+        assertFalse(video.isPlaying)
+        assertEquals(17000, video.currentPosition)
+    }
+
+    @Test fun failureImmediatelyAfterPauseKeepsThePauseDuringFallback() {
+        start()
+        video.pause()
+        error()
+        phone.answer(source(2))
+        assertEquals("https://fixture.test/2", shadowOf(video).videoPath)
+        assertFalse(video.isPlaying)
+        assertEquals(13000, video.currentPosition)
+    }
+
+    @Test fun remotePauseBeforeTheNextSampleSurvivesAnImmediateError() {
+        val path = "file:///fixture.mp4"
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(60000, 0))
+        val media = MediaPlayer()
+        media.setDataSource(path)
+        media.prepare()
+        phone.answer(source(1))
+        shadowOf(video).onPreparedListener.onPrepared(media)
+        media.start()
+        media.seekTo(13000)
+        shadowOf(media).invokeSeekCompleteListener()
+        phone.receive(phone.state().put("type", "pause"))
+        assertFalse(media.isPlaying)
+        error()
+        phone.answer(source(2))
+        assertFalse(video.isPlaying)
+        assertEquals(13000, video.currentPosition)
+        media.release()
+    }
+}

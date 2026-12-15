@@ -172,16 +172,23 @@ function playbackTracks(
     }
     subtitles()
   }
+  function changed() {
+    if (video.readyState && !video.error) rememberTracks(video, selection)
+  }
   select()
   video.addEventListener('loadedmetadata', select)
   audio?.addEventListener('addtrack', select)
   audio?.addEventListener('change', subtitles)
   text.addEventListener('addtrack', subtitles)
+  text.addEventListener('change', changed)
+  audio?.addEventListener('change', changed)
   return () => {
     video.removeEventListener('loadedmetadata', select)
     audio?.removeEventListener('addtrack', select)
     audio?.removeEventListener('change', subtitles)
     text.removeEventListener('addtrack', subtitles)
+    text.removeEventListener('change', changed)
+    audio?.removeEventListener('change', changed)
   }
 }
 
@@ -318,6 +325,8 @@ function usePlayer(props: FilmPlayerProps) {
   })
   function save(video: HTMLVideoElement) {
     if (!video.readyState || video.error) return
+    resume.current = !video.paused
+    position.current = video.currentTime
     const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
     void post(props, 'posicao', { person, position: ms }).catch(() => undefined)
   }
@@ -341,6 +350,9 @@ function usePlayer(props: FilmPlayerProps) {
     ...controls,
     position,
     resume,
+    started: () => {
+      resume.current = true
+    },
     track,
     viewing,
     save,
@@ -372,6 +384,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
               void video.play().catch(() => video.focus())
           }}
           onTimeUpdate={(event) => track(event.currentTarget)}
+          onPlay={player.started}
           onPause={(event) => save(event.currentTarget)}
           onError={() => void play(source.next)}
         />
