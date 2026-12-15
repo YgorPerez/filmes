@@ -16,6 +16,13 @@ import { Hint } from './page-head'
 import { useState } from 'react'
 import { Segmented, SegmentedLinks } from './segmented'
 
+import { HouseholdLoginForm } from '../login'
+
+export const HouseholdSignIn = { render: () => <HouseholdLoginForm /> }
+export const SetHouseholdLogin = {
+  render: () => <HouseholdLoginForm household="casa-do-bruno" />,
+}
+
 export default { title: 'Design system/Field' } satisfies Meta
 
 const fieldMeta = {
