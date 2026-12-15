@@ -22,7 +22,7 @@ All replies are JSON and private, with caching disabled. A missing or revoked be
 | POST `sessao`            | `{attendees: [slug, slug, …]}`                  | Session id in `session` and ranked `films`                                                                                                                                                                                                    |
 | POST `hoje`              | `{session, film}`                               | Confirmed film and session                                                                                                                                                                                                                    |
 | POST `assistida`         | `{film, viewers: [{person, rating?}, …], day?}` | Film and viewing day. `day` (`YYYY-MM-DD`) is the day she watched, Hoje when absent; a day after Hoje or more than 7 days before it is `invalid_usage`. Send the group at the watch threshold, then each optional rating with the same `day`. |
-| GET `debrid`             | —                                               | Before cutover only (410 afterwards). The Casa's debrid service and key (#1812) as `{debrid: {service, key}}`, or `{debrid: null}` without one; 503 when the server cannot open the stored key.                                                                                     |
+| GET `debrid`             | —                                               | Before cutover only (410 afterwards). The Casa's debrid service and key (#1812) as `{debrid: {service, key}}`, or `{debrid: null}` without one; 503 when the server cannot open the stored key.                                               |
 
 ## Consequences
 

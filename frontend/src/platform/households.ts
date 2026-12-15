@@ -1532,23 +1532,31 @@ async function resolvePlayback(
       : response({ error: 'unavailable' }, 503)
   const options = playbackSources(request)
   if (!options) return response({ error: 'unavailable' }, 503)
+  return nextSource(options, from, access.output, async (key) => {
+    const current = await authorizePlayback()
+    return current.exitCode === 0 && sameService(current.output, key)
+  })
+}
+
+async function nextSource(
+  options: PlaybackSource[],
+  from: number,
+  credential: { service: string; key: string } | null,
+  stillAuthorized: (key: string) => Promise<boolean>,
+) {
   const signal = AbortSignal.timeout(8000)
   for (const [index, source] of options.entries()) {
     if (index < from) continue
     let url: string | null = null
     if (source.service === undefined)
-      url = directLink(source.url, access.output?.key)
+      url = directLink(source.url, credential?.key)
     else if (
       verifiedFile(source, signal) &&
-      access.output?.service === 'premiumize'
+      credential?.service === 'premiumize'
     ) {
-      url = await premiumize(source, access.output.key, signal)
+      url = await premiumize(source, credential.key, signal)
       // A provider round trip can outlive the grant or a service change.
-      const current = await authorizePlayback()
-      if (
-        current.exitCode !== 0 ||
-        !sameService(current.output, access.output.key)
-      )
+      if (!(await stillAuthorized(credential.key)))
         return response({ error: 'unauthorized' }, 401)
     }
     if (url) return response({ url, next: index + 1 })
