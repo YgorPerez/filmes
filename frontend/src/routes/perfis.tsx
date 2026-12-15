@@ -4,7 +4,7 @@ import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { ProfilePicker, Shelf } from '@filmes/finder/screens'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
-import { buttonClass } from '#/ui/ds/button-class'
+import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
 import { FilmCard } from '#/ui/home'
 import { Alert } from '#/ui/ds/notice'
@@ -116,17 +116,18 @@ function ProfileShelves({
           className: 'self-start',
         })}
       >
-        Trocar perfil
+        Trocar quem vai assistir
       </AppLink>
-      <h1 className="text-display font-stretch-condensed">
-        Prateleiras de {selected.name}
-      </h1>
+      <h1 className="text-display font-stretch-condensed">{selected.title}</h1>
       {selected.shelves.length === 0 && (
         <p>Ainda não há Prateleiras para este perfil.</p>
       )}
       {selected.shelves.map((row) => (
         <section key={row.slug} className="flex flex-col gap-3">
           <h2 className="text-title-m">{row.title}</h2>
+          {row.slug === 'grupo' && !row.films.length && (
+            <p>Não encontramos filmes para este grupo.</p>
+          )}
           <Shelf
             films={row.films}
             grid={(films, render) => (
@@ -153,26 +154,69 @@ function Picker({ profiles }: { profiles: View['profiles'] }) {
   return (
     <ProfilePicker
       profiles={profiles}
-      choice={(profile) => (
-        <AppLink
-          data-reload
-          key={profile.person}
-          href={'/perfis?pessoa=' + encodeURIComponent(profile.person)}
+      choice={(profile, selected, toggle) => {
+        const content = (
+          <>
+            <span aria-hidden="true">
+              <Avatar
+                person={{
+                  ...profile.avatar,
+                  color: profile.avatar.color ?? 0,
+                  name: profile.name,
+                }}
+              />
+            </span>
+            {profile.name}
+            {selected && <span aria-hidden="true">✓</span>}
+          </>
+        )
+        const style = buttonClass({
+          variant: 'secondary',
+          className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
+        })
+        return selected === undefined ? (
+          <AppLink
+            data-reload
+            key={profile.person}
+            href={'/perfis?pessoa=' + encodeURIComponent(profile.person)}
+            className={style}
+          >
+            {content}
+          </AppLink>
+        ) : (
+          <button
+            type="button"
+            key={profile.person}
+            aria-pressed={selected}
+            onClick={toggle}
+            className={style}
+          >
+            {content}
+          </button>
+        )
+      }}
+      mode={(title, toggle) => (
+        <button
+          type="button"
+          onClick={toggle}
           className={buttonClass({
             variant: 'secondary',
-            className: 'mb-3 mr-3 min-h-16',
+            className: 'self-start',
           })}
         >
-          <span aria-hidden="true">
-            <Avatar
-              person={{
-                ...profile.avatar,
-                color: profile.avatar.color ?? 0,
-                name: profile.name,
-              }}
-            />
-          </span>
-          {profile.name}
+          {title}
+        </button>
+      )}
+      submit={(title, group) => (
+        <AppLink
+          data-reload
+          href={
+            '/perfis?pessoa=' +
+            group.map((p) => encodeURIComponent(p.person)).join(',')
+          }
+          className={buttonClass({ className: 'self-start' })}
+        >
+          {title}
         </AppLink>
       )}
     />

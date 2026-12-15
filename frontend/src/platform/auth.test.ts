@@ -381,7 +381,11 @@ describe('auth', () => {
 
       expect(await back('/filme/tt9000101')).toBe('/filme/tt9000101')
       expect(await back('/serie/tt9050701')).toBe('/serie/tt9050701')
+      const members = '/casas/casa-do-bruno#membros'
+      expect(await back(members)).toBe(members)
       for (const forged of [
+        '/casas/../operacoes#membros',
+        '/casas/sala/acao#membros',
         'https://evil.example/filme/tt1',
         '//evil.example',
         '/filme/tt1/acao',

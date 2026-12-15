@@ -220,6 +220,8 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
 })
 
 await test('an unpaired installation can enter a Casa before requesting a QR challenge', async () => {
+  const membershipUrl =
+    'https://finder.temestudo.cloud/casas/casa-do-bruno#membros'
   let installed = false
   const client = finderClient(async (action, body) => {
     if (action === 'downloads') return []
@@ -237,6 +239,7 @@ await test('an unpaired installation can enter a Casa before requesting a QR cha
       household: 'casa-do-bruno',
       profiles: [{ person: 'iara', name: 'Iara' }],
       id: '1234abcd',
+      membershipUrl,
     }
   })
   assert.deepEqual(await client.home(), { kind: 'login' })
@@ -247,6 +250,7 @@ await test('an unpaired installation can enter a Casa before requesting a QR cha
     household: 'casa-do-bruno',
     profiles: [{ person: 'iara', name: 'Iara' }],
     id: '1234abcd',
+    membershipUrl,
   })
 })
 

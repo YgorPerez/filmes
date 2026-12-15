@@ -21,6 +21,7 @@ import {
   signInDevice,
   signOutDevice,
   sharedProfiles,
+  sharedGroup,
   sharedShelves,
   type HouseholdAccess,
   addToCollection,
@@ -119,7 +120,7 @@ import {
   type Owner,
 } from './owners'
 import { serviceChoices, type OnlyOursChoice } from './people'
-import { HISTORY } from '#/ui/household-settings'
+import { HISTORY, HOUSEHOLDS } from '#/ui/household-settings'
 import type { ListOptions } from '#/content/gallery-search'
 
 // Editing an open Session's request and Restrições on the web (#372, map #369): the page is the form filled with the
@@ -2037,18 +2038,37 @@ export async function householdView(request: Request, person: string) {
   const engine = appEngine()
   const profiles = await engine.run(sharedProfiles(entry.access))
   if (profiles.exitCode !== 0) return null
-  const selected = profiles.output.profiles.find((p) => p.person === person)
-  if (!selected)
+  const { name, profiles: roster } = profiles.output
+  const picker = { name, profiles: roster, selected: null }
+  const attendees = person.split(',')
+  const names = attendees.flatMap(
+    (id) => roster.find((p) => p.person === id)?.name ?? [],
+  )
+  if (
+    names.length !== attendees.length ||
+    new Set(attendees).size !== attendees.length
+  )
+    return picker
+  if (attendees.length > 1) {
+    const result = await engine.run(sharedGroup(entry.access, attendees))
+    if (result.exitCode !== 0) return null
     return {
-      name: profiles.output.name,
-      profiles: profiles.output.profiles,
-      selected: null,
+      ...picker,
+      selected: {
+        title: 'Sugestões para ' + HOUSEHOLDS.members(names),
+        shelves: [
+          { slug: 'grupo', title: 'Para o grupo', films: result.output },
+        ],
+      },
     }
+  }
   const result = await engine.run(sharedShelves(entry.access, person))
   if (result.exitCode !== 0) return null
   return {
-    name: profiles.output.name,
-    profiles: profiles.output.profiles,
-    selected: { name: selected.name, shelves: result.output.shelves },
+    ...picker,
+    selected: {
+      title: 'Prateleiras de ' + names[0],
+      shelves: result.output.shelves,
+    },
   }
 }

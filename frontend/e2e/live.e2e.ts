@@ -261,8 +261,13 @@ test('direct requests cannot cross Casas or change viewers while approved', asyn
     phone.send({ type: 'request', person: 'bruno', household, id })
     const { controller } = await tv.next()
     await phone.next()
+    tv.send({ type: 'ready', generation: 1, sample: 1 })
     tv.send({ type: 'approve', controller })
-    tv.send({ type: 'host', household, attendees: ['iara'] })
+    expect(await phone.next()).toMatchObject({
+      type: 'ready',
+      nonce: expect.any(String),
+    })
+    tv.send({ type: 'host', household, attendees: ['bruno', 'iara'] })
     await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
   } finally {
     tv.socket.close()
