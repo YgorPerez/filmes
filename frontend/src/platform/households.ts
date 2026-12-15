@@ -42,16 +42,20 @@ import {
   tvWatched,
   listHouseholds,
   readHousehold,
+  readHouseholdDebrid,
+  removeHouseholdDebrid,
   readPeople,
   readVisiblePeople,
   removeHouseholdMember,
   renameHousehold,
   setHouseholdServices,
+  setHouseholdDebrid,
   streamingServices,
   type ErrorOutput,
   type ErrorReason,
   type HouseholdHistory,
   type HouseholdJson,
+  type HouseholdDebridStatus,
   type Person,
   type StreamingService,
   type StreamingServicesJson,
@@ -828,6 +832,7 @@ export type HouseholdPage = HouseholdEntry & {
   /** What a Session started from it takes (#489). */
   defaults: HouseholdDefaults
   services: HouseholdServices
+  debrid: HouseholdDebridStatus | null
   /** Null when it did not open (the log says why). */
   tvs: TvDevice[] | null
   history: HouseholdHistoryView | null
@@ -848,6 +853,10 @@ interface Households {
   history(household: string, owner: Owner): Promise<Outcome<HouseholdHistory>>
   list(owner: Owner): Promise<Outcome<readonly HouseholdJson[]>>
   read(household: string, owner: Owner): Promise<Outcome<HouseholdJson>>
+  debrid(
+    household: string,
+    owner: Owner,
+  ): Promise<Outcome<HouseholdDebridStatus | null>>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
   act(
     household: string,
@@ -883,6 +892,8 @@ function householdsFromEngine(engine: Engine): Households {
         .then(mapped((list) => list.households)),
     read: (household, owner) =>
       engine.run(readHousehold({ household }), { owner: owner.person }),
+    debrid: (household, owner) =>
+      engine.run(readHouseholdDebrid({ household }), { owner: owner.person }),
     create: (input, owner) =>
       engine
         .run(createHousehold(input), { owner: owner.person })
@@ -912,6 +923,17 @@ function householdsFromEngine(engine: Engine): Households {
             setHouseholdServices({ household, services: action.services }),
             as,
           )
+        case 'debrid':
+          return engine.run(
+            setHouseholdDebrid({
+              household,
+              service: action.service,
+              key: action.key,
+            }),
+            as,
+          )
+        case 'debrid-remove':
+          return engine.run(removeHouseholdDebrid({ household }), as)
       }
     },
   }
@@ -973,14 +995,16 @@ async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people, pickable, services, history, tvs] = await Promise.all([
-    households.read(household, owner),
-    households.people(),
-    households.pickable(owner),
-    households.services(),
-    households.history(household, owner),
-    households.tvs(household, owner),
-  ])
+  const [found, people, pickable, services, history, debrid, tvs] =
+    await Promise.all([
+      households.read(household, owner),
+      households.people(),
+      households.pickable(owner),
+      households.services(),
+      households.history(household, owner),
+      households.debrid(household, owner),
+      households.tvs(household, owner),
+    ])
   if (found.exitCode !== 0)
     return found.output.error.code === 'unknown_household'
       ? 'unknown'
@@ -997,6 +1021,7 @@ async function householdPage(
     others: pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
     services: servicesOf(h, services),
+    debrid: debrid.exitCode === 0 ? debrid.output : null,
     tvs: tvs.exitCode === 0 ? tvs.output : null,
     history: historyOf(history, people.output),
   }
@@ -1115,6 +1140,8 @@ const NOTICES: Record<
   add: 'posta',
   remove: 'tirada',
   services: 'servicos',
+  debrid: 'debrid',
+  'debrid-remove': 'debrid-removido',
 }
 
 /** `POST /casas/<slug>/acao`: runs the form's action on the Casa as the

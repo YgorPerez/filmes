@@ -27,6 +27,10 @@ import {
   type EngineServices,
   type Run,
   createHousehold,
+  householdDebridCredential,
+  readHouseholdDebrid,
+  removeHouseholdDebrid,
+  setHouseholdDebrid,
   listHouseholds,
   removeHouseholdMember,
   renameHousehold,
@@ -840,6 +844,147 @@ describe('households', () => {
       })
     })
   })
+})
+
+// The Casa's debrid service and key (#1812): encrypted, write-only, out of the export, and gone with the Casa.
+const DEBRID_CASA = 'casa-do-bruno'
+const DEBRID_AS_BRUNO = { owner: 'bruno' }
+const DEBRID_KEY = 'fake-debrid-key-for-tests'
+const DEBRID_ENV = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
+
+test('debrid: stores an encrypted write-only key and returns only its service and date', async () => {
+  const fixture = useFixture()
+
+  const saved = await fixture.ok(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'torbox',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(saved).toEqual({ service: 'torbox', configuredOn: '2026-11-20' })
+  expect(JSON.stringify(saved)).not.toContain(DEBRID_KEY)
+  expect(
+    await fixture.ok(
+      readHouseholdDebrid({ household: DEBRID_CASA }),
+      DEBRID_ENV,
+      DEBRID_AS_BRUNO,
+    ),
+  ).toEqual(saved)
+  expect(
+    await fixture.ok(
+      householdDebridCredential({ household: DEBRID_CASA }),
+      DEBRID_ENV,
+      DEBRID_AS_BRUNO,
+    ),
+  ).toEqual({ service: 'torbox', key: DEBRID_KEY })
+})
+
+test('debrid: replaces the credential, removes it, and refuses to return the key without the encryption key', async () => {
+  const fixture = useFixture()
+  await fixture.ok(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'torbox',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  const replacement = await fixture.ok(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'real-debrid',
+      key: 'another-fake-key',
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(replacement.service).toBe('real-debrid')
+  expect(
+    await fixture.run(
+      householdDebridCredential({ household: DEBRID_CASA }),
+      { FILMES_DEBRID_CHAVE: undefined },
+      DEBRID_AS_BRUNO,
+    ),
+  ).toMatchObject({
+    exitCode: 2,
+    output: { error: { code: 'invalid_usage' } },
+  })
+  await fixture.ok(
+    removeHouseholdDebrid({ household: DEBRID_CASA }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(
+    await fixture.ok(
+      readHouseholdDebrid({ household: DEBRID_CASA }),
+      DEBRID_ENV,
+      DEBRID_AS_BRUNO,
+    ),
+  ).toBeNull()
+})
+
+test('debrid: only a Dono member can manage a credential', async () => {
+  const fixture = useFixture()
+  const outcome = await fixture.run(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'premiumize',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    { owner: 'vera' },
+  )
+  expect(outcome).toMatchObject({
+    exitCode: 1,
+    output: { error: { code: 'unknown_household' } },
+  })
+})
+
+test('debrid: never puts the key in an error, and goes with the Casa when it is deleted', async () => {
+  const fixture = useFixture()
+  const refused = await fixture.run(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'not-a-service' as 'torbox',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(refused.exitCode).toBe(2)
+  expect(JSON.stringify(refused.output)).not.toContain(DEBRID_KEY)
+
+  await fixture.ok(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'alldebrid',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  await fixture.ok(
+    deleteHousehold({ household: DEBRID_CASA }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  const again = await fixture.ok(
+    createHousehold({ name: 'Casa do Bruno' }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(again.household).toBe(DEBRID_CASA)
+  expect(
+    await fixture.ok(
+      readHouseholdDebrid({ household: DEBRID_CASA }),
+      DEBRID_ENV,
+      DEBRID_AS_BRUNO,
+    ),
+  ).toBeNull()
 })
 
 describe('episodes', () => {

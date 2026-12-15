@@ -1245,8 +1245,22 @@ export type HouseholdAction =
   | { kind: 'remove'; person: string }
   | { kind: 'delete' }
   | { kind: 'services'; services: number[] }
+  | {
+      kind: 'debrid'
+      service: 'real-debrid' | 'torbox' | 'alldebrid' | 'premiumize'
+      key: string
+    }
+  | { kind: 'debrid-remove' }
 
-const ACTIONS = ['renomear', 'por', 'tirar', 'excluir', 'servicos'] as const
+const ACTIONS = [
+  'renomear',
+  'por',
+  'tirar',
+  'excluir',
+  'servicos',
+  'debrid',
+  'debrid-remover',
+] as const
 
 /** What a Casa page says after a form went through. */
 const HOUSEHOLD_NOTICES = [
@@ -1257,6 +1271,8 @@ const HOUSEHOLD_NOTICES = [
   'posta',
   'tirada',
   'servicos',
+  'debrid',
+  'debrid-removido',
 ] as const
 export type HouseholdNotice = (typeof HOUSEHOLD_NOTICES)[number]
 const isHouseholdNotice = within(HOUSEHOLD_NOTICES)
@@ -1279,6 +1295,8 @@ const HOUSEHOLD_REFUSALS = [
   'servico',
   // A new Serviço while TMDB's list cannot be read.
   'servicos-fora',
+  // Debrid credential form validation.
+  'chave-debrid',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.
@@ -1327,6 +1345,18 @@ export function parseHouseholdAction(
     return ids.every((id) => Number.isSafeInteger(id) && id > 0)
       ? { kind: 'services', services: ids }
       : 'servico'
+  }
+  if (action === 'debrid-remover') return { kind: 'debrid-remove' }
+  if (action === 'debrid') {
+    const service = oneOf(
+      ['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const,
+      form.debridService?.[0]?.trim() || undefined,
+    )
+    const key = form.key ?? ''
+    if (service === undefined) return 'servico'
+    return key.length > 0 && key.length <= 8192
+      ? { kind: 'debrid', service, key }
+      : 'chave-debrid'
   }
   if (action === undefined) return 'acao'
   const person = form.person?.trim() || undefined

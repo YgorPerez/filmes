@@ -133,6 +133,24 @@ export const HOUSEHOLDS = {
       'A Casa sai para todos que estão nela. As Sessões feitas com ela ficam em Sessões, e o gosto de cada um fica como está.',
     deleteConfirm: (name: string) => `Excluir “${name}” de vez`,
     deleting: 'Salvando…',
+    debrid: 'Serviço de debrid',
+    debridLead:
+      'A chave fica criptografada nesta Casa e não aparece depois de salva. Só um Dono da Casa pode trocar ou remover.',
+    debridService: 'Serviço',
+    debridKey: 'Chave do serviço',
+    debridKeyHint: 'A chave não será mostrada depois de salvar.',
+    debridSave: 'Salvar serviço e chave',
+    debridSaving: 'Salvando…',
+    debridRemove: 'Remover chave',
+    debridRemoving: 'Removendo…',
+    debridConfigured: (service: string, date: string) =>
+      `${service} configurado em ${date}`,
+    debridServices: {
+      'real-debrid': 'Real-Debrid',
+      torbox: 'TorBox',
+      alldebrid: 'AllDebrid',
+      premiumize: 'Premiumize',
+    },
   },
   notices: {
     criada: 'Casa criada.',
@@ -142,6 +160,8 @@ export const HOUSEHOLDS = {
     posta: 'Pessoa posta na Casa.',
     tirada: 'Pessoa tirada da Casa.',
     servicos: 'Serviços salvos.',
+    debrid: 'Serviço de debrid salvo.',
+    'debrid-removido': 'Chave do serviço removida.',
   } satisfies Record<HouseholdNotice, string>,
   refusals: {
     nome: 'A Casa precisa de um nome.',
@@ -154,6 +174,7 @@ export const HOUSEHOLDS = {
     servico: 'Esse serviço não está na lista do Brasil.',
     'servicos-fora':
       'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
+    'chave-debrid': 'Digite a chave do serviço.',
     acao: 'O formulário veio incompleto. Tente de novo.',
     indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para salvar. O erro ficou registrado.',

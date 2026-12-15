@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { brDay } from '#/content/watch-day'
+import { brDay } from '#/content/form-fields'
 import {
   WATCH_TEXT_MAX,
   HISTORY_SEND_PATH,

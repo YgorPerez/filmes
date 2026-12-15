@@ -21,7 +21,8 @@
 //   texts the engine reads as a mark ("nunca mais", "já vi, mas reveria")
 //   stay.
 // - What opens something: the push subscriptions and the Stremio add-on
-//   hashes go; `changes`, the claim links and the erasures are not copied;
+//   hashes go; `changes`, the claim links, the erasures and the Casas'
+//   debrid keys are not copied;
 //   auth.sqlite (logins, MCP grants, the Trakt tokens) is never pulled.
 //
 // After the copy, `leftovers` reads it all back (each ZIP's members too)

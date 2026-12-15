@@ -1013,3 +1013,12 @@ export const MOVED_TO = {
 export function moved(path: string, search: string): never {
   throw redirect({ href: `${path}${search}` })
 }
+
+// The audio and subtitle preferences (#1802) of the logged-in Dono or a Person she keeps.
+export const AUDIO_PROFILE_PATH = '/meu-gosto/audio'
+export const AUDIO_PROFILE_ACTION = `${AUDIO_PROFILE_PATH}/enviar`
+
+export const audioProfilePathOf = (person?: string) =>
+  person === undefined
+    ? AUDIO_PROFILE_PATH
+    : `${AUDIO_PROFILE_PATH}?pessoa=${encodeURIComponent(person)}`

@@ -108,6 +108,19 @@ CREATE TABLE erasures (
 ) STRICT;
 `
 
+// Casa debrid credentials (#1812): ciphertext only, keyed by Casa slug, and
+// deliberately outside documents so "Baixar meus dados" never includes it.
+const householdDebrid = `
+CREATE TABLE household_debrid (
+  household TEXT PRIMARY KEY,
+  service TEXT NOT NULL CHECK (service IN ('real-debrid', 'torbox', 'alldebrid', 'premiumize')),
+  configured_on TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  tag TEXT NOT NULL,
+  ciphertext TEXT NOT NULL
+) STRICT;
+`
+
 // users.sqlite's migrations, in order (#465), as `auth-database.ts`: the version of each is its position, and its
 // checksum is kept, so an applied one that changes is refused. Append a file here; never edit an applied one.
 // TypeScript, not `.sql`: the app's bundle carries no `.sql` files.
@@ -118,6 +131,7 @@ const USERS_MIGRATIONS: readonly string[] = [
   keptMigration,
   claimLinks,
   erasures,
+  householdDebrid,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
