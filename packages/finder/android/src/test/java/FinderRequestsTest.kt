@@ -75,6 +75,27 @@ class FinderRequestsTest {
         }
     }
 
+    @Test fun episodeListingRejectsOnlyInvalidGrants() {
+        for (status in listOf(401, 410, 503)) {
+            store.pair(token)
+            fixture(status, "/api/tv/episodios") { api ->
+                assertEquals(status, api.request("episodios", token, "{}").first)
+            }
+            assertEquals(if (status == 503) token else null, store.deviceToken())
+            store.signOut()
+        }
+    }
+
+    @Test fun rejectedHistoryOnlyRevokesTheSubmittingGrant() {
+        for (action in listOf("episodio-visto", "posicao")) for (status in listOf(401, 410)) {
+            duringTransfer(action, status) { assertFalse(it.save(action, token, JSONObject())) }
+            store.pair("new.grant")
+            fixture(status, "/api/tv/$action") { assertFalse(it.save(action, token, JSONObject())) }
+            assertEquals("new.grant", store.deviceToken())
+            store.signOut()
+        }
+    }
+
     @Test fun rejectedWatchDeliveryStaysQueuedAndBlocksPublication() {
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
         val saved = """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"}]}]}"""

@@ -51,6 +51,8 @@ import {
   requestToday,
   tvSession,
   tvSearch,
+  tvEpisodes,
+  tvWatchedEpisode,
   tvShelves,
   tvTonight,
   tvWatched,
@@ -1656,6 +1658,18 @@ type Play = (
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
+  episodios: async (engine, token, { person, show }) =>
+    typeof person === 'string' && typeof show === 'string'
+      ? result(await engine.run(tvEpisodes(token, person, show)))
+      : invalid(),
+  'episodio-visto': async (engine, token, { show, episode, attendees }) =>
+    typeof show === 'string' &&
+    typeof episode === 'string' &&
+    strings(attendees)
+      ? result(
+          await engine.run(tvWatchedEpisode(token, show, episode, attendees)),
+        )
+      : invalid(),
   posicao: async (engine, token, { person, film, position }) =>
     typeof person === 'string' &&
     typeof film === 'string' &&

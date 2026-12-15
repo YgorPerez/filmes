@@ -26,12 +26,14 @@ import { Choice, label, Login, Viewers, Ratings } from './access'
 import {
   afterViewing,
   finderClient,
+  type Episode,
+  type Season,
   type Download,
   type Profile,
   type ShelfData,
 } from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
-import { Shelf, FilmIdentity, type Film } from './screens'
+import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
   television: boolean
@@ -62,6 +64,7 @@ type Screen =
       film?: Film
       target: boolean
       viewers: Profile[]
+      profiles: Profile[]
       search?: Search
     }
 
@@ -200,6 +203,124 @@ function PhoneRemote({
         setFrame(undefined)
       })}
     </View>
+  )
+}
+
+function ShowEpisodes({
+  show,
+  initialAttendees,
+  profiles,
+  play,
+}: {
+  show: string
+  initialAttendees: string[]
+  profiles: Profile[]
+  play: (episode: Episode, attendees: string[]) => void
+}) {
+  const [seasons, setSeasons] = useState<Season[] | null>()
+  const [current, setCurrent] = useState<number>()
+  const person = initialAttendees[0]
+  const [attendees, setAttendees] = useState(initialAttendees)
+  useEffect(() => {
+    let active = true
+    if (seasons !== undefined) return
+    void client.seasons(person, show).then(
+      (rows) => {
+        if (active) setSeasons(rows)
+      },
+      () => {
+        if (active) setSeasons(null)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [person, show, seasons])
+  if (seasons === undefined)
+    return <View style={{ height: 90, backgroundColor: '#2c1f28' }} />
+  if (seasons === null)
+    return (
+      <Choice
+        onPress={() => {
+          setSeasons(undefined)
+        }}
+      >
+        <Text style={label}>Tentar buscar episódios novamente</Text>
+      </Choice>
+    )
+  if (!seasons.length)
+    return <Text style={label}>Sem episódios numerados no Catálogo.</Text>
+  const chosen = current ?? seasons[0].number
+  return (
+    <>
+      <Text style={label}>Quem está assistindo?</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {profiles.map((profile) => {
+          const selected = attendees.includes(profile.person)
+          const name = (
+            <Text style={{ ...label, color: selected ? '#ffcb6b' : 'white' }}>
+              {selected ? '✓ ' : ''}
+              {profile.name}
+            </Text>
+          )
+          return profile.person === person ? (
+            <View key={person} style={{ padding: 13 }}>
+              {name}
+            </View>
+          ) : (
+            <Choice
+              key={profile.person}
+              onPress={() =>
+                setAttendees(
+                  selected
+                    ? attendees.filter((id) => id !== profile.person)
+                    : [...attendees, profile.person],
+                )
+              }
+            >
+              {name}
+            </Choice>
+          )
+        })}
+      </View>
+      <EpisodePicker
+        seasons={seasons}
+        season={(number, rows) => (
+          <View key={number} style={{ gap: 8 }}>
+            <Choice onPress={() => setCurrent(number)}>
+              <Text
+                style={{
+                  ...label,
+                  color: chosen === number ? '#ffcb6b' : 'white',
+                }}
+              >
+                Temporada {number}
+              </Text>
+            </Choice>
+            {chosen === number && rows}
+          </View>
+        )}
+        row={(item, selected, select) => (
+          <View key={item.episode} style={{ gap: 6, paddingLeft: 16 }}>
+            <Choice onPress={select}>
+              <Text style={{ ...label, color: selected ? '#ffcb6b' : 'white' }}>
+                {item.code} · {item.title}
+              </Text>
+            </Choice>
+            {selected && (
+              <Choice onPress={() => play(item, attendees)}>
+                <Text style={label}>
+                  {device.television
+                    ? 'Assistir nesta TV'
+                    : 'Assistir neste celular'}{' '}
+                  · {item.code}
+                </Text>
+              </Choice>
+            )}
+          </View>
+        )}
+      />
+    </>
   )
 }
 
@@ -497,6 +618,7 @@ function Finder() {
                     },
                     target: screen.target,
                     viewers,
+                    profiles: screen.profiles,
                   }
                 })
               }
@@ -511,9 +633,11 @@ function Finder() {
           </>
         )
       case 'shelf': {
-        const { shelf, film, search, viewers } = screen
+        const { shelf, film, search, viewers, profiles } = screen
         const attendees = viewers.map((v) => v.person)
-        const films = search ? (search.films ?? []) : shelf.films
+        const films = search
+          ? (search.films ?? [])
+          : [...shelf.films, ...(shelf.series ?? [])]
         const title = search ? 'Busca' : shelf.title
         function submit(query: string) {
           if (screen.kind !== 'shelf') return
@@ -536,12 +660,18 @@ function Finder() {
             () => finish({ query, status: 'failed' }),
           )
         }
-        const view = (id?: string) =>
+        const view = (
+          id?: string,
+          episode?: Episode,
+          participants = attendees,
+        ) =>
           device.view(
             JSON.stringify({
               household,
-              attendees,
+              attendees: participants,
               target: screen.target,
+              episode,
+              playbackProfile: episode ? viewers[0].playbackProfile : undefined,
               film: id,
               films: device.television
                 ? films
@@ -583,7 +713,16 @@ function Finder() {
                   }}
                 />
               </View>
-              {film.kind !== 'show' && (
+              {film.kind === 'show' ? (
+                <ShowEpisodes
+                  show={film.id}
+                  profiles={profiles}
+                  initialAttendees={attendees}
+                  play={(episode, attendees) =>
+                    view(film.id, episode, attendees)
+                  }
+                />
+              ) : (
                 <Choice onPress={() => view(film.id)}>
                   <Text style={label}>
                     {device.television
@@ -712,7 +851,22 @@ function Finder() {
             )}
             <Shelf
               films={films}
-              grid={(items, render) => items.map(render)}
+              grid={(items, render) =>
+                !search && shelf.series ? (
+                  <>
+                    {items.slice(0, shelf.films.length).map(render)}
+                    <Text
+                      accessibilityRole="header"
+                      style={{ ...label, width: '100%' }}
+                    >
+                      Séries para você
+                    </Text>
+                    {shelf.series.map(render)}
+                  </>
+                ) : (
+                  items.map(render)
+                )
+              }
               card={(item) => (
                 <Choice
                   key={item.id}
@@ -725,10 +879,13 @@ function Finder() {
                 >
                   <Cover film={item} />
                   <Text style={label}>{item.title}</Text>
-                  {(search || item.year != null) && (
+                  {(search || item.kind === 'show' || item.year != null) && (
                     <Text style={{ color: '#d8ccd0' }}>
-                      {search && (item.kind === 'show' ? 'Série' : 'Filme')}
-                      {search && item.year != null && ' · '}
+                      {(search || item.kind === 'show') &&
+                        (item.kind === 'show' ? 'Série' : 'Filme')}
+                      {(search || item.kind === 'show') &&
+                        item.year != null &&
+                        ' · '}
                       {item.year}
                     </Text>
                   )}

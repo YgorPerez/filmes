@@ -7,21 +7,26 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore) {
-    private fun post(action: String, token: String, body: JSONObject): okhttp3.Response {
-        val request = Request.Builder().url("$ORIGIN/api/tv/$action")
-            .header("Authorization", "Bearer $token")
-            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        return client.newCall(request).execute()
+    fun request(action: String, token: String, body: String? = null): Pair<Int, String> {
+        val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $token")
+        if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
+        return client.newCall(builder.build()).execute().use {
+            store.revokeIfRejected(token, it.code)
+            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
+        }
     }
 
-    fun resolve(token: String, body: JSONObject) = post("resolver", token, body).use {
-        store.revokeIfRejected(token, it.code)
-        check(it.isSuccessful)
-        JSONObject(it.body!!.string()).getString("url")
+    fun resolve(token: String, body: JSONObject): JSONObject {
+        val (status, source) = request("resolver", token, body.toString())
+        check(status in 200..299)
+        return JSONObject(source)
     }
+
+    fun save(action: String, token: String, body: JSONObject) =
+        request(action, token, body.toString()).first in 200..299
 
     fun drain(token: String) {
-        store.drain(token) { entry -> post("assistida", token, entry).use { it.code } }
+        store.drain(token) { entry -> request("assistida", token, entry.toString()).first }
     }
 
     fun transfer(token: String, household: String, film: Download, pending: DownloadStore.Pending,
@@ -29,7 +34,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val body = JSONObject().put("film", film.id).put("household", household)
             .put("attendees", org.json.JSONArray().put(film.person))
         if (film.quality != 0) body.put("quality", film.quality)
-        val url = resolve(token, body)
+        val url = resolve(token, body).getString("url")
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use {
             check(it.code == 200)
