@@ -245,5 +245,30 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
-  await snap(page, info, 'episode', season.locator('../..'))
+  await snap(page, info, 'episode', season)
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/assistida'))
+      reports.push(request.method())
+  })
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 55
+  })
+  await expect(page.getByText('Episódio visto.')).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 59
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBe(59)
+  expect(reports).toEqual(['POST'])
+  await page.reload()
+  await expect(season.getByText('visto', { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('list', { name: 'Temporada 1' })
+      .getByText('visto', { exact: true }),
+  ).toHaveCount(0)
+  await snap(page, info, 'watched', season.locator('../..'))
 })

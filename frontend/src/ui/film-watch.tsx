@@ -213,8 +213,11 @@ function useViewing(props: FilmPlayerProps) {
         day,
       })
       const { watched } = (await response.json()) as { watched: string }
-      setDay(rating ? undefined : watched)
-      setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      if (props.episode) setMessage('Episódio visto.')
+      else {
+        setDay(rating ? undefined : watched)
+        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      }
     } catch {
       setRetry(!rating)
       setMessage(

@@ -39,6 +39,9 @@ import {
   tvPosition,
   tvDebrid,
   playbackCredential,
+  showEpisodes,
+  markEpisodes,
+  requestToday,
   tvSession,
   tvSearch,
   tvShelves,
@@ -1479,7 +1482,7 @@ async function premiumize(
   }
 }
 
-const positive = (n: unknown) =>
+const positive = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 
 const validOffset = (n: unknown): n is number =>
@@ -1694,6 +1697,53 @@ function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   )
 }
 
+async function watchEpisode(
+  engine: Engine,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
+  const target = playbackTarget(body)
+  const { season, episode, viewers } = body
+  if (
+    !target ||
+    !positive(season) ||
+    !positive(episode) ||
+    !soleViewer(viewers, owner) ||
+    !playbackSources({ ...target, season, episode })?.length
+  )
+    return invalid()
+  const person = owner.person
+  const session = { owner: person }
+  const access = await engine.run(
+    playbackCredential(target.household, [person], null),
+    session,
+  )
+  if (access.exitCode !== 0) return result(access)
+  const show = target.film
+  const catalog = await engine.run(showEpisodes({ show }), session)
+  if (catalog.exitCode !== 0) return result(catalog)
+  const selected = catalog.output.episodes.find(
+    (e) => e.season === season && e.number === episode,
+  )
+  if (!selected) return invalid()
+  const today = await engine.run(requestToday)
+  if (today.exitCode !== 0) return result(today)
+  const saved = await engine.run(
+    markEpisodes({
+      person,
+      show,
+      episodes: [selected.episode],
+      date: today.output,
+      source: 'Finder',
+      author: { name: owner.name, email: owner.email },
+    }),
+    session,
+  )
+  return saved.exitCode === 0
+    ? response({ watched: today.output })
+    : result(saved)
+}
+
 async function personalPlayback(
   engine: Engine,
   action: string,
@@ -1701,6 +1751,10 @@ async function personalPlayback(
   owner: Owner,
 ) {
   if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
+  if (body.season !== undefined || body.episode !== undefined)
+    return action === 'assistida'
+      ? watchEpisode(engine, body, owner)
+      : invalid()
   const target = playbackTarget(body)
   if (!target || !hasFilmSource(target.household, target.film)) return invalid()
   const { household, film } = target
