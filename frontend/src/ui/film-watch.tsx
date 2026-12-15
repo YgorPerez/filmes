@@ -281,14 +281,17 @@ function useCheckpoint(props: FilmPlayerProps) {
       })
       .catch(() => undefined)
   }
-  return { position, restore, save }
+  function track(video: HTMLVideoElement) {
+    if (video.readyState) position.current = video.currentTime
+  }
+  return { position, restore, save, track }
 }
 
 function usePlayer(props: FilmPlayerProps) {
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
   const [pending, setPending] = useState(false)
-  const { position, restore, save } = useCheckpoint(props)
+  const { position, restore, save, track } = useCheckpoint(props)
   const viewing = useViewing(props)
   const { profile, person } = props
   async function play(from: number) {
@@ -307,10 +310,6 @@ function usePlayer(props: FilmPlayerProps) {
       setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
     }
     setPending(false)
-  }
-  function track(video: HTMLVideoElement) {
-    if (video.readyState) position.current = video.currentTime
-    viewing.progress(video)
   }
   const attach = useCallback(
     (video: HTMLVideoElement | null) =>
@@ -352,7 +351,10 @@ export function FilmPlayer(props: FilmPlayerProps) {
             video.currentTime = position.current
             void video.play().catch(() => video.focus())
           }}
-          onTimeUpdate={(event) => track(event.currentTarget)}
+          onTimeUpdate={(event) => {
+            track(event.currentTarget)
+            viewing.progress(event.currentTarget)
+          }}
           onPause={(event) => save(event.currentTarget)}
           onSeeked={(event) => {
             if (event.currentTarget.paused) save(event.currentTarget)
