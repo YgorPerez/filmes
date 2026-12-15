@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -12,7 +13,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-class PhoneDownloads(private val context: ReactApplicationContext) {
+class PhoneDownloads(private val context: ReactApplicationContext, private val device: FinderStore) {
     private val store = DownloadStore(context)
     private val worker = Executors.newSingleThreadExecutor()
     private var active: OkHttpClient? = null
@@ -40,17 +41,19 @@ class PhoneDownloads(private val context: ReactApplicationContext) {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         val network = requireNotNull(manager.activeNetwork)
         val caps = manager.getNetworkCapabilities(network)
-        if (!data.optBoolean("cellular") && caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true)
-            return promise.reject("wifi", "Wi-Fi required")
-        // Bind both requests to this network so a Wi-Fi loss cannot switch to cellular.
-        val client = OkHttpClient.Builder().followRedirects(false).socketFactory(network.socketFactory)
-            .dns(object : okhttp3.Dns {
-                override fun lookup(hostname: String) = network.getAllByName(hostname).toList()
-            }).build()
+        val client = network.downloadClient(caps, data.optBoolean("cellular"))
+            ?: return promise.reject("wifi", "Wi-Fi required")
         active = client
         worker.execute {
             try {
-                transfer(client, token, data)
+                val film = Download(data)
+                device.beginDownload(token, film).use { pending ->
+                    transfer(client, token, data, film, pending)
+                    synchronized(this) {
+                        check(active === client)
+                        pending.publish()
+                    }
+                }
                 promise.resolve("{}")
             } catch (_: Exception) {
                 promise.reject("failed", "Download failed")
@@ -60,8 +63,8 @@ class PhoneDownloads(private val context: ReactApplicationContext) {
         }
     }
 
-    private fun transfer(client: OkHttpClient, token: String, data: JSONObject) {
-        val film = Download(data)
+    private fun transfer(client: OkHttpClient, token: String, data: JSONObject,
+                         film: Download, pending: DownloadStore.Pending) {
         val body = JSONObject().put("film", film.id).put("household", data.getString("household"))
             .put("attendees", JSONArray().put(film.person))
         if (film.quality != 0) body.put("quality", film.quality)
@@ -78,15 +81,24 @@ class PhoneDownloads(private val context: ReactApplicationContext) {
             val media = requireNotNull(it.body)
             val length = media.contentLength()
             var last = -1L
-            store.save(film, media.byteStream(), length) { size ->
+            pending.copy(media.byteStream(), length) { size ->
                 synchronized(this) { check(active === client) }
-                val value = if (length > 0) size * 100 / length else size / 1048576
+                val value = size * 100 / length
                 if (value != last) {
                     last = value
-                    val progress = "$value" + if (length > 0) "%" else " MB"
+                    val progress = "$value%"
                     context.emitDeviceEvent("FinderDownload", film.json().put("progress", progress).toString())
                 }
             }
         }
     }
+}
+
+// Bind both requests to this network so a Wi-Fi loss cannot switch to cellular.
+internal fun Network.downloadClient(caps: NetworkCapabilities?, cellular: Boolean): OkHttpClient? {
+    if (!cellular && caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) != true) return null
+    return OkHttpClient.Builder().followRedirects(false).socketFactory(socketFactory)
+        .dns(object : okhttp3.Dns {
+            override fun lookup(hostname: String) = getAllByName(hostname).toList()
+        }).build()
 }

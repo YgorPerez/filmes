@@ -13,14 +13,28 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     private val downloads = DownloadStore(context)
 
     fun deviceToken() = preferences.read(0)
-    fun signOut() {
+
+    fun beginDownload(token: String, film: Download) =
+        downloads.Pending(film) { token == deviceToken() }
+
+    fun revoke(token: String) = synchronized(DownloadStore.lock) {
+        if (token == deviceToken()) {
+            check(downloads.discardInterrupted())
+            preferences.write(0, null)
+        }
+    }
+
+    fun signOut() = synchronized(DownloadStore.lock) {
         downloads.clear()
         preferences.write(0, null)
     }
-    fun pair(token: String) {
+
+    fun pair(token: String) = synchronized(DownloadStore.lock) {
         check(downloads.profiles().isEmpty()) { "Sign out before replacing this pairing" }
+        check(downloads.discardInterrupted())
         preferences.write(0, token)
     }
+
     fun quality() = settings.read()
 
     // The 1085 WatchDelivery envelope. Never send one Casa's activity to another.

@@ -15,7 +15,7 @@ import org.json.JSONObject
 // Only these operations cross the bridge. Neither bearer is returned to JS.
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
-    private val downloads = PhoneDownloads(context)
+    private val downloads = PhoneDownloads(context, store)
     private val worker = Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private var pending: String? = null
@@ -86,7 +86,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     else -> error("Unsupported device request")
                 }
                 if (status !in 200..299) {
-                    promise.reject(if (status == 401 || status == 410) "pair" else "offline", "Device request failed")
+                    val rejected = status == 401 || status == 410
+                    if (rejected && action == "perfis" && token != null) {
+                        downloads.cancel()
+                        store.revoke(token)
+                    }
+                    promise.reject(if (rejected) "pair" else "offline", "Device request failed")
                     return@execute
                 }
                 val result = JSONObject(data)
@@ -98,6 +103,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         return@execute
                     }
                     "token" -> if (status == 200) {
+                        downloads.cancel()
                         store.pair(result.getString("deviceToken"))
                         pending = null
                         promise.resolve("{}")

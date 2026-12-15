@@ -15,6 +15,12 @@ data class Download(val person: String, val name: String, val id: String, val ti
 }
 
 class DownloadStore(context: Context) {
+    // All stores in the app share one directory. Only short filesystem operations
+    // and pairing changes take this lock, never network reads.
+    companion object {
+        internal val lock = Any()
+    }
+
     private val root = File(context.filesDir, "downloads")
 
     private fun entries() = root.listFiles().orEmpty().mapNotNull { dir ->
@@ -30,35 +36,57 @@ class DownloadStore(context: Context) {
 
     fun file(person: String, id: String) = find(person, id)?.let { File(it, "video") }
 
-    fun save(film: Download, input: InputStream, length: Long, progress: (Long) -> Unit) {
-        val id = UUID.randomUUID().toString()
-        val staging = File(root, "$id.part")
-        check(staging.mkdirs())
-        try {
+    inner class Pending internal constructor(
+        private val film: Download,
+        private val stillPaired: () -> Boolean
+    ) : AutoCloseable {
+        private val id = UUID.randomUUID().toString()
+        private val staging = File(root, "$id.part")
+        private var complete = false
+
+        init {
+            synchronized(lock) {
+                check(stillPaired())
+                check(staging.mkdirs())
+            }
+        }
+
+        fun copy(input: InputStream, length: Long, progress: (Long) -> Unit) {
+            check(!complete && length > 0)
             val buffer = ByteArray(65536)
             var size = 0L
-            File(staging, "video").outputStream().use { out ->
+            synchronized(lock) { File(staging, "video").outputStream() }.use { out ->
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    out.write(buffer, 0, count)
                     size += count
+                    check(size <= length)
+                    out.write(buffer, 0, count)
                     progress(size)
                 }
             }
-            check(size > 0 && (length < 0 || size == length))
+            check(size == length)
+            complete = true
+        }
+
+        fun publish(): Unit = synchronized(lock) {
+            // Pairing changes remove the staging directory. Never recreate it.
+            check(complete && stillPaired() && staging.isDirectory)
             File(staging, "film").writeText(film.json().toString())
             val previous = find(film.person, film.id)
             check(staging.renameTo(File(root, id)))
             previous?.deleteRecursively()
-        } finally {
-            staging.deleteRecursively()
+        }
+
+        override fun close() {
+            synchronized(lock) { staging.deleteRecursively() }
         }
     }
 
-    fun discardInterrupted() {
-        root.listFiles().orEmpty().filter { it.name.endsWith(".part") }.forEach { it.deleteRecursively() }
+    fun discardInterrupted() = synchronized(lock) {
+        val files = root.listFiles() ?: return@synchronized !root.exists()
+        files.filter { it.name.endsWith(".part") }.all { it.deleteRecursively() }
     }
 
-    fun clear() { check(root.deleteRecursively()) }
+    fun clear() = synchronized(lock) { check(root.deleteRecursively()) }
 }

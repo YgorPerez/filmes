@@ -1,13 +1,18 @@
 package cloud.temestudo.finder
 
-import androidx.core.view.allViews
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.core.view.allViews
+import java.net.SocketException
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -15,9 +20,104 @@ class DownloadTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val film = Download("bruno", "Bruno", "tt9000102", "Sal e Ferrugem", 720)
 
+    private fun DownloadStore.save(film: Download, input: java.io.InputStream, length: Long, progress: (Long) -> Unit) {
+        Pending(film) { true }.use {
+            it.copy(input, length, progress)
+            it.publish()
+        }
+    }
+
+    private val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+    private fun device() = FinderStore(app) { key }
+
+    @Test fun firstTransferCannotPublishAfterPairingChanges() {
+        val device = device()
+        device.pair("first.grant")
+        device.beginDownload("first.grant", film).use { pending ->
+            pending.copy("clip".byteInputStream(), 4) {}
+            device().pair("another.grant")
+            assertThrows(IllegalStateException::class.java) { pending.publish() }
+        }
+        assertEquals("another.grant", device.deviceToken())
+        assertTrue(DownloadStore(app).profiles().isEmpty())
+        assertThrows(IllegalStateException::class.java) { device.beginDownload("first.grant", film) }
+    }
+
+    @Test fun revokedFirstTransferCannotFollowTheNextPairing() {
+        val device = device()
+        device.pair("first.grant")
+        device.beginDownload("first.grant", film).use { pending ->
+            pending.copy("clip".byteInputStream(), 4) {}
+            device.revoke("first.grant")
+            assertTrue(DownloadStore(app).profiles().isEmpty())
+            device.pair("another.grant")
+            assertThrows(IllegalStateException::class.java) { pending.publish() }
+        }
+        assertTrue(DownloadStore(app).profiles().isEmpty())
+    }
+
+    @Test fun revocationStopsPublicationButKeepsCompletedFilms() {
+        val device = device()
+        device.pair("first.grant")
+        val store = DownloadStore(app)
+        store.save(film, "clip".byteInputStream(), 4) {}
+        device.beginDownload("first.grant", film).use { pending ->
+            pending.copy("new".byteInputStream(), 3) {}
+            device.revoke("first.grant")
+            assertThrows(IllegalStateException::class.java) { pending.publish() }
+        }
+        assertNull(device.deviceToken())
+        assertEquals("clip", store.file(film.person, film.id)!!.readText())
+        assertThrows(IllegalStateException::class.java) { device.pair("another.grant") }
+    }
+
+    @Test fun signingOutJustBeforePublicationLeavesNoFiles() {
+        val device = device()
+        device.pair("first.grant")
+        device.beginDownload("first.grant", film).use { pending ->
+            pending.copy("clip".byteInputStream(), 4) {}
+            device().signOut()
+            assertThrows(IllegalStateException::class.java) { pending.publish() }
+        }
+        assertNull(device.deviceToken())
+        assertFalse(java.io.File(app.filesDir, "downloads").exists())
+    }
+
+    @Test fun cellularRequiresConsentAndWifiUsesOnlyItsOwnSockets() {
+        val network = requireNotNull(app.getSystemService(ConnectivityManager::class.java).activeNetwork)
+        val cellular = shadowOf(ShadowNetworkCapabilities.newInstance()).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val wifi = shadowOf(ShadowNetworkCapabilities.newInstance()).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        assertNull(network.downloadClient(cellular, false))
+        assertNull(network.downloadClient(null, false))
+        assertNotNull(network.downloadClient(cellular, true))
+        assertSame(network.socketFactory, network.downloadClient(wifi, false)!!.socketFactory)
+    }
+
+    @Test fun losingTheBoundSocketMidTransferKeepsThePreviousFilm() {
+        val store = DownloadStore(app)
+        store.save(film, "clip".byteInputStream(), 4) {}
+        val disconnected = object : java.io.ByteArrayInputStream("cl".toByteArray()) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (available() == 0) throw SocketException("Wi-Fi lost")
+                return super.read(buffer, offset, length)
+            }
+        }
+        assertThrows(SocketException::class.java) { store.save(film, disconnected, 4) {} }
+        assertEquals("clip", store.file(film.person, film.id)!!.readText())
+        assertTrue(java.io.File(app.filesDir, "downloads").listFiles()!!.none { it.name.endsWith(".part") })
+    }
+
+    @Test fun unknownLengthCannotReplaceACompleteCopy() {
+        val store = DownloadStore(app)
+        store.save(film, "clip".byteInputStream(), 4) {}
+        assertThrows(IllegalStateException::class.java) {
+            store.save(film, "cl".byteInputStream(), -1) {}
+        }
+        assertEquals("clip", store.file(film.person, film.id)!!.readText())
+    }
+
     @Test fun anotherPairingCannotInheritThePreviousAccountsFiles() {
-        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
-        val device = FinderStore(app) { key }
+        val device = device()
         device.pair("first.grant")
         val store = DownloadStore(app)
         store.save(film, "clip".byteInputStream(), 4) {}
@@ -38,7 +138,7 @@ class DownloadTest {
         assertFalse(activity.isFinishing)
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
-        assertEquals(store.file("bruno", film.id)!!.absolutePath, org.robolectric.Shadows.shadowOf(video).videoPath)
+        assertEquals(store.file("bruno", film.id)!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
     }
 
