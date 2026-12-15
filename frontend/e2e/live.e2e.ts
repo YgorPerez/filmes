@@ -378,6 +378,8 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
       selected.title,
     )
     await snap(page, info, 'before-resume')
+    // Navigation and screenshots may outlive a controller sample.
+    await report()
     const saved = await page.request.post('/api/tv/posicao', {
       headers: tv.headers,
       data: { person: 'bruno', film, position: remote.state()?.position },

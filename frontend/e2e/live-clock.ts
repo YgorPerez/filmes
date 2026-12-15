@@ -1,4 +1,4 @@
-// Loaded only by the live-control fixture process. Move the server clock
+// Loaded only by the live-control and playback fixtures. Move the server clock
 // independently of the browser without exposing a production test endpoint.
 import { existsSync, readFileSync } from 'node:fs'
 const now = Date.now
@@ -11,7 +11,8 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
   readFileSync('../tests/fixture/catalogo/filmes.csv', 'utf8')
     .match(/^tt\d+/gm)
     ?.flatMap((film) =>
-      [48, 96].map((resolution) => ({
+      // Keep one title with a single source for browser fallback to VLC.
+      (film === 'tt9000301' ? [48] : [48, 96]).map((resolution) => ({
         resolution,
         household: 'casa-do-bruno',
         film,
