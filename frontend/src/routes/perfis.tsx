@@ -150,51 +150,57 @@ function ProfileShelves({
   )
 }
 
+function profileChoice(
+  profile: View['profiles'][number],
+  selected: boolean | undefined,
+  toggle: () => void,
+) {
+  const content = (
+    <>
+      <span aria-hidden="true">
+        <Avatar
+          person={{
+            ...profile.avatar,
+            color: profile.avatar.color ?? 0,
+            name: profile.name,
+          }}
+        />
+      </span>
+      {profile.name}
+      {selected && <span aria-hidden="true">✓</span>}
+    </>
+  )
+  const style = buttonClass({
+    variant: 'secondary',
+    className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
+  })
+  return selected === undefined ? (
+    <AppLink
+      data-reload
+      key={profile.person}
+      href={'/perfis?pessoa=' + encodeURIComponent(profile.person)}
+      className={style}
+    >
+      {content}
+    </AppLink>
+  ) : (
+    <button
+      type="button"
+      key={profile.person}
+      aria-pressed={selected}
+      onClick={toggle}
+      className={style}
+    >
+      {content}
+    </button>
+  )
+}
+
 function Picker({ profiles }: { profiles: View['profiles'] }) {
   return (
     <ProfilePicker
       profiles={profiles}
-      choice={(profile, selected, toggle) => {
-        const content = (
-          <>
-            <span aria-hidden="true">
-              <Avatar
-                person={{
-                  ...profile.avatar,
-                  color: profile.avatar.color ?? 0,
-                  name: profile.name,
-                }}
-              />
-            </span>
-            {profile.name}
-            {selected && <span aria-hidden="true">✓</span>}
-          </>
-        )
-        const style = buttonClass({
-          variant: 'secondary',
-          className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
-        })
-        return selected === undefined ? (
-          <AppLink
-            data-reload
-            key={profile.person}
-            href={'/perfis?pessoa=' + encodeURIComponent(profile.person)}
-            className={style}
-          >
-            {content}
-          </AppLink>
-        ) : (
-          <button
-            type="button"
-            key={profile.person}
-            aria-pressed={selected}
-            onClick={toggle}
-            className={style}
-          >
-            {content}
-          </button>
-        )
-      }}
+      choice={profileChoice}
       mode={(title, toggle) => (
         <button
           type="button"

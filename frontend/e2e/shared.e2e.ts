@@ -2,6 +2,45 @@ import type { Page, TestInfo } from '@playwright/test'
 import { createHousehold, pairTv, setHouseholdLogin } from '@filmes/engine'
 import { engineRun, expect, notice, snap, test } from './support'
 
+async function checkMembershipChanges(page: Page, info: TestInfo) {
+  const roster = page.getByRole('region', { name: 'Quem está' })
+  await roster
+    .getByRole('listitem')
+    .filter({ hasText: 'Iara' })
+    .locator('summary')
+    .click()
+  await page.getByRole('button', { name: 'Tirar Iara da Casa' }).click()
+  await expect(roster.getByRole('list')).not.toContainText('Iara')
+  await snap(page, info, 'removed', roster)
+  await roster.getByRole('combobox').selectOption('iara')
+  await roster.getByRole('button', { name: 'Pôr na Casa' }).click()
+  await expect(roster.getByRole('list')).toContainText('Iara')
+}
+
+async function checkGroupSelection(page: Page, info: TestInfo) {
+  await expect(
+    page.getByRole('button', { name: 'Assistir em grupo' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  const iara = page.getByRole('button', { name: 'Iara', exact: true })
+  await iara.click()
+  await page.getByRole('button', { name: 'Bruno', exact: true }).click()
+  await iara.click()
+  await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
+  await iara.click()
+  await snap(page, info, 'group')
+  await page.getByRole('link', { name: 'Continuar com 2 pessoas' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
+  ).toBeVisible()
+  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await snap(page, info, 'recommendations')
+  await page.getByRole('link', { name: 'Trocar quem vai assistir' }).click()
+  await expect(
+    page.getByRole('link', { name: 'Iara', exact: true }),
+  ).toBeVisible()
+}
+
 async function configureCasa(page: Page, info: TestInfo) {
   const context = page.context()
   const slug =
@@ -37,19 +76,7 @@ async function configureCasa(page: Page, info: TestInfo) {
   expect(await page.content()).not.toContain(password)
   expect(await page.content()).not.toContain(identifier)
 
-  const roster = page.getByRole('region', { name: 'Quem está' })
-  await roster
-    .getByRole('listitem')
-    .filter({ hasText: 'Iara' })
-    .locator('summary')
-    .click()
-  await page.getByRole('button', { name: 'Tirar Iara da Casa' }).click()
-  await expect(roster.getByRole('list')).not.toContainText('Iara')
-  await snap(page, info, 'removed', roster)
-  await roster.getByRole('combobox').selectOption('iara')
-  await roster.getByRole('button', { name: 'Pôr na Casa' }).click()
-  await expect(roster.getByRole('list')).toContainText('Iara')
-
+  await checkMembershipChanges(page, info)
   const signIn = await page.request.post('/api/casa/entrar', {
     headers: { origin: new URL(page.url()).origin },
     form: { identificador: identifier, senha: password },
@@ -170,27 +197,7 @@ test(
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
     ).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: 'Assistir em grupo' }),
-    ).toBeVisible()
-    await page.getByRole('button', { name: 'Assistir em grupo' }).click()
-    const iara = page.getByRole('button', { name: 'Iara', exact: true })
-    await iara.click()
-    await page.getByRole('button', { name: 'Bruno', exact: true }).click()
-    await iara.click()
-    await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
-    await iara.click()
-    await snap(page, info, 'group')
-    await page.getByRole('link', { name: 'Continuar com 2 pessoas' }).click()
-    await expect(
-      page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
-    ).toBeVisible()
-    await expect(page.getByRole('listitem').first()).toBeVisible()
-    await snap(page, info, 'recommendations')
-    await page.getByRole('link', { name: 'Trocar quem vai assistir' }).click()
-    await expect(
-      page.getByRole('link', { name: 'Iara', exact: true }),
-    ).toBeVisible()
+    await checkGroupSelection(page, info)
     for (const selection of ['vera', 'bruno,vera', 'bruno,bruno']) {
       await page.goto('/perfis?pessoa=' + selection)
       await expect(
