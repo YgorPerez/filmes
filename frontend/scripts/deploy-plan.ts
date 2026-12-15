@@ -365,6 +365,126 @@ rm -f ${sitesEnabled}/filmes-acme.conf`
   return { install, undo }
 }
 
+/** Runs `data-store.mjs` in a throwaway container of `filmes-app:sha-$SHA`
+ * against `/data/db/<version>.sqlite`, passing the version name safely as a
+ * positional argument. */
+function opsDatabaseHelpers(paths: VpsPaths) {
+  const { container } = APP
+  return String.raw`check_db_schema() {
+  docker run --rm --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    -e VOLUME=/data -v ${paths.data}:/data "${container}:sha-$SHA" \
+    sh -c 'exec ${OPS} migrate-check "$VOLUME/db/$1.sqlite"' _ "$1"
+}
+migrate_db_copy() {
+  docker run --rm --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    -e VOLUME=/data -v ${paths.data}:/data "${container}:sha-$SHA" \
+    sh -c 'exec ${OPS} migrate "$VOLUME/db/$1.sqlite" "$VOLUME/db/$2.sqlite"' _ "$1" "$2"
+}`
+}
+
+/** Checks whether the live database matches `sha-$SHA`, migrates a coherent
+ * copy when a migration path exists, or fails closed when none does (#1834).
+ * Leaves the live database untouched on every path. */
+function prepareDatabaseForPublish(paths: VpsPaths) {
+  const dbDir = `${paths.data}/db`
+  return String.raw`${opsDatabaseHelpers(paths)}
+MIGRATED_DB=
+if [ -n "$DB" ]; then
+  CHECK_OUT=$(check_db_schema "$DB") || {
+    echo "Could not check the schema of database $DB for sha-$SHA; what was live stays. $CHECK_OUT" >&2
+    exit 1
+  }
+  STATUS=$(printf '%s' "$CHECK_OUT" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p')
+  case "$STATUS" in
+    up_to_date) ;;
+    rebuild_required)
+      echo "The image sha-$SHA was built for another schema than the database ${'$'}{DB}; what was live stays. Build and publish its database: pnpm db:publish --build --sha $SHA." >&2
+      exit 1 ;;
+    migratable)
+      TARGET_DB="migrated-${'$'}{SHA:0:7}-$(date -u +%Y%m%d-%H%M%S)"
+      if compgen -G "${dbDir}/$TARGET_DB.sqlite*" >/dev/null; then
+        TARGET_DB="migrated-${'$'}{SHA:0:7}-$(date -u +%Y%m%d-%H%M%S)-$$"
+      fi
+      ! compgen -G "${dbDir}/$TARGET_DB.sqlite*" >/dev/null || { echo "The VPS already has the database $TARGET_DB; what was live stays." >&2; exit 1; }
+      SRC_SIZE=$(stat -c %s "${dbDir}/$DB.sqlite")
+      WAL_SIZE=$(stat -c %s "${dbDir}/$DB.sqlite-wal" 2>/dev/null || echo 0)
+      FREE=$(df -PB1 "${dbDir}" | awk 'NR == 2 { print $4 }')
+      NEED=$(( SRC_SIZE + WAL_SIZE + ${DISK_MARGIN} ))
+      if [ "$FREE" -lt "$NEED" ]; then
+        echo "The VPS has $FREE bytes free in ${dbDir}; migrating $DB needs $NEED, with 1 GB left for the neighbours. What was live stays." >&2
+        exit 1
+      fi
+      echo "Migrating a copy of $DB to $TARGET_DB for sha-$SHA."
+      if ! MIG_OUT=$(migrate_db_copy "$DB" "$TARGET_DB"); then
+        rm -f "${dbDir}/$TARGET_DB.sqlite" "${dbDir}/$TARGET_DB.sqlite.part" \
+          "${dbDir}/$TARGET_DB.sqlite-wal" "${dbDir}/$TARGET_DB.sqlite-shm" "${dbDir}/$TARGET_DB.sqlite-journal" \
+          "${dbDir}/$TARGET_DB.sqlite.part-wal" "${dbDir}/$TARGET_DB.sqlite.part-shm" "${dbDir}/$TARGET_DB.sqlite.part-journal"
+        echo "Migration of $DB failed; what was live stays. $MIG_OUT" >&2
+        exit 1
+      fi
+      if [ ! -f "${dbDir}/$TARGET_DB.sqlite" ] || [ "$(head -c 15 "${dbDir}/$TARGET_DB.sqlite")" != "SQLite format 3" ]; then
+        rm -f "${dbDir}/$TARGET_DB.sqlite"*
+        echo "Migration did not produce a SQLite database at $TARGET_DB; what was live stays." >&2
+        exit 1
+      fi
+      MIGRATED_DB="$TARGET_DB"
+      DB="$TARGET_DB"
+      DB_ENV=(-e "${DATABASE_ENV}=/data/db/$DB.sqlite")
+      echo "Database $DB migrated from $(cat db-live)." ;;
+    *)
+      echo "Unexpected schema check answer for $DB ($CHECK_OUT); what was live stays." >&2
+      exit 1 ;;
+  esac
+fi`
+}
+
+/** Picks `db-live` or `db-previous` when rolling back to `sha-$SHA` so a
+ * rollback after a migrated deploy restores the matching untouched database,
+ * failing closed if neither matches (#1834). Never runs a migration. */
+function prepareDatabaseForRollback(paths: VpsPaths) {
+  const dbDir = `${paths.data}/db`
+  return String.raw`${opsDatabaseHelpers(paths)}
+ROLLBACK_FALLBACK_PREV=0
+if [ -n "$DB" ]; then
+  CHECK_RC=0
+  CHECK_OUT=$(check_db_schema "$DB") || CHECK_RC=$?
+  if [ "$CHECK_RC" = 0 ]; then
+    STATUS=$(printf '%s' "$CHECK_OUT" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p')
+    case "$STATUS" in
+      up_to_date) ;;
+      migratable|rebuild_required)
+        PREV_DB=$(cat db-previous 2>/dev/null || true)
+        if [ -n "$PREV_DB" ] && [ "$PREV_DB" != "$DB" ] && [ -f "${dbDir}/$PREV_DB.sqlite" ]; then
+          PREV_OUT=$(check_db_schema "$PREV_DB") || {
+            echo "Could not check previous database $PREV_DB for rollback to sha-$SHA; what was live stays. $PREV_OUT" >&2
+            exit 1
+          }
+          PREV_STATUS=$(printf '%s' "$PREV_OUT" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p')
+          if [ "$PREV_STATUS" = up_to_date ]; then
+            echo "Rolling back database from $DB to $PREV_DB to match sha-$SHA."
+            DB="$PREV_DB"
+            DB_ENV=(-e "${DATABASE_ENV}=/data/db/$DB.sqlite")
+          else
+            echo "Neither live database $DB nor previous database $PREV_DB matches sha-$SHA's schema; what was live stays." >&2
+            exit 1
+          fi
+        else
+          echo "The live database $DB does not match sha-$SHA's schema and no matching previous database is kept; what was live stays." >&2
+          exit 1
+        fi ;;
+      *)
+        echo "Unexpected schema check answer for $DB ($CHECK_OUT); what was live stays." >&2
+        exit 1 ;;
+    esac
+  elif [ "$CHECK_RC" = 2 ] && printf '%s' "$CHECK_OUT" | grep -q 'Usage: pnpm data:import'; then
+    ROLLBACK_FALLBACK_PREV=1
+  else
+    echo "Could not check the schema of database $DB for rollback to sha-$SHA; what was live stays. $CHECK_OUT" >&2
+    exit 1
+  fi
+fi`
+}
+
 /** How many times the swap asks the new container, 2 s apart: the reload
  * and the warm-up take about 100 s on the VPS (#1798). */
 const PROBE_TRIES = 120
@@ -374,42 +494,71 @@ function startAndProbe(paths: VpsPaths) {
   return String.raw`LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 if [ "$LIVE" = "${ports[0]}" ]; then PORT=${ports[1]}; else PORT=${ports[0]}; fi
 NEW=${container}-next
-docker rm -f "$NEW" >/dev/null 2>&1 || true
-ENV_FILE=()
-if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
-docker run -d --name "$NEW" --restart unless-stopped --init \
-  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-  --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \
-  --memory ${APP_MEMORY.limit} --memory-swap ${APP_MEMORY.withSwap} -e NODE_OPTIONS=${APP_MEMORY.nodeOptions} \
-  -v ${paths.data}:/data \
-  -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
-# With a database, the probe is /saude, which opens it: code of another
-# schema than the database's says banco-desatualizado and is refused at once.
-# It says aquecendo while the new app warms up, a minute or more of a held
-# event loop on the VPS's one vCPU (#1798): Nginx stays on the old one until
-# ok. Before the first db:publish there is none, and / is enough.
-PROBE=/saude
-[ -n "$DB" ] || PROBE=/
-UP=0
-for i in $(seq 1 ${PROBE_TRIES}); do
-  ANSWER=$(curl -s -H 'Host: ${host}' -H 'X-Forwarded-Proto: https' -w ' %{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || true)
-  case "$ANSWER" in
-    *' 200') UP=1; break ;;
-    banco-desatualizado*) UP=outdated; break ;;
-  esac
-  sleep 2
-done
+probe_new_container() {
+  docker rm -f "$NEW" >/dev/null 2>&1 || true
+  ENV_FILE=()
+  if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
+  docker run -d --name "$NEW" --restart unless-stopped --init \
+    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \
+    --memory ${APP_MEMORY.limit} --memory-swap ${APP_MEMORY.withSwap} -e NODE_OPTIONS=${APP_MEMORY.nodeOptions} \
+    -v ${paths.data}:/data \
+    -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
+  # With a database, the probe is /saude, which opens it: code of another
+  # schema than the database's says banco-desatualizado and is refused at once.
+  # It says aquecendo while the new app warms up, a minute or more of a held
+  # event loop on the VPS's one vCPU (#1798): Nginx stays on the old one until
+  # ok. Before the first db:publish there is none, and / is enough.
+  PROBE=/saude
+  [ -n "$DB" ] || PROBE=/
+  UP=0
+  for i in $(seq 1 ${PROBE_TRIES}); do
+    ANSWER=$(curl -s -H 'Host: ${host}' -H 'X-Forwarded-Proto: https' -w ' %{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || true)
+    case "$ANSWER" in
+      *' 200') UP=1; break ;;
+      banco-desatualizado*) UP=outdated; break ;;
+    esac
+    sleep 2
+  done
+}
+probe_new_container
+if [ "$UP" = outdated ] && [ "${'$'}{ROLLBACK_FALLBACK_PREV:-0}" = 1 ]; then
+  PREV_DB=$(cat db-previous 2>/dev/null || true)
+  if [ -n "$PREV_DB" ] && [ "$PREV_DB" != "$DB" ] && [ -f "${paths.data}/db/$PREV_DB.sqlite" ]; then
+    echo "Rolling back database from $DB to $PREV_DB to match sha-$SHA."
+    DB="$PREV_DB"
+    DB_ENV=(-e "${DATABASE_ENV}=/data/db/$DB.sqlite")
+    probe_new_container
+  fi
+fi
 if [ "$UP" = outdated ]; then
   echo "The image sha-$SHA was built for another schema than the database ${'$'}{DB}; what was live stays. Build and publish its database: pnpm db:publish --build --sha $SHA." >&2
   docker rm -f "$NEW" >/dev/null
+  if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   exit 1
 fi
 if [ "$UP" != 1 ]; then
   echo "The new app did not answer on $PROBE at port $PORT; what was live stays. Last logs:" >&2
   docker logs --tail 50 "$NEW" >&2
   docker rm -f "$NEW" >/dev/null
+  if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   exit 1
 fi`
+}
+
+/** Deletes every database file in `db/` except `db-live` and `db-previous`. */
+function pruneOlderDatabasesBody(paths: VpsPaths) {
+  return String.raw`KEEP_LIVE=$(cat db-live)
+KEEP_PREVIOUS=$(cat db-previous 2>/dev/null || true)
+for FILE in ${paths.data}/db/*; do
+  [ -e "$FILE" ] || continue
+  NAME=$(basename "$FILE")
+  VERSION=${'$'}{NAME%%.*}
+  if [ "$VERSION" != "$KEEP_LIVE" ] && [ "$VERSION" != "$KEEP_PREVIOUS" ]; then
+    rm -f "$FILE"
+    echo "Deleted db/$NAME."
+  fi
+done`
 }
 
 /** The swap with no downtime window. The new container starts on the pair's
@@ -418,8 +567,11 @@ fi`
  * they had. If something fails before the reload, what was live stays live,
  * and so do `live` and `db-live`.
  *
- * Every swap passes the database version: an app deploy keeps the live one,
- * and a `db:publish` starts the live image with a new one.
+ * Every swap passes the database version: an app deploy keeps the live one
+ * (or migrates a copy when `allowMigrate` is set and a migration path exists),
+ * a rollback restores `db-previous` when `allowRollbackDb` is set and the live
+ * database no longer matches, and a `db:publish` starts the live image with a
+ * new one.
  *
  * With `withConfig`, the vhost and the rotation that came in `upload/` go in
  * together with the new port, and go back to what they were if `nginx -t`
@@ -429,15 +581,29 @@ function swapApp(
     image,
     database,
     withConfig,
-  }: { image: Image; database: Database; withConfig: boolean },
+    allowMigrate = false,
+    allowRollbackDb = false,
+  }: {
+    image: Image
+    database: Database
+    withConfig: boolean
+    allowMigrate?: boolean
+    allowRollbackDb?: boolean
+  },
   paths: VpsPaths,
 ) {
-  const { container, host } = APP
+  const { container } = APP
   const { install, undo } = swapConfig(paths, withConfig)
+  const prepareDatabase = allowMigrate
+    ? prepareDatabaseForPublish(paths)
+    : allowRollbackDb
+      ? prepareDatabaseForRollback(paths)
+      : ''
   return String.raw`${LOCK}
 ${chooseImage(image)}
 docker image inspect "${container}:sha-$SHA" >/dev/null 2>&1 || { echo "The VPS does not have the image ${container}:sha-$SHA." >&2; exit 1; }
 ${chooseDatabase(database, paths)}
+${prepareDatabase}
 INCLUDE=${paths.include}
 ${startAndProbe(paths)}
 mkdir -p "$(dirname "$INCLUDE")"
@@ -449,11 +615,17 @@ if ! nginx -t 2>${paths.nginxTOutput}; then
   if [ -f "$INCLUDE.previous" ]; then mv -f "$INCLUDE.previous" "$INCLUDE"; else rm -f "$INCLUDE"; fi
 ${undo}
   docker rm -f "$NEW" >/dev/null
+  if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   echo "nginx -t refused the new configuration; the old app stays live." >&2
   exit 1
 fi
 ${reloadNginx(paths.nginxPid)}
-if docker inspect ${container} >/dev/null 2>&1; then
+${finishSwap(paths)}`
+}
+
+function finishSwap(paths: VpsPaths) {
+  const { container, host } = APP
+  return String.raw`if docker inspect ${container} >/dev/null 2>&1; then
   docker stop --timeout 30 ${container} >/dev/null || true
 fi
 docker rm -f ${container} >/dev/null 2>&1 || true
@@ -465,6 +637,9 @@ if [ -n "$DB" ]; then
   DB_BEFORE=$(cat db-live 2>/dev/null || true)
   if [ -n "$DB_BEFORE" ] && [ "$DB_BEFORE" != "$DB" ]; then echo "$DB_BEFORE" > db-previous; fi
   echo "$DB" > db-live
+fi
+if [ -n "${'$'}{MIGRATED_DB:-}" ]; then
+${pruneOlderDatabasesBody(paths)}
 fi
 ${OLDER_IMAGES}
 rm -rf upload/public
@@ -515,15 +690,21 @@ export function publishPlan({
     {
       name: 'Swap',
       script: swapApp(
-        { image: { sha }, database: 'live', withConfig: true },
+        {
+          image: { sha },
+          database: 'live',
+          withConfig: true,
+          allowMigrate: true,
+        },
         paths,
       ),
     },
   ]
 }
 
-/** Rolling back to an image the VPS kept. The vhost and the database stay as
- * they are. */
+/** Rolling back to an image the VPS kept. The vhost stays as it is; when the
+ * live database no longer matches the image's schema, rolls back to the
+ * previous database if it matches (#1834). */
 export function rollbackPlan({
   sha,
   paths = ON_VPS,
@@ -536,7 +717,12 @@ export function rollbackPlan({
     {
       name: 'Swap',
       script: swapApp(
-        { image: { sha }, database: 'live', withConfig: false },
+        {
+          image: { sha },
+          database: 'live',
+          withConfig: false,
+          allowRollbackDb: true,
+        },
         paths,
       ),
     },
@@ -597,17 +783,7 @@ echo "Database ${version} installed."
  * included. */
 function olderDatabases(paths: VpsPaths) {
   return String.raw`${LOCK}
-KEEP_LIVE=$(cat db-live)
-KEEP_PREVIOUS=$(cat db-previous 2>/dev/null || true)
-for FILE in ${paths.data}/db/*; do
-  [ -e "$FILE" ] || continue
-  NAME=$(basename "$FILE")
-  VERSION=${'$'}{NAME%%.*}
-  if [ "$VERSION" != "$KEEP_LIVE" ] && [ "$VERSION" != "$KEEP_PREVIOUS" ]; then
-    rm -f "$FILE"
-    echo "Deleted db/$NAME."
-  fi
-done
+${pruneOlderDatabasesBody(paths)}
 `
 }
 

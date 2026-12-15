@@ -1128,6 +1128,18 @@ export {
 } from './imports/trakt-edit.ts'
 export { rebuild, type Rebuilt, schemaHash } from './rebuild/rebuild.ts'
 export * from './rebuild/schema-version.ts'
+export {
+  SCHEMA_MIGRATIONS,
+  compareDatabases,
+  copyAndMigrateDatabase,
+  findMigrationPath,
+  inspectDatabaseSchema,
+  validateMigrations,
+  type DatabaseComparison,
+  type DatabaseMigrationResult,
+  type DatabaseSchemaStatus,
+  type SchemaMigration,
+} from './rebuild/migrations.ts'
 export * from './catalog/update.ts'
 export {
   EMBEDDINGS_MODEL,

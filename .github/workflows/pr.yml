@@ -148,6 +148,14 @@ jobs:
           BASE: origin/${{ github.base_ref }}
         run: node scripts/check-code-health.ts "$BASE"
 
+      # Proves any derived-database schema migration from the base branch
+      # against a fresh fixture rebuild at HEAD, table by table (#1834).
+      - name: Schema migrations
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: node scripts/verify-migrations.ts "$BASE"
+
       # Each package's `tsc`, with the Effect diagnostics.
       - name: Types
         run: pnpm typecheck
