@@ -511,6 +511,30 @@ export const withDatabaseFile = <A, E, R>(
     close,
   )
 
+/** Only the disposable file of a full rebuild can skip journaling. A
+ * migration works on a copy of an existing WAL database (#1834). */
+export const withRebuildFile = <A, E, R>(
+  path: string,
+  use: (connection: Connection) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | SqliteError, R> =>
+  Effect.acquireUseRelease(
+    openFile(path, false),
+    (db) =>
+      Effect.gen(function* () {
+        // Defensive mode silently ignores journal_mode=OFF.
+        yield* attempt(() => {
+          db.enableDefensive(false)
+          try {
+            db.exec('PRAGMA journal_mode = OFF')
+          } finally {
+            db.enableDefensive(true)
+          }
+        })
+        return yield* use(makeConnection(db))
+      }),
+    close,
+  )
+
 /** How many idle read-only connections the pool keeps. More reads at once
  * open more; the extra ones close when they come back. */
 const MAX_IDLE_READERS = 4

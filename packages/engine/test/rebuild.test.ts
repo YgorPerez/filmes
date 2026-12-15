@@ -568,6 +568,36 @@ describe('catalog dumps', () => {
     return Buffer.concat([...locals, directory, ...records])
   }
 
+  test('preserves the original score text in genome facts and fills only missing films', async () => {
+    const query = await rebuilt(usePinnedDumps())
+    expect(await query('SELECT * FROM genoma ORDER BY filme_id, tag')).toEqual([
+      [
+        'genoma:a4c9fb1a0289',
+        'tt0108052',
+        'funny',
+        0.599999999999999,
+        'Tag Genome 2021',
+        '2021-12-30',
+      ],
+      [
+        'genoma:e7664c196702',
+        'tt0114709',
+        'funny',
+        0.7250000000000001,
+        'MovieLens ml-latest',
+        '2023-07-20',
+      ],
+      [
+        'genoma:70af2881ccc8',
+        'tt0133093',
+        'funny',
+        0.876543210987654,
+        'Tag Genome 2021',
+        '2021-12-30',
+      ],
+    ])
+  })
+
   test('takes a manifest without the IMDb episodes (#507)', async () => {
     const query = await rebuilt(usePinnedDumps(without('title.episode.tsv.gz')))
 
@@ -598,6 +628,21 @@ describe('catalog dumps', () => {
     (name: string, bytes: Buffer) =>
     (dumps: Array<readonly [string, Buffer]>) =>
       dumps.map((dump) => (dump[0] === name ? ([name, bytes] as const) : dump))
+
+  test('an ml-latest dump with no new films leaves only the original genome source at id zero', async () => {
+    const latest = zip({
+      'ml-latest/links.csv': 'movieId,imdbId,tmdbId\n1,0133093,603\n',
+      'ml-latest/genome-tags.csv': 'tagId,tag\n1,funny\n',
+      'ml-latest/genome-scores.csv': 'movieId,tagId,relevance\n1,1,0.99\n',
+    })
+    const query = await rebuilt(
+      usePinnedDumps(replacing('ml-latest.zip', latest)),
+    )
+    expect(await query('SELECT * FROM genoma_fontes')).toEqual([
+      [0, 'Tag Genome 2021', '2021-12-30'],
+    ])
+    expect(await query('SELECT count(*) FROM genoma')).toEqual([[2]])
+  })
 
   const internalError = async (pinned: Pinned) => {
     const error = errorOf(await pinned.fixture.run(rebuild, pinned.vars))
@@ -1079,32 +1124,21 @@ test('the registered SCHEMA_MIGRATIONS are valid', () => {
   expect(() => validateMigrations(SCHEMA_MIGRATIONS)).not.toThrow()
 })
 
-test('validateMigrations rejects duplicate sources, cycles, self-edges and bad versions', () => {
-  expect(() =>
-    validateMigrations([
-      { from: 1, to: 2, sql: 'SELECT 1' },
-      { from: 1, to: 3, sql: 'SELECT 1' },
-    ]),
-  ).toThrow(/duplicate/i)
-  expect(() =>
-    validateMigrations([
-      { from: 1, to: 2, sql: 'SELECT 1' },
-      { from: 2, to: 1, sql: 'SELECT 1' },
-    ]),
-  ).toThrow(/cycle/i)
-  expect(() =>
-    validateMigrations([{ from: 1, to: 1, sql: 'SELECT 1' }]),
-  ).toThrow(/same/i)
-  expect(() =>
-    validateMigrations([{ from: 0, to: 2, sql: 'SELECT 1' }]),
-  ).toThrow(/version/i)
+function sqlStep(from: number, to: number, sql = 'SELECT 1') {
+  return { from, to, sql }
+}
+
+test.each([
+  [[sqlStep(1, 2), sqlStep(1, 3)], /duplicate/i],
+  [[sqlStep(1, 2), sqlStep(2, 1)], /cycle/i],
+  [[sqlStep(1, 1)], /same/i],
+  [[sqlStep(0, 2)], /version/i],
+] as const)('validateMigrations rejects %j', (steps, reason) => {
+  expect(() => validateMigrations(steps)).toThrow(reason)
 })
 
 test('findMigrationPath resolves empty, single-step, chained and missing paths', () => {
-  const migrations: SchemaMigration[] = [
-    { from: 10, to: 20, sql: 'SELECT 1' },
-    { from: 20, to: 30, sql: 'SELECT 1' },
-  ]
+  const migrations = [sqlStep(10, 20), sqlStep(20, 30)]
   expect(findMigrationPath(30, 30, migrations)).toEqual([])
   expect(findMigrationPath(20, 30, migrations)).toEqual([migrations[1]])
   expect(findMigrationPath(10, 30, migrations)).toEqual(migrations)
@@ -1280,78 +1314,46 @@ test('makes a coherent SQLite copy including uncheckpointed WAL pages without to
   }
 })
 
+function migrationFiles(root: string) {
+  const source = join(root, 'fail-old.sqlite')
+  const destination = join(root, 'fail-new.sqlite')
+  createSampleDb(source, 10, 'CREATE TABLE t (id INTEGER PRIMARY KEY);')
+  return { source, destination, target: 20 }
+}
+
 test('refuses to overwrite the source or an occupied destination or staging file', async () => {
-  const fixture = useFixture()
-  const oldDb = join(fixture.root, 'fail-old.sqlite')
-  const dst = join(fixture.root, 'fail-new.sqlite')
-  createSampleDb(oldDb, 10, 'CREATE TABLE t (id INTEGER PRIMARY KEY);')
-
-  await expect(
+  const files = migrationFiles(useFixture().root)
+  const migrate = (destination: string) =>
     copyAndMigrateDatabase({
-      source: oldDb,
-      destination: oldDb,
-      target: 20,
-      migrations: [{ from: 10, to: 20, sql: 'SELECT 1' }],
-    }),
-  ).rejects.toThrow(/same/i)
-
-  writeFileSync(`${dst}.part`, 'occupied')
-  await expect(
-    copyAndMigrateDatabase({
-      source: oldDb,
-      destination: dst,
-      target: 20,
-      migrations: [{ from: 10, to: 20, sql: 'SELECT 1' }],
-    }),
-  ).rejects.toThrow(/already exists/i)
-  expect(readFileSync(`${dst}.part`, 'utf8')).toBe('occupied')
-  rmSync(`${dst}.part`)
-
-  writeFileSync(dst, 'occupied')
-  await expect(
-    copyAndMigrateDatabase({
-      source: oldDb,
-      destination: dst,
-      target: 20,
-      migrations: [{ from: 10, to: 20, sql: 'SELECT 1' }],
-    }),
-  ).rejects.toThrow(/already exists/i)
-  rmSync(dst)
+      ...files,
+      destination,
+      migrations: [sqlStep(10, 20)],
+    })
+  await expect(migrate(files.source)).rejects.toThrow(/same/i)
+  for (const path of [`${files.destination}.part`, files.destination]) {
+    writeFileSync(path, 'occupied')
+    await expect(migrate(files.destination)).rejects.toThrow(/already exists/i)
+    expect(readFileSync(path, 'utf8')).toBe('occupied')
+    rmSync(path)
+  }
 })
-test('fails closed and cleans up on missing path, broken SQL', async () => {
-  const fixture = useFixture()
-  const oldDb = join(fixture.root, 'fail-old.sqlite')
-  const dst = join(fixture.root, 'fail-new.sqlite')
-  createSampleDb(oldDb, 10, 'CREATE TABLE t (id INTEGER PRIMARY KEY);')
 
+test.each([
+  [[], /no migration/i],
+  [
+    [sqlStep(10, 20, 'CREATE TABLE ok (x INT); THIS IS NOT VALID SQL;')],
+    /syntax error/i,
+  ],
+] as const)('cleans up failed migration %j', async (migrations, reason) => {
+  const files = migrationFiles(useFixture().root)
   await expect(
-    copyAndMigrateDatabase({
-      source: oldDb,
-      destination: dst,
-      target: 20,
-      migrations: [],
-    }),
-  ).rejects.toThrow(/no migration/i)
-  expect(existsSync(dst)).toBe(false)
-  expect(existsSync(`${dst}.part`)).toBe(false)
-
-  await expect(
-    copyAndMigrateDatabase({
-      source: oldDb,
-      destination: dst,
-      target: 20,
-      migrations: [
-        {
-          from: 10,
-          to: 20,
-          sql: 'CREATE TABLE ok (x INT); THIS IS NOT VALID SQL;',
-        },
-      ],
-    }),
-  ).rejects.toThrow(/syntax error/i)
-  expect(existsSync(dst)).toBe(false)
-  expect(existsSync(`${dst}.part`)).toBe(false)
-  expect(inspectDatabaseSchema(oldDb, { target: 20, migrations: [] })).toEqual({
+    copyAndMigrateDatabase({ ...files, migrations }),
+  ).rejects.toThrow(reason)
+  expect(existsSync(files.destination)).toBe(false)
+  expect(existsSync(`${files.destination}.part`)).toBe(false)
+  expect(
+    inspectDatabaseSchema(files.source, { target: 20, migrations: [] }),
+  ).toEqual({
     status: 'rebuild_required',
     from: 10,
     to: 20,

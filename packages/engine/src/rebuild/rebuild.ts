@@ -20,7 +20,7 @@ import {
   type Connection,
   type SqliteError,
   Sqlite,
-  withDatabaseFile,
+  withRebuildFile,
 } from '../sqlite/Sqlite.ts'
 import { SCHEMA_VERSION } from './schema-version.ts'
 import {
@@ -49,6 +49,7 @@ import {
   engineError,
   OWN_TAG_POSITIONS,
 } from '../runtime/EngineError.ts'
+import { timedPart } from '../runtime/Engine.ts'
 import { text, num, LINK_PREDICATE } from '../sqlite/row.ts'
 import { compareTuple, factId, pyReprStr } from '../compat/text.ts'
 import { CsvReader, loadImdbRatings } from '../imports/ratings.ts'
@@ -72,8 +73,7 @@ import {
 import { ENTITY_LINKS } from '../catalog/search.ts'
 import type { DataStore } from '../data/DataStore.ts'
 
-// Apply the catalog and activity scripts in name order. Compaction runs after the loading steps, in the same
-// transaction: they move what the load wrote into a smaller shape the reads see unchanged (#891).
+// Apply the catalog and activity scripts in name order.
 //
 // A rebuild stamps the schema's version (`SCHEMA_VERSION`) in the file's `user_version`, and `Sqlite` refuses to
 // open a file with another one (#258): the deploy swaps the code and `db:publish` the database, so code can reach a
@@ -159,14 +159,24 @@ const realCatalog: Step = {
   name: '11_catalogo_real',
   load: (db) =>
     Effect.gen(function* () {
-      const dumps = yield* pinnedDumps(db)
+      const dumps = yield* timedPart(
+        '11_catalogo_real:manifest',
+        pinnedDumps(db),
+      )
       if (dumps === undefined) return
       const catalog = yield* (yield* Environment).path('catalog')
-      yield* loadImdb(db, catalog, dumps)
-      yield* loadGraph(db, catalog, dumps)
-      yield* loadCast(db, catalog, dumps)
-      yield* loadAkas(db, catalog, dumps)
-      yield* loadReview(db, catalog, dumps)
+      // Create the compact genome while the staging table is still empty.
+      yield* timedPart('compact', applyCompaction(db))
+      const indexes = yield* deferIndexes(db)
+      yield* timedPart('11_catalogo_real:imdb', loadImdb(db, catalog, dumps))
+      yield* timedPart('11_catalogo_real:graph', loadGraph(db, catalog, dumps))
+      yield* timedPart('11_catalogo_real:cast', loadCast(db, catalog, dumps))
+      yield* timedPart('11_catalogo_real:akas', loadAkas(db, catalog, dumps))
+      yield* timedPart(
+        '11_catalogo_real:review',
+        loadReview(db, catalog, dumps),
+      )
+      yield* timedPart('indexes', db.exec(indexes))
     }),
 }
 
@@ -759,8 +769,7 @@ const STEPS: ReadonlyArray<Step> = [
 // half-built database. The write lock is held throughout: a write that landed during the build would be lost by the
 // swap.
 //
-// After the steps, `schema/compact/` moves the load's biggest tables into a smaller shape and a VACUUM gives the
-// freed pages back (#891).
+// CSV catalogs still load the original genome table and compact it after the steps (#891).
 //
 // The file comes out in WAL mode (#125), so a long read (`evaluate`) never blocks a write. The mode is switched
 // after the build, not before: in WAL the one big transaction would first go whole into the `-wal`. Closing the
@@ -797,18 +806,37 @@ const countTables = (db: Connection) =>
     return tables
   })
 
+// Keep the published schema (and its hash) identical. Save the actual DDL
+// before dropping secondary indexes whose first readers run after the dumps.
+const deferIndexes = (db: Connection) =>
+  Effect.gen(function* () {
+    const indexes = yield* db.all(`
+      SELECT name, sql FROM sqlite_schema WHERE type = 'index' AND name IN (
+        'genoma_relevancias_por_tag', 'episodios_por_serie', 'notas_gosto_por_filme',
+        'tags_movielens_por_tag', 'arestas_por_entidade', 'arestas_por_filme',
+        'metadados_wikidata_por_valor'
+      )`)
+    for (const index of indexes)
+      yield* db.exec(`DROP INDEX "${String(index['name'])}"`)
+    return indexes.map((index) => String(index['sql'])).join(';')
+  })
+
 const build = (db: Connection) =>
   Effect.gen(function* () {
-    yield* applySchema(db)
+    // Only this disposable file skips journaling and sync. Its connection
+    // closes before the atomic rename, and readers open fresh connections.
+    yield* db.exec(`
+      PRAGMA synchronous = OFF;
+      PRAGMA cache_size = -524288;
+      PRAGMA temp_store = MEMORY;`)
+    yield* timedPart('schema', applySchema(db))
     yield* db.exec('BEGIN')
-    for (const step of STEPS) yield* step.load(db)
-    yield* applyCompaction(db)
-    yield* db.exec('COMMIT')
-    // The compaction dropped the load's big tables: without this their pages
-    // stay in the file as free space (#891).
-    yield* db.exec('VACUUM')
-    const tables = yield* countTables(db)
-    yield* db.exec('PRAGMA journal_mode = WAL')
+    for (const step of STEPS) yield* timedPart(step.name, step.load(db))
+    if (!checked.has(db)) yield* timedPart('compact', applyCompaction(db))
+    yield* timedPart('commit', db.exec('COMMIT'))
+    if (!checked.has(db)) yield* timedPart('vacuum', db.exec('VACUUM'))
+    const tables = yield* timedPart('count', countTables(db))
+    yield* timedPart('wal', db.exec('PRAGMA journal_mode = WAL'))
     return tables
   })
 
@@ -846,7 +874,7 @@ export const rebuild: Effect.Effect<
       Effect.succeed(temporary),
       (file) =>
         Effect.gen(function* () {
-          const tables = yield* withDatabaseFile(file, build)
+          const tables = yield* withRebuildFile(file, build)
           yield* removeCompanions(target)
           yield* Effect.sync(() => renameSync(file, target))
           return { database: target, tables }
