@@ -682,16 +682,41 @@ export function databaseRollbackPlan({
   ]
 }
 
-/** What `db:pull` asks the VPS before fetching: the live database's version,
- * its size and the schema stamp in its header (`PRAGMA user_version`, the
- * 4 big-endian bytes at offset 60), on one line. Reads only. */
-export function liveDatabaseProbe(paths: VpsPaths = ON_VPS) {
+/** What `db:pull` and `db:publish --build` ask the VPS: the live database's
+ * version, its size and the schema stamp in its header (`PRAGMA user_version`,
+ * the 4 big-endian bytes at offset 60), on one line. Reads only. With
+ * `allowMissing`, an absent live database prints nothing instead of failing. */
+export function liveDatabaseProbe(
+  paths: VpsPaths = ON_VPS,
+  { allowMissing = false }: { allowMissing?: boolean } = {},
+) {
+  const missingDb = allowMissing
+    ? 'exit 0'
+    : '{ echo "No database is live on the VPS: publish one first (pnpm db:publish --build)." >&2; exit 1; }'
+  const missingFile = allowMissing
+    ? 'exit 0'
+    : '{ echo "The VPS does not have the database $DB." >&2; exit 1; }'
   return String.raw`DB=$(cat db-live 2>/dev/null || true)
-[ -n "$DB" ] || { echo "No database is live on the VPS: publish one first (pnpm db:publish --build)." >&2; exit 1; }
+[ -n "$DB" ] || ${missingDb}
 FILE="${paths.data}/db/$DB.sqlite"
-[ -f "$FILE" ] || { echo "The VPS does not have the database $DB." >&2; exit 1; }
+[ -f "$FILE" ] || ${missingFile}
 echo "$DB $(stat -c %s "$FILE") $(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr -d ' ')"
 `
+}
+
+/** The live database, from `liveDatabaseProbe`'s line:
+ * `<version> <size> <stamp>`. */
+export function parseLiveDatabaseProbe(line: string) {
+  const parts = line.trim().split(' ')
+  const [version, size, stamp] = parts
+  if (
+    parts.length !== 3 ||
+    !version ||
+    !/^\d+$/.test(size ?? '') ||
+    !/^\d+$/.test(stamp ?? '')
+  )
+    throw new Error(`The VPS answered the probe with "${line.trim()}".`)
+  return { version, size: Number(size), stamp: Number(stamp) }
 }
 
 /** Where `anon:copy` (#1005) leaves its snapshot of users.sqlite, in the
