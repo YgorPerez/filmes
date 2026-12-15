@@ -45,7 +45,7 @@ class ViewingActivity : Activity() {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsetsCompat.Type.systemBars())
             }
-            video = PhoneVideo(this) { savePosition() }
+            video = PhoneVideo(this)
             setContentView(FrameLayout(this).apply {
                 setBackgroundColor(android.graphics.Color.BLACK)
                 addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -175,6 +175,8 @@ class ViewingActivity : Activity() {
     }
 
     private fun savePosition(completed: Boolean = false) {
+        // The position endpoint accepts only a paired TV receiver until #1858.
+        if (!isTelevision()) return
         val body = player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
         if (completed) body.put("position", 0)
         worker.execute {
