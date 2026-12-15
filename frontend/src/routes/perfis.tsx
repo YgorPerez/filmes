@@ -4,6 +4,7 @@ import {
   discoveryStatus,
   usePredictionRetry,
   type Discovery,
+  type DiscoveryState,
   type Filters,
   useDiscovery,
 } from '@filmes/finder/discovery'
@@ -15,7 +16,7 @@ import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { ProfileFilm, ProfileShelf } from '#/ui/home'
+import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { Alert } from '#/ui/ds/notice'
 
 const readProfiles = createServerFn({ method: 'GET' })
@@ -276,8 +277,6 @@ function ExploreFilm({
     </>
   )
 }
-
-type DiscoveryState = ReturnType<typeof useDiscovery>
 
 function ExploreForm({
   person,

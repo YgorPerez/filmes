@@ -239,3 +239,5 @@ export function useDiscovery(
     submit,
   }
 }
+
+export type DiscoveryState = ReturnType<typeof useDiscovery>

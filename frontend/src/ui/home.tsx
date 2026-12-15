@@ -1,4 +1,3 @@
-import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
 import { AppLink } from './ds/button'
 import { setupSkipSubmit } from '#/content/people-mutations'
 import {
@@ -48,12 +47,7 @@ import { TmdbImage } from './ds/tmdb-image'
 import { BusyLabel } from './ds/button'
 import { filmPath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
-import {
-  Poster,
-  PosterCard,
-  PosterCardSkeleton,
-  ShelfRowSkeleton,
-} from './ds/poster'
+import { PosterCard, PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import { LinkList } from './ds/fold-row'
@@ -1224,77 +1218,13 @@ function GrowingRow({
   )
 }
 
-export function ProfileFilm({ item }: { item: Film }) {
-  return (
-    <>
-      <div className="flex gap-4">
-        <Poster
-          src={item.poster}
-          title={item.title}
-          className="w-1/3 max-w-56"
-        />
-        <FilmIdentity
-          heading="h1"
-          film={{
-            title: item.title,
-            facts: [item.kind === 'show' ? 'Série' : 'Filme', item.year]
-              .filter(Boolean)
-              .join(' · '),
-          }}
-        />
-      </div>
-      {item.synopsis && <p>{item.synopsis}</p>}
-    </>
-  )
-}
-
-export function ProfileShelf({
-  films,
-  href,
+export function FilmCard({
+  film,
+  priority,
 }: {
-  films: readonly Film[]
-  href?: (id: string) => string
+  film: ShelfFilm
+  priority: boolean
 }) {
-  return (
-    <Shelf
-      films={films}
-      grid={(films, render) => (
-        <ol className="grid grid-cols-3 gap-3 sm:grid-cols-5">
-          {films.map((f, i) => (
-            <li key={f.id}>{render(f, i)}</li>
-          ))}
-        </ol>
-      )}
-      card={(f, priority) =>
-        href ? (
-          <a
-            data-reload
-            href={href(f.id)}
-            aria-label={f.title + (f.year ? ' (' + f.year + ')' : '')}
-          >
-            <PosterCard
-              film={{ ...f, posterUrl: f.poster }}
-              priority={priority}
-            />
-          </a>
-        ) : (
-          <FilmCard
-            film={{
-              ...f,
-              poster: f.poster ?? null,
-              year: f.year ?? null,
-              predicted: null,
-              confidence: null,
-            }}
-            priority={priority}
-          />
-        )
-      }
-    />
-  )
-}
-
-function FilmCard({ film, priority }: { film: ShelfFilm; priority: boolean }) {
   return (
     <PosterCard
       href={filmPath(film.id)}

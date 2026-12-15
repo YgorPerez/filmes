@@ -60,11 +60,6 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  name: 'discovery',
-                  test: /packages\/finder\/(?:discovery|filter-options)\.ts$/,
-                  priority: 11,
-                },
-                {
                   name: 'finder',
                   test: /node_modules\/react-native-web\//,
                   priority: 8,
