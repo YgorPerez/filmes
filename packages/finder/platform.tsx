@@ -1,5 +1,5 @@
 import type { KeyboardEvent, ReactNode } from 'react'
-import { unstable_createElement as element } from 'react-native-web'
+import { UIManager } from 'react-native-web'
 
 function move(event: KeyboardEvent) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -19,12 +19,12 @@ function move(event: KeyboardEvent) {
   const next = links[links.indexOf(current) + step]
   if (next) {
     event.preventDefault()
-    next.focus()
+    UIManager.focus(next)
   }
 }
 
 export function ShelfFrame({ children }: { children: ReactNode }) {
-  return element('div', { onKeyDown: move, children })
+  return <div onKeyDown={move}>{children}</div>
 }
 
 export function Identity({ children }: { children: ReactNode }) {

@@ -71,6 +71,14 @@ Nitro accepts `/api/tv/ao-vivo` through the Nginx upgrade map. A single process 
 
 Changing media keeps approvals. Changing viewers, leaving the player, closing a connection or restarting the server drops them. A disconnected TV keeps playing locally and reconnects with a fresh report. Each sender requests approval again. Keep the resolver deployment gate above in place.
 
+## Shared web access (#1845)
+
+A Dono member sets or replaces both fields on the Casa page. The Casa document stores a SHA-256 digest of the normalized identifier and a salted scrypt password verifier. Identifier uniqueness is checked inside the same DataStore transaction as the write. Personal exports and anonymized copies omit the verifier.
+
+On the web, a same-origin form posts to `/api/casa/entrar`. The server keeps the Casa slug and credential revision returned by `signInHousehold` behind an opaque HttpOnly cookie. Only the current server process knows the sessions, up to 4,096 for at most one day. A restart requires signing in again. The browser navigates between `/perfis` and `/perfis?pessoa=…`. Each read checks the credential revision and current membership. Replacing the credentials invalidates old sessions even when the identifier stays the same. Signing out deletes that browser session.
+
+The shared screens in `@filmes/finder/screens` take platform renderers for the fields, submit control and profile choices. Native sign-in can reuse the engine verification and these screens. An installation needs a separately revocable grant (#1846). Keep the credential revision on the server and keep both kinds of shared access separate from personal authentication and the legacy TV key endpoint.
+
 ## Personal web playback (#1849, map #1843)
 
 The film page and the search sheet show a start or resume action to a member with a configured film. Only an explicit play request resolves a link. On media failure or manual switching, the browser sends the previous response's `next` as `from` and keeps the playhead. Native track selection depends on the browser exposing the corresponding audio and text tracks.
