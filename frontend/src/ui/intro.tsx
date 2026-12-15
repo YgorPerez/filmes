@@ -10,6 +10,8 @@
 // and a tap, a key or the end of the fade turns it off. Reduced motion
 // never turns it on. No sound on the web.
 
+import { MARK_MIDDLE, MARK_SHADE, MARK_STEM, MARK_TOP } from './ds/logo'
+
 const SEEN_KEY = 'finder-intro'
 
 /** Runs once, synchronously, before the overlay is in the document. */
@@ -22,10 +24,10 @@ export function Intro() {
       <script>{SCRIPT}</script>
       <div id="intro" className="intro" aria-hidden="true">
         <svg viewBox="0 0 16 16" className="intro-mark">
-          <path className="intro-stem" d="M3 5 7 1V13L3 15Z" />
-          <path className="intro-shade" d="M3 5 7 1V7ZM3 10 7 7V12Z" />
-          <path className="intro-top" d="M3 5 7 1H15L13 5Z" />
-          <path className="intro-middle" d="M3 10 7 7H13L11.5 10Z" />
+          <path className="intro-stem" d={MARK_STEM} />
+          <path className="intro-shade" d={MARK_SHADE} />
+          <path className="intro-top" d={MARK_TOP} />
+          <path className="intro-middle" d={MARK_MIDDLE} />
         </svg>
       </div>
     </>

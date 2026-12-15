@@ -84,7 +84,7 @@ import { Sheet } from './ds/sheet'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
 import { RatingScale } from './rating-scale'
 import { FilmWatchForm } from './film-watch'
-import { shortDate, dayAndMonth, BACK_TO_EXPLORE, excerpt } from './dates'
+import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
 import {
   QueryClientContext,
   useQuery,
@@ -119,7 +119,7 @@ import { Segmented } from './ds/segmented'
 import { publicListPath } from '#/content/session-request'
 import { LinkList } from './ds/fold-row'
 import { SpoilerFold } from './feed'
-import { FEED } from './social-labels'
+import { FEED, excerpt } from './social-labels'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
 import { cx } from './ds/cx'
 import { scrollSheetTo } from './ds/sheet-behaviour'

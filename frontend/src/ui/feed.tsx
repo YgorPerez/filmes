@@ -22,7 +22,7 @@ import type {
   WriteupCard,
   WriteupsScreenPage,
 } from '#/platform/lists'
-import { shortDate, excerpt, TAB_LANDINGS, SPOILER } from './dates'
+import { shortDate, TAB_LANDINGS } from './dates'
 import { buttonClass, formButtonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
@@ -35,6 +35,8 @@ import {
   WATCHED,
   WRITEUPS,
   PROFILE_SEARCH,
+  excerpt,
+  SPOILER,
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented'
 import { followerViewPath, ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'

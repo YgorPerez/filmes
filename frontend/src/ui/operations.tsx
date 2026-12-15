@@ -1,5 +1,6 @@
 import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
-import { shortDate, YOU_BACK, QUICK_REACTION } from './dates'
+import { shortDate, YOU_BACK } from './dates'
+import { QUICK_REACTION } from './social-labels'
 import type {
   EvaluationJob,
   ConsultAnswer,
