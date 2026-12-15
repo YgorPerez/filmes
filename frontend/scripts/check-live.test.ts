@@ -341,3 +341,57 @@ describe('checkLive while the app comes up', () => {
     })
   })
 })
+
+describe('checkLive with the old name (#1807)', () => {
+  /** The live site, and the old name answering what `oldLocation` says. */
+  const withOldName = (oldLocation: string | null) => {
+    const { fetch, requests } = site({
+      ...LIVE,
+      'http /': {
+        status: 301,
+        headers: { location: 'https://finder.temestudo.cloud/?x=1' },
+      },
+    })
+    return {
+      requests,
+      fetch: async (url: string) => {
+        if (new URL(url).host !== 'cinema.temestudo.cloud') return fetch(url)
+        requests.push(`old ${url}`)
+        return new Response('', {
+          status: oldLocation ? 301 : 200,
+          headers: oldLocation ? { location: oldLocation } : {},
+        })
+      },
+    }
+  }
+  const checkOld = (fetch: (url: string) => Promise<Response>) =>
+    checkLive({
+      host: 'finder.temestudo.cloud',
+      oldHost: 'cinema.temestudo.cloud',
+      mark: 'abc1234',
+      fetch,
+      deadlineMs: 0,
+      ...noWait(),
+    })
+
+  it('passes when the old name sends a path and its query to the same on the new one', async () => {
+    const old = withOldName('https://finder.temestudo.cloud/sessoes?x=1')
+
+    const r = await checkOld(old.fetch)
+
+    expect(r.ok && r.lines).toContain(
+      'finder.temestudo.cloud: https://cinema.temestudo.cloud/sessoes?x=1 leads to https://finder.temestudo.cloud/sessoes?x=1 (301)',
+    )
+    expect(old.requests).toContain(
+      'old https://cinema.temestudo.cloud/sessoes?x=1',
+    )
+  })
+
+  it('fails when the old name still serves the app', async () => {
+    const r = await checkOld(withOldName(null).fetch)
+
+    expect(!r.ok && r.reason).toContain(
+      'https://cinema.temestudo.cloud/sessoes?x=1 answered 200 to nothing, not a 301 to https://finder.temestudo.cloud/sessoes?x=1',
+    )
+  })
+})

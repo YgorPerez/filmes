@@ -8,13 +8,15 @@
 //   pnpm --silent cloudflare ips > frontend/nginx/cloudflare-ips.conf
 //
 // The state: SSL Full (strict), Always Use HTTPS, Brotli, HTTP/3 and Early
-// Hints on; all 5 web hosts on temestudo.cloud (`temestudo.cloud`,
-// `www.temestudo.cloud`, `cinema.temestudo.cloud`, `saude.temestudo.cloud`,
-// `stats.temestudo.cloud`) proxied (orange) and email records
-// (`rsend.temestudo.cloud`, MX, TXT) DNS-only (grey); and two cache rules
-// for cinema: the build's hashed files and the font faces cached as the
+// Hints on; all 6 web hosts on temestudo.cloud (`temestudo.cloud`,
+// `www.temestudo.cloud`, `finder.temestudo.cloud`, `cinema.temestudo.cloud`,
+// `saude.temestudo.cloud`, `stats.temestudo.cloud`) proxied (orange) and
+// email records (`rsend.temestudo.cloud`, MX, TXT) DNS-only (grey); and two
+// cache rules: the Finder's hashed files and font faces cached as the
 // origin says (`immutable`, `../nginx/filmes.conf`), and everything else
-// (the pages, which carry a Pessoa's data) never cached. Each step reads
+// (the pages, which carry a Pessoa's data, and every answer of
+// `cinema.temestudo.cloud`, the old name that only redirects to the Finder,
+// #1807) never cached. Each step reads
 // first and changes only what differs, so a second run changes nothing.
 // Other cache rules in the zone stay as they are.
 //
@@ -25,16 +27,21 @@
 // TypeScript by itself: only syntax it strips.
 
 import { parseArgs } from 'node:util'
+import { APP } from './deploy-plan.ts'
 
 const API = 'https://api.cloudflare.com/client/v4'
 export const ZONE = 'temestudo.cloud'
-export const HOST = 'cinema.temestudo.cloud'
+/** The Finder, the deploy's own name for the app. */
+export const HOST: string = APP.host
+/** The name before the Finder, which only redirects to it (#1807). */
+export const OLD_HOST: string = APP.oldHost
 /** The web hosts on `temestudo.cloud` that stay proxied (orange); email
  * records (`rsend.temestudo.cloud`, MX, TXT) stay DNS-only (grey). */
 export const PROXIED_HOSTS: ReadonlySet<string> = new Set([
   ZONE,
   `www.${ZONE}`,
   HOST,
+  OLD_HOST,
   `saude.${ZONE}`,
   `stats.${ZONE}`,
 ])
@@ -80,8 +87,9 @@ export const CACHE_RULES: CacheRule[] = [
   },
   {
     ref: 'filmes_no_cache',
-    description: 'filmes: pages and everything else, never cached',
-    expression: `(http.host eq "${HOST}" and not ${STATIC_PATHS})`,
+    description:
+      'filmes: pages, everything else and the old name, never cached',
+    expression: `(http.host eq "${OLD_HOST}") or (http.host eq "${HOST}" and not ${STATIC_PATHS})`,
     action: 'set_cache_settings',
     action_parameters: { cache: false },
     enabled: true,
@@ -279,10 +287,10 @@ async function zonePlan(api: Api): Promise<Plan> {
 /** `../nginx/cloudflare-ips.conf` for Cloudflare's ranges. */
 export function realIpConf(ranges: string[]): string {
   return [
-    "# Cloudflare in front of cinema.temestudo.cloud (#893): the visitor's",
+    "# Cloudflare in front of finder.temestudo.cloud (#893): the visitor's",
     "# address instead of Cloudflare's. The deploy installs this file at",
-    '# `/etc/nginx/filmes/cloudflare-ips.conf`, and both `server` blocks of',
-    "# `filmes.conf` include it, so temestudo's and saude's vhosts, which are not",
+    '# `/etc/nginx/filmes/cloudflare-ips.conf`, and every `server` block of',
+    "# `filmes.conf` includes it, so temestudo's and saude's vhosts, which are not",
     '# behind Cloudflare, keep the address as it is.',
     '#',
     "# Only a connection from one of Cloudflare's ranges has its",

@@ -198,7 +198,9 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-# Cloudflare in front of cinema.temestudo.cloud (#893, map #887). Run from
+# Cloudflare in front of the app (#893, map #887), now finder.temestudo.cloud
+# with cinema.temestudo.cloud redirecting to it (#1807; finder-wizard.sh adds
+# the Finder to a zone already on Cloudflare). Run from
 # anywhere in the repository, on a machine with a browser, dig and curl:
 #
 #   bash frontend/scripts/cloudflare-wizard.sh
@@ -213,10 +215,12 @@ finish() {
 # is hard to take back (it is undone by putting Hostinger's back).
 
 ZONE=temestudo.cloud
-HOST=cinema.temestudo.cloud
+HOST=finder.temestudo.cloud
+# The name before the Finder (#1807), which only redirects to it.
+OLD_HOST=cinema.temestudo.cloud
 # The names whose records must survive the move. dig cannot list a zone, so
 # the hPanel's own list is the check for anything not here.
-NAMES=("$ZONE" "www.$ZONE" "$HOST" "saude.$ZONE" "stats.$ZONE" "mail.$ZONE"
+NAMES=("$ZONE" "www.$ZONE" "$HOST" "$OLD_HOST" "saude.$ZONE" "stats.$ZONE" "mail.$ZONE"
   "autodiscover.$ZONE" "autoconfig.$ZONE" "ftp.$ZONE" "_dmarc.$ZONE"
   "hostingermail-a._domainkey.$ZONE" "hostingermail-b._domainkey.$ZONE"
   "hostingermail-c._domainkey.$ZONE" "default._domainkey.$ZONE")
@@ -415,8 +419,8 @@ done
 say "✓ temestudo.cloud answers from Cloudflare."
 if [[ -s "$BEFORE" ]]; then
   # Every record but cinema's addresses must be what Hostinger answered.
-  grep -vE "^$HOST (A|AAAA) " "$BEFORE" > "$BEFORE.expected" || true
-  records "$CF_NS1" | grep -vE "^$HOST (A|AAAA) " > "$BEFORE.now" || true
+  grep -vE "^($HOST|$OLD_HOST) (A|AAAA) " "$BEFORE" > "$BEFORE.expected" || true
+  records "$CF_NS1" | grep -vE "^($HOST|$OLD_HOST) (A|AAAA) " > "$BEFORE.now" || true
   if diff "$BEFORE.expected" "$BEFORE.now" >/dev/null; then
     say "✓ Every other record answers as before."
   else

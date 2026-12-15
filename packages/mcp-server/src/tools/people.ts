@@ -22,6 +22,11 @@ import {
   listsOf,
   choiceSettings,
   choiceSettingsSet,
+  audioProfile,
+  audioProfileSet,
+  AUDIO_LANGUAGES,
+  SUBTITLE_SIZES,
+  SUBTITLE_STYLES,
   EDITABLE,
   markEpisodes,
   personCreate,
@@ -443,6 +448,8 @@ const PersonACTIONS = [
   'seen',
   'settings',
   'set_settings',
+  'audio_profile',
+  'set_audio_profile',
   'skip',
   'questions',
   'remove',
@@ -470,6 +477,8 @@ const NEEDS: Readonly<
   seen: ['person', 'film'],
   settings: ['person'],
   set_settings: ['person', 'settings'],
+  audio_profile: ['person'],
+  set_audio_profile: ['person', 'audioProfile'],
   skip: ['person', 'text'],
   questions: ['person'],
   remove: ['person', 'remove'],
@@ -537,7 +546,7 @@ const input = z.object({
     .enum(PersonACTIONS)
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
-        'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
+        'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), audio_profile (ver áudio e legendas do Finder TV), set_audio_profile (gravar áudio e legendas do Finder TV), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
         'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
         'program_restore (restaurar os Programas fixos), ' +
@@ -642,6 +651,19 @@ const input = z.object({
       'set_settings: Como o app escolhe inteiro, como `settings` o devolve: film e show ({min_rating, min_votes}), ' +
         'links (o peso de cada elo: director, writer, cast, cinematography, producer, series, creator, genre) e ' +
         'bonuses (imdb_rating, awards, curated_lists, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
+    ),
+  audioProfile: z
+    .object({
+      preferredAudioLanguage: z.enum(AUDIO_LANGUAGES),
+      fallbackAudioLanguage: z.enum(AUDIO_LANGUAGES),
+      subtitleLanguage: z.enum(AUDIO_LANGUAGES),
+      subtitlesOnlyWhenAudioDiffers: z.boolean(),
+      subtitleSize: z.enum(SUBTITLE_SIZES),
+      subtitleStyle: z.enum(SUBTITLE_STYLES),
+    })
+    .optional()
+    .describe(
+      'set_audio_profile: perfil completo do Finder TV; idioma de áudio preferido e alternativo, idioma das legendas, se só aparecem quando o áudio difere, tamanho e cor. audio_profile devolve os valores atuais.',
     ),
   date: z
     .string()
@@ -835,6 +857,14 @@ const run = (i: PersonInput) =>
           person,
           settings: i.settings!,
         })
+      case 'audio_profile':
+        return yield* audioProfile({ person })
+      case 'set_audio_profile':
+        return yield* audioProfileSet({
+          author,
+          person,
+          profile: i.audioProfile!,
+        })
       case 'skip':
         return yield* personSkip({
           author,
@@ -928,7 +958,7 @@ export const personTool = defineTool({
     'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
     'set_settings: grava Como o app escolhe inteiro; o peso de um elo ("pra ele ator não importa" é links.cast 0) vale só ' +
     'para as Evidências dela, também em grupo: 0 é Não conta, metade do padrão é Menos, 1,5 vez é Mais, 2 vezes Bem mais; ' +
-    'o Declarado sobre um ator ou diretor nomeado continua valendo. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
+    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava preferredAudioLanguage, fallbackAudioLanguage, subtitleLanguage, subtitlesOnlyWhenAudioDiffers, subtitleSize e subtitleStyle. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
     '(text, com o assunto em entity ou group quando houver); pulada de novo, soma e, na segunda vez, sai (dropped: true). ' +
     'questions: as perguntas abertas. remove: tira um item gravado por engano (remove.kind e remove.id, o factId que view ' +
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +

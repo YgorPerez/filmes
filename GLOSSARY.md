@@ -10,6 +10,9 @@ Cada termo traz, entre colchetes, o nome que ele tem no código, em inglês ([AD
 Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com ele.
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
+**Perfil de reprodução** [playback profile, `PlaybackProfile`]:
+As preferências pessoais de áudio e legendas de uma Pessoa para o Finder TV: idioma de áudio preferido e alternativo, idioma e regra de exibição das legendas, tamanho e estilo. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+
 **Dono** [owner, `owner`]:
 A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
 _Evitar_: usuário, admin

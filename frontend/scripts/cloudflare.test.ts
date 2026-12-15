@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   CACHE_RULES,
   HOST,
+  OLD_HOST,
   PROXIED_HOSTS,
   realIpConf,
   runCommand,
@@ -54,6 +55,13 @@ function fakeZone(
       proxiable: true,
     },
     { id: 'r3', name: HOST, type: 'A', proxied: false, proxiable: true },
+    {
+      id: 'r9',
+      name: OLD_HOST,
+      type: 'A',
+      proxied: true,
+      proxiable: true,
+    },
     {
       id: 'r4',
       name: `saude.${ZONE}`,
@@ -169,6 +177,7 @@ describe('pnpm cloudflare', () => {
     expect(out).toContain(`would   A ${ZONE}: DNS only → proxied`)
     expect(out).toContain(`would   CNAME www.${ZONE}: DNS only → proxied`)
     expect(out).toContain(`would   A ${HOST}: DNS only → proxied`)
+    expect(out).toContain(`ok      A ${OLD_HOST}: proxied`)
     expect(out).toContain(`ok      A saude.${ZONE}: proxied`)
     expect(out).toContain(`would   A stats.${ZONE}: DNS only → proxied`)
     expect(out).toContain(`would   A rsend.${ZONE}: proxied → DNS only`)
@@ -220,7 +229,21 @@ describe('Cloudflare cache policy', () => {
     ])
   })
 
-  test('only caches the hashed files and font faces of cinema, and nothing else of it', () => {
+  test('the Finder is the app, and its old name stays proxied to redirect (#1807)', () => {
+    expect(HOST).toBe('finder.temestudo.cloud')
+    expect(OLD_HOST).toBe('cinema.temestudo.cloud')
+    expect(PROXIED_HOSTS.has(HOST)).toBe(true)
+    expect(PROXIED_HOSTS.has(OLD_HOST)).toBe(true)
+  })
+
+  test('never caches anything on the old name, the redirect included', () => {
+    const [assets, rest] = CACHE_RULES
+    expect(assets.expression).not.toContain(OLD_HOST)
+    expect(rest.expression).toContain(`(http.host eq "${OLD_HOST}")`)
+    expect(rest.action_parameters).toEqual({ cache: false })
+  })
+
+  test('only caches the hashed files and font faces of the Finder, and nothing else of it', () => {
     const [assets, rest] = CACHE_RULES
     expect(assets.action_parameters).toMatchObject({
       cache: true,
@@ -229,7 +252,7 @@ describe('Cloudflare cache policy', () => {
     expect(assets.expression).toContain('"/assets/"')
     expect(assets.expression).toContain('".woff2"')
     expect(rest.action_parameters).toEqual({ cache: false })
-    expect(rest.expression).toBe(
+    expect(rest.expression).toContain(
       assets.expression.replace(' and (', ' and not ('),
     )
     for (const rule of CACHE_RULES)
@@ -249,7 +272,7 @@ describe('Cloudflare cache policy', () => {
 })
 
 describe('Cloudflare zone and token checks', () => {
-  test('refuses a zone without cinema, and never prints the token', async () => {
+  test('refuses a zone without the Finder, and never prints the token', async () => {
     const zone = fakeZone({
       records: [
         { id: 'r1', name: ZONE, type: 'A', proxied: false, proxiable: true },

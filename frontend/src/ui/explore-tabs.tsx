@@ -12,7 +12,7 @@ import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { type MorePages, LoadMoreFoot, PagedList, SocialPage } from './feed'
 import type { WatchProvider, WatchProviders } from '@filmes/engine'
-import { useState, useId } from 'react'
+import { useState, useId, type ReactNode } from 'react'
 import { initialsOf as providerInitials } from './social-queries'
 
 const EXPLORE_TABS = {
@@ -32,10 +32,13 @@ type ExploreView = 'catalog' | 'releases' | 'arrivals'
 export function ExploreTabs({
   current,
   arrivals,
+  aside,
 }: {
   current: ExploreView
   /** Whether Chegou has something to say: one of her Casas has Serviços. */
   arrivals: boolean
+  /** At the right of the title: the Catálogo's mode switch (#1803). */
+  aside?: ReactNode
 }) {
   const views = [
     { view: 'catalog', href: GALLERY_PATH, label: EXPLORE_TABS.catalog },
@@ -52,9 +55,12 @@ export function ExploreTabs({
   ] as const
   return (
     <header className="flex flex-col gap-2 font-ui text-fg">
-      <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
-        {EXPLORE_TABS.title}
-      </h1>
+      <div className="flex items-end justify-between gap-3">
+        <h1 className="min-w-0 text-display font-stretch-condensed min-[900px]:text-display-wide">
+          {EXPLORE_TABS.title}
+        </h1>
+        {aside && <div className="shrink-0 pb-1">{aside}</div>}
+      </div>
       <nav
         aria-label={EXPLORE_TABS.label}
         className="flex gap-5 border-b border-line"
