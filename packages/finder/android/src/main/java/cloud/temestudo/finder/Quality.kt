@@ -1,0 +1,34 @@
+package cloud.temestudo.finder
+
+import android.content.Context
+
+/** The TV's quality setting: highest resolution, HDR or not, and a size cap (0 is none). */
+data class FinderQualityPreference(
+    val maxResolution: Int = 2160,
+    val hdr: Boolean = true,
+    val maxSizeGb: Double = 0.0
+)
+
+class FinderQualitySettings(context: Context) {
+    private val prefs = context.getSharedPreferences("finder_quality", Context.MODE_PRIVATE)
+
+    fun read() = FinderQualityPreference(
+        maxResolution = prefs.getInt(MAX_RESOLUTION, 2160),
+        hdr = prefs.getBoolean(HDR, true),
+        maxSizeGb = prefs.getFloat(MAX_SIZE_GB, 0f).toDouble()
+    )
+
+    fun write(value: FinderQualityPreference) {
+        prefs.edit()
+            .putInt(MAX_RESOLUTION, value.maxResolution)
+            .putBoolean(HDR, value.hdr)
+            .putFloat(MAX_SIZE_GB, value.maxSizeGb.toFloat())
+            .apply()
+    }
+
+    private companion object {
+        const val MAX_RESOLUTION = "max_resolution"
+        const val HDR = "hdr"
+        const val MAX_SIZE_GB = "max_size_gb"
+    }
+}

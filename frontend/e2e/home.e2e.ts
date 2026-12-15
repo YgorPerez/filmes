@@ -90,6 +90,15 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   expect(await grid.getByRole('link').count()).toBeGreaterThan(12)
   await expect(tab(page, 'Hoje')).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'shelf-page')
+  const links = grid.getByRole('link')
+  await links.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(links.nth(1)).toBeFocused()
+  const title = await links.nth(1).getByRole('heading').innerText()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+  await page.goBack()
+  await expect(grid).toBeVisible()
 })
 
 test('with a mouse, the next arrow moves Para você', async ({ page }, info) => {

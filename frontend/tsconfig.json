@@ -1,5 +1,10 @@
 {
-  "include": ["**/*.ts", "**/*.tsx", ".storybook/**/*.ts"],
+  "include": [
+    "../packages/finder/web.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".storybook/**/*.ts"
+  ],
   "exclude": ["node_modules", ".output", "storybook-static"],
   "compilerOptions": {
     "target": "ES2022",
