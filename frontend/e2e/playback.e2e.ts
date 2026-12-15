@@ -278,8 +278,10 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
 })
 
 async function selectGroup(page: Page, names: string[], explore: boolean) {
-  for (const name of names) await page.getByRole('checkbox', { name }).check()
-  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  for (const name of names)
+    await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   if (explore) {
     await page.getByRole('link', { name: 'Explorar' }).click()
     await page.getByRole('button', { name: 'Aplicar filtros' }).click()

@@ -140,57 +140,34 @@ export function Viewers({
   profiles: Profile[]
   choose: (viewers: Profile[]) => void
 }) {
-  const [group, setGroup] = useState<Profile[]>()
   return (
-    <>
-      <ProfilePicker
-        profiles={profiles}
-        submit={
-          group
-            ? (title) =>
-                group.length >= 2 && (
-                  <Choice onPress={() => choose(group)}>
-                    <Text style={label}>
-                      {title} ({group.length})
-                    </Text>
-                  </Choice>
-                )
-            : undefined
-        }
-        choice={(profile) => {
-          const selected = group?.includes(profile)
-          return (
-            <Choice
-              key={profile.person}
-              preferred={profile === profiles[0]}
-              onPress={() => {
-                if (!group) choose([profile])
-                else
-                  setGroup(
-                    selected
-                      ? group.filter((item) => item !== profile)
-                      : [...group, profile],
-                  )
-              }}
-            >
-              <Text style={label}>{profile.name}</Text>
-              {group && (
-                <Text style={{ color: '#ffcb6b' }}>
-                  {selected ? '✓ Presente' : 'Selecionar'}
-                </Text>
-              )}
-            </Choice>
-          )
-        }}
-      />
-      {profiles.length > 1 && (
-        <Choice onPress={() => setGroup(group ? undefined : [])}>
-          <Text style={label}>
-            {group ? 'Assistir sozinho' : 'Assistir em grupo'}
-          </Text>
+    <ProfilePicker
+      profiles={profiles}
+      choice={(profile, selected, toggle) => (
+        <Choice
+          key={profile.person}
+          preferred={profile === profiles[0]}
+          onPress={selected === undefined ? () => choose([profile]) : toggle}
+        >
+          <Text style={label}>{profile.name}</Text>
+          {selected !== undefined && (
+            <Text style={{ color: '#ffcb6b' }}>
+              {selected ? '✓ Presente' : 'Selecionar'}
+            </Text>
+          )}
         </Choice>
       )}
-    </>
+      mode={(title, toggle) => (
+        <Choice onPress={toggle}>
+          <Text style={label}>{title}</Text>
+        </Choice>
+      )}
+      submit={(title, group) => (
+        <Choice onPress={() => choose(group)}>
+          <Text style={label}>{title}</Text>
+        </Choice>
+      )}
+    />
   )
 }
 

@@ -30,6 +30,7 @@ type Selection = {
   session: string
   viewers: readonly { person: string; name: string }[]
   shelves: readonly { slug: string; title: string; films: readonly Film[] }[]
+  groupShelf?: boolean
   page?: Discovery | null
 }
 
@@ -100,7 +101,15 @@ export function createWebDiscovery({
     if (query !== undefined)
       return (
         <>
-          <a className={backClass} data-reload href={address(person)}>
+          <a
+            className={backClass}
+            data-reload
+            href={
+              selected.groupShelf
+                ? '/perfis?sessao=' + encodeURIComponent(session)
+                : address(person)
+            }
+          >
             Voltar às Prateleiras
           </a>
           <h1 className="text-display font-stretch-condensed">Explorar</h1>
@@ -137,6 +146,9 @@ export function createWebDiscovery({
         {shelves.map((row) => (
           <section key={row.slug} className="flex flex-col gap-3">
             <h2 className="text-title-m">{row.title}</h2>
+            {session && !row.films.length && (
+              <p>Não encontramos filmes para este grupo.</p>
+            )}
             <Shelf films={row.films} href={(id) => path + '&filme=' + id} />
           </section>
         ))}

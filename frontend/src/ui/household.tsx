@@ -1319,6 +1319,10 @@ function Members({ household, self }: MembersProps) {
   const colors = personColors(household.members.map((m) => m.person))
   return (
     <Section id="membros" title={page.members}>
+      <p className="text-meta text-ink-2">
+        Estas pessoas aparecem nos aparelhos da Casa. Tirar alguém daqui mantém
+        o perfil e o histórico.
+      </p>
       <ul className="flex flex-col">
         {household.members.map((member) => (
           <MemberRow

@@ -2082,15 +2082,20 @@ async function chooseProfiles(request: Request) {
   const entry = sharedSession(request)
   if (!entry) return sharedRedirect('/perfis')
   const form = await request.formData().catch(() => null)
-  const people = form?.getAll('pessoa')
+  if (!form) return sharedRedirect('/perfis?erro=perfis')
+  return chooseGroup(entry, form)
+}
+
+async function chooseGroup(entry: SharedSession, form: FormData) {
+  const people = form.getAll('pessoa')
   if (!strings(people) || !people.length)
     return sharedRedirect('/perfis?erro=perfis')
   if (people.length === 1)
     return sharedRedirect('/perfis?pessoa=' + encodeURIComponent(people[0]!))
-  return chooseGroup(entry, people, form?.get('explorar') ?? undefined)
+  return filteredGroup(entry, people, form.get('explorar') ?? undefined)
 }
 
-async function chooseGroup(
+async function filteredGroup(
   entry: SharedSession,
   people: string[],
   explore: FormDataEntryValue | undefined,
@@ -2223,7 +2228,9 @@ export async function householdView(
   const casa = profiles.output
   const group = entry.groups.get(session)
   const people = new Set(session ? (group?.attendees ?? []) : [person])
-  const viewers = casa.profiles.filter((p) => people.has(p.person))
+  const viewers = [...people].flatMap(
+    (id) => casa.profiles.find((p) => p.person === id) ?? [],
+  )
   if (!viewers.length || viewers.length !== people.size)
     return { ...casa, selected: null }
   if (group) {
@@ -2232,18 +2239,15 @@ export async function householdView(
       !(await currentGroup(engine, entry.access, session, people))
     )
       return { ...casa, selected: null }
-    if (explore === undefined)
+    if (explore === undefined) {
+      const shelves = [
+        { slug: 'grupo', title: 'Para ver juntos', films: group.films },
+      ]
       return {
         ...casa,
-        selected: {
-          viewers,
-          session,
-          page: undefined,
-          shelves: [
-            { slug: 'grupo', title: 'Para ver juntos', films: group.films },
-          ],
-        },
+        selected: { viewers, session, page: undefined, shelves },
       }
+    }
   }
   if (explore !== undefined) {
     const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -2251,19 +2255,16 @@ export async function householdView(
       return { ...casa, selected: null }
     const page = await discovery(engine, person, filters, casa, group)
     if (page === false) return { ...casa, selected: null }
-    return { ...casa, selected: { viewers, session, shelves: [], page } }
+    const groupShelf = group !== undefined && group.explore === undefined
+    return {
+      ...casa,
+      selected: { viewers, session, shelves: [], page, groupShelf },
+    }
   }
   const result = await engine.run(sharedShelves(entry.access, person))
   if (result.exitCode !== 0) return null
-  return {
-    ...casa,
-    selected: {
-      viewers,
-      session: '',
-      shelves: result.output.shelves.filter((row) => row.slug !== 'series'),
-      page: undefined,
-    },
-  }
+  const shelves = result.output.shelves.filter((row) => row.slug !== 'series')
+  return { ...casa, selected: { viewers, session, shelves, page: undefined } }
 }
 
 async function currentGroup(

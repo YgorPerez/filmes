@@ -5,9 +5,8 @@ import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { ProfilePicker } from '@filmes/finder/screens'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
-import { buttonClass } from '#/ui/ds/button-class'
+import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { Option } from '#/ui/ds/option'
 import { Button } from '#/ui/ds/button'
 import { FilmPlayer } from '#/ui/film-watch'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
@@ -143,6 +142,46 @@ function SharedLogin() {
   )
 }
 
+function profileChoice(
+  { person, name, avatar }: View['profiles'][number],
+  selected: boolean | undefined,
+  toggle: () => void,
+) {
+  const content = (
+    <>
+      <span aria-hidden="true">
+        <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />
+      </span>
+      {name}
+      {selected && <span aria-hidden="true">✓</span>}
+    </>
+  )
+  const style = buttonClass({
+    variant: 'secondary',
+    className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
+  })
+  return selected === undefined ? (
+    <AppLink
+      data-reload
+      key={person}
+      href={'/perfis?pessoa=' + encodeURIComponent(person)}
+      className={style}
+    >
+      {content}
+    </AppLink>
+  ) : (
+    <button
+      type="button"
+      key={person}
+      aria-pressed={selected}
+      onClick={toggle}
+      className={style}
+    >
+      {content}
+    </button>
+  )
+}
+
 function Picker({ profiles }: { profiles: View['profiles'] }) {
   const { erro } = Route.useSearch()
   return (
@@ -154,25 +193,24 @@ function Picker({ profiles }: { profiles: View['profiles'] }) {
       {erro === 'perfis' && <Alert>Confira os perfis e tente de novo.</Alert>}
       <ProfilePicker
         profiles={profiles}
-        choice={(profile) => (
-          <div key={profile.person} className="mr-3 mb-3 inline-flex">
-            <Option name="pessoa" value={profile.person}>
-              <span className="flex items-center gap-2">
-                <span aria-hidden="true">
-                  <Avatar
-                    person={{
-                      ...profile.avatar,
-                      color: profile.avatar.color ?? 0,
-                      name: profile.name,
-                    }}
-                  />
-                </span>
-                {profile.name}
-              </span>
-            </Option>
-          </div>
+        choice={profileChoice}
+        mode={(title, toggle) => (
+          <button
+            type="button"
+            onClick={toggle}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {title}
+          </button>
         )}
-        submit={(label) => <Button type="submit">{label}</Button>}
+        submit={(title, group) => (
+          <>
+            {group.map(({ person }) => (
+              <input key={person} type="hidden" name="pessoa" value={person} />
+            ))}
+            <Button type="submit">{title}</Button>
+          </>
+        )}
       />
     </form>
   )

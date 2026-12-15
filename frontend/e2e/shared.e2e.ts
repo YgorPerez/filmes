@@ -5,7 +5,54 @@ import {
   pairTv,
   setHouseholdLogin,
 } from '@filmes/engine'
-import { engineRun, expect, loginAsBruno, notice, snap, test } from './support'
+import { engineRun, expect, notice, snap, test } from './support'
+
+async function checkMembershipChanges(page: Page, info: TestInfo) {
+  const roster = page.getByRole('region', { name: 'Quem está' })
+  await roster
+    .getByRole('listitem')
+    .filter({ hasText: 'Iara' })
+    .locator('summary')
+    .click()
+  await page.getByRole('button', { name: 'Tirar Iara da Casa' }).click()
+  await expect(roster.getByRole('list')).not.toContainText('Iara')
+  await snap(page, info, 'removed', roster)
+  await roster.getByRole('combobox').selectOption('iara')
+  await roster.getByRole('button', { name: 'Pôr na Casa' }).click()
+  await expect(roster.getByRole('list')).toContainText('Iara')
+}
+
+async function checkGroupSelection(page: Page, info: TestInfo) {
+  await expect(
+    page.getByRole('button', { name: 'Assistir em grupo' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  const iara = page.getByRole('button', { name: 'Iara', exact: true })
+  await iara.click()
+  await page.getByRole('button', { name: 'Bruno', exact: true }).click()
+  await iara.click()
+  await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
+  await iara.click()
+  await snap(page, info, 'picker-group')
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
+  ).toBeVisible()
+  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await snap(page, info, 'recommendations')
+  await page.getByRole('link', { name: 'Explorar' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Iara' }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Trocar perfis' }).click()
+  await expect(
+    page.getByRole('link', { name: 'Iara', exact: true }),
+  ).toBeVisible()
+}
 
 async function configureCasa(page: Page, info: TestInfo) {
   const context = page.context()
@@ -26,11 +73,13 @@ async function configureCasa(page: Page, info: TestInfo) {
   const casa = '/casas/' + slug
   const identifier = 'sala-' + info.project.name
   const password = 'uma senha da fixture'
-  await page.goto('/entrar')
-  await snap(page, info, 'login')
-  await loginAsBruno(page)
   await engineRun((engine) => engine.run(pairTv(slug), { owner: 'bruno' }))
-  await page.goto(casa)
+  await page.goto(casa + '#membros')
+  await snap(page, info, 'login')
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page).toHaveURL(casa + '#membros')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
   await snap(page, info, 'household')
   await page.getByLabel('Identificador da Casa').fill(identifier)
@@ -40,6 +89,7 @@ async function configureCasa(page: Page, info: TestInfo) {
   expect(await page.content()).not.toContain(password)
   expect(await page.content()).not.toContain(identifier)
 
+  await checkMembershipChanges(page, info)
   const signIn = await page.request.post('/api/casa/entrar', {
     headers: { origin: new URL(page.url()).origin },
     form: { identificador: identifier, senha: password },
@@ -150,12 +200,22 @@ test(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
     ).toBeVisible()
     await snap(page, info, 'profiles')
-    await expect(page.getByRole('checkbox', { name: 'Iara' })).toBeVisible()
     await checkProfileShelves(page, info)
-    await page.goto('/perfis?pessoa=vera')
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
     ).toBeVisible()
+    await checkGroupSelection(page, info)
+    for (const selection of [
+      'vera',
+      'bruno,iara',
+      'bruno,vera',
+      'bruno,bruno',
+    ]) {
+      await page.goto('/perfis?pessoa=' + selection)
+      await expect(
+        page.getByRole('heading', { name: 'Quem está assistindo?' }),
+      ).toBeVisible()
+    }
     await expectManagementDenied(page, setup)
     await page.goto('/perfis')
     const shared = await context.cookies()
@@ -168,7 +228,7 @@ test(
     ).toBeVisible()
     await enter(password)
     await expect(
-      page.getByRole('checkbox', { name: 'Iara', exact: true }),
+      page.getByRole('link', { name: 'Iara', exact: true }),
     ).toBeVisible()
     await engineRun((engine) =>
       engine.run(setHouseholdLogin(slug, identifier, 'outra senha da Casa'), {
@@ -184,8 +244,7 @@ test(
 )
 
 async function checkProfileShelves(page: Page, info: TestInfo) {
-  await page.getByRole('checkbox', { name: 'Iara', exact: true }).check()
-  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await page.getByRole('link', { name: 'Iara', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: 'Prateleiras de Iara' }),
   ).toBeVisible()
@@ -198,9 +257,10 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Quem está assistindo?' }),
   ).toBeVisible()
-  await page.getByRole('checkbox', { name: 'Iara' }).check()
-  await page.getByRole('checkbox', { name: 'Teo' }).check()
-  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  await page.getByRole('button', { name: 'Iara', exact: true }).click()
+  await page.getByRole('button', { name: 'Teo', exact: true }).click()
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
   ).toBeVisible()
@@ -218,8 +278,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
-  await page.getByRole('checkbox', { name: 'Iara' }).check()
-  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await page.getByRole('link', { name: 'Iara', exact: true }).click()
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
