@@ -3,6 +3,7 @@ import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
+  progress,
   readPeople,
   makeEngine,
   type Engine,
@@ -2507,4 +2508,61 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
     })
   })
   expect((await api('resolver', deviceToken, playback)).status).toBe(401)
+})
+
+test('Finder TV: only a paired member can list and report episodes', async () => {
+  const fixture = useFixture()
+  const { api, start, act } = tvPairingSetup(fixture)
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
+  const show = 'tt9050701'
+  const shelves = await api('prateleiras', deviceToken, { person: 'iara' })
+  expect(await shelves.json()).toMatchObject({
+    shelves: expect.arrayContaining([
+      expect.objectContaining({
+        slug: 'series',
+        films: expect.arrayContaining([
+          expect.objectContaining({ id: show, kind: 'show' }),
+        ]),
+      }),
+    ]),
+  })
+  const list = (person: string, token = deviceToken) =>
+    api('episodios', token, { show, person })
+  expect((await list('iara', 'invalid')).status).toBe(401)
+  expect((await list('vera')).status).toBe(400)
+  expect(await (await list('iara')).json()).toMatchObject({
+    show,
+    episodes: expect.arrayContaining([
+      expect.objectContaining({ episode: 'tt9050713', season: 2, number: 1 }),
+    ]),
+  })
+  const report = (attendees: string[], token = deviceToken) =>
+    api('episodio-visto', token, { show, episode: 'tt9050713', attendees })
+  expect((await report(['iara'], 'invalid')).status).toBe(401)
+  expect((await report(['iara', 'vera'])).status).toBe(400)
+  const series = async (person: string) =>
+    (await fixture.ok(progress({ person }))).shows.find((s) => s.show === show)
+  expect(
+    (
+      await api('episodio-visto', deviceToken, {
+        show,
+        episode: 'tt9000301',
+        attendees: ['iara'],
+      })
+    ).status,
+  ).toBe(400)
+  expect(await series('iara')).toBeUndefined()
+  expect((await report(['iara', 'bruno'])).status).toBe(200)
+  expect((await report(['iara', 'bruno'])).status).toBe(200)
+  for (const person of ['iara', 'bruno'])
+    expect(await series(person)).toMatchObject({
+      watched: 1,
+      last: { episode: 'tt9050713' },
+      next: { episode: 'tt9050714' },
+    })
+  expect(await series('teo')).toBeUndefined()
 })

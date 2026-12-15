@@ -12,11 +12,29 @@ export type Profile = {
     subtitleStyle: string
   }
 }
-export type ShelfData = { title: string; films: readonly Film[] }
+export type Episode = {
+  episode: string
+  season: number
+  number: number
+  code: string
+  title: string
+}
+export type Season = { number: number; episodes: readonly Episode[] }
+export type ShelfData = {
+  series?: readonly Film[]
+  title: string
+  films: readonly Film[]
+}
 
 type Request = (
-  action: 'buscar' | 'perfis' | 'prateleiras' | 'codigo' | 'token',
-  body?: { person: string; query?: string },
+  action:
+    | 'episodios'
+    | 'buscar'
+    | 'perfis'
+    | 'prateleiras'
+    | 'codigo'
+    | 'token',
+  body?: { person: string; query?: string; show?: string },
 ) => Promise<unknown>
 
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
@@ -65,11 +83,31 @@ export function finderClient(request: Request) {
       if (!Array.isArray(films)) throw new Error('Invalid search response')
       return films
     },
+    async seasons(person: string, show: string): Promise<Season[]> {
+      const result = (await request('episodios', { person, show })) as {
+        show: string
+        episodes: Episode[]
+      }
+      if (result.show !== show || !Array.isArray(result.episodes))
+        throw new Error('Invalid episode response')
+      const seasons = new Map<number, Episode[]>()
+      for (const item of result.episodes) {
+        const entries = seasons.get(item.season) ?? []
+        entries.push(item)
+        seasons.set(item.season, entries)
+      }
+      return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
+    },
     async shelf(person: string) {
       const { shelves } = (await request('prateleiras', { person })) as {
         shelves: ShelfData[]
       }
-      return shelves.find((row) => row.films.length > 0) ?? null
+      const first = shelves.find((row) => row.films.length > 0)
+      const series = shelves.find((row) => row.films[0]?.kind === 'show')
+      if (!first) return null
+      return series && first !== series
+        ? { ...first, series: series.films }
+        : first
     },
   }
 }

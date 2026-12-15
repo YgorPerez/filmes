@@ -145,3 +145,31 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   assert.deepEqual(await client.search('bruno', 'zzzz'), [])
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
 })
+
+await test('a viewer can open the series shelf and choose a season by its catalog number', async () => {
+  const show = { kind: 'show', id: 'tt9050701', title: 'Vila Serena' }
+  const episode = {
+    season: 2,
+    number: 1,
+    episode: 'tt9050713',
+    code: 'T2E1',
+    title: 'Inverno',
+  }
+  const client = finderClient(async (action, body) => {
+    if (body?.person !== 'iara') throw new Error('Wrong profile')
+    if (action === 'prateleiras')
+      return {
+        shelves: [
+          { title: 'Para você', films: [{ id: 'tt9000301' }] },
+          { title: 'Séries para você', films: [show] },
+        ],
+      }
+    if (action === 'episodios' && body.show === show.id)
+      return { show: show.id, episodes: [episode] }
+    throw new Error('Unexpected device request')
+  })
+  assert.deepEqual((await client.shelf('iara'))?.series, [show])
+  assert.deepEqual(await client.seasons('iara', show.id), [
+    { number: 2, episodes: [episode] },
+  ])
+})
