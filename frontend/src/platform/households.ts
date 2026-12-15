@@ -2100,7 +2100,11 @@ export async function householdView(
   if (result.exitCode !== 0) return null
   return {
     ...casa,
-    selected: { viewers, session: '', shelves: result.output.shelves },
+    selected: {
+      viewers,
+      session: '',
+      shelves: result.output.shelves.filter((row) => row.slug !== 'series'),
+    },
   }
 }
 

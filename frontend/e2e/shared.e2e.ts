@@ -163,6 +163,9 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: 'Prateleiras de Iara' }),
   ).toBeVisible()
   await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Séries para você' }),
+  ).toHaveCount(0)
   await snap(page, info, 'shelves')
   await page.goBack()
   await expect(
