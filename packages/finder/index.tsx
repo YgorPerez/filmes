@@ -4,7 +4,7 @@ import {
   playbackButtons,
   type RemoteFrame,
 } from './live'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   AppRegistry,
@@ -15,7 +15,6 @@ import {
   Image,
   NativeModules,
   Platform,
-  Pressable,
   ScrollView,
   TextInput,
   Text,
@@ -23,7 +22,9 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { Library, DownloadOptions } from './downloads'
+import { Choice, label, Login, Viewers, Ratings } from './access'
 import {
+  afterViewing,
   finderClient,
   type Episode,
   type Season,
@@ -42,7 +43,7 @@ const device: {
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
 } = NativeModules.FinderDevice
-async function request(action: string, body?: { person: string }) {
+async function request(action: string, body?: Record<string, unknown>) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
   )
@@ -62,41 +63,12 @@ type Screen =
       kind: 'shelf'
       shelf: ShelfData
       film?: Film
-      person: string
+      target: boolean
+      viewers: Profile[]
+      profiles: Profile[]
       search?: Search
     }
 
-function Choice({
-  onPress,
-  children,
-  preferred = false,
-  width,
-}: {
-  onPress: () => void
-  children: ReactNode
-  preferred?: boolean
-  width?: number
-}) {
-  return (
-    <Pressable
-      focusable
-      hasTVPreferredFocus={preferred}
-      onPress={onPress}
-      style={({ pressed, focused }) => ({
-        width,
-        padding: 10,
-        borderRadius: 12,
-        borderWidth: 3,
-        borderColor: focused ? '#ffcb6b' : 'transparent',
-        backgroundColor: pressed ? '#9b1843' : '#2c1f28',
-        gap: 8,
-      })}
-    >
-      {children}
-    </Pressable>
-  )
-}
-const label = { color: 'white', fontSize: 18 }
 // Android TV skips EditText during directional navigation. Let the remote
 // select a normal focus target before opening the system keyboard.
 function SearchField({ field }: { field: TitleSearchField }) {
@@ -137,7 +109,7 @@ function Cover({ film }: { film: Film }) {
   ) : null
 }
 
-const { home } = client
+const home = device.television ? client.home : client.onlinePhone
 
 function PhoneRemote({
   film,
@@ -237,18 +209,19 @@ function PhoneRemote({
 
 function ShowEpisodes({
   show,
-  person,
+  initialAttendees,
   profiles,
   play,
 }: {
   show: string
-  person: string
+  initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
 }) {
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState<number>()
-  const [attendees, setAttendees] = useState([person])
+  const person = initialAttendees[0]
+  const [attendees, setAttendees] = useState(initialAttendees)
   useEffect(() => {
     let active = true
     if (seasons !== undefined) return
@@ -388,6 +361,20 @@ function Finder() {
   const [household, setHousehold] = useState('')
   const { screen, setScreen, open } = useScreen()
   const [target, setTarget] = useState<ReturnType<typeof readHandoff>>(null)
+  const [selected, setSelected] = useState<string>()
+  useEffect(() => {
+    if (!device.television) return
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlaying',
+      (id: string) => {
+        setScreen((current) =>
+          current.kind === 'shelf' ? afterViewing(current, id) : current,
+        )
+        setSelected(id)
+      },
+    )
+    return () => listener.remove()
+  }, [])
   const scroll = useRef<ScrollView>(null)
   const offset = useRef(0)
   const page =
@@ -415,8 +402,6 @@ function Finder() {
   const cardWidth = Math.floor(
     (width - 2 * gutter - (columns - 1) * 12) / columns,
   )
-  const [profiles, setProfiles] = useState<Profile[]>([])
-  const [selected, setSelected] = useState<string>()
   useEffect(() => {
     device.updates(false)
     if (device.television) {
@@ -439,6 +424,10 @@ function Finder() {
     void open(client.downloads)
   }
   function back() {
+    if (screen.kind === 'pair') {
+      setScreen({ kind: 'login' })
+      return true
+    }
     if (screen.kind === 'library') {
       downloads()
       return true
@@ -449,7 +438,7 @@ function Finder() {
     } else if (screen.search) {
       setSelected(undefined)
       setScreen({ ...screen, search: undefined })
-    } else setScreen({ kind: 'profiles', profiles, household })
+    } else void open(home)
     return true
   }
   useEffect(() => {
@@ -470,7 +459,7 @@ function Finder() {
           Alert.alert(
             'Sair deste aparelho?',
             device.television
-              ? 'Você vai precisar de um novo código para entrar.'
+              ? 'Entre de novo com a Casa ou peça outro código.'
               : 'Os downloads de todos os perfis serão apagados deste celular.',
             [
               { text: 'Cancelar', style: 'cancel' },
@@ -502,13 +491,21 @@ function Finder() {
             }}
           />
         )
+      case 'login':
+        return (
+          <Login
+            television={device.television}
+            signIn={(identifier, password) =>
+              void open(() => client.signIn(identifier, password))
+            }
+            refused={screen.refused}
+            pair={() => void open(client.challenge)}
+          />
+        )
       case 'error':
         return (
           <>
-            {button(
-              'Tentar novamente',
-              () => void open(device.television ? home : client.onlinePhone),
-            )}
+            {button('Tentar novamente', () => void open(home))}
             {!device.television && button('Downloads', downloads)}
           </>
         )
@@ -604,6 +601,9 @@ function Finder() {
             >
               <Text style={label}>Já confirmei</Text>
             </Choice>
+            <Choice onPress={back}>
+              <Text style={label}>Voltar à entrada</Text>
+            </Choice>
           </>
         )
       case 'profiles':
@@ -619,52 +619,55 @@ function Finder() {
                 </Choice>
               </>
             )}
-            <Text style={label}>Quem está assistindo?</Text>
-            {screen.profiles.map((profile, i) => (
-              <Choice
-                key={profile.person}
-                preferred={!i}
-                onPress={() =>
-                  void open(async (isCurrent) => {
-                    const { person } = profile
-                    setProfiles(screen.profiles)
-                    setHousehold(screen.household)
-                    setSelected(undefined)
-                    if (target) {
-                      const viewing = await handoffViewing(
-                        target,
-                        screen.household,
-                        profile,
-                        client,
-                      )
-                      if (!isCurrent()) return screen
-                      setTarget(null)
-                      if (viewing) device.view(JSON.stringify(viewing))
-                      else
-                        Alert.alert('Não foi possível encontrar esse episódio.')
-                      return screen
-                    }
-                    const shelf = await client.shelf(person)
-                    return {
-                      kind: 'shelf',
-                      shelf: shelf ?? {
-                        title: 'Sem filmes nas Prateleiras',
-                        films: [],
-                      },
-                      person,
-                    }
-                  })
-                }
-              >
-                <Text style={label}>{profile.name}</Text>
-              </Choice>
-            ))}
+            <Viewers
+              profiles={screen.profiles}
+              choose={(viewers) =>
+                void open(async (isCurrent) => {
+                  setHousehold(screen.household)
+                  setSelected(undefined)
+                  if (target) {
+                    const viewing = await handoffViewing(
+                      target,
+                      screen.household,
+                      viewers,
+                      client,
+                    )
+                    if (!isCurrent()) return screen
+                    setTarget(null)
+                    if (viewing) device.view(JSON.stringify(viewing))
+                    else
+                      Alert.alert('Não foi possível encontrar esse episódio.')
+                    return screen
+                  }
+                  const shelf =
+                    viewers.length === 1
+                      ? await client.shelf(viewers[0].person)
+                      : await client.group(viewers.map((v) => v.person))
+                  return {
+                    kind: 'shelf',
+                    shelf: shelf ?? {
+                      title: 'Sem filmes nas Prateleiras',
+                      films: [],
+                    },
+                    target: screen.target,
+                    viewers,
+                    profiles: screen.profiles,
+                  }
+                })
+              }
+            />
+            {screen.id && (
+              <Text style={label}>
+                Aparelho {screen.id.slice(-4).toUpperCase()}
+              </Text>
+            )}
             {!device.television && button('Downloads', downloads)}
             {signOut()}
           </>
         )
       case 'shelf': {
-        const { shelf, film, search } = screen
+        const { shelf, film, search, viewers, profiles } = screen
+        const attendees = viewers.map((v) => v.person)
         const films = search
           ? (search.films ?? [])
           : [...shelf.films, ...(shelf.series ?? [])]
@@ -685,21 +688,23 @@ function Finder() {
             setScreen((current) =>
               current === pending ? { ...screen, search: result } : current,
             )
-          void client.search(screen.person, query).then(
+          void client.search(attendees[0], query).then(
             (films) => finish({ query, films }),
             () => finish({ query, status: 'failed' }),
           )
         }
-        const view = (id?: string, episode?: Episode, attendees?: string[]) =>
+        const view = (
+          id?: string,
+          episode?: Episode,
+          participants = attendees,
+        ) =>
           device.view(
             JSON.stringify({
               household,
-              attendees: attendees ?? [screen.person],
+              attendees: participants,
+              target: screen.target,
               episode,
-              playbackProfile: episode
-                ? profiles.find((p) => p.person === screen.person)
-                    ?.playbackProfile
-                : undefined,
+              playbackProfile: episode ? viewers[0].playbackProfile : undefined,
               film: id,
               films: device.television
                 ? films
@@ -745,7 +750,7 @@ function Finder() {
                 <ShowEpisodes
                   show={film.id}
                   profiles={profiles}
-                  person={screen.person}
+                  initialAttendees={attendees}
                   play={(episode, attendees) =>
                     view(film.id, episode, attendees)
                   }
@@ -759,41 +764,52 @@ function Finder() {
                   </Text>
                 </Choice>
               )}
-              {film.kind !== 'show' && !device.television && (
-                <DownloadOptions
+              {film.kind !== 'show' && (
+                <Ratings
                   key={film.id}
-                  open={downloads}
-                  progress={
-                    transfer?.person === screen.person &&
-                    transfer.id === film.id
-                      ? transfer.progress
-                      : undefined
+                  viewers={viewers}
+                  save={(ratings) =>
+                    client.watched(film.id, attendees, ratings)
                   }
-                  save={(quality, cellular) => {
-                    if (transfer)
-                      throw Object.assign(new Error(), { code: 'busy' })
-                    setTransfer({
-                      person: screen.person,
-                      id: film.id,
-                      progress: '0%',
-                    })
-                    return client
-                      .download(
-                        {
-                          quality,
-                          household,
-                          person: screen.person,
-                          name:
-                            profiles.find((p) => p.person === screen.person)
-                              ?.name ?? screen.person,
-                          id: film.id,
-                          title: film.title,
-                        },
-                        cellular,
-                      )
-                      .finally(() => setTransfer(undefined))
-                  }}
                 />
+              )}
+              {film.kind !== 'show' && !device.television && (
+                <>
+                  {viewers.length > 1 && (
+                    <Text style={label}>Baixar para {viewers[0].name}</Text>
+                  )}
+                  <DownloadOptions
+                    key={`download-${film.id}`}
+                    open={downloads}
+                    progress={
+                      transfer?.person === viewers[0].person &&
+                      transfer.id === film.id
+                        ? transfer.progress
+                        : undefined
+                    }
+                    save={(quality, cellular) => {
+                      if (transfer)
+                        throw Object.assign(new Error(), { code: 'busy' })
+                      setTransfer({
+                        person: viewers[0].person,
+                        id: film.id,
+                        progress: '0%',
+                      })
+                      return client
+                        .download(
+                          {
+                            quality,
+                            household,
+                            id: film.id,
+                            title: film.title,
+                          },
+                          viewers,
+                          cellular,
+                        )
+                        .finally(() => setTransfer(undefined))
+                    }}
+                  />
+                </>
               )}
               {film.synopsis && <Text style={label}>{film.synopsis}</Text>}
             </>
@@ -859,7 +875,7 @@ function Finder() {
                 <Text accessibilityRole="header" style={label}>
                   {title}
                 </Text>
-                {device.television && (
+                {device.television && screen.target && (
                   <Choice onPress={() => view()}>
                     <Text style={label}>Receber do celular</Text>
                   </Choice>
@@ -916,6 +932,7 @@ function Finder() {
   }
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       ref={scroll}
       onScroll={
         page === 'shelf' || page === 'search'
@@ -939,12 +956,12 @@ function Finder() {
         <PhoneRemote
           film={screen.film?.kind === 'show' ? undefined : screen.film}
           household={household}
-          person={screen.person}
+          person={screen.viewers[0].person}
         />
       )}
       <View key={page} style={{ gap: 16 }}>
         {content()}
-        {['profiles', 'pair', 'error'].includes(screen.kind) && (
+        {['profiles', 'login', 'pair', 'error'].includes(screen.kind) && (
           <Choice onPress={() => device.updates(true)}>
             <Text style={label}>Versões e atualizações</Text>
           </Choice>

@@ -101,13 +101,14 @@ export function listenHandoff(
 export async function handoffViewing(
   target: Target,
   household: string,
-  { person, playbackProfile }: Profile,
+  viewers: readonly Profile[],
   client: ReturnType<typeof finderClient>,
 ) {
+  const { person, playbackProfile } = viewers[0]
   const viewing = {
     film: target.film,
     household,
-    attendees: [person],
+    attendees: viewers.map((viewer) => viewer.person),
     films: [],
     playbackProfile,
   }

@@ -15,6 +15,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class UpgradeTest {
+    @Test fun signInKeepsTheGrantAcrossRestartsAndOutOfTheBridgeResponse() {
+        val app = RuntimeEnvironment.getApplication()
+        val key = KeyGenerator.getInstance("AES").generateKey()
+        fun open() = FinderStore(app) { key }
+        val result = org.json.JSONObject("""{"deviceToken":"fixture.secret","id":"abcd"}""")
+        assertEquals("{}", open().acceptGrant(result))
+        assertEquals("fixture.secret", open().deviceToken())
+        assertThrows(IllegalStateException::class.java) {
+            open().acceptGrant(result.put("deviceToken", "other.secret"))
+        }
+        val sent = mutableListOf<String>()
+        open().logout { sent.add(it); throw java.io.IOException("offline") }
+        assertEquals(listOf("fixture.secret"), sent)
+        assertNull(open().deviceToken())
+        open().pair("fixture.new")
+        open().revoke("fixture.secret")
+        assertEquals("fixture.new", open().deviceToken())
+        open().revoke("fixture.new")
+        assertNull(open().deviceToken())
+    }
+
     @Test fun resumesTheOldInstallationAfterAnOfflineRetryAndRestart() {
         val app = RuntimeEnvironment.getApplication()
         val key = KeyGenerator.getInstance("AES").generateKey()
@@ -40,11 +61,11 @@ class UpgradeTest {
         assertEquals(token, store.deviceToken())
         assertEquals(FinderQualityPreference(720, false, 2.5), store.quality())
         val sent = mutableListOf<Int>()
-        store.drain { _ ->
+        store.drain(token) { _ ->
             if (sent.isEmpty()) { sent.add(0); 200 } else 503
         }
         repeat(2) {
-            open().drain { entry ->
+            open().drain(token) { entry ->
                 assertEquals("2026-11-20", entry.getString("day"))
                 sent.add(entry.getJSONArray("viewers").getJSONObject(0).getInt("rating"))
                 200
