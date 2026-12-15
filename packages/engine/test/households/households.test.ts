@@ -55,6 +55,7 @@ import {
   personState,
   billboardModel,
   pairTv,
+  signInDevice,
   setHouseholdLogin,
   signInHousehold,
   sharedProfiles,
@@ -1413,4 +1414,23 @@ test('two Casas cannot claim the same identifier or use each other’s login', a
   ).toEqual(['vera'])
   await refuses(f.run(sharedProfiles({ ...access, household: CASA })))
   await refuses(f.run(sharedShelves(access, 'bruno')))
+})
+
+test('Casa installations are individually revocable, cannot read keys and expire on reset without unpairing QR devices', async () => {
+  const f = useFixture()
+  const credentials = ['sala-azul', 'uma senha comprida'] as const
+  const reset = setHouseholdLogin(CASA, ...credentials)
+  await f.ok(reset, {}, AS_BRUNO)
+  await refuses(f.run(signInDevice('sala-azul', 'outra senha comprida')))
+  const first = await f.ok(signInDevice(...credentials))
+  const second = await f.ok(signInDevice(...credentials))
+  const qr = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
+  await refuses(f.run(tvDebrid(first.deviceToken)))
+  expect((await f.ok(tvProfiles(first.deviceToken))).target).toBe(false)
+  await f.ok(revokeTv(CASA, first.id), {}, AS_BRUNO)
+  await refuses(f.run(tvProfiles(first.deviceToken)))
+  expect((await f.ok(tvProfiles(second.deviceToken))).id).toBe(second.id)
+  await f.ok(reset, {}, AS_BRUNO)
+  await refuses(f.run(tvProfiles(second.deviceToken)))
+  expect((await f.ok(tvProfiles(qr.deviceToken))).target).toBe(true)
 })

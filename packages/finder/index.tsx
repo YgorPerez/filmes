@@ -4,7 +4,7 @@ import {
   playbackButtons,
   type RemoteFrame,
 } from './live'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   AppRegistry,
@@ -15,13 +15,13 @@ import {
   Image,
   NativeModules,
   Platform,
-  Pressable,
   ScrollView,
   TextInput,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native'
+import { Choice, label, Login, Viewers, Ratings } from './access'
 import { finderClient, type Home, type Profile, type ShelfData } from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
 import { Shelf, FilmIdentity, type Film } from './screens'
@@ -33,7 +33,7 @@ const device: {
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
 } = NativeModules.FinderDevice
-async function request(action: string, body?: { person: string }) {
+async function request(action: string, body?: Record<string, unknown>) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
   )
@@ -52,41 +52,11 @@ type Screen =
       kind: 'shelf'
       shelf: ShelfData
       film?: Film
-      person: string
+      target: boolean
+      viewers: Profile[]
       search?: Search
     }
 
-function Choice({
-  onPress,
-  children,
-  preferred = false,
-  width,
-}: {
-  onPress: () => void
-  children: ReactNode
-  preferred?: boolean
-  width?: number
-}) {
-  return (
-    <Pressable
-      focusable
-      hasTVPreferredFocus={preferred}
-      onPress={onPress}
-      style={({ pressed, focused }) => ({
-        width,
-        padding: 10,
-        borderRadius: 12,
-        borderWidth: 3,
-        borderColor: focused ? '#ffcb6b' : 'transparent',
-        backgroundColor: pressed ? '#9b1843' : '#2c1f28',
-        gap: 8,
-      })}
-    >
-      {children}
-    </Pressable>
-  )
-}
-const label = { color: 'white', fontSize: 18 }
 // Android TV skips EditText during directional navigation. Let the remote
 // select a normal focus target before opening the system keyboard.
 function SearchField({ field }: { field: TitleSearchField }) {
@@ -255,7 +225,6 @@ function Finder() {
   const cardWidth = Math.floor(
     (width - 2 * gutter - (columns - 1) * 12) / columns,
   )
-  const [profiles, setProfiles] = useState<Profile[]>([])
   const [selected, setSelected] = useState<string>()
   const open = useCallback(async (load: () => Promise<Screen>) => {
     setScreen({ kind: 'start' })
@@ -288,13 +257,17 @@ function Finder() {
     return () => subscription.remove()
   }, [screen, open])
   function back() {
+    if (screen.kind === 'pair') {
+      setScreen({ kind: 'login' })
+      return true
+    }
     if (screen.kind !== 'shelf') return false
     if (screen.film) {
       setScreen({ ...screen, film: undefined })
     } else if (screen.search) {
       setSelected(undefined)
       setScreen({ ...screen, search: undefined })
-    } else setScreen({ kind: 'profiles', profiles, household })
+    } else void open(home)
     return true
   }
   useEffect(() => {
@@ -322,6 +295,17 @@ function Finder() {
         )
       case 'error':
         return button('Tentar novamente', () => void open(home))
+      case 'login':
+        return (
+          <Login
+            television={device.television}
+            signIn={(identifier, password) =>
+              void open(() => client.signIn(identifier, password))
+            }
+            refused={screen.refused}
+            pair={() => void open(client.challenge)}
+          />
+        )
       case 'pair':
         return (
           <>
@@ -360,41 +344,46 @@ function Finder() {
             >
               <Text style={label}>Já confirmei</Text>
             </Choice>
+            <Choice onPress={back}>
+              <Text style={label}>Voltar à entrada</Text>
+            </Choice>
           </>
         )
       case 'profiles':
         return (
           <>
-            <Text style={label}>Quem está assistindo?</Text>
-            {screen.profiles.map(({ person, name }, i) => (
-              <Choice
-                key={person}
-                preferred={!i}
-                onPress={() =>
-                  void open(async () => {
-                    setProfiles(screen.profiles)
-                    setHousehold(screen.household)
-                    setSelected(undefined)
-                    const shelf = await client.shelf(person)
-                    return {
-                      kind: 'shelf',
-                      shelf: shelf ?? {
-                        title: 'Sem filmes nas Prateleiras',
-                        films: [],
-                      },
-                      person,
-                    }
-                  })
-                }
-              >
-                <Text style={label}>{name}</Text>
-              </Choice>
-            ))}
+            <Viewers
+              profiles={screen.profiles}
+              choose={(viewers) =>
+                void open(async () => {
+                  setHousehold(screen.household)
+                  setSelected(undefined)
+                  const shelf =
+                    viewers.length === 1
+                      ? await client.shelf(viewers[0].person)
+                      : await client.group(viewers.map((v) => v.person))
+                  return {
+                    kind: 'shelf',
+                    shelf: shelf ?? {
+                      title: 'Sem filmes nas Prateleiras',
+                      films: [],
+                    },
+                    target: screen.target,
+                    viewers,
+                  }
+                })
+              }
+            />
+            {screen.id && (
+              <Text style={label}>
+                Aparelho {screen.id.slice(-4).toUpperCase()}
+              </Text>
+            )}
             <Choice
               onPress={() =>
                 Alert.alert(
                   'Sair deste aparelho?',
-                  'Você vai precisar de um novo código para entrar.',
+                  'Entre de novo com a Casa ou peça outro código.',
                   [
                     { text: 'Cancelar', style: 'cancel' },
                     {
@@ -414,7 +403,8 @@ function Finder() {
           </>
         )
       case 'shelf': {
-        const { shelf, film, search } = screen
+        const { shelf, film, search, viewers } = screen
+        const attendees = viewers.map((v) => v.person)
         const films = search ? (search.films ?? []) : shelf.films
         const title = search ? 'Busca' : shelf.title
         function submit(query: string) {
@@ -433,7 +423,7 @@ function Finder() {
             setScreen((current) =>
               current === pending ? { ...screen, search: result } : current,
             )
-          void client.search(screen.person, query).then(
+          void client.search(attendees[0], query).then(
             (films) => finish({ query, films }),
             () => finish({ query, status: 'failed' }),
           )
@@ -442,7 +432,8 @@ function Finder() {
           device.view(
             JSON.stringify({
               household,
-              attendees: [screen.person],
+              attendees,
+              target: screen.target,
               film: id,
               films: device.television
                 ? films
@@ -492,6 +483,14 @@ function Finder() {
                       : 'Assistir neste celular'}
                   </Text>
                 </Choice>
+              )}
+              {film.kind !== 'show' && (
+                <Ratings
+                  viewers={viewers}
+                  save={(ratings) =>
+                    client.watched(film.id, attendees, ratings)
+                  }
+                />
               )}
               {film.synopsis && <Text style={label}>{film.synopsis}</Text>}
             </>
@@ -557,7 +556,7 @@ function Finder() {
                 <Text accessibilityRole="header" style={label}>
                   {title}
                 </Text>
-                {device.television && (
+                {device.television && screen.target && (
                   <Choice onPress={() => view()}>
                     <Text style={label}>Receber do celular</Text>
                   </Choice>
@@ -596,6 +595,7 @@ function Finder() {
   }
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       ref={scroll}
       onScroll={
         page === 'shelf' || page === 'search'
@@ -619,12 +619,12 @@ function Finder() {
         <PhoneRemote
           film={screen.film?.kind === 'show' ? undefined : screen.film}
           household={household}
-          person={screen.person}
+          person={screen.viewers[0].person}
         />
       )}
       <View key={page} style={{ gap: 16 }}>
         {content()}
-        {['profiles', 'pair', 'error'].includes(screen.kind) && (
+        {['profiles', 'login', 'pair', 'error'].includes(screen.kind) && (
           <Choice onPress={() => device.updates(true)}>
             <Text style={label}>Versões e atualizações</Text>
           </Choice>

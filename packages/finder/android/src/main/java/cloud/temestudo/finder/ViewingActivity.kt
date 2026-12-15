@@ -86,12 +86,14 @@ class ViewingActivity : Activity() {
                 play(films.getJSONObject(i).getString("id"))
             }.show()
         }
-        access = button("Controles") { disconnect() }
+        val receiver = session.optBoolean("target")
+        if (receiver) access = button("Controles") { disconnect() }
         button("Sair") { finish() }
         layout.addView(actions)
         setContentView(layout)
         if (session.has("film")) play(session.getString("film"))
         else status.text = "Escolha o filme no celular e peça para controlar esta TV."
+        if (!receiver) return
         connect()
         main.post(object : Runnable {
             override fun run() {
@@ -176,7 +178,7 @@ class ViewingActivity : Activity() {
 
     private fun savePosition(completed: Boolean = false) {
         // The position endpoint accepts only a paired TV receiver until #1858.
-        if (!isTelevision()) return
+        if (!isTelevision() || !session.optBoolean("target")) return
         val body = player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
         if (completed) body.put("position", 0)
         worker.execute {

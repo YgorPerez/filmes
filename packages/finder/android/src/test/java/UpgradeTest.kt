@@ -15,6 +15,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class UpgradeTest {
+    @Test fun signInKeepsTheGrantAcrossRestartsAndOutOfTheBridgeResponse() {
+        val app = RuntimeEnvironment.getApplication()
+        val key = KeyGenerator.getInstance("AES").generateKey()
+        fun open() = FinderStore(app) { key }
+        val result = org.json.JSONObject("""{"deviceToken":"fixture.secret","id":"abcd"}""")
+        assertEquals("{}", open().acceptGrant(result))
+        assertEquals("fixture.secret", open().deviceToken())
+        open().signOut()
+        assertNull(open().deviceToken())
+    }
+
     @Test fun resumesTheOldInstallationAfterAnOfflineRetryAndRestart() {
         val app = RuntimeEnvironment.getApplication()
         val key = KeyGenerator.getInstance("AES").generateKey()

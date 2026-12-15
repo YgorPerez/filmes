@@ -16,6 +16,7 @@ import {
   type ErrorReason,
   type CsvPreview,
   setHouseholdDebrid,
+  setHouseholdLogin,
   removeHouseholdMember,
   type Vars,
 } from '@filmes/engine'
@@ -2564,4 +2565,35 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
     })
   })
   expect((await api('resolver', deviceToken, playback)).status).toBe(401)
+})
+
+test('Casa device credentials grant viewing and ratings without cookies or a legacy service key', async () => {
+  const { engine, api, act } = tvPairingSetup(useFixture())
+  const credentials = {
+    identifier: 'sala-bruno',
+    password: 'uma senha da fixture',
+  }
+  await engine.run(
+    setHouseholdLogin(tvCasa, credentials.identifier, credentials.password),
+    { owner: 'bruno' },
+  )
+  expect(
+    (await api('entrar', undefined, { ...credentials, password: 'errada' }))
+      .status,
+  ).toBe(401)
+  const login = await api('entrar', undefined, credentials)
+  expect(login.status).toBe(200)
+  expect(login.headers.has('set-cookie')).toBe(false)
+  expect(login.headers.get('cache-control')).toContain('no-store')
+  const grant = (await login.json()) as { deviceToken: string; id: string }
+  expect(Object.keys(grant).sort()).toEqual(['deviceToken', 'id'])
+  const token = grant.deviceToken
+  expect((await api('debrid', token)).status).toBe(401)
+  const viewing = {
+    film: 'tt9000102',
+    viewers: [{ person: 'iara', rating: 8 }],
+  }
+  expect((await api('assistida', token, viewing)).status).toBe(200)
+  await act('', tvOwner, tvOrigin, grant.id)
+  expect((await api('assistida', token, viewing)).status).toBe(401)
 })

@@ -67,6 +67,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             try {
                 if (action == "sair") {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
+                    pending = null
                     store.signOut()
                     promise.resolve("{}")
                     return@execute
@@ -78,8 +79,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 val (status, data) = when (action) {
                     "codigo" -> request(action, null)
+                    "entrar" -> request(action, null, requireNotNull(body))
                     "token" -> request(action, requireNotNull(pending))
-                    "perfis", "prateleiras", "buscar" -> request(action, requireNotNull(token), body)
+                    "perfis", "prateleiras", "buscar", "sessao", "assistida" -> request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
                 if (status !in 200..299) {
@@ -94,10 +96,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         promise.resolve(screen.toString())
                         return@execute
                     }
-                    "token" -> if (status == 200) {
-                        store.pair(result.getString("deviceToken"))
-                        pending = null
-                        promise.resolve("{}")
+                    "token", "entrar" -> {
+                        if (action == "token" && status == 202) {
+                            promise.resolve("""{"status":"pending"}""")
+                        } else {
+                            require(status == 200)
+                            pending = null
+                            promise.resolve(store.acceptGrant(result))
+                        }
                         return@execute
                     }
                 }

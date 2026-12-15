@@ -13,7 +13,10 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
 
     fun deviceToken() = preferences.read(0)
     fun signOut() = preferences.write(0, null)
-    fun pair(token: String) = preferences.write(0, token)
+    fun acceptGrant(response: JSONObject): String {
+        preferences.write(0, response.getString("deviceToken"))
+        return "{}"
+    }
     fun quality() = settings.read()
 
     // The 1085 WatchDelivery envelope. Never send one Casa's activity to another.

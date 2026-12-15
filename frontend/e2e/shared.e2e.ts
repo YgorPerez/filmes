@@ -102,6 +102,21 @@ test(
     test.setTimeout(90000)
     const setup = await configureCasa(page, info)
     const { slug, identifier, password } = setup
+    const installation = await page.request.post('/api/tv/entrar', {
+      data: { identifier, password },
+    })
+    expect(installation.status()).toBe(200)
+    const { deviceToken } = (await installation.json()) as {
+      deviceToken: string
+    }
+    const headers = { authorization: 'Bearer ' + deviceToken }
+    const profiles = () => page.request.get('/api/tv/perfis', { headers })
+    expect((await profiles()).status()).toBe(200)
+    const admin = await page.request.post('/api/casa/salvar', {
+      headers: { ...headers, origin: new URL(page.url()).origin },
+      form: { casa: slug, identificador: identifier, senha: password },
+    })
+    expect(admin.status()).toBe(403)
     await page.goto('/entrar')
     await page.getByRole('link', { name: 'Entrar com uma Casa' }).click()
     await snap(page, info, 'sign-in')
@@ -152,6 +167,7 @@ test(
         owner: 'bruno',
       }),
     )
+    expect((await profiles()).status()).toBe(401)
     await page.goto('/perfis?pessoa=iara')
     await expect(
       page.getByRole('button', { name: 'Entrar na Casa' }),

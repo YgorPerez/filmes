@@ -15,14 +15,29 @@ export type Profile = {
 export type ShelfData = { title: string; films: readonly Film[] }
 
 type Request = (
-  action: 'buscar' | 'perfis' | 'prateleiras' | 'codigo' | 'token',
-  body?: { person: string; query?: string },
+  action:
+    | 'sessao'
+    | 'assistida'
+    | 'entrar'
+    | 'buscar'
+    | 'perfis'
+    | 'prateleiras'
+    | 'codigo'
+    | 'token',
+  body?: Record<string, unknown>,
 ) => Promise<unknown>
 
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
+  | { kind: 'login'; refused?: boolean }
   | Pairing
-  | { kind: 'profiles'; profiles: Profile[]; household: string }
+  | {
+      kind: 'profiles'
+      target: boolean
+      id?: string
+      profiles: Profile[]
+      household: string
+    }
 
 function needsPairing(error: unknown) {
   return error instanceof Object && 'code' in error && error.code === 'pair'
@@ -31,25 +46,47 @@ function needsPairing(error: unknown) {
 export function finderClient(request: Request) {
   async function home(): Promise<Home> {
     try {
-      const { profiles, household } = (await request('perfis')) as {
+      const { profiles, household, id, target } = (await request('perfis')) as {
         profiles: Profile[]
         household: string
+        target?: boolean
+        id?: string
       }
-      return { kind: 'profiles', profiles, household }
+      return {
+        kind: 'profiles',
+        profiles,
+        household,
+        target: target === true,
+        ...(id && { id }),
+      }
     } catch (error) {
       if (!needsPairing(error)) throw error
-      const { code, url, qr } = (await request('codigo')) as Pairing
-      return { kind: 'pair', code, url, qr }
+      return { kind: 'login' }
     }
+  }
+  async function challenge(): Promise<Pairing> {
+    const { code, url, qr } = (await request('codigo')) as Pairing
+    return { kind: 'pair', code, url, qr }
   }
   return {
     home,
+    challenge,
+    async signIn(identifier: string, password: string): Promise<Home> {
+      try {
+        await request('entrar', { identifier, password })
+      } catch (error) {
+        if (!needsPairing(error)) throw error
+        return { kind: 'login', refused: true }
+      }
+      return home()
+    },
     async resume(pair: Pairing): Promise<Home> {
       try {
         const { status } = (await request('token')) as { status?: string }
         if (status === 'pending') return pair
       } catch (error) {
         if (!needsPairing(error)) throw error
+        return challenge()
       }
       return home()
     },
@@ -64,6 +101,20 @@ export function finderClient(request: Request) {
       })) as ShelfData
       if (!Array.isArray(films)) throw new Error('Invalid search response')
       return films
+    },
+    async group(attendees: string[]): Promise<ShelfData> {
+      const { films } = (await request('sessao', { attendees })) as ShelfData
+      return { title: 'Para o grupo', films }
+    },
+    async watched(
+      film: string,
+      attendees: string[],
+      ratings: Record<string, number>,
+    ) {
+      const viewers = attendees.map((person) =>
+        ratings[person] ? { person, rating: ratings[person] } : { person },
+      )
+      await request('assistida', { film, viewers })
     },
     async shelf(person: string) {
       const { shelves } = (await request('prateleiras', { person })) as {

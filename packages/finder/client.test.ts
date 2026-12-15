@@ -100,7 +100,7 @@ await test('returning from Google keeps the code until approval and opens the ch
       }
     throw Object.assign(new Error('Pair this device'), { code: 'pair' })
   })
-  const start = await client.home()
+  const start = await client.challenge()
   assert.equal(start.kind, 'pair')
   assert.equal(
     start.url,
@@ -110,6 +110,7 @@ await test('returning from Google keeps the code until approval and opens the ch
   approved = true
   assert.deepEqual(await client.resume(start), {
     kind: 'profiles',
+    target: false,
     household: 'casa-do-bruno',
     profiles: [{ person: 'bruno', name: 'Bruno' }],
   })
@@ -144,4 +145,76 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   assert.deepEqual(await client.search('bruno', ' Vila '), [show])
   assert.deepEqual(await client.search('bruno', 'zzzz'), [])
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
+})
+
+await test('an unpaired installation can enter a Casa before requesting a QR challenge', async () => {
+  let installed = false
+  const client = finderClient(async (action, body) => {
+    if (action === 'entrar') {
+      assert.deepEqual(body, {
+        identifier: 'sala-azul',
+        password: ' uma senha comprida ',
+      })
+      installed = true
+      return {}
+    }
+    assert.equal(action, 'perfis')
+    if (!installed) throw Object.assign(new Error(), { code: 'pair' })
+    return {
+      household: 'casa-do-bruno',
+      profiles: [{ person: 'iara', name: 'Iara' }],
+      id: '1234abcd',
+    }
+  })
+  assert.deepEqual(await client.home(), { kind: 'login' })
+  assert.deepEqual(await client.signIn('sala-azul', ' uma senha comprida '), {
+    kind: 'profiles',
+    target: false,
+    household: 'casa-do-bruno',
+    profiles: [{ person: 'iara', name: 'Iara' }],
+    id: '1234abcd',
+  })
+})
+
+await test('a group opens its own recommendations and records one rating per chosen viewer', async () => {
+  const attendees = ['iara', 'bruno']
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
+  const client = finderClient(async (action, body) => {
+    if (action === 'sessao') {
+      assert.deepEqual(body, { attendees })
+      return { session: 'fixture', films: [film] }
+    }
+    assert.equal(action, 'assistida')
+    assert.deepEqual(body, {
+      film: film.id,
+      viewers: [{ person: 'iara', rating: 9 }, { person: 'bruno' }],
+    })
+    return { watched: '2026-11-20' }
+  })
+  assert.deepEqual((await client.group(attendees)).films, [film])
+  await client.watched(film.id, attendees, { iara: 9 })
+})
+
+await test('only an approved receiver gets the TV controls', async () => {
+  for (const target of [false, true]) {
+    const client = finderClient(async () => ({
+      household: 'casa-do-bruno',
+      profiles: [],
+      target,
+    }))
+    const screen = await client.home()
+    assert.equal(screen.kind, 'profiles')
+    assert.equal(screen.target, target)
+  }
+})
+
+await test('a refused password stays on the Casa form without requesting a pairing code', async () => {
+  const client = finderClient(async (action) => {
+    assert.equal(action, 'entrar')
+    throw Object.assign(new Error(), { code: 'pair' })
+  })
+  assert.deepEqual(await client.signIn('sala', 'incorreta'), {
+    kind: 'login',
+    refused: true,
+  })
 })
