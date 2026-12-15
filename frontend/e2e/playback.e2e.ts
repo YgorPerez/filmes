@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { personRate, personView } from '@filmes/engine'
 import {
   engineRun,
@@ -315,33 +316,7 @@ test('a media error after playback keeps the pause and manual subtitles', async 
     .toEqual([true, 13, 'showing'])
 })
 
-test('automatic subtitles follow audio across sources until manually enabled or disabled', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
-    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
-      get(this: HTMLVideoElement) {
-        if (!lists.has(this))
-          lists.set(
-            this,
-            Object.assign(new EventTarget(), {
-              length: 2,
-              0: { language: 'en', enabled: true },
-              1: { language: 'pt', enabled: false },
-            }),
-          )
-        return lists.get(this)
-      },
-    })
-  })
-  await loginAsBruno(page)
-  await page.goto('/filme/tt9000102')
-  const start = page.getByRole('button', {
-    name: /Reproduzir filme|Continuar de/,
-  })
-  await reactHydrated(start)
-  await start.click()
+function playbackTracks(page: Page) {
   const video = page.getByLabel('Reprodução do filme')
   async function switchSource(name: string) {
     await page.getByText('Trocar fonte', { exact: true }).click()
@@ -381,6 +356,38 @@ test('automatic subtitles follow audio across sources until manually enabled or 
       return v.textTracks[0]?.mode
     }, code)
   }
+  return { switchSource, switchAudio, addSubtitles }
+}
+
+test('automatic subtitles follow audio across sources until manually enabled or disabled', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
+    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
+      get(this: HTMLVideoElement) {
+        if (!lists.has(this))
+          lists.set(
+            this,
+            Object.assign(new EventTarget(), {
+              length: 2,
+              0: { language: 'en', enabled: true },
+              1: { language: 'pt', enabled: false },
+            }),
+          )
+        return lists.get(this)
+      },
+    })
+  })
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /Reproduzir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  const { switchSource, switchAudio, addSubtitles } = playbackTracks(page)
   expect(await addSubtitles()).toBe('showing')
   await switchSource('Fonte 2')
   expect(await addSubtitles()).toBe('showing')
