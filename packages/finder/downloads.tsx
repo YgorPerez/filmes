@@ -34,29 +34,80 @@ function Action({
 export function Library({
   name,
   films,
+  retry,
   play,
 }: {
   name: string
   films: Download[]
+  retry: (id: string) => Promise<void>
   play: (id: string) => void
 }) {
+  const [error, fail] = useState(false)
   return (
     <>
       <Text accessibilityRole="header" style={{ ...label, fontSize: 25 }}>
         Downloads de {name}
       </Text>
       <Text style={{ ...label, color: '#d8ccd0' }}>
-        Disponíveis sem internet neste celular
+        Os downloads concluídos ficam disponíveis sem internet.
       </Text>
-      {films.map((film) => (
-        <Action
-          key={film.id}
-          title={
-            'Assistir · ' + film.title + ' · ' + qualityLabel(film.quality)
-          }
-          run={() => play(film.id)}
-        />
-      ))}
+      {films.map((film) => {
+        const title = film.title + ' · ' + qualityLabel(film.quality)
+        const { progress } = film
+        if (!progress)
+          return (
+            <Action
+              key={film.id}
+              title={'Assistir · ' + title}
+              run={() => play(film.id)}
+            />
+          )
+        const failed = progress === 'wifi' || progress === 'failed'
+        return (
+          <View key={film.id} style={{ gap: 8 }}>
+            <Text style={label}>{title}</Text>
+            <Text style={{ ...label, color: '#ffcb6b' }}>
+              {progress === 'wifi'
+                ? 'Conecte-se ao Wi-Fi.'
+                : failed
+                  ? 'Download interrompido.'
+                  : progress === 'queued'
+                    ? 'Na fila'
+                    : 'Baixando · ' + progress}
+            </Text>
+            {failed && (
+              <Action
+                title="Tentar novamente"
+                run={() => {
+                  fail(false)
+                  void retry(film.id).catch(() => fail(true))
+                }}
+              />
+            )}
+          </View>
+        )
+      })}
+      {error && (
+        <Text accessibilityRole="alert" style={label}>
+          Não foi possível reiniciar o download.
+        </Text>
+      )}
+    </>
+  )
+}
+
+export function EpisodeDownload({
+  title,
+  save,
+}: {
+  title: string
+  save: (quality: number, cellular: boolean) => Promise<void>
+}) {
+  const [expanded, toggle] = useState(false)
+  return (
+    <>
+      <Action title={title} selected={expanded} run={() => toggle(!expanded)} />
+      {expanded && <DownloadOptions save={save} />}
     </>
   )
 }
@@ -68,7 +119,7 @@ export function DownloadOptions({
 }: {
   save: (quality: number, cellular: boolean) => Promise<unknown>
   progress?: string
-  open: () => void
+  open?: () => void
 }) {
   const [quality, choose] = useState(0)
   const [cellular, allow] = useState(false)
@@ -89,7 +140,7 @@ export function DownloadOptions({
       )
     }
   }
-  if (complete) return <Action title="Ver downloads" run={open} />
+  if (complete && open) return <Action title="Ver downloads" run={open} />
   if (progress)
     return (
       <Text accessibilityLiveRegion="polite" style={label}>

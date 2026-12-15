@@ -105,12 +105,25 @@ open class ViewingActivity : Activity() {
             layout.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             setContentView(layout)
             if (offline) {
-                val file = DownloadStore(this).file(session.getString("person"), film) ?: return finish()
-                status.visibility = View.GONE
-                requireNotNull(phone).prepare(JSONObject().put("url", file.absolutePath), 0) {
-                    status.text = "Não foi possível reproduzir o filme baixado."
-                    status.visibility = View.VISIBLE
+                val local = requireNotNull(phone)
+                val store = DownloadStore(this)
+                val person = session.getString("person")
+                var current = store.library(person).firstOrNull { it.id == film } ?: return finish()
+                fun startLocal() {
+                    val file = store.file(person, current.id) ?: return finish()
+                    status.visibility = View.GONE
+                    local.prepare(JSONObject().put("url", file.absolutePath), 0, complete = advance@{
+                        val show = current.show ?: return@advance
+                        current = store.library(person).firstOrNull {
+                            it.show == show && it.season == current.season && it.number == current.number + 1
+                        } ?: return@advance
+                        startLocal()
+                    }) {
+                        status.text = "Não foi possível reproduzir o filme baixado."
+                        status.visibility = View.VISIBLE
+                    }
                 }
+                startLocal()
                 return
             }
             sourceButton = Button(this).apply {

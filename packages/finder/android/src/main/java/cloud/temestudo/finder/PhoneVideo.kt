@@ -115,7 +115,7 @@ class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -
         ready: (JSONObject, android.media.MediaPlayer) -> Unit = { _, _ -> },
         complete: () -> Unit = {}, restoring: () -> Unit = {}, failed: () -> Unit
     ) {
-        previous = prepared?.let { Playback(it, currentPosition.coerceAtLeast(0), isPlaying) }
+        previous = prepared?.takeUnless { completed }?.let { Playback(it, currentPosition.coerceAtLeast(0), isPlaying) }
         prepared = null
         val last = previous
         fun load(playback: Playback, fallback: Playback? = null) {
