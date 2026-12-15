@@ -12,6 +12,7 @@ export type Profile = {
     subtitleStyle: string
   }
 }
+export type Download = Pick<Film, 'id' | 'title'> & { quality: number }
 export type Episode = {
   episode: string
   season: number
@@ -33,10 +34,17 @@ type Request = (
     | 'perfis'
     | 'prateleiras'
     | 'codigo'
-    | 'token',
+    | 'token'
+    | 'downloads'
+    | 'download',
   body?: { person: string; query?: string; show?: string },
 ) => Promise<unknown>
 
+export type Downloads = {
+  kind: 'downloads'
+  profiles: Pick<Profile, 'person' | 'name'>[]
+  revoked?: boolean
+}
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
   | Pairing
@@ -47,21 +55,58 @@ function needsPairing(error: unknown) {
 }
 
 export function finderClient(request: Request) {
+  async function downloads(): Promise<Downloads> {
+    return {
+      kind: 'downloads',
+      profiles: (await request('downloads')) as Downloads['profiles'],
+    }
+  }
+  async function connected(): Promise<Home> {
+    const { profiles, household } = (await request('perfis')) as {
+      profiles: Profile[]
+      household: string
+    }
+    return { kind: 'profiles', profiles, household }
+  }
+  async function pair(): Promise<Pairing> {
+    const { code, url, qr } = (await request('codigo')) as Pairing
+    return { kind: 'pair', code, url, qr }
+  }
   async function home(): Promise<Home> {
     try {
-      const { profiles, household } = (await request('perfis')) as {
-        profiles: Profile[]
-        household: string
-      }
-      return { kind: 'profiles', profiles, household }
+      return await connected()
     } catch (error) {
       if (!needsPairing(error)) throw error
-      const { code, url, qr } = (await request('codigo')) as Pairing
-      return { kind: 'pair', code, url, qr }
+      return pair()
+    }
+  }
+  async function onlinePhone(): Promise<Downloads | Home> {
+    try {
+      return await connected()
+    } catch (error) {
+      if (!needsPairing(error)) throw error
+      const local = await downloads()
+      return local.profiles.length ? { ...local, revoked: true } : pair()
     }
   }
   return {
     home,
+    downloads,
+    onlinePhone,
+    download(
+      film: Download & { person: string; name: string; household: string },
+      cellular = false,
+    ) {
+      const body = { ...film, cellular }
+      return request('download', body)
+    },
+    async library(person: string) {
+      return (await request('downloads', { person })) as Download[]
+    },
+    async startPhone() {
+      const local = await downloads()
+      return local.profiles.length ? local : onlinePhone()
+    },
     async resume(pair: Pairing): Promise<Home> {
       try {
         const { status } = (await request('token')) as { status?: string }
