@@ -1481,6 +1481,12 @@ const validOffset = (n: unknown): n is number =>
 const validId = (value: unknown, pattern: RegExp): value is string =>
   typeof value === 'string' && pattern.test(value)
 
+function playbackTarget({ household, film }: Record<string, unknown>) {
+  if (!validId(household, /^[a-z0-9-]+$/) || !validId(film, /^tt[0-9]{7,10}$/))
+    return null
+  return { household, film }
+}
+
 function playbackRequest(body: Record<string, unknown>) {
   const { season, episode } = body
   if (
@@ -1488,15 +1494,10 @@ function playbackRequest(body: Record<string, unknown>) {
     !(positive(season) && positive(episode))
   )
     return null
-  const { household, film, attendees, from = 0 } = body
-  if (
-    !validId(household, /^[a-z0-9-]+$/) ||
-    !validId(film, /^tt[0-9]{7,10}$/) ||
-    !strings(attendees) ||
-    !validOffset(from)
-  )
-    return null
-  return { household, film, attendees, from, season, episode }
+  const target = playbackTarget(body)
+  const { attendees, from = 0 } = body
+  if (!target || !strings(attendees) || !validOffset(from)) return null
+  return { ...target, attendees, from, season, episode }
 }
 
 function playbackSources({
@@ -1648,6 +1649,15 @@ async function debrid(engine: Engine, token: string) {
 const personalAction = (action: string) =>
   action === 'resolver' || action === 'posicao' || action === 'assistida'
 
+function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
+  return (
+    Array.isArray(viewers) &&
+    viewers.length === 1 &&
+    viewer(viewers[0]) &&
+    viewers[0].person === owner.person
+  )
+}
+
 async function personalPlayback(
   engine: Engine,
   action: string,
@@ -1655,13 +1665,10 @@ async function personalPlayback(
   owner: Owner,
 ) {
   if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
-  const { household, film, viewers, day, person, position } = body
-  if (
-    !validId(household, /^[a-z0-9-]+$/) ||
-    !validId(film, /^tt[0-9]{7,10}$/) ||
-    !hasFilmSource(household, film)
-  )
-    return invalid()
+  const target = playbackTarget(body)
+  if (!target || !hasFilmSource(target.household, target.film)) return invalid()
+  const { household, film } = target
+  const { viewers, day, person, position } = body
   const session = { owner: owner.person }
   if (action === 'posicao' && person === owner.person && validOffset(position))
     return result(
@@ -1670,12 +1677,21 @@ async function personalPlayback(
         session,
       ),
     )
+  if (action !== 'assistida') return invalid()
+  return personalWatch(engine, household, film, owner, viewers, day)
+}
+
+async function personalWatch(
+  engine: Engine,
+  household: string,
+  film: string,
+  owner: Owner,
+  viewers: unknown,
+  day: unknown,
+) {
+  const session = { owner: owner.person }
   if (
-    action === 'assistida' &&
-    Array.isArray(viewers) &&
-    viewers.length === 1 &&
-    viewer(viewers[0]) &&
-    viewers[0].person === owner.person &&
+    soleViewer(viewers, owner) &&
     (day === undefined || typeof day === 'string')
   )
     return result(

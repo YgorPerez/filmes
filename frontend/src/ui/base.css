@@ -229,3 +229,23 @@
     margin-inline-start: max(0px, calc((100% - var(--container-wide)) / 2));
   }
 }
+
+/* The viewer's subtitle palette from FinderPlaybackPlan, independent of the page theme. */
+video[data-subtitle-style='white']::cue {
+  color: white;
+}
+video[data-subtitle-style='yellow']::cue {
+  color: #ffeb3b;
+}
+video[data-subtitle-style='cyan']::cue {
+  color: #4dd0e1;
+}
+video[data-subtitle-style='green']::cue {
+  color: #8bc34a;
+}
+video[data-subtitle-size='small']::cue {
+  font-size: 80%;
+}
+video[data-subtitle-size='large']::cue {
+  font-size: 130%;
+}

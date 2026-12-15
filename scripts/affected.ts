@@ -117,7 +117,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/edit-attendees|session-edit|attendee/, ['edit-attendees.e2e.ts']],
   [/export/, ['export.e2e.ts']],
   [/feedback|contar|tonight/, ['feedback.e2e.ts']],
-  [/film-player|playback|film-view|film-page|household/, ['playback.e2e.ts']],
+  [/film-watch|playback|film-view|film-page|household/, ['playback.e2e.ts']],
   [/film-page|film-details|film-view|film-actions|filme/, ['film-page.e2e.ts']],
   [/follow|feed|seguindo|seguidores/, ['follow-feed.e2e.ts']],
   [/gallery|galeria|shelves|prateleira|explore|explorar/, ['gallery.e2e.ts']],

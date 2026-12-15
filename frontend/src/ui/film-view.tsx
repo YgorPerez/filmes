@@ -18,7 +18,6 @@ import type {
   PredictionBreakdown,
 } from '@filmes/engine'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
-import { FilmPlayer } from './film-player'
 import { useId, type ReactNode, useState, useContext, useEffect } from 'react'
 import { BILLBOARD, SESSION_SHEET } from './billboard-lines'
 import { InlineIcon, Icon, type IconName } from './ds/icons'
@@ -84,7 +83,7 @@ import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
 import { RatingScale } from './rating-scale'
-import { FilmWatchForm } from './film-watch'
+import { FilmPlayer, FilmWatchForm } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
 import {
   QueryClientContext,

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { FilmPlayer } from './film-player'
+import { FilmPlayer } from './film-watch'
 import { light } from './ds/theme-decorators'
 
 const meta = {
