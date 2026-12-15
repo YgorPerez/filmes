@@ -2304,6 +2304,16 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
   )
   const resolve = (changes: object = {}) =>
     api('resolver', deviceToken, { ...playback, ...changes })
+  for (const quality of [
+    null,
+    '720',
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
+    expect((await resolve({ quality })).status).toBe(400)
+  }
   expect((await resolve({ quality: 1080 })).status).toBe(404)
   expect(await (await resolve({ quality: 720 })).json()).toEqual({
     url: 'https://media.example/backup.mp4',

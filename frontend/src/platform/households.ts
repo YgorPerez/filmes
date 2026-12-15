@@ -1486,8 +1486,7 @@ const validId = (value: unknown, pattern: RegExp): value is string =>
   typeof value === 'string' && pattern.test(value)
 
 function playbackRequest(body: Record<string, unknown>) {
-  const { season, episode, quality } = body
-  if (quality !== undefined && !positive(quality)) return null
+  const { season, episode } = body
   if (
     (season !== undefined || episode !== undefined) &&
     !(positive(season) && positive(episode))
@@ -1501,7 +1500,7 @@ function playbackRequest(body: Record<string, unknown>) {
     !validOffset(from)
   )
     return null
-  return { household, film, attendees, from, season, episode, quality }
+  return { household, film, attendees, from, season, episode }
 }
 
 function playbackSources({
@@ -1509,7 +1508,6 @@ function playbackSources({
   film,
   season,
   episode,
-  quality,
 }: NonNullable<ReturnType<typeof playbackRequest>>) {
   const config = process.env.FILMES_PLAYBACK_SOURCES
   if (config === undefined) return null
@@ -1526,8 +1524,7 @@ function playbackSources({
       s.household === household &&
       s.film === film &&
       s.season === season &&
-      s.episode === episode &&
-      (quality === undefined || s.quality === quality),
+      s.episode === episode,
   )
 }
 
@@ -1540,6 +1537,16 @@ const sameService = (
   key: string,
 ) => credential?.service === 'premiumize' && credential.key === key
 
+const validDownloadQuality = (
+  quality: unknown,
+): quality is number | undefined => quality === undefined || positive(quality)
+
+function sourcesForQuality(sources: PlaybackSource[], quality?: number) {
+  return quality === undefined
+    ? sources
+    : sources.filter((source) => source.quality === quality)
+}
+
 async function resolvePlayback(
   engine: Engine,
   token: string | null,
@@ -1547,7 +1554,8 @@ async function resolvePlayback(
   owner?: Owner,
 ) {
   const request = playbackRequest(body)
-  if (!request) return invalid()
+  const { quality } = body
+  if (!request || !validDownloadQuality(quality)) return invalid()
   const { household, attendees, from } = request
   const authorizePlayback = () =>
     engine.run(
@@ -1559,8 +1567,9 @@ async function resolvePlayback(
     return ['not_found', 'unknown_household'].includes(access.output.error.code)
       ? response({ error: 'unauthorized' }, 401)
       : response({ error: 'unavailable' }, 503)
-  const options = playbackSources(request)
-  if (!options) return response({ error: 'unavailable' }, 503)
+  const sources = playbackSources(request)
+  if (!sources) return response({ error: 'unavailable' }, 503)
+  const options = sourcesForQuality(sources, quality)
   return nextSource(options, from, access.output, async (key) => {
     const current = await authorizePlayback()
     return current.exitCode === 0 && sameService(current.output, key)
