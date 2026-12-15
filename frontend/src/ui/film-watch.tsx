@@ -275,16 +275,10 @@ function useViewing(props: FilmPlayerProps) {
   }
 }
 
-function usePlayer(props: FilmPlayerProps) {
+function useSource(props: FilmPlayerProps, remember: () => void) {
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
   const [pending, setPending] = useState(false)
-  const position = useRef(props.position / 1000)
-  const current = useRef<HTMLVideoElement | null>(null)
-  const selection = useRef<Selection>({})
-  const resume = useRef(true)
-  const viewing = useViewing(props)
-  const { profile, person } = props
   async function play(from: number) {
     if (pending) return
     setPending(true)
@@ -292,23 +286,36 @@ function usePlayer(props: FilmPlayerProps) {
     if (failure) setSource(undefined)
     try {
       const response = await post(props, 'resolver', {
-        attendees: [person],
+        attendees: [props.person],
         from,
         sources: true,
       })
       const next = (await response.json()) as Source
-      const video = current.current
-      if (video?.readyState && !video.error) {
-        position.current = video.currentTime
-        resume.current = !video.paused
-        rememberTracks(video, selection.current)
-      }
+      remember()
       setSource(next)
     } catch (error) {
       setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
     }
     setPending(false)
   }
+  return { source, pending, failure, play }
+}
+
+function usePlayer(props: FilmPlayerProps) {
+  const position = useRef(props.position / 1000)
+  const current = useRef<HTMLVideoElement | null>(null)
+  const selection = useRef<Selection>({})
+  const resume = useRef(true)
+  const viewing = useViewing(props)
+  const { profile, person } = props
+  const controls = useSource(props, () => {
+    const video = current.current
+    if (video?.readyState && !video.error) {
+      position.current = video.currentTime
+      resume.current = !video.paused
+      rememberTracks(video, selection.current)
+    }
+  })
   function save(video: HTMLVideoElement) {
     if (!video.readyState || video.error) return
     const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
@@ -331,10 +338,7 @@ function usePlayer(props: FilmPlayerProps) {
     [profile],
   )
   return {
-    source,
-    pending,
-    failure,
-    play,
+    ...controls,
     position,
     resume,
     track,
@@ -398,49 +402,27 @@ function SourceActions({
           {start ? 'Continuar de ' + clockText(start) : 'Reproduzir filme'}
         </Button>
       ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          {!failure && (
-            <span className="text-caption text-fg-2">Fonte {source.next}</span>
-          )}
-          {source.sources.length > 1 && (
-            <details key={source.next}>
-              <summary className={buttonClass({ variant: 'quiet' })}>
-                Trocar fonte
-              </summary>
-              <div className="flex flex-wrap gap-2">
-                {source.sources
-                  .filter((n) => failure || n !== source.next)
-                  .map((n) => (
-                    <Button
-                      key={n}
-                      variant="secondary"
-                      disabled={pending}
-                      onClick={() => void play(n - 1)}
-                    >
-                      Fonte {n}
-                    </Button>
-                  ))}
-              </div>
-            </details>
-          )}
-          {failure && (
-            <Button
-              variant="quiet"
-              disabled={pending}
-              onClick={() => void play(0)}
-            >
-              Tentar novamente
-            </Button>
-          )}
-        </div>
+        <SourceChoices player={player} source={source} />
       )}
-      {failure && (
-        <p role="alert">
-          {failure === 'exhausted'
-            ? 'Nenhuma outra fonte disponível.'
-            : 'Não foi possível buscar a fonte. Tente novamente.'}
-        </p>
-      )}
+      {failure && <SourceError failure={failure} source={source} />}
+    </>
+  )
+}
+
+function SourceError({
+  failure,
+  source,
+}: {
+  failure: string
+  source?: Source
+}) {
+  return (
+    <>
+      <p role="alert">
+        {failure === 'exhausted'
+          ? 'Nenhuma outra fonte disponível.'
+          : 'Não foi possível buscar a fonte. Tente novamente.'}
+      </p>
       {failure === 'exhausted' && source && (
         <AppLink
           href={'vlc://' + source.url}
@@ -451,5 +433,48 @@ function SourceActions({
         </AppLink>
       )}
     </>
+  )
+}
+
+function SourceChoices({
+  player,
+  source,
+}: {
+  player: ReturnType<typeof usePlayer>
+  source: Source
+}) {
+  const { pending, failure, play } = player
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {!failure && (
+        <span className="text-caption text-fg-2">Fonte {source.next}</span>
+      )}
+      {source.sources.length > 1 && (
+        <details key={source.next}>
+          <summary className={buttonClass({ variant: 'quiet' })}>
+            Trocar fonte
+          </summary>
+          <div className="flex flex-wrap gap-2">
+            {source.sources
+              .filter((n) => failure || n !== source.next)
+              .map((n) => (
+                <Button
+                  key={n}
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => void play(n - 1)}
+                >
+                  Fonte {n}
+                </Button>
+              ))}
+          </div>
+        </details>
+      )}
+      {failure && (
+        <Button variant="quiet" disabled={pending} onClick={() => void play(0)}>
+          Tentar novamente
+        </Button>
+      )}
+    </div>
   )
 }

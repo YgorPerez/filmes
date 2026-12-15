@@ -1448,11 +1448,7 @@ function fileLink(data: unknown, file: string, key: string) {
   return object(match) ? directLink(match.link, key) : null
 }
 
-async function premiumize(
-  source: PlaybackSource,
-  key: string,
-  signal: AbortSignal,
-) {
+function providerFile(source: PlaybackSource, key: string) {
   const { folder, file } = source
   if (
     typeof folder !== 'string' ||
@@ -1462,6 +1458,13 @@ async function premiumize(
     folder.includes(key)
   )
     return null
+  return { folder, file, key }
+}
+
+async function premiumize(
+  { folder, file, key }: NonNullable<ReturnType<typeof providerFile>>,
+  signal: AbortSignal,
+) {
   const endpoint = new URL('https://www.premiumize.me/api/folder/list')
   endpoint.searchParams.set('id', folder)
   try {
@@ -1552,14 +1555,9 @@ function authorizedSource(
   if (
     source.service === 'premiumize' &&
     source.verifiedCrossNetwork === true &&
-    credential?.service === 'premiumize' &&
-    typeof source.folder === 'string' &&
-    source.folder &&
-    !source.folder.includes(credential.key) &&
-    typeof source.file === 'string' &&
-    source.file
+    credential?.service === 'premiumize'
   )
-    return { key: credential.key }
+    return providerFile(source, credential.key)
   return null
 }
 
@@ -1612,14 +1610,14 @@ async function nextSource(
   for (const [offset, source] of options.slice(from).entries()) {
     const authorized = authorizedSource(source, credential)
     if (!authorized) continue
-    let url: string | null | undefined = authorized.url
-    if (authorized.key !== undefined) {
+    let url: string | null
+    if ('key' in authorized) {
       if (signal.aborted) continue
-      url = await premiumize(source, authorized.key, signal)
+      url = await premiumize(authorized, signal)
       // A provider round trip can outlive the grant or a service change.
       if (!(await stillAuthorized(authorized.key)))
         return response({ error: 'unauthorized' }, 401)
-    }
+    } else url = authorized.url
     if (url) return response({ url, next: from + offset + 1, sources })
   }
   return response({ error: 'no_source' }, 404)
