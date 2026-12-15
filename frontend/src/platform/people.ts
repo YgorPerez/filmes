@@ -424,7 +424,7 @@ function knownMoods(
 
 /** The filters' choices as the first page gives them: the engine's, the
  * tags the sheet offers and the row of service logos (#1177). */
-async function firstPageOptions(
+export async function firstPageOptions(
   engine: Engine,
   person: string,
   options: BrowseOptions,

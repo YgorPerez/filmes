@@ -145,3 +145,54 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   assert.deepEqual(await client.search('bruno', 'zzzz'), [])
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
 })
+
+await test('discovery combines genres, excludes one and clears the query for a fresh page', async () => {
+  const { DiscoveryFilters } = await import('./discovery.ts')
+  const groups = [
+    {
+      key: 'genero',
+      exclude: 'sem-genero',
+      title: 'Gênero',
+      options: [
+        { value: 'Drama', label: 'Drama' },
+        { value: 'Comedy', label: 'Comédia' },
+      ],
+    },
+  ]
+  let filters: Record<string, string> = { q: 'Mar', cursor: 'page2' }
+  const choose = (label: string) => {
+    const choices = new Map<string, () => void>()
+    void DiscoveryFilters({
+      groups,
+      filters,
+      change: (next) => {
+        filters = next
+      },
+      active: 'genero',
+      open: () => {},
+      button: (_key, text, action) => {
+        choices.set(text, action)
+        return null
+      },
+    })
+    assert.ok(choices.has(label), label)
+    choices.get(label)!()
+  }
+  choose('Drama')
+  choose('Comédia')
+  assert.deepEqual(filters, { q: 'Mar', genero: 'Drama,Comedy' })
+  choose('✓ Drama')
+  assert.deepEqual(filters, {
+    q: 'Mar',
+    genero: 'Comedy',
+    'sem-genero': 'Drama',
+  })
+  const client = finderClient(async (path, body) => {
+    assert.equal(path, 'explorar')
+    assert.deepEqual(body, { person: 'iara', filters })
+    return { films: [], total: 0, next: null, groups }
+  })
+  assert.equal((await client.explore('iara', filters)).total, 0)
+  choose('Limpar filtros')
+  assert.deepEqual(filters, {})
+})

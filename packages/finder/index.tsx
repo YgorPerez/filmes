@@ -1,4 +1,10 @@
 import {
+  DiscoveryFilters,
+  type Filters,
+  useDiscovery,
+  type Discovery,
+} from './discovery'
+import {
   clockText,
   liveController,
   playbackButtons,
@@ -40,6 +46,9 @@ async function request(action: string, body?: { person: string }) {
 }
 const client = finderClient(request)
 type Search = {
+  filters?: Filters
+  results?: Discovery
+  editing?: boolean
   query: string
   films?: readonly Film[]
   status?: 'pending' | 'failed' | 'short'
@@ -235,9 +244,11 @@ function Finder() {
       ? screen.kind
       : screen.film
         ? 'film'
-        : screen.search
-          ? 'search'
-          : 'shelf'
+        : screen.search?.editing
+          ? 'filters'
+          : screen.search
+            ? 'search'
+            : 'shelf'
   const previous = useRef(page)
   useEffect(() => {
     if (!device.television) {
@@ -291,6 +302,8 @@ function Finder() {
     if (screen.kind !== 'shelf') return false
     if (screen.film) {
       setScreen({ ...screen, film: undefined })
+    } else if (screen.search?.editing) {
+      setScreen({ ...screen, search: { ...screen.search, editing: false } })
     } else if (screen.search) {
       setSelected(undefined)
       setScreen({ ...screen, search: undefined })
@@ -416,7 +429,38 @@ function Finder() {
       case 'shelf': {
         const { shelf, film, search } = screen
         const films = search ? (search.films ?? []) : shelf.films
-        const title = search ? 'Busca' : shelf.title
+        const title = search?.filters
+          ? 'Explorar'
+          : search
+            ? 'Busca'
+            : shelf.title
+        const explore = (filters: Filters) => {
+          setSelected(undefined)
+          const pending = {
+            ...screen,
+            search: { query: '', filters, status: 'pending' as const },
+          }
+          setScreen(pending)
+          const finish = (result: Search) =>
+            setScreen((current) =>
+              current === pending ? { ...screen, search: result } : current,
+            )
+          void client.explore(screen.person, filters).then(
+            (results) =>
+              finish({ query: '', filters, films: results.films, results }),
+            () => finish({ query: '', filters, status: 'failed' }),
+          )
+        }
+        if (search?.editing && search.filters && search.results)
+          return (
+            <FiltersPanel
+              person={screen.person}
+              page={search.results}
+              applied={search.filters}
+              apply={explore}
+              cancel={back}
+            />
+          )
         function submit(query: string) {
           if (screen.kind !== 'shelf') return
           setSelected(undefined)
@@ -442,7 +486,10 @@ function Finder() {
           device.view(
             JSON.stringify({
               household,
-              attendees: [screen.person],
+              attendees: [
+                screen.person,
+                ...(search?.filters?.grupo?.split(',') ?? []),
+              ],
               film: id,
               films: device.television
                 ? films
@@ -505,29 +552,58 @@ function Finder() {
             </Choice>
             {search ? (
               <>
-                <TitleSearch
-                  value={search.query}
-                  change={(query) =>
-                    setScreen({ ...screen, search: { query } })
-                  }
-                  submit={submit}
-                >
-                  {(field) => (
-                    <>
-                      <SearchField field={field} />
+                {search.filters ? (
+                  <>
+                    <Text style={label}>Explorar</Text>
+                    {search.results && (
                       <Choice
                         preferred={!films.length}
-                        onPress={() => field.search()}
+                        onPress={() =>
+                          setScreen({
+                            ...screen,
+                            search: { ...search, editing: true },
+                          })
+                        }
                       >
                         <Text style={label}>
-                          {search.status === 'failed'
-                            ? 'Tentar novamente'
-                            : 'Buscar'}
+                          Filtros · {search.results.total} resultados
                         </Text>
                       </Choice>
-                    </>
-                  )}
-                </TitleSearch>
+                    )}
+                    {search.status === 'failed' && (
+                      <Choice
+                        preferred
+                        onPress={() => explore(search.filters ?? {})}
+                      >
+                        <Text style={label}>Tentar novamente</Text>
+                      </Choice>
+                    )}
+                  </>
+                ) : (
+                  <TitleSearch
+                    value={search.query}
+                    change={(query) =>
+                      setScreen({ ...screen, search: { query } })
+                    }
+                    submit={submit}
+                  >
+                    {(field) => (
+                      <>
+                        <SearchField field={field} />
+                        <Choice
+                          preferred={!films.length}
+                          onPress={() => field.search()}
+                        >
+                          <Text style={label}>
+                            {search.status === 'failed'
+                              ? 'Tentar novamente'
+                              : 'Buscar'}
+                          </Text>
+                        </Choice>
+                      </>
+                    )}
+                  </TitleSearch>
+                )}
                 {search.status === 'pending' && (
                   <View style={{ height: 90, backgroundColor: '#2c1f28' }} />
                 )}
@@ -553,6 +629,9 @@ function Finder() {
                   }}
                 >
                   <Text style={label}>Buscar filmes e séries</Text>
+                </Choice>
+                <Choice onPress={() => explore({})}>
+                  <Text style={label}>Explorar</Text>
                 </Choice>
                 <Text accessibilityRole="header" style={label}>
                   {title}
@@ -589,6 +668,18 @@ function Finder() {
                 </Choice>
               )}
             />
+            {search?.results?.next && (
+              <Choice
+                onPress={() =>
+                  explore({
+                    ...search.filters,
+                    cursor: search.results?.next ?? '',
+                  })
+                }
+              >
+                <Text style={label}>Mais resultados</Text>
+              </Choice>
+            )}
           </>
         )
       }
@@ -634,3 +725,94 @@ function Finder() {
   )
 }
 AppRegistry.registerComponent('Finder', () => Finder)
+
+function FiltersPanel({
+  person,
+  page,
+  applied,
+  apply,
+  cancel,
+}: {
+  person: string
+  page: Discovery
+  applied: Filters
+  apply: (next: Filters) => void
+  cancel: () => void
+}) {
+  const {
+    filters,
+    change,
+    active,
+    open,
+    lookup,
+    found,
+    notice,
+    term,
+    setTerm,
+    submit,
+  } = useDiscovery(applied, page, (field, query) =>
+    client.options(person, field, query),
+  )
+  return (
+    <>
+      <Choice preferred onPress={() => apply(filters)}>
+        <Text style={label}>Aplicar filtros</Text>
+      </Choice>
+      <Choice onPress={cancel}>
+        <Text style={label}>Voltar sem aplicar</Text>
+      </Choice>
+      {!filters.grupo && (
+        <SearchField
+          field={{
+            label: 'Buscar um título',
+            placeholder: 'Buscar um título',
+            value: filters.q ?? '',
+            change: (q) => change({ ...filters, q, cursor: '' }),
+            search: (text) =>
+              apply({ ...filters, q: text ?? filters.q ?? '', cursor: '' }),
+          }}
+        />
+      )}
+      <Text style={label}>
+        Um toque inclui, outro exclui e o terceiro remove um item da lista.
+      </Text>
+      <DiscoveryFilters
+        groups={page.groups}
+        active={active}
+        filters={filters}
+        change={change}
+        found={found}
+        open={open}
+        button={(key, text, action, on) => (
+          <View key={key} style={{ gap: 8 }}>
+            <Choice onPress={action}>
+              <Text style={{ ...label, color: on ? '#ffcb6b' : 'white' }}>
+                {text}
+              </Text>
+            </Choice>
+            {key === lookup?.key && (
+              <>
+                <SearchField
+                  field={{
+                    value: term,
+                    label: lookup.title,
+                    placeholder: 'Buscar opções',
+                    change: setTerm,
+                    search: submit,
+                  }}
+                />
+                <Choice onPress={() => submit()}>
+                  <Text style={label}>Buscar opções</Text>
+                </Choice>
+                {notice && <Text style={label}>{notice}</Text>}
+              </>
+            )}
+          </View>
+        )}
+      />
+      <Choice onPress={() => apply(filters)}>
+        <Text style={label}>Aplicar filtros</Text>
+      </Choice>
+    </>
+  )
+}

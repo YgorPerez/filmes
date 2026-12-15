@@ -79,7 +79,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo" -> request(action, null)
                     "token" -> request(action, requireNotNull(pending))
-                    "perfis", "prateleiras", "buscar" -> request(action, requireNotNull(token), body)
+                    "perfis", "prateleiras", "buscar", "explorar" -> request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
                 if (status !in 200..299) {

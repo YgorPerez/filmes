@@ -1,3 +1,4 @@
+import { RATINGS, VOTES } from '#/content/gallery'
 import { TitleSearch } from '@filmes/finder/title-search'
 import {
   GALLERY_OFFERS,
@@ -226,9 +227,6 @@ type HrefOf = (next: GallerySearch) => string
 /** The `name` the chips' menus share, so one opens at a time. */
 const QUICK_MENUS = 'explorar-filtros'
 
-/** The minimums the Nota menu offers. */
-const GALLERY_QUICK_FILTERS_RATINGS = [6, 7, 7.5, 8, 8.5]
-
 export type Choice<S = GallerySearch> = {
   readonly key: string
   readonly label: string
@@ -340,7 +338,7 @@ const ratingChoices = (search: GallerySearch): Choice[] => [
     on: search.nota === undefined,
     next: withValue(search, 'nota', undefined),
   },
-  ...GALLERY_QUICK_FILTERS_RATINGS.map((n) => ({
+  ...RATINGS.map((n) => ({
     key: String(n),
     label: GALLERY.ratingOf(n),
     chip: GALLERY.chips.nota(n),
@@ -664,9 +662,6 @@ function GallerySortMenu({
 // minha lista, Os 250 de maior nota). Applying goes to the Galeria of the new query (`onSearch`), back on the first
 // page. Before the script runs, or with none, "Filtros" is a native disclosure with a GET form to `path`: each value
 // a three-way radio (#1294), read over the address's two fields.
-
-const RATINGS = [6, 7, 7.5, 8, 8.5]
-const VOTES = [1000, 10000, 100000, 500000]
 
 /** A fixed list's values, with the address's own when it is not one of
  * them (a link may say `nota=6.5`). */

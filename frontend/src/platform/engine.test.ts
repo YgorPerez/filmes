@@ -9,6 +9,7 @@ import {
   signIn,
   type ErrorCode,
   type Outcome,
+  recommend,
   recommendSession,
   recordFeedback,
   type SetupGuide,
@@ -2241,6 +2242,97 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   expire()
   expect(await act(code)).toEqual({ to: '/tv?erro=codigo' })
   expect((await api('token', pollToken)).status).toBe(410)
+})
+
+test('Finder discovery matches Explorar for a group of genres, exclusions and empty results', async () => {
+  const { engine, api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
+  const explore = (filters: object, person = 'bruno') =>
+    api('explorar', deviceToken, { person, filters })
+  for (const filters of [
+    {
+      genero: 'Drama,Comedy',
+      'sem-genero': 'Horror',
+      visto: 'sim',
+      ordem: 'nota',
+    },
+    { tipo: 'serie', q: 'Vila Serena' },
+    { q: 'zzzzzz' },
+  ] as const) {
+    const page = await galleryPage(engine, 'bruno', filters)
+    expect(page).not.toBeNull()
+    const response = await explore(filters)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      films: page!.films.map(({ id }) => ({ id })),
+      total: page!.total,
+    })
+  }
+  const menu = (await (await explore({})).json()) as {
+    groups: { key: string; options: { label: string }[] }[]
+  }
+  expect(menu.groups.map((group) => group.key)).toEqual(
+    expect.arrayContaining([
+      'genero',
+      'clima',
+      'decada',
+      'servico',
+      'pais',
+      'idioma',
+      'premio',
+      'curadoria',
+      'tag',
+      'com',
+      'saga',
+      'compositor',
+      'estudio',
+      'ordem',
+      'nota',
+      'votos',
+      'classificacao',
+      'visto',
+      'lista',
+      'maior_nota',
+      'ano',
+      'tipo',
+      'oferta',
+    ]),
+  )
+  expect(menu.groups.find((g) => g.key === 'genero')?.options).toContainEqual({
+    label: 'Drama',
+    value: 'Drama',
+  })
+  const names = await api('explorar', deviceToken, {
+    person: 'bruno',
+    field: 'com',
+    query: 'Helena',
+  })
+  expect(await names.json()).toMatchObject({
+    options: expect.arrayContaining([
+      expect.objectContaining({ label: 'Helena Prado' }),
+    ]),
+  })
+  const group = await engine.run(
+    recommend({
+      attendees: ['bruno', 'iara'],
+      household: tvCasa,
+      filters: { include: { genres: ['Drama'] } },
+    }),
+  )
+  if (group.exitCode !== 0) throw new Error(group.output.error.message)
+  expect(group.output.films.length).toBeGreaterThan(0)
+  expect(
+    await (await explore({ grupo: 'iara', genero: 'Drama' })).json(),
+  ).toMatchObject({ films: group.output.films.map(({ id }) => ({ id })) })
+  expect((await explore({ grupo: 'vera' })).status).toBe(400)
+  expect((await explore({}, 'vera')).status).toBe(400)
+  expect(
+    (await api('explorar', 'invalid', { person: 'bruno', filters: {} })).status,
+  ).toBe(401)
 })
 
 test('Finder TV: a paired member searches films and shows outside shelves', async () => {

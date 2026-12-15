@@ -129,6 +129,56 @@ test(
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
     ).toBeVisible()
+    await page.getByRole('link', { name: 'Iara', exact: true }).click()
+    const choose = (name: string) =>
+      page.getByRole('button', { name, exact: true }).click()
+    await page.getByRole('link', { name: 'Explorar' }).click()
+    const covers = page.getByRole('listitem').getByRole('link')
+    await covers.first().focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(covers.nth(1)).toBeFocused()
+    await choose('Gênero')
+    await choose('Drama')
+    await choose('Década')
+    await choose('anos 2010')
+    await snap(page, info, 'filters')
+    await choose('Aplicar filtros')
+    const title = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+    await expect(title).toBeVisible()
+    await snap(page, info, 'results')
+    await title.click()
+    await expect(
+      page.getByRole('heading', { name: 'O Farol de Areia' }),
+    ).toBeVisible()
+    await snap(page, info, 'film')
+    await page.goBack()
+    await expect(title).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Gênero · Drama' }),
+    ).toBeVisible()
+    await page.getByLabel('Buscar um título').fill('zzzzzz')
+    await choose('Aplicar filtros')
+    await expect(
+      page.getByText('Nenhum filme ou série encontrado.'),
+    ).toBeVisible()
+    await choose('Limpar filtros')
+    await choose('Aplicar filtros')
+    await expect(
+      page.getByRole('button', { name: 'Gênero', exact: true }),
+    ).toBeVisible()
+    await choose('Assistir com')
+    await choose('Bruno')
+    await choose('Aplicar filtros')
+    await expect(
+      page.getByRole('button', { name: 'Assistir com · Bruno' }),
+    ).toBeVisible()
+    await expect(covers.first()).toBeVisible()
+    await snap(page, info, 'group')
+    await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+    await page.getByRole('link', { name: 'Trocar perfil' }).click()
+    await expect(
+      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+    ).toBeVisible()
     await page.goto('/perfis?pessoa=vera')
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),

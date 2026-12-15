@@ -1,0 +1,189 @@
+import { useState, useRef, type ReactNode } from 'react'
+import type { Film } from './screens'
+
+export type Filters = Record<string, string>
+export type Option = { value: string; label: string }
+type Group = {
+  key: string
+  title: string
+  exclude?: string
+  lookup?: boolean
+  options: Option[]
+}
+export type Discovery = {
+  films: readonly Film[]
+  groups: Group[]
+  total: number
+  next: string | null
+}
+
+const values = (field?: string) => (field ? field.split(',') : [])
+
+/** The gallery's comma lists. A second press excludes, a third removes. */
+function pick(filters: Filters, group: Group, value: string) {
+  const { cursor: _, ...next } = filters
+  const { key, exclude } = group
+  const had = values(next[key]).includes(value)
+  const excluded = exclude && values(next[exclude]).includes(value)
+  const write = (field: string, add: boolean) => {
+    const list = values(next[field]).filter((item) => item !== value)
+    if (add) list.push(value)
+    if (list.length) next[field] = list.join(',')
+    else delete next[field]
+  }
+  if (exclude || key === 'grupo' || key === 'oferta') {
+    if (key === 'oferta') next[key] ??= 'assinatura,gratis'
+    write(key, !excluded && !values(next[key]).includes(value))
+    if (exclude) write(exclude, had)
+  } else if (had || (key === 'ordem' && value === 'votos')) delete next[key]
+  else next[key] = value
+  if (!next.servico && !next['sem-servico']) delete next.oferta
+  if (next.grupo) {
+    for (const field of ['q', 'ordem', 'lista', 'ano']) delete next[field]
+    if (next.visto === 'sim') delete next.visto
+    if (next.nota === '6') delete next.nota
+  }
+  return next
+}
+
+export function DiscoveryFilters({
+  groups,
+  filters,
+  active,
+  change,
+  open,
+  button,
+  found = [],
+}: {
+  groups: Group[]
+  filters: Filters
+  active?: string
+  change: (next: Filters) => void
+  open: (key?: string) => void
+  button: (
+    key: string,
+    text: string,
+    action: () => void,
+    selected: boolean,
+  ) => ReactNode
+  found?: Option[]
+}) {
+  const buttons = [
+    button(
+      'clear',
+      'Limpar filtros',
+      () => {
+        change({})
+        open()
+      },
+      false,
+    ),
+  ]
+  for (const group of groups) {
+    const { key, title, exclude } = group
+    if (filters.grupo && ['ordem', 'ano', 'lista'].includes(key)) continue
+    if (key === 'oferta' && !filters.servico && !filters['sem-servico'])
+      continue
+    const included = values(
+      filters[key] ??
+        (key === 'oferta'
+          ? 'assinatura,gratis'
+          : key === 'ordem'
+            ? 'votos'
+            : ''),
+    )
+    const excluded = exclude ? values(filters[exclude]) : []
+    const options = new Map(group.options.map((o) => [o.value, o.label]))
+    if (active === key) for (const o of found) options.set(o.value, o.label)
+    const name = (v: string) => options.get(v) ?? v
+    const summary = [
+      ...included.map(name),
+      ...excluded.map((v) => 'Sem ' + name(v)),
+    ].join(', ')
+    buttons.push(
+      button(
+        key,
+        title + (summary ? ' · ' + summary : key === 'tipo' ? ' · Filmes' : ''),
+        () => open(active === key ? undefined : key),
+        !!filters[key] || !!excluded.length,
+      ),
+    )
+    if (active !== key) continue
+    for (const v of [...included, ...excluded])
+      if (!options.has(v)) options.set(v, v)
+    for (const [value, label] of options) {
+      if (
+        filters.grupo &&
+        ((key === 'nota' && value === '6') ||
+          (key === 'visto' && value === 'sim'))
+      )
+        continue
+      const prefix = included.includes(value)
+        ? '✓ '
+        : excluded.includes(value)
+          ? 'Sem '
+          : ''
+      buttons.push(
+        button(
+          key + ':' + value,
+          prefix + label,
+          () => change(pick(filters, group, value)),
+          !!prefix,
+        ),
+      )
+    }
+  }
+  return buttons
+}
+
+/** Ignore a slow answer after moving to another category or starting a new lookup. */
+export function useDiscovery(
+  applied: Filters,
+  page: Discovery | null,
+  find: (field: string, query: string) => Promise<Option[]>,
+) {
+  const [filters, change] = useState(applied)
+  const [active, setActive] = useState<string>()
+  const [term, setTerm] = useState('')
+  const [found, setFound] = useState<Option[]>([])
+  const [notice, setNotice] = useState('')
+  const generation = useRef(0)
+  const lookup = page?.groups.find(
+    (group) => group.key === active && group.lookup,
+  )
+  function open(key?: string) {
+    generation.current++
+    setActive(key)
+    setTerm('')
+    setFound([])
+    setNotice('')
+  }
+  function submit(value = term) {
+    if (!lookup) return
+    const current = ++generation.current
+    setNotice('')
+    void find(lookup.key, value.trim()).then(
+      (options) => {
+        if (current !== generation.current) return
+        setFound(options)
+        if (!options.length) setNotice('Nenhuma opção encontrada.')
+      },
+      () => {
+        if (current === generation.current)
+          setNotice('Não foi possível buscar agora.')
+      },
+    )
+  }
+  return {
+    filters,
+    change,
+    active,
+    open,
+    lookup,
+    found,
+    notice,
+    term,
+    setTerm,
+    submit,
+  }
+}
