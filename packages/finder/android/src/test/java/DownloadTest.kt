@@ -35,7 +35,12 @@ class DownloadTest {
         device.pair("first.grant")
         device.beginDownload("first.grant", film).use { pending ->
             pending.copy("clip".byteInputStream(), 4) {}
-            device().pair("another.grant")
+            val replacement = org.json.JSONObject().put("deviceToken", "another.grant")
+            assertThrows(IllegalStateException::class.java) { device().acceptGrant(replacement) }
+            val revoked = mutableListOf<String>()
+            device().logout { revoked.add(it) }
+            assertEquals(listOf("first.grant"), revoked)
+            assertEquals("{}", device().acceptGrant(replacement))
             assertThrows(IllegalStateException::class.java) { pending.publish() }
         }
         assertEquals("another.grant", device.deviceToken())
@@ -68,7 +73,11 @@ class DownloadTest {
         }
         assertNull(device.deviceToken())
         assertEquals("clip", store.file(film.person, film.id)!!.readText())
-        assertThrows(IllegalStateException::class.java) { device.pair("another.grant") }
+        val grant = org.json.JSONObject().put("deviceToken", "another.grant")
+        assertThrows(IllegalStateException::class.java) { device().acceptGrant(grant) }
+        device().logout { fail("Already revoked") }
+        assertNull(store.file(film.person, film.id))
+        assertEquals("{}", device().acceptGrant(grant))
     }
 
     @Test fun signingOutJustBeforePublicationLeavesNoFiles() {
@@ -123,7 +132,13 @@ class DownloadTest {
         store.save(film, "clip".byteInputStream(), 4) {}
         assertThrows(IllegalStateException::class.java) { device.pair("another.grant") }
         assertEquals("first.grant", device.deviceToken())
-        device.signOut()
+        val sent = mutableListOf<String>()
+        device.logout {
+            assertNull(device().deviceToken())
+            assertTrue(store.profiles().isEmpty())
+            sent.add(it)
+        }
+        assertEquals(listOf("first.grant"), sent)
         device.pair("another.grant")
         assertTrue(store.profiles().isEmpty())
     }
