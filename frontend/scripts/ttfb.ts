@@ -2,7 +2,7 @@
 // so a slow site during a deploy names the step that slowed it. `deploy.yml`
 // calls it like this, from `frontend/`:
 //
-//   node scripts/ttfb.ts watch https://cinema.temestudo.cloud/entrar ttfb.log &
+//   node scripts/ttfb.ts watch https://finder.temestudo.cloud/entrar ttfb.log &
 //   node scripts/vps.ts --publish <sha> | node scripts/ttfb.ts stamp phases.log
 //   node scripts/ttfb.ts report ttfb.log phases.log >> "$GITHUB_STEP_SUMMARY"
 //

@@ -185,7 +185,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 
-# The one-time switch of cinema.temestudo.cloud from filmes-dados in git to
+# The one-time switch of finder.temestudo.cloud from filmes-dados in git to
 # users.sqlite (#483, ADR 0010), or its rollback. Run from the repository
 # root, after the deploy of map #458 is live (it pins users.sqlite in app.env
 # and puts the cutover's script in the image):
@@ -203,7 +203,7 @@ finish() {
 
 cd "$(dirname "$0")/../.."
 ENV_FILE=.env.deploy
-HOST=cinema.temestudo.cloud
+HOST=finder.temestudo.cloud
 
 ROLLBACK=0
 [[ "${1:-}" == --rollback ]] && ROLLBACK=1
