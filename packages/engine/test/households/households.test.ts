@@ -1197,6 +1197,7 @@ describe('episodes', () => {
 })
 
 // Finder TV (#1810)
+const member = { household: CASA, person: 'iara' }
 const refuses = async (outcome: Promise<{ exitCode: number }>) =>
   expect((await outcome).exitCode).not.toBe(0)
 
@@ -1206,9 +1207,8 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
     await refuses(f.run(pairTv(CASA), {}, { owner }))
   }
   const { deviceToken, id } = await f.ok(pairTv(CASA), {}, AS_BRUNO)
-  expect(f.docs.read('households/' + CASA + '.md')).not.toContain(
-    deviceToken.split('.')[1],
-  )
+  const document = f.docs.read(`households/${CASA}.md`)
+  expect(document).not.toContain(deviceToken.split('.')[1])
   expect(await f.ok(householdTvs(CASA), {}, AS_BRUNO)).toEqual([
     { id, pairedOn: FIXTURE_TODAY },
   ])
@@ -1228,8 +1228,7 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
 })
 
 test('Finder TV: each profile carries the member’s audio and subtitle profile, the default when she set none', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(CASA), {}, AS_BRUNO)
+  const { f, token } = await viewingFixture(useFixture())
   const iara = {
     ...DEFAULT_AUDIO_PROFILE,
     preferredAudioLanguage: 'en',
@@ -1237,36 +1236,30 @@ test('Finder TV: each profile carries the member’s audio and subtitle profile,
   } as const
   await f.ok(audioProfileSet({ person: 'iara', profile: iara }), {}, AS_BRUNO)
   const { profiles } = await f.ok(tvProfiles(token))
-  expect(
-    Object.fromEntries(profiles.map((p) => [p.person, p.playbackProfile])),
-  ).toEqual({
-    bruno: DEFAULT_AUDIO_PROFILE,
-    iara,
-    teo: DEFAULT_AUDIO_PROFILE,
-  })
+  const audio = profiles.map((p) => [p.person, p.playbackProfile])
+  const defaults = DEFAULT_AUDIO_PROFILE
+  const expected = { bruno: defaults, iara, teo: defaults }
+  expect(Object.fromEntries(audio)).toEqual(expected)
 })
 
 test('Finder TV: profiles and shelves use current members only and reveal no personal evidence', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(CASA), {}, AS_BRUNO)
+  const { f, token } = await viewingFixture(useFixture())
   const { profiles } = await f.ok(tvProfiles(token))
   expect(profiles.map((p) => p.person)).toEqual(['bruno', 'iara', 'teo'])
   expect(profiles[1]).toMatchObject({
     name: 'Iara',
     avatar: { initial: 'I', color: expect.any(Number) },
   })
-  const result = await f.ok(tvShelves(token, 'iara'))
-  expect(result.shelves[0]?.films[0]).toHaveProperty('id')
-  expect(result.shelves[0]?.films[0]).not.toHaveProperty('evidence')
-  const member = { household: CASA, person: 'iara' }
+  const { shelves } = await f.ok(tvShelves(token, 'iara'))
+  expect(shelves[0]?.films[0]).toHaveProperty('id')
+  expect(shelves[0]?.films[0]).not.toHaveProperty('evidence')
   await f.ok(removeHouseholdMember(member), {}, AS_BRUNO)
   await refuses(f.run(tvShelves(token, 'iara')))
   await refuses(f.run(tvSession(token, ['bruno', 'iara'])))
 })
 
 test('Finder TV: even two guests can watch together, and only this TV can confirm its own list', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(CASA), {}, AS_BRUNO)
+  const { f, token } = await viewingFixture(useFixture())
   const { deviceToken: other } = await f.ok(pairTv(CASA), {}, AS_BRUNO)
   const attendees = ['iara', 'teo']
   const { session, films } = await f.ok(tvSession(token, attendees))
@@ -1288,7 +1281,9 @@ async function viewingFixture(f: Fixture) {
     const { seen } = await f.ok(personView(person))
     return seen.filter((entry) => entry.source === 'Finder TV')
   }
-  return { f, token, film, watched }
+  const report = (day?: string, rating?: number) =>
+    tvWatched(token, film, [{ person: 'iara', rating }], day)
+  return { f, token, film, watched, report }
 }
 
 test('Finder TV: one dated viewing per selected member, ratings can arrive later and retries keep them', async () => {
@@ -1308,15 +1303,11 @@ test('Finder TV: one dated viewing per selected member, ratings can arrive later
 })
 
 test('Finder TV: a queued report keeps the day it was watched, up to 7 days back, and a later Nota on that day updates it', async () => {
-  const { f, token, film, watched } = await viewingFixture(useFixture())
-  const report = (day: string, rating?: number) =>
-    tvWatched(token, film, [{ person: 'iara', rating }], day)
+  const { f, film, watched, report } = await viewingFixture(useFixture())
   const outside = ['2026-11-21', '2026-11-12']
   const invalid = ['2026-11-19T22:00', '19/11/2026', '2026-11-31']
   for (const day of [...outside, ...invalid])
-    expect((await f.run(report(day))).output).toMatchObject({
-      error: { code: 'invalid_usage' },
-    })
+    expect((await errorOf(f.run(report(day))))?.code).toBe('invalid_usage')
   expect(await watched()).toHaveLength(0)
   const day = '2026-11-19'
   expect(await f.ok(report(day))).toEqual({ film, watched: day })
@@ -1331,39 +1322,37 @@ test('Finder TV: a queued report keeps the day it was watched, up to 7 days back
 test('playback position follows the group and rejects replay after completion', async () => {
   const { f, token, film, watched } = await viewingFixture(useFixture())
   const { deviceToken: tv } = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
+  const position = () => f.ok(playbackPosition(film), {}, AS_BRUNO)
   const both = ['bruno', 'iara']
   await refuses(f.run(tvPosition(tv, ['vera'], film, 1000, [0])))
   await f.ok(tvPosition(token, both, film, 1000, [0, 0]))
   expect((await f.ok(tvPosition(tv, both, film))).position).toBe(1000)
   await f.ok(tvPosition(tv, ['bruno'], film, 0, [1]))
-  expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toBeNull()
+  expect(await position()).toBeNull()
   await f.ok(tvPosition(tv, ['bruno'], film, 900, [2]))
-  const paused = { household: CASA, position: 900 }
-  expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toEqual(paused)
+  expect(await position()).toEqual({ household: CASA, position: 900 })
   expect(await f.ok(playbackPosition(film), {}, AS_VERA)).toBeNull()
   await f.ok(tvPosition(tv, ['bruno'], film, 0, [3]))
   await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 8 }]))
   await refuses(f.run(tvPosition(token, both, film, 1000, [0, 0])))
-  expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toBeNull()
+  expect(await position()).toBeNull()
   expect((await f.ok(tvShelves(tv, 'iara'))).unfinished).toHaveLength(1)
   expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
 })
 
 test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {
-  const { f, token, film, watched } = await viewingFixture(useFixture())
+  const { f, token, film, watched, report } = await viewingFixture(useFixture())
   const progress = (position?: number, revision = 0) =>
     tvPosition(token, ['iara'], film, position, [revision])
-  const report = (day?: string, rating?: number) =>
-    f.ok(tvWatched(token, film, [{ person: 'iara', rating }], day))
   await f.ok(progress(0))
-  await report()
+  await f.ok(report())
   await refuses(f.run(progress(500)))
   const { revisions } = await f.ok(progress())
   await f.ok(progress(8000, revisions[0]))
   await refuses(f.run(progress(0, revisions[0])))
-  await report()
+  await f.ok(report())
   for (const day of ['2026-11-19', FIXTURE_TODAY]) {
-    await report(day, 8)
+    await f.ok(report(day, 8))
     const entry = { film, watched: day, rating: 4 }
     expect(await watched()).toContainEqual(expect.objectContaining(entry))
     const replay = { film, position: 8000, revisions: [2] }
@@ -1371,15 +1360,15 @@ test('completion fences delayed pauses, and stale completion and history retries
   }
 })
 
+const credentials = ['sala-azul', 'uma senha comprida'] as const
 test('a shared group respects membership, preserves history and expires on reset', async () => {
-  const { f, token, film, watched } = await viewingFixture(useFixture())
-  const password = 'uma senha comprida'
-  const set = setHouseholdLogin(CASA, 'sala-azul', password)
+  const { f, token, film, watched, report } = await viewingFixture(useFixture())
+  const set = setHouseholdLogin(CASA, ...credentials)
   await refuses(f.run(set, {}, AS_VERA))
   await refuses(f.run(set, {}, { owner: 'iara' }))
   await f.ok(set, {}, AS_BRUNO)
   await refuses(f.run(signInHousehold('sala-azul', 'outra senha comprida')))
-  const access = await f.ok(signInHousehold('Sala-Azul', password))
+  const access = await f.ok(signInHousehold('Sala-Azul', credentials[1]))
   const roster = async () =>
     (await f.ok(sharedProfiles(access))).profiles.map((p) => p.person)
   const group = ['iara', 'teo']
@@ -1390,12 +1379,10 @@ test('a shared group respects membership, preserves history and expires on reset
   expect(await roster()).toEqual(['bruno', 'iara', 'teo'])
   await refuses(f.run(sharedGroup(access, ['bruno', 'bruno'])))
   await refuses(f.run(sharedGroup(access, ['bruno'])))
-  expect(
-    (await f.ok(sharedShelves(access, 'iara'))).shelves[0]?.films[0],
-  ).toHaveProperty('id')
+  const { shelves } = await f.ok(sharedShelves(access, 'iara'))
+  expect(shelves[0]?.films[0]).toHaveProperty('id')
   await refuses(f.run(sharedShelves(access, 'vera')))
-  await f.ok(tvWatched(token, film, [{ person: 'iara', rating: 8 }]))
-  const member = { household: CASA, person: 'iara' }
+  await f.ok(report(undefined, 8))
   await f.ok(removeHouseholdMember(member), {}, AS_BRUNO)
   expect(await roster()).toEqual(['bruno', 'teo'])
   await refuses(f.run(sharedGroup(access, group)))
@@ -1409,7 +1396,7 @@ test('a shared group respects membership, preserves history and expires on reset
   await refuses(f.run(sharedGroup(access, group)))
   await refuses(f.run(sharedProfiles(access)))
   await refuses(f.run(sharedShelves(access, 'bruno')))
-  await refuses(f.run(signInHousehold('sala-azul', password)))
+  await refuses(f.run(signInHousehold(...credentials)))
   await f.ok(signInHousehold(...replacement))
 })
 
@@ -1418,24 +1405,21 @@ test('two Casas cannot claim the same identifier or use each other’s login', a
   const password = 'uma senha da fixture'
   const otherPassword = 'outra senha da fixture'
   const create = createHousehold({ name: 'Sala da Vera' })
-  const other = await f.ok(create, {}, AS_VERA)
-  const login = (id: string) =>
-    setHouseholdLogin(other.household, id, otherPassword)
+  const { household } = await f.ok(create, {}, AS_VERA)
+  const login = (id: string) => setHouseholdLogin(household, id, otherPassword)
   await f.ok(setHouseholdLogin(CASA, 'casa-azul', password), {}, AS_BRUNO)
   await refuses(f.run(login('CASA-AZUL'), {}, AS_VERA))
   await f.ok(login('casa-verde'), {}, AS_VERA)
   await refuses(f.run(signInHousehold('casa-verde', password)))
   const access = await f.ok(signInHousehold('casa-verde', otherPassword))
-  expect(
-    (await f.ok(sharedProfiles(access))).profiles.map((p) => p.person),
-  ).toEqual(['vera'])
+  const { profiles } = await f.ok(sharedProfiles(access))
+  expect(profiles.map((p) => p.person)).toEqual(['vera'])
   await refuses(f.run(sharedProfiles({ ...access, household: CASA })))
   await refuses(f.run(sharedShelves(access, 'bruno')))
 })
 
 test('Casa installations are individually revocable, cannot read keys and expire on reset without unpairing QR devices', async () => {
   const f = useFixture()
-  const credentials = ['sala-azul', 'uma senha comprida'] as const
   const reset = setHouseholdLogin(CASA, ...credentials)
   await f.ok(reset, {}, AS_BRUNO)
   await refuses(f.run(signInDevice('sala-azul', 'outra senha comprida')))
