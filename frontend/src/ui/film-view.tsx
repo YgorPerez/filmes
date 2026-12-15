@@ -1966,17 +1966,37 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
-function ResumeFilm({
-  film,
-  person,
-  household,
-  position,
-}: {
+function FilmPlayback({ page }: { page: FilmPage }) {
+  const { viewer } = page
+  if (!viewer?.playbackPosition) return null
+  return (
+    <ResumeFilm
+      key={page.id}
+      film={page.id}
+      person={viewer.person}
+      {...viewer.playbackPosition}
+    />
+  )
+}
+
+type ResumeProps = NonNullable<FilmPageViewer['playbackPosition']> & {
   film: string
   person: string
-  household: string
-  position: number
-}) {
+}
+
+async function resolveFilm({ household, person, film }: ResumeProps) {
+  const result = await fetch('/api/tv/resolver', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ household, attendees: [person], film }),
+  })
+  if (!result.ok) return
+  const source = (await result.json()) as { url: string }
+  return source.url
+}
+
+function ResumeFilm(props: ResumeProps) {
+  const { position } = props
   const [url, setUrl] = useState<string>()
   const [failed, setFailed] = useState(false)
   const [pending, setPending] = useState(false)
@@ -1984,15 +2004,9 @@ function ResumeFilm({
     setPending(true)
     setFailed(false)
     try {
-      const result = await fetch('/api/tv/resolver', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ household, attendees: [person], film }),
-      })
-      if (result.ok) {
-        const source = (await result.json()) as { url: string }
-        setUrl(source.url)
-      } else setFailed(true)
+      const source = await resolveFilm(props)
+      if (source) setUrl(source)
+      else setFailed(true)
     } catch {
       setFailed(true)
     }
@@ -2065,14 +2079,7 @@ function FilmView({
           title={page.title}
         />
       )}
-      {viewer?.playbackPosition && (
-        <ResumeFilm
-          key={page.id}
-          film={page.id}
-          person={viewer.person}
-          {...viewer.playbackPosition}
-        />
-      )}
+      <FilmPlayback page={page} />
       {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>

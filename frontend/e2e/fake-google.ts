@@ -127,27 +127,26 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
   }
 }
 
+function serveClip(range: string | undefined, response: ServerResponse) {
+  const clip = readFileSync(new URL('./fixture.webm', import.meta.url))
+  const start = Number(/^bytes=(\d+)-/.exec(range ?? '')?.[1] ?? 0)
+  if (range)
+    response.setHeader(
+      'content-range',
+      `bytes ${start}-${clip.length - 1}/${clip.length}`,
+    )
+  response.writeHead(range ? 206 : 200, {
+    'content-type': 'video/webm',
+    'accept-ranges': 'bytes',
+    'content-length': clip.length - start,
+  })
+  response.end(clip.subarray(start))
+}
+
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
-  if (url.pathname === '/fixture.webm') {
-    const clip = readFileSync(new URL('./fixture.webm', import.meta.url))
-    const start = Number(
-      /^bytes=(\d+)-/.exec(request.headers.range ?? '')?.[1] ?? 0,
-    )
-    response.writeHead(request.headers.range ? 206 : 200, {
-      'content-type': 'video/webm',
-      'accept-ranges': 'bytes',
-      'content-length': clip.length - start,
-      ...(request.headers.range
-        ? {
-            'content-range':
-              'bytes ' + start + '-' + (clip.length - 1) + '/' + clip.length,
-          }
-        : {}),
-    })
-    response.end(clip.subarray(start))
-    return
-  }
+  if (url.pathname === '/fixture.webm')
+    return serveClip(request.headers.range, response)
   const reply = await route(request, url)
   response.writeHead(reply.status, {
     'content-type': reply.type ?? 'application/json',

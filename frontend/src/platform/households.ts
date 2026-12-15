@@ -1407,21 +1407,17 @@ const strings = (v: unknown): v is string[] =>
 const exposesKey = (value: string, key?: string) =>
   key && (value.includes(key) || decodeURIComponent(value).includes(key))
 
+const fixtureClip = (value: string, url: URL) =>
+  /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
+  /^http:\/\/localhost:\d+\/fixture\.webm$/.test(value) &&
+  url.origin === process.env.GOOGLE_STUB_ORIGIN
+
 function directLink(value: unknown, key?: string) {
   if (typeof value !== 'string') return null
   try {
     const url = new URL(value)
-    const fixture =
-      /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
-      /^http:\/\/localhost:\d+\/fixture\.webm$/.test(value) &&
-      url.origin === process.env.GOOGLE_STUB_ORIGIN
-    if (
-      (!fixture && url.protocol !== 'https:') ||
-      url.username ||
-      url.password ||
-      url.hash
-    )
-      return null
+    if (url.protocol !== 'https:' && !fixtureClip(value, url)) return null
+    if (url.username || url.password || url.hash) return null
     if (exposesKey(value, key)) return null
     return url.href
   } catch {
