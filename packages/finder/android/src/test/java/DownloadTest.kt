@@ -155,6 +155,10 @@ class DownloadTest {
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
         assertEquals(store.file("bruno", film.id)!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
+        shadowOf(video).onPreparedListener.onPrepared(android.media.MediaPlayer())
+        video.seekTo(13000)
+        activity.finish()
+        assertNull(shadowOf(activity).resultIntent)
     }
 
     @Test fun onlyCompleteFilmsSurviveRestartForTheirProfile() {

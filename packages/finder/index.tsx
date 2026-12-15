@@ -29,6 +29,8 @@ import {
   type Episode,
   type Season,
   type Download,
+  phoneAction,
+  type PhonePlayback,
   type Profile,
   type ShelfData,
 } from './client'
@@ -325,6 +327,16 @@ function ShowEpisodes({
 }
 
 function Finder() {
+  const [playback, setPlayback] = useState<PhonePlayback>()
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlayback',
+      (data: string) => {
+        setPlayback(JSON.parse(data) as PhonePlayback)
+      },
+    )
+    return () => listener.remove()
+  }, [])
   const [transfer, setTransfer] = useState<{
     person: string
     id: string
@@ -464,6 +476,7 @@ function Finder() {
                 onPress: () =>
                   void open(async () => {
                     await request('sair')
+                    setPlayback(undefined)
                     return home()
                   }),
               },
@@ -694,6 +707,13 @@ function Finder() {
               episode,
               playbackProfile: episode ? viewers[0].playbackProfile : undefined,
               film: id,
+              resume:
+                playback &&
+                playback.person === participants[0] &&
+                playback.film === id &&
+                playback.position > 0
+                  ? playback
+                  : undefined,
               films: device.television
                 ? films
                     .filter((item) => item.kind !== 'show')
@@ -748,7 +768,7 @@ function Finder() {
                   <Text style={label}>
                     {device.television
                       ? 'Assistir nesta TV'
-                      : 'Assistir neste celular'}
+                      : phoneAction(playback, attendees[0], film.id)}
                   </Text>
                 </Choice>
               )}

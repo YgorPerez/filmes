@@ -16,6 +16,17 @@ internal class ViewingControls(private val save: (Boolean) -> Unit, private val 
 
     fun state() = player?.state() ?: JSONObject().put("type", "idle")
 
+    fun episodeReady(create: () -> LivePlayer): LivePlayer? {
+        if (prepared != null) {
+            if (completed) {
+                completed = false
+                report()
+            }
+            return null
+        }
+        return create().also { prepared = it }
+    }
+
     fun complete() {
         if (player == null) return
         save(true)
