@@ -138,14 +138,17 @@ export function finderClient(request: Request) {
       return request('download', body)
     },
     downloadEpisodes(
-      profile: { person: string; name: string; household: string },
-      show: Film,
+      viewers: readonly Pick<Profile, 'person' | 'name'>[],
+      show: Film & { household: string },
       episodes: readonly Episode[],
       quality: number,
       cellular = false,
     ) {
+      const { person, name } = viewers[0]
       const body = {
-        ...profile,
+        person,
+        name,
+        household: show.household,
         show: show.id,
         quality,
         cellular,

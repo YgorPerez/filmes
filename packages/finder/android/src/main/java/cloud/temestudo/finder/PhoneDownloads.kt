@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import com.facebook.react.bridge.Promise
+import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import okhttp3.OkHttpClient
@@ -118,8 +119,15 @@ class PhoneDownloads(
                     val jobs = store.jobs()
                     val entry = jobs.firstOrNull { same(it, job) } ?: return@execute
                     if (failure == null) jobs.remove(entry) else entry.put("progress", failure)
-                    store.saveJobs(jobs)
-                    emit(film.json().put("progress", failure))
+                    val event = film.json().put("progress", failure)
+                    try {
+                        store.saveJobs(jobs)
+                    } catch (_: IOException) {
+                        // Keep the last durable queue. Resume skips already published files.
+                        emit(event)
+                        return@execute
+                    }
+                    emit(event)
                 }
             }
         }

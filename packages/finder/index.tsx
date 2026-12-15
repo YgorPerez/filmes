@@ -333,6 +333,7 @@ function ShowEpisodes({
 }
 
 function Finder() {
+  const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   const [transfer, setTransfer] = useState<{
     person: string
     id: string
@@ -362,7 +363,6 @@ function Finder() {
   }, [])
   const [household, setHousehold] = useState('')
   const [selected, setSelected] = useState<string>()
-  const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   useEffect(() => {
     if (!device.television) return
     const listener = DeviceEventEmitter.addListener(
@@ -749,8 +749,8 @@ function Finder() {
                             save={async (quality, cellular) => {
                               const { person, name } = viewers[0]
                               await client.downloadEpisodes(
-                                { person, name, household },
-                                film,
+                                viewers,
+                                { ...film, household },
                                 items,
                                 quality,
                                 cellular,

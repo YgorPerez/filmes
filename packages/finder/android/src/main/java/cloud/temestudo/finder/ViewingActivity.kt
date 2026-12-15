@@ -61,8 +61,7 @@ class ViewingActivity : Activity() {
             if (offline) {
                 val store = DownloadStore(this)
                 val person = session.getString("person")
-                val library = store.library(person)
-                var current = library.firstOrNull { it.id == film } ?: return finish()
+                var current = store.library(person).firstOrNull { it.id == film } ?: return finish()
                 fun startLocal() {
                     val file = store.file(person, current.id) ?: return finish()
                     status.visibility = View.GONE
@@ -70,7 +69,7 @@ class ViewingActivity : Activity() {
                     video.start()
                 }
                 if (current.show != null) video.setOnCompletionListener {
-                    current = library.firstOrNull {
+                    current = store.library(person).firstOrNull {
                         it.show == current.show && it.season == current.season && it.number == current.number + 1
                     } ?: return@setOnCompletionListener
                     startLocal()

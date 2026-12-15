@@ -366,9 +366,14 @@ await test('only unambiguous episode numbers can reach the resolver', async () =
   ])
 })
 
-await test('the picker queues an episode or its season for the chosen profile', async () => {
-  const show = { id: 'tt9050701', title: 'Vila Serena' }
-  const profile = { person: 'bruno', name: 'Bruno', household: 'casa-do-bruno' }
+await test('the picker queues an episode or its season for the first group viewer', async () => {
+  const show = {
+    id: 'tt9050701',
+    title: 'Vila Serena',
+    household: 'casa-do-bruno',
+  }
+  const profile = { person: 'bruno', name: 'Bruno' }
+  const viewers = [profile, { person: 'iara', name: 'Iara' }]
   const episodes = [
     {
       episode: 'tt9050713',
@@ -404,9 +409,10 @@ await test('the picker queues an episode or its season for the chosen profile', 
     title: 'Vila Serena · T2E2 · O Farol',
   }
   assert.deepEqual(
-    await client.downloadEpisodes(profile, show, season.episodes, 720),
+    await client.downloadEpisodes(viewers, show, season.episodes, 720),
     {
       ...profile,
+      household: show.household,
       show: show.id,
       quality: 720,
       cellular: false,
@@ -415,7 +421,7 @@ await test('the picker queues an episode or its season for the chosen profile', 
   )
   assert.deepEqual(
     await client.downloadEpisodes(
-      profile,
+      viewers,
       show,
       [season.episodes[1]],
       1080,
@@ -423,6 +429,7 @@ await test('the picker queues an episode or its season for the chosen profile', 
     ),
     {
       ...profile,
+      household: show.household,
       show: show.id,
       quality: 1080,
       cellular: true,

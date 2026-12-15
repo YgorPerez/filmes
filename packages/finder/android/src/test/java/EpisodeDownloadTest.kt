@@ -30,6 +30,7 @@ class EpisodeDownloadTest {
     private val requests = mutableListOf<JSONObject>()
     private val events = mutableListOf<JSONObject>()
     private val tasks = ArrayDeque<Runnable>()
+    private var status = 200
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
         val content = if (request.url.encodedPath == "/api/tv/resolver") {
@@ -42,7 +43,7 @@ class EpisodeDownloadTest {
             assertNull(request.header("Authorization"))
             "clip" + request.url.encodedPath
         }
-        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200)
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(status)
             .message("OK").body(content.toResponseBody()).build()
     }.build()
     private fun phone() = PhoneDownloads(app, device, { events.add(it) }, { cellular ->
@@ -74,6 +75,46 @@ class EpisodeDownloadTest {
         assertNull(store.file("iara", "tt9050713"))
         device.signOut()
         assertEquals("[]", phone().list(null))
+    }
+
+    @Test fun unauthorizedResolverStopsTheSeason() = rejectedSeason(401)
+    @Test fun expiredResolverStopsTheSeason() = rejectedSeason(410)
+
+    private fun rejectedSeason(code: Int) {
+        device.pair(token)
+        val saved = Download("bruno", "Bruno", "tt9000102", "Sal e Ferrugem", 720)
+        device.beginDownload(token, saved).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        status = code
+        val phone = phone()
+        phone.enqueue(season, token)
+        tasks.removeFirst().run()
+        assertNull(device.deviceToken())
+        assertEquals(listOf(1), requests.map { it.getInt("episode") })
+        val store = DownloadStore(app)
+        assertTrue(store.jobs().isEmpty())
+        assertEquals(listOf(saved), store.library("bruno"))
+        assertEquals("clip", store.file("bruno", saved.id)!!.readText())
+    }
+
+    @Test fun queueWriteFailureAfterPublicationResumesWithoutDownloadingTwice() {
+        device.pair(token)
+        val phone = phone()
+        phone.enqueue(season, token)
+        // Block AtomicFile's staging path while keeping the durable queue readable.
+        val blocked = java.io.File(app.filesDir, "downloads/queue.new")
+        assertTrue(blocked.resolve("occupied").mkdirs())
+        tasks.removeFirst().run()
+        assertEquals(listOf(1), requests.map { it.getInt("episode") })
+        assertEquals("clip/1", DownloadStore(app).file("bruno", "tt9050713")!!.readText())
+        phone.close()
+        assertTrue(blocked.deleteRecursively())
+        phone().resume()
+        tasks.removeFirst().run()
+        assertEquals(listOf(1, 2), requests.map { it.getInt("episode") })
+        assertTrue(DownloadStore(app).jobs().isEmpty())
     }
 
     @Test fun pickingAnInterruptedEpisodeAgainCanChangeQualityAndNetwork() {
@@ -115,11 +156,17 @@ class EpisodeDownloadTest {
         assertEquals("[]", phone.list("""{"person":"iara"}"""))
     }
 
-    @Test fun offlinePlaybackAdvancesWithinTheDownloadedSeasonWithoutAGrant() {
+    @Test fun offlinePlaybackAdvancesWithinTheDownloadedSeasonWithoutAGrant() = playSeason(false)
+
+    @Test fun offlinePlaybackFindsAnEpisodePublishedDuringPlayback() = playSeason(true)
+
+    private fun playSeason(downloadDuringPlayback: Boolean) {
         device.pair(token)
-        phone().enqueue(season, token)
+        val first = JSONObject(season.toString())
+        if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
+        phone().enqueue(first, token)
         tasks.removeFirst().run()
-        device.revoke(token)
+        if (!downloadDuringPlayback) device.revoke(token)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
         val activity = org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get()
@@ -127,6 +174,11 @@ class EpisodeDownloadTest {
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
         val store = DownloadStore(app)
         assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+        if (downloadDuringPlayback) {
+            assertNull(store.file("bruno", "tt9050714"))
+            phone().enqueue(season, token)
+            tasks.removeFirst().run()
+        }
         shadowOf(video).onCompletionListener?.onCompletion(null)
         assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
