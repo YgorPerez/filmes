@@ -6,7 +6,6 @@ plugins {
 android {
     namespace 'cloud.temestudo.finder'
     compileSdk 36
-    testOptions { unitTests.includeAndroidResources = true }
     buildFeatures { buildConfig true }
     testOptions.unitTests.includeAndroidResources = true
     defaultConfig {
