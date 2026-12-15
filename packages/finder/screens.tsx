@@ -75,14 +75,36 @@ export function HouseholdSignIn({
 export function ProfilePicker<T extends { person: string; name: string }>({
   profiles,
   choice,
+  submit,
 }: {
   profiles: readonly T[]
   choice: (profile: T) => ReactNode
+  submit: (label: string) => ReactNode
 }) {
   return (
     <>
       <Title as="h1">Quem está assistindo?</Title>
+      <Original>Escolha um ou mais perfis.</Original>
       <ShelfFrame>{profiles.map(choice)}</ShelfFrame>
+      {submit('Ver sugestões')}
+    </>
+  )
+}
+
+export function ViewerRating({
+  viewer,
+  scale,
+  skip,
+}: {
+  viewer: { name: string } | undefined
+  scale: (label: string) => ReactNode
+  skip: (label: string) => ReactNode
+}) {
+  if (!viewer) return null
+  return (
+    <>
+      {scale(viewer.name ? 'Nota de ' + viewer.name : 'Sua nota para o filme')}
+      {skip('Pular nota')}
     </>
   )
 }

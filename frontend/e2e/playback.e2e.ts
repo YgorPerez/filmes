@@ -1,4 +1,9 @@
-import { personRate, personView } from '@filmes/engine'
+import {
+  personRate,
+  personView,
+  setHouseholdLogin,
+  sessionTonight,
+} from '@filmes/engine'
 import {
   engineRun,
   expect,
@@ -215,4 +220,79 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   await expect(
     page.getByRole('button', { name: /Continuar de 0:1[2-5]/ }),
   ).toBeVisible()
+})
+
+test('a Casa browser confirms the film and records only the selected viewers, each with an optional Nota', async ({
+  page,
+}, info) => {
+  const household = 'casa-do-bruno'
+  const password = 'uma senha da fixture'
+  await engineRun((engine) =>
+    engine.run(setHouseholdLogin(household, 'sala-azul', password), {
+      owner: 'bruno',
+    }),
+  )
+  await page.goto('/perfis')
+  const origin = new URL(page.url()).origin
+  await page.request.post('/api/casa/entrar', {
+    headers: { origin },
+    form: { identificador: 'sala-azul', senha: password },
+  })
+  await page.reload()
+  for (const name of ['Iara', 'Teo'])
+    await page.getByRole('checkbox', { name }).check()
+  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await page.locator('ol a').first().click()
+  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(play)
+  const params = new URL(page.url()).searchParams
+  const film = params.get('filme')!
+  const session = params.get('sessao')!
+  await play.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toBeVisible()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  expect(
+    await engineRun((engine) => engine.run(sessionTonight(session))),
+  ).toMatchObject({ film })
+  for (const person of ['vera', 'bruno']) {
+    const forged = await page.request.post('/api/casa/assistida', {
+      headers: { origin },
+      data: {
+        household,
+        film,
+        session,
+        attendees: ['iara', 'teo'],
+        viewers: [{ person, rating: 10 }, { person: 'teo' }],
+      },
+    })
+    expect(forged.status()).toBe(400)
+  }
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+  })
+  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
+  await expect(prompt).toBeVisible()
+  await snap(page, info, 'group-rating')
+  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await expect(page.getByRole('group', { name: 'Nota de Teo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Pular nota' }).click()
+  await expect(page.getByRole('group', { name: 'Nota de Teo' })).toHaveCount(0)
+  for (const person of ['iara', 'teo', 'bruno', 'vera']) {
+    const { seen } = await engineRun((engine) => engine.run(personView(person)))
+    const records = seen.filter(
+      (s) => s.source === 'Finder TV' && s.film === film,
+    )
+    expect(records.map((r) => r.rating)).toEqual(
+      person === 'iara' ? [4.5] : person === 'teo' ? [null] : [],
+    )
+  }
+  await page.goBack()
+  await expect(
+    page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
+  ).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
 })

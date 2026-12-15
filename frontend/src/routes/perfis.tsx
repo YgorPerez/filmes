@@ -1,37 +1,50 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
-import { ProfilePicker, Shelf } from '@filmes/finder/screens'
+import { FilmIdentity, ProfilePicker, Shelf } from '@filmes/finder/screens'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { FilmCard } from '#/ui/home'
+import { PosterCard } from '#/ui/ds/poster'
+import { Option } from '#/ui/ds/option'
+import { Button } from '#/ui/ds/button'
+import { FilmPlayer } from '#/ui/film-watch'
 import { Alert } from '#/ui/ds/notice'
 
 const readProfiles = createServerFn({ method: 'GET' })
-  .validator((value: unknown) => (typeof value === 'string' ? value : ''))
+  .validator((value: { person: string; session: string }) => ({
+    person: typeof value?.person === 'string' ? value.person : '',
+    session: typeof value?.session === 'string' ? value.session : '',
+  }))
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { householdView } = await import('#/platform/households')
-    return householdView(getRequest(), data)
+    return householdView(getRequest(), data.person, data.session)
   })
 
 export const Route = createFileRoute('/perfis')({
   validateSearch: (search) => ({
+    sessao: typeof search.sessao === 'string' ? search.sessao : '',
+    filme: typeof search.filme === 'string' ? search.filme : '',
     pessoa: typeof search.pessoa === 'string' ? search.pessoa : '',
     erro:
-      search.erro === 'limite'
-        ? 'limite'
-        : search.erro === 'entrada'
-          ? 'entrada'
-          : undefined,
+      search.erro === 'perfis'
+        ? 'perfis'
+        : search.erro === 'limite'
+          ? 'limite'
+          : search.erro === 'entrada'
+            ? 'entrada'
+            : undefined,
   }),
-  loaderDeps: ({ search }) => ({ person: search.pessoa }),
+  loaderDeps: ({ search }) => ({
+    person: search.pessoa,
+    session: search.sessao,
+  }),
   beforeLoad: ({ context }) => {
     if (context.owner) throw redirect({ to: '/' })
   },
-  loader: ({ deps }) => readProfiles({ data: deps.person }),
+  loader: ({ deps }) => readProfiles({ data: deps }),
   headers: () => ({ 'Cache-Control': 'private, no-store' }),
   component: Profiles,
 })
@@ -58,7 +71,7 @@ function Profiles() {
               </form>
             </div>
             {selected ? (
-              <ProfileShelves selected={selected} />
+              <ProfileShelves selected={selected} household={data.household} />
             ) : (
               <Picker profiles={data.profiles} />
             )}
@@ -79,7 +92,7 @@ function SharedLogin() {
         Entrar com uma Casa
       </h1>
       <p>
-        Use o acesso que um Dono criou em Casas para escolher um perfil e ver as
+        Use o acesso que um Dono criou em Casas para escolher perfis e ver as
         Prateleiras.
       </p>
       {erro && (
@@ -102,10 +115,53 @@ function SharedLogin() {
 }
 
 function ProfileShelves({
+  household,
   selected,
 }: {
+  household: string
   selected: NonNullable<View['selected']>
 }) {
+  const { filme } = Route.useSearch()
+  const { viewers, session, shelves } = selected
+  const first = viewers[0]!
+  const names = new Intl.ListFormat('pt-BR').format(viewers.map((v) => v.name))
+  const path =
+    '/perfis?' +
+    (session
+      ? 'sessao=' + encodeURIComponent(session)
+      : 'pessoa=' + encodeURIComponent(first.person))
+  const film = shelves.flatMap((row) => row.films).find((f) => f.id === filme)
+  if (film)
+    return (
+      <>
+        <AppLink
+          href={path}
+          className={buttonClass({
+            variant: 'secondary',
+            className: 'self-start',
+          })}
+        >
+          Voltar às sugestões
+        </AppLink>
+        <FilmIdentity
+          heading="h1"
+          film={{
+            ...film,
+            facts: [film.year, names].filter(Boolean).join(' · '),
+          }}
+        />
+        {film.synopsis && <p>{film.synopsis}</p>}
+        <FilmPlayer
+          key={path + film.id}
+          household={household}
+          shared={{ session, viewers }}
+          person={first.person}
+          film={film.id}
+          position={0}
+          profile={first.playbackProfile}
+        />
+      </>
+    )
   return (
     <>
       <AppLink
@@ -116,10 +172,10 @@ function ProfileShelves({
           className: 'self-start',
         })}
       >
-        Trocar perfil
+        Trocar perfis
       </AppLink>
       <h1 className="text-display font-stretch-condensed">
-        Prateleiras de {selected.name}
+        {session ? 'Sugestões para ' + names : 'Prateleiras de ' + names}
       </h1>
       {selected.shelves.length === 0 && (
         <p>Ainda não há Prateleiras para este perfil.</p>
@@ -137,8 +193,9 @@ function ProfileShelves({
               </ol>
             )}
             card={(film, priority) => (
-              <FilmCard
-                film={{ ...film, predicted: null, confidence: null }}
+              <PosterCard
+                href={path + '&filme=' + film.id}
+                film={{ ...film, posterUrl: film.poster }}
                 priority={priority}
               />
             )}
@@ -150,31 +207,36 @@ function ProfileShelves({
 }
 
 function Picker({ profiles }: { profiles: View['profiles'] }) {
+  const { erro } = Route.useSearch()
   return (
-    <ProfilePicker
-      profiles={profiles}
-      choice={(profile) => (
-        <AppLink
-          data-reload
-          key={profile.person}
-          href={'/perfis?pessoa=' + encodeURIComponent(profile.person)}
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'mb-3 mr-3 min-h-16',
-          })}
-        >
-          <span aria-hidden="true">
-            <Avatar
-              person={{
-                ...profile.avatar,
-                color: profile.avatar.color ?? 0,
-                name: profile.name,
-              }}
-            />
-          </span>
-          {profile.name}
-        </AppLink>
-      )}
-    />
+    <form
+      method="post"
+      action="/api/casa/escolher"
+      className="flex flex-col items-start gap-4"
+    >
+      {erro === 'perfis' && <Alert>Confira os perfis e tente de novo.</Alert>}
+      <ProfilePicker
+        profiles={profiles}
+        choice={(profile) => (
+          <div key={profile.person} className="mr-3 mb-3 inline-flex">
+            <Option name="pessoa" value={profile.person}>
+              <span className="flex items-center gap-2">
+                <span aria-hidden="true">
+                  <Avatar
+                    person={{
+                      ...profile.avatar,
+                      color: profile.avatar.color ?? 0,
+                      name: profile.name,
+                    }}
+                  />
+                </span>
+                {profile.name}
+              </span>
+            </Option>
+          </div>
+        )}
+        submit={(label) => <Button type="submit">{label}</Button>}
+      />
+    </form>
   )
 }

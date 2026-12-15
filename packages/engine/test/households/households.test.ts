@@ -64,6 +64,7 @@ import {
   householdTvs,
   tvProfiles,
   tvPosition,
+  playbackCredential,
   playbackPosition,
   tvShelves,
   tvSession,
@@ -1347,7 +1348,7 @@ test('only the receiving TV saves a film position for its fixed viewer', async (
   expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toBeNull()
 })
 
-test('Casa login grants current profiles and shelves only until a Dono resets it', async () => {
+test('Casa login grants playback and shelves to current members until a Dono resets it', async () => {
   const f = useFixture()
   const password = 'uma senha comprida'
   const set = setHouseholdLogin(CASA, 'sala-azul', password)
@@ -1363,18 +1364,33 @@ test('Casa login grants current profiles and shelves only until a Dono resets it
     (await f.ok(sharedShelves(access, 'iara'))).shelves[0]?.films[0],
   ).toHaveProperty('id')
   await refuses(f.run(sharedShelves(access, 'vera')))
+  const browser = { ...access, browser: 'first' }
+  const attendees = ['iara', 'teo']
+  await refuses(f.run(tvSession(browser, ['iara', 'vera'])))
+  const { session, films } = await f.ok(tvSession(browser, attendees))
+  const film = films[0]!.id
+  const other = { ...access, browser: 'other' }
+  await refuses(f.run(tvTonight(other, session, film)))
+  await f.ok(tvTonight(browser, session, film))
+  const play = playbackCredential(CASA, attendees, browser)
+  const report = tvWatched(browser, film, [{ person: 'iara' }])
+  await f.ok(play)
+  await f.ok(report)
   await f.ok(
     removeHouseholdMember({ household: CASA, person: 'iara' }),
     {},
     AS_BRUNO,
   )
   await refuses(f.run(sharedShelves(access, 'iara')))
+  await refuses(f.run(report))
+  await refuses(f.run(play))
   await f.ok(
     setHouseholdLogin(CASA, 'sala-verde', 'nova senha comprida'),
     {},
     AS_BRUNO,
   )
   await refuses(f.run(sharedProfiles(access)))
+  await refuses(f.run(tvWatched(browser, film, [{ person: 'teo' }])))
   await refuses(f.run(sharedShelves(access, 'bruno')))
   await refuses(f.run(signInHousehold('sala-azul', password)))
   await f.ok(signInHousehold('sala-verde', 'nova senha comprida'))

@@ -1556,7 +1556,7 @@ const sameService = (
 
 async function resolvePlayback(
   engine: Engine,
-  token: string | null,
+  token: string | BrowserAccess | null,
   body: Record<string, unknown>,
   owner?: Owner,
 ) {
@@ -1810,7 +1810,45 @@ const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
-const sessions = new Map<string, { access: HouseholdAccess; expires: number }>()
+type BrowserAccess = HouseholdAccess & { browser: string }
+type SharedSession = {
+  access: BrowserAccess
+  expires: number
+  playing: Map<string, string>
+  groups: Map<string, NonNullable<Awaited<ReturnType<typeof openGroup>>>>
+}
+const sessions = new Map<string, SharedSession>()
+
+function sharedSession(request: Request) {
+  const entry = sessions.get(readCookie(request, cookie) ?? '')
+  return entry && entry.expires > Date.now() ? entry : null
+}
+
+async function openGroup(access: BrowserAccess, attendees: string[]) {
+  const opened = await appEngine().run(tvSession(access, attendees))
+  return opened.exitCode === 0 ? { ...opened.output, attendees } : null
+}
+
+// POST once. Back, reload and preloading the resulting GET never open another Session.
+async function chooseProfiles(request: Request) {
+  const entry = sharedSession(request)
+  if (!entry) return sharedRedirect('/perfis')
+  const form = await request.formData().catch(() => null)
+  const people = form?.getAll('pessoa')
+  if (!strings(people) || !people.length)
+    return sharedRedirect('/perfis?erro=perfis')
+  if (people.length === 1)
+    return sharedRedirect('/perfis?pessoa=' + encodeURIComponent(people[0]!))
+  const group = await openGroup(entry.access, people)
+  if (!group) return sharedRedirect('/perfis?erro=perfis')
+  const oldest = entry.groups.keys().next().value
+  if (oldest && entry.groups.size >= 8) {
+    entry.groups.delete(oldest)
+    entry.playing.delete('group:' + oldest)
+  }
+  entry.groups.set(group.session, group)
+  return sharedRedirect('/perfis?sessao=' + encodeURIComponent(group.session))
+}
 
 function sharedRedirect(location: string, token?: string, secure = false) {
   const headers = new Headers({
@@ -1844,6 +1882,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     if (previous) sessions.delete(previous)
     return sharedRedirect('/entrar', '', secure)
   }
+  if (!owner && personalAction(action)) return sharedPlayback(request, action)
+  if (!owner && action === 'escolher') return chooseProfiles(request)
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
     return new Response(null, { status: 403 })
   const form = await request.formData().catch(() => null)
@@ -1881,30 +1921,111 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   if (sessions.size >= 4096 && first) sessions.delete(first)
   const token = randomBytes(32).toString('base64url')
   sessions.set(token, {
-    access: result.output,
+    access: { ...result.output, browser: token },
+    groups: new Map(),
+    playing: new Map(),
     expires: now + sharedLifetime * 1000,
   })
   return sharedRedirect('/perfis', token, secure)
 }
 
-export async function householdView(request: Request, person: string) {
-  const entry = sessions.get(readCookie(request, cookie) ?? '')
-  if (!entry || entry.expires <= Date.now()) return null
+export async function householdView(
+  request: Request,
+  person: string,
+  session: string,
+) {
+  const entry = sharedSession(request)
+  if (!entry) return null
   const engine = appEngine()
   const profiles = await engine.run(sharedProfiles(entry.access))
   if (profiles.exitCode !== 0) return null
-  const selected = profiles.output.profiles.find((p) => p.person === person)
-  if (!selected)
+  const casa = profiles.output
+  const group = entry.groups.get(session)
+  const people = session ? (group?.attendees ?? []) : [person]
+  const viewers = casa.profiles.filter((p) => people.includes(p.person))
+  if (!viewers.length || viewers.length !== people.length)
+    return { ...casa, selected: null }
+  if (group)
     return {
-      name: profiles.output.name,
-      profiles: profiles.output.profiles,
-      selected: null,
+      ...casa,
+      selected: {
+        viewers,
+        session,
+        shelves: [
+          { slug: 'grupo', title: 'Para ver juntos', films: group.films },
+        ],
+      },
     }
   const result = await engine.run(sharedShelves(entry.access, person))
   if (result.exitCode !== 0) return null
   return {
-    name: profiles.output.name,
-    profiles: profiles.output.profiles,
-    selected: { name: selected.name, shelves: result.output.shelves },
+    ...casa,
+    selected: { viewers, session: '', shelves: result.output.shelves },
   }
+}
+
+// Bind reports to the film resolved by this browser for this selection.
+// The Casa cookie never authenticates the personal or device endpoints.
+async function sharedPlayback(request: Request, action: string) {
+  const entry = sharedSession(request)
+  if (!entry) return response({ error: 'unauthorized' }, 401)
+  const body: unknown = await request.json().catch(() => null)
+  if (
+    !object(body) ||
+    !playbackTarget(body) ||
+    body.household !== entry.access.household
+  )
+    return invalid()
+  const { session, film, attendees } = body
+  if (
+    typeof session !== 'string' ||
+    typeof film !== 'string' ||
+    !strings(attendees)
+  )
+    return invalid()
+  const group = entry.groups.get(session)
+  if (
+    session
+      ? !group ||
+        group.attendees.length !== attendees.length ||
+        !group.attendees.every((p) => attendees.includes(p))
+      : attendees.length !== 1
+  )
+    return invalid()
+  const key = session ? 'group:' + session : 'person:' + attendees[0]
+  const engine = appEngine()
+  if (action === 'resolver') {
+    if (body.season !== undefined || body.episode !== undefined)
+      return invalid()
+    const source = await resolvePlayback(engine, entry.access, body)
+    if (!source.ok || sharedSession(request) !== entry)
+      return source.ok ? invalid() : source
+    if (session) {
+      const confirmed = await engine.run(tvTonight(entry.access, session, film))
+      if (confirmed.exitCode !== 0) return result(confirmed)
+    }
+    entry.playing.set(key, film)
+    return source
+  }
+  if (entry.playing.get(key) !== film) return invalid()
+  if (action === 'posicao') {
+    if (!validOffset(body.position)) return invalid()
+    for (const person of attendees) {
+      const saved = await engine.run(
+        tvPosition(entry.access, person, film, body.position),
+      )
+      if (saved.exitCode !== 0) return result(saved)
+    }
+    return response({ film, position: body.position })
+  }
+  const { viewers, day } = body
+  if (
+    !Array.isArray(viewers) ||
+    !viewers.every(viewer) ||
+    viewers.length !== attendees.length ||
+    !viewers.every((v) => attendees.includes(v.person)) ||
+    (day !== undefined && typeof day !== 'string')
+  )
+    return invalid()
+  return result(await engine.run(tvWatched(entry.access, film, viewers, day)))
 }

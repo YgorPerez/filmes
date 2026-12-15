@@ -1,4 +1,5 @@
 import type { FilmPageWatch, PlaybackProfile } from '@filmes/engine'
+import { ViewerRating } from '@filmes/finder/screens'
 import { clockText } from '@filmes/finder/live'
 import { useCallback, useRef, useState } from 'react'
 import { InlineIcon } from './ds/icons'
@@ -161,6 +162,10 @@ function playbackTracks(video: HTMLVideoElement, profile: PlaybackProfile) {
 }
 
 type FilmPlayerProps = {
+  shared?: {
+    session: string
+    viewers: readonly { person: string; name: string }[]
+  }
   household: string
   person: string
   film: string
@@ -172,14 +177,18 @@ type Source = { url: string; next: number }
 class NoSource extends Error {}
 
 async function post(
-  { household, film }: FilmPlayerProps,
+  { household, film, shared }: FilmPlayerProps,
   action: string,
   data: object,
 ) {
-  const response = await fetch('/api/tv/' + action, {
+  const selection = shared && {
+    session: shared.session,
+    attendees: shared.viewers.map((v) => v.person),
+  }
+  const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ household, film, ...data }),
+    body: JSON.stringify({ household, film, ...data, ...selection }),
     keepalive: action === 'posicao',
   })
   if (action === 'resolver' && response.status === 404) throw new NoSource()
@@ -194,6 +203,8 @@ function watched(video: HTMLVideoElement) {
 function useViewing(props: FilmPlayerProps) {
   const reported = useRef(false)
   const [day, setDay] = useState<string>()
+  const [index, setIndex] = useState(0)
+  const viewers = props.shared?.viewers ?? [{ person: props.person, name: '' }]
   const [saving, setSaving] = useState(false)
   const [retry, setRetry] = useState(false)
   const [message, setMessage] = useState('')
@@ -202,11 +213,15 @@ function useViewing(props: FilmPlayerProps) {
     setRetry(false)
     try {
       const response = await post(props, 'assistida', {
-        viewers: [{ person: props.person, rating }],
+        viewers: viewers.map(({ person }, i) => ({
+          person,
+          rating: i === index ? rating : undefined,
+        })),
         day,
       })
       const { watched } = (await response.json()) as { watched: string }
-      setDay(rating ? undefined : watched)
+      if (rating) setIndex(index + 1)
+      else setDay(watched)
       setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
     } catch {
       setRetry(!rating)
@@ -236,13 +251,20 @@ function useViewing(props: FilmPlayerProps) {
         )}
         {day && (
           <div className="w-full" inert={saving}>
-            <RatingScale
-              label="Sua nota para o filme"
-              onRate={(rating) => void record(rating)}
+            <ViewerRating
+              viewer={viewers[index]}
+              scale={(label) => (
+                <RatingScale
+                  label={label}
+                  onRate={(rating) => void record(rating)}
+                />
+              )}
+              skip={(label) => (
+                <Button variant="quiet" onClick={() => setIndex(index + 1)}>
+                  {label}
+                </Button>
+              )}
             />
-            <Button variant="quiet" onClick={() => setDay(undefined)}>
-              Pular nota
-            </Button>
           </div>
         )}
       </>

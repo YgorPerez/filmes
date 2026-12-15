@@ -391,7 +391,7 @@ export const tvDebrid = Effect.fnUntraced(function* (token: string) {
 export const playbackCredential = Effect.fnUntraced(function* (
   household: string,
   attendees: readonly string[],
-  token: string | null,
+  token: GroupAccess | null,
 ) {
   if (token === null) {
     yield* signedIn
@@ -400,7 +400,7 @@ export const playbackCredential = Effect.fnUntraced(function* (
     yield* visible(household, owner)
     return yield* debridCredentialOf(household)
   }
-  const { h, members } = yield* paired(token)
+  const { h, members } = yield* groupMembers(token)
   if (h.slug !== household || !includesAll(members, attendees))
     return yield* denied()
   return yield* debridCredentialOf(h.slug)
@@ -471,11 +471,24 @@ const memberShelves = Effect.fnUntraced(function* (
   }
 })
 
+type GroupAccess = string | (HouseholdAccess & { browser: string })
+
+const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
+  if (typeof access === 'string') return yield* paired(access)
+  const h = yield* sharedHousehold(access)
+  return {
+    h,
+    members: yield* currentMembers(h),
+    id: 'web-' + digest(access.browser),
+    target: true,
+  }
+})
+
 export const tvSession = Effect.fnUntraced(function* (
-  token: string,
+  token: GroupAccess,
   attendees: readonly string[],
 ) {
-  const { h, members, id } = yield* paired(token)
+  const { h, members, id } = yield* groupMembers(token)
   const dono =
     members.find((p) => p.owner && attendees.includes(p.slug)) ??
     members.find((p) => p.owner)
@@ -489,7 +502,7 @@ export const tvSession = Effect.fnUntraced(function* (
 })
 
 export const tvTonight = Effect.fnUntraced(function* (
-  token: string,
+  token: GroupAccess,
   session: string,
   film: string,
 ) {
@@ -498,7 +511,7 @@ export const tvTonight = Effect.fnUntraced(function* (
     { author: ENGINE_AUTHOR, message: 'confirm tonight on TV' },
     () =>
       Effect.gen(function* () {
-        const { h, members, id } = yield* paired(token)
+        const { h, members, id } = yield* groupMembers(token)
         const open = yield* readOpenSession(session, 'A Sessão já terminou.')
         if (
           open.front.get('household') !== h.slug ||
@@ -564,10 +577,11 @@ const viewing = Effect.fnUntraced(function* (
 
 // A device proves its grant. A personal session only ever speaks for
 // its signed-in member. Recheck membership inside each write transaction.
-type PlaybackAccess = string | { household: string }
+type PlaybackAccess = GroupAccess | { household: string }
 
 const playbackViewers = Effect.fnUntraced(function* (access: PlaybackAccess) {
-  if (typeof access === 'string') return yield* paired(access)
+  if (typeof access === 'string' || 'browser' in access)
+    return yield* groupMembers(access)
   yield* signedIn
   const owner = yield* requester
   const h = yield* visible(access.household, owner)
