@@ -338,6 +338,13 @@ async function rejectStaleGroup(page: Page, origin: string, household: string) {
     })
     expect(response.status(), action).toBe(400)
   }
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Quem está assistindo?' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toHaveCount(0)
 }
 
 async function expectGroupRatings(film: string) {

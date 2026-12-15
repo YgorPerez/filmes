@@ -1967,7 +1967,15 @@ export async function householdView(
   const viewers = casa.profiles.filter((p) => people.has(p.person))
   if (!viewers.length || viewers.length !== people.size)
     return { ...casa, selected: null }
-  if (group)
+  if (group) {
+    const current = await engine.run(sessionRequestEditDraft(session))
+    if (
+      current.exitCode !== 0 ||
+      current.output.household !== entry.access.household ||
+      current.output.attendees.length !== people.size ||
+      !current.output.attendees.every((person) => people.has(person))
+    )
+      return { ...casa, selected: null }
     return {
       ...casa,
       selected: {
@@ -1978,6 +1986,7 @@ export async function householdView(
         ],
       },
     }
+  }
   const result = await engine.run(sharedShelves(entry.access, person))
   if (result.exitCode !== 0) return null
   return {
