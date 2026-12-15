@@ -27,6 +27,7 @@ import type { MyTasteSearch } from '#/content/owner'
 import { PersonScreen } from './people'
 import { ProgramList } from './household'
 import { choiceSettingsSubmit } from '#/content/people-mutations'
+import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import type { Bonus, ChoiceSettingsJson, ChoiceValues } from '@filmes/engine'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './account-labels'
 import { formatNumber } from './ds/nota'
@@ -320,7 +321,14 @@ function ChoiceSettingsLink() {
   // A menu row with its chevron, as Você's (#1456): it leads to a page.
   return (
     <LinkList
-      items={[{ href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead }]}
+      items={[
+        { href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead },
+        {
+          href: AUDIO_PROFILE_PATH,
+          label: 'Áudio e legendas',
+          hint: 'Idiomas, tamanho e cor das legendas no Finder TV.',
+        },
+      ]}
     />
   )
 }

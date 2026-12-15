@@ -15,6 +15,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { YamlValue } from '../data/yaml.ts'
 import type { ChoiceSettings } from '../recommendation/choice-settings.ts'
 import type { TraktEdit } from './trakt-edits.ts'
+import type { PlaybackProfile } from './audio-profile.ts'
 import type { WatchlistEntry } from './people.ts'
 
 // A Pessoa [Person] as her file `people/<slug>.md` holds her (`filmes/dados/pessoas.py`). The frontmatter has her
@@ -207,6 +208,8 @@ export interface Person {
   /** Como o app escolhe (#1000): her values off the default
    * (`settings:`); absent when she set none. */
   readonly settings?: ChoiceSettings
+  /** Finder TV audio and subtitle preferences (`audio_profile:`, #1811). */
+  readonly audioProfile?: PlaybackProfile
   /** The year she was born (`birth_year:`, #1116), set for a child by
    * who cares for her; absent on everyone else. */
   readonly birthYear?: number

@@ -602,6 +602,13 @@ export {
   streamingServices,
   type HouseholdServicesInput,
   setHouseholdServices,
+  DEBRID_SERVICES,
+  type DebridService,
+  type HouseholdDebridStatus,
+  readHouseholdDebrid,
+  setHouseholdDebrid,
+  householdDebridCredential,
+  removeHouseholdDebrid,
   type CollectionFilmJson,
   type CollectionJson,
   householdCollection,
@@ -852,6 +859,11 @@ export {
   type FavoritesSetInput,
 } from './people/people.ts'
 export {
+  type PlaybackProfileJson,
+  type PlaybackProfileInput,
+  type PlaybackProfileSetInput,
+  audioProfile,
+  audioProfileSet,
   type ChoiceSettingsJson,
   type ChoiceSettingsInput,
   choiceSettings,
@@ -894,6 +906,16 @@ export {
   grantAccess,
   revokeAccess,
 } from './people/edit.ts'
+export {
+  AUDIO_LANGUAGES,
+  DEFAULT_AUDIO_PROFILE,
+  SUBTITLE_SIZES,
+  SUBTITLE_STYLES,
+  type AudioLanguage,
+  type PlaybackProfile,
+  type SubtitleSize,
+  type SubtitleStyle,
+} from './people/audio-profile.ts'
 export {
   BONUSES,
   BOUNDS as CHOICE_SETTING_BOUNDS,

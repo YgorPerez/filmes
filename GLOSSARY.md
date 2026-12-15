@@ -10,6 +10,9 @@ Cada termo traz, entre colchetes, o nome que ele tem no código, em inglês ([AD
 Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com ele.
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
+**Perfil de reprodução** [playback profile, `PlaybackProfile`]:
+As preferências pessoais de áudio e legendas de uma Pessoa para o Finder TV: idioma de áudio preferido e alternativo, idioma e regra de exibição das legendas, tamanho e estilo. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+
 **Dono** [owner, `owner`]:
 A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
 _Evitar_: usuário, admin
@@ -150,6 +153,10 @@ _Evitar_: grupo, turma, família
 **Serviço** [streaming service, `StreamingService`]:
 Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
 _Evitar_: plataforma, assinatura, provedor
+
+**Serviço de debrid** [debrid service, `DebridService`: Real-Debrid `real-debrid`, TorBox `torbox`, AllDebrid `alldebrid`, Premiumize `premiumize`]:
+O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave na página da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
+_Evitar_: Serviço (é o de streaming), provedor
 
 **Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:
 Os filmes que uma Casa tem em disco (DVD, Blu-ray) ou em arquivo, cada um com o formato. Qualquer Dono membro a edita. O Só o que temos deixa passar o filme da Coleção mesmo sem oferta no Brasil, com a linha "na coleção da Casa"; não é Fato e não soma utilidade (#656).

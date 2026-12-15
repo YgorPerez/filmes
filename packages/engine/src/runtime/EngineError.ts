@@ -461,6 +461,7 @@ export { Weights }
 //     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
 //     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
 //                        sources' API keys (environment only, never local.toml)
+//     FILMES_DEBRID_CHAVE the encryption key for Casa debrid credentials
 //     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
 //                          key itself is never read here)
@@ -630,6 +631,8 @@ export interface EnvironmentShape {
   readonly sourceKeys: Readonly<
     Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>
   >
+  /** The key that encrypts Casa debrid credentials in users.sqlite. */
+  readonly debridKey: Redacted.Redacted<string> | undefined
   /** `FILMES_DATA_REMOTE`: where filmes-dados is pushed. Unset, nothing is
    * pushed (tests and local runs). */
   readonly dataRemote: string | undefined
@@ -839,6 +842,10 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     paths,
     weights,
     sourceKeys: readSourceKeys(get),
+    debridKey:
+      get('FILMES_DEBRID_CHAVE') === undefined
+        ? undefined
+        : Redacted.make(get('FILMES_DEBRID_CHAVE') as string),
     dataRemote: get('FILMES_DATA_REMOTE'),
     dataKey: dataKey === undefined ? undefined : Redacted.make(dataKey),
     ...options,
