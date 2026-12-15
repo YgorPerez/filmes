@@ -25,7 +25,24 @@ fixture 1086 previous
 stage() {
   node channels.ts test "$root" "$work/1085.apk" "$work/$1.apk" "$work/source.tar.gz"
 }
-stage 1086
+# Replace both operator inputs just after tar has inspected the archive.
+mkdir "$work/bin"
+cat > "$work/bin/tar" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+"$real_tar" "$@"
+printf 'replacement' > "$inputs/1086.apk"
+printf 'replacement' > "$inputs/source.tar.gz"
+SH
+chmod +x "$work/bin/tar"
+cp "$work/1086.apk" "$work/original.apk"
+cp "$work/source.tar.gz" "$work/original.tar.gz"
+real_tar=$(command -v tar) inputs="$work" PATH="$work/bin:$PATH" stage 1086
+grep -qx replacement "$work/1086.apk"
+grep -qx replacement "$work/source.tar.gz"
+mv "$work/original.apk" "$work/1086.apk"
+mv "$work/original.tar.gz" "$work/source.tar.gz"
+cmp "$work/source.tar.gz" "$root/teste/source.tar.gz"
 cmp "$work/1086.apk" "$root/teste/Finder.apk"
 test ! -e "$root/estavel"
 node channels.ts promote "$root" "$work/1085.apk" 1086

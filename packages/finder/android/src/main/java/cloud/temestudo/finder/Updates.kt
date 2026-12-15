@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import android.app.Activity
 import android.app.AlertDialog
 import org.json.JSONArray
+import java.io.InputStream
 
 data class Update(val code: Int, val sha256: String)
 
@@ -28,7 +29,7 @@ fun offerUpdate(activity: Activity, channel: String, body: String, manual: Boole
 
 private val downloads = okhttp3.OkHttpClient.Builder().followRedirects(false).build()
 
-private fun fetch(activity: Activity, path: String, reportFailure: Boolean, read: (okhttp3.ResponseBody) -> () -> Unit) {
+private fun fetch(activity: Activity, path: String, reportFailure: Boolean, read: (InputStream) -> () -> Unit) {
     fun deliver(action: () -> Unit) = activity.runOnUiThread {
         if (!activity.isFinishing && !activity.isDestroyed) {
             runCatching(action).onFailure { if (reportFailure) failure(activity) }
@@ -43,7 +44,7 @@ private fun fetch(activity: Activity, path: String, reportFailure: Boolean, read
             runCatching {
                 response.use {
                     check(it.isSuccessful)
-                    read(requireNotNull(it.body))
+                    read(requireNotNull(it.body).byteStream())
                 }
             }.onSuccess { deliver(it) }.onFailure { if (reportFailure) deliver { failure(activity) } }
         }
@@ -55,16 +56,27 @@ private fun failure(activity: Activity) {
         .setPositiveButton("Fechar", null).show()
 }
 
-fun checkUpdates(activity: Activity, channel: String, manual: Boolean) {
+fun checkUpdates(
+    activity: Activity,
+    channel: String,
+    manual: Boolean,
+    fetch: (Activity, String, Boolean, (InputStream) -> () -> Unit) -> Unit = ::fetch,
+) {
     fetch(activity, "$channel/versions.json", manual) { body ->
-        val json = body.string()
+        val json = body.bufferedReader().readText()
         return@fetch {
             if (updateChannel(activity) == channel) {
                 offerUpdate(activity, channel, json, manual) { update ->
                     android.widget.Toast.makeText(activity, "Baixando atualização…", android.widget.Toast.LENGTH_LONG).show()
                     fetch(activity, "${update.code}/Finder.apk", true) download@{ apk ->
-                        val intent = installer(activity, update, apk.byteStream())
-                        return@download { activity.startActivity(intent) }
+                        val intent = installer(activity, update, apk)
+                        return@download {
+                            if (updateChannel(activity) == channel) {
+                                activity.startActivity(intent)
+                            } else {
+                                activity.contentResolver.delete(requireNotNull(intent.data), null, null)
+                            }
+                        }
                     }
                 }
             }

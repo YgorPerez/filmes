@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Activity
 import android.app.Application
+import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.Signature
@@ -17,6 +18,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -37,10 +39,8 @@ class InstallerTest {
         manager.getInternalMutablePackageInfo(activity.packageName).signatures = archive.signatures
     }
 
-    private fun download(body: String, expected: String = body, onEnd: () -> Unit = {}): Intent {
+    private fun fixture(body: String, onEnd: () -> Unit = {}): FileInputStream {
         val file = File.createTempFile("fixture", ".apk", activity.filesDir).apply { writeText(body) }
-        val hash = MessageDigest.getInstance("SHA-256").digest(expected.toByteArray())
-            .joinToString("") { "%02x".format(it) }
         return object : FileInputStream(file) {
             override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
                 val count = super.read(bytes, offset, length)
@@ -53,11 +53,56 @@ class InstallerTest {
                 }
                 return count
             }
-        }.use { installer(activity, Update(version, hash), it) }
+        }
     }
+
+    private fun hash(expected: String) = MessageDigest.getInstance("SHA-256").digest(expected.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
+    private fun download(body: String, expected: String = body, onEnd: () -> Unit = {}): Intent =
+        fixture(body, onEnd).use { installer(activity, Update(version, hash(expected)), it) }
 
     private fun contents(intent: Intent) =
         activity.contentResolver.openInputStream(intent.data!!)!!.bufferedReader().use { it.readText() }
+
+    private fun selectChannel(index: Int) {
+        chooseChannel(activity) {}
+        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, index, index.toLong())
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun confirmTestUpdate(): () -> Unit {
+        selectChannel(1)
+        lateinit var deliver: () -> Unit
+        checkUpdates(activity, "teste", true) { _, path, _, read ->
+            when (path) {
+                "teste/versions.json" -> {
+                    val json = """[{"code":$version,"name":"next","sha256":"${hash("test")}"}]"""
+                    json.byteInputStream().use(read).invoke()
+                }
+                "$version/Finder.apk" -> deliver = fixture("test").use(read)
+                else -> fail(path)
+            }
+        }
+        ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        return deliver
+    }
+
+    @Test fun switchingToStableDiscardsOnlyTheSupersededTestDownload() {
+        val pending = download("pending")
+        val deliver = confirmTestUpdate()
+        selectChannel(0)
+        deliver()
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals("pending", contents(pending))
+        assertEquals(1, folder.listFiles()!!.size)
+    }
+
+    @Test fun unchangedChannelLaunchesTheConfirmedInstaller() {
+        confirmTestUpdate().invoke()
+        assertEquals("test", contents(shadowOf(activity).nextStartedActivity))
+    }
 
     @Test fun rejectedDownloadCannotReplaceAPendingInstall() {
         val pending = download("validated")

@@ -62,8 +62,14 @@ function history(channel: string): Release[] {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
 }
 function stage() {
+  const folder = join(lock, 'release')
+  mkdirSync(folder)
+  const apk = join(folder, 'Finder.apk')
+  const archive = join(folder, 'source.tar.gz')
+  copyFileSync(candidate, apk)
+  copyFileSync(source, archive)
   const old = inspect(previous)
-  const next = inspect(candidate)
+  const next = inspect(apk)
   assert.equal(next.signer, old.signer)
   const releases = history('teste')
   if (releases.length) {
@@ -75,7 +81,7 @@ function stage() {
     "'arm64-v8a'",
     "'armeabi-v7a'",
   ])
-  const entries = execFileSync('tar', ['tzf', source], {
+  const entries = execFileSync('tar', ['tzf', archive], {
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -93,15 +99,11 @@ function stage() {
     ),
     'Review private files in source archive',
   )
-  const folder = join(lock, String(next.code))
-  mkdirSync(folder)
-  copyFileSync(candidate, join(folder, 'Finder.apk'))
-  copyFileSync(source, join(folder, 'source.tar.gz'))
   releases.unshift({
     code: next.code,
     name: next.name,
-    sha256: digest(candidate),
-    sourceSha256: digest(source),
+    sha256: digest(apk),
+    sourceSha256: digest(archive),
   })
   writeFileSync(join(folder, 'versions.json'), JSON.stringify(releases))
   const items = releases.map(
