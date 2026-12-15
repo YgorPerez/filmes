@@ -1267,6 +1267,7 @@ const HOUSEHOLD_NOTICES = [
   'tv',
   'celular',
   'desconectada',
+  'acesso',
   'criada',
   'renomeada',
   'posta',
@@ -1298,6 +1299,7 @@ const HOUSEHOLD_REFUSALS = [
   'servicos-fora',
   // Debrid credential form validation.
   'chave-debrid',
+  'acesso',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.

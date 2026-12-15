@@ -46,6 +46,8 @@ import {
   type NewPersonForm,
 } from '#/content/person-action'
 import type { Owner } from './owners'
+import * as engines from './engine'
+import * as owners from './owners'
 import {
   ownerAuthor,
   peopleFromEngine,
@@ -71,6 +73,7 @@ import {
   sessionEditPage,
   sessionEditsFromEngine,
   type SessionEdits,
+  serveHouseholdLogin,
   tvPairing,
   tvRequest,
   tvAction,
@@ -2064,6 +2067,60 @@ const tvOwner = {
   email: 'bruno@example.org',
   admin: false,
 }
+
+describe('Finder shared Casa login', () => {
+  const password = 'uma senha da fixture'
+  const saved = '/casas/casa-do-bruno?feito=acesso'
+
+  function householdRequests(fixture: Fixture, ip: string) {
+    const engine = makeEngine(fixture.vars)
+    onTestFinished(engine.dispose)
+    const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+    vi.stubEnv('APP_ORIGIN', tvOrigin)
+    const currentOwner = vi.spyOn(owners, 'currentOwner')
+    onTestFinished(() => {
+      app.mockRestore()
+      currentOwner.mockRestore()
+      vi.unstubAllEnvs()
+    })
+    return async (action: 'salvar' | 'entrar', senha: string, client = ip) => {
+      currentOwner.mockResolvedValueOnce(action === 'salvar' ? tvOwner : null)
+      const request = new Request(tvOrigin + '/api/casa/' + action, {
+        method: 'POST',
+        headers: { origin: tvOrigin, 'x-forwarded-for': client },
+        body: new URLSearchParams({
+          casa: tvCasa,
+          identificador: 'sala-bruno',
+          senha,
+        }),
+      })
+      const response = await serveHouseholdLogin(request, action)
+      expect(response.status).toBe(303)
+      return response.headers.get('location')
+    }
+  }
+
+  test('a Dono can reset Casa credentials while shared sign-in is throttled on the same IP', async () => {
+    const post = householdRequests(useFixture(), '192.0.2.1')
+    expect(await post('salvar', password)).toBe(saved)
+    for (let i = 0; i < 10; i++)
+      expect(await post('entrar', 'senha incorreta')).toBe(
+        '/perfis?erro=entrada',
+      )
+    expect(await post('entrar', password)).toBe('/perfis?erro=limite')
+    const replacement = 'outra senha da fixture'
+    expect(await post('salvar', replacement)).toBe(saved)
+    expect(await post('entrar', replacement)).toBe('/perfis?erro=limite')
+    expect(await post('entrar', replacement, '192.0.2.2')).toBe('/perfis')
+  })
+
+  test('successful Casa sign-ins do not consume the failed login allowance', async () => {
+    const post = householdRequests(useFixture(), '192.0.2.3')
+    expect(await post('salvar', password)).toBe(saved)
+    for (let i = 0; i < 11; i++)
+      expect(await post('entrar', password)).toBe('/perfis')
+  })
+})
 
 function tvPairingSetup(fixture: Fixture) {
   const engine = makeEngine({

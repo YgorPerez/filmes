@@ -3,12 +3,14 @@
 // reads the push strip only for an admin. The server functions are faked: their own tests run the engine.
 import { isNotFound, isRedirect } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { Route as Household } from '#/routes/_owner/casas/$casa/index'
 import { Route as Owner } from '#/routes/_owner'
 import { Route as HouseholdReview } from '#/routes/_owner/casas/$casa/retrospectiva/$ano'
 import { Route as GroupReview } from '#/routes/_owner/estatisticas/retrospectiva/$ano'
 import { Route as PersonReview } from '#/routes/_owner/pessoas/$pessoa/retrospectiva/$ano'
 
 const answers = vi.hoisted(() => ({
+  household: 'unknown' as unknown,
   page: 'unknown' as unknown,
   asked: [] as unknown[],
 }))
@@ -30,6 +32,34 @@ vi.mock('#/content/operations', async (original) => ({
   readPushAlert: () => Promise.resolve({ failures: 3 }),
 }))
 
+/** A server function that notes its call and answers `value`. */
+const fake = vi.hoisted(
+  () => (name: string, value: () => unknown) => (input?: unknown) => {
+    answers.asked.push(
+      input === undefined ? name : `${name} ${JSON.stringify(input)}`,
+    )
+    return Promise.resolve(value())
+  },
+)
+
+vi.mock('#/content/household-collection', async (original) => ({
+  ...(await original<object>()),
+  readHouseholdPage: fake('page', () => answers.household),
+  readDefaultsChoices: fake('choices', () => ({ moods: [] })),
+  readHouseholdCollection: fake('collection', () => []),
+  readHouseholdListSection: fake('list', () => null),
+  readHouseholdStats: fake('stats', () => null),
+  readHouseholdShows: fake('shows', () => []),
+}))
+vi.mock('#/content/people', () => ({
+  readFilmCard: fake('card', () => ({ id: 'tt9000601' })),
+}))
+vi.mock('#/content/catalog-search', async (original) => ({
+  ...(await original<object>()),
+  searchFor: (query: string | undefined) =>
+    Promise.resolve(query === undefined ? null : { query }),
+}))
+
 type Fn = (context: object) => unknown
 const option = (route: { options: object }, name: string) =>
   (route.options as Record<string, unknown>)[name] as Fn
@@ -45,8 +75,33 @@ async function thrown(run: () => unknown) {
 }
 
 beforeEach(() => {
+  answers.household = 'unknown'
   answers.page = 'unknown'
   answers.asked = []
+})
+
+describe('a Casa’s page', () => {
+  const load = () =>
+    option(Household, 'loader')({ params: { casa: 'casa-1' } }) as Promise<
+      Record<string, unknown>
+    >
+
+  it('is the 404 for a Casa she is not in', async () => {
+    expect(isNotFound(await thrown(load))).toBe(true)
+  })
+
+  it('reads the Casa and each of its sections', async () => {
+    answers.household = { slug: 'casa-1' }
+    expect(await load()).toEqual({
+      household: { slug: 'casa-1' },
+      choices: { moods: [] },
+      collection: [],
+      list: null,
+      stats: null,
+      shows: [],
+    })
+    expect(answers.asked).toContain('shows {"data":"casa-1"}')
+  })
 })
 
 describe('a Pessoa’s Retrospectiva', () => {
