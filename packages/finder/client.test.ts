@@ -387,3 +387,17 @@ await test('only unambiguous episode numbers can reach the resolver', async () =
     { number: 2, episodes: [adjacent] },
   ])
 })
+
+await test('a locked viewer submits the PIN only to unlock, never in group requests', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, data) => {
+    calls.push([action, data])
+    return { films: [] }
+  })
+  await client.unlock('iara', '0042')
+  await client.group(['iara', 'teo'])
+  assert.deepEqual(calls, [
+    ['desbloquear', { person: 'iara', pin: '0042' }],
+    ['sessao', { attendees: ['iara', 'teo'] }],
+  ])
+})

@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.MockResponse
 import java.security.MessageDigest
 import javax.crypto.KeyGenerator
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,6 +24,37 @@ class FinderRequestsTest {
     private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
     private val store get() = FinderStore(app) { key }
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+
+    @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
+        store.pair(token)
+        val headers = mutableListOf<String?>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            headers.add(request.header("Authorization"))
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"unlock":"proof"}""".toResponseBody()).build()
+        }.build()
+        val api = FinderRequests(client, store)
+        assertEquals("{}", api.request("desbloquear", token, """{"person":"iara","pin":"0042"}""").second)
+        FinderRequests(client, store).request("assistida",token)
+        assertEquals(token,store.deviceToken())
+        api.request("perfis",token)
+        api.request("prateleiras",token)
+        assertEquals(listOf("Bearer $token","Bearer $token.proof","Bearer $token","Bearer $token"),headers)
+        store.signOut()
+    }
+
+    @Test fun aKnownLockAlsoProtectsLocalPlaybackAfterReturningToDownloads() {
+        store.pair(token)
+        store.rememberLocks(JSONObject("""{"profiles":[{"person":"iara","locked":true},{"person":"teo"}]}"""))
+        assertTrue(store.locked("iara"))
+        assertFalse(store.locked("teo"))
+        store.unlock(token, "iara", "proof")
+        assertFalse(store.locked("iara"))
+        store.lockProfiles()
+        assertTrue(store.locked("iara"))
+        store.signOut()
+    }
 
     private fun fixture(status: Int, vararg paths: String, run: (FinderRequests) -> Unit) {
         MockWebServer().use { server ->

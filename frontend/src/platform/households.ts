@@ -17,6 +17,8 @@ import {
 } from './form-post'
 import {
   setHouseholdLogin,
+  unlockProfile,
+  setProfilePin,
   signInHousehold,
   signInDevice,
   signOutDevice,
@@ -1639,6 +1641,8 @@ async function resolvePlayback(
       owner ? { owner: owner.person } : undefined,
     )
   const access = await authorizePlayback()
+  if (access.exitCode !== 0 && access.output.error.reason === 'profile_locked')
+    return response({ error: 'locked' }, 403)
   if (access.exitCode !== 0)
     return ['not_found', 'unknown_household'].includes(access.output.error.code)
       ? response({ error: 'unauthorized' }, 401)
@@ -1958,7 +1962,7 @@ export async function tvRequest(
   )?.[1]
   if (!token) return response({ error: 'unauthorized' }, 401)
   if (action === 'token') return exchange.poll(token)
-  if (!/^[a-z0-9-]+\.[\w-]{43}$/.test(token))
+  if (!/^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token))
     return response({ error: 'unauthorized' }, 401)
   if (action === 'sair') return result(await engine.run(signOutDevice(token)))
   if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
@@ -1966,6 +1970,11 @@ export async function tvRequest(
     return response({ error: 'retired' }, 410)
   if (action === 'debrid') return debrid(engine, token)
   const body: unknown = await request.json().catch(() => null)
+  if (action === 'desbloquear' && object(body))
+    return checkPin(engine, token, body.person, body.pin, request).then(
+      (value) =>
+        typeof value === 'string' ? response({ unlock: value }) : value,
+    )
   return play(engine, action, token, body)
 }
 
@@ -2012,7 +2021,10 @@ const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
-const sessions = new Map<string, { access: HouseholdAccess; expires: number }>()
+const sessions = new Map<
+  string,
+  { access: HouseholdAccess; expires: number; unlock?: string }
+>()
 
 function sharedRedirect(location: string, token?: string, secure = false) {
   const headers = new Headers({
@@ -2046,6 +2058,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     if (previous) sessions.delete(previous)
     return sharedRedirect('/entrar', '', secure)
   }
+  if (action === 'pin' || action === 'desbloquear')
+    return profileAction(request, action, owner, previous)
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
     return new Response(null, { status: 403 })
   const form = await request.formData().catch(() => null)
@@ -2096,17 +2110,75 @@ export async function householdView(request: Request, person: string) {
   const profiles = await engine.run(sharedProfiles(entry.access))
   if (profiles.exitCode !== 0) return null
   const selected = profiles.output.profiles.find((p) => p.person === person)
-  if (!selected)
-    return {
-      name: profiles.output.name,
-      profiles: profiles.output.profiles,
-      selected: null,
-    }
-  const result = await engine.run(sharedShelves(entry.access, person))
-  if (result.exitCode !== 0) return null
-  return {
+  const picker = {
+    locked: null,
     name: profiles.output.name,
     profiles: profiles.output.profiles,
+    selected: null,
+  }
+  const unlock = entry.unlock
+  delete entry.unlock
+  if (!selected) return picker
+  const prompt = { ...picker, locked: selected }
+  if (selected.locked && !unlock) return prompt
+  const result = await engine.run(sharedShelves(entry.access, person, unlock))
+  if (result.exitCode !== 0) return selected.locked ? prompt : null
+  return {
+    ...picker,
     selected: { name: selected.name, shelves: result.output.shelves },
   }
+}
+
+const pinAttempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
+async function checkPin(
+  engine: Engine,
+  access: HouseholdAccess | string,
+  person: unknown,
+  pin: unknown,
+  request: Request,
+) {
+  if (typeof person !== 'string' || typeof pin !== 'string') return invalid()
+  const client = clientIpHash(request)
+  if (pinAttempts.waiting(client, Date.now()))
+    return response({ error: 'busy' }, 429)
+  const checked = await engine.run(unlockProfile(access, person, pin))
+  if (checked.exitCode !== 0) pinAttempts.wrong(client, Date.now())
+  return checked.exitCode === 0 ? checked.output.unlock : result(checked)
+}
+
+async function profileAction(
+  request: Request,
+  action: string,
+  owner: Owner | null,
+  previous: string | null | undefined,
+) {
+  const form = await request.formData().catch(() => null)
+  const person = form?.get('pessoa')
+  const pin = form?.get('pin')
+  if (typeof person !== 'string' || !/^[a-z0-9-]+$/.test(person))
+    return invalid()
+  if (action === 'pin' && owner) {
+    const remove = form?.get('remover') === 'sim'
+    const value = remove ? null : (pin ?? '')
+    if (value !== null && typeof value !== 'string') return invalid()
+    const options = { owner: owner.person }
+    const saved = await appEngine().run(setProfilePin(person, value), options)
+    const done = remove ? 'feito=removido' : 'feito=pin'
+    const query = person === owner.person ? '' : 'pessoa=' + person + '&'
+    const status = saved.exitCode === 0 ? done : 'erro=pin'
+    return sharedRedirect('/meu-gosto/audio?' + query + status + '#pin')
+  }
+  const entry = sessions.get(previous ?? '')
+  const shared = action === 'desbloquear' && !owner
+  if (!shared || !entry || entry.expires <= Date.now())
+    return new Response(null, { status: 403 })
+  const engine = appLinkEngine()
+  const checked = await checkPin(engine, entry.access, person, pin, request)
+  const path = '/perfis?pessoa=' + person
+  if (typeof checked !== 'string') {
+    const error = checked.status === 429 ? 'limite' : 'pin'
+    return sharedRedirect(path + '&erro=' + error)
+  }
+  entry.unlock = checked
+  return sharedRedirect(path)
 }

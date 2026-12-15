@@ -72,7 +72,9 @@ class ViewingActivity : Activity() {
             screen.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             setContentView(screen)
             if (offline) {
-                val file = DownloadStore(this).file(session.getString("person"), film) ?: return finish()
+                val person = session.getString("person")
+                if (store.locked(person)) return finish()
+                val file = DownloadStore(this).file(person, film) ?: return finish()
                 preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
             } else play(film, session.optJSONObject("resume")?.optInt("resolution"))
             return

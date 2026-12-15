@@ -18,8 +18,12 @@ class PhoneDownloads(private val context: ReactApplicationContext, private val d
     fun list(body: String?): String {
         val result = JSONArray()
         if (body == null) store.profiles().forEach { (person, name) ->
-            result.put(JSONObject().put("person", person).put("name", name))
-        } else store.library(JSONObject(body).getString("person")).forEach { result.put(it.json()) }
+            result.put(JSONObject().put("person", person).put("name", name).put("locked", device.locked(person)))
+        } else {
+            val person = JSONObject(body).getString("person")
+            check(!device.locked(person))
+            store.library(person).forEach { result.put(it.json()) }
+        }
         return result.toString()
     }
 

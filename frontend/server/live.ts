@@ -66,7 +66,7 @@ async function profiles(authorization: string) {
     id: string
     target: boolean
     household: string
-    profiles: { person: string }[]
+    profiles: { person: string; locked?: boolean }[]
   }
 }
 async function device(
@@ -90,7 +90,9 @@ function validDevice(
   return (
     grant.target === target &&
     grant.household === household &&
-    people.every((id) => grant.profiles.some((p) => p.person === id))
+    people.every((id) =>
+      grant.profiles.some((p) => !p.locked && p.person === id),
+    )
   )
 }
 

@@ -12,6 +12,45 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
 
+    // Activities and the bridge share proofs in memory only, scoped to this pairing.
+    private companion object {
+        val proofs = mutableMapOf<String, String>()
+        var pairing: String? = null
+    }
+
+    fun lockProfiles() = synchronized(proofs) {
+        proofs.clear()
+        pairing = null
+    }
+
+    fun unlock(token: String, person: String, proof: String) = synchronized(proofs) {
+        check(token == deviceToken())
+        if (pairing != token) lockProfiles()
+        pairing = token
+        proofs[person] = proof
+    }
+
+    fun bearer(token: String) = synchronized(proofs) {
+        if (token == pairing) token + proofs.values.joinToString("") { ".$it" } else token
+    }
+
+    // Only the lock flags survive process death. A protected download needs
+    // an online unlock each time the viewer opens that library.
+    fun rememberLocks(response: JSONObject) {
+        val profiles = response.getJSONArray("profiles")
+        val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
+        for (i in 0 until profiles.length()) {
+            val profile = profiles.getJSONObject(i)
+            val person = profile.getString("person")
+            if (profile.optBoolean("locked")) flags.put(person, true) else flags.remove(person)
+        }
+        preferences.write(2, flags.toString())
+    }
+
+    fun locked(person: String) = synchronized(proofs) {
+        person !in proofs && preferences.read(2)?.let { JSONObject(it).optBoolean(person) } == true
+    }
+
     fun deviceToken() = preferences.read(0)
 
     fun beginDownload(token: String, film: Download) =
@@ -19,6 +58,7 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
 
     fun revoke(token: String) = synchronized(DownloadStore.lock) {
         if (token == deviceToken()) {
+            lockProfiles()
             preferences.write(0, null)
             check(downloads.discardInterrupted())
         }
@@ -29,6 +69,8 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     }
 
     fun signOut() = synchronized(DownloadStore.lock) {
+        lockProfiles()
+        preferences.write(2, null)
         downloads.clear()
         preferences.write(0, null)
     }

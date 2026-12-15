@@ -111,6 +111,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 if (action == "downloads" && !reactApplicationContext.isTelevision()) {
+                    if (body == null) store.lockProfiles()
                     promise.resolve(downloads.list(body))
                     return@execute
                 }
@@ -126,7 +127,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "perfis", "prateleiras", "buscar", "episodios", "sessao", "assistida" ->
+                    "desbloquear", "perfis", "prateleiras", "buscar", "episodios", "sessao", "assistida" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
@@ -159,6 +160,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         return@execute
                     }
                 }
+                if (action == "perfis") store.rememberLocks(result)
                 promise.resolve(result.toString())
                 if (action == "perfis") {
                     runCatching { requests.drain(requireNotNull(token)) }

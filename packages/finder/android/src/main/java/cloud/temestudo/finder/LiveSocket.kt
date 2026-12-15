@@ -22,7 +22,7 @@ class LiveSocket(private val store: FinderStore, private val receive: (JSONObjec
     fun connect(token: String, hello: String) {
         close()
         val request = Request.Builder().url("$ORIGIN/api/tv/ao-vivo")
-            .header("Authorization", "Bearer $token").build()
+            .header("Authorization", "Bearer ${store.bearer(token)}").build()
         socket = http.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 main.post { if (socket === webSocket) webSocket.send(hello) }

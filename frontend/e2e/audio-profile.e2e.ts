@@ -1,7 +1,11 @@
 // Finder TV's per-Pessoa audio and subtitle preferences (#1811): edit in
 // Meu gosto, save through the page, and read the same profile from engine.
 
-import { audioProfile, type PlaybackProfile } from '@filmes/engine'
+import {
+  setHouseholdLogin,
+  audioProfile,
+  type PlaybackProfile,
+} from '@filmes/engine'
 import { expect, loginAsBruno, snap, test, engineRun } from './support'
 
 test('Bruno saves his Finder TV audio and subtitle preferences', async ({
@@ -55,4 +59,56 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     subtitleStyle: 'yellow',
   }
   expect(saved.profile).toEqual(profile)
+})
+
+test('a keeper protects a profile and switching viewers locks it again', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(90000)
+  await loginAsBruno(page)
+  const settings = '/meu-gosto/audio?pessoa=iara'
+  await page.goto(settings)
+  await page.getByLabel('Novo PIN').fill('0482')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+  await snap(page, info, 'settings')
+  await expect(page.getByLabel('Novo PIN')).toHaveValue('')
+  const password = 'senha da sala compartilhada'
+  await engineRun((engine) =>
+    engine.run(setHouseholdLogin('casa-do-bruno', 'sala-pin', password), {
+      owner: 'bruno',
+    }),
+  )
+  await context.clearCookies()
+  await page.goto('/perfis')
+  await page.getByLabel('Identificador da Casa').fill('sala-pin')
+  await page.getByLabel('Senha da Casa').fill(password)
+  await page.getByRole('button', { name: 'Entrar na Casa' }).click()
+  await expect(page.getByRole('link', { name: /Iara.*PIN/ })).toBeVisible()
+  await snap(page, info, 'profiles-pin')
+  await page.goto('/perfis?pessoa=iara')
+  await expect(page.getByText('Prateleiras de Iara')).toHaveCount(0)
+  const submit = async (pin: string) => {
+    await page.getByLabel('PIN de Iara').fill(pin)
+    await page.getByRole('button', { name: 'Desbloquear' }).click()
+  }
+  await submit('0000')
+  await expect(page.getByRole('alert')).toContainText('Confira o PIN')
+  await snap(page, info, 'unlock')
+  await submit('0482')
+  await expect(page.getByText('Prateleiras de Iara')).toBeVisible()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await page.goto('/perfis?pessoa=iara')
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  const denied = await page.request.post('/api/casa/pin', {
+    headers: { origin: new URL(page.url()).origin },
+    form: { pessoa: 'iara', remover: 'sim' },
+  })
+  expect(denied.status()).toBe(403)
+  await context.clearCookies()
+  await loginAsBruno(page)
+  await page.goto(settings)
+  await page.getByRole('button', { name: 'Remover PIN' }).click()
+  await expect(page.getByText('PIN removido.')).toBeVisible()
 })

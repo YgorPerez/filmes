@@ -23,9 +23,11 @@ export const Route = createFileRoute('/perfis')({
     erro:
       search.erro === 'limite'
         ? 'limite'
-        : search.erro === 'entrada'
-          ? 'entrada'
-          : undefined,
+        : search.erro === 'pin'
+          ? 'pin'
+          : search.erro === 'entrada'
+            ? 'entrada'
+            : undefined,
   }),
   loaderDeps: ({ search }) => ({ person: search.pessoa }),
   beforeLoad: ({ context }) => {
@@ -59,6 +61,8 @@ function Profiles() {
             </div>
             {selected ? (
               <ProfileShelves selected={selected} />
+            ) : data.locked ? (
+              <Unlock person={data.locked.person} name={data.locked.name} />
             ) : (
               <Picker profiles={data.profiles} />
             )}
@@ -173,8 +177,55 @@ function Picker({ profiles }: { profiles: View['profiles'] }) {
             />
           </span>
           {profile.name}
+          {profile.locked ? ' · PIN' : ''}
         </AppLink>
       )}
     />
+  )
+}
+
+function Unlock({ person, name }: { person: string; name: string }) {
+  const { erro } = Route.useSearch()
+  return (
+    <form
+      method="post"
+      action="/api/casa/desbloquear"
+      className="mx-auto flex w-full max-w-[464px] flex-col gap-4 rounded-lg border border-line bg-raised p-6"
+    >
+      <h1 className="text-display font-stretch-condensed">
+        Desbloquear perfil
+      </h1>
+      {erro && (
+        <Alert>
+          {erro === 'limite'
+            ? 'Muitas tentativas. Tente de novo em um minuto.'
+            : 'Confira o PIN e tente de novo.'}
+        </Alert>
+      )}
+      <input type="hidden" name="pessoa" value={person} />
+      <label className="flex flex-col gap-2">
+        PIN de {name}
+        <input
+          className="min-h-touch rounded-md border border-line bg-surface px-3"
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          name="pin"
+          required
+          pattern="[0-9]{4}"
+          maxLength={4}
+        />
+      </label>
+      <button type="submit" className={buttonClass({ variant: 'primary' })}>
+        Desbloquear
+      </button>
+      <AppLink
+        data-reload
+        href="/perfis"
+        className={buttonClass({ variant: 'quiet' })}
+      >
+        Trocar perfil
+      </AppLink>
+    </form>
   )
 }

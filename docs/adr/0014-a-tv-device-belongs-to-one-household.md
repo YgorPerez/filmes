@@ -4,7 +4,7 @@ A shared TV needs the current members of a Casa, their suggestions and a way to 
 
 ## Decision
 
-The app issues one revocable bearer token per installation. A Dono member approves the pairing on a phone and explicitly chooses the Casa. The TV never receives a login cookie. Any Dono member can disconnect a device from the Casa page. Whoever can use the remote can act for any current member within the TV operations.
+The app issues one revocable bearer token per installation. A Dono member approves the pairing on a phone and explicitly chooses the Casa. The TV never receives a login cookie. Any Dono member can disconnect a device from the Casa page. The remote can act for current members within TV operations, subject to each profile's PIN.
 
 1. The TV posts to `/api/tv/codigo`. It displays the eight-letter `code` and the QR (`qrSvg`, encoding the returned `url`). The QR opens `/tv?codigo=…` on the configured app origin. Visiting the URL only fills the form. A same-origin submission with a logged-in Dono is required.
 2. The TV alone keeps the separate random 256-bit `pollToken`. It posts to `/api/tv/token` with that bearer every `interval` seconds. HTTP 202 means pending. One successful poll receives `deviceToken` and the public device `id`. HTTP 410 means start again. The short code alone cannot collect a grant.
@@ -39,7 +39,7 @@ A paired Android device or browser sends `POST /api/tv/resolver` with its bearer
 For an episode use the series IMDb id and add both `season` and `episode` as positive integers.
 A same-origin browser with a personal Conta can omit the bearer and request only its own profile in a Casa it belongs to.
 An explicit Authorization header always takes precedence over cookies. Check the device and every current member on every request and again after provider I/O.
-The current profiles have no PIN. #1848 must check the server's unlock for each protected attendee at this same boundary before protected profiles ship. Never accept a client assertion of unlock.
+The resolver checks the unlock for every protected attendee at the same boundary as membership, including quality changes.
 
 Only the playing device receives `{"url":"https://media.example/fixture.mp4","next":1}`.
 It fetches bytes directly and can retry with `"from":1` after a player failure. Finder skips unsupported or failed candidates in order. Exhaustion returns 404, revoked access 401 and unavailable configuration 503. Treat the URL as a bearer capability. Keep it out of logs, controller events, history and persistent caches. Send the title and episode to the TV and let it resolve independently.
@@ -92,3 +92,11 @@ A same-origin personal session can post `posicao` and `assistida` with the Casa 
 Phones and TVs can post the Casa identifier and password to `/api/tv/entrar`. It shares the browser's failed-attempt limit. After verifying the password, the engine rechecks the credential revision inside the write transaction and issues a new device grant marked `shared`. Kotlin stores the bearer in the same protected slot as a QR grant. Neither the password nor a personal cookie is needed on subsequent requests.
 
 A Dono can remove one installation by its public id. Replacing Casa credentials removes all shared grants in that transaction and preserves QR pairings. Shared grants can request playback and record Assistidas and Notas for current members. They cannot fetch the legacy debrid key or host controls. A receiver still needs explicit approval through QR pairing.
+
+## Profile PIN (#1848)
+
+A personal Conta can set, replace or remove a four-digit PIN on its own Pessoa or one it keeps. Check the live person_access row inside the write. The salt and scrypt verifier stay in users.sqlite, outside documents, exports and anonymous copies. Removing the last access deletes the verifier. Personal playback already requires that Conta and its own Pessoa.
+
+A shared login or QR grant lists protected members with `locked: true`. POST `/api/tv/desbloquear` with the device bearer and JSON fields `person` and `pin` for each locked attendee. Append each returned `unlock` to the bearer with a dot, including for the live socket. Five failed attempts from one client in a minute block further attempts for a minute. A proof authenticates the device, current random PIN salt and six-hour expiry with a server-process HMAC key. Restarting the server or resetting the PIN invalidates proofs. The shared browser keeps one proof server-side for the next shelf read, bound to a random session. A receiver approval grants no proof. Legacy debrid credentials are unavailable while any member is locked.
+
+Android retains proofs in memory across activities and clears them at the picker. Downloads remember the last known lock flags in protected preferences. A known locked library needs an online unlock. Changes made elsewhere cannot reach a disconnected device until it refreshes the profiles.

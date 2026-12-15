@@ -50,7 +50,7 @@ import {
   Environment,
   type EngineError,
 } from '../runtime/EngineError.ts'
-import { DataStore } from '../data/DataStore.ts'
+import { DataStore, readAccounts } from '../data/DataStore.ts'
 import {
   checkSettings,
   defaultValues,
@@ -364,6 +364,7 @@ export const choiceSettingsSet = (
 
 /** Her Finder TV playback preferences, in the shape consumed by the TV API. */
 export interface PlaybackProfileJson {
+  readonly protected?: boolean
   readonly person: string
   readonly name: string
   readonly profile: PlaybackProfile
@@ -382,11 +383,22 @@ export interface PlaybackProfileSetInput extends WrittenBy {
 export const audioProfile = (
   input: PlaybackProfileInput,
 ): Effect.Effect<PlaybackProfileJson, EngineError, DataStore | Environment> =>
-  Effect.map(resolvePerson(input.person), (person) => ({
-    person: person.slug,
-    name: person.name,
-    profile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
-  }))
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(input.person)
+    const hasPin = yield* readAccounts((db) =>
+      Boolean(
+        db
+          .prepare('SELECT 1 FROM profile_pins WHERE person = ?')
+          .get(person.slug),
+      ),
+    )
+    return {
+      person: person.slug,
+      name: person.name,
+      ...(hasPin && { protected: true }),
+      profile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+    }
+  })
 
 /** Saves the complete audio and subtitle profile for a Pessoa (#1811). */
 export const audioProfileSet = (

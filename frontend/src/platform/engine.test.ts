@@ -8,6 +8,7 @@ import {
   makeEngine,
   type Engine,
   signIn,
+  setProfilePin,
   type ErrorCode,
   type Outcome,
   recommendSession,
@@ -2173,6 +2174,12 @@ function tvPairingSetup(fixture: Fixture) {
     api,
     start,
     act,
+    async pair(this: void) {
+      const { code, pollToken } = await start()
+      await act(code)
+      const reply = await api('token', pollToken)
+      return (await reply.json()) as { deviceToken: string; id: string }
+    },
     expire: () => {
       now += 600_001
     },
@@ -2246,12 +2253,8 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
 })
 
 test('Finder TV: a paired member searches films and shows outside shelves', async () => {
-  const { api, start, act } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
-    deviceToken: string
-  }
+  const { api, pair } = tvPairingSetup(useFixture())
+  const { deviceToken } = await pair()
   const search = (query: string, person = 'iara', token = deviceToken) =>
     api('buscar', token, { person, query })
   expect(await (await search('farol')).json()).toMatchObject({
@@ -2269,12 +2272,8 @@ test('Finder TV: a paired member searches films and shows outside shelves', asyn
 })
 
 test('Finder TV: the bearer opens shelves and a session, confirms the film and records the selected viewers', async () => {
-  const { api, start, act } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken: token } = (await (
-    await api('token', pollToken)
-  ).json()) as { deviceToken: string }
+  const { api, pair } = tvPairingSetup(useFixture())
+  const { deviceToken: token } = await pair()
   expect((await api('nada', token, {})).status).toBe(404)
   expect((await api('prateleiras', token)).status).toBe(400)
   expect((await api('prateleiras', token, { person: 1 })).status).toBe(400)
@@ -2330,12 +2329,8 @@ test('Finder TV: one client cannot keep requesting codes or guessing them', asyn
 })
 
 test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
-  const { api, start, act, engine } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
-    deviceToken: string
-  }
+  const { api, pair, engine } = tvPairingSetup(useFixture())
+  const { deviceToken } = await pair()
   await engine.run(
     setHouseholdDebrid({
       household: tvCasa,
@@ -2371,12 +2366,8 @@ function sources(...entries: object[]) {
 }
 
 test('Finder playback: a phone can switch between authorized resolutions of this film', async () => {
-  const { api, start, act } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
-    deviceToken: string
-  }
+  const { api, pair } = tvPairingSetup(useFixture())
+  const { deviceToken } = await pair()
   const low = 'https://media.example/480.mp4'
   sources(
     { ...direct, resolution: 1080 },
@@ -2410,12 +2401,8 @@ test('Finder playback: a phone can switch between authorized resolutions of this
 })
 
 test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {
-  const { api, start, act } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken, id } = (await (
-    await api('token', pollToken)
-  ).json()) as { deviceToken: string; id: string }
+  const { api, pair, act } = tvPairingSetup(useFixture())
+  const { deviceToken, id } = await pair()
   sources(
     { ...direct, household: 'other' },
     { ...direct, film: 'tt0000002' },
@@ -2457,6 +2444,21 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
   expect((await resolve({ from: 2 })).status).toBe(401)
 })
 
+function personalTv(
+  engine: Engine,
+  action: string,
+  body: object,
+  owner = tvOwner,
+  headers: Record<string, string> = {},
+) {
+  const request = new Request(tvOrigin + '/api/tv/' + action, {
+    method: 'POST',
+    headers: { origin: tvOrigin, ...headers },
+    body: JSON.stringify(body),
+  })
+  return tvRequest(request, action, engine, tvPairing(), tvOrigin, owner)
+}
+
 test('Finder playback: a same-origin personal session resolves only its own profile and the requested episode', async () => {
   const { engine } = tvPairingSetup(useFixture())
   sources(direct, {
@@ -2466,17 +2468,12 @@ test('Finder playback: a same-origin personal session resolves only its own prof
     url: 'https://media.example/s01e02.mp4',
   })
   const resolve = (owner = tvOwner, origin = tvOrigin, attendees = ['bruno']) =>
-    tvRequest(
-      new Request(tvOrigin + '/api/tv/resolver', {
-        method: 'POST',
-        headers: { origin },
-        body: JSON.stringify({ ...playback, attendees, season: 1, episode: 2 }),
-      }),
-      'resolver',
+    personalTv(
       engine,
-      tvPairing(),
-      tvOrigin,
+      'resolver',
+      { ...playback, attendees, season: 1, episode: 2 },
       owner,
+      { origin },
     )
   expect(await (await resolve()).json()).toEqual({
     url: 'https://media.example/s01e02.mp4',
@@ -2498,17 +2495,12 @@ test('Finder playback: only the signed-in member can report their own viewing an
     data: object,
     headers: Record<string, string> = {},
   ) =>
-    tvRequest(
-      new Request(tvOrigin + '/api/tv/' + action, {
-        method: 'POST',
-        headers: { origin: tvOrigin, ...headers },
-        body: JSON.stringify({ household: tvCasa, film, ...data }),
-      }),
-      action,
+    personalTv(
       engine,
-      tvPairing(),
-      tvOrigin,
+      action,
+      { household: tvCasa, film, ...data },
       tvOwner,
+      headers,
     )
   const position = { person: 'bruno', position: 15000 }
   const report = { viewers: [{ person: 'bruno' }] }
@@ -2548,20 +2540,10 @@ function episodeReport(fixture: ReturnType<typeof useFixture>) {
   const target = { household: tvCasa, film: 'tt9050703', season: 2, episode: 1 }
   sources({ ...direct, ...target })
   const report = (changes: object = {}, owner = tvOwner) =>
-    tvRequest(
-      new Request(tvOrigin + '/api/tv/assistida', {
-        method: 'POST',
-        headers: { origin: tvOrigin },
-        body: JSON.stringify({
-          ...target,
-          viewers: [{ person: owner.person }],
-          ...changes,
-        }),
-      }),
-      'assistida',
+    personalTv(
       engine,
-      tvPairing(),
-      tvOrigin,
+      'assistida',
+      { ...target, viewers: [{ person: owner.person }], ...changes },
       owner,
     )
   return { report, engine, target }
@@ -2632,12 +2614,8 @@ function premiumizeFixture(key: string, link: string) {
 }
 
 test('Finder playback: only verified Premiumize files resolve, skipping links that expose the service key', async () => {
-  const { api, start, act, engine } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
-    deviceToken: string
-  }
+  const { api, pair, engine } = tvPairingSetup(useFixture())
+  const { deviceToken } = await pair()
   const key = 'private-fixture-key'
   const saved = await engine.run(
     setHouseholdDebrid({ household: tvCasa, service: 'premiumize', key }),
@@ -2724,12 +2702,8 @@ test('Casa device credentials grant viewing and ratings without cookies or a leg
 
 test('Finder TV: only a paired member can list and report episodes', async () => {
   const fixture = useFixture()
-  const { api, start, act } = tvPairingSetup(fixture)
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
-    deviceToken: string
-  }
+  const { api, pair } = tvPairingSetup(fixture)
+  const { deviceToken } = await pair()
   const show = 'tt9050701'
   const shelves = await api('prateleiras', deviceToken, { person: 'iara' })
   expect(await shelves.json()).toMatchObject({
@@ -2777,4 +2751,45 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
       next: { episode: 'tt9050714' },
     })
   expect(await series('teo')).toBeUndefined()
+})
+
+test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolution or activity', async () => {
+  const { engine, api, pair } = tvPairingSetup(useFixture())
+  await engine.run(
+    signIn({ sub: 'bruno', email: 'bruno@example.org', name: 'Bruno' }),
+  )
+  expect(
+    (await engine.run(setProfilePin('iara', '0042'), { owner: 'bruno' }))
+      .exitCode,
+  ).toBe(0)
+  const { deviceToken } = await pair()
+  expect((await api('debrid', deviceToken)).ok).toBe(false)
+  sources(direct)
+  const person = 'iara'
+  const viewing = {
+    film: 'tt9000102',
+    viewers: [{ person }, { person: 'bruno' }],
+  }
+  for (const [path, data] of Object.entries({
+    prateleiras: { person },
+    sessao: playback,
+    assistida: viewing,
+    posicao: { person, film: viewing.film, position: 42 },
+    buscar: { person, query: 'Sal' },
+  }))
+    expect((await api(path, deviceToken, data)).ok).toBe(false)
+  expect((await api('resolver', deviceToken, playback)).status).toBe(403)
+  expect(
+    (await api('desbloquear', deviceToken, { person, pin: '0022' })).ok,
+  ).toBe(false)
+  const response = await api('desbloquear', deviceToken, {
+    person,
+    pin: '0042',
+  })
+  expect(response.status).toBe(200)
+  const { unlock } = (await response.json()) as { unlock: string }
+  const bearer = deviceToken + '.' + unlock
+  expect((await api('resolver', bearer, playback)).status).toBe(200)
+  expect((await api('assistida', bearer, viewing)).status).toBe(200)
+  expect((await api('sessao', bearer, playback)).status).toBe(200)
 })
