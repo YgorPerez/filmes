@@ -4,16 +4,15 @@ import {
   type Filters,
   useDiscovery,
 } from '@filmes/finder/discovery'
-import { Poster, PosterCard } from '#/ui/ds/poster'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
-import { FilmIdentity, ProfilePicker, Shelf } from '@filmes/finder/screens'
+import { ProfilePicker } from '@filmes/finder/screens'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { FilmCard } from '#/ui/home'
+import { ProfileFilm, ProfileShelf } from '#/ui/home'
 import { Alert } from '#/ui/ds/notice'
 
 const readProfiles = createServerFn({ method: 'GET' })
@@ -163,22 +162,7 @@ function ProfileShelves({
       {selected.shelves.map((row) => (
         <section key={row.slug} className="flex flex-col gap-3">
           <h2 className="text-title-m">{row.title}</h2>
-          <Shelf
-            films={row.films}
-            grid={(films, render) => (
-              <ol className="grid grid-cols-3 gap-3 sm:grid-cols-5">
-                {films.map((film, index) => (
-                  <li key={film.id}>{render(film, index)}</li>
-                ))}
-              </ol>
-            )}
-            card={(film, priority) => (
-              <FilmCard
-                film={{ ...film, predicted: null, confidence: null }}
-                priority={priority}
-              />
-            )}
-          />
+          <ProfileShelf films={row.films} />
         </section>
       ))}
     </>
@@ -248,50 +232,14 @@ function Explore({
 }) {
   const applied =
     query === 'todos' ? {} : Object.fromEntries(new URLSearchParams(query))
-  const {
-    filters,
-    change,
-    active,
-    open,
-    lookup: searching,
-    found,
-    notice,
-    term,
-    setTerm,
-    submit,
-  } = useDiscovery(applied, page, (field, query) =>
+  const state = useDiscovery(applied, page, (field, query) =>
     lookup({ data: { field, query } }),
   )
   const item = page?.films.find((f) => f.id === film)
-  const back = buttonClass({ variant: 'secondary', className: 'self-start' })
-  if (item)
-    return (
-      <>
-        <AppLink className={back} data-reload href={address(person, applied)}>
-          Voltar a Explorar
-        </AppLink>
-        <div className="flex gap-4">
-          <Poster
-            src={item.poster}
-            title={item.title}
-            className="w-1/3 max-w-56"
-          />
-          <FilmIdentity
-            heading="h1"
-            film={{
-              title: item.title,
-              facts: [item.kind === 'show' ? 'Série' : 'Filme', item.year]
-                .filter(Boolean)
-                .join(' · '),
-            }}
-          />
-        </div>
-        {item.synopsis && <p>{item.synopsis}</p>}
-      </>
-    )
+  if (item) return <ExploreFilm item={item} href={address(person, applied)} />
   return (
     <>
-      <AppLink className={back} data-reload href={address(person)}>
+      <AppLink className={backClass} data-reload href={address(person)}>
         Voltar às Prateleiras
       </AppLink>
       <h1 className="text-display font-stretch-condensed">Explorar</h1>
@@ -299,118 +247,167 @@ function Explore({
         <Alert>Não foi possível buscar agora.</Alert>
       ) : (
         <>
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              window.location.assign(address(person, filters))
-            }}
-          >
-            {!filters.grupo && (
-              <input
-                className="rounded-md border border-line bg-raised p-3"
-                aria-label="Buscar um título"
-                placeholder="Buscar um título"
-                maxLength={100}
-                value={filters.q ?? ''}
-                onChange={(event) =>
-                  change({ ...filters, q: event.target.value, cursor: '' })
-                }
-              />
-            )}
-            <div className="flex flex-wrap gap-2">
-              <DiscoveryFilters
-                groups={page.groups}
-                filters={filters}
-                active={active}
-                open={open}
-                change={change}
-                found={found}
-                button={(key, text, action, on) => (
-                  <button
-                    type="button"
-                    key={key}
-                    aria-pressed={on}
-                    onClick={action}
-                    className={buttonClass({
-                      variant: 'secondary',
-                      className:
-                        'aria-pressed:bg-brand-tint aria-pressed:border-brand',
-                    })}
-                  >
-                    {text}
-                  </button>
-                )}
-              />
-            </div>
-            {searching && (
-              <div className="flex flex-wrap gap-2">
-                <input
-                  className="rounded-md border border-line bg-raised p-3"
-                  aria-label={searching.title}
-                  value={term}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      submit()
-                    }
-                  }}
-                  onChange={(e) => setTerm(e.target.value)}
-                />
-                <button type="button" className={back} onClick={() => submit()}>
-                  Buscar opções
-                </button>
-                {notice && <p role="status">{notice}</p>}
-              </div>
-            )}
-            <p>
-              Um toque inclui, outro exclui e o terceiro remove um item da
-              lista.
-            </p>
-            <button
-              type="submit"
-              className={buttonClass({ className: 'self-start' })}
-            >
-              Aplicar filtros
-            </button>
-          </form>
-          <h2 className="text-title-m">
-            {page.films.length
-              ? page.total + ' resultados'
-              : 'Nenhum filme ou série encontrado.'}
-          </h2>
-          <Shelf
-            films={page.films}
-            grid={(films, render) => (
-              <ol className="grid grid-cols-3 gap-3 sm:grid-cols-5">
-                {films.map((f, i) => (
-                  <li key={f.id}>{render(f, i)}</li>
-                ))}
-              </ol>
-            )}
-            card={(f, priority) => (
-              <a
-                data-reload
-                href={address(person, applied, f.id)}
-                aria-label={f.title + (f.year ? ' (' + f.year + ')' : '')}
-              >
-                <PosterCard
-                  film={{ ...f, posterUrl: f.poster }}
-                  priority={priority}
-                />
-              </a>
-            )}
-          />
-          {page.next && (
-            <AppLink
-              data-reload
-              className={back}
-              href={address(person, { ...applied, cursor: page.next })}
-            >
-              Mais resultados
-            </AppLink>
-          )}
+          <ExploreForm person={person} groups={page.groups} state={state} />
+          <ExploreResults page={page} person={person} applied={applied} />
         </>
+      )}
+    </>
+  )
+}
+
+const backClass = buttonClass({ variant: 'secondary', className: 'self-start' })
+
+function ExploreFilm({
+  item,
+  href,
+}: {
+  item: Discovery['films'][number]
+  href: string
+}) {
+  return (
+    <>
+      <AppLink className={backClass} data-reload href={href}>
+        Voltar a Explorar
+      </AppLink>
+      <ProfileFilm item={item} />
+    </>
+  )
+}
+
+type DiscoveryState = ReturnType<typeof useDiscovery>
+
+function ExploreForm({
+  person,
+  groups,
+  state,
+}: {
+  person: string
+  groups: Discovery['groups']
+  state: DiscoveryState
+}) {
+  const { filters, change } = state
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        window.location.assign(address(person, filters))
+      }}
+    >
+      {!filters.grupo && (
+        <input
+          className="rounded-md border border-line bg-raised p-3"
+          aria-label="Buscar um título"
+          placeholder="Buscar um título"
+          maxLength={100}
+          value={filters.q ?? ''}
+          onChange={(event) =>
+            change({ ...filters, q: event.target.value, cursor: '' })
+          }
+        />
+      )}
+      <FilterButtons groups={groups} state={state} />
+      <OptionSearch state={state} />
+      <p>Um toque inclui, outro exclui e o terceiro remove um item da lista.</p>
+      <button
+        type="submit"
+        className={buttonClass({ className: 'self-start' })}
+      >
+        Aplicar filtros
+      </button>
+    </form>
+  )
+}
+
+function FilterButtons({
+  groups,
+  state,
+}: {
+  groups: Discovery['groups']
+  state: DiscoveryState
+}) {
+  const { filters, active, open, change, found } = state
+  return (
+    <div className="flex flex-wrap gap-2">
+      <DiscoveryFilters
+        groups={groups}
+        filters={filters}
+        active={active}
+        open={open}
+        change={change}
+        found={found}
+        button={(key, text, action, on) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={on}
+            onClick={action}
+            className={buttonClass({
+              variant: 'secondary',
+              className: 'aria-pressed:bg-brand-tint aria-pressed:border-brand',
+            })}
+          >
+            {text}
+          </button>
+        )}
+      />
+    </div>
+  )
+}
+
+function OptionSearch({ state }: { state: DiscoveryState }) {
+  const { lookup: searching, term, setTerm, submit, notice } = state
+  if (!searching) return null
+  return (
+    <div className="flex flex-wrap gap-2">
+      <input
+        className="rounded-md border border-line bg-raised p-3"
+        aria-label={searching.title}
+        value={term}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            submit()
+          }
+        }}
+        onChange={(e) => setTerm(e.target.value)}
+      />
+      <button type="button" className={backClass} onClick={() => submit()}>
+        Buscar opções
+      </button>
+      {notice && <p role="status">{notice}</p>}
+    </div>
+  )
+}
+
+function ExploreResults({
+  page,
+  person,
+  applied,
+}: {
+  page: Discovery
+  person: string
+  applied: Filters
+}) {
+  return (
+    <>
+      <h2 className="text-title-m">
+        {page.films.length
+          ? page.total + ' resultados'
+          : 'Nenhum filme ou série encontrado.'}
+      </h2>
+      <ProfileShelf
+        films={page.films}
+        href={(id) => address(person, applied, id)}
+      />
+      {page.next && (
+        <AppLink
+          data-reload
+          className={backClass}
+          href={address(person, { ...applied, cursor: page.next })}
+        >
+          Mais resultados
+        </AppLink>
       )}
     </>
   )

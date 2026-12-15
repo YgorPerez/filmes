@@ -1,5 +1,4 @@
-import { LIST_FILTERS, offered, SORT_LABELS } from '#/content/gallery'
-export { LIST_FILTERS } from '#/content/gallery'
+export { LIST_FILTERS } from '#/content/gallery-search'
 import { ratingText } from './ds/nota'
 import {
   nominateFromGallerySubmit,
@@ -15,6 +14,9 @@ import {
 import { useState } from 'react'
 import {
   GALLERY_NOMINATE,
+  LIST_FILTERS,
+  offered,
+  SORT_LABELS,
   type NominateAnswer,
   GALLERY_SEEN,
   type SeenAnswer,

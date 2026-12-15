@@ -1,7 +1,8 @@
-import { RATINGS, VOTES } from '#/content/gallery'
 import { TitleSearch } from '@filmes/finder/title-search'
 import {
   GALLERY_OFFERS,
+  GALLERY_RATINGS,
+  GALLERY_VOTES,
   GALLERY_YEARS,
   galleryListState,
   gallerySearch,
@@ -338,7 +339,7 @@ const ratingChoices = (search: GallerySearch): Choice[] => [
     on: search.nota === undefined,
     next: withValue(search, 'nota', undefined),
   },
-  ...RATINGS.map((n) => ({
+  ...GALLERY_RATINGS.map((n) => ({
     key: String(n),
     label: GALLERY.ratingOf(n),
     chip: GALLERY.chips.nota(n),
@@ -845,7 +846,7 @@ function SortAndRatings({
   const votes = (
     <Select
       label={GALLERY.votes}
-      options={choices(VOTES, GALLERY.votesOf, search.votos)}
+      options={choices(GALLERY_VOTES, GALLERY.votesOf, search.votos)}
       {...select('votos')}
     />
   )
@@ -865,7 +866,7 @@ function SortAndRatings({
         <div className="grid grid-cols-2 gap-3">
           <Select
             label={GALLERY.rating}
-            options={choices(RATINGS, GALLERY.ratingOf, search.nota)}
+            options={choices(GALLERY_RATINGS, GALLERY.ratingOf, search.nota)}
             {...select('nota')}
           />
           {votes}

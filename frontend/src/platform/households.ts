@@ -1,11 +1,10 @@
 import {
-  RATINGS,
-  VOTES,
+  GALLERY_RATINGS,
+  GALLERY_VOTES,
   SORT_LABELS,
   LIST_FILTERS,
   offered,
-} from '#/content/gallery'
-import {
+  type GallerySearch,
   browseRequestOf,
   gallerySearch,
   GALLERY_PARAMS,
@@ -1651,11 +1650,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     if (access.exitCode !== 0) return result(access)
     if (!access.output.profiles.some((profile) => profile.person === person))
       return invalid()
-    if (
-      typeof field === 'string' &&
-      typeof query === 'string' &&
-      query.length <= 120
-    )
+    if (typeof field === 'string' && validLookupQuery(query))
       return response({ options: await discoveryOptions(engine, field, query) })
     if (!object(filters)) return invalid()
     const page = await discovery(engine, person, filters, access.output)
@@ -1663,9 +1658,7 @@ const PLAY: Readonly<Record<string, Play>> = {
     return page ? response(page) : response({ error: 'unavailable' }, 503)
   },
   buscar: async (engine, token, { person, query }) =>
-    typeof person === 'string' &&
-    typeof query === 'string' &&
-    query.length <= 120
+    typeof person === 'string' && validLookupQuery(query)
       ? result(await engine.run(tvSearch(token, person, query)))
       : invalid(),
   prateleiras: async (engine, token, { person }) =>
@@ -1967,6 +1960,30 @@ export async function householdView(
   }
 }
 
+function validLookupQuery(query: unknown): query is string {
+  return typeof query === 'string' && query.length <= 120
+}
+
+function discoveryGroup(value: unknown, others: readonly { person: string }[]) {
+  const group = typeof value === 'string' && value ? value.split(',') : []
+  const allowed = new Set(others.map((p) => p.person))
+  return group.every((id) => allowed.has(id)) &&
+    new Set(group).size === group.length
+    ? group
+    : false
+}
+
+function discoveryCursor(value: unknown) {
+  return typeof value === 'string' && value ? value.slice(0, 2000) : undefined
+}
+
+async function discoveryMenu(engine: Engine, person: string) {
+  const menu = await engine.run(browseOptions, { owner: person })
+  return menu.exitCode === 0
+    ? firstPageOptions(engine, person, menu.output)
+    : null
+}
+
 async function discovery(
   engine: Engine,
   person: string,
@@ -1977,72 +1994,36 @@ async function discovery(
   },
 ) {
   const others = casa.profiles.filter((p) => p.person !== person)
-  const group =
-    typeof filters.grupo === 'string' && filters.grupo
-      ? filters.grupo.split(',')
-      : []
-  if (
-    group.some((id) => !others.some((p) => p.person === id)) ||
-    new Set(group).size !== group.length
-  )
-    return false
+  const group = discoveryGroup(filters.grupo, others)
+  if (!group) return false
   const search = gallerySearch({ ...filters, lista_id: undefined })
-  const cursor =
-    typeof filters.cursor === 'string' && filters.cursor
-      ? filters.cursor.slice(0, 2000)
-      : undefined
-  const results = group.length
-    ? null
-    : await galleryPage(engine, person, search, { cursor })
-  let options = results?.options
-  if (!options) {
-    const menu = await engine.run(browseOptions, { owner: person })
-    if (menu.exitCode !== 0) return null
-    options = await firstPageOptions(engine, person, menu.output)
-  }
-  const groups = discoveryGroups(options)
-  if (others.length)
-    groups.unshift({
-      key: 'grupo',
-      title: 'Assistir com',
-      options: others.map((p) => ({ value: p.person, label: p.name })),
-    })
   const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
   if (group.length) {
-    const {
-      include,
-      exclude,
-      offerTypes,
-      topRated,
-      maxAgeRating,
-      minRating,
-      minVotes,
-    } = browseRequestOf(search, person)
-    const ranked = await engine.run(
-      recommend({
-        attendees: [person, ...group],
-        household: casa.household,
-        kind,
-        minRating,
-        minVotes,
-        unseen: search.visto === 'nao',
-        filters: { include, exclude, offerTypes, topRated, maxAgeRating },
-      }),
+    const menu = await discoveryMenu(engine, person)
+    if (!menu) return null
+    const films = await groupFilms(
+      engine,
+      person,
+      group,
+      casa.household,
+      search,
+      kind,
     )
-    if (ranked.exitCode !== 0) return null
-    const films = ranked.output.films.map(
-      ({ id, title, year, poster, synopsis }) => ({
-        id,
-        title,
-        year,
-        poster,
-        synopsis,
-        kind,
-      }),
+    return (
+      films && {
+        films,
+        total: films.length,
+        groups: discoveryGroups(menu, others),
+        next: null,
+      }
     )
-    return { films, total: films.length, groups, next: null }
   }
+  const results = await galleryPage(engine, person, search, {
+    cursor: discoveryCursor(filters.cursor),
+  })
   if (!results) return null
+  const options = results.options ?? (await discoveryMenu(engine, person))
+  if (!options) return null
   return {
     films: results.films.map(({ id, title, year, poster }) => ({
       id,
@@ -2053,8 +2034,47 @@ async function discovery(
     })),
     total: results.total,
     next: results.next,
-    groups,
+    groups: discoveryGroups(options, others),
   }
+}
+
+async function groupFilms(
+  engine: Engine,
+  person: string,
+  group: string[],
+  household: string,
+  search: GallerySearch,
+  kind: 'film' | 'show',
+) {
+  const {
+    include,
+    exclude,
+    offerTypes,
+    topRated,
+    maxAgeRating,
+    minRating,
+    minVotes,
+  } = browseRequestOf(search, person)
+  const ranked = await engine.run(
+    recommend({
+      attendees: [person, ...group],
+      household,
+      kind,
+      minRating,
+      minVotes,
+      unseen: search.visto === 'nao',
+      filters: { include, exclude, offerTypes, topRated, maxAgeRating },
+    }),
+  )
+  if (ranked.exitCode !== 0) return null
+  return ranked.output.films.map(({ id, title, year, poster, synopsis }) => ({
+    id,
+    title,
+    year,
+    poster,
+    synopsis,
+    kind,
+  }))
 }
 
 async function discoveryOptions(engine: Engine, field: string, query: string) {
@@ -2087,7 +2107,10 @@ async function discoveryOptions(engine: Engine, field: string, query: string) {
     : []
 }
 
-function discoveryGroups(options: GalleryOptions) {
+function discoveryGroups(
+  options: GalleryOptions,
+  others: readonly { person: string; name: string }[],
+) {
   const lists = offered(options)
   const single = (
     key: string,
@@ -2102,7 +2125,7 @@ function discoveryGroups(options: GalleryOptions) {
     Object.fromEntries(
       values.map((n) => [n, n === 'L' ? 'Livre' : n.toLocaleString('pt-BR')]),
     )
-  return [
+  const groups = [
     single('tipo', 'Tipo', { serie: 'Séries' }),
     single('ordem', 'Ordem', SORT_LABELS),
     ...LIST_GROUPS.map((group) => ({
@@ -2114,8 +2137,8 @@ function discoveryGroups(options: GalleryOptions) {
         group,
       ),
     })),
-    single('nota', 'Nota mínima no IMDb', numbers(RATINGS)),
-    single('votos', 'Votos no IMDb', numbers(VOTES)),
+    single('nota', 'Nota mínima no IMDb', numbers(GALLERY_RATINGS)),
+    single('votos', 'Votos no IMDb', numbers(GALLERY_VOTES)),
     single('classificacao', 'Classificação até', numbers(GALLERY_AGE_RATINGS)),
     single('ano', 'Lançamento', { este: 'Este ano', passado: 'Ano passado' }),
     single('visto', 'Já vi?', { sim: 'Já vi', nao: 'Não vi' }),
@@ -2130,6 +2153,13 @@ function discoveryGroups(options: GalleryOptions) {
       compra: 'Compra',
     }),
   ]
+  if (others.length)
+    groups.unshift({
+      key: 'grupo',
+      title: 'Assistir com',
+      options: others.map((p) => ({ value: p.person, label: p.name })),
+    })
+  return groups
 }
 
 export async function sharedOptions(

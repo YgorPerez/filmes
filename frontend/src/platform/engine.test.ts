@@ -2244,7 +2244,7 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   expect((await api('token', pollToken)).status).toBe(410)
 })
 
-test('Finder discovery matches Explorar for a group of genres, exclusions and empty results', async () => {
+async function pairedDiscovery() {
   const { engine, api, start, act } = tvPairingSetup(useFixture())
   const { code, pollToken } = await start()
   await act(code)
@@ -2253,6 +2253,11 @@ test('Finder discovery matches Explorar for a group of genres, exclusions and em
   }
   const explore = (filters: object, person = 'bruno') =>
     api('explorar', deviceToken, { person, filters })
+  return { engine, api, deviceToken, explore }
+}
+
+test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
+  const { engine, explore } = await pairedDiscovery()
   for (const filters of [
     {
       genero: 'Drama,Comedy',
@@ -2272,6 +2277,10 @@ test('Finder discovery matches Explorar for a group of genres, exclusions and em
       total: page!.total,
     })
   }
+})
+
+test('Finder discovery offers gallery filters and credit lookup', async () => {
+  const { api, deviceToken, explore } = await pairedDiscovery()
   const menu = (await (await explore({})).json()) as {
     groups: { key: string; options: { label: string }[] }[]
   }
@@ -2316,6 +2325,10 @@ test('Finder discovery matches Explorar for a group of genres, exclusions and em
       expect.objectContaining({ label: 'Helena Prado' }),
     ]),
   })
+})
+
+test('Finder discovery ranks groups and restricts attendees to paired profiles', async () => {
+  const { engine, api, explore } = await pairedDiscovery()
   const group = await engine.run(
     recommend({
       attendees: ['bruno', 'iara'],
@@ -2328,6 +2341,8 @@ test('Finder discovery matches Explorar for a group of genres, exclusions and em
   expect(
     await (await explore({ grupo: 'iara', genero: 'Drama' })).json(),
   ).toMatchObject({ films: group.output.films.map(({ id }) => ({ id })) })
+  expect((await explore({ grupo: 'iara,iara' })).status).toBe(400)
+  expect((await explore({ grupo: 'bruno' })).status).toBe(400)
   expect((await explore({ grupo: 'vera' })).status).toBe(400)
   expect((await explore({}, 'vera')).status).toBe(400)
   expect(
