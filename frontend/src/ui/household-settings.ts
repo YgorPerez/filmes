@@ -155,6 +155,7 @@ export const HOUSEHOLDS = {
   notices: {
     criada: 'Casa criada.',
     tv: 'TV conectada.',
+    celular: 'Celular conectado. Volte ao app Finder.',
     desconectada: 'TV desconectada.',
     acesso: 'Acesso compartilhado salvo.',
     renomeada: 'Nome salvo.',

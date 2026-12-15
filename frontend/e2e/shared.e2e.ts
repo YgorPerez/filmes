@@ -35,6 +35,12 @@ async function configureCasa(page: Page, info: TestInfo) {
   expect(await page.content()).not.toContain(password)
   expect(await page.content()).not.toContain(identifier)
 
+  const signIn = await page.request.post('/api/casa/entrar', {
+    headers: { origin: new URL(page.url()).origin },
+    form: { identificador: identifier, senha: password },
+  })
+  expect(signIn.status()).toBe(403)
+
   // Leave real admin forms open. Each will post with only the shared cookie.
   const [members, services, devices] = await Promise.all(
     [1, 2, 3].map(async () => {
@@ -59,6 +65,19 @@ async function expectManagementDenied(
     form: { casa: slug, identificador: identifier, senha: password },
   })
   expect(refused.status()).toBe(403)
+  for (const action of ['resolver', 'posicao', 'assistida']) {
+    const playback = await page.request.post('/api/tv/' + action, {
+      headers: { origin },
+      data: {
+        household: slug,
+        film: 'tt9000102',
+        person: 'bruno',
+        position: 15000,
+        viewers: [{ person: 'bruno' }],
+      },
+    })
+    expect(playback.status()).toBe(401)
+  }
   await members
     .getByRole('listitem')
     .filter({ hasText: 'Iara' })

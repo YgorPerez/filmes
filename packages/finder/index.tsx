@@ -4,10 +4,12 @@ import {
   playbackButtons,
   type RemoteFrame,
 } from './live'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Alert,
   AppRegistry,
+  AppState,
+  Linking,
   BackHandler,
   DeviceEventEmitter,
   Image,
@@ -19,7 +21,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
-import { finderClient, type Profile, type ShelfData } from './client'
+import { finderClient, type Home, type Profile, type ShelfData } from './client'
 import { Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -37,8 +39,7 @@ const client = finderClient(request)
 type Screen =
   | { kind: 'start' }
   | { kind: 'error' }
-  | { kind: 'pair'; code: string; url: string }
-  | { kind: 'profiles'; profiles: Profile[]; household: string }
+  | Home
   | { kind: 'empty'; person: string }
   | { kind: 'shelf'; shelf: ShelfData; film?: Film; person: string }
 
@@ -82,17 +83,7 @@ function Cover({ film }: { film: Film }) {
   ) : null
 }
 
-async function home(): Promise<Screen> {
-  try {
-    const { profiles, household } = await request('perfis')
-    return { kind: 'profiles', profiles, household }
-  } catch (error) {
-    if (!(error instanceof Object && 'code' in error && error.code === 'pair'))
-      throw error
-    const { code, url } = await request('codigo')
-    return { kind: 'pair', code, url }
-  }
-}
+const { home } = client
 
 function PhoneRemote({
   film,
@@ -207,14 +198,14 @@ function Finder() {
   )
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [selected, setSelected] = useState<string>()
-  async function open(load: () => Promise<Screen>) {
+  const open = useCallback(async (load: () => Promise<Screen>) => {
     setScreen({ kind: 'start' })
     try {
       setScreen(await load())
     } catch {
       setScreen({ kind: 'error' })
     }
-  }
+  }, [])
   useEffect(() => {
     let active = true
     void home().then(
@@ -229,6 +220,13 @@ function Finder() {
       active = false
     }
   }, [])
+  useEffect(() => {
+    if (screen.kind !== 'pair' || device.television) return
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void open(() => client.resume(screen))
+    })
+    return () => subscription.remove()
+  }, [screen, open])
   function back() {
     if (screen.kind !== 'shelf' && screen.kind !== 'empty') return false
     if (screen.kind === 'shelf' && screen.film)
@@ -266,25 +264,41 @@ function Finder() {
       case 'pair':
         return (
           <>
-            <Text style={label}>Abra {screen.url} e confirme o código</Text>
-            {device.television && (
-              <Text style={label}>
-                Marque Android TV ou Fire TV Stick ao confirmar para usar
-                controles remotos.
-              </Text>
+            {device.television ? (
+              <>
+                {screen.qr && (
+                  <Image
+                    source={{ uri: screen.qr }}
+                    style={{ width: 164, height: 164 }}
+                  />
+                )}
+                <Text style={label}>
+                  Leia o QR ou abra {screen.url}. Para receber comandos, marque
+                  Android TV ou Fire TV Stick.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={label}>
+                  Entre no navegador, confira o código e escolha sua Casa.
+                  Depois volte ao Finder.
+                </Text>
+                {button('Entrar com Google', () => {
+                  void Linking.openURL(screen.url).catch(() =>
+                    Alert.alert('Não foi possível abrir o navegador.'),
+                  )
+                })}
+              </>
             )}
             <Text style={{ color: '#ffcb6b', fontSize: 36 }}>
               {screen.code}
             </Text>
-            {button(
-              'Já confirmei',
-              () =>
-                void open(async () =>
-                  (await request('token')).status === 'pending'
-                    ? screen
-                    : home(),
-                ),
-            )}
+            <Choice
+              preferred={device.television}
+              onPress={() => void open(() => client.resume(screen))}
+            >
+              <Text style={label}>Já confirmei</Text>
+            </Choice>
           </>
         )
       case 'profiles':
@@ -341,7 +355,9 @@ function Finder() {
               household,
               attendees: [screen.person],
               film: id,
-              films: shelf.films.map(({ id, title }) => ({ id, title })),
+              films: device.television
+                ? shelf.films.map(({ id, title }) => ({ id, title }))
+                : [],
             }),
           )
         if (film)
@@ -368,11 +384,13 @@ function Finder() {
                   }}
                 />
               </View>
-              {device.television && (
-                <Choice onPress={() => view(film.id)}>
-                  <Text style={label}>Assistir nesta TV</Text>
-                </Choice>
-              )}
+              <Choice onPress={() => view(film.id)}>
+                <Text style={label}>
+                  {device.television
+                    ? 'Assistir nesta TV'
+                    : 'Assistir neste celular'}
+                </Text>
+              </Choice>
               {film.synopsis && <Text style={label}>{film.synopsis}</Text>}
             </>
           )

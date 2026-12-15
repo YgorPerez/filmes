@@ -7,6 +7,10 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.widget.*
+import android.view.View
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.util.concurrent.Executors
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -33,13 +37,28 @@ class ViewingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!isTelevision() || token == null) return finish()
+        if (token == null) return finish()
+        status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
+        if (!isTelevision()) {
+            if (!session.has("film")) return finish()
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+            video = PhoneVideo(this)
+            setContentView(FrameLayout(this).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            })
+            play(session.getString("film"))
+            return
+        }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xff130c10.toInt())
             setPadding(40, 20, 40, 24)
         }
-        status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
         layout.addView(status)
         video = VideoView(this)
         layout.addView(FrameLayout(this).apply {
@@ -156,6 +175,8 @@ class ViewingActivity : Activity() {
     }
 
     private fun savePosition(completed: Boolean = false) {
+        // The position endpoint accepts only a paired TV receiver until #1858.
+        if (!isTelevision()) return
         val body = player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
         if (completed) body.put("position", 0)
         worker.execute {
@@ -197,13 +218,15 @@ class ViewingActivity : Activity() {
                 }
                 video.setOnErrorListener { _, _, _ ->
                     player = null
+                    status.visibility = View.VISIBLE
                     status.text = "Não foi possível reproduzir o filme."
                     report()
                     true
                 }
                 video.setOnPreparedListener { media ->
                     player = LivePlayer(media, id, version)
-                    status.text = (0 until films.length()).map { films.getJSONObject(it) }
+                    if (!isTelevision()) status.visibility = View.GONE
+                    else status.text = (0 until films.length()).map { films.getJSONObject(it) }
                         .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
                     media.setOnSeekCompleteListener {
                         if (!video.isPlaying) savePosition()

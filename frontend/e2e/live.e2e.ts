@@ -377,6 +377,8 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
       selected.title,
     )
     await snap(page, info, 'before-resume')
+    // Navigation and screenshots may outlive a controller sample.
+    await report()
     const saved = await page.request.post('/api/tv/posicao', {
       headers: tv.headers,
       data: { person: 'bruno', film, position: remote.state()?.position },
@@ -528,4 +530,60 @@ test('the approved phone starts a film without replacing the TV viewer', async (
     tv.socket.close()
     phone.socket.close()
   }
+})
+
+test('a phone signs in with Google and chooses a Casa on the same device', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const response = await page.request.post('/api/tv/codigo', {
+    headers: { 'X-Finder-Device': 'android-phone' },
+  })
+  const { url, code, pollToken } = (await response.json()) as {
+    url: string
+    code: string
+    pollToken: string
+  }
+  await page.goto(url)
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.getByRole('combobox', { name: 'Casa' }).selectOption(household)
+  await snap(page, info, 'phone-casa')
+  await expect(page.getByLabel('Código do celular')).toHaveValue(code)
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Conectar celular' }).click()
+  await expect(
+    page.getByText('Celular conectado. Volte ao app Finder.'),
+  ).toBeVisible()
+  const grant = await page.request.post('/api/tv/token', {
+    headers: { authorization: 'Bearer ' + pollToken },
+  })
+  const { deviceToken } = (await grant.json()) as { deviceToken: string }
+  const headers = { authorization: 'Bearer ' + deviceToken }
+  const profiles = await page.request.get('/api/tv/perfis', { headers })
+  expect(await profiles.json()).toMatchObject({
+    household,
+    target: false,
+    profiles: expect.arrayContaining([
+      expect.objectContaining({ person: 'bruno' }),
+    ]),
+  })
+  const client = finderClient(async (path, data) => {
+    const result = await page.request.post('/api/tv/' + path, { headers, data })
+    return result.json()
+  })
+  const shelf = await client.shelf('bruno')
+  const film = shelf?.films[0]?.id
+  expect(film).toBeDefined()
+  const source = await page.request.post('/api/tv/resolver', {
+    headers,
+    data: { household, attendees: ['bruno'], film },
+  })
+  expect(source.status()).toBe(200)
+  const { url: media } = (await source.json()) as { url: string }
+  const clip = await page.request.get(media, {
+    headers: { Range: 'bytes=0-99' },
+  })
+  expect(clip.status()).toBe(206)
 })

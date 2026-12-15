@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
@@ -14,6 +15,15 @@ const appPlugins = (): PluginOption[] => [
   // Import a route once, including its loader, pending UI and 404. Leaving
   // any of those eager can pull the entire screen into the route tree.
   tanstackStart({
+    // Every client reference embeds its server function ID. Keep 228 bits
+    // in 38 URL-safe characters across both builds.
+    serverFns: {
+      generateFunctionId: ({ filename, functionName }) =>
+        createHash('sha256')
+          .update(JSON.stringify([filename, functionName]))
+          .digest('base64url')
+          .slice(0, 38),
+    },
     router: {
       codeSplittingOptions: {
         defaultBehavior: [
