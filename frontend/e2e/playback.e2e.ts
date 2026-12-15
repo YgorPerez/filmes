@@ -358,3 +358,59 @@ async function expectGroupRatings(film: string) {
     )
   }
 }
+
+test('a search result leads to a playable episode on the series ficha', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar?tipo=serie')
+  await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Abrir página' })
+    .click()
+  await expect(page).toHaveURL(/\/serie\/tt9050703$/u)
+  const html = await (await page.reload())!.text()
+  const season = page.getByRole('list', { name: 'Temporada 2' })
+  await snap(page, info, 'seasons', season.locator('../..'))
+  expect(html.includes('Reproduzir T2E1')).toBe(true)
+  expect(html).not.toContain('fixture.webm')
+  const start = season.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await page.route(
+    '**/fixture.webm',
+    (route) => route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+    { times: 1 },
+  )
+  await start.click()
+  const video = page.getByLabel('Reprodução de T2E1')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await snap(page, info, 'episode', season)
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/assistida'))
+      reports.push(request.method())
+  })
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 55
+  })
+  await expect(page.getByText('Episódio visto.')).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 59
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBe(59)
+  expect(reports).toEqual(['POST'])
+  await page.reload()
+  await expect(season.getByText('visto', { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('list', { name: 'Temporada 1' })
+      .getByText('visto', { exact: true }),
+  ).toHaveCount(0)
+  await snap(page, info, 'watched', season.locator('../..'))
+})

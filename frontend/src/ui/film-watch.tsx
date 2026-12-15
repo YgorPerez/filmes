@@ -1,7 +1,7 @@
 import type { FilmPageWatch, PlaybackProfile } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import { clockText } from '@filmes/finder/live'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { brDay } from '#/content/form-fields'
@@ -166,6 +166,7 @@ type FilmPlayerProps = {
     session: string
     viewers: readonly { person: string; name: string }[]
   }
+  episode?: { season: number; episode: number; code: string }
   household: string
   person: string
   film: string
@@ -177,7 +178,7 @@ type Source = { url: string; next: number }
 class NoSource extends Error {}
 
 async function post(
-  { household, film, shared }: FilmPlayerProps,
+  { household, film, shared, episode }: FilmPlayerProps,
   action: string,
   data: object,
 ) {
@@ -188,7 +189,14 @@ async function post(
   const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ household, film, ...data, ...selection }),
+    body: JSON.stringify({
+      household,
+      film,
+      season: episode?.season,
+      episode: episode?.episode,
+      ...data,
+      ...selection,
+    }),
     keepalive: action === 'posicao',
   })
   if (action === 'resolver' && response.status === 404) throw new NoSource()
@@ -253,9 +261,12 @@ function useViewing(props: FilmPlayerProps) {
     setRetry(false)
     try {
       const watched = await reportViewing(props, viewers, index, day, rating)
-      if (rating) setIndex(index + 1)
-      else setDay(watched)
-      setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      if (props.episode) setMessage('Episódio visto.')
+      else {
+        if (rating) setIndex(index + 1)
+        else setDay(watched)
+        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      }
     } catch {
       setRetry(!rating)
       setMessage(
@@ -320,7 +331,7 @@ function usePlayer(props: FilmPlayerProps) {
     setPending(false)
   }
   function save(video: HTMLVideoElement) {
-    if (!video.readyState || video.error) return
+    if (props.episode || !video.readyState || video.error) return
     const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
     void post(props, 'posicao', { person, position: ms }).catch(() => undefined)
   }
@@ -348,6 +359,12 @@ function usePlayer(props: FilmPlayerProps) {
 
 export function FilmPlayer(props: FilmPlayerProps) {
   const player = usePlayer(props)
+  const startEpisode = useEffectEvent(() => {
+    if (props.episode) void player.play(0)
+  })
+  useEffect(() => {
+    startEpisode()
+  }, [])
   const { source, play, position, track, viewing, save, attach } = player
   const { profile } = props
   return (
@@ -356,7 +373,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
         <video
           key={source.next}
           className="w-full rounded-md"
-          aria-label="Reprodução do filme"
+          aria-label={
+            props.episode
+              ? 'Reprodução de ' + props.episode.code
+              : 'Reprodução do filme'
+          }
           data-subtitle-style={profile.subtitleStyle}
           data-subtitle-size={profile.subtitleSize}
           controls
@@ -373,7 +394,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onError={() => void play(source.next)}
         />
       )}
-      <SourceActions player={player} start={props.position} />
+      <SourceActions
+        player={player}
+        start={props.position}
+        episode={props.episode?.code}
+      />
       {viewing.prompt}
     </div>
   )
@@ -382,7 +407,9 @@ export function FilmPlayer(props: FilmPlayerProps) {
 function SourceActions({
   player,
   start,
+  episode,
 }: {
+  episode?: string
   player: ReturnType<typeof usePlayer>
   start: number
 }) {
@@ -396,7 +423,11 @@ function SourceActions({
           onClick={() => void play(0)}
         >
           <InlineIcon name="play" className="size-[18px]" />
-          {start ? 'Continuar de ' + clockText(start) : 'Reproduzir filme'}
+          {start
+            ? 'Continuar de ' + clockText(start)
+            : episode
+              ? 'Reproduzir ' + episode
+              : 'Reproduzir filme'}
         </Button>
       ) : (
         <Button
