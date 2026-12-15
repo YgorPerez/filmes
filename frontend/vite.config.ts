@@ -54,6 +54,12 @@ export default defineConfig({
               minSize: 4096,
               groups: [
                 {
+                  // Pairing and Casa management both render the household UI.
+                  name: 'household',
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household\.tsx$)/,
+                  priority: 7,
+                },
+                {
                   name: 'finder',
                   test: /node_modules\/react-native-web\//,
                   priority: 8,

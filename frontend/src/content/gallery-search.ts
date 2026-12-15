@@ -1,3 +1,15 @@
+import {
+  LIST_GROUPS,
+  GALLERY_PARAMS,
+  GALLERY_AGE_RATINGS,
+  filterPair,
+} from '@filmes/finder/filter-fields'
+export {
+  LIST_GROUPS,
+  GALLERY_PARAMS,
+  GALLERY_AGE_RATINGS,
+  ORIGIN_GROUPS,
+} from '@filmes/finder/filter-fields'
 import type {
   BrowseRequest,
   BrowseSort,
@@ -64,58 +76,12 @@ export type ListParams = Readonly<
   >
 >
 
-/** The groups in the order the sheet shows them. */
-export const LIST_GROUPS = [
-  'genres',
-  'moods',
-  'decades',
-  'services',
-  'countries',
-  'languages',
-  'awards',
-  'curatedLists',
-  'tags',
-  'people',
-  'sagas',
-  'composers',
-  'studios',
-] as const satisfies ReadonlyArray<ListFilterField>
-
-/** The groups of Origem e prêmios. */
-export const ORIGIN_GROUPS = [
-  'countries',
-  'languages',
-  'awards',
-  'curatedLists',
-  'sagas',
-  'composers',
-  'studios',
-] as const
-
-const pair = (include: string) => ({ include, exclude: `sem-${include}` })
-
-export const GALLERY_PARAMS: ListParams = {
-  genres: pair('genero'),
-  moods: pair('clima'),
-  tags: pair('tag'),
-  countries: pair('pais'),
-  languages: pair('idioma'),
-  decades: pair('decada'),
-  services: pair('servico'),
-  awards: pair('premio'),
-  curatedLists: pair('curadoria'),
-  people: pair('com'),
-  sagas: pair('saga'),
-  composers: pair('compositor'),
-  studios: pair('estudio'),
-}
-
 export const SESSION_PARAMS: ListParams = {
   ...GALLERY_PARAMS,
   moods: { include: 'so-climas', exclude: 'sem-climas' },
   tags: { include: 'so-tags', exclude: 'sem-tags' },
-  languages: pair('idioma-original'),
-  services: pair('streaming'),
+  languages: filterPair('idioma-original'),
+  services: filterPair('streaming'),
 }
 
 const QID = /^Q\d+$/
@@ -1120,10 +1086,6 @@ export type GallerySearch = ListFields & {
   readonly ordem?: GallerySort
 }
 
-/** The badges "Classificação até" offers (#1102): 18 lets every rated
- * film in, so it is no filter a parent asks for. An age is a number, so
- * the router writes it plainly (`classificacao=12`, not in quotes). */
-export const GALLERY_AGE_RATINGS = ['L', 10, 12, 14, 16] as const
 type GalleryAgeRating = (typeof GALLERY_AGE_RATINGS)[number]
 
 const ageRating = (value: unknown) =>

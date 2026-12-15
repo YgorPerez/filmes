@@ -1,0 +1,222 @@
+import { expect, onTestFinished, vi } from 'vite-plus/test'
+import { makeEngine } from '@filmes/engine'
+import type { Fixture } from '../../packages/engine/test/fixture.ts'
+import * as engines from '#/platform/engine'
+import * as owners from '#/platform/owners'
+import {
+  serveHouseholdLogin,
+  tvAction,
+  tvPairing,
+  tvRequest,
+} from '#/platform/households'
+
+// Finder TV (#1810): the pairing exchange and the device API, on the
+// fixture's Casa do Bruno.
+export const tvOrigin = 'https://finder.example'
+export const tvCasa = 'casa-do-bruno'
+export const tvOwner = {
+  person: 'bruno',
+  name: 'Bruno',
+  email: 'bruno@example.org',
+  admin: false,
+}
+
+export function householdRequests(fixture: Fixture, ip: string) {
+  const engine = makeEngine(fixture.vars)
+  onTestFinished(engine.dispose)
+  const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  const currentOwner = vi.spyOn(owners, 'currentOwner')
+  onTestFinished(() => {
+    app.mockRestore()
+    currentOwner.mockRestore()
+    vi.unstubAllEnvs()
+  })
+  return async (action: 'salvar' | 'entrar', senha: string, client = ip) => {
+    currentOwner.mockResolvedValueOnce(action === 'salvar' ? tvOwner : null)
+    const request = new Request(tvOrigin + '/api/casa/' + action, {
+      method: 'POST',
+      headers: { origin: tvOrigin, 'x-forwarded-for': client },
+      body: new URLSearchParams({
+        casa: tvCasa,
+        identificador: 'sala-bruno',
+        senha,
+      }),
+    })
+    const response = await serveHouseholdLogin(request, action)
+    expect(response.status).toBe(303)
+    return response.headers.get('location')
+  }
+}
+
+function tvEngine(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = makeEngine(
+    {
+      ...fixture.vars,
+      FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+    },
+    options,
+  )
+  onTestFinished(engine.dispose)
+  return engine
+}
+
+export function tvPairingSetup(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = tvEngine(fixture, options)
+  let now = 0
+  const pairing = tvPairing(() => now)
+  const api = (action: string, token?: string, body?: object) => {
+    const req = new Request(tvOrigin + '/api/tv/' + action, {
+      method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: 'Bearer ' + token }),
+      },
+      ...(body && { body: JSON.stringify(body) }),
+    })
+    return tvRequest(req, action, engine, pairing, tvOrigin)
+  }
+  const start = async () => {
+    const response = await api('codigo')
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    return (await response.json()) as {
+      code: string
+      pollToken: string
+      qrSvg: string
+      url: string
+    }
+  }
+  const act = (
+    code: string,
+    user: typeof tvOwner | null = tvOwner,
+    from = tvOrigin,
+    device?: string,
+  ) =>
+    tvAction(
+      {
+        headers: new Headers({ origin: from }),
+        data: { code, household: tvCasa, ...(device && { device }) },
+      },
+      user,
+      tvOrigin,
+      engine,
+      pairing,
+    )
+  return {
+    engine,
+    api,
+    start,
+    act,
+    expire: () => {
+      now += 600_001
+    },
+  }
+}
+
+export async function pairedDevice(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const { engine, api, start, act } = tvPairingSetup(fixture, options)
+  const { code, pollToken } = await start()
+  await act(code)
+  const grant = await api('token', pollToken)
+  expect(grant.status).toBe(200)
+  const { deviceToken, id } = (await grant.json()) as {
+    deviceToken: string
+    id: string
+  }
+  const explore = (filters: object, person = 'bruno') =>
+    api('explorar', deviceToken, { person, filters })
+  return { engine, api, act, id, deviceToken, explore }
+}
+
+export const playback = {
+  household: tvCasa,
+  attendees: ['bruno', 'iara'],
+  film: 'tt0000001',
+}
+export const direct = {
+  household: tvCasa,
+  film: playback.film,
+  url: 'https://media.example/film.mp4',
+}
+export function sources(...entries: object[]) {
+  vi.stubEnv('FILMES_PLAYBACK_SOURCES', JSON.stringify(entries))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+}
+
+export function personalPlayback(fixture: Fixture, target: object = {}) {
+  const engine = tvEngine(fixture)
+  const post = (
+    action: string,
+    data: object,
+    headers: Record<string, string> = {},
+    owner = tvOwner,
+  ) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/' + action, {
+        method: 'POST',
+        headers: { origin: tvOrigin, ...headers },
+        body: JSON.stringify({ ...target, ...data }),
+      }),
+      action,
+      engine,
+      tvPairing(),
+      tvOrigin,
+      owner,
+    )
+  return { post, engine }
+}
+
+export function episodeReport(fixture: Fixture) {
+  const target = { household: tvCasa, film: 'tt9050703', season: 2, episode: 1 }
+  const { post, engine } = personalPlayback(fixture, target)
+  sources({ ...direct, ...target })
+  const report = (changes: object = {}, owner = tvOwner) =>
+    post(
+      'assistida',
+      { viewers: [{ person: owner.person }], ...changes },
+      {},
+      owner,
+    )
+  return { report, engine, target }
+}
+
+export function premiumizeFixture(key: string, link: string) {
+  const provider = vi.fn<(input: URL, init: RequestInit) => Promise<Response>>(
+    async (input, init) => {
+      if (
+        input.href !== 'https://www.premiumize.me/api/folder/list?id=folder' ||
+        init.redirect !== 'error' ||
+        new Headers(init.headers).get('authorization') !== 'Bearer ' + key
+      )
+        return new Response(null, { status: 401 })
+      return Response.json({
+        status: 'success',
+        content: [
+          {
+            type: 'file',
+            id: 'unsafe',
+            link: 'https://cdn.example/%70rivate-fixture-key',
+          },
+          { type: 'file', id: 'approved', link },
+        ],
+        message: key,
+      })
+    },
+  )
+  vi.stubGlobal('fetch', provider)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return provider
+}
