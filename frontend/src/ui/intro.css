@@ -1,0 +1,101 @@
+/* The Finder intro (`ui/intro.tsx`, #1808): the F of `brand/mark.svg`
+ * draws itself, stem first, then the top fold and the middle one, holds a
+ * beat and the room fades in under it, all in `--duration-intro`. Each
+ * part's time is a fraction of it, so the token alone sets the pace. The
+ * overlay lets taps through to the page: the tap that skips it also lands.
+ * Off unless the script put `data-intro` on <html>, and never with reduced
+ * motion. */
+
+.intro {
+  display: none;
+}
+
+:root[data-intro] .intro {
+  /* The mark's own two velvets (`brand/mark.svg`): the seat and its fold. */
+  --intro-fold: #d42855;
+  --intro-shade: #130c10;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--color-canvas);
+  pointer-events: none;
+  animation: intro-out var(--duration-intro) linear forwards;
+}
+
+.intro-mark {
+  width: 6rem;
+  height: 6rem;
+}
+
+.intro-mark path {
+  transform-box: fill-box;
+  animation: var(--intro-name) calc(var(--duration-intro) * 0.24)
+    var(--ease-house) calc(var(--duration-intro) * var(--intro-at)) both;
+}
+
+.intro-stem {
+  fill: var(--color-brand);
+  transform-origin: 50% 100%;
+  --intro-name: intro-rise;
+  --intro-at: 0.04;
+}
+
+.intro-shade {
+  fill: var(--intro-shade);
+  fill-opacity: 0.35;
+  --intro-name: intro-show;
+  --intro-at: 0.4;
+}
+
+.intro-top,
+.intro-middle {
+  fill: var(--intro-fold);
+  transform-origin: 0% 50%;
+  --intro-name: intro-unfold;
+}
+
+.intro-top {
+  --intro-at: 0.22;
+}
+
+.intro-middle {
+  --intro-at: 0.34;
+}
+
+@keyframes intro-rise {
+  from {
+    scale: 1 0;
+  }
+}
+
+@keyframes intro-unfold {
+  from {
+    scale: 0 1;
+  }
+}
+
+@keyframes intro-show {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The F is whole by 0.58 of the time; it holds, then the room shows. */
+@keyframes intro-out {
+  0%,
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-intro] .intro {
+    display: none;
+  }
+}
