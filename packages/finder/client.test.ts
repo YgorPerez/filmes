@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { finderClient } from './client.ts'
+import { playbackLinks, readHandoff } from './handoff.ts'
 
 await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
@@ -144,4 +145,40 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   assert.deepEqual(await client.search('bruno', ' Vila '), [show])
   assert.deepEqual(await client.search('bruno', 'zzzz'), [])
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
+})
+
+await test('Android opens only a Finder title or complete episode, never a supplied media URL', async () => {
+  assert.deepEqual(readHandoff('finder://play/tt9000102'), {
+    film: 'tt9000102',
+  })
+  assert.deepEqual(readHandoff('finder://play/tt9000102/2/7'), {
+    film: 'tt9000102',
+    season: 2,
+    episode: 7,
+  })
+  for (const tail of [
+    '/2',
+    '/0/7',
+    '/2/0',
+    '?url=https://example.org',
+    '#extra',
+  ])
+    assert.equal(readHandoff('finder://play/tt9000102' + tail), null)
+})
+
+await test('Android hands Finder the episode id and VLC only the authorized clip', async () => {
+  const links = playbackLinks(
+    { film: 'tt9000102', season: 2, episode: 7 },
+    'https://media.example/clip.webm?signature=123',
+    'Android',
+    'https://finder.temestudo.cloud/filme/tt9000102',
+  )
+  assert.equal(
+    links[0].href,
+    'intent://play/tt9000102/2/7#Intent;scheme=finder;package=cloud.temestudo.finder;S.browser_fallback_url=https%3A%2F%2Ffinder.temestudo.cloud%2Ffilme%2Ftt9000102%23player;end',
+  )
+  assert.match(
+    links[1].href,
+    /^intent:\/\/media.example\/clip.webm\?signature=123#Intent;scheme=https;type=video\/\*;package=org.videolan.vlc;/,
+  )
 })

@@ -2485,12 +2485,13 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
     { ...file, service: 'torbox', url: direct.url },
     { ...file, verifiedCrossNetwork: false },
     { ...file, file: 'unsafe' },
+    { ...direct, url: 'https://cdn.example/%2570rivate-fixture-key' },
     file,
   )
   const link = 'https://cdn.example/authorized.mp4'
   const provider = premiumizeFixture(key, link)
   const resolved = await api('resolver', deviceToken, playback)
-  expect(await resolved.json()).toEqual({ url: link, next: 4 })
+  expect(await resolved.json()).toEqual({ url: link, next: 5 })
   provider.mockRejectedValue(new Error(key))
   expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
     error: 'no_source',

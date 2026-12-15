@@ -183,7 +183,7 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
 
 test('an unplayable last source offers an external player and a fresh attempt', async ({
   page,
-}) => {
+}, info) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000301')
   const start = page.getByRole('button', { name: 'Reproduzir filme' })
@@ -197,6 +197,13 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   await expect(
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', /^vlc:\/\/http:\/\/localhost:\d+\/fixture.webm$/)
+  await snap(
+    page,
+    info,
+    'handoff',
+    page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
+  )
+  await expect(page.getByText(/Se o player não abrir/)).toBeVisible()
   await page.getByRole('button', { name: 'Tentar novamente' }).click()
   const video = page.getByLabel('Reprodução do filme')
   await expect
@@ -215,4 +222,76 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   await expect(
     page.getByRole('button', { name: /Continuar de 0:1[2-5]/ }),
   ).toBeVisible()
+})
+
+test('a manual switch at the last working source does not offer handoff', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Trocar fonte' }).click()
+  await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
+})
+
+test.describe('Android fallback', () => {
+  test.use({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile',
+    viewport: { width: 390, height: 844 },
+  })
+  test('opens the intended film and keeps retry available without an installed app', async ({
+    page,
+    request,
+  }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', { name: 'Reproduzir filme' })
+    await reactHydrated(start)
+    let attempts = 0
+    await page.route('**/fixture.webm', async (route) => {
+      attempts++
+      await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
+    })
+    await start.click()
+    const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
+    await expect(vlc).toBeVisible()
+    expect(attempts).toBe(2)
+    await snap(
+      page,
+      info,
+      'android',
+      page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
+    )
+    const app = page.getByRole('link', { name: 'Abrir no Finder' })
+    await expect(app).toHaveAttribute(
+      'href',
+      /^intent:\/\/play\/tt9000101#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;/,
+    )
+    const href = (await vlc.getAttribute('href'))!
+    const clip =
+      /^intent:(\/\/localhost:\d+\/fixture\.webm)#Intent;scheme=http;type=video\/\*;package=org.videolan.vlc;/.exec(
+        href,
+      )
+    expect(clip).toBeTruthy()
+    const media = await request.get('http:' + clip![1], {
+      headers: { range: 'bytes=0-' },
+    })
+    expect(media.status()).toBe(206)
+    expect(media.headers()['content-type']).toBe('video/webm')
+    const fallback = decodeURIComponent(
+      /S.browser_fallback_url=([^;]+)/.exec(href)![1],
+    )
+    expect(fallback).toBe(page.url() + '#player')
+    await page.goto(fallback)
+    await expect(
+      page.getByRole('button', { name: 'Tentar novamente' }),
+    ).toBeVisible()
+  })
 })

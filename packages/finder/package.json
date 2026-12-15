@@ -6,6 +6,7 @@
     "./title-search": "./title-search.ts",
     "./screens": "./screens.tsx",
     "./live": "./live.ts",
+    "./handoff": "./handoff.ts",
     "./client": "./client.ts"
   },
   "scripts": {

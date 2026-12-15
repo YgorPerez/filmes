@@ -201,6 +201,8 @@ class ViewingActivity : Activity() {
         status.text = "Preparando o filme…"
         val body = JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
+            .put("season", session.opt("season"))
+            .put("episode", session.opt("episode"))
         worker.execute {
             val url = runCatching {
                 val request = Request.Builder().url("$ORIGIN/api/tv/resolver")

@@ -1,4 +1,5 @@
 import type { FilmPageWatch, PlaybackProfile } from '@filmes/engine'
+import { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import { useCallback, useRef, useState } from 'react'
 import { InlineIcon } from './ds/icons'
@@ -252,12 +253,14 @@ function useViewing(props: FilmPlayerProps) {
 
 function usePlayer(props: FilmPlayerProps) {
   const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
+  const [failure, setFailure] = useState<
+    'exhausted' | 'unavailable' | 'unsupported'
+  >()
   const [pending, setPending] = useState(false)
   const position = useRef(props.position / 1000)
   const viewing = useViewing(props)
   const { profile, person } = props
-  async function play(from: number) {
+  async function play(from: number, mediaFailed = false) {
     if (pending) return
     setPending(true)
     setFailure(undefined)
@@ -269,7 +272,9 @@ function usePlayer(props: FilmPlayerProps) {
       })
       setSource((await response.json()) as Source)
     } catch (error) {
-      setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
+      if (error instanceof NoSource)
+        setFailure(mediaFailed ? 'unsupported' : 'exhausted')
+      else setFailure('unavailable')
     }
     setPending(false)
   }
@@ -306,7 +311,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
-      {source && (
+      {source && player.failure !== 'unsupported' && (
         <video
           key={source.next}
           className="w-full rounded-md"
@@ -324,19 +329,21 @@ export function FilmPlayer(props: FilmPlayerProps) {
           }}
           onTimeUpdate={(event) => track(event.currentTarget)}
           onPause={(event) => save(event.currentTarget)}
-          onError={() => void play(source.next)}
+          onError={() => void play(source.next, true)}
         />
       )}
-      <SourceActions player={player} start={props.position} />
+      <SourceActions film={props.film} player={player} start={props.position} />
       {viewing.prompt}
     </div>
   )
 }
 
 function SourceActions({
+  film,
   player,
   start,
 }: {
+  film: string
   player: ReturnType<typeof usePlayer>
   start: number
 }) {
@@ -361,21 +368,39 @@ function SourceActions({
           {failure ? 'Tentar novamente' : 'Trocar fonte'}
         </Button>
       )}
-      {failure && (
-        <p role="alert">
-          {failure === 'exhausted'
-            ? 'Nenhuma outra fonte disponível.'
-            : 'Não foi possível buscar a fonte. Tente novamente.'}
-        </p>
-      )}
-      {failure === 'exhausted' && source && (
-        <AppLink
-          href={'vlc://' + source.url}
-          rel="noreferrer"
-          className="inline-flex min-h-11 items-center text-brand-ink underline"
-        >
-          Abrir no VLC
-        </AppLink>
+      {failure === 'unsupported' && source ? (
+        <div id="player" className="flex flex-col gap-2">
+          <p role="alert">Não foi possível reproduzir neste navegador.</p>
+          <div className="flex flex-wrap gap-2">
+            {playbackLinks(
+              { film },
+              source.url,
+              navigator.userAgent,
+              location.href,
+            ).map(({ label, href }) => (
+              <AppLink
+                key={label}
+                href={href}
+                rel="noreferrer"
+                className={buttonClass({ variant: 'secondary' })}
+              >
+                {label}
+              </AppLink>
+            ))}
+          </div>
+          <p className="text-caption text-fg-2">
+            Se o player não abrir, confira se está instalado ou tente novamente
+            no navegador.
+          </p>
+        </div>
+      ) : (
+        failure && (
+          <p role="alert">
+            {failure === 'exhausted'
+              ? 'Nenhuma outra fonte disponível.'
+              : 'Não foi possível buscar a fonte. Tente novamente.'}
+          </p>
+        )
       )}
     </>
   )

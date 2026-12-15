@@ -24,6 +24,7 @@ import {
 } from 'react-native'
 import { finderClient, type Home, type Profile, type ShelfData } from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
+import { readHandoff } from './handoff'
 import { Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -227,6 +228,7 @@ function PhoneRemote({
 function Finder() {
   const [household, setHousehold] = useState('')
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
+  const [target, setTarget] = useState<ReturnType<typeof readHandoff>>(null)
   const scroll = useRef<ScrollView>(null)
   const offset = useRef(0)
   const page =
@@ -266,6 +268,16 @@ function Finder() {
   }, [])
   useEffect(() => {
     let active = true
+    const links = Linking.addEventListener('url', ({ url }) => {
+      const next = readHandoff(url)
+      if (!next || device.television) return
+      setTarget(next)
+      void open(home)
+    })
+    if (!device.television)
+      void Linking.getInitialURL().then((url) => {
+        if (active && url) setTarget(readHandoff(url))
+      })
     void home().then(
       (result) => {
         if (active) setScreen(result)
@@ -276,8 +288,9 @@ function Finder() {
     )
     return () => {
       active = false
+      links.remove()
     }
-  }, [])
+  }, [open])
   useEffect(() => {
     if (screen.kind !== 'pair' || device.television) return
     const subscription = AppState.addEventListener('change', (state) => {
@@ -363,6 +376,16 @@ function Finder() {
       case 'profiles':
         return (
           <>
+            {target && (
+              <>
+                <Text style={label}>
+                  Para continuar a reprodução do navegador, escolha seu perfil.
+                </Text>
+                <Choice onPress={() => setTarget(null)}>
+                  <Text style={label}>Cancelar reprodução</Text>
+                </Choice>
+              </>
+            )}
             <Text style={label}>Quem está assistindo?</Text>
             {screen.profiles.map(({ person, name }, i) => (
               <Choice
@@ -373,6 +396,18 @@ function Finder() {
                     setProfiles(screen.profiles)
                     setHousehold(screen.household)
                     setSelected(undefined)
+                    if (target) {
+                      setTarget(null)
+                      device.view(
+                        JSON.stringify({
+                          ...target,
+                          household: screen.household,
+                          attendees: [person],
+                          films: [],
+                        }),
+                      )
+                      return screen
+                    }
                     const shelf = await client.shelf(person)
                     return {
                       kind: 'shelf',
