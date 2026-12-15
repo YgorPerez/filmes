@@ -407,6 +407,7 @@ describe('rsync transfer retries and ssh options (#1835)', () => {
     ])
 
     vps.send('/tmp/db.sqlite', '/opt/filmes/data/db/v1.sqlite.part')
+    expect(calls[0]?.args).toContain('--compress-choice=zstd')
     expect(calls).toHaveLength(2)
     expect(waits).toEqual([2_000])
 

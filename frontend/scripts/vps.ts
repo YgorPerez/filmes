@@ -391,7 +391,12 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
       // what arrived and the next one only sends the rest.
       runRsync(
         session,
-        ['--inplace', file, `${session.account}:${to}`],
+        [
+          '--compress-choice=zstd',
+          '--inplace',
+          file,
+          `${session.account}:${to}`,
+        ],
         'run it again to resume.',
       ),
     receive: (from, to) =>

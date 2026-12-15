@@ -63,7 +63,7 @@ import {
 } from '../sources/Source.ts'
 import { resolvePerson } from '../people/people.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
+import { timedPart, type EngineServices } from '../runtime/Engine.ts'
 import { passesServices, withAliases } from './list-filters.ts'
 import {
   posterUrl,
@@ -520,11 +520,48 @@ async function* binaryLines(
   if (pending.length > 0) yield [pending]
 }
 
+// Use the same sorted tag ids as compact/10_genoma.sql. The score file
+// can contain tags whose only items have no IMDb id.
+const genomeTags = (
+  db: Connection,
+  zip: string,
+  films: ReadonlyMap<string, string>,
+) =>
+  Effect.gen(function* () {
+    const tags = new Set<string>()
+    yield* forEachBatch(csvRows(zip, GENOME_MEMBERS.scores), (rows) =>
+      Effect.sync(() => {
+        for (const row of rows) {
+          const item = row('item_id')
+          const tag = pyStrip(present(row('tag'), 'tag')).toLowerCase()
+          if (item !== null && films.has(item) && tag !== '') tags.add(tag)
+        }
+      }),
+    )
+    const ids = new Map(
+      [...tags]
+        .sort((a, b) => compareTuple([a], [b]))
+        .map((tag, i) => [tag, i + 1] as const),
+    )
+    yield* db.runMany('INSERT INTO genoma_tags (tag, id) VALUES (?, ?)', ids)
+    return ids
+  })
+
+const INSERT_SCORE = `INSERT INTO genoma_relevancias (filme_id, tag_id, relevancia, fonte_id, fato)
+  VALUES (?, ?, ?, ?, unhex(substr(?, 8)))
+  ON CONFLICT(filme_id, tag_id) DO UPDATE SET
+    fato = excluded.fato, relevancia = excluded.relevancia
+  WHERE excluded.relevancia > genoma_relevancias.relevancia`
+
+interface GenomeSource {
+  readonly id: number
+  readonly origin: readonly [string, string]
+}
+
 /** `_carregar_genoma`: each tag's relevance, the highest kept when two
  * Tag Genome items share a tconst. */
-const loadGenome = (db: Connection, zip: string, dump: Dump) =>
+const loadGenome = (db: Connection, zip: string, source: GenomeSource) =>
   Effect.gen(function* () {
-    const sourceAndDate = sourceOf(dump)
     const map = new Map<string, string>()
     yield* forEachBatch(
       binaryLines(zipMember(zip, GENOME_MEMBERS.metadata)),
@@ -537,12 +574,10 @@ const loadGenome = (db: Connection, zip: string, dump: Dump) =>
           }
         }),
     )
+    const ids = yield* genomeTags(db, zip, map)
     yield* forEachBatch(csvRows(zip, GENOME_MEMBERS.scores), (rows) =>
       db.runMany(
-        `INSERT INTO genoma VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(filme_id, tag) DO UPDATE SET
-             fato_id = excluded.fato_id, relevancia = excluded.relevancia
-         WHERE excluded.relevancia > genoma.relevancia`,
+        INSERT_SCORE,
         (function* () {
           for (const row of rows) {
             const itemId = row('item_id')
@@ -553,12 +588,14 @@ const loadGenome = (db: Connection, zip: string, dump: Dump) =>
               film,
               tag,
               present(row('score'), 'score'),
-              sourceAndDate,
+              ids.get(tag)!,
+              source,
             )
           }
         })(),
       ),
     )
+    return ids
   })
 
 /** The genome Fato of one score, its `fato_id` hashing the score as
@@ -567,30 +604,29 @@ const genomeRow = (
   film: string,
   tag: string,
   score: string,
-  [source, date]: readonly [string, string],
+  tagId: number,
+  { id, origin: [source, date] }: GenomeSource,
 ) => [
-  factId('genoma', film, tag, score, source, date),
   film,
-  tag,
+  tagId,
   pyParseFloat(score),
-  source,
-  date,
+  id,
+  factId('genoma', film, tag, score, source, date),
 ]
 
 /** ml-latest's genome, a newer run over more films (#410), only for the
  * films the Tag Genome 2021 lacks and only in its tags, so it never changes
  * a film the 2021 genome has. Two movieIds of one film keep the highest. */
-const fillGenome = (db: Connection, zip: string, dump: Dump) =>
+const fillGenome = (
+  db: Connection,
+  zip: string,
+  source: GenomeSource,
+  ids: ReadonlyMap<string, number>,
+) =>
   Effect.gen(function* () {
-    const sourceAndDate = sourceOf(dump)
     const covered = new Set(
-      (yield* db.all('SELECT DISTINCT filme_id FROM genoma')).map((row) =>
-        String(row['filme_id']),
-      ),
-    )
-    const vocabulary = new Set(
-      (yield* db.all('SELECT DISTINCT tag FROM genoma')).map((row) =>
-        String(row['tag']),
+      (yield* db.all('SELECT DISTINCT filme_id FROM genoma_relevancias')).map(
+        (row) => String(row['filme_id']),
       ),
     )
     const links = yield* readLinks(zip, ML_LATEST_MEMBERS.links)
@@ -599,16 +635,13 @@ const fillGenome = (db: Connection, zip: string, dump: Dump) =>
       Effect.sync(() => {
         for (const row of rows) {
           const tag = pyStrip(present(row('tag'), 'tag')).toLowerCase()
-          if (vocabulary.has(tag)) tags.set(present(row('tagId'), 'tagId'), tag)
+          if (ids.has(tag)) tags.set(present(row('tagId'), 'tagId'), tag)
         }
       }),
     )
     yield* forEachBatch(csvRows(zip, ML_LATEST_MEMBERS.scores), (rows) =>
       db.runMany(
-        `INSERT INTO genoma VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(filme_id, tag) DO UPDATE SET
-             fato_id = excluded.fato_id, relevancia = excluded.relevancia
-         WHERE excluded.relevancia > genoma.relevancia`,
+        INSERT_SCORE,
         (function* () {
           for (const row of rows) {
             const movieId = row('movieId')
@@ -621,7 +654,8 @@ const fillGenome = (db: Connection, zip: string, dump: Dump) =>
               film,
               tag,
               present(row('relevance'), 'relevance'),
-              sourceAndDate,
+              ids.get(tag)!,
+              source,
             )
           }
         })(),
@@ -639,12 +673,54 @@ export const loadReview = (
   Effect.gen(function* () {
     const movielens = dumps.get(MOVIELENS)
     if (movielens === undefined) return
-    yield* loadMovielens(db, dumpPath(catalog, MOVIELENS, movielens), movielens)
+    yield* timedPart(
+      '11_catalogo_real:review:movielens',
+      loadMovielens(db, dumpPath(catalog, MOVIELENS, movielens), movielens),
+    )
     const genome = dumps.get(GENOME)!
-    yield* loadGenome(db, dumpPath(catalog, GENOME, genome), genome)
     const latest = dumps.get(ML_LATEST)
-    if (latest !== undefined)
-      yield* fillGenome(db, dumpPath(catalog, ML_LATEST, latest), latest)
+    const primary = sourceOf(genome)
+    const extra = latest && sourceOf(latest)
+    const order = extra ? compareTuple(primary, extra) : 0
+    const primaryId = order > 0 ? 1 : 0
+    const extraId = order < 0 ? 1 : 0
+    const ids = yield* timedPart(
+      '11_catalogo_real:review:genome',
+      loadGenome(db, dumpPath(catalog, GENOME, genome), {
+        id: primaryId,
+        origin: primary,
+      }),
+    )
+    if (latest && extra)
+      yield* timedPart(
+        '11_catalogo_real:review:fill_genome',
+        fillGenome(
+          db,
+          dumpPath(catalog, ML_LATEST, latest),
+          { id: extraId, origin: extra },
+          ids,
+        ),
+      )
+    if (ids.size === 0) return
+    if (extra && order !== 0) {
+      const inserted = yield* db.run(
+        'INSERT INTO genoma_fontes SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM genoma_relevancias WHERE fonte_id = ?)',
+        extraId,
+        ...extra,
+        extraId,
+      )
+      // Compaction numbers only sources with scores, starting at zero.
+      if (Number(inserted.changes) === 0 && primaryId === 1) {
+        yield* db.run('UPDATE genoma_relevancias SET fonte_id = 0')
+        yield* db.run('INSERT INTO genoma_fontes VALUES (0, ?, ?)', ...primary)
+        return
+      }
+    }
+    yield* db.run(
+      'INSERT INTO genoma_fontes VALUES (?, ?, ?)',
+      primaryId,
+      ...primary,
+    )
   })
 
 // The model tags dump (#390, ADR 0009): the tone of the films without a genome, as Claude Code subagents read it

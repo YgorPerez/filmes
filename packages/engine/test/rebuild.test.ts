@@ -568,6 +568,36 @@ describe('catalog dumps', () => {
     return Buffer.concat([...locals, directory, ...records])
   }
 
+  test('preserves the original score text in genome facts and fills only missing films', async () => {
+    const query = await rebuilt(usePinnedDumps())
+    expect(await query('SELECT * FROM genoma ORDER BY filme_id, tag')).toEqual([
+      [
+        'genoma:a4c9fb1a0289',
+        'tt0108052',
+        'funny',
+        0.599999999999999,
+        'Tag Genome 2021',
+        '2021-12-30',
+      ],
+      [
+        'genoma:e7664c196702',
+        'tt0114709',
+        'funny',
+        0.7250000000000001,
+        'MovieLens ml-latest',
+        '2023-07-20',
+      ],
+      [
+        'genoma:70af2881ccc8',
+        'tt0133093',
+        'funny',
+        0.876543210987654,
+        'Tag Genome 2021',
+        '2021-12-30',
+      ],
+    ])
+  })
+
   test('takes a manifest without the IMDb episodes (#507)', async () => {
     const query = await rebuilt(usePinnedDumps(without('title.episode.tsv.gz')))
 
@@ -598,6 +628,21 @@ describe('catalog dumps', () => {
     (name: string, bytes: Buffer) =>
     (dumps: Array<readonly [string, Buffer]>) =>
       dumps.map((dump) => (dump[0] === name ? ([name, bytes] as const) : dump))
+
+  test('an ml-latest dump with no new films leaves only the original genome source at id zero', async () => {
+    const latest = zip({
+      'ml-latest/links.csv': 'movieId,imdbId,tmdbId\n1,0133093,603\n',
+      'ml-latest/genome-tags.csv': 'tagId,tag\n1,funny\n',
+      'ml-latest/genome-scores.csv': 'movieId,tagId,relevance\n1,1,0.99\n',
+    })
+    const query = await rebuilt(
+      usePinnedDumps(replacing('ml-latest.zip', latest)),
+    )
+    expect(await query('SELECT * FROM genoma_fontes')).toEqual([
+      [0, 'Tag Genome 2021', '2021-12-30'],
+    ])
+    expect(await query('SELECT count(*) FROM genoma')).toEqual([[2]])
+  })
 
   const internalError = async (pinned: Pinned) => {
     const error = errorOf(await pinned.fixture.run(rebuild, pinned.vars))
