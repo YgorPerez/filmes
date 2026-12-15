@@ -14,7 +14,27 @@ export type Profile = {
     subtitleStyle: string
   }
 }
-export type Download = Pick<Film, 'id' | 'title'> & { quality: number }
+export type Download = Pick<Film, 'id' | 'title'> & {
+  quality: number
+  show?: string
+  progress?: string
+}
+export type DownloadEvent =
+  | { revoked: true }
+  | { person: string; films: Download[] }
+  | (Download & { person: string; progress: string })
+
+export function updateLibrary(
+  person: string,
+  films: Download[],
+  event: DownloadEvent,
+) {
+  if ('revoked' in event) return films.filter((film) => !film.progress)
+  if (event.person !== person) return films
+  if ('films' in event) return event.films
+  return films.map((film) => (film.id === event.id ? event : film))
+}
+
 export type Episode = {
   episode: string
   season: number
@@ -150,6 +170,34 @@ export function finderClient(request: Request) {
       const body = { ...film, person, name, cellular }
       return request('download', body)
     },
+    downloadEpisodes(
+      viewers: readonly Pick<Profile, 'person' | 'name'>[],
+      show: Film & { household: string },
+      episodes: readonly Episode[],
+      quality: number,
+      cellular = false,
+    ) {
+      const { person, name } = viewers[0]
+      const body = {
+        person,
+        name,
+        household: show.household,
+        show: show.id,
+        quality,
+        cellular,
+        episodes: episodes.map(({ episode, season, number, code, title }) => ({
+          id: episode,
+          season,
+          number,
+          title: [show.title, code, title].join(' · '),
+        })),
+      }
+      return request('download', body)
+    },
+    retry(person: string, retry: string) {
+      const body = { person, retry }
+      return request('download', body)
+    },
     async library(person: string) {
       return (await request('downloads', { person })) as Download[]
     },
@@ -266,4 +314,21 @@ export function phoneAction(
     return 'Assistir neste celular'
   const quality = state.resolution ? ' · ' + state.resolution + 'p' : ''
   return 'Continuar de ' + clockText(state.position) + quality
+}
+
+export function screenNavigation() {
+  let generation = 0
+  function begin() {
+    const current = ++generation
+    return () => current === generation
+  }
+  async function afterDownload(
+    request: () => Promise<unknown>,
+    show: () => Promise<void>,
+  ) {
+    const current = generation
+    await request()
+    if (current === generation) await show()
+  }
+  return { begin, afterDownload }
 }
