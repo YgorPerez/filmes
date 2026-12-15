@@ -180,16 +180,14 @@ type LoginProps = {
   back?: string
 }
 
+function googleButtonLabel(refusal: LoginProps['refusal']) {
+  if (refusal === 'reivindicar') return LOGIN.otherAccount
+  return refusal === 'indisponivel' ? LOGIN.retry : LOGIN.google
+}
+
 /** `deleted`: she just deleted her Conta (#606), and the page says so.
  * `back`: the title's page the login comes back to (#1175). */
 export function Login({ refusal, deleted = false, back }: LoginProps) {
-  const buttonLabel =
-    refusal === 'reivindicar'
-      ? LOGIN.otherAccount
-      : refusal === 'indisponivel'
-        ? LOGIN.retry
-        : LOGIN.google
-
   return (
     <div className="flex min-h-dvh flex-col">
       <BrandBar column="max-w-[464px]" />
@@ -211,7 +209,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
               href={googleLoginPath(back)}
               className={buttonClass({ className: 'sm:self-start' })}
             >
-              {buttonLabel}
+              {googleButtonLabel(refusal)}
             </a>
             <a
               href="/perfis"
