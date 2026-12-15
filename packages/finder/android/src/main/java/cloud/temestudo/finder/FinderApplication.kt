@@ -25,6 +25,7 @@ class FinderApplication : Application(), ReactApplication {
 
     override fun onCreate() {
         super.onCreate()
+        DownloadStore(this).discardInterrupted()
         SoLoader.init(this, OpenSourceMergedSoMapping)
     }
 }
