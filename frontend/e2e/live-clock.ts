@@ -16,6 +16,10 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
         film,
         url: process.env.GOOGLE_STUB_ORIGIN + '/fixture.webm',
       }
+      if (film === 'tt9050703') {
+        const episode = { ...source, season: 2, episode: 1 }
+        return [episode, episode]
+      }
       // The search test corrupts the first response for this film.
       return film === 'tt9000101' ? [source, source] : [source]
     }),

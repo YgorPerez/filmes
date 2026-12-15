@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ShelfFrame, Identity, Title, Original, Facts } from './platform'
 
 export type Film = {
@@ -51,5 +51,25 @@ export function FilmIdentity({
       <Facts badge={badge}>{film.facts}</Facts>
       {children}
     </Identity>
+  )
+}
+
+export function EpisodePicker<T extends { episode: string }>({
+  seasons,
+  season,
+  row,
+}: {
+  seasons: readonly { number: number; episodes: readonly T[] }[]
+  season: (number: number, children: ReactNode) => ReactNode
+  row: (item: T, playing: boolean, select: () => void) => ReactNode
+}) {
+  const [selected, select] = useState<string>()
+  return seasons.map(({ number, episodes }) =>
+    season(
+      number,
+      episodes.map((item) =>
+        row(item, selected === item.episode, () => select(item.episode)),
+      ),
+    ),
   )
 }

@@ -216,3 +216,34 @@ test('an unplayable last source offers an external player and a fresh attempt', 
     page.getByRole('button', { name: /Continuar de 0:1[2-5]/ }),
   ).toBeVisible()
 })
+
+test('a search result leads to a playable episode on the series ficha', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar?tipo=serie')
+  await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Abrir página' })
+    .click()
+  await expect(page).toHaveURL(/\/serie\/tt9050703$/u)
+  const html = await (await page.reload())!.text()
+  const season = page.getByRole('list', { name: 'Temporada 2' })
+  await snap(page, info, 'seasons', season.locator('../..'))
+  expect(html.includes('Reproduzir T2E1')).toBe(true)
+  expect(html).not.toContain('fixture.webm')
+  const start = season.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await page.route(
+    '**/fixture.webm',
+    (route) => route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+    { times: 1 },
+  )
+  await start.click()
+  const video = page.getByLabel('Reprodução de T2E1')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await snap(page, info, 'episode', season.locator('../..'))
+})

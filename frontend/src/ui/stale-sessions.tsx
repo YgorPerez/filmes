@@ -1,4 +1,6 @@
-import { AppLink, BusyLabel } from './ds/button'
+import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
+import { FilmPlayer } from './film-watch'
+import { AppLink, Button, BusyLabel } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
 import type {
   StaleSession,
@@ -581,47 +583,77 @@ function EpisodeRow({
   episode,
   seen,
   mark,
+  playing,
+  select,
   page,
 }: {
   episode: PageEpisode
   seen: boolean
+  playing: boolean
+  select: () => void
   /** The next episode's "Marcar até aqui" in sight, a later one's in the
    * ⋯, or none (one she watched, or no viewer). */
   mark: 'next' | 'later' | null
   page: FilmPage
 }) {
+  const playback = page.viewer?.episodePlayback
+  const { season, number, code } = episode
+  const household = playback?.households[`${season}:${number}`]
   return (
-    <li className="flex min-h-11 items-center justify-between gap-3 border-b border-line py-2 last:border-b-0">
-      <div className="flex min-w-0 flex-col">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 text-control-s tabular-nums">
-            {episode.code}
-          </span>
-          <span className="truncate text-body-m">{episode.title}</span>
-          {seen && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-2">
-              <Icon name="check" size={14} />
-              {SHOW_SEASONS.watched}
+    <li className="border-b border-line py-2 last:border-b-0">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-control-s tabular-nums">
+              {episode.code}
             </span>
-          )}
-        </span>
-        <span className="text-caption text-fg-2 tabular-nums">
-          {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
-        </span>
+            <span className="truncate text-body-m">{episode.title}</span>
+            {seen && (
+              <span className="inline-flex shrink-0 items-center gap-1 text-caption text-fg-2">
+                <Icon name="check" size={14} />
+                {SHOW_SEASONS.watched}
+              </span>
+            )}
+          </span>
+          <span className="text-caption text-fg-2 tabular-nums">
+            {SHOW_SEASONS.meta(episode.year, minutes(episode.runtime))}
+          </span>
+        </div>
+        {mark === 'next' && page.viewer && (
+          <MarkUpTo episode={episode} person={page.viewer.person} page={page} />
+        )}
+        {mark === 'later' && page.viewer && (
+          <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
+            <MarkUpTo
+              episode={episode}
+              person={page.viewer.person}
+              page={page}
+              inMenu
+            />
+          </RowMenu>
+        )}
       </div>
-      {mark === 'next' && page.viewer && (
-        <MarkUpTo episode={episode} person={page.viewer.person} page={page} />
-      )}
-      {mark === 'later' && page.viewer && (
-        <RowMenu label={SHOW_SEASONS.menuLabel(episode.code, page.title)}>
-          <MarkUpTo
-            episode={episode}
+      {household &&
+        page.viewer &&
+        playback &&
+        season &&
+        number &&
+        code &&
+        (playing ? (
+          <FilmPlayer
+            household={household}
+            film={page.id}
             person={page.viewer.person}
-            page={page}
-            inMenu
+            position={0}
+            profile={playback.profile}
+            episode={{ season, episode: number, code }}
           />
-        </RowMenu>
-      )}
+        ) : (
+          <Button variant="secondary" onClick={select}>
+            <InlineIcon name="play" className="size-[18px]" />
+            {`Reproduzir ${code}`}
+          </Button>
+        ))}
     </li>
   )
 }
@@ -665,22 +697,27 @@ export function ShowSeasons({
       ) : (
         progress && <Where progress={progress} />
       )}
-      {page.seasons.map((season) => (
-        <div key={season.number} className="flex flex-col gap-1">
-          <h3 className="text-title-s">{SHOW_SEASONS.season(season.number)}</h3>
-          <ul aria-label={SHOW_SEASONS.season(season.number)}>
-            {season.episodes.map((episode) => (
-              <EpisodeRow
-                key={episode.episode}
-                episode={episode}
-                seen={watched.has(episode.episode)}
-                mark={markOf(order.indexOf(episode.episode), after)}
-                page={page}
-              />
-            ))}
-          </ul>
-        </div>
-      ))}
+      <FinderEpisodePicker
+        key={page.id}
+        seasons={page.seasons}
+        season={(number, children) => (
+          <div key={number} className="flex flex-col gap-1">
+            <h3 className="text-title-s">{SHOW_SEASONS.season(number)}</h3>
+            <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
+          </div>
+        )}
+        row={(episode, playing, select) => (
+          <EpisodeRow
+            key={episode.episode}
+            episode={episode}
+            playing={playing}
+            select={select}
+            seen={watched.has(episode.episode)}
+            mark={markOf(order.indexOf(episode.episode), after)}
+            page={page}
+          />
+        )}
+      />
     </section>
   )
 }

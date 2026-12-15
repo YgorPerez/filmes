@@ -1517,6 +1517,18 @@ function playbackSources({
   season?: unknown
   episode?: unknown
 }) {
+  return (
+    configuredSources()?.filter(
+      (s) =>
+        s.household === household &&
+        s.film === film &&
+        s.season === season &&
+        s.episode === episode,
+    ) ?? null
+  )
+}
+
+function configuredSources(): PlaybackSource[] | null {
   const config = process.env.FILMES_PLAYBACK_SOURCES
   if (config === undefined) return null
   let sources: unknown
@@ -1526,14 +1538,26 @@ function playbackSources({
     return null
   }
   if (!Array.isArray(sources)) return null
-  return sources.filter(
-    (s: unknown): s is PlaybackSource =>
-      object(s) &&
-      s.household === household &&
+  return sources.filter(object)
+}
+
+export function episodeHouseholds(
+  film: string,
+  members: readonly { household: string }[],
+) {
+  const houses = new Set(members.map((h) => h.household))
+  const available: Record<string, string> = {}
+  for (const s of configuredSources() ?? []) {
+    if (
       s.film === film &&
-      s.season === season &&
-      s.episode === episode,
-  )
+      typeof s.household === 'string' &&
+      houses.has(s.household) &&
+      positive(s.season) &&
+      positive(s.episode)
+    )
+      available[`${s.season}:${s.episode}`] ??= s.household
+  }
+  return available
 }
 
 export const hasFilmSource = (household: string, film: string) =>
