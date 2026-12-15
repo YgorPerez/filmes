@@ -95,8 +95,8 @@ import {
   FOOT,
   GALLERY_SIZES,
   SeenSeal,
-  RatingStrip,
 } from './gallery'
+import { RatingStrip } from './rating-strip'
 import { cx } from './ds/cx'
 import { Select } from './ds/field'
 import { EmptyState, Notice } from './ds/notice'
