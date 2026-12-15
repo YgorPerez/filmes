@@ -80,7 +80,7 @@ export type SshCommandResult = {
 export type SshCommandRunner = (
   command: string,
   args: readonly string[],
-  options: { cwd?: string; input?: string; inheritOutput?: boolean },
+  options: { cwd?: string; input?: string },
 ) => SshCommandResult
 
 export type OverSshOptions = {
@@ -93,7 +93,7 @@ export type OverSshOptions = {
   say?: (line: string) => void
   /** Waits between retries. */
   wait?: (ms: number) => void
-  /** Forwards non-empty ssh/scp stderr on completion or final failure. */
+  /** Reports safe transport reasons and redacted remote diagnostics. */
   writeErr?: (text: string) => void
   /** Runs `ssh`, `scp`, or `rsync` (default: `spawnSync`). */
   exec?: SshCommandRunner
@@ -144,13 +144,17 @@ function isPreConnectFailure(
 
 /** The short reason from a pre-connect line, without the host or port. */
 function connectionReason(log: string) {
-  const line = log
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .find(isPreConnectLine)
-  if (!line) return 'connection failed'
-  const parts = line.split(': ')
-  return (parts.at(-1) ?? line).replace(/\.$/, '')
+  return (
+    [
+      'Connection timed out',
+      'Connection refused',
+      'Connection closed by remote host',
+      'Connection reset by peer',
+      'Temporary failure in name resolution',
+      'Permission denied',
+      'Host key verification failed',
+    ].find((reason) => log.includes(reason)) ?? 'connection failed'
+  )
 }
 
 function sleepSync(ms: number) {
@@ -177,21 +181,12 @@ function options(
 }
 
 const spawnCommand: SshCommandRunner = (command, args, opts) => {
-  const r = spawnSync(
-    command,
-    args,
-    opts.inheritOutput
-      ? { cwd: opts.cwd, stdio: 'inherit' }
-      : {
-          cwd: opts.cwd,
-          input: opts.input,
-          encoding: 'utf8',
-          stdio:
-            command === 'scp'
-              ? ['pipe', 'pipe', 'pipe']
-              : ['pipe', 'pipe', 'inherit'],
-        },
-  )
+  const r = spawnSync(command, args, {
+    cwd: opts.cwd,
+    input: opts.input,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  })
   return {
     status: r.status,
     signal: r.signal,
@@ -219,7 +214,10 @@ function withSshLog<T>(fn: (logFile: string) => T): { value: T; log: string } {
 }
 
 function failureDetail(r: SshCommandResult) {
-  if (r.error) return r.error.message
+  if (r.error)
+    return /^spawn (ssh|scp|rsync) [A-Z]+$/.test(r.error.message)
+      ? r.error.message
+      : 'command failed'
   if (r.signal) return `killed by ${r.signal}`
   return `exited with ${r.status}`
 }
@@ -263,10 +261,8 @@ function runWithRetry(
   const retries = config.waitsMs.length
   for (let attempt = 1; ; attempt += 1) {
     const { result, log } = attemptOnce()
-    if (!result.error && result.status === 0) {
-      if (log) config.writeErr(log)
-      return result
-    }
+    if (command === 'ssh' && result.stderr) config.writeErr(result.stderr)
+    if (!result.error && result.status === 0) return result
     const waitMs = config.waitsMs[attempt - 1]
     if (waitMs !== undefined && canRetry(result, log)) {
       config.say(
@@ -275,7 +271,7 @@ function runWithRetry(
       config.wait(waitMs)
       continue
     }
-    if (log) config.writeErr(log)
+    if (log) config.writeErr(connectionReason(log) + '\n')
     throw new Error(formatError(result, attempt))
   }
 }
@@ -298,6 +294,7 @@ function runSsh(session: SshSession, script: string): string {
       !r.error &&
       r.status === 255 &&
       r.stdout.length === 0 &&
+      !r.stderr &&
       isPreConnectFailure(log),
     (r, attempts) =>
       `ssh failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
@@ -335,11 +332,7 @@ function runRsync(session: SshSession, args: string[], failed: string) {
         const ssh = ['ssh', '-E', logFile, ...session.sshOpts]
           .map(shellWord)
           .join(' ')
-        return session.exec(
-          'rsync',
-          ['--compress', '--info=progress2', '-e', ssh, ...args],
-          { inheritOutput: true },
-        )
+        return session.exec('rsync', ['--compress', '-e', ssh, ...args], {})
       })
       return { result, log }
     },
@@ -355,7 +348,7 @@ function runRsync(session: SshSession, args: string[], failed: string) {
 
 /** The real VPS: the script goes through `ssh`'s stdin, the files through
  * `scp`, and the database through `rsync`, which keeps the part of an
- * interrupted transfer and resumes it, with its progress on the terminal.
+ * interrupted transfer and resumes it.
  *
  * A connection that fails before anything runs on the VPS (DNS, TCP connect,
  * or banner exchange, proved by `ssh`'s own `-E` log and empty stdout) is
@@ -374,9 +367,20 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
     },
     exec = spawnCommand,
   } = sshOptions
+  const redact = (text: string) => {
+    const safe = target.key ? text.replaceAll(target.key, '[key]') : text
+    return safe.replaceAll(target.host, '[host]')
+  }
   const session: SshSession = {
-    retry: { waitsMs, say, wait, writeErr },
-    exec,
+    retry: { waitsMs, say, wait, writeErr: (text) => writeErr(redact(text)) },
+    exec(command, args, opts) {
+      try {
+        return exec(command, args, opts)
+      } catch {
+        // A spawn exception may contain the full argument list.
+        throw new Error(`${command} could not start.`)
+      }
+    },
     account: `${target.user}@${target.host}`,
     upload: vpsPaths().upload,
     sshOpts: options(target, '-p', connectTimeoutSeconds),
@@ -384,7 +388,7 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
   }
 
   return {
-    run: (script) => runSsh(session, script),
+    run: (script) => redact(runSsh(session, script)),
     upload: (folder, names) => runScp(session, folder, names),
     send: (file, to) =>
       // Writes straight into the part, so an interrupted transfer keeps

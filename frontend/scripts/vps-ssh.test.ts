@@ -1,7 +1,10 @@
 // SSH connection retries in `overSsh` (#1835): only a connection that failed
 // before anything ran on the VPS is retried (3 times with growing waits); an
 // ambiguous failure or a step that already ran is never replayed.
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   followThePlan,
@@ -356,7 +359,12 @@ describe('never replays on ambiguous or post-connect failure (#1835)', () => {
       expect(() => vps.run('docker run ...')).toThrow(expectedMessage)
       expect(calls).toHaveLength(1)
       expect(waits).toEqual([])
-      expect(err.join('')).toBe(outcome.sshLog ?? '')
+      expect(err.join('')).not.toContain(TARGET.host)
+      expect(err.join('')).not.toContain(TARGET.key!)
+      expect(err.join('')).toContain(outcome.stderr ?? '')
+      expect(err).toHaveLength(
+        Number(Boolean(outcome.sshLog || outcome.stderr)),
+      )
     },
   )
 })
@@ -533,4 +541,76 @@ describe('multi-step plan: stops on ambiguous drop (#1835)', () => {
     expect(executed).toEqual(['one', 'two'])
     expect(waits).toEqual([])
   })
+})
+
+it('keeps transport diagnostics private while reporting remote script failures', () => {
+  const secret = TARGET.host + ' ' + TARGET.key
+  const warning = { status: 0, sshLog: secret, stderr: secret }
+  const { vps, log, err } = scriptedVps([
+    { status: 255, sshLog: 'Banner exchange: Connection to ' + secret },
+    { ...warning, stdout: secret },
+    warning,
+    { ...warning, status: 1 },
+    { ...warning, status: 255, stderr: 'Migration failed on ' + secret },
+    { status: null, error: new Error(secret) },
+  ])
+  expect(vps.run('probe')).not.toContain(TARGET.host)
+  vps.upload('.', ['file'])
+  expect(() => vps.send('a', 'b')).toThrow('rsync failed')
+  expect(() => vps.run('migrate')).toThrow('ssh failed')
+  expect(() => vps.receive('a', 'b')).toThrow('rsync failed (command failed);')
+  expect(log).toHaveLength(1)
+  expect(err.join('')).toContain('Migration failed')
+  for (const value of [TARGET.host, TARGET.key!])
+    expect([...log, ...err].join('')).not.toContain(value)
+})
+
+it('captures stdout and stderr from the actual transport processes', () => {
+  const bin = mkdtempSync(join(tmpdir(), 'offline-transport-'))
+  try {
+    for (const name of ['ssh', 'scp', 'rsync'])
+      writeFileSync(
+        join(bin, name),
+        `#!/bin/sh
+while IFS= read -r line; do :; done
+echo "${TARGET.host} ${TARGET.key}"
+echo "diagnostic ${TARGET.host} ${TARGET.key}" >&2
+`,
+        { mode: 0o700 },
+      )
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      import { overSsh } from './scripts/vps.ts'
+      const vps=overSsh(${JSON.stringify(TARGET)})
+      console.log(vps.run('probe'))
+      vps.upload('.', ['file'])
+      vps.receive('a','b')
+    `,
+      ],
+      {
+        env: { PATH: bin },
+        encoding: 'utf8',
+        cwd: join(import.meta.dirname, '..'),
+      },
+    )
+    expect(child.status).toBe(0)
+    expect(child.stderr).toContain('diagnostic')
+    expect(child.stdout + child.stderr).not.toContain(TARGET.host)
+    expect(child.stdout + child.stderr).not.toContain(TARGET.key!)
+  } finally {
+    rmSync(bin, { recursive: true, force: true })
+  }
+})
+
+it('does not expose arguments when spawning the transport throws', () => {
+  const vps = overSsh(TARGET, {
+    exec: () => {
+      throw new Error(TARGET.host + ' ' + TARGET.key)
+    },
+  })
+  expect(() => vps.run('probe')).toThrow('ssh could not start.')
 })

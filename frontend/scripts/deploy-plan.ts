@@ -370,7 +370,10 @@ rm -f ${sitesEnabled}/filmes-acme.conf`
  * positional argument. */
 function opsDatabaseHelpers(paths: VpsPaths) {
   const { container } = APP
-  return String.raw`check_db_schema() {
+  return String.raw`schema_status() {
+  printf '%s' "$1" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p'
+}
+check_db_schema() {
   docker run --rm --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     -e VOLUME=/data -v ${paths.data}:/data "${container}:sha-$SHA" \
     sh -c 'exec ${OPS} migrate-check "$VOLUME/db/$1.sqlite"' _ "$1"
@@ -394,7 +397,7 @@ if [ -n "$DB" ]; then
     echo "Could not check the schema of database $DB for sha-$SHA; what was live stays. $CHECK_OUT" >&2
     exit 1
   }
-  STATUS=$(printf '%s' "$CHECK_OUT" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p')
+  STATUS=$(schema_status "$CHECK_OUT")
   case "$STATUS" in
     up_to_date) ;;
     rebuild_required)
@@ -449,7 +452,7 @@ if [ -n "$DB" ]; then
   CHECK_RC=0
   CHECK_OUT=$(check_db_schema "$DB") || CHECK_RC=$?
   if [ "$CHECK_RC" = 0 ]; then
-    STATUS=$(printf '%s' "$CHECK_OUT" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p')
+    STATUS=$(schema_status "$CHECK_OUT")
     case "$STATUS" in
       up_to_date) ;;
       migratable|rebuild_required)
@@ -459,7 +462,7 @@ if [ -n "$DB" ]; then
             echo "Could not check previous database $PREV_DB for rollback to sha-$SHA; what was live stays. $PREV_OUT" >&2
             exit 1
           }
-          PREV_STATUS=$(printf '%s' "$PREV_OUT" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p')
+          PREV_STATUS=$(schema_status "$PREV_OUT")
           if [ "$PREV_STATUS" = up_to_date ]; then
             echo "Rolling back database from $DB to $PREV_DB to match sha-$SHA."
             DB="$PREV_DB"
@@ -859,8 +862,8 @@ export function databaseRollbackPlan({
 }
 
 /** What `db:pull` and `db:publish --build` ask the VPS: the live database's
- * version, its size and the schema stamp in its header (`PRAGMA user_version`,
- * the 4 big-endian bytes at offset 60), on one line. Reads only. With
+ * version, size and effective schema, including committed WAL pages.
+ * Use Node from the live image, even before it had migration ops. With
  * `allowMissing`, an absent live database prints nothing instead of failing. */
 export function liveDatabaseProbe(
   paths: VpsPaths = ON_VPS,
@@ -876,7 +879,20 @@ export function liveDatabaseProbe(
 [ -n "$DB" ] || ${missingDb}
 FILE="${paths.data}/db/$DB.sqlite"
 [ -f "$FILE" ] || ${missingFile}
-echo "$DB $(stat -c %s "$FILE") $(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr -d ' ')"
+${chooseImage('live')}
+STAMP=$(docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v ${paths.data}:/data "${APP.container}:sha-$SHA" \
+  node -e 'const { DatabaseSync } = process.getBuiltinModule("node:sqlite")
+    const db = new DatabaseSync(process.argv[1], {readOnly:true})
+    console.log(db.prepare("PRAGMA user_version").get().user_version)
+    db.close()' "/data/db/$DB.sqlite")
+${
+  allowMissing
+    ? ''
+    : `# rsync transfers only the main file. Never replace the local file with a stale schema.
+[ "$STAMP" = "$(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr -d ' ')" ] || { echo "Live schema is still in the WAL. Retry after checkpoint." >&2; exit 1; }`
+}
+echo "$DB $(stat -c %s "$FILE") $STAMP"
 `
 }
 

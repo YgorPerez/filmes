@@ -89,23 +89,19 @@ const sqlFiles = (folder: string): readonly string[] =>
     .filter((file) => file.endsWith('.sql'))
     .sort()
 
-/** The schema files, then the compaction's, as paths. */
-const schemaFiles = (): readonly string[] => [
-  ...sqlFiles(SCHEMA).map((file) => join(SCHEMA, file)),
-  ...sqlFiles(COMPACT).map((file) => join(COMPACT, file)),
-]
-
 /** The hash `SCHEMA_VERSION` must equal: the first 28 bits of a SHA-256 of
  * every file's name (relative to `schema/`) and text, in order, so it fits
  * SQLite's 32-bit `user_version` and is never 0, the version of a file
  * nothing stamped. */
-export const schemaHash = (): number => {
+export const schemaHash = (schema = SCHEMA): number => {
   const hash = createHash('sha256')
-  for (const file of schemaFiles()) {
-    hash.update(`${relative(SCHEMA, file)}\0`)
-    hash.update(readFileSync(file))
-    hash.update('\0')
-  }
+  for (const folder of [schema, join(schema, 'compact')])
+    for (const name of sqlFiles(folder)) {
+      const file = join(folder, name)
+      hash.update(`${relative(schema, file)}\0`)
+      hash.update(readFileSync(file))
+      hash.update('\0')
+    }
   return Number.parseInt(hash.digest('hex').slice(0, 7), 16) || 1
 }
 

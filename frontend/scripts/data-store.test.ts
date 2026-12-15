@@ -300,3 +300,16 @@ it('reports an unavailable migration or missing database without creating a copy
     await migrationCommand(['migrate-check', destination], 20, 1),
   ).toMatchObject({ error: { code: 'missing_database' } })
 })
+
+it('does not infer migration errors from path names', async () => {
+  const { root } = useFixture()
+  const source = join(root, 'source.sqlite')
+  const occupied = join(root, 'no migration.sqlite')
+  const db = new DatabaseSync(source)
+  db.exec('PRAGMA user_version=10')
+  db.close()
+  new DatabaseSync(occupied).close()
+  expect(
+    await migrationCommand(['migrate', source, occupied], 20, 1),
+  ).toMatchObject({ error: { code: 'internal' } })
+})

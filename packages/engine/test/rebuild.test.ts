@@ -1231,7 +1231,7 @@ test('copies and migrates with SQL and TS (with SQL functions) and matches a fre
     to: 300,
     steps: 0,
   })
-  expect(compareDatabases(migratedDb, freshDb)).toEqual({
+  expect(await compareDatabases(migratedDb, freshDb)).toEqual({
     equal: true,
     differences: [],
   })
@@ -1361,7 +1361,7 @@ test.each([
   })
 })
 
-test('compareDatabases reports schema, index, view and row differences', () => {
+test('compareDatabases reports schema, index, view and row differences', async () => {
   const fixture = useFixture()
   const a = join(fixture.root, 'cmp-a.sqlite')
   const b = join(fixture.root, 'cmp-b.sqlite')
@@ -1386,18 +1386,18 @@ test('compareDatabases reports schema, index, view and row differences', () => {
       `,
   )
 
-  const diff = compareDatabases(a, b)
+  const diff = await compareDatabases(a, b)
   expect(diff.equal).toBe(false)
   expect(diff.differences.join('\n')).toContain('index')
   expect(diff.differences.join('\n')).toContain('table schema')
   expect(diff.differences.join('\n')).toContain('view "v" row')
 })
 
-test('compareDatabases treats two fresh rebuilds of the real fixture as equal', () => {
+test('compareDatabases treats two fresh rebuilds of the real fixture as equal', async () => {
   const first = useFixture()
   const second = useFixture()
 
-  expect(compareDatabases(first.database, second.database)).toEqual({
+  expect(await compareDatabases(first.database, second.database)).toEqual({
     equal: true,
     differences: [],
   })

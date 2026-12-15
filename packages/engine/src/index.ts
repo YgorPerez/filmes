@@ -1128,12 +1128,21 @@ export {
 } from './imports/trakt-edit.ts'
 export { rebuild, type Rebuilt, schemaHash } from './rebuild/rebuild.ts'
 export * from './rebuild/schema-version.ts'
+import { Effect } from 'effect'
+import * as migration from './rebuild/migrations.ts'
+// Offline operations run without the application layer or user store.
+export const copyAndMigrateDatabase = (
+  options: Parameters<typeof migration.copyAndMigrateDatabase>[0],
+): Promise<migration.DatabaseMigrationResult> =>
+  Effect.runPromise(migration.copyAndMigrateDatabase(options))
+export const inspectDatabaseSchema = (
+  ...args: Parameters<typeof migration.inspectDatabaseSchema>
+) => Effect.runSync(migration.inspectDatabaseSchema(...args))
+export const compareDatabases = (migrated: string, fresh: string) =>
+  Effect.runPromise(migration.compareDatabases(migrated, fresh))
 export {
   SCHEMA_MIGRATIONS,
-  compareDatabases,
-  copyAndMigrateDatabase,
   findMigrationPath,
-  inspectDatabaseSchema,
   validateMigrations,
   type DatabaseComparison,
   type DatabaseMigrationResult,

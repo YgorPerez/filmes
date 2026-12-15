@@ -11,11 +11,19 @@
 // to `SCHEMA_VERSION`, the deploy refuses and `pnpm db:publish --build`
 // rebuilds from scratch as before.
 
-import { existsSync, linkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import {
+  existsSync,
+  linkSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, resolve, join } from 'node:path'
 import { backup, DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 import { Effect } from 'effect'
-import type { EngineError } from '../runtime/EngineError.ts'
+import { engineError, EngineError } from '../runtime/EngineError.ts'
 import {
   type Connection,
   type SqliteError,
@@ -125,7 +133,8 @@ export function findMigrationPath(
 /** Reads `PRAGMA user_version` from a database opened read-only (sees
  * committed WAL pages too). */
 const readUserVersion = (path: string): number => {
-  if (!existsSync(path)) throw new Error(`Database not found at ${path}.`)
+  if (!existsSync(path))
+    throw engineError('missing_database', `Database not found at ${path}.`)
   const db = new DatabaseSync(path, {
     readOnly: true,
     timeout: BUSY_TIMEOUT_MS,
@@ -141,7 +150,7 @@ const readUserVersion = (path: string): number => {
 
 /** Reports whether `path` already matches `target`, can be migrated to it,
  * or requires a full rebuild. */
-export function inspectDatabaseSchema(
+export const inspectDatabaseSchema = (
   path: string,
   {
     target = SCHEMA_VERSION,
@@ -150,16 +159,17 @@ export function inspectDatabaseSchema(
     readonly target?: number
     readonly migrations?: ReadonlyArray<SchemaMigration>
   } = {},
-): DatabaseSchemaStatus {
-  validateMigrations(migrations)
-  const from = readUserVersion(path)
-  if (from === target)
-    return { status: 'up_to_date', from, to: target, steps: 0 }
-  const steps = findMigrationPath(from, target, migrations)
-  if (steps === null)
-    return { status: 'rebuild_required', from, to: target, steps: 0 }
-  return { status: 'migratable', from, to: target, steps: steps.length }
-}
+) =>
+  attempt((): DatabaseSchemaStatus => {
+    validateMigrations(migrations)
+    const from = readUserVersion(path)
+    if (from === target)
+      return { status: 'up_to_date', from, to: target, steps: 0 }
+    const steps = findMigrationPath(from, target, migrations)
+    if (steps === null)
+      return { status: 'rebuild_required', from, to: target, steps: 0 }
+    return { status: 'migratable', from, to: target, steps: steps.length }
+  })
 
 const removeWithCompanions = (path: string): void => {
   for (const suffix of ['', '-wal', '-shm', '-journal'])
@@ -172,26 +182,25 @@ function assertUnused(path: string) {
       throw new Error(`Destination database already exists: ${path + suffix}`)
 }
 
-/** Coherent copy of a live SQLite database (including uncheckpointed WAL
- * pages) using SQLite's online backup API on a read-only handle. */
-async function copyDatabaseFile(
-  source: string,
-  destination: string,
-): Promise<void> {
-  if (resolve(source) === resolve(destination))
-    throw new Error(
-      'Source and destination database paths must not be the same.',
-    )
-  const src = new DatabaseSync(source, {
-    readOnly: true,
-    timeout: BUSY_TIMEOUT_MS,
-  })
-  try {
-    await backup(src, destination)
-  } finally {
-    src.close()
-  }
-}
+const failure = (error: unknown) =>
+  error instanceof EngineError
+    ? error
+    : engineError(
+        'internal',
+        error instanceof Error ? error.message : String(error),
+      )
+const attempt = <A>(run: () => A) => Effect.try({ try: run, catch: failure })
+// SQLite online backup includes committed WAL pages without checkpointing the source.
+const copyDatabaseFile = (source: string, destination: string) =>
+  Effect.acquireUseRelease(
+    attempt(
+      () =>
+        new DatabaseSync(source, { readOnly: true, timeout: BUSY_TIMEOUT_MS }),
+    ),
+    (db) =>
+      Effect.tryPromise({ try: () => backup(db, destination), catch: failure }),
+    (db) => attempt(() => db.close()),
+  )
 
 /** Applies `steps` inside one write transaction, verifies `user_version` and
  * `PRAGMA quick_check`, and leaves the database in WAL mode. */
@@ -213,20 +222,18 @@ const applySteps = (
         (yield* db.get('PRAGMA user_version'))?.['user_version'] ?? 0,
       )
       if (stamped !== target)
-        return yield* Effect.die(
-          new Error(
-            `Migrated database stamped version ${stamped}, expected ${target}.`,
-          ),
+        return yield* engineError(
+          'internal',
+          `Migrated database stamped version ${stamped}, expected ${target}.`,
         )
       const check = yield* db.all('PRAGMA quick_check')
       const problems = check
         .map((row) => String(row['quick_check'] ?? ''))
         .filter((value) => value !== 'ok')
       if (problems.length > 0)
-        return yield* Effect.die(
-          new Error(
-            `Migrated database failed quick_check: ${problems.join('; ')}`,
-          ),
+        return yield* engineError(
+          'internal',
+          `Migrated database failed quick_check: ${problems.join('; ')}`,
         )
       yield* db.exec('PRAGMA journal_mode = WAL')
     }),
@@ -236,7 +243,7 @@ const applySteps = (
  * applies the migration path to `target`, verifies integrity, and atomically
  * publishes it at `destination`. Never modifies `source`; fails closed and
  * removes partial files on any error. */
-export async function copyAndMigrateDatabase({
+export const copyAndMigrateDatabase = Effect.fnUntraced(function* ({
   source,
   destination,
   target = SCHEMA_VERSION,
@@ -246,46 +253,44 @@ export async function copyAndMigrateDatabase({
   readonly destination: string
   readonly target?: number
   readonly migrations?: ReadonlyArray<SchemaMigration>
-}): Promise<DatabaseMigrationResult> {
+}) {
   if (resolve(source) === resolve(destination))
-    throw new Error(
+    return yield* engineError(
+      'internal',
       'Source and destination database paths must not be the same.',
     )
-  assertUnused(destination)
-
-  const status = inspectDatabaseSchema(source, { target, migrations })
-  if (status.status === 'up_to_date')
-    return { status: 'up_to_date', from: status.from, to: target, steps: 0 }
-  if (status.status === 'rebuild_required')
-    throw new Error(
-      `No migration from schema ${status.from} to ${target}; rebuild required.`,
+  yield* attempt(() => assertUnused(destination))
+  const from = yield* attempt(() => readUserVersion(source))
+  const steps = yield* attempt(() =>
+    findMigrationPath(from, target, migrations),
+  )
+  if (!steps)
+    return yield* engineError(
+      'outdated_database',
+      `No migration from schema ${from} to ${target}. Rebuild required.`,
     )
-
-  const steps = findMigrationPath(status.from, target, migrations)
-  if (steps === null || steps.length === 0)
-    throw new Error(
-      `No migration from schema ${status.from} to ${target}; rebuild required.`,
-    )
-
-  mkdirSync(dirname(resolve(destination)), { recursive: true })
+  if (!steps.length)
+    return { status: 'up_to_date', from, to: target, steps: 0 } as const
   const part = `${destination}.part`
-  assertUnused(part)
-  writeFileSync(part, '', { flag: 'wx' })
-  try {
-    await copyDatabaseFile(source, part)
-    await Effect.runPromise(applySteps(part, steps, target))
-    assertUnused(destination)
-    linkSync(part, destination)
-    return {
-      status: 'migrated',
-      from: status.from,
-      to: target,
-      steps: steps.length,
-    }
-  } finally {
-    removeWithCompanions(part)
-  }
-}
+  yield* Effect.acquireUseRelease(
+    attempt(() => {
+      mkdirSync(dirname(resolve(destination)), { recursive: true })
+      assertUnused(part)
+      writeFileSync(part, '', { flag: 'wx' })
+    }),
+    () =>
+      Effect.gen(function* () {
+        yield* copyDatabaseFile(source, part)
+        yield* applySteps(part, steps, target)
+        yield* attempt(() => {
+          assertUnused(destination)
+          linkSync(part, destination)
+        })
+      }),
+    () => attempt(() => removeWithCompanions(part)),
+  )
+  return { status: 'migrated', from, to: target, steps: steps.length } as const
+})
 
 // --- Table-by-table database comparison (for CI migration verification) ------
 
@@ -390,55 +395,103 @@ const diffRows = (
   }
 }
 
+// FTS5 exposes the content table even when MATCH still uses old trigrams.
+// rank=1 checks the index against external content. The command requires
+// write access, so run it on disposable SQLite backups of both fixtures.
+function checkSearch(
+  db: DatabaseSync,
+  tables: ReadonlyMap<string, string>,
+  side: string,
+  differences: string[],
+) {
+  for (const [name, sql] of tables) {
+    if (!/\bUSING fts5\b/i.test(sql)) continue
+    const id = quoteId(name)
+    try {
+      db.exec(`INSERT INTO ${id}(${id}, rank) VALUES('integrity-check', 1)`)
+    } catch {
+      differences.push(
+        `FTS5 integrity check failed for ${name} in ${side} database`,
+      )
+    }
+  }
+}
+
 /** Compares a migrated database against a freshly rebuilt one: `user_version`,
  * tables (columns and every row), explicit indexes, views (SQL and rows),
  * triggers, and virtual tables (SQL, content and FTS docsize count). */
-export function compareDatabases(
-  migratedPath: string,
-  freshPath: string,
-): DatabaseComparison {
-  const migratedDb = new DatabaseSync(migratedPath, {
-    readOnly: true,
-    readBigInts: true,
-    timeout: BUSY_TIMEOUT_MS,
-  })
-  const freshDb = new DatabaseSync(freshPath, {
-    readOnly: true,
+export const compareDatabases = (migrated: string, fresh: string) =>
+  Effect.acquireUseRelease(
+    attempt(() => mkdtempSync(join(tmpdir(), 'migration-compare-'))),
+    (folder) =>
+      Effect.gen(function* () {
+        const left = join(folder, 'migrated.sqlite')
+        const right = join(folder, 'fresh.sqlite')
+        yield* copyDatabaseFile(migrated, left)
+        yield* copyDatabaseFile(fresh, right)
+        return yield* attempt(() => compareCopies(left, right))
+      }),
+    (folder) => attempt(() => rmSync(folder, { recursive: true, force: true })),
+  )
+
+function withCopy<A>(path: string, read: (db: DatabaseSync) => A) {
+  const db = new DatabaseSync(path, {
     readBigInts: true,
     timeout: BUSY_TIMEOUT_MS,
   })
   try {
-    const differences: string[] = []
-
-    const migratedVersion = Number(
-      migratedDb.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0,
-    )
-    const freshVersion = Number(
-      freshDb.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0,
-    )
-    if (migratedVersion !== freshVersion)
-      differences.push(
-        `user_version differs: migrated is ${migratedVersion}, fresh is ${freshVersion}`,
-      )
-
-    const migrated = readSchema(migratedDb)
-    const fresh = readSchema(freshDb)
-    for (const kind of ['table', 'view', 'index', 'trigger'] as const) {
-      diffNamedMap(
-        kind === 'table' ? 'table schema' : kind,
-        migrated[kind],
-        fresh[kind],
-        differences,
-      )
-      if (kind === 'table' || kind === 'view')
-        for (const [name, sql] of migrated[kind])
-          if (fresh[kind].get(name) === sql)
-            diffRows(kind, name, migratedDb, freshDb, differences)
-    }
-
-    return { equal: differences.length === 0, differences }
+    return read(db)
   } finally {
-    migratedDb.close()
-    freshDb.close()
+    db.close()
+  }
+}
+
+function compareCopies(
+  migratedPath: string,
+  freshPath: string,
+): DatabaseComparison {
+  return withCopy(migratedPath, (migratedDb) =>
+    withCopy(freshPath, (freshDb) => {
+      const differences: string[] = []
+
+      const migrated = readSchema(migratedDb)
+      const fresh = readSchema(freshDb)
+      checkSearch(migratedDb, migrated.table, 'migrated', differences)
+      checkSearch(freshDb, fresh.table, 'fresh', differences)
+      const migratedVersion = Number(
+        migratedDb.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0,
+      )
+      const freshVersion = Number(
+        freshDb.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0,
+      )
+      if (migratedVersion !== freshVersion)
+        differences.push(
+          `user_version differs: migrated is ${migratedVersion}, fresh is ${freshVersion}`,
+        )
+
+      compareRelations(migratedDb, freshDb, migrated, fresh, differences)
+      return { equal: differences.length === 0, differences }
+    }),
+  )
+}
+
+function compareRelations(
+  migratedDb: DatabaseSync,
+  freshDb: DatabaseSync,
+  migrated: ReturnType<typeof readSchema>,
+  fresh: ReturnType<typeof readSchema>,
+  differences: string[],
+) {
+  for (const kind of ['table', 'view', 'index', 'trigger'] as const) {
+    diffNamedMap(
+      kind === 'table' ? 'table schema' : kind,
+      migrated[kind],
+      fresh[kind],
+      differences,
+    )
+    if (kind === 'table' || kind === 'view')
+      for (const [name, sql] of migrated[kind])
+        if (fresh[kind].get(name) === sql)
+          diffRows(kind, name, migratedDb, freshDb, differences)
   }
 }

@@ -892,7 +892,9 @@ describe.skipIf(NO_BASH)(
         dbLive: 'v1\n',
       })
       expect(vps.versions()).toEqual(['v1.sqlite'])
-      expect(vps.calls()).toEqual([])
+      expect(vps.calls().join('\n')).toMatch(
+        /^docker run --rm [^\n]*node -e .*PRAGMA user_version.*db.close\(\) \/data\/db\/v1\.sqlite$/s,
+      )
       const output = `${printed}\n${said.join('\n')}`
       expect(output).toContain('v1')
       expect(output).toContain(String(SCHEMA_VERSION))
@@ -1014,3 +1016,31 @@ describe.skipIf(NO_BASH)('db:publish --build live probe edge cases', () => {
     expect(vps.live()).toMatchObject({ database: opens('v2'), dbLive: 'v2\n' })
   })
 })
+
+it.skipIf(NO_BASH).each([true, false])(
+  'uses the committed WAL stamp when the main file matches = %s',
+  (matches) => {
+    const fixture = useFixture()
+    const vps = aVps()
+    vps.publishDatabase(aStampedDatabase(matches ? SCHEMA_VERSION : 1), 'v1')
+    const writer = new DatabaseSync(join(vps.paths.data, 'db/v1.sqlite'))
+    try {
+      writer.exec(
+        `PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; PRAGMA user_version=${matches ? 1 : SCHEMA_VERSION}`,
+      )
+      const builder = fakeBuilder()
+      build(
+        ['--data', fixture.data, '--config', fixture.config, '--version', 'v2'],
+        {
+          env: { VPS_HOST: 'vps.test' },
+          run: builder.run,
+          connect: () => vps.vps,
+          paths: vps.paths,
+        },
+      )
+      expect(builder.calls).toHaveLength(matches ? 1 : 0)
+    } finally {
+      writer.close()
+    }
+  },
+)
