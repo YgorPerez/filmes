@@ -1638,30 +1638,11 @@ async function resolvePlayback(
   const options = sourcesForQuality(available, quality)
   const { resolution } = body
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
-  const sources =
-    body.sources === true
-      ? options.flatMap((source, i) =>
-          authorizedSource(source, access.output) ? [i + 1] : [],
-        )
-      : undefined
-  const qualities =
-    body.qualities === true
-      ? [
-          ...new Set(
-            options.flatMap((source) =>
-              validResolution(source.resolution) &&
-              authorizedSource(source, access.output)
-                ? [source.resolution]
-                : [],
-            ),
-          ),
-        ]
-      : undefined
+  const choices = playbackChoices(options, access.output)
   return nextSource(
-    options,
+    choices,
     from,
-    access.output,
-    { resolution, sources, qualities },
+    playbackSelection(choices, body, resolution),
     async (key) => {
       const current = await authorizePlayback()
       return current.exitCode === 0 && sameService(current.output, key)
@@ -1672,26 +1653,50 @@ async function resolvePlayback(
 const validResolution = (value: unknown): value is number =>
   validOffset(value) && value > 0 && value <= 8640
 
-async function nextSource(
+function playbackChoices(
   options: PlaybackSource[],
-  from: number,
   credential: PlaybackCredential,
-  {
+) {
+  return options.flatMap((source, index) => {
+    const authorized = authorizedSource(source, credential)
+    return authorized
+      ? [{ authorized, next: index + 1, resolution: source.resolution }]
+      : []
+  })
+}
+
+type PlaybackChoices = ReturnType<typeof playbackChoices>
+
+function playbackSelection(
+  choices: PlaybackChoices,
+  body: Record<string, unknown>,
+  resolution: number | undefined,
+) {
+  const heights = choices
+    .map((choice) => choice.resolution)
+    .filter(validResolution)
+  return {
     resolution,
-    sources,
-    qualities,
-  }: {
-    resolution: number | undefined
-    sources: number[] | undefined
-    qualities: number[] | undefined
-  },
+    sources:
+      body.sources === true ? choices.map((choice) => choice.next) : undefined,
+    qualities: body.qualities === true ? [...new Set(heights)] : undefined,
+  }
+}
+
+async function nextSource(
+  choices: PlaybackChoices,
+  from: number,
+  { resolution, sources, qualities }: ReturnType<typeof playbackSelection>,
   stillAuthorized: (key: string) => Promise<boolean>,
 ) {
   const signal = AbortSignal.timeout(8000)
-  for (const [offset, source] of options.slice(from).entries()) {
-    if (resolution !== undefined && source.resolution !== resolution) continue
-    const authorized = authorizedSource(source, credential)
-    if (!authorized) continue
+  const candidates = choices.filter(
+    (choice) =>
+      choice.next > from &&
+      (resolution === undefined || choice.resolution === resolution),
+  )
+  for (const source of candidates) {
+    const { authorized } = source
     let url: string | null
     if ('key' in authorized) {
       if (signal.aborted) continue
@@ -1703,7 +1708,7 @@ async function nextSource(
     if (url)
       return response({
         url,
-        next: from + offset + 1,
+        next: source.next,
         sources,
         qualities,
         resolution:
