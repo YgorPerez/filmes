@@ -75,6 +75,9 @@ function ExploreRoute() {
   const search = Route.useSearch()
   const { arrivals } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
+  function handleOpenFilm(searchFilm: string) {
+    void navigate({ search, state: { searchFilm }, resetScroll: false })
+  }
   const sessions = useQuery(nominationSessionsQuery()).data ?? []
   const list = useKeptListPages(galleryQuery(search))
   if (list === null) return <PageSkeleton shape="grid" />
@@ -84,13 +87,8 @@ function ExploreRoute() {
         search.q
           ? {
               film,
-              open: (searchFilm) =>
-                void navigate({
-                  search,
-                  state: { searchFilm },
-                  resetScroll: false,
-                }),
-              close: () => router.history.back(),
+              onOpen: handleOpenFilm,
+              onClose: () => router.history.back(),
             }
           : undefined
       }

@@ -1,4 +1,4 @@
-import { TitleSearch } from '@filmes/finder/screens'
+import { TitleSearch } from '@filmes/finder/title-search'
 import {
   GALLERY_OFFERS,
   GALLERY_YEARS,
@@ -2589,7 +2589,7 @@ function CatalogFilters({
 }
 
 type GalleryScreenProps = {
-  sheet?: { film?: string; open: (id: string) => void; close: () => void }
+  sheet?: { film?: string; onOpen: (id: string) => void; onClose: () => void }
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
   /** The next page; none, the grid holds what it has. */
@@ -2717,7 +2717,7 @@ function FilmSheetHost({
     return () => cancelAnimationFrame(frame)
   }, [sheet?.film])
   return (
-    <OpenFilm.Provider value={sheet?.open ?? setFilm}>
+    <OpenFilm.Provider value={sheet?.onOpen ?? setFilm}>
       {children}
       {film !== null && (
         <Suspense fallback={null}>
@@ -2725,7 +2725,7 @@ function FilmSheetHost({
             key={film}
             id={film}
             kind={kind}
-            onClose={sheet?.film ? sheet.close : () => setFilm(null)}
+            onClose={sheet?.film ? sheet.onClose : () => setFilm(null)}
           />
         </Suspense>
       )}

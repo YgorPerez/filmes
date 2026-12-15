@@ -23,7 +23,8 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { finderClient, type Home, type Profile, type ShelfData } from './client'
-import { TitleSearch, Shelf, FilmIdentity, type Film } from './screens'
+import { TitleSearch, type TitleSearchField } from './title-search'
+import { Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
   television: boolean
@@ -85,6 +86,37 @@ function Choice({
   )
 }
 const label = { color: 'white', fontSize: 18 }
+// Android TV skips EditText during directional navigation. Let the remote
+// select a normal focus target before opening the system keyboard.
+function SearchField({ field }: { field: TitleSearchField }) {
+  const [editing, setEditing] = useState(false)
+  if (device.television && !editing)
+    return (
+      <Choice onPress={() => setEditing(true)}>
+        <Text style={label}>{field.value || field.placeholder}</Text>
+      </Choice>
+    )
+  return (
+    <TextInput
+      autoFocus={device.television}
+      onBlur={() => setEditing(false)}
+      accessibilityLabel={field.label}
+      placeholder={field.placeholder}
+      placeholderTextColor="#d8ccd0"
+      maxLength={120}
+      returnKeyType="search"
+      value={field.value}
+      onChangeText={field.change}
+      onSubmitEditing={(event) => field.search(event.nativeEvent.text)}
+      style={{
+        ...label,
+        padding: 12,
+        backgroundColor: '#2c1f28',
+      }}
+    />
+  )
+}
+
 function Cover({ film }: { film: Film }) {
   return film.poster ? (
     <Image
@@ -480,23 +512,7 @@ function Finder() {
                 >
                   {(field) => (
                     <>
-                      <TextInput
-                        accessibilityLabel={field.label}
-                        placeholder={field.placeholder}
-                        placeholderTextColor="#d8ccd0"
-                        maxLength={120}
-                        returnKeyType="search"
-                        value={field.value}
-                        onChangeText={field.change}
-                        onSubmitEditing={(event) =>
-                          field.search(event.nativeEvent.text)
-                        }
-                        style={{
-                          ...label,
-                          padding: 12,
-                          backgroundColor: '#2c1f28',
-                        }}
-                      />
+                      <SearchField field={field} />
                       <Choice
                         preferred={!films.length}
                         onPress={() => field.search()}
