@@ -10,9 +10,6 @@ import {
 } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 import css from '../styles.css?url'
-// The tab's icon: the orange price sticker on the black case (DESIGN.md,
-// Barra do topo), so no request for `/favicon.ico` goes unanswered.
-import icon from '#/ui/favicon.svg?url'
 import { ownerQuery } from '#/content/owner'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
@@ -53,9 +50,15 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     links: [
       { rel: 'stylesheet', href: '/fonts/fonts.css' },
       { rel: 'stylesheet', href: css },
-      { rel: 'icon', type: 'image/svg+xml', href: icon },
+      { rel: 'icon', href: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      {
+        rel: 'icon',
+        type: 'image/svg+xml',
+        href: '/favicon.svg',
+        sizes: 'any',
+      },
       { rel: 'manifest', href: '/manifest.webmanifest' },
-      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      { rel: 'apple-touch-icon', href: '/apple-touch-icon.png?finder' },
     ],
   }),
   component: Root,

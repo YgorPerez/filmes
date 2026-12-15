@@ -75,12 +75,11 @@ export function fontRequest(request: Request): Response | null {
 
 import css from '../styles.css?url'
 
-import icon192 from '#/ui/app-icon-192.png?inline'
-import icon512 from '#/ui/app-icon-512.png?inline'
-import iconMaskable from '#/ui/app-icon-maskable-512.png?inline'
-import appleTouchIcon from '#/ui/apple-touch-icon.png?inline'
+import icon192 from '../../public/brand/app-icon-192.png?inline'
+import icon512 from '../../public/brand/app-icon-512.png?inline'
+import iconMaskable from '../../public/brand/app-icon-maskable-512.png?inline'
+import appleTouchIcon from '../../public/brand/apple-touch-icon.png?inline'
 import tokens from '#/ui/tokens.css?raw'
-import favicon from '#/ui/favicon.svg?url'
 import workerPush from './service-worker-push.js?raw'
 import worker from './service-worker.js?raw'
 
@@ -119,7 +118,8 @@ const MANIFEST = {
   theme_color: token('case'),
   background_color: token('ground'),
   icons: ICONS.map(({ file, sizes, ...rest }) => ({
-    src: `/icons/${file}`,
+    // The previous art can remain in the browser cache for a month.
+    src: `/icons/${file}?finder`,
     sizes,
     type: 'image/png',
     ...('purpose' in rest ? { purpose: rest.purpose } : {}),
@@ -132,7 +132,8 @@ const offlineHtml = () =>
   `<title>${OFFLINE.title} · filmes</title>` +
   `<link rel="stylesheet" href="/fonts/fonts.css">` +
   `<link rel="stylesheet" href="${css}">` +
-  `<link rel="icon" type="image/svg+xml" href="${favicon}">` +
+  `<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">` +
+  `<link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any">` +
   `</head><body>${renderToStaticMarkup(createElement(OfflinePage))}</body></html>`
 
 /** The service worker: web push handlers plus the minimal offline fallback
