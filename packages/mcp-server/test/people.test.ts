@@ -4,7 +4,12 @@ import { useFixture, ROOT, type Fixture } from '../../engine/test/fixture.ts'
 import { connect, failureText, type Connected } from './connect.ts'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { importLetterboxd, type Vars, signIn } from '@filmes/engine'
+import {
+  DEFAULT_AUDIO_PROFILE,
+  importLetterboxd,
+  type Vars,
+  signIn,
+} from '@filmes/engine'
 import { zipOf } from '../../engine/test/imports/zip.ts'
 import { RECORDINGS } from '../../engine/test/sources/support.ts'
 
@@ -13,6 +18,34 @@ describe('person', () => {
     c.ok('person', args)
 
   describe('person', () => {
+    test('reads and saves a Pessoa playback profile', async () => {
+      const c = await connect(useFixture())
+      assert.deepEqual(
+        (await person(c, { action: 'audio_profile', person: 'teo' })).profile,
+        DEFAULT_AUDIO_PROFILE,
+      )
+
+      const profile = {
+        ...DEFAULT_AUDIO_PROFILE,
+        preferredAudioLanguage: 'ja',
+        subtitleSize: 'large',
+      }
+      assert.equal(
+        (
+          await person(c, {
+            action: 'set_audio_profile',
+            person: 'teo',
+            audioProfile: profile,
+          })
+        ).new,
+        true,
+      )
+      assert.deepEqual(
+        (await person(c, { action: 'audio_profile', person: 'teo' })).profile,
+        profile,
+      )
+    })
+
     test('sets an elo weight through Como o app escolhe and undoes it', async () => {
       const c = await connect(useFixture())
 
@@ -131,7 +164,7 @@ describe('person', () => {
       assert.equal(changes()[0]?.author, 'Bruno <bruno@example.org>')
     })
 
-    test('watchlist_add and watchlist_remove keep the Lista do filmes', async () => {
+    test('watchlist_add and watchlist_remove keep the Lista do Finder', async () => {
       const c = await connect(useFixture(), 'vera')
 
       const added = await person(c, {

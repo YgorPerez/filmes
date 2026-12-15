@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, test } from 'vite-plus/test'
+import { describe, expect, it, vi, test, onTestFinished } from 'vite-plus/test'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -15,7 +15,7 @@ import {
   castVotes,
   type ErrorReason,
   type CsvPreview,
-  stremioConnect,
+  setHouseholdDebrid,
   type Vars,
 } from '@filmes/engine'
 import {
@@ -35,7 +35,7 @@ import {
 } from './engine'
 import { setRequestAccount, withRequestScope } from './server-env'
 import { healthAnswer } from './operations'
-import { personActionInput, stremioFormInput } from '#/content/people-mutations'
+import { personActionInput } from '#/content/people-mutations'
 import { command, submitted } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import {
@@ -69,6 +69,9 @@ import {
   sessionEditPage,
   sessionEditsFromEngine,
   type SessionEdits,
+  tvPairing,
+  tvRequest,
+  tvAction,
 } from './households'
 import { sessionEditAction, homeData, type LatestSession } from './sessions'
 import { linkSeenCheckInput } from '#/content/form-fields'
@@ -76,7 +79,7 @@ import {
   useFixture as SeenCheckuseFixture,
   type Fixture as SeenCheckFixture,
 } from '../../../packages/engine/test/fixture'
-import { sessionLinkPath, sessionLinkSearch } from '#/content/paths'
+import { loginBack, sessionLinkPath, sessionLinkSearch } from '#/content/paths'
 import {
   linkSeenCheck,
   linkSeenCheckAction,
@@ -92,13 +95,6 @@ import {
   type Imports,
   type QueueDone,
 } from './imports'
-import { RECORDED } from '../../../packages/engine/test/sources/support'
-import {
-  stremioAddon,
-  stremioFormAction,
-  stremioPanel,
-  stremioPreflight,
-} from './push'
 
 describe('engine', () => {
   describe('engineVars', () => {
@@ -2056,361 +2052,196 @@ describe('imports', () => {
   })
 })
 
-describe('stremio', () => {
-  // The Stremio add-on on the server (#698): the manifest, the catalogs and
-  // the `subtitles` request that marks a film as opened, by the token in the
-  // path; and the Pessoa's ficha that connects, disconnects and answers the
-  // next-day question. The real engine over the fixture.
+// Finder TV (#1810): the pairing exchange and the device API, on the
+// fixture's Casa do Bruno.
+const tvOrigin = 'https://finder.example'
+const tvCasa = 'casa-do-bruno'
+const tvOwner = {
+  person: 'bruno',
+  name: 'Bruno',
+  email: 'bruno@example.org',
+  admin: false,
+}
 
-  const ORIGIN = 'http://localhost'
-  const BRUNO = {
-    person: 'bruno',
-    name: 'Bruno',
-    email: 'bruno@example.org',
-    admin: false,
-  }
-  const MILAGRES = 'tt9000601'
-  const TOMORROW = { FILMES_HOJE: '2026-11-21' }
-
-  const post = (path: string, fields: [string, string][], origin = ORIGIN) => {
-    const body = new URLSearchParams()
-    for (const [name, value] of fields) body.append(name, value)
-    return command(stremioFormInput, {
-      search: new URL(path, ORIGIN).searchParams,
-      fields: body,
-      headers: { origin },
+function tvPairingSetup(fixture: Fixture) {
+  const engine = makeEngine({
+    ...fixture.vars,
+    FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+  })
+  onTestFinished(engine.dispose)
+  let now = 0
+  const pairing = tvPairing(() => now)
+  const api = (action: string, token?: string, body?: object) => {
+    const req = new Request(tvOrigin + '/api/tv/' + action, {
+      method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: 'Bearer ' + token }),
+      },
+      ...(body && { body: JSON.stringify(body) }),
     })
+    return tvRequest(req, action, engine, pairing, tvOrigin)
   }
-
-  async function withEngine<A>(
-    fixture: Fixture,
-    task: (engine: ReturnType<typeof makeEngine>) => Promise<A>,
-    vars: Vars = {},
-  ) {
-    const engine = makeEngine({ ...fixture.vars, ...RECORDED, ...vars })
-    try {
-      return await task(engine)
-    } finally {
-      await engine.dispose()
+  const start = async () => {
+    const response = await api('codigo')
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    return (await response.json()) as {
+      code: string
+      pollToken: string
+      qrSvg: string
+      url: string
     }
   }
-
-  const tokenFor = async (fixture: Fixture, person: string) =>
-    (await fixture.ok(stremioConnect({ person }))).token
-
-  const body = async (response: Response) =>
-    (await response.json()) as Record<string, unknown>
-
-  // the add-on:
-  it('answers her manifest with her catalogs and no stream', async () => {
-    const fixture = useFixture()
-    const token = await tokenFor(fixture, 'teo')
-
-    const response = await withEngine(fixture, (engine) =>
-      stremioAddon(engine, token, 'manifest.json'),
+  const act = (
+    code: string,
+    user: typeof tvOwner | null = tvOwner,
+    from = tvOrigin,
+    device?: string,
+  ) =>
+    tvAction(
+      {
+        headers: new Headers({ origin: from }),
+        data: { code, household: tvCasa, ...(device && { device }) },
+      },
+      user,
+      tvOrigin,
+      engine,
+      pairing,
     )
+  return {
+    engine,
+    api,
+    start,
+    act,
+    expire: () => {
+      now += 600_001
+    },
+  }
+}
 
-    expect(response.status).toBe(200)
-    expect(response.headers.get('access-control-allow-origin')).toBe('*')
-    const manifest = await body(response)
-    const catalogs = manifest.catalogs as Array<Record<string, unknown>>
-    expect(catalogs.at(0)).toEqual({
-      type: 'movie',
-      id: 'recommended',
-      name: 'Recomendados pra você',
-    })
-    expect(catalogs.at(1)).toEqual({
-      type: 'movie',
-      id: 'session',
-      name: 'Sessão de hoje',
-    })
-    // Her Prateleiras by Clima, named by the Clima.
-    expect(catalogs.find((c) => c.id === 'mood-1')).toEqual({
-      type: 'movie',
-      id: 'mood-1',
-      name: expect.stringMatching(/^\p{Lu}/u),
-    })
-    expect(catalogs.at(-1)).toEqual({
-      type: 'movie',
-      id: 'watchlist',
-      name: 'Minha lista',
-    })
-    expect(JSON.stringify(manifest.resources)).not.toContain('stream')
+test('Finder TV: only a same-origin Dono member approves a code, only the polling secret collects it, once', async () => {
+  const fixture = useFixture()
+  const { engine, api, start, act } = tvPairingSetup(fixture)
+  const { code, pollToken, url, qrSvg } = await start()
+  expect(url).toBe(tvOrigin + '/tv?codigo=' + code)
+  expect(loginBack(new URL(url).pathname + new URL(url).search)).toBe(
+    '/tv?codigo=' + code,
+  )
+  expect(loginBack('/tv?codigo=' + code + '&voltar=//bad')).toBeUndefined()
+  expect(qrSvg).toContain('<svg')
+  expect((await api('token', code)).status).toBe(410)
+  expect(await act(code, null)).toEqual({ to: '/entrar' })
+  expect(await act(code, tvOwner, 'https://other.example')).toMatchObject({
+    status: 403,
   })
-
-  it('answers a catalog as Stremio metas, with the extra or without', async () => {
-    const fixture = useFixture()
-    const token = await tokenFor(fixture, 'teo')
-
-    const [plain, extra] = await withEngine(fixture, async (engine) => [
-      await body(
-        await stremioAddon(engine, token, 'catalog/movie/recommended.json'),
-      ),
-      await body(
-        await stremioAddon(
-          engine,
-          token,
-          'catalog/movie/recommended/skip=0.json',
-        ),
-      ),
-    ])
-
-    const metas = plain.metas as Array<Record<string, unknown>>
-    expect(metas.length).toBeGreaterThan(0)
-    expect(metas.find((m) => m.id === MILAGRES)).toEqual({
-      id: MILAGRES,
-      type: 'movie',
-      name: 'Pequenos Milagres',
-      poster: expect.stringContaining('image.tmdb.org'),
-      releaseInfo: expect.stringMatching(/^\d{4}$/),
-    })
-    expect(extra).toEqual(plain)
+  expect(await act(code, { ...tvOwner, person: 'vera' })).toEqual({
+    to: '/tv?erro=casa',
   })
-
-  it('answers a Clima catalog by its place', async () => {
-    const fixture = useFixture()
-    const token = await tokenFor(fixture, 'teo')
-
-    const response = await withEngine(fixture, (engine) =>
-      stremioAddon(engine, token, 'catalog/movie/mood-1.json'),
-    )
-
-    expect(response.status).toBe(200)
-    expect(((await body(response)).metas as unknown[]).length).toBeGreaterThan(
-      0,
-    )
+  expect((await api('token', pollToken)).status).toBe(202)
+  const answers = await Promise.all([act(code), act(code)])
+  expect(answers).toContainEqual({ to: '/tv?erro=codigo' })
+  expect(answers).toContainEqual({ to: '/casas/' + tvCasa + '?feito=tv' })
+  const { deviceToken, id } = (await (
+    await api('token', pollToken)
+  ).json()) as { deviceToken: string; id: string }
+  expect((await api('token', pollToken)).status).toBe(410)
+  expect((await api('perfis')).status).toBe(401)
+  expect((await api('perfis', pollToken)).status).toBe(401)
+  expect(await (await api('debrid', deviceToken)).json()).toEqual({
+    debrid: null,
   })
-
-  it('a subtitles request marks the film, which is a question the next day', async () => {
-    const fixture = useFixture()
-    const token = await tokenFor(fixture, 'teo')
-
-    const response = await withEngine(fixture, (engine) =>
-      stremioAddon(
-        engine,
-        token,
-        `subtitles/movie/${MILAGRES}/videoHash=abc&videoSize=123.json`,
-      ),
-    )
-    const panel = await withEngine(
-      fixture,
-      (engine) => stremioPanel(engine, 'teo', 'bruno'),
-      TOMORROW,
-    )
-
-    expect(await body(response)).toEqual({ subtitles: [] })
-    expect(panel?.questions).toEqual({
-      today: '2026-11-21',
-      list: [expect.objectContaining({ film: MILAGRES })],
-    })
+  const key = 'fake-debrid-key-for-tests'
+  const saved = await engine.run(
+    setHouseholdDebrid({ household: tvCasa, service: 'torbox', key }),
+    { owner: 'bruno' },
+  )
+  expect(saved.exitCode).toBe(0)
+  expect(await (await api('debrid', deviceToken)).json()).toEqual({
+    debrid: { service: 'torbox', key },
   })
-
-  it('an unknown token, catalog or resource is 404', async () => {
-    const fixture = useFixture()
-    const token = await tokenFor(fixture, 'teo')
-
-    const statuses = await withEngine(fixture, async (engine) =>
-      Promise.all(
-        [
-          ['nope', 'manifest.json'],
-          ['nope', 'catalog/movie/recommended.json'],
-          ['nope', `subtitles/movie/${MILAGRES}.json`],
-          [token, 'catalog/movie/other.json'],
-          [token, 'catalog/movie/mood-9.json'],
-          [token, `stream/movie/${MILAGRES}.json`],
-        ].map(
-          async ([t, rest]) => (await stremioAddon(engine, t!, rest!)).status,
-        ),
-      ),
-    )
-
-    expect(statuses).toEqual([404, 404, 404, 404, 404, 404])
-    expect(stremioPreflight().status).toBe(204)
+  const keyless = makeEngine(fixture.vars)
+  onTestFinished(keyless.dispose)
+  const request = new Request(tvOrigin + '/api/tv/debrid', {
+    headers: { Authorization: 'Bearer ' + deviceToken },
   })
-
-  // her Stremio ficha:
-  it('connecting gives the link in the fragment only', async () => {
-    const fixture = useFixture()
-
-    const response = await withEngine(fixture, (engine) =>
-      stremioFormAction(
-        post('/pessoas/bruno/stremio', [['acao', 'conectar']]),
-        'bruno',
-        BRUNO,
-        engine,
-        ORIGIN,
-      ),
-    )
-    const location = response.to!
-    const panel = await withEngine(fixture, (engine) =>
-      stremioPanel(engine, 'bruno', 'bruno'),
-    )
-
-    expect(response.to).toBeDefined()
-    expect(location).toMatch(
-      /^\/meu-gosto\?stremio=conectado#stremio-link=[\w-]{43}$/,
-    )
-    expect(panel).toMatchObject({ connected: true, editable: true })
+  expect(
+    (await tvRequest(request, 'debrid', keyless, tvPairing(), tvOrigin)).status,
+  ).toBe(503)
+  const profiles = await api('perfis', deviceToken)
+  expect(profiles.headers.get('cache-control')).toContain('no-store')
+  expect(await profiles.json()).toMatchObject({ household: tvCasa })
+  expect(await act('', tvOwner, tvOrigin, id)).toEqual({
+    to: '/casas/' + tvCasa + '?feito=desconectada',
   })
+  expect((await api('perfis', deviceToken)).status).toBe(401)
+  expect((await api('debrid', deviceToken)).status).toBe(401)
+})
 
-  it('a Dono connects a Pessoa who is no Dono, never another Dono', async () => {
-    const fixture = useFixture()
+test('Finder TV: an expired code cannot be approved or exchanged', async () => {
+  const { api, start, act, expire } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  expire()
+  expect(await act(code)).toEqual({ to: '/tv?erro=codigo' })
+  expect((await api('token', pollToken)).status).toBe(410)
+})
 
-    const [teo, vera] = await withEngine(fixture, async (engine) => [
-      await stremioFormAction(
-        post('/pessoas/teo/stremio', [['acao', 'conectar']]),
-        'teo',
-        BRUNO,
-        engine,
-        ORIGIN,
-      ),
-      await stremioFormAction(
-        post('/pessoas/vera/stremio', [['acao', 'conectar']]),
-        'vera',
-        BRUNO,
-        engine,
-        ORIGIN,
-      ),
-    ])
-    const veraPanel = await withEngine(fixture, (engine) =>
-      stremioPanel(engine, 'vera', 'bruno'),
-    )
-
-    expect(teo.to).toMatch(/^\/pessoas\/teo\?stremio=conectado#/)
-    expect(vera.to).toBe('/pessoas/vera?stremio=outra-dona#stremio')
-    expect(veraPanel).toEqual({
-      connected: false,
-      since: null,
-      editable: false,
-      questions: { today: '', list: [] },
-    })
+test('Finder TV: the bearer opens shelves and a session, confirms the film and records the selected viewers', async () => {
+  const { api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken: token } = (await (
+    await api('token', pollToken)
+  ).json()) as { deviceToken: string }
+  expect((await api('nada', token, {})).status).toBe(404)
+  expect((await api('prateleiras', token)).status).toBe(400)
+  expect((await api('prateleiras', token, { person: 1 })).status).toBe(400)
+  expect((await api('prateleiras', token, { person: 'vera' })).status).toBe(400)
+  expect((await api('prateleiras', token, { person: 'iara' })).status).toBe(200)
+  expect((await api('sessao', token, { attendees: [{}] })).status).toBe(400)
+  const response = await api('sessao', token, {
+    attendees: ['bruno', 'iara'],
   })
-
-  it('disconnecting stops the link', async () => {
-    const fixture = useFixture()
-    const token = await tokenFor(fixture, 'bruno')
-
-    const response = await withEngine(fixture, (engine) =>
-      stremioFormAction(
-        post('/pessoas/bruno/stremio', [['acao', 'desconectar']]),
-        'bruno',
-        BRUNO,
-        engine,
-        ORIGIN,
-      ),
-    )
-    const manifest = await withEngine(fixture, (engine) =>
-      stremioAddon(engine, token, 'manifest.json'),
-    )
-
-    expect(response.to).toBe('/meu-gosto?stremio=desconectado#stremio')
-    expect(manifest.status).toBe(404)
+  const { session, films } = (await response.json()) as {
+    session: string
+    films: { id: string }[]
+  }
+  const film = films[0]!.id
+  expect((await api('hoje', token, { session })).status).toBe(400)
+  expect((await api('hoje', token, { session, film })).status).toBe(200)
+  expect(
+    (await api('assistida', token, { film, viewers: [null] })).status,
+  ).toBe(400)
+  expect(
+    (await api('assistida', token, { film, viewers: [{ person: 'vera' }] }))
+      .status,
+  ).toBe(400)
+  expect(
+    (
+      await api('assistida', token, {
+        film,
+        viewers: [{ person: 'iara', rating: 8 }, { person: 'bruno' }],
+      })
+    ).status,
+  ).toBe(200)
+  const iara = [{ person: 'iara' }]
+  for (const day of [20261119, '2026-11-21'])
+    expect(
+      (await api('assistida', token, { film, viewers: iara, day })).status,
+    ).toBe(400)
+  const queued = await api('assistida', token, {
+    film,
+    viewers: iara,
+    day: '2026-11-19',
   })
+  expect(await queued.json()).toEqual({ film, watched: '2026-11-19' })
+})
 
-  it('a Nota from the home answers the question; "Não vi" from her page too', async () => {
-    const fixture = useFixture()
-    const token = await tokenFor(fixture, 'teo')
-    await withEngine(fixture, async (engine) => {
-      await stremioAddon(engine, token, `subtitles/movie/${MILAGRES}.json`)
-      await stremioAddon(engine, token, 'subtitles/movie/tt9000602.json')
-    })
-
-    const [rated, notSeen, again] = await withEngine(
-      fixture,
-      async (engine) => [
-        await stremioFormAction(
-          post('/pessoas/teo/stremio', [
-            ['acao', 'responder'],
-            ['filme', MILAGRES],
-            ['nota', '8'],
-            ['voltar', 'inicio'],
-          ]),
-          'teo',
-          BRUNO,
-          engine,
-          ORIGIN,
-        ),
-        await stremioFormAction(
-          post('/pessoas/teo/stremio', [
-            ['acao', 'responder'],
-            ['filme', 'tt9000602'],
-            ['nao-vi', 'sim'],
-          ]),
-          'teo',
-          BRUNO,
-          engine,
-          ORIGIN,
-        ),
-        await stremioFormAction(
-          post('/pessoas/teo/stremio', [
-            ['acao', 'responder'],
-            ['filme', MILAGRES],
-            ['nota', '8'],
-          ]),
-          'teo',
-          BRUNO,
-          engine,
-          ORIGIN,
-        ),
-      ],
-      TOMORROW,
-    )
-
-    expect(rated.to).toBe('/?stremio=respondido#stremio')
-    expect(notSeen.to).toBe('/pessoas/teo?stremio=nao-viu#stremio')
-    expect(again.to).toBe('/pessoas/teo?stremio=sem-pergunta#stremio')
-  })
-
-  it('refuses a bad form, another site, no login and an unknown Pessoa', async () => {
-    const fixture = useFixture()
-
-    const statuses = await withEngine(fixture, async (engine) => [
-      (
-        await stremioFormAction(
-          post('/pessoas/teo/stremio', [
-            ['acao', 'responder'],
-            ['filme', MILAGRES],
-            ['nota', '11'],
-          ]),
-          'teo',
-          BRUNO,
-          engine,
-          ORIGIN,
-        )
-      ).status,
-      (
-        await stremioFormAction(
-          post(
-            '/pessoas/teo/stremio',
-            [['acao', 'conectar']],
-            'https://evil.example',
-          ),
-          'teo',
-          BRUNO,
-          engine,
-          ORIGIN,
-        )
-      ).status,
-      (
-        await stremioFormAction(
-          post('/pessoas/teo/stremio', [['acao', 'conectar']]),
-          'teo',
-          null,
-          engine,
-          ORIGIN,
-        )
-      ).to,
-      (
-        await stremioFormAction(
-          post('/pessoas/ninguem/stremio', [['acao', 'conectar']]),
-          'ninguem',
-          BRUNO,
-          engine,
-          ORIGIN,
-        )
-      ).status,
-    ])
-
-    expect(statuses).toEqual([400, 403, '/entrar', 404])
-  })
+test('Finder TV: one client cannot keep requesting codes or guessing them', async () => {
+  const { api, act, expire } = tvPairingSetup(useFixture())
+  for (let i = 0; i < 5; i++) await act('INVALID')
+  expect(await act('INVALID')).toEqual({ to: '/tv?erro=limite' })
+  for (let i = 0; i < 10; i++) expect((await api('codigo')).status).toBe(200)
+  expect((await api('codigo')).status).toBe(429)
+  expire()
+  expect((await api('codigo')).status).toBe(200)
 })

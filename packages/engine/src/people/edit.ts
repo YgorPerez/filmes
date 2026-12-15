@@ -73,6 +73,11 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { readConstraints } from '../recommendation/constraints/index.ts'
 import { rank, type RecommendedFilm } from '../recommendation/ranking.ts'
 import { dropComment } from '../sessions/feedback.ts'
+import {
+  checkPlaybackProfile,
+  DEFAULT_AUDIO_PROFILE,
+  type PlaybackProfile,
+} from './audio-profile.ts'
 
 // Idade da criança [child age] (#1116, map #1070): a Pessoa who is a child keeps the year she was born
 // (`birth_year:` in her file), set on her page by who cares for her, and the `child` Restrição turns on by itself
@@ -354,6 +359,62 @@ export const choiceSettingsSet = (
     )
     // Her Prateleiras are kept by the day: the new values show now.
     ;(yield* ShelfCache).forget(person.slug)
+    return { ...result, new: true }
+  })
+
+/** Her Finder TV playback preferences, in the shape consumed by the TV API. */
+export interface PlaybackProfileJson {
+  readonly person: string
+  readonly name: string
+  readonly profile: PlaybackProfile
+}
+
+export interface PlaybackProfileInput {
+  readonly person: string
+}
+
+export interface PlaybackProfileSetInput extends WrittenBy {
+  readonly person: string
+  readonly profile: unknown
+}
+
+/** Reads a Pessoa's full profile, including defaults for unset values. */
+export const audioProfile = (
+  input: PlaybackProfileInput,
+): Effect.Effect<PlaybackProfileJson, EngineError, DataStore | Environment> =>
+  Effect.map(resolvePerson(input.person), (person) => ({
+    person: person.slug,
+    name: person.name,
+    profile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+  }))
+
+/** Saves the complete audio and subtitle profile for a Pessoa (#1811). */
+export const audioProfileSet = (
+  input: PlaybackProfileSetInput,
+): Effect.Effect<
+  PlaybackProfileJson & { readonly new: boolean },
+  PersonWriteError,
+  PersonServices
+> =>
+  Effect.gen(function* () {
+    const checked = checkPlaybackProfile(input.profile)
+    if (typeof checked === 'string')
+      return yield* engineError('invalid_usage', checked)
+    const person = yield* resolvePerson(input.person)
+    const before = person.audioProfile ?? DEFAULT_AUDIO_PROFILE
+    const changed = Object.keys(checked).some(
+      (field) =>
+        checked[field as keyof PlaybackProfile] !==
+        before[field as keyof PlaybackProfile],
+    )
+    const result = { person: person.slug, name: person.name, profile: checked }
+    if (!changed) return { ...result, new: false }
+    // The file keeps only what is off the default (`encodePerson`).
+    yield* writePerson(
+      input,
+      `pessoa perfil de reprodução ${person.slug}`,
+      (db) => savePersonAndSync(db, { ...person, audioProfile: checked }),
+    )
     return { ...result, new: true }
   })
 

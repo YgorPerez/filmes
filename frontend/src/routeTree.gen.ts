@@ -26,6 +26,7 @@ import { Route as OwnerExplorarRouteImport } from './routes/_owner/explorar'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamentos'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
@@ -57,6 +58,7 @@ import { Route as OwnerHistoricoIndexRouteImport } from './routes/_owner/histori
 import { Route as OwnerListasIndexRouteImport } from './routes/_owner/listas/index'
 import { Route as OwnerListasIdRouteImport } from './routes/_owner/listas/$id'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
+import { Route as OwnerMeuGostoAudioRouteImport } from './routes/_owner/meu-gosto/audio'
 import { Route as OwnerMeuGostoComoEscolheRouteImport } from './routes/_owner/meu-gosto/como-escolhe'
 import { Route as OwnerMeuGostoContaRouteImport } from './routes/_owner/meu-gosto/conta'
 import { Route as OwnerMeuGostoDadosRouteImport } from './routes/_owner/meu-gosto/dados'
@@ -69,6 +71,7 @@ import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/i
 import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/prateleiras/$nome'
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
+import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FilmeIdIndexRouteImport } from './routes/filme/$id/index'
 import { Route as FilmeIdListasRouteImport } from './routes/filme/$id/listas'
@@ -77,7 +80,6 @@ import { Route as ParticiparImportarIndexRouteImport } from './routes/participar
 import { Route as ParticiparIndicarIndexRouteImport } from './routes/participar/indicar/index'
 import { Route as ParticiparPerguntasIndexRouteImport } from './routes/participar/perguntas/index'
 import { Route as SerieIdListasRouteImport } from './routes/serie/$id_.listas'
-import { Route as StremioTokenSplatRouteImport } from './routes/stremio/$token/$'
 import { Route as UHandleIndexRouteImport } from './routes/u/$handle/index'
 import { Route as UHandleEstatisticasRouteImport } from './routes/u/$handle/estatisticas'
 import { Route as UHandleSeguidoresRouteImport } from './routes/u/$handle/seguidores'
@@ -186,6 +188,11 @@ const OwnerLancamentosRoute = OwnerLancamentosRouteImport.update({
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   id: '/operacoes',
   path: '/operacoes',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerTvRoute = OwnerTvRouteImport.update({
+  id: '/tv',
+  path: '/tv',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerVoceRoute = OwnerVoceRouteImport.update({
@@ -346,6 +353,11 @@ const OwnerMeuGostoIndexRoute = OwnerMeuGostoIndexRouteImport.update({
   path: '/meu-gosto/',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerMeuGostoAudioRoute = OwnerMeuGostoAudioRouteImport.update({
+  id: '/meu-gosto/audio',
+  path: '/meu-gosto/audio',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerMeuGostoComoEscolheRoute =
   OwnerMeuGostoComoEscolheRouteImport.update({
     id: '/meu-gosto/como-escolhe',
@@ -408,6 +420,11 @@ const OwnerSessoesNovaRoute = OwnerSessoesNovaRouteImport.update({
   path: '/sessoes/nova',
   getParentRoute: () => OwnerRoute,
 } as any)
+const ApiTvActionRoute = ApiTvActionRouteImport.update({
+  id: '/api/tv/$action',
+  path: '/api/tv/$action',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FeedbackSessaoIndexRoute = FeedbackSessaoIndexRouteImport.update({
   id: '/feedback/$sessao/',
   path: '/feedback/$sessao/',
@@ -447,11 +464,6 @@ const ParticiparPerguntasIndexRoute =
 const SerieIdListasRoute = SerieIdListasRouteImport.update({
   id: '/serie/$id_/listas',
   path: '/serie/$id/listas',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StremioTokenSplatRoute = StremioTokenSplatRouteImport.update({
-  id: '/stremio/$token/$',
-  path: '/stremio/$token/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UHandleIndexRoute = UHandleIndexRouteImport.update({
@@ -610,6 +622,7 @@ export interface FileRoutesByFullPath {
   '/feed': typeof OwnerFeedRoute
   '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -633,6 +646,7 @@ export interface FileRoutesByFullPath {
   '/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/listas/$id': typeof OwnerListasIdRoute
+  '/meu-gosto/audio': typeof OwnerMeuGostoAudioRoute
   '/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
   '/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
@@ -643,9 +657,9 @@ export interface FileRoutesByFullPath {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
@@ -703,6 +717,7 @@ export interface FileRoutesByTo {
   '/feed': typeof OwnerFeedRoute
   '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -727,6 +742,7 @@ export interface FileRoutesByTo {
   '/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/listas/$id': typeof OwnerListasIdRoute
+  '/meu-gosto/audio': typeof OwnerMeuGostoAudioRoute
   '/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
   '/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
@@ -737,9 +753,9 @@ export interface FileRoutesByTo {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
@@ -800,6 +816,7 @@ export interface FileRoutesById {
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/lancamentos': typeof OwnerLancamentosRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
@@ -824,6 +841,7 @@ export interface FileRoutesById {
   '/_owner/estatisticas/grupo': typeof OwnerEstatisticasGrupoRoute
   '/_owner/galeria/avaliar': typeof OwnerGaleriaAvaliarRoute
   '/_owner/listas/$id': typeof OwnerListasIdRoute
+  '/_owner/meu-gosto/audio': typeof OwnerMeuGostoAudioRoute
   '/_owner/meu-gosto/como-escolhe': typeof OwnerMeuGostoComoEscolheRoute
   '/_owner/meu-gosto/conta': typeof OwnerMeuGostoContaRoute
   '/_owner/meu-gosto/dados': typeof OwnerMeuGostoDadosRoute
@@ -834,9 +852,9 @@ export interface FileRoutesById {
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id_/listas': typeof SerieIdListasRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
@@ -898,6 +916,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/lancamentos'
     | '/operacoes'
+    | '/tv'
     | '/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -921,6 +940,7 @@ export interface FileRouteTypes {
     | '/estatisticas/grupo'
     | '/galeria/avaliar'
     | '/listas/$id'
+    | '/meu-gosto/audio'
     | '/meu-gosto/como-escolhe'
     | '/meu-gosto/conta'
     | '/meu-gosto/dados'
@@ -931,9 +951,9 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
+    | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
@@ -991,6 +1011,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/lancamentos'
     | '/operacoes'
+    | '/tv'
     | '/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1015,6 +1036,7 @@ export interface FileRouteTypes {
     | '/estatisticas/grupo'
     | '/galeria/avaliar'
     | '/listas/$id'
+    | '/meu-gosto/audio'
     | '/meu-gosto/como-escolhe'
     | '/meu-gosto/conta'
     | '/meu-gosto/dados'
@@ -1025,9 +1047,9 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
+    | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
@@ -1087,6 +1109,7 @@ export interface FileRouteTypes {
     | '/_owner/feed'
     | '/_owner/lancamentos'
     | '/_owner/operacoes'
+    | '/_owner/tv'
     | '/_owner/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
@@ -1111,6 +1134,7 @@ export interface FileRouteTypes {
     | '/_owner/estatisticas/grupo'
     | '/_owner/galeria/avaliar'
     | '/_owner/listas/$id'
+    | '/_owner/meu-gosto/audio'
     | '/_owner/meu-gosto/como-escolhe'
     | '/_owner/meu-gosto/conta'
     | '/_owner/meu-gosto/dados'
@@ -1121,9 +1145,9 @@ export interface FileRouteTypes {
     | '/_owner/meu-gosto/notas'
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
+    | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id_/listas'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
@@ -1191,9 +1215,9 @@ export interface RootRouteChildren {
   FilaIndexRoute: typeof FilaIndexRoute
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
+  ApiTvActionRoute: typeof ApiTvActionRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
   SerieIdListasRoute: typeof SerieIdListasRoute
-  StremioTokenSplatRoute: typeof StremioTokenSplatRoute
   UHandleEstatisticasRoute: typeof UHandleEstatisticasRoute
   UHandleSeguidoresRoute: typeof UHandleSeguidoresRoute
   UHandleSeguindoRoute: typeof UHandleSeguindoRoute
@@ -1330,6 +1354,13 @@ declare module '@tanstack/react-router' {
       path: '/operacoes'
       fullPath: '/operacoes'
       preLoaderRoute: typeof OwnerOperacoesRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/tv': {
+      id: '/_owner/tv'
+      path: '/tv'
+      fullPath: '/tv'
+      preLoaderRoute: typeof OwnerTvRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/voce': {
@@ -1549,6 +1580,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerMeuGostoIndexRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/meu-gosto/audio': {
+      id: '/_owner/meu-gosto/audio'
+      path: '/meu-gosto/audio'
+      fullPath: '/meu-gosto/audio'
+      preLoaderRoute: typeof OwnerMeuGostoAudioRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/meu-gosto/como-escolhe': {
       id: '/_owner/meu-gosto/como-escolhe'
       path: '/meu-gosto/como-escolhe'
@@ -1633,6 +1671,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSessoesNovaRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/api/tv/$action': {
+      id: '/api/tv/$action'
+      path: '/api/tv/$action'
+      fullPath: '/api/tv/$action'
+      preLoaderRoute: typeof ApiTvActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/feedback/$sessao/': {
       id: '/feedback/$sessao/'
       path: '/feedback/$sessao'
@@ -1687,13 +1732,6 @@ declare module '@tanstack/react-router' {
       path: '/serie/$id/listas'
       fullPath: '/serie/$id/listas'
       preLoaderRoute: typeof SerieIdListasRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/stremio/$token/$': {
-      id: '/stremio/$token/$'
-      path: '/stremio/$token/$'
-      fullPath: '/stremio/$token/$'
-      preLoaderRoute: typeof StremioTokenSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/u/$handle/': {
@@ -1882,6 +1920,7 @@ interface OwnerRouteChildren {
   OwnerFeedRoute: typeof OwnerFeedRoute
   OwnerLancamentosRoute: typeof OwnerLancamentosRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
+  OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerAmigosBloqueadosRoute: typeof OwnerAmigosBloqueadosRoute
@@ -1889,6 +1928,7 @@ interface OwnerRouteChildren {
   OwnerEstatisticasGrupoRoute: typeof OwnerEstatisticasGrupoRoute
   OwnerGaleriaAvaliarRoute: typeof OwnerGaleriaAvaliarRoute
   OwnerListasIdRoute: typeof OwnerListasIdRoute
+  OwnerMeuGostoAudioRoute: typeof OwnerMeuGostoAudioRoute
   OwnerMeuGostoComoEscolheRoute: typeof OwnerMeuGostoComoEscolheRoute
   OwnerMeuGostoContaRoute: typeof OwnerMeuGostoContaRoute
   OwnerMeuGostoDadosRoute: typeof OwnerMeuGostoDadosRoute
@@ -1932,6 +1972,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerFeedRoute: OwnerFeedRoute,
   OwnerLancamentosRoute: OwnerLancamentosRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
+  OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
   OwnerIndexRoute: OwnerIndexRoute,
   OwnerAmigosBloqueadosRoute: OwnerAmigosBloqueadosRoute,
@@ -1939,6 +1980,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerEstatisticasGrupoRoute: OwnerEstatisticasGrupoRoute,
   OwnerGaleriaAvaliarRoute: OwnerGaleriaAvaliarRoute,
   OwnerListasIdRoute: OwnerListasIdRoute,
+  OwnerMeuGostoAudioRoute: OwnerMeuGostoAudioRoute,
   OwnerMeuGostoComoEscolheRoute: OwnerMeuGostoComoEscolheRoute,
   OwnerMeuGostoContaRoute: OwnerMeuGostoContaRoute,
   OwnerMeuGostoDadosRoute: OwnerMeuGostoDadosRoute,
@@ -2025,9 +2067,9 @@ const rootRouteChildren: RootRouteChildren = {
   FilaIndexRoute: FilaIndexRoute,
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
+  ApiTvActionRoute: ApiTvActionRoute,
   FilmeIdListasRoute: FilmeIdListasRoute,
   SerieIdListasRoute: SerieIdListasRoute,
-  StremioTokenSplatRoute: StremioTokenSplatRoute,
   UHandleEstatisticasRoute: UHandleEstatisticasRoute,
   UHandleSeguidoresRoute: UHandleSeguidoresRoute,
   UHandleSeguindoRoute: UHandleSeguindoRoute,

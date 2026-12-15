@@ -108,7 +108,7 @@ const entered = (head: string, done: Gave) => {
 }
 
 /** Why another site's film was left out (#348). */
-const NOT_IN_CATALOG = 'o Catálogo do filmes não tem'
+const NOT_IN_CATALOG = 'o Catálogo do Finder não tem'
 
 const left = (outside = 0) =>
   outside === 0
@@ -245,7 +245,7 @@ export const PERSON_IMPORTS = {
     sincronizado: (done: Gave) =>
       `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
     reconectar: (done: Gave) =>
-      `O Trakt recusou a conexão, e o filmes leu o perfil público: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
+      `O Trakt recusou a conexão, e o Finder leu o perfil público: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
     enviado: (done: Gave) => {
       const parts = [
         done.seen > 0 &&
@@ -274,7 +274,7 @@ export const PERSON_IMPORTS = {
     grande:
       'O arquivo passa de 20 MB. O ZIP do Letterboxd, do Trakt ou do Simkl e o CSV do IMDb costumam ter poucos MB. Confira se é o certo.',
     consentimento:
-      'Sem o sim da Pessoa, o filmes não lê o diário do Letterboxd. Pergunte e marque a caixa.',
+      'Sem o sim da Pessoa, o Finder não lê o diário do Letterboxd. Pergunte e marque a caixa.',
     usuario:
       'Isso não é um nome de perfil do Letterboxd. Use só o nome, que aparece no endereço do perfil (letterboxd.com/nome), ou o endereço inteiro.',
     rss: 'O Letterboxd não tem um perfil com esse nome. Confira como ele aparece no endereço do perfil (letterboxd.com/nome).',
@@ -423,7 +423,7 @@ export const PERSON_IMPORTS = {
       /** Before the first read the button is "Ler o perfil"; after it,
        * "Ler agora" (#274). */
       text: (read: boolean) =>
-        `Depois do ZIP, o filmes lê do perfil público as 50 entradas mais recentes do diário. ${read ? 'Quando registrar filmes novos, toque em “Ler agora”.' : 'Escreva o nome do perfil e toque em “Ler o perfil”.'}`,
+        `Depois do ZIP, o Finder lê do perfil público as 50 entradas mais recentes do diário. ${read ? 'Quando registrar filmes novos, toque em “Ler agora”.' : 'Escreva o nome do perfil e toque em “Ler o perfil”.'}`,
     },
   },
   rss: {
@@ -431,7 +431,7 @@ export const PERSON_IMPORTS = {
     user: 'Nome do perfil no Letterboxd',
     userHint: 'como em letterboxd.com/nome',
     consent: (name: string) =>
-      `${name} concordou que o filmes leia o diário público do Letterboxd e guarde as Notas`,
+      `${name} concordou que o Finder leia o diário público do Letterboxd e guarde as Notas`,
     submit: 'Ler o perfil',
     /** A profile read before: the same "Ler agora" as the results. */
     update: (user: string) => `Ler agora (${user})`,
@@ -542,7 +542,7 @@ export const QUEUE = {
   /** Back to the import of the Pessoa that sent her here (#274). */
   backFrom: (name: string) => `Importar · ${name}`,
   title: 'Filmes para confirmar',
-  lead: 'Filmes dos arquivos importados que o filmes não achou sozinho no Catálogo. As Notas deles só contam no gosto depois que você disser qual filme é. A decisão vale para todas as Pessoas que têm o filme.',
+  lead: 'Filmes dos arquivos importados que o Finder não achou sozinho no Catálogo. As Notas deles só contam no gosto depois que você disser qual filme é. A decisão vale para todas as Pessoas que têm o filme.',
   unavailable: 'Não deu para abrir a fila. O erro ficou registrado.',
   empty: 'Nenhum filme esperando. Tudo resolvido.',
   /** What waits on the film: whose taste it goes to, "seu" for the
@@ -684,15 +684,15 @@ function broughtParts(ratings: number, seen: number): string | null {
 export const GUEST_IMPORT = {
   title: 'Traga o seu gosto',
   invite: 'Trazer meu Letterboxd ou Trakt',
-  lead: 'Com o que você já viu e deu nota, o filmes acerta mais pra você hoje e nas próximas. Entra direto, sem esperar ninguém aprovar.',
+  lead: 'Com o que você já viu e deu nota, o Finder acerta mais pra você hoje e nas próximas. Entra direto, sem esperar ninguém aprovar.',
   inviteLead:
-    'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes refaz a lista com o seu gosto.',
+    'Tem Letterboxd ou Trakt? Traga o que você já viu e o Finder refaz a lista com o seu gosto.',
   /** On Como foi, once she gave her Nota (#1295, #1356). */
   afterRatingLead:
-    'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você nas próximas noites.',
+    'Tem Letterboxd ou Trakt? Traga o que você já viu e o Finder acerta mais pra você nas próximas noites.',
   /** On Meu gosto, right after she claimed her Pessoa (#1295). */
   claimedLead:
-    'A conta agora é sua. Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você.',
+    'A conta agora é sua. Tem Letterboxd ou Trakt? Traga o que você já viu e o Finder acerta mais pra você.',
   /** Trakt and the ZIP, folded under the Letterboxd profile (#1295). */
   otherWays: 'Usa Trakt ou tem o arquivo?',
   letterboxd: {
@@ -735,13 +735,13 @@ export const GUEST_IMPORT = {
       const brought = broughtParts(ratings, seen)
       return brought === null
         ? 'Pronto, mas nada de novo entrou.'
-        : `Pronto: entraram ${brought}. O filmes acerta mais pra você nas próximas noites.`
+        : `Pronto: entraram ${brought}. O Finder acerta mais pra você nas próximas noites.`
     },
     back: 'Voltar à sua nota',
   },
   /** Right after "Não estou na lista" (#1490): before anything else. */
   startLead:
-    'Antes de votar, traga o que você já viu: com isso, o filmes acerta mais pra você hoje. Entra direto, sem esperar ninguém aprovar.',
+    'Antes de votar, traga o que você já viu: com isso, o Finder acerta mais pra você hoje. Entra direto, sem esperar ninguém aprovar.',
   /** The step's way out: the Escolha de grupo, the par a par, her films. */
   skip: 'Pular',
   /** Every other source of the Importar, folded under Letterboxd and

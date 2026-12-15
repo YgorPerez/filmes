@@ -19,9 +19,9 @@ import { FoldRow } from './ds/fold-row'
 const COPY = {
   action: 'Instalar o app',
   /** The row in Você, under "Conta e aparelhos". */
-  rowHint: 'O filmes na tela de início',
+  rowHint: 'O Finder na tela de início',
   invite: {
-    title: 'O filmes na tela de início',
+    title: 'O Finder na tela de início',
     lead: 'Instalado, ele abre como um app, com um toque, sem a barra do navegador.',
     later: 'Agora não',
   },
@@ -46,7 +46,7 @@ const COPY = {
     },
     confirmIos: {
       title: 'Toque em Adicionar',
-      detail: 'O filmes aparece entre os seus apps.',
+      detail: 'O Finder aparece entre os seus apps.',
       picture: 'Adicionar',
     },
     androidMenu: {
@@ -61,7 +61,7 @@ const COPY = {
     },
     confirmAndroid: {
       title: 'Confirme em Instalar',
-      detail: 'O filmes aparece entre os seus apps.',
+      detail: 'O Finder aparece entre os seus apps.',
       picture: 'Instalar',
     },
     inAppMenu: {

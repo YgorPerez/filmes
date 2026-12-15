@@ -51,6 +51,9 @@ import {
   type TasteSummary,
   choiceSettings,
   choiceSettingsSet,
+  audioProfile,
+  audioProfileSet,
+  type PlaybackProfileJson,
   previewLinkWeight,
   type ChoiceSettingsJson,
   type Link,
@@ -95,6 +98,8 @@ import {
   RATING_SCREEN_SOURCE,
   REWATCH_TEXT,
 } from '@filmes/engine'
+import { audioProfilePathOf } from '#/content/paths'
+import { parseAudioProfileForm } from '#/content/form-fields'
 import type {
   PersonActionInput,
   PersonActionCommand,
@@ -338,7 +343,7 @@ export interface GalleryFilm {
   readonly poster: string | null
   /** The JÁ VI stamp (#562): her Nota of 1 to 10, `seen` for a Já visto without one, or null for a film she has not seen. */
   readonly seen: SeenMark | null
-  /** The list it is on (#566): `filmes` for her Lista do filmes, the service's name for an imported one, or null. */
+  /** The list it is on (#566): `filmes` for her Lista do Finder, the service's name for an imported one, or null. */
   readonly watchlist: string | null
   /** Under the Nota prevista order (#1702): her Nota prevista, 1 to 10, and how sure it is, 0 to 1. */
   readonly predicted?: { readonly value: number; readonly confidence: number }
@@ -1642,7 +1647,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Programa pessoal (#634).
   program_name_taken: 'indisponivel',
   empty_program: 'indisponivel',
-  // Not met on create: taking an imported film off the Lista do filmes (#564).
+  // Not met on create: taking an imported film off the Lista do Finder (#564).
   imported_watchlist: 'indisponivel',
   nomination_refused: 'indisponivel',
   // A child's birth year on create (#1222); a Dono's never reaches the engine, the form drops it.
@@ -1891,6 +1896,19 @@ async function linkWeightPreview(
 export const appChoiceSettings = (owner: Owner, person?: string) =>
   choiceSettingsPage(appEngine(), owner, person)
 
+/** A Pessoa's Finder TV preferences, or those of a Pessoa she keeps. */
+export const appAudioProfile = async (
+  owner: Owner,
+  person: string = owner.person,
+): Promise<PlaybackProfileJson | null> => {
+  const outcome = await appEngine().run(audioProfile({ person }), {
+    owner: owner.person,
+  })
+  if (outcome.exitCode === 0) return outcome.output
+  logEngineError(outcome)
+  return null
+}
+
 export const appLinkWeightPreview = (
   owner: Owner,
   ask: Parameters<typeof linkWeightPreview>[2],
@@ -1899,6 +1917,42 @@ export const appLinkWeightPreview = (
 export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
   const { owner, origin } = await identity(request.http)
   return choiceSettingsAction(request, owner, appEngine(), origin)
+}
+
+/** Saves the complete audio and subtitle profile for the signed-in Dono or a Pessoa she keeps. */
+export const serveAudioProfile = async (request: {
+  http: Request
+  headers: Headers
+  data: {
+    person: string
+    preferredAudioLanguage: string
+    fallbackAudioLanguage: string
+    subtitleLanguage: string
+    subtitlesOnlyWhenAudioDiffers: string
+    subtitleSize: string
+    subtitleStyle: string
+  }
+}) => {
+  const { owner, origin } = await identity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const data = request.data
+  const profile = parseAudioProfileForm(data)
+  const saved = await appEngine().run(
+    audioProfileSet({
+      author: ownerAuthor(poster),
+      person: data.person || poster.person,
+      profile,
+    }),
+    { owner: poster.person },
+  )
+  const person = data.person || poster.person
+  const path = audioProfilePathOf(person === poster.person ? undefined : person)
+  if (saved.exitCode === 0) return destination(`${path}?feito=salvo`)
+  if (saved.output.error.code === 'invalid_usage')
+    return destination(`${path}?erro=invalido`)
+  logEngineError(saved)
+  return destination(`${path}?erro=${failureOf(saved)}`)
 }
 
 // Só o que temos on the forms (#500): the services a Session asks for, as Nova Sessão, the edit form and the Casa's

@@ -2,7 +2,7 @@ import { formButtonClass } from './ds/button-class'
 import { OFFLINE } from './account-labels'
 import { OutsideShell } from './outside-shell'
 
-// The page the service worker shows when a navigation finds no network (#576): the bar with "filmes", the lead and
+// The page the service worker shows when a navigation finds no network (#576): the bar with the Finder mark, the lead and
 // "Tentar de novo". The server renders it once, with no script (`platform/pwa.ts`), and the service worker keeps it
 // in its cache, so it opens at whatever address the navigation was for; "Tentar de novo" is a form with no action,
 // which asks for that address again.

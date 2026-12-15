@@ -24,7 +24,7 @@ export const LOGIN = {
   /** Above the card, for whoever arrives without knowing the site
    * (#921): what it does, a Cartaz to look at, and the three steps. */
   intro: {
-    lead: 'O filmes escolhe o filme da noite para quem vai assistir junto, e diz por que cada um vai gostar.',
+    lead: 'O Finder escolhe o filme da noite para quem vai assistir junto, e diz por que cada um vai gostar.',
     picture: 'Um Cartaz com três filmes e o motivo de cada um',
     films: [
       // The title the site shows, the Título brasileiro (#972).
@@ -43,7 +43,7 @@ export const LOGIN = {
     stepsLabel: 'Como funciona',
     steps: [
       'Diga quem vai ver e o clima da noite.',
-      'O filmes monta o Cartaz, com o porquê de cada filme.',
+      'O Finder monta o Cartaz, com o porquê de cada filme.',
       'Cada um vota no próprio celular, e sai o filme de hoje.',
     ],
   },
@@ -53,7 +53,7 @@ export const LOGIN = {
   access:
     'Qualquer conta Google entra. Se alguém já guardava o seu gosto com este e-mail, ele passa a ser seu.',
   google: 'Entrar com Google',
-  /** A guest told "entra no filmes e põe o código" lands here (#1037):
+  /** A guest told "entra no Finder e põe o código" lands here (#1037):
    * the quiet way to `/participar`, no account needed. */
   joinCode: 'Tenho um código de Sessão',
   otherAccount: 'Usar outra conta Google',
@@ -88,17 +88,17 @@ export const TRAKT_SCREEN = {
   unavailable: 'A conexão com o Trakt está indisponível.',
   login: 'Entre com a sua conta Google para conectar sua conta do Trakt.',
   connected:
-    'Sua conta está conectada. O filmes lê seu histórico a cada Sessão nova e envia o filme escolhido. Se você desconectar, ele para de ler e de enviar e apaga os dados de acesso. O que já entrou no seu gosto e o seu histórico no Trakt ficam como estão.',
+    'Sua conta está conectada. O Finder lê seu histórico a cada Sessão nova e envia o filme escolhido. Se você desconectar, ele para de ler e de enviar e apaga os dados de acesso. O que já entrou no seu gosto e o seu histórico no Trakt ficam como estão.',
   does: [
     {
-      title: 'O filmes lê do seu Trakt',
+      title: 'O Finder lê do seu Trakt',
       items: [
         'o histórico, as notas e a watchlist de filmes',
         'a cada Sessão nova, e quando você pedir em Importar',
       ],
     },
     {
-      title: 'O filmes envia ao seu Trakt, ao salvar o Feedback',
+      title: 'O Finder envia ao seu Trakt, ao salvar o Feedback',
       items: [
         'o filme escolhido na Sessão',
         'os filmes marcados como Já vi no Cartaz, com as notas que você deu',
@@ -109,7 +109,7 @@ export const TRAKT_SCREEN = {
   after:
     'O Trakt pede que você entre e aprove. Depois você volta para esta página com a conta conectada, e o histórico entra na próxima Sessão.',
   notEndorsed:
-    'O filmes usa o Trakt e não é endossado nem certificado pelo Trakt.',
+    'O Finder usa o Trakt e não é endossado nem certificado pelo Trakt.',
   errors: {
     login: 'Entre com a sua conta Google.',
     trakt: 'O Trakt não concluiu a conexão. Tente de novo.',
@@ -159,7 +159,7 @@ export const MY_DATA_RESTORE = {
     households: (n: number) =>
       `${count('arquivo das suas Casas', 'arquivos das suas Casas')(n)}: a Casa é de todos os membros, e quem está nela continua com ela.`,
     devices: (n: number) =>
-      `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos, Stremio): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
+      `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos; o add-on do Stremio saiu): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
     social: (n: number) =>
       `${count('arquivo', 'arquivos')(n)} de quem você segue, Curtidas, Comentários e Bloqueios: ${n === 1 ? 'é' : 'são'} da sua parte pública, que não volta por aqui.`,
   },
@@ -184,7 +184,7 @@ export const MY_DATA_RESTORE = {
     'nao-e-pacote':
       'Esse arquivo não é um pacote de "Baixar meus dados". Mande o ZIP como ele foi baixado.',
     versao:
-      'Esse pacote é de uma versão que o filmes não lê. Baixe os dados de novo e mande o arquivo novo.',
+      'Esse pacote é de uma versão que o Finder não lê. Baixe os dados de novo e mande o arquivo novo.',
     'sem-conta':
       'Sua Pessoa ainda não tem uma conta. Entre de novo com o Google e tente outra vez.',
     expirou: 'Passou meia hora e o pacote saiu daqui. Mande o ZIP de novo.',
@@ -196,7 +196,7 @@ export const MY_DATA_RESTORE = {
 
 export const OFFLINE = {
   title: 'Sem conexão',
-  lead: 'O filmes volta quando a internet voltar.',
+  lead: 'O Finder volta quando a internet voltar.',
   retry: 'Tentar de novo',
 } as const
 
@@ -210,7 +210,7 @@ export const PUSH_OFFER = {
   busy: 'Salvando…',
   done: 'Pronto: amanhã chega o lembrete neste aparelho.',
   failure: {
-    off: 'Os avisos ainda não estão ligados no filmes.',
+    off: 'Os avisos ainda não estão ligados no Finder.',
     failed: 'Não deu para ligar o lembrete. Tente de novo.',
   },
 } as const
@@ -219,7 +219,7 @@ export const PUSH_OFFER = {
 
 export const PUSH_SETTINGS = {
   title: 'Avisos neste aparelho',
-  lead: 'No dia seguinte a uma Sessão, o filmes avisa no celular ou no computador para você dar a nota em 1 toque.',
+  lead: 'No dia seguinte a uma Sessão, o Finder avisa no celular ou no computador para você dar a nota em 1 toque.',
   switch: 'Receber avisos neste aparelho',
   /** What the switch's line says of this browser. */
   state: {
@@ -228,16 +228,16 @@ export const PUSH_SETTINGS = {
     off: 'Desligado neste aparelho.',
     busy: 'Salvando…',
     /** The server has no VAPID key: nothing to turn on yet (#922). */
-    unready: 'Os avisos ainda não estão ligados no filmes.',
+    unready: 'Os avisos ainda não estão ligados no Finder.',
   },
   /** An iPhone or iPad in Safari: push only from the installed app. */
   install:
-    'No iPhone, instale o filmes na tela de início primeiro. No Safari, toque em Compartilhar e em “Adicionar à Tela de Início”, e abra o filmes por lá.',
+    'No iPhone, instale o Finder na tela de início primeiro. No Safari, toque em Compartilhar e em “Adicionar à Tela de Início”, e abra o Finder por lá.',
   unsupported: 'Este navegador não recebe avisos.',
   denied:
-    'Os avisos estão bloqueados neste navegador. Para desfazer, toque no cadeado ao lado do endereço, permita as notificações do filmes e recarregue a página.',
+    'Os avisos estão bloqueados neste navegador. Para desfazer, toque no cadeado ao lado do endereço, permita as notificações do Finder e recarregue a página.',
   failure: {
-    off: 'Os avisos ainda não estão ligados no filmes.',
+    off: 'Os avisos ainda não estão ligados no Finder.',
     failed: 'Não deu para mudar os avisos agora. Tente de novo daqui a pouco.',
   },
   unavailable: 'Não deu para ler os seus aparelhos agora.',
@@ -258,6 +258,10 @@ export const PUSH_SETTINGS = {
 
 // Where an Evidência, a Nota or a Declarado came from, in her words (#1044): the person page's and the film page's
 // (#1087) "Fonte".
+
+/** The Fonte the engine stores for the app itself (its Lista do Finder,
+ * #564): "filmes", or "filmes, por <slug>"; the screen says Finder (#1806). */
+const APP_SOURCE = /^filmes(?=$|, por )/
 
 const SESSION_SOURCE =
   /^(?:cartaz|Sessão|Feedback da Sessão) (\d{4})-(\d{2})-(\d{2})[^,]*/
@@ -282,7 +286,9 @@ export function sourceText(source: string | null): string | null {
   if (source === null || source === 'conversa com o Dono') return null
   const session = SESSION_SOURCE.exec(source)
   if (session) return sessionSourceText(session[0])
-  return source.replace(/, repassad[oa] pel[oa] Dono$/, '')
+  return source
+    .replace(APP_SOURCE, 'Finder')
+    .replace(/, repassad[oa] pel[oa] Dono$/, '')
 }
 
 /** An import of hers, as the engine names it ("Letterboxd de Ana"). */
@@ -307,7 +313,7 @@ export function ownSourceText(source: string | null): string | null {
 
 export const PEOPLE = {
   title: 'Pessoas',
-  lead: 'Quem assiste com você e o que o filmes sabe de cada gosto.',
+  lead: 'Quem assiste com você e o que o Finder sabe de cada gosto.',
   myTaste: 'Meu gosto',
   /** The way to the Casas (#487). */
   households: 'Ver as Casas',
@@ -348,7 +354,7 @@ export const PEOPLE = {
     submitting: 'Acrescentando…',
     refusals: {
       nome: 'Esse nome não dá um nome de arquivo válido. Use letras, números ou espaços.',
-      reservado: '"dono" é uma palavra do filmes. Escolha outro nome.',
+      reservado: '"dono" é uma palavra do Finder. Escolha outro nome.',
       existe: 'Já existe uma Pessoa com esse nome.',
       'nome-usado':
         'Esse nome ou um desses apelidos já é de outra Pessoa. Escolha outro.',
@@ -687,7 +693,7 @@ export const PERSON = {
       'nome-usado':
         'Outra Pessoa já tem esse nome. Escolha outro, com o sobrenome, por exemplo.',
       'nome-longo': 'O nome vai até 40 letras.',
-      'nome-reservado': '"Dono" é uma palavra do filmes. Escolha outro nome.',
+      'nome-reservado': '"Dono" é uma palavra do Finder. Escolha outro nome.',
       nascimento: `Esse ano não dá uma idade de criança. Escreva o ano em que ${name} nasceu, com 4 algarismos.`,
       'e-dono': `${name} entra no site. Tire o acesso primeiro.`,
       'tem-import': `${name} tem histórico importado. Tire as importações primeiro.`,
@@ -1015,8 +1021,8 @@ export const PERSON_CHILD_AGE = {
   hint: 'Com 4 algarismos, como 2016. Até o aniversário, conta um ano a menos.',
   age: (name: string, age: number) =>
     age === 0
-      ? `Para o filmes, ${name} tem menos de 1 ano: só filmes livres.`
-      : `Para o filmes, ${name} tem ${age} ${age === 1 ? 'ano' : 'anos'}.`,
+      ? `Para o Finder, ${name} tem menos de 1 ano: só filmes livres.`
+      : `Para o Finder, ${name} tem ${age} ${age === 1 ? 'ano' : 'anos'}.`,
   grown: (name: string) =>
     `${name} já tem 18 anos ou mais: a Sessão não limita a idade.`,
   save: 'Salvar',
@@ -1087,7 +1093,7 @@ export const MODERATION = {
   flag: {
     open: 'Denunciar',
     title: (subject: string) => `Denunciar ${subject}?`,
-    lead: 'Os admins do filmes leem a denúncia e decidem se o item sai do ar. Quem você denunciou não sabe que foi você.',
+    lead: 'Os admins do Finder leem a denúncia e decidem se o item sai do ar. Quem você denunciou não sabe que foi você.',
     reason: 'Motivo',
     text: 'O que aconteceu',
     textHint: 'Obrigatório com o motivo "Outro". Até 1.000 letras.',

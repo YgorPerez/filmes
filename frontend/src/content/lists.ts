@@ -49,8 +49,8 @@ export const readPublicList = createServerFn({ method: 'GET' })
   })
 
 const householdActionInput = input(
-  { action: 'acao', name: 'nome', person: 'pessoa' },
-  { services: 'servico' },
+  { action: 'acao', name: 'nome', person: 'pessoa', key: 'chave' },
+  { services: 'servico', debridService: 'servico-debrid' },
 )
 export type HouseholdActionInput = ReturnType<typeof householdActionInput.read>
 export type HouseholdActionCommand = Command<HouseholdActionInput>
@@ -405,3 +405,13 @@ export const followSubmit = submit(followMutation, (form, url) => ({
   handle: segment(url, 2),
   input: followInput.read(form),
 }))
+
+const tvInput = input({ household: 'casa', code: 'codigo', device: 'tv' })
+export type TvCommand = Command<ReturnType<typeof tvInput.read>>
+const tvMutation = createServerFn({ method: 'POST' })
+  .validator(tvInput.decode)
+  .handler(async ({ data }) => {
+    const { serveTvAction } = await import('#/platform/households')
+    return serveTvAction({ ...requestContext(), data })
+  })
+export const tvSubmit = submit(tvMutation, tvInput.read)

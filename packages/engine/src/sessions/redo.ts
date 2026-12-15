@@ -21,6 +21,7 @@ import {
   authorFor,
   nextSessionId,
   openSession,
+  OpeningTv,
   recommendationFields,
   requestOwners,
   sessionContext,
@@ -846,6 +847,7 @@ const sessionIdOf =
     session !== undefined
       ? Effect.succeed(session)
       : Effect.gen(function* () {
+          if (yield* OpeningTv) return yield* nextSessionId(db, attendees)
           const reused = yield* reusableSession({
             owner: (yield* requestOwners(db))[0] ?? null,
             attendees,
@@ -946,10 +948,7 @@ const rankInSession = (
     )
     const count = ask.asking.count ?? requested
     const ranking = rankingOf(ask, household?.slug, count, session)
-    const { ranked, reused } =
-      session === undefined
-        ? yield* sharedRead('openSession', request, ranking)
-        : yield* ranking
+    const { ranked, reused } = yield* rankOnce(session, request, ranking)
     return {
       ...ask,
       request,
@@ -960,6 +959,20 @@ const rankInSession = (
       ranked,
       reused,
     }
+  })
+
+/** A new Session shares its read with an identical one in flight; a redo
+ * does not, nor an open from a paired TV, whose device id goes in the new
+ * file (#1810). */
+const rankOnce = <A, E, R>(
+  session: string | undefined,
+  request: RecommendSessionRequest,
+  ranking: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    return session === undefined && !(yield* OpeningTv)
+      ? yield* sharedRead('openSession', request, ranking)
+      : yield* ranking
   })
 
 /** The warnings of reading the Presentes' Trakt before a new Session

@@ -71,6 +71,11 @@ import {
   encodeTraktEdits,
   type TraktEdit,
 } from './trakt-edits.ts'
+import {
+  checkPlaybackProfile,
+  DEFAULT_AUDIO_PROFILE,
+  type PlaybackProfile,
+} from './audio-profile.ts'
 import type { WrittenBy } from './actions.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
@@ -191,7 +196,7 @@ export const forgetPerson = (slug: string) =>
     )
   })
 
-// The Lista do filmes [watchlist] (#564): the Watchlist a Pessoa keeps in filmes, `watchlist:` in her file's
+// The Lista do Finder [watchlist] (#564): the Watchlist a Pessoa keeps in filmes, `watchlist:` in her file's
 // frontmatter, one entry per film:
 //
 //     watchlist:
@@ -202,7 +207,7 @@ export const forgetPerson = (slug: string) =>
 // "filmes, por <slug>" when someone else added it), so no import replaces it and the Watchlist signal reads it like
 // the others.
 
-/** A film on the Lista do filmes. */
+/** A film on the Lista do Finder. */
 export interface WatchlistEntry {
   /** A film (tt...). */
   readonly film: string
@@ -213,7 +218,7 @@ export interface WatchlistEntry {
   readonly addedBy: string
 }
 
-/** The start of a Lista do filmes fato_id, and its Fonte. */
+/** The start of a Lista do Finder fato_id, and its Fonte. */
 export const FILMES_SOURCE = 'filmes'
 
 /** The services whose watchlist an import brings, by the start of the
@@ -283,7 +288,7 @@ const sourceOf = (slug: string, entry: WatchlistEntry) =>
     ? FILMES_SOURCE
     : `${FILMES_SOURCE}, por ${entry.addedBy}`
 
-/** Inserts her Lista do filmes into `watchlist`. */
+/** Inserts her Lista do Finder into `watchlist`. */
 export const insertWatchlist = (
   db: Connection,
   person: Person,
@@ -302,7 +307,7 @@ export const insertWatchlist = (
     { discard: true },
   )
 
-/** Deletes the rows of the Lista do filmes: one Pessoa's, or everyone's. */
+/** Deletes the rows of the Lista do Finder: one Pessoa's, or everyone's. */
 export const DELETE_WATCHLIST = (one: boolean): string =>
   `DELETE FROM watchlist WHERE ${one ? 'pessoa = ? AND ' : ''}fato_id LIKE '${FILMES_SOURCE}:%'`
 
@@ -535,6 +540,58 @@ const decodeSettings = (
     : Effect.succeed(isEmpty(settings) ? {} : { settings })
 }
 
+/** Each `audio_profile:` key and its field in the profile. */
+const AUDIO_PROFILE_KEYS = [
+  ['preferred_audio_language', 'preferredAudioLanguage'],
+  ['fallback_audio_language', 'fallbackAudioLanguage'],
+  ['subtitle_language', 'subtitleLanguage'],
+  ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
+  ['subtitle_size', 'subtitleSize'],
+  ['subtitle_style', 'subtitleStyle'],
+] as const satisfies ReadonlyArray<readonly [string, keyof PlaybackProfile]>
+
+const sameAsDefault = (profile: PlaybackProfile) =>
+  AUDIO_PROFILE_KEYS.every(
+    ([, field]) => profile[field] === DEFAULT_AUDIO_PROFILE[field],
+  )
+
+/** Her Finder TV preferences (#1811); a key she never set follows the
+ * default, so the TV API always gets a whole profile. */
+const decodeAudioProfile = (
+  file: string,
+  value: YamlValue | undefined,
+): Effect.Effect<{ audioProfile?: PlaybackProfile }, EngineError> => {
+  if (value === undefined || value === null) return Effect.succeed({})
+  if (!isMapping(value))
+    return Effect.fail(invalid(`${file}: audio_profile: informe um mapa`))
+  const raw: Record<string, unknown> = { ...DEFAULT_AUDIO_PROFILE }
+  for (const [key, field] of AUDIO_PROFILE_KEYS)
+    if (value.has(key)) raw[field] = yamlToJson(value.get(key) ?? null)
+  const profile = checkPlaybackProfile(raw)
+  if (typeof profile === 'string')
+    return Effect.fail(invalid(`${file}: audio_profile: ${profile}`))
+  return Effect.succeed(sameAsDefault(profile) ? {} : { audioProfile: profile })
+}
+
+/** Sets `audio_profile:` with her values off the default; nothing when
+ * all are the default. */
+const encodeAudioProfile = (
+  front: Map<string, YamlValue>,
+  profile?: PlaybackProfile,
+) => {
+  const off = AUDIO_PROFILE_KEYS.filter(
+    ([, field]) =>
+      profile !== undefined && profile[field] !== DEFAULT_AUDIO_PROFILE[field],
+  )
+  if (off.length > 0)
+    front.set(
+      'audio_profile',
+      new Map<string, YamlValue>(
+        off.map(([key, field]) => [key, profile![field]]),
+      ),
+    )
+}
+
 /** Her `birth_year:` (#1116): a whole year; nothing when absent. */
 const decodeBirthYear = (
   file: string,
@@ -633,6 +690,7 @@ const decodeParts = (
       watchlist: yield* decodeWatchlist(file, listOf(frontmatter, 'watchlist')),
       profile: decodeProfile(frontmatter.get('profile')),
       ...(yield* decodeSettings(file, frontmatter.get('settings'))),
+      ...(yield* decodeAudioProfile(file, frontmatter.get('audio_profile'))),
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
       ...(yield* decodeTraktEditsOf(file, listOf(frontmatter, 'trakt_edits'))),
@@ -739,6 +797,7 @@ export const encodePerson = (person: Person): YamlMapping => {
   if (profile.size > 0) front.set('profile', profile)
   if (person.settings !== undefined && !isEmpty(person.settings))
     front.set('settings', encodeSettings(person.settings))
+  encodeAudioProfile(front, person.audioProfile)
   if (person.birthYear !== undefined)
     front.set('birth_year', pyInt(person.birthYear))
   if (person.swipeTutorial !== undefined)

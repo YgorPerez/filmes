@@ -291,7 +291,7 @@ test('the bar and the page start at one edge on every Pessoas screen', async ({
     await page.goto(path)
     const brand = await page
       .getByRole('navigation', { name: 'Principal' })
-      .getByText('filmes', { exact: true })
+      .getByRole('img', { name: 'Finder' })
       .boundingBox()
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
     expect(title?.x).toBe(brand?.x)
@@ -348,15 +348,18 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   )
   await expectSamePage(page)
   // Without an account or a history, her next step is to rate what she
-  // saw, and the Stremio ficha talks about her (#1101).
+  // saw (#1101). The Stremio ficha is gone (#1818), and an old add-on
+  // address is a plain 404.
   await expect(
     page.getByRole('link', { name: `Avaliar o que ${name} já viu` }).first(),
   ).toHaveAttribute('href', `/galeria/avaliar?pessoa=${slug}`)
   await expect(
     page.getByRole('link', { name: `Trazer o histórico de ${name}` }),
   ).toHaveCount(0)
-  await expect(section(page, 'Stremio')).toContainText(`Um add-on de ${name}.`)
-  await expect(section(page, 'Stremio')).not.toContainText('só seu')
+  await expect(page.getByRole('heading', { name: 'Stremio' })).toHaveCount(0)
+  expect(
+    (await page.request.get('/stremio/0ldT0ken/manifest.json')).status(),
+  ).toBe(404)
   await snap(page, info, 'pessoa-criada')
 
   // A Pessoa she keeps is one to call in Nova Sessão (#1156).

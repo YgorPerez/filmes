@@ -18,11 +18,9 @@ import { InlineIcon as Icon } from './icons'
 // it.
 
 /** The padding of a markable pill: the room of the ✓ while unmarked. With
- * `aria-pressed` (a button) instead of a checked input, see `PRESSED_PILL`. */
+ * `aria-pressed` (a button) instead of a checked input, see `PRESSED_PILL` in
+ * `button-class.ts`. */
 const MARK_PILL = 'rounded-pill px-3xl has-checked:px-[9.5px]'
-
-/** `MARK_PILL` for a button that says its state in `aria-pressed`. */
-export const PRESSED_PILL = 'px-3xl aria-pressed:px-[9.5px]'
 
 const SHAPES = {
   pill: MARK_PILL,

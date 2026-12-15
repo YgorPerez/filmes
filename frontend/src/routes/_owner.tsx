@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/film-page'
 import { pushAlertQuery, readPushAlert } from '#/content/operations'
-import { tabPath } from '#/content/paths'
+import { loginBack, tabPath } from '#/content/paths'
 import { NotFound } from '#/ui/outside-shell'
 import { SearchCoversProvider } from '#/ui/film-search'
 import { AppShell } from '#/ui/shell'
@@ -22,11 +22,18 @@ import { AppShell } from '#/ui/shell'
 const loadCovers = (films: readonly string[]) =>
   readSearchCovers({ data: films })
 export const Route = createFileRoute('/_owner')({
-  beforeLoad: ({ context: { owner } }) => {
+  beforeLoad: ({ context: { owner }, location }) => {
     if (!owner)
       throw redirect({
         to: '/entrar',
-        search: { recusa: undefined, conta: undefined, voltar: undefined },
+        search: {
+          recusa: undefined,
+          conta: undefined,
+          voltar:
+            location.pathname === '/tv'
+              ? (loginBack(location.pathname + location.searchStr) ?? '/tv')
+              : undefined,
+        },
       })
     return { owner }
   },

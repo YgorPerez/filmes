@@ -8,7 +8,6 @@ import {
 } from '#/content/person-action'
 import { ROW_PAGE } from '#/content/paths'
 import { readHomeShelves, readShelfPage } from '#/content/gallery'
-import { isStremioAnswer, type StremioAnswer } from '#/content/person-action'
 import { nameSearch, readProblemParam } from '#/content/person-action'
 import { PENDING_FEEDBACK_PATH } from '#/content/paths'
 import { Home } from '#/ui/home'
@@ -20,25 +19,16 @@ const GuideName = import.meta.env.SSR
       default: (await import('#/ui/people')).GuideName,
     }))
 
-const StremioReminder = import.meta.env.SSR
-  ? (await import('#/ui/my-data')).StremioReminder
-  : lazy(async () => ({
-      default: (await import('#/ui/my-data')).StremioReminder,
-    }))
-
 export const Route = createFileRoute('/_owner/')({
-  // What a Pergunta do Stremio's answer did (#698), and what the last
-  // marking of a show did (#520).
-  // And what the guide's name form did (#926).
+  // What the last marking of a show did (#520), and what the guide's name
+  // form did (#926).
   validateSearch: (
     search: Record<string, unknown>,
   ): ShowSearch & {
-    stremio?: StremioAnswer
     prateleiras?: 'agora'
   } & ReturnType<typeof nameSearch> => ({
     ...showSearch(search),
     prateleiras: search.prateleiras === 'agora' ? 'agora' : undefined,
-    stremio: isStremioAnswer(search.stremio) ? search.stremio : undefined,
     ...nameSearch(search),
   }),
   // The shelves are not awaited: the counter renders first, and they
@@ -57,7 +47,7 @@ export const Route = createFileRoute('/_owner/')({
 })
 
 function HomePage() {
-  const { home, stremio, shows, shelves } = Route.useLoaderData()
+  const { home, shows, shelves } = Route.useLoaderData()
   const { owner } = Route.useRouteContext()
   const search = Route.useSearch()
   // Hoje's landing is the home, and its end lists what lives under the
@@ -80,17 +70,6 @@ function HomePage() {
       loadShelf={loadShelf}
       shows={shows}
       showDone={readShowDone(search)}
-      reminder={
-        (stremio.list.length > 0 || search.stremio !== undefined) && (
-          <Suspense fallback={null}>
-            <StremioReminder
-              slug={home.person}
-              questions={stremio}
-              answer={search.stremio}
-            />
-          </Suspense>
-        )
-      }
       toTell={PENDING_FEEDBACK_PATH}
     />
   )

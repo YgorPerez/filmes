@@ -72,6 +72,7 @@ const appEnv = (
     'FILMES_TMDB_CHAVE=e2e',
     'FILMES_OMDB_CHAVE=e2e',
     'FILMES_DDD_CHAVE=e2e',
+    'FILMES_DEBRID_CHAVE=e2e-debrid-encryption-key',
     `FILMES_VAPID_CHAVE=${process.env.E2E_VAPID_KEY}`,
     `PORT=${port}`,
   ].join(' ')

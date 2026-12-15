@@ -37,7 +37,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-const DEFAULT_ORIGIN = 'https://cinema.temestudo.cloud'
+const DEFAULT_ORIGIN = 'https://finder.temestudo.cloud'
 const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code'
 /** The access token is refreshed when it has less than this left. */
 const MARGIN_MS = 5 * 60_000

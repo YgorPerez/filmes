@@ -27,6 +27,9 @@ import {
   type EngineServices,
   type Run,
   createHousehold,
+  readHouseholdDebrid,
+  removeHouseholdDebrid,
+  setHouseholdDebrid,
   listHouseholds,
   removeHouseholdMember,
   renameHousehold,
@@ -50,6 +53,18 @@ import {
   type TraktConnection,
   personState,
   billboardModel,
+  pairTv,
+  revokeTv,
+  tvDebrid,
+  householdTvs,
+  tvProfiles,
+  tvShelves,
+  tvSession,
+  tvTonight,
+  tvWatched,
+  sessionTonight,
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
 } from '../../src/index.ts'
 import {
   useFixture,
@@ -831,6 +846,149 @@ describe('households', () => {
   })
 })
 
+// The Casa's debrid service and key (#1812): encrypted, write-only, out of the export, and gone with the Casa.
+const DEBRID_CASA = 'casa-do-bruno'
+const DEBRID_AS_BRUNO = { owner: 'bruno' }
+const DEBRID_KEY = 'fake-debrid-key-for-tests'
+const DEBRID_ENV = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
+
+test('debrid: stores an encrypted write-only key and returns only its service and date', async () => {
+  const fixture = useFixture()
+
+  const saved = await fixture.ok(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'torbox',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(saved).toEqual({ service: 'torbox', configuredOn: '2026-11-20' })
+  expect(JSON.stringify(saved)).not.toContain(DEBRID_KEY)
+  expect(
+    await fixture.ok(
+      readHouseholdDebrid({ household: DEBRID_CASA }),
+      DEBRID_ENV,
+      DEBRID_AS_BRUNO,
+    ),
+  ).toEqual(saved)
+  const tv = await fixture.ok(pairTv(DEBRID_CASA), {}, DEBRID_AS_BRUNO)
+  expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
+    debrid: { service: 'torbox', key: DEBRID_KEY },
+  })
+})
+
+test('debrid: replaces the credential, removes it, and refuses to return the key without the encryption key', async () => {
+  const fixture = useFixture()
+  await fixture.ok(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'torbox',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  const replacement = await fixture.ok(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'real-debrid',
+      key: 'another-fake-key',
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(replacement.service).toBe('real-debrid')
+  const tv = await fixture.ok(pairTv(DEBRID_CASA), {}, DEBRID_AS_BRUNO)
+  expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
+    debrid: { service: 'real-debrid', key: 'another-fake-key' },
+  })
+  expect(
+    await fixture.run(tvDebrid(tv.deviceToken), {
+      FILMES_DEBRID_CHAVE: undefined,
+    }),
+  ).toMatchObject({
+    exitCode: 2,
+    output: { error: { code: 'invalid_usage' } },
+  })
+  await fixture.ok(
+    removeHouseholdDebrid({ household: DEBRID_CASA }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(
+    await fixture.ok(
+      readHouseholdDebrid({ household: DEBRID_CASA }),
+      DEBRID_ENV,
+      DEBRID_AS_BRUNO,
+    ),
+  ).toBeNull()
+  expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
+    debrid: null,
+  })
+})
+
+test('debrid: only a Dono member can manage a credential', async () => {
+  const fixture = useFixture()
+  const outcome = await fixture.run(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'premiumize',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    { owner: 'vera' },
+  )
+  expect(outcome).toMatchObject({
+    exitCode: 1,
+    output: { error: { code: 'unknown_household' } },
+  })
+})
+
+test('debrid: never puts the key in an error, and goes with the Casa when it is deleted', async () => {
+  const fixture = useFixture()
+  const refused = await fixture.run(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'not-a-service' as 'torbox',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(refused.exitCode).toBe(2)
+  expect(JSON.stringify(refused.output)).not.toContain(DEBRID_KEY)
+
+  await fixture.ok(
+    setHouseholdDebrid({
+      household: DEBRID_CASA,
+      service: 'alldebrid',
+      key: DEBRID_KEY,
+    }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  await fixture.ok(
+    deleteHousehold({ household: DEBRID_CASA }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  const again = await fixture.ok(
+    createHousehold({ name: 'Casa do Bruno' }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+  expect(again.household).toBe(DEBRID_CASA)
+  expect(
+    await fixture.ok(
+      readHouseholdDebrid({ household: DEBRID_CASA }),
+      DEBRID_ENV,
+      DEBRID_AS_BRUNO,
+    ),
+  ).toBeNull()
+})
+
 describe('episodes', () => {
   const VILA = 'tt9050701'
 
@@ -1137,4 +1295,153 @@ describe('episodes', () => {
 
     expect(model).not.toHaveProperty('kind')
   })
+})
+
+// Finder TV (#1810)
+const tvCasa = 'casa-do-bruno'
+const bruno = { owner: 'bruno' }
+const refuses = async (outcome: Promise<{ exitCode: number }>) =>
+  expect((await outcome).exitCode).not.toBe(0)
+
+test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa with the same slug inherits no TV', async () => {
+  const f = useFixture()
+  for (const owner of ['vera', 'iara']) {
+    await refuses(f.run(pairTv(tvCasa), {}, { owner }))
+  }
+  const { deviceToken, id } = await f.ok(pairTv(tvCasa), {}, bruno)
+  expect(f.docs.read('households/' + tvCasa + '.md')).not.toContain(
+    deviceToken.split('.')[1],
+  )
+  expect(await f.ok(householdTvs(tvCasa), {}, bruno)).toEqual([
+    { id, pairedOn: FIXTURE_TODAY },
+  ])
+  await refuses(f.run(householdTvs(tvCasa), {}, { owner: 'vera' }))
+  await refuses(f.run(revokeTv(tvCasa, id), {}, { owner: 'vera' }))
+  await refuses(f.run(tvProfiles(deviceToken + 'x')))
+  const second = await f.ok(pairTv(tvCasa), {}, bruno)
+  await f.ok(revokeTv(tvCasa, id), {}, bruno)
+  await refuses(f.run(tvProfiles(deviceToken)))
+  await refuses(f.run(tvDebrid(deviceToken)))
+  expect(await f.ok(tvDebrid(second.deviceToken))).toEqual({ debrid: null })
+  expect(await f.ok(tvProfiles(second.deviceToken))).toHaveProperty('profiles')
+  await f.ok(deleteHousehold({ household: tvCasa }), {}, bruno)
+  await f.ok(createHousehold({ name: 'Casa do Bruno', members: [] }), {}, bruno)
+  await refuses(f.run(tvProfiles(second.deviceToken)))
+})
+
+test('Finder TV: each profile carries the member’s audio and subtitle profile, the default when she set none', async () => {
+  const f = useFixture()
+  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const iara = {
+    ...DEFAULT_AUDIO_PROFILE,
+    preferredAudioLanguage: 'en',
+    subtitleStyle: 'yellow',
+  } as const
+  await f.ok(audioProfileSet({ person: 'iara', profile: iara }), {}, bruno)
+  const { profiles } = await f.ok(tvProfiles(token))
+  expect(
+    Object.fromEntries(profiles.map((p) => [p.person, p.playbackProfile])),
+  ).toEqual({
+    bruno: DEFAULT_AUDIO_PROFILE,
+    iara,
+    teo: DEFAULT_AUDIO_PROFILE,
+  })
+})
+
+test('Finder TV: profiles and shelves use current members only and reveal no personal evidence', async () => {
+  const f = useFixture()
+  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const { profiles } = await f.ok(tvProfiles(token))
+  expect(profiles.map((p) => p.person)).toEqual(['bruno', 'iara', 'teo'])
+  expect(profiles[1]).toMatchObject({
+    name: 'Iara',
+    avatar: { initial: 'I', color: expect.any(Number) },
+  })
+  const result = await f.ok(tvShelves(token, 'iara'))
+  expect(result.shelves[0]?.films[0]).toHaveProperty('id')
+  expect(result.shelves[0]?.films[0]).not.toHaveProperty('evidence')
+  await f.ok(
+    removeHouseholdMember({ household: tvCasa, person: 'iara' }),
+    {},
+    bruno,
+  )
+  await refuses(f.run(tvShelves(token, 'iara')))
+  await refuses(f.run(tvSession(token, ['bruno', 'iara'])))
+})
+
+test('Finder TV: even two guests can watch together, and only this TV can confirm its own list', async () => {
+  const f = useFixture()
+  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const { deviceToken: other } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const attendees = ['iara', 'teo']
+  const { session, films } = await f.ok(tvSession(token, attendees))
+  const film = films[0]!.id
+  expect(films[0]).not.toHaveProperty('evidence')
+  const web = await f.ok(
+    recommendSession({ attendees, household: tvCasa }),
+    {},
+    bruno,
+  )
+  await refuses(f.run(tvTonight(token, web.session.id, web.films[0]!.id)))
+  await refuses(f.run(tvTonight(other, session, film)))
+  await refuses(f.run(tvTonight(token, session, 'tt9999999')))
+  await f.ok(tvTonight(token, session, film))
+  expect(await f.ok(sessionTonight(session))).toMatchObject({ film })
+})
+
+test('Finder TV: one dated viewing per selected member, ratings can arrive later and retries keep them', async () => {
+  const f = useFixture()
+  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const film = 'tt9000301'
+  const watched = async (person: string) =>
+    (await f.ok(personView(person))).seen.filter(
+      (s) => s.source === 'Finder TV',
+    )
+  const both = [{ person: 'iara' }, { person: 'bruno' }]
+  for (const invalid of [{ person: 'vera' }, { person: 'bruno', rating: 11 }]) {
+    await refuses(f.run(tvWatched(token, film, [{ person: 'iara' }, invalid])))
+    expect(await watched('iara')).toHaveLength(0)
+  }
+  await f.ok(tvWatched(token, film, both))
+  await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 9 }]))
+  await f.ok(tvWatched(token, film, both))
+  expect(await watched('bruno')).toMatchObject([
+    { film, watched: FIXTURE_TODAY, rating: 4.5 },
+  ])
+  expect(await watched('iara')).toMatchObject([
+    { film, watched: FIXTURE_TODAY, rating: null },
+  ])
+  expect(await watched('teo')).toHaveLength(0)
+})
+
+test('Finder TV: a queued report keeps the day it was watched, up to 7 days back, and a later Nota on that day updates it', async () => {
+  const f = useFixture()
+  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const film = 'tt9000301'
+  const watched = async () =>
+    (await f.ok(personView('iara'))).seen.filter(
+      (s) => s.source === 'Finder TV',
+    )
+  for (const day of [
+    '2026-11-21',
+    '2026-11-12',
+    '2026-11-19T22:00',
+    '19/11/2026',
+    '2026-11-31',
+  ])
+    expect(
+      await f.run(tvWatched(token, film, [{ person: 'iara' }], day)),
+    ).toMatchObject({ output: { error: { code: 'invalid_usage' } } })
+  expect(await watched()).toHaveLength(0)
+  expect(
+    await f.ok(tvWatched(token, film, [{ person: 'iara' }], '2026-11-19')),
+  ).toEqual({ film, watched: '2026-11-19' })
+  await f.ok(
+    tvWatched(token, film, [{ person: 'iara', rating: 8 }], '2026-11-19'),
+  )
+  await f.ok(tvWatched(token, film, [{ person: 'iara' }], '2026-11-13'))
+  expect(await watched()).toMatchObject([
+    { film, watched: '2026-11-19', rating: 4 },
+    { film, watched: '2026-11-13', rating: null },
+  ])
 })

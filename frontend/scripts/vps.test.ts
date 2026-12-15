@@ -300,6 +300,27 @@ describe.skipIf(NO_BASH)('a deploy on the VPS that fails', () => {
   })
 })
 
+describe.skipIf(NO_BASH)('the app address on the VPS (#1807)', () => {
+  it('each deploy pins APP_ORIGIN to the Finder, replacing the old one', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    vps.vps.run(
+      "sed -i 's|^APP_ORIGIN=.*|APP_ORIGIN=https://cinema.temestudo.cloud|' app.env\necho GOOGLE_CLIENT_ID=x >> app.env\n",
+    )
+
+    vps.publish(SHA_2)
+
+    const appEnv = vps.read(join(vps.paths.folder, 'app.env')) ?? ''
+    expect(appEnv.match(/^APP_ORIGIN=.*$/gm)).toEqual([
+      'APP_ORIGIN=https://finder.temestudo.cloud',
+    ])
+    expect(appEnv).toContain('GOOGLE_CLIENT_ID=x\n')
+    expect(vps.envFile('filmes-app')).toContain(
+      'APP_ORIGIN=https://finder.temestudo.cloud\n',
+    )
+  })
+})
+
 describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
   it('writes the key for the container only, clones once and sets app.env', () => {
     const vps = aVps()
@@ -312,7 +333,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
     expect(statSync(join(data, 'filmes-dados.key')).mode & 0o777).toBe(0o600)
     expect(vps.read(join(data, 'filmes-dados', '.git', 'HEAD'))).not.toBeNull()
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `FILMES_USERS_DB=/data/users.sqlite\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
+      `APP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
     )
     expect(vps.calls()).toContain(`chown -R 1000:1000 ${data}/filmes-dados`)
     expect(statSync(join(data, 'backups')).isDirectory()).toBe(true)
@@ -334,7 +355,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
       'pending\n',
     )
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nFILMES_USERS_DB=/data/users.sqlite\n`,
+      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nAPP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\n`,
     )
   })
 

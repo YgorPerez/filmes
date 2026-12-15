@@ -22,7 +22,12 @@ export const APP = {
   folder: '/opt/filmes',
   /** The blue/green pair. temestudo has 3011/3031 and 3051, saude 3071. */
   ports: [3091, 3092],
-  host: 'cinema.temestudo.cloud',
+  /** The Finder's address (#1807): the vhost's name, the probe's `Host` and
+   * `APP_ORIGIN`, which every deploy pins in `app.env`. */
+  host: 'finder.temestudo.cloud',
+  /** The address before the Finder: the vhost sends every path of it to
+   * the same path on `host`, with a 301, so old links keep working. */
+  oldHost: 'cinema.temestudo.cloud',
   /** The include the vhost reads the port from (`../nginx/filmes.conf`):
    * the upstream of that port, which keeps connections to it open. The swap
    * writes it with a comment that carries the address it reads the live port
@@ -231,10 +236,15 @@ function setAppEnv(
 mv -f ${APP_ENV}.new ${APP_ENV}`
 }
 
-/** The volume and users.sqlite's place in it, in `app.env`. */
+/** The app's own address: the Google, Trakt and MCP redirects, the Link
+ * da Sessão and push are built from it. */
+const APP_ORIGIN = `https://${APP.host}`
+
+/** The volume, users.sqlite's place in it and the app's address, in
+ * `app.env`. */
 function volumeStep(paths: VpsPaths) {
-  return String.raw`${ensureVolume(paths)}${setAppEnv({ FILMES_USERS_DB: USERS_DB })}
-echo "users.sqlite is ${USERS_DB}."
+  return String.raw`${ensureVolume(paths)}${setAppEnv({ APP_ORIGIN, FILMES_USERS_DB: USERS_DB })}
+echo "users.sqlite is ${USERS_DB}; the app is ${APP_ORIGIN}."
 `
 }
 

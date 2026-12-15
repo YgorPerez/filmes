@@ -19,7 +19,7 @@ import {
   type MouseEvent,
 } from 'react'
 import { buttonVariants, controlValues } from './session-actions'
-import { FIELD, formButtonClass } from './ds/button-class'
+import { FIELD, formButtonClass, PRESSED_PILL } from './ds/button-class'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
@@ -38,7 +38,7 @@ import {
   SheetWanted,
   type ListLink,
 } from './household-settings'
-import { MarkText, PRESSED_PILL } from './ds/option'
+import { MarkText } from './ds/option'
 import { useMutationSubmit } from './mutation-submit'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" and her own Letterboxd or Trakt. She may not know the
@@ -53,12 +53,12 @@ const GUEST_JOIN = {
   join: 'Entrar na noite',
   joining: 'Entrando…',
   lead: (owner: string | null) =>
-    `Você entra na lista desta noite e o filmes começa a guardar o seu gosto. ${capitalized(who(owner))} pode tirar você da lista depois.`,
+    `Você entra na lista desta noite e o Finder começa a guardar o seu gosto. ${capitalized(who(owner))} pode tirar você da lista depois.`,
   refusals: {
     nome: 'Escreva o seu nome.',
     longo: 'Esse nome é comprido demais: use até 40 letras.',
     existe:
-      'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
+      'Esse nome já é de outra pessoa no Finder: acrescente um sobrenome.',
     // Without the name (an old link's `quem`): the line says it plainly.
     presente: 'Esse nome já está na lista: toque no nome acima.',
     limite:

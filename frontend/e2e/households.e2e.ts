@@ -4,7 +4,7 @@
 // pages are made for. `E2E_SCREENSHOTS=<folder>` saves a capture of each
 // screen there.
 
-import { listSessions } from '@filmes/engine'
+import { listSessions, pairTv, tvDebrid } from '@filmes/engine'
 import {
   callPresente,
   engineRun,
@@ -90,6 +90,47 @@ test('a Dono who is not in a Casa gets the lost page for it', async ({
   )
   await expect(page.getByRole('link', { name: 'Ver as Casas' })).toBeVisible()
   await snap(page, info, 'casa-perdida')
+})
+
+test('a Casa keeps its debrid key write-only and lets a Dono replace or remove it', async ({
+  page,
+}, info) => {
+  const slug = await newCasa(
+    page,
+    `Debrid ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
+    [],
+  )
+  const section = page.getByRole('region', { name: 'Serviço de debrid' })
+  await expect(section).toContainText(
+    'Só um Dono da Casa pode trocar ou remover.',
+  )
+  await section
+    .getByRole('combobox', { name: 'Serviço' })
+    .selectOption('torbox')
+  await section.getByLabel('Chave do serviço').fill('fake-tv-debrid-token')
+  await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
+  await expect(notice(page)).toHaveText('Serviço de debrid salvo.')
+  await expect(section).toContainText('TorBox configurado em')
+  await expect(section).not.toContainText('fake-tv-debrid-token')
+  await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
+  await snap(page, info, 'casa-debrid-configurado')
+
+  // Only a TV paired with the Casa gets the key back.
+  const tv = await engineRun((engine) =>
+    engine.run(pairTv(slug), { owner: 'bruno' }),
+  )
+  const credential = await engineRun(
+    (engine) => engine.run(tvDebrid(tv.deviceToken)),
+    { FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key' },
+  )
+  expect(credential).toEqual({
+    debrid: { service: 'torbox', key: 'fake-tv-debrid-token' },
+  })
+
+  await section.getByRole('button', { name: 'Remover chave' }).click()
+  await expect(notice(page)).toHaveText('Chave do serviço removida.')
+  await expect(section).not.toContainText('TorBox configurado em')
+  await snap(page, info, 'casa-debrid-removido')
 })
 
 test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa', async ({
@@ -234,3 +275,65 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   ).not.toBeChecked()
   await snap(page, info, 'casa-servicos-gravados')
 })
+
+test('the TV QR survives Google login and the Casa can disconnect the TV', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'One grant on the shared Casa')
+  const start = await page.request.post('/api/tv/codigo')
+  expect(start.status()).toBe(200)
+  const { code, url, pollToken } = (await start.json()) as {
+    code: string
+    url: string
+    pollToken: string
+  }
+  await page.goto(url)
+  await expect(page).toHaveURL(new RegExp('/entrar.*' + code))
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page.getByLabel('Código da TV')).toHaveValue(code)
+  await page
+    .getByRole('combobox', { name: 'Casa' })
+    .selectOption('casa-do-bruno')
+  await snap(page, info, 'tv')
+  await page.getByRole('button', { name: 'Conectar TV' }).click()
+  await expect(notice(page)).toHaveText('TV conectada.')
+  const grant = await page.request.post('/api/tv/token', {
+    headers: { Authorization: 'Bearer ' + pollToken },
+  })
+  expect(grant.status()).toBe(200)
+  const { deviceToken } = (await grant.json()) as { deviceToken: string }
+  const profiles = () =>
+    page.request.get('/api/tv/perfis', {
+      headers: { Authorization: 'Bearer ' + deviceToken },
+    })
+  expect((await profiles()).status()).toBe(200)
+  await snap(page, info, 'tv-connected')
+  await page.getByRole('button', { name: 'Desconectar TV' }).click()
+  await expect(notice(page)).toHaveText('TV desconectada.')
+  expect((await profiles()).status()).toBe(401)
+})
+
+test(
+  'the manual TV code fits on the phone and an unknown code can be corrected',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/tv')
+    const code = page.getByLabel('Código da TV')
+    await reactHydrated(code)
+    await code.fill('00000000')
+    await page
+      .getByRole('combobox', { name: 'Casa' })
+      .selectOption('casa-do-bruno')
+    expect(
+      await code.evaluate((input) => input.clientWidth >= input.scrollWidth),
+    ).toBe(true)
+    await snap(page, info, 'manual-tv')
+    await page.getByRole('button', { name: 'Conectar TV' }).click()
+    await expect(page.getByRole('alert')).toContainText(
+      'O código não vale mais',
+    )
+  },
+)

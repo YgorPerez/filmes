@@ -914,7 +914,7 @@ const take = (
 
 const inMaintenance = engineError(
   'maintenance',
-  'O filmes está em manutenção e não grava nada agora. Tente de novo em alguns minutos.',
+  'O Finder está em manutenção e não grava nada agora. Tente de novo em alguns minutos.',
 )
 
 const refused = (perMinute: number) =>

@@ -1,4 +1,4 @@
-# Each push to master publishes the app at https://cinema.temestudo.cloud
+# Each push to master publishes the app at https://finder.temestudo.cloud
 # (#79, ADR 0006), modeled on pesquisa-relacionamentos' `deploy.yml`. The
 # `build` job runs the frontend's types and tests, builds it, and pushes the
 # image to the registry (ghcr.io/ygorperez/filmes-app:sha-<sha>): the VPS,
@@ -133,7 +133,7 @@ jobs:
     timeout-minutes: 15
     environment:
       name: production
-      url: https://cinema.temestudo.cloud
+      url: https://finder.temestudo.cloud
     defaults:
       run:
         working-directory: frontend
@@ -152,7 +152,7 @@ jobs:
       - name: Watch the TTFB
         continue-on-error: true
         run: |
-          nohup node scripts/ttfb.ts watch https://cinema.temestudo.cloud/entrar ttfb.log > /dev/null 2>&1 &
+          nohup node scripts/ttfb.ts watch https://finder.temestudo.cloud/entrar ttfb.log > /dev/null 2>&1 &
           sleep 15
 
       - name: Publish to the VPS
@@ -172,7 +172,7 @@ jobs:
       # it cites arrives with its own type, and http leads to https with the
       # query kept.
       - name: Verify the live site
-        run: node scripts/check-live.ts cinema.temestudo.cloud "$GITHUB_SHA"
+        run: node scripts/check-live.ts finder.temestudo.cloud "$GITHUB_SHA" cinema.temestudo.cloud
 
       - name: Report the TTFB
         if: always()
@@ -206,7 +206,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: production
-      url: https://cinema.temestudo.cloud
+      url: https://finder.temestudo.cloud
     defaults:
       run:
         working-directory: frontend
@@ -234,4 +234,4 @@ jobs:
           fi
 
       - name: Verify the live site
-        run: node scripts/check-live.ts cinema.temestudo.cloud "$GITHUB_SHA"
+        run: node scripts/check-live.ts finder.temestudo.cloud "$GITHUB_SHA" cinema.temestudo.cloud

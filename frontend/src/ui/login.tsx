@@ -22,6 +22,7 @@ import { Alert, PlainNotice } from './ds/notice'
 import { SiteFooter } from './feed'
 import { Slip, PageHead } from './ds/page-head'
 import { BrandBar } from './outside-shell'
+import { Logo } from './ds/logo'
 import { ShadcnButton as Button } from './shadcn/button'
 import { buttonClass, formButtonClass } from './ds/button-class'
 import type {
@@ -43,14 +44,14 @@ import type { ReactNode } from 'react'
 // The pages without a Dono, so outside the app shell: `/entrar`, and `/trakt` before the login (a Dono sees it in the
 // shell).
 //
-// `/entrar`: the bar with "filmes", what filmes is (#921) and one raised
+// `/entrar`: the bar with the Finder mark, what Finder is (#921) and one raised
 // card with the one brand button (#1035, the Sala de cinema system). The button is a link, since `/auth/google` answers a GET with the
 // redirect to Google. When sign-in is off here the orange button says
 // "Tentar de novo" (#345): the retry is the only thing to do there, and the
 // same link lands on Google once the server has sign-in again, or back on
 // this refusal. Both pages end with the footer that
 // links the sources' credits. On `/entrar` the bar and the footer take the
-// card's 464px, so "filmes" sits over the card's left edge.
+// card's 464px, so the mark sits over the card's left edge.
 
 /** Under the title: the refusal, the deleted Conta, or the lead. */
 function LoginLead({
@@ -70,7 +71,7 @@ function LoginLead({
   )
 }
 
-/** What filmes is, above the card (#921): one sentence, a small Cartaz,
+/** What Finder is, above the card (#921): one sentence, a small Cartaz,
  * the way to a whole one (#1178: "Ver um exemplo", a made-up night's
  * Cartaz on a page of its own, so its weight stays out of `/entrar`) and
  * the three steps of a night. The Cartaz is drawn, not a screenshot, so
@@ -337,10 +338,9 @@ const CLAIM_KEEPER = {
 
 /** The page the link opens. */
 const CLAIM_LANDING = {
-  brand: 'filmes',
   title: (name: string) => `Você é ${name}?`,
   lead: (name: string) =>
-    `Entre com a sua conta Google para ficar com a Pessoa ${name} no filmes. As Notas, os Vetos e as Sessões passam a ser seus.`,
+    `Entre com a sua conta Google para ficar com a Pessoa ${name} no Finder. As Notas, os Vetos e as Sessões passam a ser seus.`,
   google: 'Entrar com Google',
   closedTitle: 'Este link não vale mais',
   closed: {
@@ -355,7 +355,7 @@ const CLAIM_LANDING = {
     notas:
       'A sua conta já tem uma Pessoa com Notas, e cada conta fica com uma só. Entre com outra conta Google, ou avise quem mandou o link.',
     email:
-      'Outra Pessoa do filmes já tem o e-mail desta conta Google. Entre com outra conta.',
+      'Outra Pessoa do Finder já tem o e-mail desta conta Google. Entre com outra conta.',
   } satisfies Record<ClaimRefusal, string>,
   unavailable: 'Não deu para abrir o link agora. Tente de novo daqui a pouco.',
 } as const
@@ -463,8 +463,8 @@ export function ClaimLanding({
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="bg-case">
-        <p className="mx-auto flex min-h-[56px] max-w-[464px] items-center px-2xl font-display text-brand text-case-ink">
-          {CLAIM_LANDING.brand}
+        <p className="mx-auto flex min-h-[56px] max-w-[464px] items-center px-2xl text-case-ink">
+          <Logo height={24} />
         </p>
       </header>
       <main className="mx-auto w-full max-w-[464px] px-2xl pt-14 pb-3xl sm:pt-24">
@@ -552,14 +552,12 @@ export function ClaimLinkRow({ slug, name }: { slug: string; name: string }) {
 }
 
 const CREDITS_PAGE = {
-  brand: 'filmes',
-  home: 'filmes, início',
   title: 'Créditos',
   lead: 'Os filmes, as capas e as notas vêm destas fontes. O aviso que cada uma pede fica aqui, não nos cards. Só a JustWatch aparece também em Onde assistir.',
   sources: 'Fontes',
 } as const
 
-/** What filmes takes from each source of the engine's `CREDITS`. */
+/** What Finder takes from each source of the engine's `CREDITS`. */
 const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   IMDb: 'Os filmes, o elenco, a nota e os votos, e as notas que cada Pessoa importa.',
   TMDB: 'As capas, os títulos em português e as sinopses.',
@@ -587,10 +585,10 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   YouTube: 'Os trailers, pelo link do card.',
 }
 
-// `/creditos` (#292): every source filmes reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms
+// `/creditos` (#292): every source Finder reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms
 // ask for, word for word (`CREDITS` in the engine), its addresses as links. Open to anyone and reached from every
 // page's footer: the route puts it in the app shell for a Dono and in `OutsideShell` for anyone else. TMDB's terms
-// also ask for its logo, smaller than the "filmes" of the bar: its approved short logo, 14px high, is TMDB's name in
+// also ask for its logo, smaller than the Finder mark of the bar: its approved short logo, 14px high, is TMDB's name in
 // the heading.
 
 /** TMDB's approved "blue short" logo

@@ -1,5 +1,17 @@
-import { Effect, Result } from 'effect'
-import { authorOf, DataStore } from '../data/DataStore.ts'
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import { Effect, Redacted, Result } from 'effect'
+import {
+  authorOf,
+  DataStore,
+  readAccounts,
+  writeAccounts,
+} from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { casefold, personSlug, pyStrip } from '../compat/text.ts'
 import { readPeople, resolvePerson } from '../people/people.ts'
@@ -10,8 +22,10 @@ import {
 } from '../recommendation/programs.ts'
 import {
   type Environment,
+  Environment as RuntimeEnvironment,
   engineError,
   type EngineError,
+  Today,
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { claimedSet, followAcross } from '../social/profile.ts'
@@ -127,7 +141,7 @@ const nameOf = (raw: string) => {
 }
 
 /** One commit, by the Dono, that changes the Casa she can see. */
-const change = <A>(
+export const change = <A>(
   slug: string,
   message: string,
   use: (
@@ -209,6 +223,181 @@ export const readHousehold = (input: {
   Effect.flatMap(requester, (dono) =>
     Effect.map(visible(input.household, dono), toJson),
   )
+
+export const DEBRID_SERVICES = [
+  'real-debrid',
+  'torbox',
+  'alldebrid',
+  'premiumize',
+] as const
+export type DebridService = (typeof DEBRID_SERVICES)[number]
+
+export interface HouseholdDebridStatus {
+  readonly service: DebridService
+  readonly configuredOn: string
+}
+
+interface HouseholdDebridRow extends HouseholdDebridStatus {
+  readonly nonce: string
+  readonly tag: string
+  readonly ciphertext: string
+}
+
+const debridRow = (
+  db: DatabaseSync,
+  household: string,
+): HouseholdDebridRow | null => {
+  const row = db
+    .prepare(
+      'SELECT service, configured_on, nonce, tag, ciphertext FROM household_debrid WHERE household = ?',
+    )
+    .get(household)
+  return row === undefined
+    ? null
+    : {
+        service: String(row['service']) as DebridService,
+        configuredOn: String(row['configured_on']),
+        nonce: String(row['nonce']),
+        tag: String(row['tag']),
+        ciphertext: String(row['ciphertext']),
+      }
+}
+
+const debridKeyBytes = (secret: string) =>
+  createHash('sha256').update(secret, 'utf8').digest()
+
+const encryptionKey = Effect.gen(function* () {
+  const env = yield* RuntimeEnvironment
+  if (env.debridKey === undefined)
+    return yield* engineError(
+      'invalid_usage',
+      'não foi possível usar o serviço de debrid: FILMES_DEBRID_CHAVE não configurada',
+    )
+  return debridKeyBytes(Redacted.value(env.debridKey))
+})
+
+/** The Casa's service and configuration date; the key is never read back. */
+export const readHouseholdDebrid = (input: {
+  readonly household: string
+}): Effect.Effect<
+  HouseholdDebridStatus | null,
+  EngineError,
+  DataStore | Run | Environment
+> =>
+  Effect.gen(function* () {
+    const dono = yield* requester
+    yield* visible(input.household, dono)
+    return yield* readAccounts((db) => {
+      const row = debridRow(db, input.household)
+      return row === null
+        ? null
+        : { service: row.service, configuredOn: row.configuredOn }
+    })
+  })
+
+export const setHouseholdDebrid = (input: {
+  readonly household: string
+  readonly service: DebridService
+  readonly key: string
+}): Effect.Effect<
+  HouseholdDebridStatus,
+  EngineError,
+  DataStore | Run | Environment | Sqlite | Today
+> =>
+  Effect.gen(function* () {
+    const dono = yield* requester
+    yield* visible(input.household, dono)
+    if (!(DEBRID_SERVICES as readonly string[]).includes(input.service))
+      return yield* engineError('invalid_usage', 'serviço de debrid inválido')
+    if (input.key.length === 0 || input.key.length > 8192)
+      return yield* engineError(
+        'invalid_usage',
+        'a chave do serviço é inválida',
+      )
+    const key = yield* encryptionKey
+    const today = yield* Today
+    const configuredOn = yield* today.date
+    const nonce = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', key, nonce)
+    const ciphertext = Buffer.concat([
+      cipher.update(input.key, 'utf8'),
+      cipher.final(),
+    ])
+    yield* writeAccounts((db) => {
+      db.prepare(
+        `INSERT INTO household_debrid (household, service, configured_on, nonce, tag, ciphertext)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (household) DO UPDATE SET
+           service = excluded.service,
+           configured_on = excluded.configured_on,
+           nonce = excluded.nonce,
+           tag = excluded.tag,
+           ciphertext = excluded.ciphertext`,
+      ).run(
+        input.household,
+        input.service,
+        configuredOn,
+        nonce.toString('base64url'),
+        cipher.getAuthTag().toString('base64url'),
+        ciphertext.toString('base64url'),
+      )
+    })
+    return { service: input.service, configuredOn }
+  })
+
+interface DebridCredential {
+  readonly service: DebridService
+  readonly key: string
+}
+
+/** The clear key, for a caller that already proved its right to the Casa:
+ * only `tvDebrid`, after the device token of a TV paired with it. */
+export const debridCredentialOf = (
+  household: string,
+): Effect.Effect<
+  DebridCredential | null,
+  EngineError,
+  DataStore | Environment
+> =>
+  Effect.gen(function* () {
+    const row = yield* readAccounts((db) => debridRow(db, household))
+    if (row === null) return null
+    const key = yield* encryptionKey
+    const clear = yield* Effect.try({
+      try: () => {
+        const decipher = createDecipheriv(
+          'aes-256-gcm',
+          key,
+          Buffer.from(row.nonce, 'base64url'),
+        )
+        decipher.setAuthTag(Buffer.from(row.tag, 'base64url'))
+        const clear = Buffer.concat([
+          decipher.update(Buffer.from(row.ciphertext, 'base64url')),
+          decipher.final(),
+        ])
+        return clear.toString('utf8')
+      },
+      catch: () =>
+        engineError(
+          'invalid_usage',
+          'não foi possível abrir a chave do serviço de debrid',
+        ),
+    })
+    return { service: row.service, key: clear }
+  })
+
+export const removeHouseholdDebrid = (input: {
+  readonly household: string
+}): Effect.Effect<void, EngineError, DataStore | Run | Environment | Sqlite> =>
+  Effect.gen(function* () {
+    const dono = yield* requester
+    yield* visible(input.household, dono)
+    yield* writeAccounts((db) => {
+      db.prepare('DELETE FROM household_debrid WHERE household = ?').run(
+        input.household,
+      )
+    })
+  })
 
 /** The Casas the Pessoa (the Dono when none) is in that the Dono is in
  * too, by name. */
@@ -368,7 +557,7 @@ export const deleteHousehold = (input: {
 }): Effect.Effect<
   { readonly household: string },
   WriteError,
-  DataStore | Run
+  DataStore | Run | Environment | Sqlite
 > =>
   change(input.household, 'excluir', (h) =>
     Effect.gen(function* () {
@@ -378,6 +567,14 @@ export const deleteHousehold = (input: {
       yield* store.remove(householdOffersFile(h.slug))
       return { household: h.slug }
     }),
+  ).pipe(
+    Effect.tap((deleted) =>
+      writeAccounts((db) => {
+        db.prepare('DELETE FROM household_debrid WHERE household = ?').run(
+          deleted.household,
+        )
+      }),
+    ),
   )
 
 // The Lista da Casa [household list] (#502): the films a Casa wants to see ("queremos ver"). Any member puts a film

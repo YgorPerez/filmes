@@ -15,8 +15,7 @@ import {
   filtersOn,
   OTHER_FILTERS,
   type OtherFilter,
-  RATING_MODE_PATH,
-  ratingModeHref,
+  rateModeHref,
   searchOnly,
   GALLERY_PARAMS,
   LIST_GROUPS,
@@ -41,7 +40,6 @@ import {
   type WatchlistMarks,
   listGroups,
   LIST_FILTERS,
-  GALLERY_RATING,
 } from './gallery-query'
 import { AppLink, Button, IconButton } from './ds/button'
 import {
@@ -55,7 +53,6 @@ import {
   useCallback,
   useEffect,
   useState,
-  useId,
 } from 'react'
 import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
@@ -69,7 +66,7 @@ import {
   TriToggle,
 } from './list-filters'
 import { ServiceLogo, ExploreTabs } from './explore-tabs'
-import { controlValues, shelvesOf, buttonVariants } from './session-actions'
+import { controlValues, shelvesOf } from './session-actions'
 import { readGalleryCount } from '#/content/gallery'
 import {
   buttonClass,
@@ -90,188 +87,6 @@ import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import { SkeletonText } from './ds/skeleton'
 import type { MorePages } from './feed'
-import { SheetHeader } from './ds/sheet'
-import { RatingEnds } from './rating-scale'
-
-// The 1–10 strip of the Galeria's rating mode (#569): the Nota of the film
-// the Dono tapped, and "Não vi". Seen is said with a Nota (#1542): "Vi,
-// sem nota" and "Já vi, mas reveria" are only the swipe's. While it is open the
-// digits rate (1 to 9, and 0 for 10) and Esc closes it, unless the focus
-// is in a field. It is a dialog (#1558), named by its heading, "Nota de"
-// and the film (#1600), and closing it gives the focus back to the poster. A piece of its own, so the per-Session "Quem já viu?"
-// grid (#543) can take it.
-
-/** A digit key's Nota: 1 to 9, and 0 for 10. */
-const digitRating = (key: string) =>
-  /^[0-9]$/.test(key) ? (key === '0' ? 10 : Number(key)) : null
-
-const inField = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  target.closest('input, select, textarea') !== null
-
-/** The digits and Esc while the strip is open. */
-function useKeys(onRate: (n: number) => void, onClose: () => void) {
-  useEffect(() => {
-    const listen = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return
-      if (inField(event.target)) return
-      if (event.key === 'Escape') return onClose()
-      const rating = digitRating(event.key)
-      if (rating === null) return
-      event.preventDefault()
-      onRate(rating)
-    }
-    document.addEventListener('keydown', listen)
-    return () => document.removeEventListener('keydown', listen)
-  }, [onRate, onClose])
-}
-
-/** The film's title, the dialog's heading and name (#1600), in the
- * sheets' own header (#1650): the handle, then the ✕ at the start. Pulled
- * out to the foot bar's edges, where a sheet's header sits. */
-function Head({
-  id,
-  title,
-  onClose,
-}: {
-  id: string
-  title: string
-  onClose: () => void
-}) {
-  return (
-    <div className="-mx-3 -mt-2">
-      <SheetHeader
-        heading={id}
-        closeLabel={GALLERY_RATING.close}
-        onClose={onClose}
-        title={
-          <>
-            <span className="sr-only">{GALLERY_RATING.stripLead} </span>
-            {title}
-          </>
-        }
-      />
-    </div>
-  )
-}
-
-/** The ten Notas, the one in the draft pressed. */
-function Digits({
-  value,
-  onRate,
-}: {
-  value?: number | 'seen'
-  onRate: (rating: number) => void
-}) {
-  return (
-    <div className="grid grid-cols-5 gap-xs min-[560px]:grid-cols-10">
-      {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-        <button
-          key={n}
-          type="button"
-          aria-label={GALLERY_RATING.ratingOf(n)}
-          aria-pressed={value === n}
-          onClick={() => onRate(n)}
-          className={buttonVariants({
-            variant: 'option',
-            className: 'px-0 tabular-nums',
-          })}
-        >
-          {n}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** The parent gives each film a strip of its own (`key`): it takes the
- * focus as it opens, without scrolling: on a bar stuck to the foot of the
- * screen, the browser scrolled to where the bar would be without sticking,
- * and the page jumped down (#968). A dialog (#1558): as it closes, the
- * focus goes back to what opened it (the poster, or its Já vi), when that
- * is still on the page and the focus was in the strip, or nowhere. */
-function useFocusOnOpen() {
-  const group = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const opener =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null
-    const strip = group.current
-    strip?.focus({ preventScroll: true })
-    return () => {
-      const now = document.activeElement
-      const lost = now === null || now === document.body || strip?.contains(now)
-      if (lost && opener?.isConnected) opener.focus({ preventScroll: true })
-    }
-  }, [])
-  return group
-}
-
-/** A button of the row under the digits. */
-function Option({
-  label,
-  pressed,
-  onClick,
-}: {
-  label: string
-  pressed?: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={buttonVariants({ variant: 'option' })}
-    >
-      {label}
-    </button>
-  )
-}
-
-export function RatingStrip({
-  title,
-  value,
-  onRate,
-  onSkip,
-  onClose,
-}: {
-  /** The film's title, as its poster says it. */
-  title: string
-  /** What the draft holds for the film already. */
-  value?: number | 'seen'
-  onRate: (rating: number) => void
-  /** "Não vi", in the rating mode. */
-  onSkip?: () => void
-  onClose: () => void
-}) {
-  const group = useFocusOnOpen()
-  const heading = useId()
-  useKeys(onRate, onClose)
-  return (
-    // Open in place, not modal: the strip sits on the poster or the bar
-    // (#1558), so the browser's dialog box styles are undone.
-    <dialog
-      open
-      ref={group}
-      tabIndex={-1}
-      aria-labelledby={heading}
-      className="static m-0 flex w-full max-w-none flex-col gap-sm border-0 bg-transparent p-0 text-inherit outline-none"
-    >
-      <Head id={heading} title={title} onClose={onClose} />
-      <div className="flex flex-col gap-1">
-        <Digits value={value} onRate={onRate} />
-        <RatingEnds />
-      </div>
-      {onSkip && (
-        <div className="flex flex-wrap gap-xs">
-          <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
-        </div>
-      )}
-    </dialog>
-  )
-}
 
 // The filter sheet's year shortcuts and offer types (#1177, map #1173). "Este ano" and "Ano passado" are one choice
 // of three, the year counted by the engine's Today. With a service on, "O que conta no serviço" says which offers
@@ -1588,7 +1403,7 @@ const SLOT =
   'inline-flex h-11 w-9.5 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink'
 
 /** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
- * beside "Já vi", a toggle for her Lista do filmes, filled while on it.
+ * beside "Já vi", a toggle for her Lista do Finder, filled while on it.
  * A film only an imported list has gets none: the menu says where to
  * take it off. */
 function WantToWatch({
@@ -1826,7 +1641,7 @@ type GalleryPosterProps = {
   onUndo?: () => void
   /** The list it is on now (#566): `filmes`, a service, or null. */
   list: string | null
-  /** Puts it on her Lista do filmes or takes it off; none before the
+  /** Puts it on her Lista do Finder or takes it off; none before the
    * script. */
   onList?: () => void
   /** The Indicação's rows (#567); none, no rows. */
@@ -1889,6 +1704,11 @@ function GalleryPosterLink({
   )
 }
 
+// The strip opens only on a tap, so Explorar's chunk leaves it out (#1803).
+const RatingStrip = lazy(async () => ({
+  default: (await import('./rating-strip')).RatingStrip,
+}))
+
 /** The foot of the screen where an open strip or a refusal sits: the
  * raised tone, the sheet's rounded top, over the safe area. */
 export const FOOT =
@@ -1918,13 +1738,15 @@ function SeenSheet({
         </p>
       )}
       {film !== null && (
-        <RatingStrip
-          key={film.id}
-          title={film.title}
-          value={mark ?? undefined}
-          onRate={onSay}
-          onClose={onClose}
-        />
+        <Suspense>
+          <RatingStrip
+            key={film.id}
+            title={film.title}
+            value={mark ?? undefined}
+            onRate={onSay}
+            onClose={onClose}
+          />
+        </Suspense>
       )}
     </div>
   )
@@ -2421,16 +2243,40 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
   )
 }
 
-/** Dar notas (#1478): the rating mode of the same filters. */
-function RateLink({ search }: { search: GallerySearch }) {
-  const { visto: _v, ...filters } = search
+// The mode switch (#1803): Explorar and Dar notas, its rating mode, in the same place on both, at the right of the
+// title. Each is a link to the other's address with the same search, filters, Destaques and order (`rateModeHref`,
+// `exploreModeHref`), so it works before the JavaScript and the browser's Back walks back through the switches.
+
+export function ModeSwitch({
+  current,
+  explore,
+  rate,
+}: {
+  current: 'explore' | 'rate'
+  /** Explorar's address of the query on now. */
+  explore: string
+  /** Dar notas' address of it. */
+  rate: string
+}) {
   return (
-    <AppLink
-      href={ratingModeHref(filters, RATING_MODE_PATH)}
-      className="inline-flex min-h-11 shrink-0 items-center text-control-s text-brand-ink underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-    >
-      {GALLERY.rate}
-    </AppLink>
+    <div className="w-max">
+      <SegmentedLinks
+        label={GALLERY.modes.label}
+        scroll
+        options={[
+          {
+            href: explore,
+            label: GALLERY.modes.explore,
+            current: current === 'explore',
+          },
+          {
+            href: rate,
+            label: GALLERY.modes.rate,
+            current: current === 'rate',
+          },
+        ]}
+      />
+    </div>
   )
 }
 
@@ -2600,7 +2446,7 @@ function ResultsHeader({
   search,
   go,
 }: Pick<ResultsProps, 'gallery' | 'search' | 'go'>) {
-  /* The count, Dar notas beside it (#1594), and Ordenar at the end
+  /* The count, and Ordenar at the end
           of the line (#1558), the chips' row above kept to the filters.
           Positioned: on the phone, Ordenar's menu spans this line. */
   return (
@@ -2614,7 +2460,6 @@ function ResultsHeader({
             {GALLERY.count(gallery.total)}
           </p>
         )}
-        <RateLink search={search} />
         <div className="ml-auto min-w-0">
           <GallerySortMenu search={search} go={go} end />
         </div>
@@ -2662,6 +2507,29 @@ function KindSwitch({
   )
 }
 
+/** Explorar's tabs, with the mode switch at the right of the title (#1803). */
+function CatalogTabs({
+  search,
+  arrivals,
+}: {
+  search: GallerySearch
+  arrivals: boolean
+}) {
+  return (
+    <ExploreTabs
+      current="catalog"
+      arrivals={arrivals}
+      aside={
+        <ModeSwitch
+          current="explore"
+          explore={galleryHref(search)}
+          rate={rateModeHref(search)}
+        />
+      }
+    />
+  )
+}
+
 function CatalogFilters({
   gallery,
   search,
@@ -2675,7 +2543,7 @@ function CatalogFilters({
 }) {
   return (
     <>
-      <ExploreTabs current="catalog" arrivals={arrivals} />
+      <CatalogTabs search={search} arrivals={arrivals} />
       {/* The search and Filmes · Séries on one row, also on the phone
           (#1599), so the first posters come into the first half of the
           screen. */}

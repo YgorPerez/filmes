@@ -60,7 +60,6 @@ import {
   createHousehold,
   personImports,
   readVisiblePeople,
-  stremioConnect,
   swipeTutorialDone,
   swipeTutorialSeen,
   choiceSettings,
@@ -74,6 +73,9 @@ import {
   recommend,
   type RecommendRequest,
   previewLinkWeight,
+  audioProfile,
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
 import {
@@ -409,7 +411,7 @@ describe('actions', () => {
 
   // Watchlist
 
-  // The Lista do filmes (#564): the Watchlist kept in filmes, in the
+  // The Lista do Finder (#564): the Watchlist kept in filmes, in the
   // Pessoa's file. Teo has no Nota, so his only Evidence on Jardim Suspenso
   // (tt9000301) is what his lists give.
 
@@ -637,9 +639,35 @@ Amiga da faculdade.
       "---\nname: Ana\nopen_questions:\n- {text: Curte X?, date: '2026-01-01', skips: 1}\n- {text: curte x?, date: '2026-01-02', skips: 1}\n---\n",
       "pergunta aberta repetida: 'curte x?'",
     ],
+    [
+      'an audio_profile that is not a map',
+      '---\nname: Ana\naudio_profile: en\n---\n',
+      'audio_profile: informe um mapa',
+    ],
+    [
+      'an audio_profile with an unknown language',
+      '---\nname: Ana\naudio_profile:\n  subtitle_language: xx\n---\n',
+      'audio_profile: idioma de legenda inválido',
+    ],
   ]
 
   describe('reading the Pessoas', () => {
+    test('an audio_profile with some keys keeps the default in the others', async () => {
+      const fixture = useFixture()
+      write(
+        fixture,
+        'ana',
+        '---\nname: Ana\naudio_profile:\n  subtitle_size: large\n---\n',
+      )
+
+      expect(
+        (await fixture.ok(audioProfile({ person: 'ana' }))).profile,
+      ).toEqual({
+        ...DEFAULT_AUDIO_PROFILE,
+        subtitleSize: 'large',
+      })
+    })
+
     test.each(INVALID_FILES)('%s is invalid_data', async (_, text, message) => {
       const fixture = useFixture()
       write(fixture, 'ana', text)
@@ -872,8 +900,7 @@ Amiga da faculdade.
   // Acesso to (#920, map #919; the rule of #516): the Casa's "Pôr na Casa",
   // the Presentes of a new Session and of Editar Presentes, and the /pessoas
   // list read `readVisiblePeople`; Comparar picks from the Compatibilidade;
-  // Avaliar, the imports of another Pessoa and the Stremio add-on name her by
-  // slug, which `resolvePerson` refuses for another Conta's Pessoa.
+  // Avaliar and the imports of another Pessoa name her by slug, which `resolvePerson` refuses for another Conta's Pessoa.
 
   /** Ana's Conta with a Pessoa she keeps (Caio), and Beto's Conta. */
   const twoAccounts = async (fixture: Fixture) => {
@@ -923,7 +950,7 @@ Amiga da faculdade.
         ).toBe('unknown_person')
     })
 
-    test('Avaliar, the imports and the Stremio add-on refuse another Conta’s Pessoa', async () => {
+    test('Avaliar and the imports refuse another Conta’s Pessoa', async () => {
       const fixture = useFixture()
       const { beto } = await twoAccounts(fixture)
       const run: Fixture['run'] = (effect) => fixture.run(effect, {}, beto.as)
@@ -933,9 +960,6 @@ Amiga da faculdade.
           'unknown_person',
         )
         expect(await codeOf(run(personImports(person)))).toBe('unknown_person')
-        expect(
-          await codeOf(run(stremioConnect({ person, author: AUTHOR }))),
-        ).toBe('unknown_person')
       }
     })
   })
@@ -1367,5 +1391,82 @@ describe('taste', () => {
         (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
       ).toEqual({})
     })
+  })
+
+  test('Perfil de reprodução: reads defaults and saves per-Pessoa preferences in her file', async () => {
+    const fixture = useFixture()
+
+    expect(await fixture.ok(audioProfile({ person: 'iara' }))).toEqual({
+      person: 'iara',
+      name: 'Iara',
+      profile: DEFAULT_AUDIO_PROFILE,
+    })
+
+    const profile = {
+      ...DEFAULT_AUDIO_PROFILE,
+      preferredAudioLanguage: 'en',
+      fallbackAudioLanguage: 'pt-BR',
+      subtitleLanguage: 'es',
+      subtitlesOnlyWhenAudioDiffers: false,
+      subtitleSize: 'large' as const,
+      subtitleStyle: 'yellow' as const,
+    }
+    await fixture.ok(audioProfileSet({ person: 'iara', profile }))
+
+    expect(await fixture.ok(audioProfile({ person: 'iara' }))).toEqual({
+      person: 'iara',
+      name: 'Iara',
+      profile,
+    })
+    expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
+      preferred_audio_language: 'en',
+      fallback_audio_language: 'pt-BR',
+      subtitle_language: 'es',
+      subtitles_only_when_audio_differs: false,
+      subtitle_size: 'large',
+      subtitle_style: 'yellow',
+    })
+  })
+
+  test('Perfil de reprodução: saving the same profile writes nothing, and the default leaves the file clean', async () => {
+    const fixture = useFixture()
+    const profile = { ...DEFAULT_AUDIO_PROFILE, subtitleSize: 'large' }
+
+    expect(
+      (await fixture.ok(audioProfileSet({ person: 'iara', profile }))).new,
+    ).toBe(true)
+    expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
+      subtitle_size: 'large',
+    })
+    expect(
+      (await fixture.ok(audioProfileSet({ person: 'iara', profile }))).new,
+    ).toBe(false)
+
+    await fixture.ok(
+      audioProfileSet({ person: 'iara', profile: DEFAULT_AUDIO_PROFILE }),
+    )
+    expect(frontmatter(fixture, 'iara').audio_profile).toBeUndefined()
+  })
+
+  test('Perfil de reprodução: rejects an unsupported language and subtitle style', async () => {
+    const fixture = useFixture()
+    const result = await fixture.run(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...DEFAULT_AUDIO_PROFILE, preferredAudioLanguage: 'xx' },
+      }),
+    )
+
+    expect(result.exitCode).toBe(2)
+    expect(JSON.stringify(result.output)).toContain('idioma')
+
+    const invalidStyle = await fixture.run(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...DEFAULT_AUDIO_PROFILE, subtitleStyle: 'purple' },
+      }),
+    )
+    expect(invalidStyle.exitCode).toBe(2)
+    expect(JSON.stringify(invalidStyle.output)).toContain('estilo de legenda')
   })
 })

@@ -72,7 +72,7 @@ export const ERROR_CODES = [
   'maintenance',
   // A Programa pessoal the Dono has not saved (#634).
   'unknown_program',
-  // A film on no Lista do filmes of hers (#564).
+  // A film on no Lista do Finder of hers (#564).
   'unknown_watchlist',
 ] as const
 
@@ -146,7 +146,7 @@ const ERROR_REASONS = [
   // she sees has (folded), and one with neither Clima nor Restrição.
   'program_name_taken',
   'empty_program',
-  // Taking off the Lista do filmes a film an import's watchlist has
+  // Taking off the Lista do Finder a film an import's watchlist has
   // (#564, `invalid_usage`): it is removed at that service.
   'imported_watchlist',
   // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the
@@ -461,6 +461,7 @@ export { Weights }
 //     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
 //     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
 //                        sources' API keys (environment only, never local.toml)
+//     FILMES_DEBRID_CHAVE the encryption key for Casa debrid credentials
 //     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
 //     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
 //                          key itself is never read here)
@@ -630,6 +631,8 @@ export interface EnvironmentShape {
   readonly sourceKeys: Readonly<
     Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>
   >
+  /** The key that encrypts Casa debrid credentials in users.sqlite. */
+  readonly debridKey: Redacted.Redacted<string> | undefined
   /** `FILMES_DATA_REMOTE`: where filmes-dados is pushed. Unset, nothing is
    * pushed (tests and local runs). */
   readonly dataRemote: string | undefined
@@ -839,6 +842,10 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     paths,
     weights,
     sourceKeys: readSourceKeys(get),
+    debridKey:
+      get('FILMES_DEBRID_CHAVE') === undefined
+        ? undefined
+        : Redacted.make(get('FILMES_DEBRID_CHAVE') as string),
     dataRemote: get('FILMES_DATA_REMOTE'),
     dataKey: dataKey === undefined ? undefined : Redacted.make(dataKey),
     ...options,

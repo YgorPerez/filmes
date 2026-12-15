@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  useEffect,
   useId,
   useState,
   useRef,
@@ -28,6 +29,7 @@ import { WATCH, asHeld } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
+  tvSubmit,
   householdDefaultsSubmit,
   householdListSubmit,
   householdActionSubmit,
@@ -48,7 +50,7 @@ import { Option } from './ds/option'
 import { ValidatedForm, useHydrated } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
 import { TargetField, type Describe } from './film-lookup'
-import { BusyLabel, AppLink } from './ds/button'
+import { BusyLabel, AppLink, Button } from './ds/button'
 import {
   HOUSEHOLD_DEFAULTS,
   HISTORY,
@@ -921,6 +923,96 @@ function HouseholdServicesSection({
   )
 }
 
+function HouseholdDebridFields({ busy }: { busy: boolean }) {
+  const copy = HOUSEHOLDS.page
+  // The key is write-only: once a post ends, the field forgets it.
+  const key = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!busy && key.current) key.current.value = ''
+  }, [busy])
+  return (
+    <>
+      <label className="flex flex-col gap-xs text-meta text-ink-2">
+        <span>{copy.debridService}</span>
+        <select name="servico-debrid" required className={FIELD}>
+          {Object.entries(copy.debridServices).map(([service, label]) => (
+            <option key={service} value={service}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-xs text-meta text-ink-2">
+        <span>{copy.debridKey}</span>
+        <input
+          ref={key}
+          className={FIELD}
+          type="password"
+          name="chave"
+          required
+          maxLength={8192}
+          autoComplete="new-password"
+          placeholder={copy.debridKeyHint}
+        />
+      </label>
+      <Submit disabled={busy}>
+        {busy ? copy.debridSaving : copy.debridSave}
+      </Submit>
+    </>
+  )
+}
+
+// The Casa's debrid service and key (#1812): the key is write-only, so the
+// page only says which service and since when.
+function HouseholdDebridSection({
+  household,
+  debrid,
+}: {
+  household: string
+  debrid: HouseholdPage['debrid']
+}) {
+  const copy = HOUSEHOLDS.page
+  return (
+    <Section id="debrid" title={copy.debrid}>
+      <div className="flex flex-col gap-md">
+        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+          {copy.debridLead}
+        </p>
+        {debrid !== null && (
+          <p className="text-meta text-ink-2">
+            {copy.debridConfigured(
+              copy.debridServices[debrid.service],
+              shortDate(debrid.configuredOn),
+            )}
+          </p>
+        )}
+        <ActionForm
+          slug={household}
+          action="debrid"
+          label={copy.debrid}
+          className="flex flex-col gap-md"
+          values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
+        >
+          {(busy) => <HouseholdDebridFields busy={busy} />}
+        </ActionForm>
+        {debrid !== null && (
+          <ActionForm
+            slug={household}
+            action="debrid-remover"
+            label={copy.debridRemove}
+          >
+            {(busy) => (
+              <Submit disabled={busy}>
+                {busy ? copy.debridRemoving : copy.debridRemove}
+              </Submit>
+            )}
+          </ActionForm>
+        )}
+      </div>
+    </Section>
+  )
+}
+
 function serviceGroups(services: HouseholdServices) {
   // A service TMDB lists under another id shows under the Casa's (#938).
   const held = new Set(services.chosen.map((s) => s.id))
@@ -1062,7 +1154,7 @@ function ActionForm({
 }: {
   values?: Record<string, string | undefined>
   slug: string
-  action: 'renomear' | 'por' | 'tirar' | 'excluir'
+  action: 'renomear' | 'por' | 'tirar' | 'excluir' | 'debrid' | 'debrid-remover'
   label: string
   className?: string
   children: (busy: boolean) => ReactNode
@@ -1492,6 +1584,7 @@ function HouseholdSections({
     <>
       <HouseholdHead notice={notice} refusal={refusal} />
       <Members household={household} self={self} />
+      <HouseholdTvs household={household} />
       {defaults && (
         <HouseholdDefaultsSection
           slug={household.household}
@@ -1503,6 +1596,10 @@ function HouseholdSections({
       <HouseholdServicesSection
         household={household.household}
         services={household.services}
+      />
+      <HouseholdDebridSection
+        household={household.household}
+        debrid={household.debrid}
       />
       {collection && (
         <HouseholdCollectionSection
@@ -1961,5 +2058,142 @@ export function ProgramList({
       </Items>
       {changed && <Restore />}
     </Panel>
+  )
+}
+
+function HouseholdTvs({ household }: { household: HouseholdPage }) {
+  return (
+    <Section id="tvs" title="Finder TV">
+      {household.tvs === null ? (
+        <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
+      ) : (
+        household.tvs.map(({ id, pairedOn }) => (
+          <ValidatedForm
+            key={id}
+            action="/tv"
+            submit={tvSubmit}
+            values={{ casa: household.household, tv: id }}
+            className="flex flex-wrap items-center justify-between gap-md"
+          >
+            {(busy) => (
+              <>
+                <p>
+                  TV {id.slice(-4).toUpperCase()} · conectada em{' '}
+                  {shortDate(pairedOn)}
+                </p>
+                <Button type="submit" variant="secondary" disabled={busy}>
+                  Desconectar TV
+                </Button>
+              </>
+            )}
+          </ValidatedForm>
+        ))
+      )}
+      <AppLink
+        href="/tv"
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-start px-0',
+        })}
+      >
+        Conectar uma TV
+      </AppLink>
+    </Section>
+  )
+}
+
+const pairingErrors = {
+  codigo: 'O código não vale mais. Confira o código na TV ou peça outro.',
+  casa: 'Não foi possível conectar a TV a essa Casa. Confira se você ainda faz parte dela.',
+  limite: 'Muitas tentativas. Tente de novo em um minuto.',
+}
+
+export function TvPairingScreen({
+  households,
+  code,
+  error,
+}: {
+  households: HouseholdEntry[] | null
+  code: string
+  error: keyof typeof pairingErrors | undefined
+}) {
+  return (
+    <Screen
+      title="Conectar o Finder TV"
+      lead="Confira o código na tela da sua TV e escolha a Casa de quem vai assistir."
+      back={{ href: '/casas', label: 'Casas' }}
+    >
+      {error && <Alert>{pairingErrors[error]}</Alert>}
+      {households === null ? (
+        <Alert>{HOUSEHOLDS.unavailable}</Alert>
+      ) : households.length === 0 ? (
+        <>
+          <p>Crie uma Casa para escolher quem pode assistir na TV.</p>
+          <AppLink
+            href={NEW_HOUSEHOLD_PATH}
+            className={buttonClass({ className: 'self-start' })}
+          >
+            {HOUSEHOLDS.create}
+          </AppLink>
+        </>
+      ) : (
+        <TvPairingForm households={households} code={code} />
+      )}
+    </Screen>
+  )
+}
+
+function TvPairingForm({
+  households,
+  code,
+}: {
+  households: HouseholdEntry[]
+  code: string
+}) {
+  return (
+    <ValidatedForm
+      action="/tv"
+      submit={tvSubmit}
+      className="flex w-full max-w-[60ch] flex-col gap-lg"
+    >
+      {(busy) => (
+        <>
+          <label className="flex flex-col gap-xs">
+            Código da TV
+            <input
+              className={`${FIELD} uppercase tracking-widest`}
+              name="codigo"
+              autoComplete="one-time-code"
+              autoCapitalize="characters"
+              required
+              minLength={8}
+              maxLength={8}
+              defaultValue={code}
+            />
+          </label>
+          <label className="flex flex-col gap-xs">
+            Casa
+            <select className={FIELD} name="casa" required defaultValue="">
+              <option value="" disabled>
+                Escolha uma Casa
+              </option>
+              {households.map((h) => (
+                <option key={h.household} value={h.household}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-body-m text-fg-2">
+            Quem usar esta TV poderá ver as sugestões de cada pessoa da Casa e
+            registrar filmes e notas em nome dela. Você pode desconectar a TV na
+            página da Casa.
+          </p>
+          <Button type="submit" disabled={busy}>
+            <BusyLabel busy={busy} label="Conectar TV" pending="Conectando…" />
+          </Button>
+        </>
+      )}
+    </ValidatedForm>
   )
 }

@@ -58,7 +58,6 @@ import {
   createHousehold,
   favoritesSet,
   markEpisodes,
-  stremioConnect,
   subscribePush,
   exportFilmList,
   exportRatings,
@@ -728,6 +727,30 @@ describe('restore', () => {
         households: 0,
         devices: 0,
       })
+    })
+
+    test('a package from before #1818 restores without its Stremio add-on', async () => {
+      const fixture = useFixture()
+      const ana = await signUp(fixture, 'Ana')
+      await fixture.ok(watch(ana.person, { film: 'tt9000101' }), {}, ana.as)
+      const members = unzipStored(await packageOf(fixture, ana))
+      const manifest = JSON.parse(String(members.get('manifest.json'))) as {
+        files: Array<{ path: string; kind: string }>
+      }
+      const stremio = `stremio/${ana.person}.json`
+      manifest.files.push({ path: stremio, kind: 'stremio' })
+      members.set('manifest.json', Buffer.from(JSON.stringify(manifest)))
+      members.set(stremio, Buffer.from('{"hash":"x","opened":[]}\n'))
+      const zip = zipOf([...members])
+
+      const report = await fixture.ok(
+        restoreMyData({ account: ana.account, zip }),
+        {},
+        ana.as,
+      )
+
+      expect(report.ignored.devices).toBe(1)
+      expect(fixture.docs.exists('stremio')).toBe(false)
     })
 
     test('her version of a fixed Programa comes in, unless the one restoring hid it (#1154)', async () => {
@@ -1637,8 +1660,8 @@ describe('my data', () => {
   // My data kinds
 
   // "Baixar meus dados" takes every kind of document the DataStore keeps of
-  // her (#928): her episode history, Favoritos, push subscriptions, Stremio
-  // add-on and the Casas she is a member of, besides the kinds of #605. The
+  // her (#928): her episode history, Favoritos, push subscriptions and the
+  // Casas she is a member of, besides the kinds of #605. The
   // audit reads the engine's source for every folder a codec writes under,
   // so a new per-Pessoa folder without an export kind fails here.
 
@@ -1685,7 +1708,6 @@ describe('my data', () => {
         {},
         as,
       )
-      await fixture.ok(stremioConnect({ person }), {}, as)
       const { household: slug } = await fixture.ok(
         createHousehold({ name: `Casa de ${person}` }),
         {},
@@ -1706,7 +1728,6 @@ describe('my data', () => {
       'episodes/ana.md': 'episodes',
       'favorites/ana.json': 'favorites',
       'push/ana.json': 'push',
-      'stremio/ana.json': 'stremio',
       'households/casa-de-ana.md': 'households',
       'household-collections/casa-de-ana.json': 'household-collections',
     })

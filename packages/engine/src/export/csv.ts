@@ -210,7 +210,7 @@ const letterboxdFile: FileWriter = (slug) =>
   })
 
 // Her Watchlist as the CSV Letterboxd's watchlist importer reads (letterboxd.com/about/importing-data, #1301): the
-// films on her current Watchlist, of any source (the latest import of each, the Lista do filmes), without the ones
+// films on her current Watchlist, of any source (the latest import of each, the Lista do Finder), without the ones
 // she saw, as Só das listas reads it. One row per film: imdbID, by which Letterboxd finds it, and Title and Year
 // from the Catálogo, blank outside it. The latest entry first.
 

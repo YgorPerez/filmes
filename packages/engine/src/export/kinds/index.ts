@@ -171,10 +171,6 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'push',
     'os aparelhos que recebem os Avisos de cada Pessoa sua, com os tipos que cada um aceita.',
   ),
-  personal(
-    'stremio',
-    'o add-on do Stremio de cada Pessoa sua (só o hash do link, que não abre nada) e os filmes abertos nele.',
-  ),
   sessions,
   ...HOUSEHOLD_KINDS,
   ...SOCIAL_KINDS,
@@ -260,7 +256,7 @@ const json = (value: unknown) =>
 const readme = (documents: readonly Document[]) => {
   const present = new Set(documents.map((d) => d.kind))
   const lines = [
-    'Seus dados no filmes (cinema.temestudo.cloud), como estavam ao baixar.',
+    'Seus dados no Finder (finder.temestudo.cloud), como estavam ao baixar.',
     '',
     'account.json: a sua Conta (id, e-mail, data de criação) e as Pessoas a que ela tem acesso (self é você; keeper, uma Pessoa de que você cuida).',
     'manifest.json: a lista dos arquivos deste ZIP, com o tipo de cada um; a versão diz o formato.',

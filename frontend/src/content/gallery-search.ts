@@ -1474,6 +1474,27 @@ export function ratingModeHref(
   return text === '' ? path : `${path}?${text}`
 }
 
+// The mode switch (#1803): Explorar and Dar notas are one grid in two modes, and switching keeps the search, the
+// filters, the Destaques and the order. Dar notas shows only what she has not seen, so Já vi and Onde assistir stay
+// behind; the Sagas shelf and Pronto's answer are Dar notas' own.
+
+/** Dar notas of Explorar's query. */
+export function rateModeHref({
+  visto: _seen,
+  servico: _service,
+  'sem-servico': _noService,
+  oferta: _offer,
+  ...filters
+}: GallerySearch): string {
+  return ratingModeHref(filters)
+}
+
+/** Explorar of Dar notas' query. */
+export function exploreModeHref(search: RatingModeSearch): string {
+  const { visto: _seen, ...filters } = unseenSearch(search)
+  return galleryHref(filters)
+}
+
 /** The ClassInd badge a child of `age` may see (#1116): the highest one
  * at or under her age, L under 10. */
 export const badgeForAge = (age: number): GalleryAgeRating =>
@@ -1706,14 +1727,14 @@ export function parseSeen(form: MarkSeenInput): SeenRequest | null {
 }
 
 // The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu posts to `GALLERY_WATCHLIST` the film
-// (`filme`) and whether it goes on her Lista do filmes (`lista`: `sim` or `nao`), and gets JSON back
+// (`filme`) and whether it goes on her Lista do Finder (`lista`: `sim` or `nao`), and gets JSON back
 // (`WatchlistAnswer`): the list the film is on now. Client-safe.
 
 export const GALLERY_WATCHLIST = '/galeria/quero-ver'
 
 export interface WatchlistRequest {
   readonly film: string
-  /** On her Lista do filmes, or off it. */
+  /** On her Lista do Finder, or off it. */
   readonly on: boolean
 }
 

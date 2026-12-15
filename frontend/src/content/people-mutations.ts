@@ -11,6 +11,7 @@ import {
   linkSagaInput,
   linkSeenCheckInput,
   ownerSagaInput,
+  audioProfileInput,
 } from './form-fields'
 import { createServerFn } from '@tanstack/react-start'
 import { requestContext, parameter } from '#/platform/form-post'
@@ -49,16 +50,6 @@ export type PersonActionCommand = Command<PersonActionInput>
 export const claimKeeperActionInput = input({ action: 'acao' })
 type ClaimKeeperActionInput = ReturnType<typeof claimKeeperActionInput.read>
 export type ClaimKeeperActionCommand = Command<ClaimKeeperActionInput>
-
-export const stremioFormInput = input({
-  action: 'acao',
-  film: 'filme',
-  unseen: 'nao-vi',
-  rating: 'nota',
-  back: 'voltar',
-})
-export type StremioFormInput = ReturnType<typeof stremioFormInput.read>
-export type StremioFormCommand = Command<StremioFormInput>
 
 const personCreateInput = input({
   aliases: 'apelidos',
@@ -110,20 +101,6 @@ export const claimKeeperActionSubmit = submit(
   }),
 )
 
-const stremioFormMutation = createServerFn({ method: 'POST' })
-  .validator(routeInput('person', stremioFormInput))
-  .handler(async ({ data }) => {
-    const { serveStremioForm } = await import('#/platform/push')
-    return serveStremioForm(
-      { ...requestContext(), data: data.input },
-      parameter(data.id),
-    )
-  })
-export const stremioFormSubmit = submit(stremioFormMutation, (form, url) => ({
-  person: segment(url, 2),
-  input: stremioFormInput.read(form),
-}))
-
 const personCreateMutation = createServerFn({ method: 'POST' })
   .validator(personCreateInput.decode)
   .handler(async ({ data }) => {
@@ -172,6 +149,28 @@ const choiceSettingsMutation = createServerFn({ method: 'POST' })
 export const choiceSettingsSubmit = submit(
   choiceSettingsMutation,
   choiceSettingsInput.read,
+)
+
+const audioProfileMutation = createServerFn({ method: 'POST' })
+  .validator(audioProfileInput.decode)
+  .handler(async ({ data }) => {
+    const { serveAudioProfile } = await import('#/platform/people')
+    return serveAudioProfile({
+      ...requestContext(),
+      data: {
+        person: data.person ?? '',
+        preferredAudioLanguage: data.preferredAudioLanguage ?? '',
+        fallbackAudioLanguage: data.fallbackAudioLanguage ?? '',
+        subtitleLanguage: data.subtitleLanguage ?? '',
+        subtitlesOnlyWhenAudioDiffers: data.subtitlesOnlyWhenAudioDiffers ?? '',
+        subtitleSize: data.subtitleSize ?? '',
+        subtitleStyle: data.subtitleStyle ?? '',
+      },
+    })
+  })
+export const audioProfileSubmit = submit(
+  audioProfileMutation,
+  audioProfileInput.read,
 )
 
 const programsMutation = createServerFn({ method: 'POST' })

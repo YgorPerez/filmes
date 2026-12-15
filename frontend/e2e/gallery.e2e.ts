@@ -207,6 +207,48 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   ).toBeVisible()
 })
 
+// The mode switch (#1803): "Explorar · Dar notas" at the right of the
+// title in both, each a link that keeps the search, the filters, the
+// Destaques and the order. Dar notas leaves Já vi and Onde assistir behind,
+// and has no "‹ Explorar": the switch is the way out.
+test(
+  'the mode switch keeps the filters both ways',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const kept = 'q=ca&genero=Drama&maior_nota=sim&ordem=nota'
+    await page.goto(`/explorar?${kept}&servico=8&visto=nao`)
+    const modes = page.getByRole('navigation', {
+      name: 'Explorar ou dar notas',
+    })
+    await expect(modes.getByRole('link', { name: 'Explorar' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+
+    await modes.getByRole('link', { name: 'Dar notas' }).click()
+    await expect(page).toHaveURL(new RegExp(`/galeria/avaliar\\?${kept}$`))
+    await expect(
+      modes.getByRole('link', { name: 'Dar notas' }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('a[data-back]')).toHaveCount(0)
+    await expect(
+      page
+        .locator('details[name="explorar-filtros"] > summary')
+        .filter({ hasText: 'Onde assistir' }),
+    ).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Já vi' })).toHaveCount(0)
+    await snap(page, info, 'galeria-modo-dar-notas')
+
+    await modes.getByRole('link', { name: 'Explorar' }).click()
+    await expect(page).toHaveURL(new RegExp(`/explorar\\?${kept}$`))
+    await expect(modes.getByRole('link', { name: 'Explorar' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  },
+)
+
 // The service logos, now in the "Onde assistir" chip's menu (#1478), the
 // offer types and the year shortcuts (#1177). Bruno's Casa has no Serviço,
 // so the menu has the most common of Brazil. The recorded TMDB offers have As Horas Lentas on Netflix by
@@ -310,6 +352,47 @@ test('the rating mode writes five Notas in one Pronto', async ({
   await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
   for (const title of titles)
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
+})
+
+test('the Nota sheet opens film details and returns with its draft', async ({
+  page,
+}) => {
+  const name = ownName('Detalhes')
+  const email = `${name.toLowerCase().replace(' ', '.')}@example.org`
+  await addOwner(name, email)
+  await loginAs(page, email)
+  await page.goto('/galeria/avaliar')
+
+  const posters = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  await expect(async () => {
+    await posters.nth(0).click()
+    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+
+  await page
+    .getByRole('dialog', { name: /^Nota de / })
+    .getByRole('button', { name: 'Nota 8' })
+    .click()
+  await posters.nth(1).click()
+  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
+  const nota = page.getByRole('dialog', { name: /^Nota de / })
+  await nota.getByRole('button', { name: 'Ver detalhes' }).click()
+
+  const details = page.getByRole('dialog').filter({
+    has: page.getByRole('link', { name: 'Abrir página' }),
+  })
+  await expect(details).toBeVisible()
+  await details.getByRole('button', { name: 'Fechar' }).click()
+
+  await expect(nota).toBeVisible()
+  await nota.getByRole('button', { name: 'Nota 7' }).click()
+  await expect(page.getByText('2 notas a gravar')).toBeVisible()
+  await page.getByRole('button', { name: 'Pronto' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: '2 notas salvas.' }),
+  ).toBeVisible()
 })
 
 // Rating for a child (#1102): from her page, the parent narrows the
@@ -514,7 +597,7 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
 })
 
 // "Quero ver" (#566): a Dono of this test alone puts the first film of the
-// grid on her Lista do filmes from the poster's bookmark (#1043); "Na minha
+// grid on her Lista do Finder from the poster's bookmark (#1043); "Na minha
 // lista" shows it; taking it off, it leaves that filter.
 test('“Quero ver” puts a film on her list and takes it off', async ({
   page,

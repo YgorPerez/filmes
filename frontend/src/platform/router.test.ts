@@ -324,7 +324,6 @@ describe('operations-routes', () => {
       serie: 'tt1',
       resultado: 'marcado',
       marcados: 'tt11',
-      stremio: undefined,
     })
   })
 })
@@ -649,8 +648,8 @@ describe('pwa', () => {
       )
       expect(response?.headers.get('cache-control')).toBe('no-cache')
       expect(await response!.json()).toMatchObject({
-        name: 'filmes',
-        short_name: 'filmes',
+        name: 'Finder',
+        short_name: 'Finder',
         lang: 'pt-BR',
         start_url: '/',
         scope: '/',
@@ -672,12 +671,21 @@ describe('pwa', () => {
         ['512x512', 'any'],
         ['512x512', 'maskable'],
       ])
-      for (const icon of [...icons, { src: '/apple-touch-icon.png' }]) {
+      // The old artwork has a month-long HTTP cache lifetime.
+      for (const icon of icons) expect(icon.src).toContain('?finder')
+      for (const icon of [
+        ...icons,
+        { src: '/apple-touch-icon.png', sizes: '180x180' },
+      ]) {
         const response = get(icon.src)
         expect(response?.status).toBe(200)
         expect(response?.headers.get('content-type')).toBe('image/png')
         const bytes = new Uint8Array(await response!.arrayBuffer())
         expect(bytes.slice(0, 4)).toEqual(PNG)
+        const header = new DataView(bytes.buffer)
+        expect(`${header.getUint32(16)}x${header.getUint32(20)}`).toBe(
+          icon.sizes,
+        )
       }
     })
   })
@@ -691,8 +699,9 @@ describe('pwa', () => {
         'text/html; charset=utf-8',
       )
       expect(html).toMatch(/^<!DOCTYPE html><html lang="pt-BR">/u)
+      expect(html).toContain('rel="icon" type="image/svg+xml" href="data:')
       expect(html).toContain('Sem conexão')
-      expect(html).toContain('O filmes volta quando a internet voltar.')
+      expect(html).toContain('O Finder volta quando a internet voltar.')
       expect(html).toContain('href="/fonts/fonts.css"')
       expect(html).not.toContain('<script')
     })
@@ -887,7 +896,7 @@ describe('pwa', () => {
         '/assets/styles-Ab12Cd34.css',
         '/fonts/archivo-latin-var.woff2',
         '/fonts/fonts.css',
-        '/icons/app-icon-192.png',
+        '/icons/app-icon-192.png?finder',
         '/sessoes',
         '/meus-dados.zip',
         '/mcp',

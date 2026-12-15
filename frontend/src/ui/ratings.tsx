@@ -7,6 +7,7 @@ import {
   RATING_MODE_PATH,
   RATING_MODE_SEND,
   ratingModeHref,
+  exploreModeHref,
   unseenSearch,
   type RatingModeSearch,
   type GallerySearch,
@@ -15,6 +16,8 @@ import { GALLERY_RATING, GALLERY } from './gallery-query'
 import { Button, AppLink } from './ds/button'
 import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -88,11 +91,12 @@ import {
   GalleryFilterBar,
   GalleryShelves,
   GalleryTitleSearch,
+  ModeSwitch,
   FOOT,
   GALLERY_SIZES,
   SeenSeal,
-  RatingStrip,
 } from './gallery'
+import { RatingStrip } from './rating-strip'
 import { cx } from './ds/cx'
 import { Select } from './ds/field'
 import { EmptyState, Notice } from './ds/notice'
@@ -1700,6 +1704,10 @@ function queryOf(search: RatingModeSearch) {
 }
 
 /** The strip of the open film and the pending count, at the foot. */
+const RatingFilmSheet = lazy(async () => ({
+  default: (await import('./film-view')).GalleryFilmSheet,
+}))
+
 function Foot({
   state,
   action,
@@ -1715,6 +1723,7 @@ function Foot({
   progress: string
 }) {
   const { draft, open, setOpen, mark, send } = state
+  const [details, setDetails] = useState<string | null>(null)
   // The bar shows only with something to save, or an open strip (#1558):
   // no dead Pronto over the grid's last row.
   const drafting = Object.keys(draft).length > 0 || sagaPending > 0
@@ -1731,6 +1740,7 @@ function Foot({
             mark(open, null)
             hide(open.id)
           }}
+          onDetails={() => setDetails(open.id)}
           onClose={() => setOpen(null)}
         />
       )}
@@ -1742,6 +1752,15 @@ function Foot({
           saga={sagaPending}
           progress={progress}
         />
+      )}
+      {details !== null && (
+        <Suspense fallback={null}>
+          <RatingFilmSheet
+            key={details}
+            id={details}
+            onClose={() => setDetails(null)}
+          />
+        </Suspense>
       )}
     </div>
   )
@@ -1815,15 +1834,43 @@ type RatingPageProps = {
 }
 
 /** The mode's title, its lead (the shelf's: the grid's or the
- * Sagas', #1558) and, on a keyboard, its keys. */
-function RatingHeader({ view, sagas }: { view: Page; sagas: boolean }) {
+ * Sagas', #1558) and, on a keyboard, its keys. When she rates for
+ * herself, the mode switch (#1803) sits at the right of the title, where
+ * Explorar has it, and leaving to Explorar is its job: the way back shows
+ * only for a page she really came from (Meu gosto) or the Pessoa she
+ * rates for. */
+function RatingHeader({
+  view,
+  search,
+}: {
+  view: Page
+  search: RatingModeSearch
+}) {
   const back = useBack(ratingBack(view))
+  const toExplore =
+    back.href.split(/[?#]/)[0] === BACK_TO_EXPLORE.href && view.self
   return (
     <div className="flex flex-col">
       <PageHeader
         title={GALLERY_RATING.title}
-        lead={sagas ? GALLERY_RATING.sagasLead : GALLERY_RATING.lead}
-        back={back}
+        lead={
+          search.sagas === 'sim'
+            ? GALLERY_RATING.sagasLead
+            : GALLERY_RATING.lead
+        }
+        back={toExplore ? undefined : back}
+        aside={
+          view.self && (
+            <ModeSwitch
+              current="rate"
+              explore={exploreModeHref(search)}
+              rate={ratingModeHref({
+                ...queryOf(search).filters,
+                sagas: search.sagas,
+              })}
+            />
+          )
+        }
       />
       <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
         {GALLERY_RATING.keys}
@@ -1922,7 +1969,7 @@ function RatingPage(props: RatingPageProps) {
   const { keep, filters, action, go } = ratingQuery(props)
   return (
     <Column>
-      <RatingHeader view={view} sagas={search.sagas === 'sim'} />
+      <RatingHeader view={view} search={search} />
       <Whose view={view} drafting={drafting} />
       <BringLine view={view} />
       {view.askAge && <AgeAsk view={view} />}

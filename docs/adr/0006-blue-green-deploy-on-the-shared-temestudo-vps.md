@@ -1,6 +1,6 @@
 # Blue/green deploy on the shared temestudo VPS
 
-filmes goes online at `cinema.temestudo.cloud` on the VPS that already serves temestudo.cloud (temestudo-app, temestudo-stats) and saude.temestudo.cloud (saude-app), a Hostinger KVM 1. The deploy is pesquisa-relacionamentos' (`deploy-plan.ts`, `vps.ts`, `check-live.ts`, `prepare-vps.sh`, the wizard), adapted. It first went up at `cinema.finalsend.com.br`; on 2026-11-24 the user moved it to the temestudo domain, where the VPS already lives, and that name was deleted.
+filmes goes online at `cinema.temestudo.cloud` (since #1807, `finder.temestudo.cloud`, with `cinema.temestudo.cloud` answering only a 301 to the same path there and one certificate, named for the Finder, covering both) on the VPS that already serves temestudo.cloud (temestudo-app, temestudo-stats) and saude.temestudo.cloud (saude-app), a Hostinger KVM 1. The deploy is pesquisa-relacionamentos' (`deploy-plan.ts`, `vps.ts`, `check-live.ts`, `prepare-vps.sh`, the wizard), adapted. It first went up at `cinema.finalsend.com.br`; on 2026-11-24 the user moved it to the temestudo domain, where the VPS already lives, and that name was deleted.
 
 ## Decision
 

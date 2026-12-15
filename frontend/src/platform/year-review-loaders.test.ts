@@ -99,7 +99,16 @@ describe('a group’s Retrospectiva', () => {
 describe('the Dono gate', () => {
   it('sends whoever is not a Dono to the login', async () => {
     const before = option(Owner, 'beforeLoad')
-    expect(isRedirect(await thrown(() => before({ context: {} })))).toBe(true)
+    expect(
+      isRedirect(
+        await thrown(() =>
+          before({
+            context: {},
+            location: { pathname: '/retrospectiva', searchStr: '' },
+          }),
+        ),
+      ),
+    ).toBe(true)
     const owner = { person: 'ana', admin: false }
     expect(before({ context: { owner } })).toEqual({ owner })
   })

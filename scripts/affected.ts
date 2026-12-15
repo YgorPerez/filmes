@@ -106,6 +106,7 @@ const ALL_E2E = [
 export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/account-delet|excluir-conta/, ['account-delete.e2e.ts']],
   [/arrivals|chegou/, ['arrivals.e2e.ts']],
+  [/audio-profile|meu-gosto\/audio/, ['audio-profile.e2e.ts']],
   [/billboard|cartaz/, ['billboard.e2e.ts']],
   [/catalog/, ['catalog-search.e2e.ts']],
   [/child|crianca|age-rating|classificacao/, ['child-age.e2e.ts']],
@@ -122,6 +123,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/global-search|busca/, ['global-search.e2e.ts']],
   [/group-stats|stats|estatistica/, ['group-stats.e2e.ts']],
   [/home|inicio/, ['home.e2e.ts']],
+  [/intro/, ['intro.e2e.ts']],
   [/household-collection|acervo/, ['household-collection.e2e.ts']],
   [/household-list/, ['household-list.e2e.ts']],
   [/household-shows/, ['household-shows.e2e.ts']],
@@ -153,7 +155,6 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/recommendation|evidence|reading|sources/, ['billboard.e2e.ts']],
   [/show-page|show-seasons/, ['show-page.e2e.ts']],
   [/show-progress|shows|episodes|serie/, ['shows.e2e.ts']],
-  [/stremio/, ['stremio.e2e.ts']],
   [/tip|dica|nominate|indicar/, ['tip.e2e.ts']],
   [/year-in-review|retrospectiva/, ['year-in-review-image.e2e.ts']],
 ]

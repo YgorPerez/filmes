@@ -22,6 +22,11 @@ import {
   listsOf,
   choiceSettings,
   choiceSettingsSet,
+  audioProfile,
+  audioProfileSet,
+  AUDIO_LANGUAGES,
+  SUBTITLE_SIZES,
+  SUBTITLE_STYLES,
   EDITABLE,
   markEpisodes,
   personCreate,
@@ -443,6 +448,8 @@ const PersonACTIONS = [
   'seen',
   'settings',
   'set_settings',
+  'audio_profile',
+  'set_audio_profile',
   'skip',
   'questions',
   'remove',
@@ -470,6 +477,8 @@ const NEEDS: Readonly<
   seen: ['person', 'film'],
   settings: ['person'],
   set_settings: ['person', 'settings'],
+  audio_profile: ['person'],
+  set_audio_profile: ['person', 'audioProfile'],
   skip: ['person', 'text'],
   questions: ['person'],
   remove: ['person', 'remove'],
@@ -537,11 +546,11 @@ const input = z.object({
     .enum(PersonACTIONS)
     .describe(
       'create (criar), view (ver), state (declarar), report (relatar), veto (vetar), seen (já visto), ' +
-        'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
+        'settings (ver Como o app escolhe), set_settings (gravar Como o app escolhe), audio_profile (ver áudio e legendas do Finder TV), set_audio_profile (gravar áudio e legendas do Finder TV), skip (pular uma pergunta), questions (perguntas abertas), remove (remover), edit (editar), ' +
         'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
         'program_restore (restaurar os Programas fixos), ' +
-        'watchlist_add (pôr na lista do filmes), watchlist_remove (tirar da lista do filmes) ou favorites (Favoritos)',
+        'watchlist_add (pôr na lista do Finder), watchlist_remove (tirar da lista do Finder) ou favorites (Favoritos)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -588,7 +597,7 @@ const input = z.object({
     .boolean()
     .optional()
     .describe(
-      'seen, edit de Já visto: "já tinha visto antes", a primeira vez no filmes de um filme que ela já tinha visto (conta como Reprise)',
+      'seen, edit de Já visto: "já tinha visto antes", a primeira vez no Finder de um filme que ela já tinha visto (conta como Reprise)',
     ),
   film: z
     .string()
@@ -642,6 +651,19 @@ const input = z.object({
       'set_settings: Como o app escolhe inteiro, como `settings` o devolve: film e show ({min_rating, min_votes}), ' +
         'links (o peso de cada elo: director, writer, cast, cinematography, producer, series, creator, genre) e ' +
         'bonuses (imdb_rating, awards, curated_lists, critics, era). O que fica de fora volta ao padrão; {} volta tudo.',
+    ),
+  audioProfile: z
+    .object({
+      preferredAudioLanguage: z.enum(AUDIO_LANGUAGES),
+      fallbackAudioLanguage: z.enum(AUDIO_LANGUAGES),
+      subtitleLanguage: z.enum(AUDIO_LANGUAGES),
+      subtitlesOnlyWhenAudioDiffers: z.boolean(),
+      subtitleSize: z.enum(SUBTITLE_SIZES),
+      subtitleStyle: z.enum(SUBTITLE_STYLES),
+    })
+    .optional()
+    .describe(
+      'set_audio_profile: perfil completo do Finder TV; idioma de áudio preferido e alternativo, idioma das legendas, se só aparecem quando o áudio difere, tamanho e cor. audio_profile devolve os valores atuais.',
     ),
   date: z
     .string()
@@ -835,6 +857,14 @@ const run = (i: PersonInput) =>
           person,
           settings: i.settings!,
         })
+      case 'audio_profile':
+        return yield* audioProfile({ person })
+      case 'set_audio_profile':
+        return yield* audioProfileSet({
+          author,
+          person,
+          profile: i.audioProfile!,
+        })
       case 'skip':
         return yield* personSkip({
           author,
@@ -928,7 +958,7 @@ export const personTool = defineTool({
     'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
     'set_settings: grava Como o app escolhe inteiro; o peso de um elo ("pra ele ator não importa" é links.cast 0) vale só ' +
     'para as Evidências dela, também em grupo: 0 é Não conta, metade do padrão é Menos, 1,5 vez é Mais, 2 vezes Bem mais; ' +
-    'o Declarado sobre um ator ou diretor nomeado continua valendo. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
+    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava preferredAudioLanguage, fallbackAudioLanguage, subtitleLanguage, subtitlesOnlyWhenAudioDiffers, subtitleSize e subtitleStyle. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
     '(text, com o assunto em entity ou group quando houver); pulada de novo, soma e, na segunda vez, sai (dropped: true). ' +
     'questions: as perguntas abertas. remove: tira um item gravado por engano (remove.kind e remove.id, o factId que view ' +
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +
@@ -942,9 +972,9 @@ export const personTool = defineTool({
     'com o nome de um Programa fixo, é a versão dele, que toma o lugar do fixo só para ele. ' +
     'program_remove: tira um Programa dele pelo nome; o nome de um fixo (mudado por ele ou não) o esconde só para ele. ' +
     'program_restore: tira as versões dele dos Programas fixos e traz de volta os que ele escondeu; os outros Programas dele ficam. ' +
-    'watchlist_add: põe o filme (film) na lista do filmes da Pessoa, a Watchlist que ela tem no filmes, em nome do Dono; ' +
+    'watchlist_add: põe o filme (film) na lista do Finder da Pessoa, a Watchlist que ela tem no Finder, em nome do Dono; ' +
     'conta a favor dela como a lista do Letterboxd ou do Trakt, até ela ver o filme. watchlist_remove: tira o filme da ' +
-    'lista do filmes; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
+    'lista do Finder; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
     'diz onde. favorites: grava os Favoritos da Pessoa (films, até 4, na ordem dela), que aparecem na página dela e não ' +
     'mexem na Recomendação. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',

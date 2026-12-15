@@ -94,7 +94,7 @@ const ALWAYS = 'IMDb'
 /** What Trakt asks to be shown wherever its data is (the import too). */
 export const TRAKT_ATTRIBUTION: Attribution = {
   source: 'Trakt',
-  text: 'filmes uses Trakt but is not endorsed or certified by Trakt',
+  text: 'Finder uses Trakt but is not endorsed or certified by Trakt',
 }
 
 /** What MovieLens' Usage License asks: the citation of Harper & Konstan
@@ -102,7 +102,7 @@ export const TRAKT_ATTRIBUTION: Attribution = {
 const movielensNotice = (datasets: string) =>
   `${datasets}, do GroupLens Research, da Universidade de Minnesota ` +
   '(F. Maxwell Harper e Joseph A. Konstan, 2015, https://doi.org/10.1145/2827872). ' +
-  'O GroupLens não endossa o filmes.'
+  'O GroupLens não endossa o Finder.'
 
 /** Source → the text it requires, in the order they come out. */
 const TEXTS: ReadonlyArray<Attribution> = [
@@ -215,13 +215,13 @@ export const CREDITS: ReadonlyArray<Credit> = [
     source: 'Rotten Tomatoes',
     url: 'https://www.rottentomatoes.com',
     notice:
-      'Rotten Tomatoes® e Tomatometer® são marcas da Fandango; o filmes não é endossado por ela.',
+      'Rotten Tomatoes® e Tomatometer® são marcas da Fandango; o Finder não é endossado por ela.',
   },
   {
     source: 'Metacritic',
     url: 'https://www.metacritic.com',
     notice:
-      'Metacritic e Metascore são marcas da Fandom; o filmes não é endossado por ela.',
+      'Metacritic e Metascore são marcas da Fandom; o Finder não é endossado por ela.',
   },
   {
     source: 'Does the Dog Die',

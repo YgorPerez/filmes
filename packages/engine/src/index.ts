@@ -602,6 +602,12 @@ export {
   streamingServices,
   type HouseholdServicesInput,
   setHouseholdServices,
+  DEBRID_SERVICES,
+  type DebridService,
+  type HouseholdDebridStatus,
+  readHouseholdDebrid,
+  setHouseholdDebrid,
+  removeHouseholdDebrid,
   type CollectionFilmJson,
   type CollectionJson,
   householdCollection,
@@ -852,6 +858,11 @@ export {
   type FavoritesSetInput,
 } from './people/people.ts'
 export {
+  type PlaybackProfileJson,
+  type PlaybackProfileInput,
+  type PlaybackProfileSetInput,
+  audioProfile,
+  audioProfileSet,
   type ChoiceSettingsJson,
   type ChoiceSettingsInput,
   choiceSettings,
@@ -895,6 +906,16 @@ export {
   revokeAccess,
 } from './people/edit.ts'
 export {
+  AUDIO_LANGUAGES,
+  DEFAULT_AUDIO_PROFILE,
+  SUBTITLE_SIZES,
+  SUBTITLE_STYLES,
+  type AudioLanguage,
+  type PlaybackProfile,
+  type SubtitleSize,
+  type SubtitleStyle,
+} from './people/audio-profile.ts'
+export {
   BONUSES,
   BOUNDS as CHOICE_SETTING_BOUNDS,
   SETTING_LINKS,
@@ -903,25 +924,6 @@ export {
   type ChoiceValues,
   type Minimums,
 } from './recommendation/choice-settings.ts'
-export {
-  stremioAnswer,
-  stremioConnect,
-  stremioDisconnect,
-  stremioOpened,
-  stremioOwner,
-  stremioQuestions,
-  stremioStatus,
-  type StremioAnswerInput,
-  type StremioConnected,
-  type StremioQuestion,
-  type StremioStatus,
-  isStremioCatalog,
-  stremioCatalog,
-  stremioCatalogs,
-  type StremioCatalogEntry,
-  type StremioCatalogKey,
-  type StremioFilm,
-} from './stremio/stremio.ts'
 export {
   DB_LINKS,
   DB_REACTIONS,

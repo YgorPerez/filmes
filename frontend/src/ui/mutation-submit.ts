@@ -87,10 +87,7 @@ export function useMutationSubmit(
   const go = async (to: string, form: HTMLFormElement) => {
     const answered = onAnswer?.(to, form) ?? false
     if (answered === true) return
-    // The one-time Stremio link must reach the browser fragment before
-    // the new page reads and clears it.
-    if (!router || to.includes('#stremio-link='))
-      return window.location.assign(to)
+    if (!router) return window.location.assign(to)
     await navigateAfterMutation(router, to)
     const loaded = router.state.matches.every(
       (match) => match.status !== 'error',
