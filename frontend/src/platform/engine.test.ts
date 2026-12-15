@@ -2370,6 +2370,45 @@ function sources(...entries: object[]) {
   })
 }
 
+test('Finder playback: a phone can switch between authorized resolutions of this film', async () => {
+  const { api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
+  const low = 'https://media.example/480.mp4'
+  sources(
+    { ...direct, resolution: 1080 },
+    { ...direct, resolution: 360, url: 'http://media.example/unsafe' },
+    { ...direct, resolution: 480, url: low },
+    { ...direct, resolution: 1080 },
+    { ...direct, resolution: 9000 },
+    {
+      ...direct,
+      resolution: 2160,
+      service: 'premiumize',
+      verifiedCrossNetwork: true,
+    },
+    { ...direct, resolution: 720, household: 'other' },
+  )
+  const resolve = (resolution?: number) =>
+    api('resolver', deviceToken, { ...playback, qualities: true, resolution })
+  expect(await (await resolve()).json()).toMatchObject({
+    url: direct.url,
+    resolution: 1080,
+    qualities: [1080, 480],
+  })
+  expect(await (await resolve(480)).json()).toMatchObject({
+    url: low,
+    next: 3,
+    resolution: 480,
+  })
+  expect((await resolve(720)).status).toBe(404)
+  expect((await resolve(360)).status).toBe(404)
+  expect((await resolve(9000)).status).toBe(400)
+})
+
 test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {
   const { api, start, act } = tvPairingSetup(useFixture())
   const { code, pollToken } = await start()
