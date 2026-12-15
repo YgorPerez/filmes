@@ -155,6 +155,58 @@ await test('the film offers the last native position and quality only to its vie
   )
 })
 
+await test('a phone with downloads starts at local profiles without contacting Finder', async () => {
+  const profiles = [{ person: 'bruno', name: 'Bruno' }]
+  const client = finderClient(async (action) => {
+    if (action === 'downloads') return profiles
+    throw new Error('No connection')
+  })
+  assert.deepEqual(await client.startPhone(), { kind: 'downloads', profiles })
+})
+
+await test('opening a local profile only lists films saved for that person', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', quality: 720 }
+  const client = finderClient(async (action, body) => {
+    if (action === 'downloads') return body?.person === 'bruno' ? [film] : []
+    throw new Error('Offline')
+  })
+  assert.deepEqual(await client.library('bruno'), [film])
+  assert.deepEqual(await client.library('iara'), [])
+})
+
+await test('the selected resolution uses Wi-Fi unless the viewer explicitly allows cellular', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', quality: 720 }
+  const profile = { person: 'bruno', name: 'Bruno' }
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    return body
+  })
+  const request = { ...film, ...profile, household: 'casa-do-bruno' }
+  assert.deepEqual(await client.download(request), {
+    ...request,
+    cellular: false,
+  })
+  assert.deepEqual(await client.download(request, true), {
+    ...request,
+    cellular: true,
+  })
+})
+
+await test('a revoked phone still offers local playback before another account can pair', async () => {
+  const profiles = [{ person: 'bruno', name: 'Bruno' }]
+  const client = finderClient(async (action) => {
+    if (action === 'downloads') return profiles
+    if (action === 'perfis')
+      throw Object.assign(new Error('Revoked'), { code: 'pair' })
+    throw new Error('Unexpected pairing')
+  })
+  assert.deepEqual(await client.onlinePhone(), {
+    kind: 'downloads',
+    profiles,
+    revoked: true,
+  })
+})
+
 await test('a viewer can find a show, get no matches or retry a failed search', async () => {
   const show = { id: 'tt9050701', title: 'Vila Serena', kind: 'show' }
   const client = finderClient(async (action, body) => {

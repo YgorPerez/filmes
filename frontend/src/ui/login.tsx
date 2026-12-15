@@ -24,7 +24,8 @@ import { Slip, PageHead } from './ds/page-head'
 import { BrandBar } from './outside-shell'
 import { Logo } from './ds/logo'
 import { ShadcnButton as Button } from './shadcn/button'
-import { buttonClass, formButtonClass } from './ds/button-class'
+import { HouseholdSignIn } from '@filmes/finder/screens'
+import { FIELD, buttonClass, formButtonClass } from './ds/button-class'
 import type {
   ClaimLinkClosed,
   ClaimLinkRead,
@@ -40,6 +41,53 @@ import { ImportsFrame } from './imports'
 import { RowArrow } from './ds/avatar'
 import tmdbLogo from './tmdb-logo.svg?url'
 import type { ReactNode } from 'react'
+
+export function HouseholdLoginForm({ household }: { household?: string }) {
+  return (
+    <form
+      method="post"
+      action={household ? '/api/casa/salvar' : '/api/casa/entrar'}
+    >
+      {household && <input type="hidden" name="casa" value={household} />}
+      <HouseholdSignIn
+        setting={!!household}
+        field={(name, label) => (
+          <label className="mb-4 flex flex-col gap-2 text-body-m">
+            {label}
+            <input
+              required
+              name={name}
+              className={FIELD}
+              type={name === 'senha' ? 'password' : 'text'}
+              autoComplete={
+                name === 'identificador'
+                  ? 'username'
+                  : household
+                    ? 'new-password'
+                    : 'current-password'
+              }
+              minLength={name === 'senha' ? 12 : 4}
+              maxLength={name === 'senha' ? 128 : 48}
+              pattern={
+                name === 'identificador' ? '[a-zA-Z0-9\\-]{4,48}' : undefined
+              }
+            />
+          </label>
+        )}
+        submit={(label) => (
+          <button
+            type="submit"
+            className={buttonClass({
+              variant: household ? 'secondary' : 'primary',
+            })}
+          >
+            {label}
+          </button>
+        )}
+      />
+    </form>
+  )
+}
 
 // The pages without a Dono, so outside the app shell: `/entrar`, and `/trakt` before the login (a Dono sees it in the
 // shell).
@@ -132,16 +180,14 @@ type LoginProps = {
   back?: string
 }
 
+function googleButtonLabel(refusal: LoginProps['refusal']) {
+  if (refusal === 'reivindicar') return LOGIN.otherAccount
+  return refusal === 'indisponivel' ? LOGIN.retry : LOGIN.google
+}
+
 /** `deleted`: she just deleted her Conta (#606), and the page says so.
  * `back`: the title's page the login comes back to (#1175). */
 export function Login({ refusal, deleted = false, back }: LoginProps) {
-  const buttonLabel =
-    refusal === 'reivindicar'
-      ? LOGIN.otherAccount
-      : refusal === 'indisponivel'
-        ? LOGIN.retry
-        : LOGIN.google
-
   return (
     <div className="flex min-h-dvh flex-col">
       <BrandBar column="max-w-[464px]" />
@@ -163,7 +209,17 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
               href={googleLoginPath(back)}
               className={buttonClass({ className: 'sm:self-start' })}
             >
-              {buttonLabel}
+              {googleButtonLabel(refusal)}
+            </a>
+            <a
+              href="/perfis"
+              data-reload
+              className={buttonClass({
+                variant: 'secondary',
+                className: 'sm:self-start',
+              })}
+            >
+              Entrar com uma Casa
             </a>
             {/* Votar numa Sessão needs no account (#1037). */}
             <a

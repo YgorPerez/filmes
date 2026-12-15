@@ -39,7 +39,8 @@ class ViewingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (token == null) return finish()
+        val offline = !isTelevision() && session.optBoolean("offline")
+        if (!offline && token == null) return finish()
         status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
         if (!isTelevision()) {
             if (!session.has("film")) return finish()
@@ -55,7 +56,10 @@ class ViewingActivity : Activity() {
             }
             screen.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             setContentView(screen)
-            play(film, session.optJSONObject("resume")?.optInt("resolution"))
+            if (offline) {
+                val file = DownloadStore(this).file(session.getString("person"), film) ?: return finish()
+                preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
+            } else play(film, session.optJSONObject("resume")?.optInt("resolution"))
             return
         }
         val layout = LinearLayout(this).apply {
@@ -196,6 +200,14 @@ class ViewingActivity : Activity() {
         }
     }
 
+    private fun preparePhone(phone: PhoneVideo, source: JSONObject, position: Int) {
+        status.visibility = View.GONE
+        phone.prepare(source, position) {
+            status.visibility = View.VISIBLE
+            status.text = "Não foi possível reproduzir o filme."
+        }
+    }
+
     private fun play(id: String, choice: Int? = null) {
         val phone = video as? PhoneVideo
         val switching = phone?.canSwitch == true
@@ -234,11 +246,7 @@ class ViewingActivity : Activity() {
                     return@post
                 }
                 if (phone != null) {
-                    status.visibility = View.GONE
-                    phone.prepare(source, session.optJSONObject("resume")?.optInt("position") ?: 0) {
-                        status.visibility = View.VISIBLE
-                        status.text = "Não foi possível reproduzir o filme."
-                    }
+                    preparePhone(phone, source, session.optJSONObject("resume")?.optInt("position") ?: 0)
                     return@post
                 }
                 video.setOnErrorListener { _, _, _ ->
@@ -276,7 +284,7 @@ class ViewingActivity : Activity() {
 
     override fun finish() {
         val phone = if (::video.isInitialized) video as? PhoneVideo else null
-        phone?.resultPosition?.let { position ->
+        phone?.takeUnless { session.optBoolean("offline") }?.resultPosition?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", session.getJSONArray("attendees").getString(0))
                 .put("position", position)

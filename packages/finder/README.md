@@ -26,6 +26,14 @@ The APK is `packages/finder/android/build/outputs/apk/debug/Finder-debug.apk`. B
 3. Reload the film page in the signed-in browser. Click “Continuar de …” and check the timestamp. The TV saves on pause, paused seek, exit and local title change. Completion clears the position. Offline delivery and conflict handling belong to #1865.
 4. Automated proof with a Chrome media receiver runs from the root with `E2E_PORT=5190 E2E_SPECS=live.e2e.ts pnpm --filter frontend e2e`. Run `pnpm --filter @filmes/finder apk` separately for the default ARM debug APK and Robolectric tests.
 
+## Phone downloads (#1862)
+
+Use an authorized direct media file that Android can play. “Padrão” uses the usual resolver order, including sources without a resolution. For exact choices, give the corresponding entries in `FILMES_PLAYBACK_SOURCES` a numeric `quality` of 720 or 1080. The resolver filters those requests before trying sources. An unavailable resolution fails without substituting another file. Finder does no transcoding. The local casting fixture has a single unlabelled clip, so use “Padrão” there.
+
+From a phone film screen choose a quality and tap “Baixar só por Wi-Fi”. Allow mobile data explicitly to use another network. Keep the app running until “Ver downloads” appears. The transfer uses the selected network throughout. An interruption requires starting over. Only complete files are published. A replacement leaves the old copy available until the new one finishes.
+
+Stop the fixture server and restart the app. Pick a local profile and play the film, then switch profiles to check isolation. “Abrir catálogo online” requests the current grant. Losing connectivity or revoking the grant leaves local playback intact. To replace the account, confirm “Sair deste aparelho” to remove all its downloads. Local profiles share the phone's access controls.
+
 ## Upgrade
 
 The old full flavor used `cloud.temestudo.finder`, version code 1085. Debug keeps the old `.debug` suffix. Release uses the same four environment variables as the fork (`FINDER_RELEASE_STORE_FILE`, `FINDER_RELEASE_STORE_PASSWORD`, `FINDER_RELEASE_KEY_ALIAS`, `FINDER_RELEASE_KEY_PASSWORD`). Use an absolute keystore path. Compare the signing certificate with the last distributed APK using `apksigner verify --print-certs` before distribution. Verify a higher version code and an update without uninstalling on each target. Never substitute a new key.
