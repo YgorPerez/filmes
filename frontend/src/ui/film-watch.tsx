@@ -123,19 +123,36 @@ function hideSubtitles(audio: Tracks | undefined, profile: PlaybackProfile) {
   )
 }
 
-type Selection = { audio?: string; subtitles?: string | null }
+type Selection = {
+  audio?: string
+  subtitles?: string | null
+  lastShown?: string | null
+}
+
+function subtitleTracks(text: TextTrackList) {
+  return Array.from(text).filter(
+    (t) => t.kind === 'subtitles' || t.kind === 'captions',
+  )
+}
+
+function showing(tracks: TextTrack[]) {
+  return tracks.find((t) => t.mode === 'showing')?.language ?? null
+}
 
 function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
   const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
   if (spoken) selection.audio = spoken
-  const text = Array.from(video.textTracks).filter(
-    (t) => t.kind === 'subtitles' || t.kind === 'captions',
-  )
-  if (text.length)
-    selection.subtitles =
-      text.find((t) => t.mode === 'showing')?.language ?? null
+  const tracks = subtitleTracks(video.textTracks)
+  if (!tracks.length) return
+  // Native change events can arrive after the player sets the modes or
+  // after a source switch has already captured the same selection.
+  const shown = showing(tracks)
+  if (shown !== selection.lastShown) {
+    selection.subtitles = shown
+    selection.lastShown = shown
+  }
 }
 
 function playbackTracks(
@@ -150,9 +167,7 @@ function playbackTracks(
     const hide =
       selection.subtitles === null ||
       (!selection.subtitles && hideSubtitles(audio, profile))
-    const tracks = Array.from(text).filter(
-      (t) => t.kind === 'subtitles' || t.kind === 'captions',
-    )
+    const tracks = subtitleTracks(text)
     const match = preferred(
       tracks,
       selection.subtitles ?? profile.subtitleLanguage,
@@ -160,6 +175,7 @@ function playbackTracks(
     if (hide || match)
       for (const track of tracks)
         track.mode = !hide && track === match ? 'showing' : 'disabled'
+    selection.lastShown = showing(tracks)
   }
   function select() {
     if (audio) {
@@ -175,20 +191,22 @@ function playbackTracks(
   function changed() {
     if (video.readyState && !video.error) rememberTracks(video, selection)
   }
+  function audioChanged() {
+    changed()
+    subtitles()
+  }
   select()
   video.addEventListener('loadedmetadata', select)
   audio?.addEventListener('addtrack', select)
-  audio?.addEventListener('change', subtitles)
+  audio?.addEventListener('change', audioChanged)
   text.addEventListener('addtrack', subtitles)
   text.addEventListener('change', changed)
-  audio?.addEventListener('change', changed)
   return () => {
     video.removeEventListener('loadedmetadata', select)
     audio?.removeEventListener('addtrack', select)
-    audio?.removeEventListener('change', subtitles)
+    audio?.removeEventListener('change', audioChanged)
     text.removeEventListener('addtrack', subtitles)
     text.removeEventListener('change', changed)
-    audio?.removeEventListener('change', changed)
   }
 }
 

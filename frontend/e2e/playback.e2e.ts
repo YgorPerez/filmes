@@ -102,6 +102,7 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
   await expect(choice).toBeVisible()
   await snap(page, info, 'choices', video.locator('..'))
   await choice.click()
+  await expect(choice).toHaveCount(0)
   await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
   await expect
     .poll(() =>
@@ -312,4 +313,93 @@ test('a media error after playback keeps the pause and manual subtitles', async 
       ]),
     )
     .toEqual([true, 13, 'showing'])
+})
+
+test('automatic subtitles follow audio across sources until manually enabled or disabled', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
+    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
+      get(this: HTMLVideoElement) {
+        if (!lists.has(this))
+          lists.set(
+            this,
+            Object.assign(new EventTarget(), {
+              length: 2,
+              0: { language: 'en', enabled: true },
+              1: { language: 'pt', enabled: false },
+            }),
+          )
+        return lists.get(this)
+      },
+    })
+  })
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /Reproduzir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  async function switchSource(name: string) {
+    await page.getByText('Trocar fonte', { exact: true }).click()
+    const choice = page.getByRole('button', { name })
+    await choice.click()
+    await expect(choice).toHaveCount(0)
+    await expect(page.getByText(name, { exact: true })).toBeVisible()
+  }
+  async function addSubtitles() {
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+      .toBeGreaterThan(0)
+    await switchAudio('en')
+    return video.evaluate(async (v: HTMLVideoElement) => {
+      v.pause()
+      const changed = new Promise<void>((resolve) =>
+        v.textTracks.addEventListener('change', () => resolve(), {
+          once: true,
+        }),
+      )
+      const track = v.addTextTrack('subtitles', 'Português', 'pt-BR')
+      await changed
+      return track.mode
+    })
+  }
+  function switchAudio(code: string) {
+    return video.evaluate((v: HTMLVideoElement, language) => {
+      const audio = (
+        v as HTMLVideoElement & {
+          audioTracks: EventTarget &
+            ArrayLike<{ language: string; enabled: boolean }>
+        }
+      ).audioTracks
+      for (const track of Array.from(audio))
+        track.enabled = track.language === language
+      audio.dispatchEvent(new Event('change'))
+      return v.textTracks[0]?.mode
+    }, code)
+  }
+  expect(await addSubtitles()).toBe('showing')
+  await switchSource('Fonte 2')
+  expect(await addSubtitles()).toBe('showing')
+  expect(await switchAudio('pt')).toBe('disabled')
+  expect(await switchAudio('en')).toBe('showing')
+  expect(await switchAudio('pt')).toBe('disabled')
+  for (const mode of ['showing', 'disabled'] as const) {
+    await video.evaluate(async (v: HTMLVideoElement, choice) => {
+      const changed = new Promise<void>((resolve) =>
+        v.textTracks.addEventListener('change', () => resolve(), {
+          once: true,
+        }),
+      )
+      v.textTracks[0]!.mode = choice
+      await changed
+    }, mode)
+    expect(await switchAudio('en')).toBe(mode)
+    expect(await switchAudio('pt')).toBe(mode)
+  }
+  await switchSource('Fonte 1')
+  expect(await addSubtitles()).toBe('disabled')
 })
