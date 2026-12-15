@@ -7,6 +7,7 @@ import {
   RATING_MODE_PATH,
   RATING_MODE_SEND,
   ratingModeHref,
+  exploreModeHref,
   unseenSearch,
   type RatingModeSearch,
   type GallerySearch,
@@ -88,6 +89,7 @@ import {
   GalleryFilterBar,
   GalleryShelves,
   GalleryTitleSearch,
+  ModeSwitch,
   FOOT,
   GALLERY_SIZES,
   SeenSeal,
@@ -1815,15 +1817,43 @@ type RatingPageProps = {
 }
 
 /** The mode's title, its lead (the shelf's: the grid's or the
- * Sagas', #1558) and, on a keyboard, its keys. */
-function RatingHeader({ view, sagas }: { view: Page; sagas: boolean }) {
+ * Sagas', #1558) and, on a keyboard, its keys. When she rates for
+ * herself, the mode switch (#1803) sits at the right of the title, where
+ * Explorar has it, and leaving to Explorar is its job: the way back shows
+ * only for a page she really came from (Meu gosto) or the Pessoa she
+ * rates for. */
+function RatingHeader({
+  view,
+  search,
+}: {
+  view: Page
+  search: RatingModeSearch
+}) {
   const back = useBack(ratingBack(view))
+  const toExplore =
+    back.href.split(/[?#]/)[0] === BACK_TO_EXPLORE.href && view.self
   return (
     <div className="flex flex-col">
       <PageHeader
         title={GALLERY_RATING.title}
-        lead={sagas ? GALLERY_RATING.sagasLead : GALLERY_RATING.lead}
-        back={back}
+        lead={
+          search.sagas === 'sim'
+            ? GALLERY_RATING.sagasLead
+            : GALLERY_RATING.lead
+        }
+        back={toExplore ? undefined : back}
+        aside={
+          view.self && (
+            <ModeSwitch
+              current="rate"
+              explore={exploreModeHref(search)}
+              rate={ratingModeHref({
+                ...queryOf(search).filters,
+                sagas: search.sagas,
+              })}
+            />
+          )
+        }
       />
       <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
         {GALLERY_RATING.keys}
@@ -1922,7 +1952,7 @@ function RatingPage(props: RatingPageProps) {
   const { keep, filters, action, go } = ratingQuery(props)
   return (
     <Column>
-      <RatingHeader view={view} sagas={search.sagas === 'sim'} />
+      <RatingHeader view={view} search={search} />
       <Whose view={view} drafting={drafting} />
       <BringLine view={view} />
       {view.askAge && <AgeAsk view={view} />}

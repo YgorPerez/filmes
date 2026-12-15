@@ -15,8 +15,7 @@ import {
   filtersOn,
   OTHER_FILTERS,
   type OtherFilter,
-  RATING_MODE_PATH,
-  ratingModeHref,
+  rateModeHref,
   searchOnly,
   GALLERY_PARAMS,
   LIST_GROUPS,
@@ -2421,16 +2420,40 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
   )
 }
 
-/** Dar notas (#1478): the rating mode of the same filters. */
-function RateLink({ search }: { search: GallerySearch }) {
-  const { visto: _v, ...filters } = search
+// The mode switch (#1803): Explorar and Dar notas, its rating mode, in the same place on both, at the right of the
+// title. Each is a link to the other's address with the same search, filters, Destaques and order (`rateModeHref`,
+// `exploreModeHref`), so it works before the JavaScript and the browser's Back walks back through the switches.
+
+export function ModeSwitch({
+  current,
+  explore,
+  rate,
+}: {
+  current: 'explore' | 'rate'
+  /** Explorar's address of the query on now. */
+  explore: string
+  /** Dar notas' address of it. */
+  rate: string
+}) {
   return (
-    <AppLink
-      href={ratingModeHref(filters, RATING_MODE_PATH)}
-      className="inline-flex min-h-11 shrink-0 items-center text-control-s text-brand-ink underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-    >
-      {GALLERY.rate}
-    </AppLink>
+    <div className="w-max">
+      <SegmentedLinks
+        label={GALLERY.modes.label}
+        scroll
+        options={[
+          {
+            href: explore,
+            label: GALLERY.modes.explore,
+            current: current === 'explore',
+          },
+          {
+            href: rate,
+            label: GALLERY.modes.rate,
+            current: current === 'rate',
+          },
+        ]}
+      />
+    </div>
   )
 }
 
@@ -2600,7 +2623,7 @@ function ResultsHeader({
   search,
   go,
 }: Pick<ResultsProps, 'gallery' | 'search' | 'go'>) {
-  /* The count, Dar notas beside it (#1594), and Ordenar at the end
+  /* The count, and Ordenar at the end
           of the line (#1558), the chips' row above kept to the filters.
           Positioned: on the phone, Ordenar's menu spans this line. */
   return (
@@ -2614,7 +2637,6 @@ function ResultsHeader({
             {GALLERY.count(gallery.total)}
           </p>
         )}
-        <RateLink search={search} />
         <div className="ml-auto min-w-0">
           <GallerySortMenu search={search} go={go} end />
         </div>
@@ -2675,7 +2697,17 @@ function CatalogFilters({
 }) {
   return (
     <>
-      <ExploreTabs current="catalog" arrivals={arrivals} />
+      <ExploreTabs
+        current="catalog"
+        arrivals={arrivals}
+        aside={
+          <ModeSwitch
+            current="explore"
+            explore={galleryHref(search)}
+            rate={rateModeHref(search)}
+          />
+        }
+      />
       {/* The search and Filmes · Séries on one row, also on the phone
           (#1599), so the first posters come into the first half of the
           screen. */}
