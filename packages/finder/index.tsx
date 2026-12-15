@@ -488,9 +488,14 @@ function Finder() {
     }
   }, [])
   useEffect(() => {
-    if (screen.kind !== 'pair' || device.television) return
+    if (
+      device.television ||
+      (screen.kind !== 'pair' && screen.kind !== 'profiles')
+    )
+      return
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void open(() => client.resume(screen))
+      if (state === 'active')
+        void open(screen.kind === 'pair' ? () => client.resume(screen) : home)
     })
     return () => subscription.remove()
   }, [screen, open])
@@ -705,7 +710,8 @@ function Finder() {
             </Choice>
           </>
         )
-      case 'profiles':
+      case 'profiles': {
+        const url = screen.membershipUrl
         return (
           <>
             <Viewers
@@ -733,6 +739,20 @@ function Finder() {
                 })
               }
             />
+            {url && !device.television && (
+              <Choice
+                onPress={() =>
+                  void Linking.openURL(url).catch(() =>
+                    Alert.alert('Não foi possível abrir o navegador.'),
+                  )
+                }
+              >
+                <Text style={label}>Gerenciar membros com minha Conta</Text>
+                <Text style={{ color: '#d8ccd0' }}>
+                  Abre no navegador. Só um Dono pode alterar a Casa.
+                </Text>
+              </Choice>
+            )}
             {screen.id && (
               <Text style={label}>
                 Aparelho {screen.id.slice(-4).toUpperCase()}
@@ -742,6 +762,7 @@ function Finder() {
             {signOut()}
           </>
         )
+      }
       case 'shelf': {
         const { shelf, film, search, profiles } = screen
         const status = search?.results && discoveryStatus(search.results)

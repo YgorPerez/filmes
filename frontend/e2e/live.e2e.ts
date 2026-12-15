@@ -248,6 +248,43 @@ test('a viewing survives a title change but never carries approval through expir
   }
 })
 
+async function expectFreshApproval(
+  tv: Awaited<ReturnType<typeof device>>,
+  phone: Awaited<ReturnType<typeof device>>,
+  id: unknown,
+) {
+  const replacement = await tv.reconnect()
+  try {
+    replacement.send({
+      type: 'host',
+      household,
+      attendees: ['bruno', 'iara'],
+    })
+    expect(await replacement.next()).toMatchObject({ type: 'hosting', id })
+    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+    const returning = await phone.reconnect()
+    try {
+      returning.send({ type: 'request', person: 'bruno', household, id })
+      const waiting = await returning.next()
+      expect(waiting.type).toBe('waiting')
+      expect(await replacement.next()).toMatchObject({
+        type: 'request',
+        controller: waiting.controller,
+      })
+      replacement.send({ type: 'ready', generation: 1, sample: 1 })
+      replacement.send({ type: 'approve', controller: waiting.controller })
+      expect(await returning.next()).toMatchObject({
+        type: 'ready',
+        nonce: expect.any(String),
+      })
+    } finally {
+      returning.socket.close()
+    }
+  } finally {
+    replacement.socket.close()
+  }
+}
+
 test('direct requests cannot cross Casas or change viewers while approved', async ({
   baseURL,
 }) => {
@@ -267,9 +304,13 @@ test('direct requests cannot cross Casas or change viewers while approved', asyn
     phone.send({ type: 'request', person: 'bruno', household, id })
     const { controller } = await tv.next()
     await phone.next()
+    tv.send({ type: 'ready', generation: 1, sample: 1 })
     tv.send({ type: 'approve', controller })
-    tv.send({ type: 'host', household, attendees: ['iara'] })
-    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+    expect(await phone.next()).toMatchObject({
+      type: 'ready',
+      nonce: expect.any(String),
+    })
+    await expectFreshApproval(tv, phone, id)
   } finally {
     tv.socket.close()
     phone.socket.close()

@@ -75,6 +75,10 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await expect(page.getByText('PIN atualizado.')).toBeVisible()
   await snap(page, info, 'settings')
   await expect(page.getByLabel('Novo PIN')).toHaveValue('')
+  await page.goto('/meu-gosto/audio')
+  await page.getByLabel('Novo PIN').fill('1357')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
   const password = 'senha da sala compartilhada'
   await engineRun((engine) =>
     engine.run(setHouseholdLogin('casa-do-bruno', 'sala-pin', password), {
@@ -102,7 +106,7 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(page.getByLabel('Buscar um título')).toBeVisible()
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
-  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await page.getByRole('link', { name: 'Trocar quem vai assistir' }).click()
   await checkGroupUnlock(page, submit)
   const denied = await page.request.post('/api/casa/pin', {
     headers: { origin: new URL(page.url()).origin },
@@ -120,7 +124,20 @@ async function checkGroupUnlock(
   page: Page,
   submit: (pin: string) => Promise<void>,
 ) {
-  const group = '/perfis?pessoa=bruno&explorar=grupo%3Diara'
+  const selection = '/perfis?pessoa=bruno,iara'
+  await page.goto(selection)
+  await page.getByLabel('PIN de Bruno').fill('1357')
+  await page.getByRole('button', { name: 'Desbloquear' }).click()
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByText('Para o grupo')).toHaveCount(0)
+  await page.goto(selection + '&explorar=todos')
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByLabel('Buscar um título')).toHaveCount(0)
+  await submit('0482')
+  await expect(page.getByLabel('Buscar um título')).toBeVisible()
+  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  const group = '/perfis?pessoa=teo&explorar=grupo%3Diara'
   await page.goto(group)
   await expect(
     page.getByRole('button', { name: 'Aplicar filtros' }),

@@ -196,7 +196,6 @@ export function Viewers({
   profiles: Profile[]
   choose: (viewers: Profile[]) => void
 }) {
-  const [group, setGroup] = useState<Profile[]>()
   const [pending, setPending] = useState<Profile[]>()
   const locked = pending?.find((p) => p.locked)
   function start(viewers: Profile[]) {
@@ -220,51 +219,36 @@ export function Viewers({
     )
 
   return (
-    <>
-      <ProfilePicker
-        profiles={profiles}
-        choice={(profile) => {
-          const selected = group?.includes(profile)
-          return (
-            <Choice
-              key={profile.person}
-              preferred={profile === profiles[0]}
-              onPress={() => {
-                if (!group) start([profile])
-                else
-                  setGroup(
-                    selected
-                      ? group.filter((item) => item !== profile)
-                      : [...group, profile],
-                  )
-              }}
-            >
-              <Text style={label}>
-                {profile.name}
-                {profile.locked ? ' · PIN' : ''}
-              </Text>
-              {group && (
-                <Text style={{ color: '#ffcb6b' }}>
-                  {selected ? '✓ Presente' : 'Selecionar'}
-                </Text>
-              )}
-            </Choice>
-          )
-        }}
-      />
-      {profiles.length > 1 && (
-        <Choice onPress={() => setGroup(group ? undefined : [])}>
+    <ProfilePicker
+      profiles={profiles}
+      choice={(profile, selected, toggle) => (
+        <Choice
+          key={profile.person}
+          preferred={profile === profiles[0]}
+          onPress={selected === undefined ? () => start([profile]) : toggle}
+        >
           <Text style={label}>
-            {group ? 'Assistir sozinho' : 'Assistir em grupo'}
+            {profile.name}
+            {profile.locked ? ' · PIN' : ''}
           </Text>
+          {selected !== undefined && (
+            <Text style={{ color: '#ffcb6b' }}>
+              {selected ? '✓ Presente' : 'Selecionar'}
+            </Text>
+          )}
         </Choice>
       )}
-      {group && group.length >= 2 && (
+      mode={(title, toggle) => (
+        <Choice onPress={toggle}>
+          <Text style={label}>{title}</Text>
+        </Choice>
+      )}
+      submit={(title, group) => (
         <Choice onPress={() => start(group)}>
-          <Text style={label}>Continuar com {group.length} pessoas</Text>
+          <Text style={label}>{title}</Text>
         </Choice>
       )}
-    </>
+    />
   )
 }
 

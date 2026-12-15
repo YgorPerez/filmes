@@ -26,6 +26,7 @@ import {
   signInDevice,
   signOutDevice,
   sharedProfiles,
+  sharedGroup,
   sharedShelves,
   type HouseholdAccess,
   addToCollection,
@@ -133,7 +134,7 @@ import {
   serviceChoices,
   type OnlyOursChoice,
 } from './people'
-import { HISTORY } from '#/ui/household-settings'
+import { HISTORY, HOUSEHOLDS } from '#/ui/household-settings'
 import type { ListOptions } from '#/content/gallery-search'
 
 // Editing an open Session's request and Restrições on the web (#372, map #369): the page is the form filled with the
@@ -2141,6 +2142,21 @@ function currentSession(id?: string | null) {
   return entry && entry.expires > Date.now() ? entry : null
 }
 
+function selectedProfiles<T extends { person: string }>(
+  attendees: string[],
+  roster: readonly T[],
+) {
+  if (new Set(attendees).size !== attendees.length) return null
+  const byId = new Map(roster.map((profile) => [profile.person, profile]))
+  const viewers: T[] = []
+  for (const id of attendees) {
+    const profile = byId.get(id)
+    if (!profile) return null
+    viewers.push(profile)
+  }
+  return viewers
+}
+
 export async function householdView(
   request: Request,
   person: string,
@@ -2157,21 +2173,39 @@ export async function householdView(
     sharedProfiles(entry.access, [...entry.proofs.values()]),
   )
   if (profiles.exitCode !== 0) return null
-  const picker = {
-    locked: null,
-    name: profiles.output.name,
-    profiles: profiles.output.profiles,
-    selected: null,
-  }
-  const selected = picker.profiles.find((p) => p.person === person)
-  if (!selected) return picker
-  if (selected.locked) return { ...picker, locked: selected }
-  const name = selected.name
+  const { name, profiles: roster } = profiles.output
+  const picker = { name, profiles: roster, selected: null, locked: null }
+  const attendees = person.split(',')
+  const viewers = selectedProfiles(attendees, roster)
+  if (!viewers) return picker
+  const locked = viewers.find((p) => p.locked)
+  if (locked) return { ...picker, locked }
+  const names = viewers.map((p) => p.name)
+  const title =
+    attendees.length > 1
+      ? 'Sugestões para ' + HOUSEHOLDS.members(names)
+      : 'Prateleiras de ' + names[0]
   if (explore !== undefined) {
     const filters = Object.fromEntries(new URLSearchParams(explore))
-    const page = await discovery(engine, person, filters, profiles.output)
+    const page = await discovery(engine, attendees[0], filters, profiles.output)
     if (page && 'locked' in page) return { ...picker, locked: page.locked }
-    return { ...picker, selected: { name, shelves: [], page: page || null } }
+    return { ...picker, selected: { title, shelves: [], page: page || null } }
+  }
+  if (attendees.length > 1) {
+    const result = await engine.run(
+      sharedGroup(entry.access, attendees, [...entry.proofs.values()]),
+    )
+    if (result.exitCode !== 0) return null
+    return {
+      ...picker,
+      selected: {
+        title,
+        shelves: [
+          { slug: 'grupo', title: 'Para o grupo', films: result.output },
+        ],
+        page: undefined,
+      },
+    }
   }
   const result = await engine.run(
     sharedShelves(entry.access, person, entry.proofs.get(person)),
@@ -2179,7 +2213,7 @@ export async function householdView(
   if (result.exitCode !== 0) return null
   return {
     ...picker,
-    selected: { name, shelves: result.output.shelves, page: undefined },
+    selected: { title, shelves: result.output.shelves, page: undefined },
   }
 }
 
@@ -2430,10 +2464,8 @@ export async function sharedOptions(
   const profiles = await engine.run(
     sharedProfiles(entry.access, [...entry.proofs.values()]),
   )
-  if (
-    profiles.exitCode !== 0 ||
-    !profiles.output.profiles.some((p) => p.person === person && !p.locked)
-  )
-    return []
+  if (profiles.exitCode !== 0) return []
+  const viewers = selectedProfiles(person.split(','), profiles.output.profiles)
+  if (!viewers || viewers.some((p) => p.locked)) return []
   return discoveryOptions(engine, field, query)
 }
