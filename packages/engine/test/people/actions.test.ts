@@ -409,7 +409,7 @@ describe('actions', () => {
 
   // Watchlist
 
-  // The Lista do filmes (#564): the Watchlist kept in filmes, in the
+  // The Lista do Finder (#564): the Watchlist kept in filmes, in the
   // Pessoa's file. Teo has no Nota, so his only Evidence on Jardim Suspenso
   // (tt9000301) is what his lists give.
 

@@ -953,7 +953,7 @@ export function ShareButton({
 // Galeria's sheet keeps the answer in place (#990).
 //
 // The critique (#970): the first button fits where she is with the film (`leadOf`): on one she saw, "Registrar que vi"; on
-// one she has not, "Quero ver" (her Lista do filmes, #564), and once it is on a list of hers, "Nova Sessão parecida com
+// one she has not, "Quero ver" (her Lista do Finder, #564), and once it is on a list of hers, "Nova Sessão parecida com
 // este". The Nota is one tap.
 //
 // The redesign (#990): what she does most sits together under the head, within the thumb's reach on a phone: the
@@ -1034,7 +1034,7 @@ const leadOf = (viewer: FilmPageViewer): Lead =>
         ? 'similar'
         : 'want'
 
-/** Her Lista do filmes, not an import's: the page can take the film off
+/** Her Lista do Finder, not an import's: the page can take the film off
  * it (the engine's Fonte "filmes", or "filmes, por <slug>"). */
 const onOwnList = (viewer: FilmPageViewer) =>
   viewer.watchlist !== null && /^filmes(?:,|$)/.test(viewer.watchlist.source)
@@ -2182,7 +2182,7 @@ function Reviews({ statements }: { statements: FilmPageViewer['statements'] }) {
 }
 
 /** "Por que pode ser para você" only while it reads as that, on a film she has not seen and whose lines are all for it
- * (#930): over a line that weighs against, it is "O que o filmes sabe" (#1348). */
+ * (#930): over a line that weighs against, it is "O que o Finder sabe" (#1348). */
 const whyTitle = (viewer: FilmPageViewer) =>
   viewer.seen || viewer.rating || viewer.lines.some((line) => line.against)
     ? FILM_PAGE.whyNeutral

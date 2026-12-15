@@ -151,7 +151,7 @@ const count = (n: number, one: string, many: string) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
 export const PROFILE = {
-  memberSince: (date: string) => `No filmes desde ${date}`,
+  memberSince: (date: string) => `No Finder desde ${date}`,
   counts: {
     label: 'Em números',
     history: (n: number) => count(n, 'no Histórico', 'no Histórico'),
@@ -330,7 +330,7 @@ export const WATCH_HISTORY = {
   forgotten: 'não lembra quando',
   on: (date: string) => date,
   source: (kind: string) => {
-    if (kind === 'app') return 'no filmes'
+    if (kind === 'app') return 'no Finder'
     if (kind === 'session') return 'numa Sessão'
     const name = IMPORTS[kind]
     return name === undefined ? 'de um import' : `pelo ${name}`
@@ -387,9 +387,9 @@ export const WATCH_HISTORY = {
   /** The change stayed here but did not reach Trakt (#1745). */
   warnings: {
     trakt:
-      'A mudança ficou no filmes, mas não chegou ao Trakt. Ela continua valendo aqui.',
+      'A mudança ficou no Finder, mas não chegou ao Trakt. Ela continua valendo aqui.',
     reconectar:
-      'A mudança ficou no filmes, mas o Trakt recusou a conexão. Reconecte o Trakt em Importar para voltar a enviar.',
+      'A mudança ficou no Finder, mas o Trakt recusou a conexão. Reconecte o Trakt em Importar para voltar a enviar.',
   },
   refusals: {
     pedido: 'Confira o dia: ele precisa existir e não pode ser depois de hoje.',

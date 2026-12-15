@@ -920,7 +920,7 @@ test('the Dono shares the current films with a Presente who has no login', async
     await join('Iara')
     await expect(
       participant.getByText(
-        'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
+        'Esse nome já é de outra pessoa no Finder: acrescente um sobrenome.',
       ),
     ).toBeVisible()
     const choice = participant.getByRole('link', { name, exact: true })

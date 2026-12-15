@@ -11,7 +11,7 @@ import { ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
 // A Lista under her Perfil (#596, map #459), open to anyone, as the Perfil
-// is: a visitor reads it in the bar with "filmes" and Entrar, a Dono in the
+// is: a visitor reads it in the bar with the Finder mark and Entrar, a Dono in the
 // app shell. A private Lista, one of a closed Perfil, one under another
 // handle and one that does not exist are the same 404. Never indexed. A
 // public one has its Curtidas and comments under the films (#602), whose

@@ -33,7 +33,7 @@ import {
 import { ProfileHistory } from '#/ui/history'
 import { myTastePath } from '#/content/paths'
 
-// A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`: a visitor reads it in the bar with "filmes" and
+// A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`: a visitor reads it in the bar with the Finder mark and
 // Entrar, a Dono in the app shell with no tab marked, with the follow button on another's (#599). A closed Perfil, a Pessoa
 // without her own Conta and an unknown handle are the same 404. Never indexed (`noindex`, in the head and the header).
 // Denunciar and Bloquear (#604) post to `/moderacao/acao`, which comes back here with `?moderacao=`, and a post reads the

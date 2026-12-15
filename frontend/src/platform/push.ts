@@ -289,9 +289,9 @@ export const servePush = async (request: Request) =>
 const manifest = (catalogs: ReadonlyArray<StremioCatalogEntry>) => ({
   id: 'cloud.temestudo.cinema',
   version: '1.1.0',
-  name: 'filmes',
+  name: 'Finder',
   description:
-    'Recomendados pra você, a Sessão de hoje e a sua lista. No dia seguinte, o filmes pergunta se você viu o que abriu.',
+    'Recomendados pra você, a Sessão de hoje e a sua lista. No dia seguinte, o Finder pergunta se você viu o que abriu.',
   resources: [
     'catalog',
     { name: 'subtitles', types: ['movie'], idPrefixes: ['tt'] },

@@ -131,7 +131,7 @@ describe('person', () => {
       assert.equal(changes()[0]?.author, 'Bruno <bruno@example.org>')
     })
 
-    test('watchlist_add and watchlist_remove keep the Lista do filmes', async () => {
+    test('watchlist_add and watchlist_remove keep the Lista do Finder', async () => {
       const c = await connect(useFixture(), 'vera')
 
       const added = await person(c, {

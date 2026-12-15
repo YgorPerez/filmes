@@ -41,7 +41,7 @@ test('without network, a navigation shows the offline page', async ({
     page.getByRole('heading', { level: 1, name: 'Sem conexão' }),
   ).toBeVisible()
   await expect(
-    page.getByText('O filmes volta quando a internet voltar.'),
+    page.getByText('O Finder volta quando a internet voltar.'),
   ).toBeVisible()
   await context.setOffline(false)
 })

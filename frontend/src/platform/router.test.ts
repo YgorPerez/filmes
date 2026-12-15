@@ -649,8 +649,8 @@ describe('pwa', () => {
       )
       expect(response?.headers.get('cache-control')).toBe('no-cache')
       expect(await response!.json()).toMatchObject({
-        name: 'filmes',
-        short_name: 'filmes',
+        name: 'Finder',
+        short_name: 'Finder',
         lang: 'pt-BR',
         start_url: '/',
         scope: '/',
@@ -702,7 +702,7 @@ describe('pwa', () => {
       expect(html).toMatch(/^<!DOCTYPE html><html lang="pt-BR">/u)
       expect(html).toContain('rel="icon" type="image/svg+xml" href="data:')
       expect(html).toContain('Sem conexão')
-      expect(html).toContain('O filmes volta quando a internet voltar.')
+      expect(html).toContain('O Finder volta quando a internet voltar.')
       expect(html).toContain('href="/fonts/fonts.css"')
       expect(html).not.toContain('<script')
     })

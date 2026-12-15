@@ -20,7 +20,7 @@ const foldRowMeta = {
     (FoldRowStory) => (
       <div className="flex max-w-[480px] flex-col gap-xl rounded-card border border-rule bg-surface p-xl">
         <p className="text-meta text-ink-2">
-          Conecte a conta e o filmes lê sozinho.
+          Conecte a conta e o Finder lê sozinho.
         </p>
         <FoldRowStory />
       </div>

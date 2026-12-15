@@ -29,6 +29,11 @@
   --color-brand-ink: #a80f3a;
   /* The seat's tint: a selected row, the active filter band. */
   --color-brand-tint: #f8e3e9;
+  /* The Finder F (#1805, #1806): the same velvet in both themes, never
+   * overridden below, so the mark looks the same in any room. */
+  --color-logo-front: #a80f3a;
+  --color-logo-fold: #d42855;
+  --color-logo-shade: #130c10;
   /* The aisle light: what the app thinks of a film (a predicted Nota, the
    * Escolha do app seal, "novo"). Text on it is `on-mark`. */
   --color-mark: #f0a020;

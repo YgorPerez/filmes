@@ -47,7 +47,7 @@ const csvDate = (date: string) => {
 
 const CSV_MAPPER = {
   title: 'Outro CSV',
-  lead: 'Uma planilha, um site que o filmes não conhece ou um caderno passado a limpo. Diga qual coluna é o quê, veja a prévia e importe.',
+  lead: 'Uma planilha, um site que o Finder não conhece ou um caderno passado a limpo. Diga qual coluna é o quê, veja a prévia e importe.',
   file: 'Arquivo CSV',
   wrongType: 'Esse arquivo não é um CSV.',
   picker: {
@@ -97,8 +97,8 @@ const CSV_MAPPER = {
         : 'vão para a fila, para você confirmar qual é',
     outside: (n: number) =>
       n === 1
-        ? 'fica de fora: o Catálogo do filmes não tem'
-        : 'ficam de fora: o Catálogo do filmes não tem',
+        ? 'fica de fora: o Catálogo do Finder não tem'
+        : 'ficam de fora: o Catálogo do Finder não tem',
   },
   head: {
     line: 'Linha',
@@ -159,7 +159,7 @@ const IMPORT_EXPORT = {
     },
   },
   trakt: {
-    lead: 'Manda ao seu Trakt as Notas e os Já vistos que ele ainda não tem, com a data em que viu quando o filmes sabe. Enviar de novo não repete nada.',
+    lead: 'Manda ao seu Trakt as Notas e os Já vistos que ele ainda não tem, com a data em que viu quando o Finder sabe. Enviar de novo não repete nada.',
     submit: 'Enviar tudo ao Trakt',
     busy: 'Enviando ao Trakt',
     /** Not connected: only her own account takes a send. */
@@ -186,14 +186,14 @@ const TRAKT_SYNC = {
   title: 'Do Trakt',
   /** Her own page, her account connected. */
   connected:
-    'Sua conta do Trakt está conectada. O filmes lê o histórico, as notas e a watchlist a cada Sessão nova.',
+    'Sua conta do Trakt está conectada. O Finder lê o histórico, as notas e a watchlist a cada Sessão nova.',
   /** Her own page, not connected yet (#274): what connecting does, with
    * no ranking against the Letterboxd guide above it (#348). */
   connect:
-    'Conecte a sua conta do Trakt e o filmes lê sozinho o histórico e as notas, mesmo de perfil privado, a cada Sessão nova.',
+    'Conecte a sua conta do Trakt e o Finder lê sozinho o histórico e as notas, mesmo de perfil privado, a cada Sessão nova.',
   /** Her own page, a public profile read, no account connected. */
   linkedOwn:
-    'O filmes lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o filme escolhido.',
+    'O Finder lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o filme escolhido.',
   /** A server with no Trakt client id: the ZIP is the way. */
   zipOnly:
     'Baixe o ZIP dos dados no Trakt, pelo navegador do celular ou do computador, e envie aqui como veio.',
@@ -204,12 +204,12 @@ const TRAKT_SYNC = {
   /** Another Pessoa's page: only she can connect hers, so no way to it
    * here (#274). */
   other: (name: string) =>
-    `Pelo nome do perfil público de ${name} no Trakt, o filmes lê o histórico e as notas a cada Sessão nova. Perfil privado? Peça a ${name} para torná-lo público, ou envie o ZIP do Trakt de ${name}.`,
+    `Pelo nome do perfil público de ${name} no Trakt, o Finder lê o histórico e as notas a cada Sessão nova. Perfil privado? Peça a ${name} para torná-lo público, ou envie o ZIP do Trakt de ${name}.`,
   ownUser: 'Ou pelo nome do perfil, se ele é público',
   user: 'Nome do perfil no Trakt',
   userHint: 'como em trakt.tv/users/nome',
   consent: (name: string) =>
-    `${name} concordou que o filmes leia o perfil público do Trakt e guarde as notas`,
+    `${name} concordou que o Finder leia o perfil público do Trakt e guarde as notas`,
   read: 'Ler o perfil',
   /** The profile form's accessible name (#274). */
   readLabel: 'Perfil do Trakt',

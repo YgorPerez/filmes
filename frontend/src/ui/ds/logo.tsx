@@ -1,4 +1,29 @@
-/** The standalone SVG gets the surrounding theme even in a Storybook frame. */
+// The Finder mark (#1805): the ribbon-folded F, and the name beside it. Drawn inline, never an <img>, so the bars that
+// show it on every page cost no request (#1806). The F keeps its velvet colours; the name takes the text colour, so it
+// follows the theme. `public/brand/finder.svg` and `mark.svg` are the same drawing as files, for the icons.
+
+/** The F, in a 16 by 16 box. */
+function Mark() {
+  return (
+    <>
+      <path className="fill-logo-front" d="M3 5 7 1V13L3 15Z" />
+      <path
+        className="fill-logo-shade"
+        fillOpacity=".35"
+        d="M3 5 7 1V7ZM3 10 7 7V12Z"
+      />
+      <path
+        className="fill-logo-fold"
+        d="M3 5 7 1H15L13 5ZM3 10 7 7H13L11.5 10Z"
+      />
+    </>
+  )
+}
+
+/** The name "Finder", in the 448 by 128 box of the whole mark. */
+const NAME =
+  'M 142.4 105L142.4 26.7L188.4 26.7L188.4 42L160.7 42L160.7 60L184.2 60L184.2 75.4L160.7 75.4L160.7 105L142.4 105ZM 196 36.5L196 22.5L212.4 22.5L212.4 36.5L196 36.5ZM 196 105L196 44.9L212.4 44.9L212.4 105L196 105ZM 223.1 105L223.1 44.9L237.1 44.9L238.1 52.4L238.7 52.4Q240.4 49.5 242.6 47.5Q244.8 45.5 247.5 44.5Q250.3 43.6 253.8 43.6Q259 43.6 262.3 45.5Q265.5 47.5 267.1 51.4Q268.7 55.3 268.7 61.2L268.7 105L252.2 105L252.2 65.2Q252.2 63.5 251.9 62.3Q251.6 61 250.9 60.1Q250.2 59.2 249.2 58.7Q248.2 58.1 246.7 58.1Q244.4 58.1 242.8 59.6Q241.2 61.1 240.4 63.8Q239.5 66.5 239.5 70.1L239.5 105L223.1 105ZM 295.1 106.4Q289.1 106.4 285 102.9Q280.9 99.5 279 92.4Q277 85.3 277 74.4Q277 63.7 279 56.9Q280.9 50.1 284.8 46.8Q288.8 43.6 294.6 43.6Q297.9 43.6 300.3 44.5Q302.8 45.4 304.6 47.2Q306.4 49 307.6 51.4L308.3 51.4L308.3 22.5L324.8 22.5L324.8 105L311.2 105L310.1 97.6L309.4 97.6Q307.6 101.5 304 103.9Q300.5 106.4 295.1 106.4ZM 301.1 92.3Q303.8 92.3 305.3 90.8Q306.9 89.2 307.6 86.1Q308.3 83.1 308.3 78.8L308.3 71.8Q308.3 68.4 307.9 65.8Q307.5 63.3 306.6 61.6Q305.7 60 304.4 59.1Q303 58.3 301.1 58.3Q298.5 58.3 296.9 59.7Q295.4 61.1 294.6 64Q293.9 66.9 293.9 71.6L293.9 79Q293.9 83.6 294.6 86.5Q295.3 89.5 296.9 90.9Q298.5 92.3 301.1 92.3ZM 358.1 106.4Q349.8 106.4 344.3 103.2Q338.8 100 336.1 93Q333.4 86.1 333.4 74.9Q333.4 63.6 336.3 56.7Q339.1 49.8 344.7 46.7Q350.2 43.6 358.3 43.6Q366.4 43.6 371.6 46.5Q376.9 49.4 379.4 56Q382 62.7 382 74.1L382 78L350.3 78Q350.3 83.5 351.1 87Q351.8 90.6 353.5 92.3Q355.2 94.1 358.2 94.1Q360.1 94.1 361.5 93.4Q362.9 92.8 363.8 91.5Q364.7 90.3 365.1 88.3Q365.5 86.3 365.6 83.6L381.9 83.6Q381.9 89.4 380.4 93.7Q378.8 97.9 375.9 100.7Q372.9 103.5 368.4 104.9Q364 106.4 358.1 106.4ZM 350.4 69.2L365 69.2Q365 65.6 364.7 63Q364.3 60.4 363.5 58.8Q362.7 57.2 361.4 56.6Q360.1 55.9 358.2 55.9Q355.5 55.9 353.8 57.3Q352.1 58.7 351.3 61.7Q350.5 64.6 350.4 69.2ZM 390.7 105L390.7 44.9L404.5 44.9L405.5 53.4L406.1 53.4Q407.2 50.3 408.7 48.1Q410.3 45.9 412.4 44.7Q414.6 43.4 417.2 43.4Q418.5 43.4 419.7 43.7Q420.9 44 421.8 44.4L421.8 60.7L416.3 60.7Q413.8 60.7 412 61.6Q410.2 62.6 409.1 64.5Q408.1 66.4 407.6 69.2Q407.1 72.1 407.1 75.7L407.1 105L390.7 105 Z'
+
 export function Logo({
   markOnly = false,
   height = 32,
@@ -6,13 +31,28 @@ export function Logo({
   markOnly?: boolean
   height?: number
 }) {
-  return (
-    <img
-      src={markOnly ? '/brand/mark.svg' : '/brand/finder.svg'}
-      alt="Finder"
-      width={markOnly ? height : height * 3.5}
+  return markOnly ? (
+    <svg
+      role="img"
+      aria-label="Finder"
+      viewBox="0 0 16 16"
+      width={height}
       height={height}
-      className="scheme-light-dark in-data-[theme=light]:scheme-light in-data-[theme=dark]:scheme-dark"
-    />
+    >
+      <Mark />
+    </svg>
+  ) : (
+    <svg
+      role="img"
+      aria-label="Finder"
+      viewBox="0 0 448 128"
+      width={height * 3.5}
+      height={height}
+    >
+      <g transform="scale(8)">
+        <Mark />
+      </g>
+      <path fill="currentColor" d={NAME} />
+    </svg>
   )
 }

@@ -31,7 +31,7 @@ test('the age of a child turns the child Restrição on', async ({
   await expect(ficha.getByLabel(/Ano em que nasceu/)).toHaveValue('2016')
   await ficha.getByRole('button', { name: 'Salvar' }).click()
   await expect(notice(page)).toBeVisible()
-  await expect(ficha).toContainText(`Para o filmes, ${name} tem 9 anos.`)
+  await expect(ficha).toContainText(`Para o Finder, ${name} tem 9 anos.`)
   const view = await engineRun((engine) => engine.run(personView(slug)))
   expect(view).toMatchObject({ birthYear: 2016, childAge: 9 })
   await snap(page, info, 'pessoa-idade-depois')

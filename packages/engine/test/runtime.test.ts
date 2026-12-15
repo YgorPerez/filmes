@@ -167,7 +167,7 @@ describe('runtime', () => {
   /** Codes of what Python never did: a Sessão excluída (map #369), a Casa that is not there (#485), a Conta
    * over a write limit or quota (#527), the store in maintenance (#483), a Pessoa not among the
    * Presentes of a Session or a public page that is not there (#579, #591), a Programa pessoal
-   * (#634) and a film on no Lista do filmes (#564). */
+   * (#634) and a film on no Lista do Finder (#564). */
   const ENGINE_ONLY_CODES = [
     'deleted_session',
     'unknown_household',
