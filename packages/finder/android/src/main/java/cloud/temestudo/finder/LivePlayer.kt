@@ -2,16 +2,36 @@ package cloud.temestudo.finder
 
 import android.media.MediaPlayer
 import android.os.SystemClock
+import androidx.media3.common.Player
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Bound to one prepared title. A command spends the sample it was based on. */
-class LivePlayer(
-    private val media: MediaPlayer,
+class LivePlayer private constructor(
     private val film: String,
     private val generation: Int,
-    private val now: () -> Long = SystemClock::elapsedRealtime
+    private val now: () -> Long,
+    private val playing: () -> Boolean,
+    private val position: () -> Int,
+    private val length: () -> Int,
+    val start: () -> Unit,
+    val pause: () -> Unit,
+    private val seek: (Int) -> Unit
 ) {
+    constructor(media: MediaPlayer, film: String, generation: Int, now: () -> Long = SystemClock::elapsedRealtime) :
+        this(film, generation, now, media::isPlaying, media::getCurrentPosition, media::getDuration,
+            media::start, media::pause, media::seekTo)
+
+    constructor(media: Player, film: String, generation: Int) :
+        this(film, generation, SystemClock::elapsedRealtime, media::getPlayWhenReady,
+            { media.currentPosition.toInt() }, { media.duration.coerceAtLeast(0).toInt() },
+            media::play, media::pause, { media.seekTo(it.toLong()) })
+
+    val isPlaying get() = playing()
+    val currentPosition get() = position().coerceAtLeast(0)
+    val duration get() = length().coerceAtLeast(0)
+    fun seekTo(target: Int) = seek(target.coerceIn(0, duration))
+
     private var sample = 0L
     private var reported = 0L
     private var spent = true
@@ -21,22 +41,22 @@ class LivePlayer(
         spent = false
         return JSONObject().put("type", "state").put("film", film)
             .put("generation", generation).put("sample", ++sample)
-            .put("playing", media.isPlaying).put("position", media.currentPosition.coerceAtLeast(0))
-            .put("duration", media.duration.coerceAtLeast(0))
+            .put("playing", isPlaying).put("position", currentPosition)
+            .put("duration", duration)
     }
 
     fun positionFor(attendees: JSONArray): JSONObject = JSONObject()
         .put("attendees", attendees).put("film", film)
-        .put("position", media.currentPosition.coerceAtLeast(0))
+        .put("position", currentPosition)
 
     fun applyCommand(message: JSONObject) {
         if (spent || message.optInt("generation") != generation ||
             message.optLong("sample") != sample || now() - reported >= 10000) return
         spent = true
         when (message.optString("type")) {
-            "pause" -> if (media.isPlaying) media.pause()
-            "play" -> if (!media.isPlaying) media.start()
-            "seek" -> media.seekTo(message.getInt("position").coerceIn(0, media.duration.coerceAtLeast(0)))
+            "pause" -> if (isPlaying) pause()
+            "play" -> if (!isPlaying) start()
+            "seek" -> seekTo(message.getInt("position"))
         }
     }
 }
