@@ -1,21 +1,31 @@
 import {
   appendFileSync,
   cpSync,
+  existsSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
   mkdirSync,
 } from 'node:fs'
 import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  compareDatabases,
   consult,
+  copyAndMigrateDatabase,
+  findMigrationPath,
+  inspectDatabaseSchema,
   rebuild,
+  SCHEMA_MIGRATIONS,
   SCHEMA_VERSION,
   schemaHash,
   type Outcome,
+  type SchemaMigration,
+  validateMigrations,
   recommend,
   update,
   filmPage,
@@ -1052,5 +1062,341 @@ describe('update', () => {
     expect(titles['tt0108052']).toBe('A Lista de Schindler')
     // Matrix has no TMDB title here, so the next source (IMDb BR, #467) gives it.
     expect(titles['tt0133093']).toBe('Matrix')
+  })
+})
+
+function createSampleDb(path: string, version: number, sql: string) {
+  const db = new DatabaseSync(path)
+  try {
+    db.exec(sql)
+    db.exec(`PRAGMA user_version = ${version}`)
+  } finally {
+    db.close()
+  }
+}
+
+test('the registered SCHEMA_MIGRATIONS are valid', () => {
+  expect(() => validateMigrations(SCHEMA_MIGRATIONS)).not.toThrow()
+})
+
+test('validateMigrations rejects duplicate sources, cycles, self-edges and bad versions', () => {
+  expect(() =>
+    validateMigrations([
+      { from: 1, to: 2, sql: 'SELECT 1' },
+      { from: 1, to: 3, sql: 'SELECT 1' },
+    ]),
+  ).toThrow(/duplicate/i)
+  expect(() =>
+    validateMigrations([
+      { from: 1, to: 2, sql: 'SELECT 1' },
+      { from: 2, to: 1, sql: 'SELECT 1' },
+    ]),
+  ).toThrow(/cycle/i)
+  expect(() =>
+    validateMigrations([{ from: 1, to: 1, sql: 'SELECT 1' }]),
+  ).toThrow(/same/i)
+  expect(() =>
+    validateMigrations([{ from: 0, to: 2, sql: 'SELECT 1' }]),
+  ).toThrow(/version/i)
+})
+
+test('findMigrationPath resolves empty, single-step, chained and missing paths', () => {
+  const migrations: SchemaMigration[] = [
+    { from: 10, to: 20, sql: 'SELECT 1' },
+    { from: 20, to: 30, sql: 'SELECT 1' },
+  ]
+  expect(findMigrationPath(30, 30, migrations)).toEqual([])
+  expect(findMigrationPath(20, 30, migrations)).toEqual([migrations[1]])
+  expect(findMigrationPath(10, 30, migrations)).toEqual(migrations)
+  expect(findMigrationPath(99, 30, migrations)).toBeNull()
+  expect(findMigrationPath(10, 40, migrations)).toBeNull()
+})
+
+function migrationExample(root: string) {
+  const oldDb = join(root, 'old.sqlite')
+  const migratedDb = join(root, 'migrated.sqlite')
+  const freshDb = join(root, 'fresh.sqlite')
+
+  createSampleDb(
+    oldDb,
+    100,
+    `
+      CREATE TABLE items (id TEXT PRIMARY KEY, title TEXT NOT NULL);
+      INSERT INTO items VALUES ('a', 'O Poderoso Chefão'), ('b', 'Amélie');
+      `,
+  )
+  createSampleDb(
+    freshDb,
+    300,
+    `
+      CREATE TABLE items (id TEXT PRIMARY KEY, title TEXT NOT NULL, title_key TEXT NOT NULL DEFAULT '');
+      CREATE INDEX items_by_key ON items(title_key);
+      CREATE TABLE item_tags (item_id TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (item_id, tag));
+      INSERT INTO items VALUES ('a', 'O Poderoso Chefão', 'o poderoso chefao'), ('b', 'Amélie', 'amelie');
+      INSERT INTO item_tags VALUES ('a', 'classic');
+      `,
+  )
+
+  const migrations: SchemaMigration[] = [
+    {
+      from: 100,
+      to: 200,
+      sql: `
+          ALTER TABLE items ADD COLUMN title_key TEXT NOT NULL DEFAULT '';
+          CREATE INDEX items_by_key ON items(title_key);
+        `,
+    },
+    {
+      from: 200,
+      to: 300,
+      run: (db) =>
+        Effect.gen(function* () {
+          yield* db.run('UPDATE items SET title_key = search_key(title)')
+          yield* db.exec(
+            'CREATE TABLE item_tags (item_id TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (item_id, tag))',
+          )
+          yield* db.run("INSERT INTO item_tags VALUES ('a', 'classic')")
+        }),
+    },
+  ]
+
+  return { oldDb, migratedDb, freshDb, migrations }
+}
+test('copies and migrates with SQL and TS (with SQL functions) and matches a fresh DB table by table', async () => {
+  const { oldDb, migratedDb, freshDb, migrations } = migrationExample(
+    useFixture().root,
+  )
+  expect(inspectDatabaseSchema(oldDb, { target: 300, migrations })).toEqual({
+    status: 'migratable',
+    from: 100,
+    to: 300,
+    steps: 2,
+  })
+
+  const result = await copyAndMigrateDatabase({
+    source: oldDb,
+    destination: migratedDb,
+    target: 300,
+    migrations,
+  })
+
+  expect(result).toEqual({
+    status: 'migrated',
+    from: 100,
+    to: 300,
+    steps: 2,
+  })
+  expect(
+    inspectDatabaseSchema(oldDb, { target: 300, migrations }),
+  ).toMatchObject({ from: 100 })
+  expect(
+    inspectDatabaseSchema(migratedDb, { target: 300, migrations }),
+  ).toEqual({
+    status: 'up_to_date',
+    from: 300,
+    to: 300,
+    steps: 0,
+  })
+  expect(compareDatabases(migratedDb, freshDb)).toEqual({
+    equal: true,
+    differences: [],
+  })
+})
+
+function liveWalDatabase(root: string) {
+  const liveDb = join(root, 'live.sqlite')
+  const migratedDb = join(root, 'migrated-wal.sqlite')
+
+  const writer = new DatabaseSync(liveDb)
+  writer.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA wal_autocheckpoint = 0;
+      CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);
+      INSERT INTO notes VALUES (1, 'before');
+      PRAGMA user_version = 10;
+    `)
+  // Hold an open read transaction so the WAL cannot checkpoint.
+  const reader = new DatabaseSync(liveDb, { readOnly: true })
+  reader.exec('BEGIN; SELECT * FROM notes;')
+  writer.exec("INSERT INTO notes VALUES (2, 'in-wal-only');")
+
+  return { writer, reader, liveDb, migratedDb }
+}
+test('makes a coherent SQLite copy including uncheckpointed WAL pages without touching the live DB', async () => {
+  const { writer, reader, liveDb, migratedDb } = liveWalDatabase(
+    useFixture().root,
+  )
+  try {
+    expect(statSync(`${liveDb}-wal`).size).toBeGreaterThan(0)
+
+    const migrations: SchemaMigration[] = [
+      {
+        from: 10,
+        to: 20,
+        sql: "ALTER TABLE notes ADD COLUMN tag TEXT NOT NULL DEFAULT 'migrated';",
+      },
+    ]
+
+    const result = await copyAndMigrateDatabase({
+      source: liveDb,
+      destination: migratedDb,
+      target: 20,
+      migrations,
+    })
+
+    expect(result).toEqual({
+      status: 'migrated',
+      from: 10,
+      to: 20,
+      steps: 1,
+    })
+
+    const check = new DatabaseSync(migratedDb, { readOnly: true })
+    try {
+      expect(
+        check.prepare('SELECT id, body, tag FROM notes ORDER BY id').all(),
+      ).toEqual([
+        { id: 1, body: 'before', tag: 'migrated' },
+        { id: 2, body: 'in-wal-only', tag: 'migrated' },
+      ])
+    } finally {
+      check.close()
+    }
+
+    // Live DB still has the old schema and version.
+    expect(writer.prepare('PRAGMA user_version').get()).toEqual({
+      user_version: 10,
+    })
+    expect(
+      writer
+        .prepare("PRAGMA table_info('notes')")
+        .all()
+        .map((r) => r['name']),
+    ).toEqual(['id', 'body'])
+  } finally {
+    reader.exec('END;')
+    reader.close()
+    writer.close()
+  }
+})
+
+test('refuses to overwrite the source or an occupied destination or staging file', async () => {
+  const fixture = useFixture()
+  const oldDb = join(fixture.root, 'fail-old.sqlite')
+  const dst = join(fixture.root, 'fail-new.sqlite')
+  createSampleDb(oldDb, 10, 'CREATE TABLE t (id INTEGER PRIMARY KEY);')
+
+  await expect(
+    copyAndMigrateDatabase({
+      source: oldDb,
+      destination: oldDb,
+      target: 20,
+      migrations: [{ from: 10, to: 20, sql: 'SELECT 1' }],
+    }),
+  ).rejects.toThrow(/same/i)
+
+  writeFileSync(`${dst}.part`, 'occupied')
+  await expect(
+    copyAndMigrateDatabase({
+      source: oldDb,
+      destination: dst,
+      target: 20,
+      migrations: [{ from: 10, to: 20, sql: 'SELECT 1' }],
+    }),
+  ).rejects.toThrow(/already exists/i)
+  expect(readFileSync(`${dst}.part`, 'utf8')).toBe('occupied')
+  rmSync(`${dst}.part`)
+
+  writeFileSync(dst, 'occupied')
+  await expect(
+    copyAndMigrateDatabase({
+      source: oldDb,
+      destination: dst,
+      target: 20,
+      migrations: [{ from: 10, to: 20, sql: 'SELECT 1' }],
+    }),
+  ).rejects.toThrow(/already exists/i)
+  rmSync(dst)
+})
+test('fails closed and cleans up on missing path, broken SQL', async () => {
+  const fixture = useFixture()
+  const oldDb = join(fixture.root, 'fail-old.sqlite')
+  const dst = join(fixture.root, 'fail-new.sqlite')
+  createSampleDb(oldDb, 10, 'CREATE TABLE t (id INTEGER PRIMARY KEY);')
+
+  await expect(
+    copyAndMigrateDatabase({
+      source: oldDb,
+      destination: dst,
+      target: 20,
+      migrations: [],
+    }),
+  ).rejects.toThrow(/no migration/i)
+  expect(existsSync(dst)).toBe(false)
+  expect(existsSync(`${dst}.part`)).toBe(false)
+
+  await expect(
+    copyAndMigrateDatabase({
+      source: oldDb,
+      destination: dst,
+      target: 20,
+      migrations: [
+        {
+          from: 10,
+          to: 20,
+          sql: 'CREATE TABLE ok (x INT); THIS IS NOT VALID SQL;',
+        },
+      ],
+    }),
+  ).rejects.toThrow(/syntax error/i)
+  expect(existsSync(dst)).toBe(false)
+  expect(existsSync(`${dst}.part`)).toBe(false)
+  expect(inspectDatabaseSchema(oldDb, { target: 20, migrations: [] })).toEqual({
+    status: 'rebuild_required',
+    from: 10,
+    to: 20,
+    steps: 0,
+  })
+})
+
+test('compareDatabases reports schema, index, view and row differences', () => {
+  const fixture = useFixture()
+  const a = join(fixture.root, 'cmp-a.sqlite')
+  const b = join(fixture.root, 'cmp-b.sqlite')
+
+  createSampleDb(
+    a,
+    10,
+    `
+      CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT, raw BLOB);
+      CREATE INDEX t_val ON t(val);
+      CREATE VIEW v AS SELECT id, val, raw FROM t;
+      INSERT INTO t VALUES (1, 'one', X'0102');
+      `,
+  )
+  createSampleDb(
+    b,
+    10,
+    `
+      CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT UNIQUE, raw BLOB);
+      CREATE VIEW v AS SELECT id, val, raw FROM t;
+      INSERT INTO t VALUES (1, 'one', X'0103');
+      `,
+  )
+
+  const diff = compareDatabases(a, b)
+  expect(diff.equal).toBe(false)
+  expect(diff.differences.join('\n')).toContain('index')
+  expect(diff.differences.join('\n')).toContain('table schema')
+  expect(diff.differences.join('\n')).toContain('view "v" row')
+})
+
+test('compareDatabases treats two fresh rebuilds of the real fixture as equal', () => {
+  const first = useFixture()
+  const second = useFixture()
+
+  expect(compareDatabases(first.database, second.database)).toEqual({
+    equal: true,
+    differences: [],
   })
 })
