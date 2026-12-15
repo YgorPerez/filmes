@@ -1,0 +1,48 @@
+package cloud.temestudo.finder
+
+import org.json.JSONObject
+
+/**
+ * The player settings one Finder playback uses, from the Perfil de reprodução of whoever chose
+ * the film (the first profile, map #1802). Language codes are the player's (`pt-br`, `en`).
+ *
+ * [subtitlesOnlyWhenAudioDiffers] is the player's forced-subtitle mode: when the audio is in the
+ * subtitle language, only forced subtitles show; otherwise the full ones do.
+ */
+data class FinderPlaybackPlan(
+    val audioLanguage: String,
+    val fallbackAudioLanguage: String,
+    val subtitleLanguage: String,
+    val subtitlesOnlyWhenAudioDiffers: Boolean,
+    val subtitleSizePercent: Int,
+    val subtitleTextColor: Int
+) {
+    /** The player's second audio choice; none when it repeats the first. */
+    val secondaryAudioLanguage: String?
+        get() = fallbackAudioLanguage.takeIf { it != audioLanguage }
+
+    companion object {
+        fun of(chooser: JSONObject): FinderPlaybackPlan {
+            return FinderPlaybackPlan(
+                audioLanguage = playerLanguage(chooser.getString("preferredAudioLanguage")),
+                fallbackAudioLanguage = playerLanguage(chooser.getString("fallbackAudioLanguage")),
+                subtitleLanguage = playerLanguage(chooser.getString("subtitleLanguage")),
+                subtitlesOnlyWhenAudioDiffers = chooser.getBoolean("subtitlesOnlyWhenAudioDiffers"),
+                subtitleSizePercent = when (chooser.getString("subtitleSize")) {
+                    "small" -> 80
+                    "large" -> 130
+                    else -> 100
+                },
+                subtitleTextColor = when (chooser.getString("subtitleStyle")) {
+                    "yellow" -> 0xFFFFEB3B
+                    "cyan" -> 0xFF4DD0E1
+                    "green" -> 0xFF8BC34A
+                    else -> 0xFFFFFFFF
+                }.toInt()
+            )
+        }
+
+        /** `pt-BR` is the player's `pt-br`; the other Finder codes are already its own. */
+        private fun playerLanguage(code: String) = code.trim().lowercase()
+    }
+}

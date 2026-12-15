@@ -11,3 +11,4 @@
 @import './ui/ds/tokens.css';
 @import './ui/ds/bridge.css';
 @import './ui/intro.css';
+@source '../../packages/finder/platform.tsx';

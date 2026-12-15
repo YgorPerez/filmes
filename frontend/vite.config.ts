@@ -51,6 +51,12 @@ export default defineConfig({
               minSize: 4096,
               groups: [
                 {
+                  name: 'finder',
+                  test: /node_modules\/react-native-web\//,
+                  priority: 8,
+                  includeDependenciesRecursively: true,
+                },
+                {
                   name: 'react',
                   test: /node_modules\/(react|react-dom|scheduler)\//,
                   priority: 30,

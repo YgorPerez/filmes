@@ -1,3 +1,4 @@
+import { Shelf } from '@filmes/finder/screens'
 import { AppLink } from './ds/button'
 import {
   filmPath,
@@ -65,16 +66,22 @@ export function ShelfScreen({
       lead={SHELF_PAGE.lead(page.total)}
       back={BACK}
     >
-      <VirtualGrid
-        items={page.films}
-        keyOf={(film) => film.id}
-        columns={COLUMNS}
-        estimateRow={POSTER_ROW}
-        onEnd={auto}
-        label={SHELF_PAGE.grid(page.title)}
-        ordered
-        className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
-        renderItem={(film, i) => (
+      <Shelf
+        films={page.films}
+        grid={(films, render) => (
+          <VirtualGrid
+            items={films}
+            keyOf={(film) => film.id}
+            columns={COLUMNS}
+            estimateRow={POSTER_ROW}
+            onEnd={auto}
+            label={SHELF_PAGE.grid(page.title)}
+            ordered
+            className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
+            renderItem={render}
+          />
+        )}
+        card={(film, priority) => (
           <PosterCard
             href={filmPath(film.id)}
             film={{
@@ -84,7 +91,7 @@ export function ShelfScreen({
               predicted: film.predicted,
               confidence: film.confidence,
             }}
-            priority={i < 6}
+            priority={priority}
           />
         )}
       />

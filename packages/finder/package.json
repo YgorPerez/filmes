@@ -1,0 +1,30 @@
+{
+  "name": "@filmes/finder",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./screens": "./screens.tsx",
+    "./client": "./client.ts"
+  },
+  "scripts": {
+    "test": "node --test client.test.ts",
+    "typecheck": "tsc --noEmit",
+    "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
+  },
+  "dependencies": {
+    "@babel/runtime": "^7.28.0",
+    "native-react": "npm:react@19.1.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-native": "npm:react-native-tvos@0.81.5-2",
+    "react-native-web": "0.21.2"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.28.0",
+    "@react-native/babel-preset": "0.81.5",
+    "@react-native/metro-config": "0.81.5",
+    "@types/react": "^19.3.0",
+    "metro": "0.83.3",
+    "typescript": "catalog:"
+  }
+}
