@@ -15,6 +15,7 @@ import org.json.JSONObject
 // Only these operations cross the bridge. Neither bearer is returned to JS.
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
+    private val downloads = PhoneDownloads(context)
     private val worker = Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private var pending: String? = null
@@ -24,6 +25,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
     override fun invalidate() {
         reactApplicationContext.runOnUiQueueThread { remote.close() }
+        downloads.close()
         worker.shutdownNow()
     }
 
@@ -59,11 +61,20 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             try {
                 if (action == "sair") {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
+                    downloads.cancel()
                     store.signOut()
                     promise.resolve("{}")
                     return@execute
                 }
+                if (action == "downloads" && !reactApplicationContext.isTelevision()) {
+                    promise.resolve(downloads.list(body))
+                    return@execute
+                }
                 val token = store.deviceToken()
+                if (action == "download" && !reactApplicationContext.isTelevision()) {
+                    downloads.start(JSONObject(requireNotNull(body)), requireNotNull(token), promise)
+                    return@execute
+                }
                 if (action == "perfis" && token == null) {
                     promise.reject("pair", "Pair this device")
                     return@execute

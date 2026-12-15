@@ -21,7 +21,13 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
-import { finderClient, type Home, type Profile, type ShelfData } from './client'
+import { Library, DownloadOptions } from './downloads'
+import {
+  finderClient,
+  type Download,
+  type Profile,
+  type ShelfData,
+} from './client'
 import { Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -39,7 +45,8 @@ const client = finderClient(request)
 type Screen =
   | { kind: 'start' }
   | { kind: 'error' }
-  | Home
+  | Awaited<ReturnType<typeof client.startPhone>>
+  | { kind: 'library'; person: string; name: string; films: Download[] }
   | { kind: 'empty'; person: string }
   | { kind: 'shelf'; shelf: ShelfData; film?: Film; person: string }
 
@@ -182,6 +189,19 @@ function PhoneRemote({
 }
 
 function Finder() {
+  const [transfer, setTransfer] = useState<{
+    person: string
+    id: string
+    progress: string
+  }>()
+  useEffect(() => {
+    if (device.television) return
+    const listener = DeviceEventEmitter.addListener(
+      'FinderDownload',
+      (data: string) => setTransfer(JSON.parse(data)),
+    )
+    return () => listener.remove()
+  }, [])
   const [household, setHousehold] = useState('')
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   const scroll = useRef<ScrollView>(null)
@@ -208,7 +228,7 @@ function Finder() {
   }, [])
   useEffect(() => {
     let active = true
-    void home().then(
+    void (device.television ? home() : client.startPhone()).then(
       (result) => {
         if (active) setScreen(result)
       },
@@ -227,7 +247,14 @@ function Finder() {
     })
     return () => subscription.remove()
   }, [screen, open])
+  function downloads() {
+    void open(client.downloads)
+  }
   function back() {
+    if (screen.kind === 'library') {
+      downloads()
+      return true
+    }
     if (screen.kind !== 'shelf' && screen.kind !== 'empty') return false
     if (screen.kind === 'shelf' && screen.film)
       setScreen({ ...screen, film: undefined })
@@ -245,6 +272,33 @@ function Finder() {
       </Choice>
     )
   }
+  function signOut() {
+    return (
+      <Choice
+        onPress={() =>
+          Alert.alert(
+            'Sair deste aparelho?',
+            device.television
+              ? 'Você vai precisar de um novo código para entrar.'
+              : 'Os downloads de todos os perfis serão apagados deste celular.',
+            [
+              { text: 'Cancelar', style: 'cancel' },
+              {
+                text: 'Sair',
+                onPress: () =>
+                  void open(async () => {
+                    await request('sair')
+                    return home()
+                  }),
+              },
+            ],
+          )
+        }
+      >
+        <Text style={label}>Sair deste aparelho</Text>
+      </Choice>
+    )
+  }
   function content() {
     switch (screen.kind) {
       case 'start':
@@ -258,7 +312,69 @@ function Finder() {
           />
         )
       case 'error':
-        return button('Tentar novamente', () => void open(home))
+        return (
+          <>
+            {button(
+              'Tentar novamente',
+              () => void open(device.television ? home : client.onlinePhone),
+            )}
+            {!device.television && button('Downloads', downloads)}
+          </>
+        )
+      case 'downloads':
+        return (
+          <>
+            <Text style={label}>Downloads neste celular</Text>
+            {screen.profiles.map(({ person, name }) => (
+              <Choice
+                key={person}
+                onPress={() =>
+                  void open(async () => ({
+                    kind: 'library',
+                    name,
+                    person,
+                    films: await client.library(person),
+                  }))
+                }
+              >
+                <Text style={label}>{name}</Text>
+              </Choice>
+            ))}
+            {!screen.profiles.length && (
+              <Text style={label}>Nenhum filme baixado.</Text>
+            )}
+            {screen.revoked && (
+              <Text style={label}>
+                Este aparelho foi desconectado. Você ainda pode assistir aos
+                downloads. Para entrar de novo, saia deste aparelho.
+              </Text>
+            )}
+            {button(
+              'Abrir catálogo online',
+              () => void open(client.onlinePhone),
+            )}
+            {signOut()}
+          </>
+        )
+      case 'library':
+        return (
+          <>
+            {button('Voltar aos downloads', downloads)}
+            <Library
+              name={screen.name}
+              films={screen.films}
+              play={(film) =>
+                device.view(
+                  JSON.stringify({
+                    offline: true,
+                    person: screen.person,
+                    film,
+                  }),
+                )
+              }
+            />
+          </>
+        )
       case 'empty':
         return button('Sem filmes. Voltar aos perfis', back)
       case 'pair':
@@ -324,27 +440,8 @@ function Finder() {
                 <Text style={label}>{name}</Text>
               </Choice>
             ))}
-            <Choice
-              onPress={() =>
-                Alert.alert(
-                  'Sair deste aparelho?',
-                  'Você vai precisar de um novo código para entrar.',
-                  [
-                    { text: 'Cancelar', style: 'cancel' },
-                    {
-                      text: 'Sair',
-                      onPress: () =>
-                        void open(async () => {
-                          await request('sair')
-                          return home()
-                        }),
-                    },
-                  ],
-                )
-              }
-            >
-              <Text style={label}>Sair deste aparelho</Text>
-            </Choice>
+            {!device.television && button('Downloads', downloads)}
+            {signOut()}
           </>
         )
       case 'shelf': {
@@ -391,6 +488,42 @@ function Finder() {
                     : 'Assistir neste celular'}
                 </Text>
               </Choice>
+              {!device.television && (
+                <DownloadOptions
+                  key={film.id}
+                  open={downloads}
+                  progress={
+                    transfer?.person === screen.person &&
+                    transfer.id === film.id
+                      ? transfer.progress
+                      : undefined
+                  }
+                  save={(quality, cellular) => {
+                    if (transfer)
+                      throw Object.assign(new Error(), { code: 'busy' })
+                    setTransfer({
+                      person: screen.person,
+                      id: film.id,
+                      progress: '0%',
+                    })
+                    return client
+                      .download(
+                        {
+                          quality,
+                          household,
+                          person: screen.person,
+                          name:
+                            profiles.find((p) => p.person === screen.person)
+                              ?.name ?? screen.person,
+                          id: film.id,
+                          title: film.title,
+                        },
+                        cellular,
+                      )
+                      .finally(() => setTransfer(undefined))
+                  }}
+                />
+              )}
               {film.synopsis && <Text style={label}>{film.synopsis}</Text>}
             </>
           )

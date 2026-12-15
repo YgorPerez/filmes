@@ -1486,7 +1486,8 @@ const validId = (value: unknown, pattern: RegExp): value is string =>
   typeof value === 'string' && pattern.test(value)
 
 function playbackRequest(body: Record<string, unknown>) {
-  const { season, episode } = body
+  const { season, episode, quality } = body
+  if (quality !== undefined && !positive(quality)) return null
   if (
     (season !== undefined || episode !== undefined) &&
     !(positive(season) && positive(episode))
@@ -1500,7 +1501,7 @@ function playbackRequest(body: Record<string, unknown>) {
     !validOffset(from)
   )
     return null
-  return { household, film, attendees, from, season, episode }
+  return { household, film, attendees, from, season, episode, quality }
 }
 
 function playbackSources({
@@ -1508,6 +1509,7 @@ function playbackSources({
   film,
   season,
   episode,
+  quality,
 }: NonNullable<ReturnType<typeof playbackRequest>>) {
   const config = process.env.FILMES_PLAYBACK_SOURCES
   if (config === undefined) return null
@@ -1524,7 +1526,8 @@ function playbackSources({
       s.household === household &&
       s.film === film &&
       s.season === season &&
-      s.episode === episode,
+      s.episode === episode &&
+      (quality === undefined || s.quality === quality),
   )
 }
 

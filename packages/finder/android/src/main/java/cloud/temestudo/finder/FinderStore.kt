@@ -10,10 +10,17 @@ const val ORIGIN = BuildConfig.ORIGIN
 class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     private val preferences = ProtectedProfilePreferences(context, "finder_device", "finder_device_$ORIGIN", key)
     private val settings = FinderQualitySettings(context)
+    private val downloads = DownloadStore(context)
 
     fun deviceToken() = preferences.read(0)
-    fun signOut() = preferences.write(0, null)
-    fun pair(token: String) = preferences.write(0, token)
+    fun signOut() {
+        downloads.clear()
+        preferences.write(0, null)
+    }
+    fun pair(token: String) {
+        check(downloads.profiles().isEmpty()) { "Sign out before replacing this pairing" }
+        preferences.write(0, token)
+    }
     fun quality() = settings.read()
 
     // The 1085 WatchDelivery envelope. Never send one Casa's activity to another.

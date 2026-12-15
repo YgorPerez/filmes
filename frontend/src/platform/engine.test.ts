@@ -2300,10 +2300,15 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     { ...direct, film: 'tt0000002' },
     { ...direct, url: 'http://unsafe.example' },
     direct,
-    { ...direct, url: 'https://media.example/backup.mp4' },
+    { ...direct, quality: 720, url: 'https://media.example/backup.mp4' },
   )
   const resolve = (changes: object = {}) =>
     api('resolver', deviceToken, { ...playback, ...changes })
+  expect((await resolve({ quality: 1080 })).status).toBe(404)
+  expect(await (await resolve({ quality: 720 })).json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 1,
+  })
   const first = await resolve()
   expect(first.status).toBe(200)
   expect(first.headers.get('cache-control')).toContain('no-store')
