@@ -563,6 +563,10 @@ const watchOf = (
 /** What the page shows the Pessoa who looks: her own Fatos on the film,
  * her Nota prevista and the Evidence behind it. */
 export interface FilmPageViewer {
+  readonly episodePlayback?: {
+    households: Record<string, string>
+    profile: PlaybackProfile
+  }
   readonly playbackPosition?: {
     household: string
     position: number

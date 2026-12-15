@@ -1,4 +1,4 @@
-import { hasFilmSource } from './households'
+import { episodeHouseholds, hasFilmSource } from './households'
 import {
   contentNotes,
   type ContentNotes,
@@ -356,12 +356,8 @@ async function filmPageFor(
       : await run(filmPage({ id, viewer }), { owner: viewer })
   if (outcome.exitCode === 0) {
     const page = outcome.output
-    if (
-      viewer &&
-      page.viewer &&
-      page.kind === 'film' &&
-      process.env.FILMES_PLAYBACK_SOURCES
-    ) {
+    if (viewer && page.viewer && process.env.FILMES_PLAYBACK_SOURCES) {
+      if (page.kind === 'show') return showPlayback(run, page, viewer)
       const playback = await filmPlayback(run, id, viewer)
       if (playback)
         return {
@@ -374,6 +370,37 @@ async function filmPageFor(
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
   logEngineError(outcome)
   return null
+}
+
+function excludeAmbiguousEpisodes(
+  page: FilmPage,
+  households: Record<string, string>,
+) {
+  const seen = new Set<string>()
+  for (const season of page.seasons) {
+    for (const episode of season.episodes) {
+      const key = `${episode.season}:${episode.number}`
+      if (seen.has(key)) delete households[key]
+      seen.add(key)
+    }
+  }
+}
+
+async function showPlayback(
+  run: Engine['run'],
+  page: FilmPage,
+  viewer: string,
+) {
+  const owner = { owner: viewer }
+  const houses = await run(listHouseholds({}), owner)
+  if (!page.viewer || houses.exitCode !== 0) return page
+  const households = episodeHouseholds(page.id, houses.output.households)
+  excludeAmbiguousEpisodes(page, households)
+  if (!Object.keys(households).length) return page
+  const audio = await run(audioProfile({ person: viewer }), owner)
+  if (audio.exitCode !== 0) return page
+  const episodePlayback = { households, profile: audio.output.profile }
+  return { ...page, viewer: { ...page.viewer, episodePlayback } }
 }
 
 function playableHousehold(

@@ -16,6 +16,7 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
         resolution,
         household: 'casa-do-bruno',
         film,
+        ...(film === 'tt9050703' ? { season: 2, episode: 1 } : {}),
         url:
           process.env.GOOGLE_STUB_ORIGIN +
           (resolution === 48 ? '/fixture.webm' : '/fixture-96.webm'),
