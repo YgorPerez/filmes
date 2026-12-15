@@ -228,34 +228,7 @@ test('an unplayable last source offers an external player and a fresh attempt', 
 test('a Casa browser confirms the film and records only the selected viewers, each with an optional Nota', async ({
   page,
 }, info) => {
-  const household = 'casa-do-bruno'
-  const password = 'uma senha da fixture'
-  await engineRun((engine) =>
-    engine.run(setHouseholdLogin(household, 'sala-azul', password), {
-      owner: 'bruno',
-    }),
-  )
-  await page.goto('/perfis')
-  const origin = new URL(page.url()).origin
-  await page.request.post('/api/casa/entrar', {
-    headers: { origin },
-    form: { identificador: 'sala-azul', senha: password },
-  })
-  await page.reload()
-  for (const name of ['Iara', 'Teo'])
-    await page.getByRole('checkbox', { name }).check()
-  await page.getByRole('button', { name: 'Ver sugestões' }).click()
-  await page.getByRole('link', { name: 'Explorar' }).click()
-  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
-  await expect(
-    page.getByRole('button', { name: 'Assistir com · Teo' }),
-  ).toBeVisible()
-  await page.locator('ol a').first().click()
-  const play = page.getByRole('button', { name: 'Reproduzir filme' })
-  await reactHydrated(play)
-  const params = new URL(page.url()).searchParams
-  const film = params.get('filme')!
-  const session = params.get('sessao')!
+  const { origin, household, film, session, play } = await chooseGroupFilm(page)
   await play.click()
   const video = page.getByLabel('Reprodução do filme')
   await expect(video).toBeVisible()
@@ -304,6 +277,43 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await rejectStaleGroup(page, origin, household, true)
 })
 
+async function selectGroup(page: Page, names: string[], explore: boolean) {
+  for (const name of names) await page.getByRole('checkbox', { name }).check()
+  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  if (explore) {
+    await page.getByRole('link', { name: 'Explorar' }).click()
+    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  }
+}
+
+async function chooseGroupFilm(page: Page) {
+  const household = 'casa-do-bruno'
+  const password = 'uma senha da fixture'
+  await engineRun((engine) =>
+    engine.run(setHouseholdLogin(household, 'sala-azul', password), {
+      owner: 'bruno',
+    }),
+  )
+  await page.goto('/perfis')
+  const origin = new URL(page.url()).origin
+  await page.request.post('/api/casa/entrar', {
+    headers: { origin },
+    form: { identificador: 'sala-azul', senha: password },
+  })
+  await page.reload()
+  await selectGroup(page, ['Iara', 'Teo'], true)
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Teo' }),
+  ).toBeVisible()
+  await page.locator('ol a').first().click()
+  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(play)
+  const params = new URL(page.url()).searchParams
+  const film = params.get('filme')!
+  const session = params.get('sessao')!
+  return { origin, household, film, session, play }
+}
+
 async function rejectForgedViewers(
   page: Page,
   origin: string,
@@ -334,13 +344,7 @@ async function rejectStaleGroup(
 ) {
   // Only an attending Dono can change the session in a second tab.
   await page.goto('/perfis')
-  for (const name of ['Bruno', 'Teo'])
-    await page.getByRole('checkbox', { name }).check()
-  await page.getByRole('button', { name: 'Ver sugestões' }).click()
-  if (remove) {
-    await page.getByRole('link', { name: 'Explorar' }).click()
-    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
-  }
+  await selectGroup(page, ['Bruno', 'Teo'], remove)
   await page.locator('ol a').first().click()
   const current = new URL(page.url()).searchParams
   const stale = {

@@ -2040,11 +2040,12 @@ const cookie = 'finder_casa'
 const sharedLifetime = 86400
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
 type BrowserAccess = HouseholdAccess & { browser: string }
+type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>>
 type SharedSession = {
   access: BrowserAccess
   expires: number
   playing: Map<string, string>
-  groups: Map<string, NonNullable<Awaited<ReturnType<typeof openGroup>>>>
+  groups: Map<string, StoredGroup>
 }
 const sessions = new Map<string, SharedSession>()
 
@@ -2086,7 +2087,14 @@ async function chooseProfiles(request: Request) {
     return sharedRedirect('/perfis?erro=perfis')
   if (people.length === 1)
     return sharedRedirect('/perfis?pessoa=' + encodeURIComponent(people[0]!))
-  const explore = form?.get('explorar') ?? undefined
+  return chooseGroup(entry, people, form?.get('explorar') ?? undefined)
+}
+
+async function chooseGroup(
+  entry: SharedSession,
+  people: string[],
+  explore: FormDataEntryValue | undefined,
+) {
   if (
     explore !== undefined &&
     (typeof explore !== 'string' || explore.length > 8000)
@@ -2094,6 +2102,10 @@ async function chooseProfiles(request: Request) {
     return sharedRedirect('/perfis?erro=perfis')
   const group = await openGroup(entry.access, people, explore)
   if (!group) return sharedRedirect('/perfis?erro=perfis')
+  return storeGroup(entry, group)
+}
+
+function storeGroup(entry: SharedSession, group: StoredGroup) {
   const oldest = entry.groups.keys().next().value
   if (oldest && entry.groups.size >= 8) {
     entry.groups.delete(oldest)
@@ -2101,9 +2113,9 @@ async function chooseProfiles(request: Request) {
   }
   entry.groups.set(group.session, group)
   const params = new URLSearchParams({ sessao: group.session })
-  if (explore !== undefined) {
-    params.set('pessoa', people[0]!)
-    params.set('explorar', explore)
+  if (group.explore !== undefined) {
+    params.set('pessoa', group.attendees[0]!)
+    params.set('explorar', group.explore)
   }
   return sharedRedirect('/perfis?' + params)
 }
@@ -2215,24 +2227,11 @@ export async function householdView(
   if (!viewers.length || viewers.length !== people.size)
     return { ...casa, selected: null }
   if (group) {
-    const current = await engine.run(sessionRequestEditDraft(session))
     if (
-      current.exitCode !== 0 ||
-      current.output.household !== entry.access.household ||
-      current.output.attendees.length !== people.size ||
-      !current.output.attendees.every((person) => people.has(person))
+      !matchesExplore(group, viewers, person, explore) ||
+      !(await currentGroup(engine, entry.access, session, people))
     )
       return { ...casa, selected: null }
-    // A shelf can enter Explore without another POST. A filtered Session
-    // only serves the exact request that produced its stored films.
-    if (group.explore !== undefined || explore !== undefined) {
-      const query =
-        group.explore ?? new URLSearchParams(viewerFilters(viewers)).toString()
-      const anchor =
-        group.explore === undefined ? viewers[0]!.person : group.attendees[0]
-      if (explore !== query || person !== anchor)
-        return { ...casa, selected: null }
-    }
     if (explore === undefined)
       return {
         ...casa,
@@ -2265,6 +2264,38 @@ export async function householdView(
       page: undefined,
     },
   }
+}
+
+async function currentGroup(
+  engine: Engine,
+  access: BrowserAccess,
+  session: string,
+  people: Set<string>,
+) {
+  const current = await engine.run(sessionRequestEditDraft(session))
+  return (
+    current.exitCode === 0 &&
+    current.output.household === access.household &&
+    current.output.attendees.length === people.size &&
+    current.output.attendees.every((person) => people.has(person))
+  )
+}
+
+// A shelf can enter Explore without another POST. A filtered Session
+// only serves the exact request that produced its stored films.
+function matchesExplore(
+  group: StoredGroup,
+  viewers: readonly { person: string }[],
+  person: string,
+  explore?: string,
+) {
+  if (group.explore !== undefined)
+    return person === group.attendees[0] && explore === group.explore
+  if (explore === undefined) return true
+  return (
+    person === viewers[0]!.person &&
+    explore === new URLSearchParams(viewerFilters(viewers)).toString()
+  )
 }
 
 function matchesGroup(
@@ -2396,7 +2427,7 @@ async function discovery(
     household: string
     profiles: readonly { person: string; name: string }[]
   },
-  stored?: NonNullable<Awaited<ReturnType<typeof openGroup>>>,
+  stored?: StoredGroup,
 ) {
   const others = casa.profiles.filter((p) => p.person !== person)
   const group = discoveryGroup(filters.grupo, others)
