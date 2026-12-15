@@ -1442,21 +1442,9 @@ function HomeInstallInvite() {
   )
 }
 
-/** The home page, for the Dono who is logged in. `shelves` come later
- * than the rest, or with it when the server waited for them; without
- * them, no row. */
-export function Home({
-  home,
-  shelves,
-  loadShelf,
-  shows = null,
-  unfinished = [],
-  showDone,
-  name,
-  toTell,
-}: HomeProps) {
-  const setup = home.setup
-  const continuing = unfinished.length > 0 && (
+function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
+  if (!unfinished.length) return null
+  return (
     <section aria-labelledby="continuar-filmes" className="flex flex-col gap-3">
       <h2 id="continuar-filmes" className="text-title-m">
         Continuar assistindo
@@ -1474,6 +1462,23 @@ export function Home({
       </div>
     </section>
   )
+}
+
+/** The home page, for the Dono who is logged in. `shelves` come later
+ * than the rest, or with it when the server waited for them; without
+ * them, no row. */
+export function Home({
+  home,
+  shelves,
+  loadShelf,
+  shows = null,
+  unfinished,
+  showDone,
+  name,
+  toTell,
+}: HomeProps) {
+  const setup = home.setup
+  const continuing = <ContinueWatching unfinished={unfinished} />
   const showRow = <HomeShows shows={shows} showDone={showDone} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))

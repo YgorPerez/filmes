@@ -1665,6 +1665,10 @@ function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   )
 }
 
+function positionRevisions(value: unknown) {
+  return Array.isArray(value) && value.every(validOffset) ? value : undefined
+}
+
 async function reportPosition(
   engine: Engine,
   access: string | { household: string },
@@ -1672,16 +1676,9 @@ async function reportPosition(
   owner?: Owner,
 ) {
   const { film, position, revisions, person, attendees = [person] } = body
-  const expected =
-    Array.isArray(revisions) && revisions.every(validOffset)
-      ? revisions
-      : undefined
-  if (
-    typeof film !== 'string' ||
-    !strings(attendees) ||
-    (owner && (person !== owner.person || body.attendees !== undefined)) ||
-    (position !== undefined && !(validOffset(position) && expected))
-  )
+  const expected = positionRevisions(revisions)
+  if (typeof film !== 'string' || !strings(attendees)) return invalid()
+  if (position !== undefined && !(validOffset(position) && expected))
     return invalid()
   return result(
     await engine.run(
@@ -1702,8 +1699,11 @@ async function personalPlayback(
   if (!target || !hasFilmSource(target.household, target.film)) return invalid()
   const { household, film } = target
   const { viewers, day } = body
-  if (action === 'posicao')
+  if (action === 'posicao') {
+    if (body.person !== owner.person || body.attendees !== undefined)
+      return invalid()
     return reportPosition(engine, { household }, body, owner)
+  }
   if (action !== 'assistida') return invalid()
   return personalWatch(engine, household, film, owner, viewers, day)
 }

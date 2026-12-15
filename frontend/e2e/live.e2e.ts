@@ -346,7 +346,6 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     expect(source.status()).toBe(200)
     const { url } = (await source.json()) as { url: string }
     await loginAsBruno(page)
-    await page.goto('/')
     await snap(page, info, 'before-continue')
     const phonePosition = await page.evaluate(async (src) => {
       const video = document.createElement('video')

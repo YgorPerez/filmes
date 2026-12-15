@@ -252,37 +252,18 @@ function useViewing(props: FilmPlayerProps) {
   }
 }
 
-function usePlayer(props: FilmPlayerProps) {
-  const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
-  const [pending, setPending] = useState(false)
+function useCheckpoint(props: FilmPlayerProps) {
+  const { person } = props
   const position = useRef(props.position / 1000)
   const checkpoint = useRef<Promise<Checkpoint | undefined> | undefined>(
     undefined,
   )
-  const viewing = useViewing(props)
-  const { profile, person } = props
-  async function play(from: number) {
-    if (pending) return
-    setPending(true)
-    setFailure(undefined)
-    if (!from) setSource(undefined)
-    try {
-      const response = await post(props, 'resolver', {
-        attendees: [person],
-        from,
-      })
-      if (!from && !checkpoint.current) {
-        const saved = await post(props, 'posicao', { person })
-        const current = (await saved.json()) as Checkpoint
-        position.current = current.position / 1000
-        checkpoint.current = Promise.resolve(current)
-      }
-      setSource((await response.json()) as Source)
-    } catch (error) {
-      setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
-    }
-    setPending(false)
+  async function restore() {
+    if (checkpoint.current) return
+    const saved = await post(props, 'posicao', { person })
+    const current = (await saved.json()) as Checkpoint
+    position.current = current.position / 1000
+    checkpoint.current = Promise.resolve(current)
   }
   function save(video: HTMLVideoElement) {
     if (!video.readyState || video.error || video.seeking) return
@@ -299,6 +280,33 @@ function usePlayer(props: FilmPlayerProps) {
         return (await response.json()) as Checkpoint
       })
       .catch(() => undefined)
+  }
+  return { position, restore, save }
+}
+
+function usePlayer(props: FilmPlayerProps) {
+  const [source, setSource] = useState<Source>()
+  const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
+  const [pending, setPending] = useState(false)
+  const { position, restore, save } = useCheckpoint(props)
+  const viewing = useViewing(props)
+  const { profile, person } = props
+  async function play(from: number) {
+    if (pending) return
+    setPending(true)
+    setFailure(undefined)
+    if (!from) setSource(undefined)
+    try {
+      const response = await post(props, 'resolver', {
+        attendees: [person],
+        from,
+      })
+      if (!from) await restore()
+      setSource((await response.json()) as Source)
+    } catch (error) {
+      setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
+    }
+    setPending(false)
   }
   function track(video: HTMLVideoElement) {
     if (video.readyState) position.current = video.currentTime

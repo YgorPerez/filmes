@@ -542,6 +542,20 @@ export const tvWatched = Effect.fnUntraced(function* (
   )
 })
 
+function currentPositionUpdate(
+  position: number,
+  expected: readonly number[] | undefined,
+  revisions: readonly number[],
+) {
+  return (
+    Number.isSafeInteger(position) &&
+    position >= 0 &&
+    position <= 2147483647 &&
+    expected?.length === revisions.length &&
+    revisions.every((value, i) => value === expected[i])
+  )
+}
+
 // The first selected viewer supplies the starting point. A stale report
 // for any attendee rejects the whole write, including after completion.
 export const tvPosition = Effect.fnUntraced(function* (
@@ -573,13 +587,7 @@ export const tvPosition = Effect.fnUntraced(function* (
             position: saved[0]?.household === h.slug ? saved[0].position : 0,
             revisions,
           }
-        if (
-          !Number.isSafeInteger(position) ||
-          position < 0 ||
-          position > 2147483647 ||
-          expected?.length !== revisions.length ||
-          revisions.some((value, i) => value !== expected[i])
-        )
+        if (!currentPositionUpdate(position, expected, revisions))
           return yield* invalid()
         const next = revisions.map((value) => value + 1)
         for (const [i, viewer] of viewers.entries()) {
