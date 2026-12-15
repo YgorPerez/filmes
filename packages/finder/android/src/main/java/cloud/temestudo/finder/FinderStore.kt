@@ -20,6 +20,7 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     fun revoke(token: String) = synchronized(DownloadStore.lock) {
         if (token == deviceToken()) {
             check(downloads.discardInterrupted())
+            downloads.saveJobs(emptyList())
             preferences.write(0, null)
         }
     }
@@ -32,6 +33,7 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     fun pair(token: String) = synchronized(DownloadStore.lock) {
         check(downloads.profiles().isEmpty()) { "Sign out before replacing this pairing" }
         check(downloads.discardInterrupted())
+        downloads.saveJobs(emptyList())
         preferences.write(0, token)
     }
 

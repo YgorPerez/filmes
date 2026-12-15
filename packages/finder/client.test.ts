@@ -246,3 +246,68 @@ await test('only unambiguous episode numbers can reach the resolver', async () =
     { number: 2, episodes: [adjacent] },
   ])
 })
+
+await test('the picker queues an episode or its season for the chosen profile', async () => {
+  const show = { id: 'tt9050701', title: 'Vila Serena' }
+  const profile = { person: 'bruno', name: 'Bruno', household: 'casa-do-bruno' }
+  const episodes = [
+    {
+      episode: 'tt9050713',
+      season: 2,
+      number: 1,
+      code: 'T2E1',
+      title: 'Inverno',
+    },
+    {
+      episode: 'tt9050714',
+      season: 2,
+      number: 2,
+      code: 'T2E2',
+      title: 'O Farol',
+    },
+  ]
+  const client = finderClient(async (action, body) => {
+    if (action === 'episodios') return { show: show.id, episodes }
+    assert.equal(action, 'download')
+    return body
+  })
+  const [season] = await client.seasons(profile.person, show.id)
+  const first = {
+    id: 'tt9050713',
+    season: 2,
+    number: 1,
+    title: 'Vila Serena · T2E1 · Inverno',
+  }
+  const second = {
+    id: 'tt9050714',
+    season: 2,
+    number: 2,
+    title: 'Vila Serena · T2E2 · O Farol',
+  }
+  assert.deepEqual(
+    await client.downloadEpisodes(profile, show, season.episodes, 720),
+    {
+      ...profile,
+      show: show.id,
+      quality: 720,
+      cellular: false,
+      episodes: [first, second],
+    },
+  )
+  assert.deepEqual(
+    await client.downloadEpisodes(
+      profile,
+      show,
+      [season.episodes[1]],
+      1080,
+      true,
+    ),
+    {
+      ...profile,
+      show: show.id,
+      quality: 1080,
+      cellular: true,
+      episodes: [second],
+    },
+  )
+})

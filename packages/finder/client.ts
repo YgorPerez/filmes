@@ -12,7 +12,11 @@ export type Profile = {
     subtitleStyle: string
   }
 }
-export type Download = Pick<Film, 'id' | 'title'> & { quality: number }
+export type Download = Pick<Film, 'id' | 'title'> & {
+  quality: number
+  show?: string
+  progress?: string
+}
 export type Episode = {
   episode: string
   season: number
@@ -98,6 +102,31 @@ export function finderClient(request: Request) {
       cellular = false,
     ) {
       const body = { ...film, cellular }
+      return request('download', body)
+    },
+    downloadEpisodes(
+      profile: { person: string; name: string; household: string },
+      show: Film,
+      episodes: readonly Episode[],
+      quality: number,
+      cellular = false,
+    ) {
+      const body = {
+        ...profile,
+        show: show.id,
+        quality,
+        cellular,
+        episodes: episodes.map(({ episode, season, number, code, title }) => ({
+          id: episode,
+          season,
+          number,
+          title: [show.title, code, title].join(' · '),
+        })),
+      }
+      return request('download', body)
+    },
+    retry(person: string, retry: string) {
+      const body = { person, retry }
       return request('download', body)
     },
     async library(person: string) {

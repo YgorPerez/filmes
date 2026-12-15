@@ -1,0 +1,164 @@
+package cloud.temestudo.finder
+
+import androidx.core.view.allViews
+import org.robolectric.Shadows.shadowOf
+import android.app.Application
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class EpisodeDownloadTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+    private val device = FinderStore(app) { key }
+    private val token = "fixture.grant"
+    private val season = JSONObject("""{"person":"bruno","name":"Bruno","household":"casa",
+        "show":"tt9050701","quality":720,"episodes":[
+        {"id":"tt9050713","title":"Vila Serena · T2E1 · Inverno","season":2,"number":1},
+        {"id":"tt9050714","title":"Vila Serena · T2E2 · O Farol","season":2,"number":2}]}""")
+    private val requests = mutableListOf<JSONObject>()
+    private val events = mutableListOf<JSONObject>()
+    private val tasks = ArrayDeque<Runnable>()
+    private val client = OkHttpClient.Builder().addInterceptor { chain ->
+        val request = chain.request()
+        val content = if (request.url.encodedPath == "/api/tv/resolver") {
+            val buffer = okio.Buffer()
+            request.body!!.writeTo(buffer)
+            val body = JSONObject(buffer.readUtf8())
+            requests.add(body)
+            """{"url":"https://media.example/${body.getInt("episode")}"}"""
+        } else {
+            assertNull(request.header("Authorization"))
+            "clip" + request.url.encodedPath
+        }
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200)
+            .message("OK").body(content.toResponseBody()).build()
+    }.build()
+    private fun phone() = PhoneDownloads(app, device, { events.add(it) }, { cellular ->
+        assertFalse(cellular)
+        client
+    }, { tasks.add(it) })
+
+    @Test fun aSeasonSurvivesRestartAndOverlappingRequestsResolveOnlyOncePerProfile() {
+        device.pair(token)
+        val first = phone()
+        first.enqueue(season, token)
+        first.enqueue(season, token)
+        first.close()
+        tasks.clear()
+        val restarted = phone()
+        restarted.resume()
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(listOf(1, 2), requests.map { it.getInt("episode") })
+        for (body in requests) {
+            assertEquals("tt9050701", body.getString("film"))
+            assertEquals(2, body.getInt("season"))
+            assertEquals(720, body.getInt("quality"))
+            assertEquals("""["bruno"]""", body.getJSONArray("attendees").toString())
+        }
+        val finished = events.filter { it.optString("progress") == "100%" }
+        assertEquals(listOf("tt9050713", "tt9050714"), finished.map { it.getString("id") })
+        val store = DownloadStore(app)
+        assertEquals("clip/1", store.file("bruno", "tt9050713")!!.readText())
+        assertNull(store.file("iara", "tt9050713"))
+        device.signOut()
+        assertEquals("[]", phone().list(null))
+    }
+
+    @Test fun pickingAnInterruptedEpisodeAgainCanChangeQualityAndNetwork() {
+        device.pair(token)
+        val disconnected = client.newBuilder().apply {
+            interceptors().add(0) { throw java.net.SocketException("Wi-Fi lost") }
+        }.build()
+        val phone = PhoneDownloads(app, device, { events.add(it) }, { cellular ->
+            if (cellular) client else disconnected
+        }, { it.run() })
+        season.getJSONArray("episodes").remove(0)
+        phone.enqueue(season, token)
+        assertEquals("failed", events.last().getString("progress"))
+        assertNull(DownloadStore(app).file("bruno", "tt9050714"))
+        phone.enqueue(season.put("quality", 1080).put("cellular", true), token)
+        assertEquals(1080, requests.single().getInt("quality"))
+        assertEquals("clip/2", DownloadStore(app).file("bruno", "tt9050714")!!.readText())
+    }
+
+    @Test fun failureDoesNotBlockTheSeasonAndRetryOnlyReplacesTheMissingEpisode() {
+        device.pair(token)
+        var wifi = false
+        val phone = PhoneDownloads(app, device, { events.add(it) }, {
+            if (wifi) client else { wifi = true; null }
+        }, { it.run() })
+        phone.enqueue(season, token)
+        val profile = """{"person":"bruno"}"""
+        val rows = JSONArray(phone.list(profile))
+        assertEquals("wifi", rows.getJSONObject(0).getString("progress"))
+        assertFalse(rows.getJSONObject(1).has("progress"))
+        assertEquals(listOf(2), requests.map { it.getInt("episode") })
+        phone.retry("bruno", "tt9050713", token)
+        phone.enqueue(season, token)
+        assertEquals(listOf(2, 1), requests.map { it.getInt("episode") })
+        val ready = JSONArray(phone.list(profile))
+        assertEquals(2, ready.length())
+        assertEquals("tt9050713", ready.getJSONObject(0).getString("id"))
+        assertEquals("tt9050714", ready.getJSONObject(1).getString("id"))
+        assertEquals("[]", phone.list("""{"person":"iara"}"""))
+    }
+
+    @Test fun offlinePlaybackAdvancesWithinTheDownloadedSeasonWithoutAGrant() {
+        device.pair(token)
+        phone().enqueue(season, token)
+        tasks.removeFirst().run()
+        device.revoke(token)
+        val intent = android.content.Intent(app, ViewingActivity::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
+        val activity = org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get()
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val video = content.allViews.filterIsInstance<PhoneVideo>().single()
+        val store = DownloadStore(app)
+        assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+        shadowOf(video).onCompletionListener?.onCompletion(null)
+        assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
+        assertTrue(video.isPlaying)
+    }
+
+    @Test fun signingOutClearsPendingAndCompletedEpisodesAcrossProfiles() {
+        device.pair(token)
+        val phone = phone()
+        phone.enqueue(season, token)
+        tasks.removeFirst().run()
+        phone.enqueue(season.put("person", "iara").put("name", "Iara"), token)
+        assertEquals(2, JSONArray(phone.list(null)).length())
+        assertEquals("queued", JSONArray(phone.list("""{"person":"iara"}""")).getJSONObject(0).getString("progress"))
+        phone.cancel()
+        device.signOut()
+        device.pair("other.grant")
+        tasks.removeFirst().run()
+        assertEquals("[]", phone().list(null))
+        assertEquals(2, requests.size)
+    }
+
+    @Test fun restartAfterPublicationDoesNotRequireWifiToFinishTheQueue() {
+        device.pair(token)
+        season.getJSONArray("episodes").remove(1)
+        phone().enqueue(season, token)
+        val first = Download("bruno", "Bruno", "tt9050713", "Inverno", 720, "tt9050701", 2, 1)
+        device.beginDownload(token, first).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        val restarted = PhoneDownloads(app, device, { events.add(it) }, { fail("Already saved"); null }, { it.run() })
+        restarted.resume()
+        assertFalse(JSONArray(restarted.list("""{"person":"bruno"}""")).getJSONObject(0).has("progress"))
+    }
+}

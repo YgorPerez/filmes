@@ -60,10 +60,23 @@ class ViewingActivity : Activity() {
             })
             val film = session.getString("film")
             if (offline) {
-                val file = DownloadStore(this).file(session.getString("person"), film) ?: return finish()
-                status.visibility = View.GONE
-                video.setVideoPath(file.absolutePath)
-                video.start()
+                val store = DownloadStore(this)
+                val person = session.getString("person")
+                val library = store.library(person)
+                var current = library.firstOrNull { it.id == film } ?: return finish()
+                fun startLocal() {
+                    val file = store.file(person, current.id) ?: return finish()
+                    status.visibility = View.GONE
+                    video.setVideoPath(file.absolutePath)
+                    video.start()
+                }
+                if (current.show != null) video.setOnCompletionListener {
+                    current = library.firstOrNull {
+                        it.show == current.show && it.season == current.season && it.number == current.number + 1
+                    } ?: return@setOnCompletionListener
+                    startLocal()
+                }
+                startLocal()
             } else play(film)
             return
         }
