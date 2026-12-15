@@ -9,7 +9,7 @@ The app issues one revocable bearer token per installation. A Dono member approv
 1. The TV posts to `/api/tv/codigo`. It displays the eight-letter `code` and the QR (`qrSvg`, encoding the returned `url`). The QR opens `/tv?codigo=…` on the configured app origin. Visiting the URL only fills the form. A same-origin submission with a logged-in Dono is required.
 2. The TV alone keeps the separate random 256-bit `pollToken`. It posts to `/api/tv/token` with that bearer every `interval` seconds. HTTP 202 means pending. One successful poll receives `deviceToken` and the public device `id`. HTTP 410 means start again. The short code alone cannot collect a grant.
 3. Subsequent requests use `Authorization: Bearer <deviceToken>`. The token is the Casa slug and 256 random bits separated by a dot. The slug selects a document and proves nothing. Under `tv_devices` in that Casa, the DataStore keeps only the SHA-256 digest of the whole token, a random public id and the pairing day. The TV can show the last four hex digits of the id to match the Casa page. A deleted Casa leaves no grant for a new Casa that takes its slug.
-4. Every device operation checks the grant and current membership. The TV opens a fresh Sessão via `recommendSession`, under a Dono member (prefer a Presente), with exactly the chosen Presentes. It may confirm only an eligible film in a Sessão opened by this device for this Casa. The ordinary web rule for a Dono among the Presentes stays in force. The TV receives film metadata and, from `GET debrid`, its own Casa's debrid service and key (#1812), which it needs to play. It never receives another Casa's key, a Pessoa's e-mail, Evidence or anything a Dono's login would see.
+4. Every device operation checks the grant and current membership. The TV opens a fresh Sessão via `recommendSession`, under a Dono member (prefer a Presente), with exactly the chosen Presentes. It may confirm only an eligible film in a Sessão opened by this device for this Casa. The ordinary web rule for a Dono among the Presentes stays in force. The legacy TV receives film metadata and, before cutover only, from `GET debrid`, its own Casa's debrid service and key (#1812), which it needs to play. It never receives another Casa's key, a Pessoa's e-mail, Evidence or anything a Dono's login would see.
 
 ## HTTP contract
 
@@ -22,7 +22,7 @@ All replies are JSON and private, with caching disabled. A missing or revoked be
 | POST `sessao`            | `{attendees: [slug, slug, …]}`                  | Session id in `session` and ranked `films`                                                                                                                                                                                                    |
 | POST `hoje`              | `{session, film}`                               | Confirmed film and session                                                                                                                                                                                                                    |
 | POST `assistida`         | `{film, viewers: [{person, rating?}, …], day?}` | Film and viewing day. `day` (`YYYY-MM-DD`) is the day she watched, Hoje when absent; a day after Hoje or more than 7 days before it is `invalid_usage`. Send the group at the watch threshold, then each optional rating with the same `day`. |
-| GET `debrid`             | —                                               | The Casa's debrid service and key (#1812) as `{debrid: {service, key}}`, or `{debrid: null}` without one; 503 when the server cannot open the stored key.                                                                                     |
+| GET `debrid`             | —                                               | Before cutover only (410 afterwards). The Casa's debrid service and key (#1812) as `{debrid: {service, key}}`, or `{debrid: null}` without one; 503 when the server cannot open the stored key.                                                                                     |
 
 ## Consequences
 
@@ -31,3 +31,34 @@ The current single server keeps up to 512 pending exchanges in memory for ten mi
 The engine writes the group's Assistidas with the day the TV sends, or Hoje without one. The TV queues reports made offline and retries them, so it sends the day of the viewing: a retry after midnight still lands on that day. The 7 days bound the queue and keep a TV from back-dating a viewing further. A repeated report for the same member, film and day keeps one Finder TV entry. A later Nota updates it and a retry with no Nota preserves the previous one.
 
 The server encrypts each Casa's debrid key with AES-256-GCM under `FILMES_DEBRID_CHAVE`, hashed once with SHA-256 and no key derivation function. That value must therefore be random and high entropy (32 random bytes, as `prepare-vps.sh` makes it), never a passphrase. Changing it leaves every stored key unreadable until each Casa saves its key again, and `GET debrid` answers 503 meanwhile.
+
+## Server-side playback resolution (#1874, map #1843)
+
+A paired Android device or browser sends `POST /api/tv/resolver` with its bearer and JSON
+`{"household":"casa-do-bruno","attendees":["bruno","iara"],"film":"tt0000001"}`.
+For an episode use the series IMDb id and add both `season` and `episode` as positive integers.
+A same-origin browser with a personal Conta can omit the bearer and request only its own profile in a Casa it belongs to.
+An explicit Authorization header always takes precedence over cookies. Check the device and every current member on every request and again after provider I/O.
+The current profiles have no PIN. #1848 must check the server's unlock for each protected attendee at this same boundary before protected profiles ship. Never accept a client assertion of unlock.
+
+Only the playing device receives `{"url":"https://media.example/fixture.mp4","next":1}`.
+It fetches bytes directly and can retry with `"from":1` after a player failure. Finder skips unsupported or failed candidates in order. Exhaustion returns 404, revoked access 401 and unavailable configuration 503. Treat the URL as a bearer capability. Keep it out of logs, controller events, history and persistent caches. Send the title and episode to the TV and let it resolve independently.
+
+### Source and provider policy
+
+The operator supplies an ordered JSON array in `FILMES_PLAYBACK_SOURCES` for authorized media only. Each entry uses the request's household, film and optional season and episode, plus either:
+
+- `"url":"https://media.example/fixture.mp4"` for a public, credential-free HTTPS asset. Only use stable public media here. Remove entries before a Casa slug is reused.
+- `"service":"premiumize","folder":"…","file":"…","verifiedCrossNetwork":true` for a file in that Casa's account after the check below. Finder calls [Premiumize folder/list](https://www.premiumize.me/api) with a bearer header and selects the file's CDN link by id. The API documents this link without guaranteeing that another network can use it. Leave the flag absent pending verification. Recheck after account, provider or network policy changes.
+
+The request cannot supply source URLs, provider ids, keys or verification. No other debrid service is enabled.
+[Real-Debrid](https://api.real-debrid.com/) has dedicated-server and sharing restrictions and a separate remote traffic option.
+[AllDebrid](https://docs.alldebrid.com/) documents IP blocks and server refusals.
+[TorBox](https://support.torbox.app/en/articles/9836406-can-i-use-my-account-with-many-different-ip-s) allows multiple IPs, but [links expire](https://support.torbox.app/en/articles/15315517-why-are-my-download-links-not-working). Account access alone does not demonstrate playback of a server-issued link.
+
+### Cutover
+
+1. Leave the variable unset on the existing deployment until validation. In this state only legacy clients can obtain credentials and the new resolver returns 503. In an isolated fixture deployment, setting the variable (even to an empty or malformed value) disables GET debrid for every bearer. Keep it set to `[]` to stop playback safely.
+2. With authorized test media and a test Casa, verify the provider permits this use. On a staging resolver and a paired device on a different public network, verify playback, seeking and retry without a service credential on the device. Repeat in a browser including CORS and byte ranges. Record provider, date, client, outcome and expiry, never keys or URLs. No live provider or two-network playback has been verified yet.
+3. Upgrade clients, drain old instances, set the variable on every instance and verify GET debrid returns 410 with an existing grant. Never roll back to a build or configuration that redistributes keys. Rotate previously disclosed keys at each provider, save replacements in the Casa and clear legacy device caches. Changing the server encryption key cannot revoke a provider credential.
+4. Revoke existing provider links where possible. Otherwise previously issued URLs may work until expiry, including after unpairing. Revocation stops new resolution. Public assets remain public.

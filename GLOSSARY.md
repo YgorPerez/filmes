@@ -160,6 +160,9 @@ Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perf
 Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
 _Evitar_: plataforma, assinatura, provedor
 
+**Fonte de reprodução** [playback source, `PlaybackSource`]:
+Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
+
 **Serviço de debrid** [debrid service, `DebridService`: Real-Debrid `real-debrid`, TorBox `torbox`, AllDebrid `alldebrid`, Premiumize `premiumize`]:
 O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave na página da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
 _Evitar_: Serviço (é o de streaming), provedor

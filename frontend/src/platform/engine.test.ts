@@ -16,6 +16,7 @@ import {
   type ErrorReason,
   type CsvPreview,
   setHouseholdDebrid,
+  removeHouseholdMember,
   type Vars,
 } from '@filmes/engine'
 import {
@@ -2244,4 +2245,184 @@ test('Finder TV: one client cannot keep requesting codes or guessing them', asyn
   expect((await api('codigo')).status).toBe(429)
   expire()
   expect((await api('codigo')).status).toBe(200)
+})
+
+test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
+  const { api, start, act, engine } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
+  await engine.run(
+    setHouseholdDebrid({
+      household: tvCasa,
+      service: 'torbox',
+      key: 'fixture-service-key',
+    }),
+    { owner: 'bruno' },
+  )
+  vi.stubEnv('FILMES_PLAYBACK_SOURCES', '[]')
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const legacy = await api('debrid', deviceToken)
+  expect(legacy.status).toBe(410)
+  expect(await legacy.text()).not.toContain('fixture-service-key')
+})
+
+const playback = {
+  household: tvCasa,
+  attendees: ['bruno', 'iara'],
+  film: 'tt0000001',
+}
+const direct = {
+  household: tvCasa,
+  film: playback.film,
+  url: 'https://media.example/film.mp4',
+}
+function sources(...entries: object[]) {
+  vi.stubEnv('FILMES_PLAYBACK_SOURCES', JSON.stringify(entries))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+}
+
+test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {
+  const { api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken, id } = (await (
+    await api('token', pollToken)
+  ).json()) as { deviceToken: string; id: string }
+  sources(
+    { ...direct, household: 'other' },
+    { ...direct, film: 'tt0000002' },
+    { ...direct, url: 'http://unsafe.example' },
+    direct,
+    { ...direct, url: 'https://media.example/backup.mp4' },
+  )
+  const resolve = (changes: object = {}) =>
+    api('resolver', deviceToken, { ...playback, ...changes })
+  const first = await resolve()
+  expect(first.status).toBe(200)
+  expect(first.headers.get('cache-control')).toContain('no-store')
+  expect(await first.json()).toEqual({ url: direct.url, next: 2 })
+  expect(await (await resolve({ from: 2 })).json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 3,
+  })
+  expect((await resolve({ from: 3 })).status).toBe(404)
+  expect(
+    (await resolve({ attendees: ['bruno', 'vera'], unlocked: true })).status,
+  ).toBe(401)
+  expect((await resolve({ household: 'other' })).status).toBe(401)
+  await act('', tvOwner, tvOrigin, id)
+  expect((await resolve({ from: 2 })).status).toBe(401)
+})
+
+test('Finder playback: a same-origin personal session resolves only its own profile and the requested episode', async () => {
+  const { engine } = tvPairingSetup(useFixture())
+  sources(direct, {
+    ...direct,
+    season: 1,
+    episode: 2,
+    url: 'https://media.example/s01e02.mp4',
+  })
+  const resolve = (owner = tvOwner, origin = tvOrigin, attendees = ['bruno']) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/resolver', {
+        method: 'POST',
+        headers: { origin },
+        body: JSON.stringify({ ...playback, attendees, season: 1, episode: 2 }),
+      }),
+      'resolver',
+      engine,
+      tvPairing(),
+      tvOrigin,
+      owner,
+    )
+  expect(await (await resolve()).json()).toEqual({
+    url: 'https://media.example/s01e02.mp4',
+    next: 1,
+  })
+  expect((await resolve(tvOwner, 'https://other.example')).status).toBe(403)
+  expect(
+    (await resolve({ ...tvOwner, person: 'vera' }, tvOrigin, ['vera'])).status,
+  ).toBe(401)
+  expect((await resolve(tvOwner, tvOrigin, ['iara'])).status).toBe(401)
+})
+
+test('Finder playback: only verified Premiumize files resolve, skipping links that expose the service key', async () => {
+  const { api, start, act, engine } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
+  const key = 'private-fixture-key'
+  const saved = await engine.run(
+    setHouseholdDebrid({ household: tvCasa, service: 'premiumize', key }),
+    { owner: 'bruno' },
+  )
+  expect(saved.exitCode).toBe(0)
+  const file = {
+    household: tvCasa,
+    film: playback.film,
+    service: 'premiumize',
+    folder: 'folder',
+    file: 'approved',
+    verifiedCrossNetwork: true,
+  }
+  sources(
+    { ...file, service: 'torbox', url: direct.url },
+    { ...file, verifiedCrossNetwork: false },
+    { ...file, file: 'unsafe' },
+    file,
+  )
+  const link = 'https://cdn.example/authorized.mp4'
+  const provider = vi.fn<(input: URL, init: RequestInit) => Promise<Response>>(
+    async (input, init) => {
+      if (
+        input.href !== 'https://www.premiumize.me/api/folder/list?id=folder' ||
+        init.redirect !== 'error' ||
+        new Headers(init.headers).get('authorization') !== 'Bearer ' + key
+      )
+        return new Response(null, { status: 401 })
+      return Response.json({
+        status: 'success',
+        content: [
+          {
+            type: 'file',
+            id: 'unsafe',
+            link: 'https://cdn.example/%70rivate-fixture-key',
+          },
+          { type: 'file', id: 'approved', link },
+        ],
+        message: key,
+      })
+    },
+  )
+  vi.stubGlobal('fetch', provider)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const resolved = await api('resolver', deviceToken, playback)
+  expect(await resolved.json()).toEqual({ url: link, next: 4 })
+  provider.mockRejectedValue(new Error(key))
+  expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
+    error: 'no_source',
+  })
+  provider.mockImplementationOnce(async () => {
+    const removed = await engine.run(
+      removeHouseholdMember({ household: tvCasa, person: 'iara' }),
+      { owner: 'bruno' },
+    )
+    expect(removed.exitCode).toBe(0)
+    return Response.json({
+      status: 'success',
+      content: [{ id: 'unsafe', type: 'file', link }],
+    })
+  })
+  expect((await api('resolver', deviceToken, playback)).status).toBe(401)
 })

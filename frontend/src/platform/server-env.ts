@@ -134,6 +134,7 @@ export function fromThisSite(
 const optional = (value: string | undefined) => value?.trim() || undefined
 
 export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
+  FILMES_PLAYBACK_SOURCES: env.FILMES_PLAYBACK_SOURCES,
   /** The site's own address, e.g. `https://cinema.example`: the Google
    * redirect is `<APP_ORIGIN>/auth/callback`. Without it, login stays off. */
   APP_ORIGIN: optional(env.APP_ORIGIN),

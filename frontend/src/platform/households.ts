@@ -1,3 +1,4 @@
+import { serverEnv } from './server-env'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
@@ -37,6 +38,7 @@ import {
   revokeTv,
   tvProfiles,
   tvDebrid,
+  playbackCredential,
   tvSession,
   tvShelves,
   tvTonight,
@@ -1387,6 +1389,146 @@ const viewer = (v: unknown): v is TvViewer =>
 const strings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((a) => typeof a === 'string')
 
+function directLink(value: unknown, key?: string) {
+  if (typeof value !== 'string') return null
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash)
+      return null
+    if (
+      key &&
+      (value.includes(key) || decodeURIComponent(url.href).includes(key))
+    )
+      return null
+    return url.href
+  } catch {
+    return null
+  }
+}
+
+type PlaybackSource = Record<string, unknown>
+
+async function premiumize(
+  source: PlaybackSource,
+  key: string,
+  signal: AbortSignal,
+) {
+  const { folder, file } = source
+  if (
+    typeof folder !== 'string' ||
+    !folder ||
+    typeof file !== 'string' ||
+    !file ||
+    folder.includes(key)
+  )
+    return null
+  const endpoint = new URL('https://www.premiumize.me/api/folder/list')
+  endpoint.searchParams.set('id', folder)
+  try {
+    const reply = await fetch(endpoint, {
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + key },
+      signal,
+    })
+    if (!reply.ok) return null
+    const data: unknown = await reply.json()
+    if (
+      !object(data) ||
+      data.status !== 'success' ||
+      !Array.isArray(data.content)
+    )
+      return null
+    const match: unknown = data.content.find(
+      (entry: unknown) =>
+        object(entry) && entry.type === 'file' && entry.id === file,
+    )
+    return object(match) ? directLink(match.link, key) : null
+  } catch {
+    // Provider errors can contain credentials. Try the next authorized source.
+    return null
+  }
+}
+
+const positive = (n: unknown) =>
+  typeof n === 'number' && Number.isSafeInteger(n) && n > 0
+async function resolvePlayback(
+  engine: Engine,
+  token: string | null,
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  const { season, episode } = body
+  if (
+    (season !== undefined || episode !== undefined) &&
+    !(positive(season) && positive(episode))
+  )
+    return invalid()
+  const { household, film, attendees, from = 0 } = body
+  if (
+    typeof household !== 'string' ||
+    !/^[a-z0-9-]+$/.test(household) ||
+    typeof film !== 'string' ||
+    !/^tt[0-9]{7,10}$/.test(film) ||
+    !strings(attendees) ||
+    typeof from !== 'number' ||
+    !Number.isSafeInteger(from) ||
+    from < 0
+  )
+    return invalid()
+  const authorizePlayback = () =>
+    engine.run(
+      playbackCredential(household, attendees, token),
+      owner ? { owner: owner.person } : undefined,
+    )
+  const access = await authorizePlayback()
+  if (access.exitCode !== 0)
+    return ['not_found', 'unknown_household'].includes(access.output.error.code)
+      ? response({ error: 'unauthorized' }, 401)
+      : response({ error: 'unavailable' }, 503)
+  const config = serverEnv().FILMES_PLAYBACK_SOURCES
+  if (config === undefined) return response({ error: 'unavailable' }, 503)
+  let sources: unknown
+  try {
+    sources = JSON.parse(config)
+  } catch {
+    return response({ error: 'unavailable' }, 503)
+  }
+  if (!Array.isArray(sources)) return response({ error: 'unavailable' }, 503)
+  const signal = AbortSignal.timeout(8000)
+  const options = sources.filter(
+    (s: unknown): s is PlaybackSource =>
+      object(s) &&
+      s.household === household &&
+      s.film === film &&
+      s.season === season &&
+      s.episode === episode,
+  )
+  for (const [index, source] of options.entries()) {
+    if (index < from) continue
+    let url: string | null = null
+    if (source.service === undefined)
+      url = directLink(source.url, access.output?.key)
+    else if (
+      source.service === 'premiumize' &&
+      source.verifiedCrossNetwork === true &&
+      access.output?.service === 'premiumize' &&
+      !signal.aborted
+    ) {
+      url = await premiumize(source, access.output.key, signal)
+      // A provider round trip can outlive the grant or a service change.
+      const current = await authorizePlayback()
+      if (
+        current.exitCode !== 0 ||
+        current.output?.service !== 'premiumize' ||
+        current.output.key !== access.output.key
+      )
+        return response({ error: 'unauthorized' }, 401)
+    }
+    if (url) return response({ url, next: index + 1 })
+  }
+  return response({ error: 'no_source' }, 404)
+}
+
 type Play = (
   engine: Engine,
   token: string,
@@ -1395,6 +1537,7 @@ type Play = (
 
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
+  resolver: resolvePlayback,
   prateleiras: async (engine, token, { person }) =>
     typeof person === 'string'
       ? result(await engine.run(tvShelves(token, person)))
@@ -1438,6 +1581,7 @@ export async function tvRequest(
   engine: Engine,
   exchange: ReturnType<typeof tvPairing>,
   origin: string | undefined,
+  owner?: Owner | null,
 ) {
   const read = action === 'perfis' || action === 'debrid'
   if (request.method !== (read ? 'GET' : 'POST'))
@@ -1446,6 +1590,12 @@ export async function tvRequest(
     return origin
       ? exchange.start(origin, clientIpHash(request))
       : response({ error: 'unavailable' }, 503)
+  if (action === 'resolver' && owner && !request.headers.has('authorization')) {
+    if (!origin || request.headers.get('origin') !== origin)
+      return response({ error: 'forbidden' }, 403)
+    const body: unknown = await request.json().catch(() => null)
+    return object(body) ? resolvePlayback(engine, null, body, owner) : invalid()
+  }
   const token = /^Bearer ([\w.-]+)$/i.exec(
     request.headers.get('authorization') ?? '',
   )?.[1]
@@ -1454,13 +1604,18 @@ export async function tvRequest(
   if (!/^[a-z0-9-]+\.[\w-]{43}$/.test(token))
     return response({ error: 'unauthorized' }, 401)
   if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
+  if (action === 'debrid' && serverEnv().FILMES_PLAYBACK_SOURCES !== undefined)
+    return response({ error: 'retired' }, 410)
   if (action === 'debrid') return debrid(engine, token)
   const body: unknown = await request.json().catch(() => null)
   return play(engine, action, token, body)
 }
 
-/** Only the code request needs the app's origin, for the QR. */
 export async function serveTv(request: Request, action: string) {
+  if (action === 'resolver' && !request.headers.has('authorization')) {
+    const { owner, origin } = await identity(request)
+    return tvRequest(request, action, appEngine(), pairing, origin, owner)
+  }
   const origin =
     action === 'codigo' ? (await identity(request)).origin : undefined
   return tvRequest(request, action, appLinkEngine(), pairing, origin)
