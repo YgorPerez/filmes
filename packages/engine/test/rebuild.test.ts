@@ -1,21 +1,31 @@
 import {
   appendFileSync,
   cpSync,
+  existsSync,
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
   mkdirSync,
 } from 'node:fs'
 import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
+  compareDatabases,
   consult,
+  copyAndMigrateDatabase,
+  findMigrationPath,
+  inspectDatabaseSchema,
   rebuild,
+  SCHEMA_MIGRATIONS,
   SCHEMA_VERSION,
   schemaHash,
   type Outcome,
+  type SchemaMigration,
+  validateMigrations,
   recommend,
   update,
   filmPage,
@@ -558,6 +568,36 @@ describe('catalog dumps', () => {
     return Buffer.concat([...locals, directory, ...records])
   }
 
+  test('preserves the original score text in genome facts and fills only missing films', async () => {
+    const query = await rebuilt(usePinnedDumps())
+    expect(await query('SELECT * FROM genoma ORDER BY filme_id, tag')).toEqual([
+      [
+        'genoma:a4c9fb1a0289',
+        'tt0108052',
+        'funny',
+        0.599999999999999,
+        'Tag Genome 2021',
+        '2021-12-30',
+      ],
+      [
+        'genoma:e7664c196702',
+        'tt0114709',
+        'funny',
+        0.7250000000000001,
+        'MovieLens ml-latest',
+        '2023-07-20',
+      ],
+      [
+        'genoma:70af2881ccc8',
+        'tt0133093',
+        'funny',
+        0.876543210987654,
+        'Tag Genome 2021',
+        '2021-12-30',
+      ],
+    ])
+  })
+
   test('takes a manifest without the IMDb episodes (#507)', async () => {
     const query = await rebuilt(usePinnedDumps(without('title.episode.tsv.gz')))
 
@@ -588,6 +628,21 @@ describe('catalog dumps', () => {
     (name: string, bytes: Buffer) =>
     (dumps: Array<readonly [string, Buffer]>) =>
       dumps.map((dump) => (dump[0] === name ? ([name, bytes] as const) : dump))
+
+  test('an ml-latest dump with no new films leaves only the original genome source at id zero', async () => {
+    const latest = zip({
+      'ml-latest/links.csv': 'movieId,imdbId,tmdbId\n1,0133093,603\n',
+      'ml-latest/genome-tags.csv': 'tagId,tag\n1,funny\n',
+      'ml-latest/genome-scores.csv': 'movieId,tagId,relevance\n1,1,0.99\n',
+    })
+    const query = await rebuilt(
+      usePinnedDumps(replacing('ml-latest.zip', latest)),
+    )
+    expect(await query('SELECT * FROM genoma_fontes')).toEqual([
+      [0, 'Tag Genome 2021', '2021-12-30'],
+    ])
+    expect(await query('SELECT count(*) FROM genoma')).toEqual([[2]])
+  })
 
   const internalError = async (pinned: Pinned) => {
     const error = errorOf(await pinned.fixture.run(rebuild, pinned.vars))
@@ -1052,5 +1107,298 @@ describe('update', () => {
     expect(titles['tt0108052']).toBe('A Lista de Schindler')
     // Matrix has no TMDB title here, so the next source (IMDb BR, #467) gives it.
     expect(titles['tt0133093']).toBe('Matrix')
+  })
+})
+
+function createSampleDb(path: string, version: number, sql: string) {
+  const db = new DatabaseSync(path)
+  try {
+    db.exec(sql)
+    db.exec(`PRAGMA user_version = ${version}`)
+  } finally {
+    db.close()
+  }
+}
+
+test('the registered SCHEMA_MIGRATIONS are valid', () => {
+  expect(() => validateMigrations(SCHEMA_MIGRATIONS)).not.toThrow()
+})
+
+function sqlStep(from: number, to: number, sql = 'SELECT 1') {
+  return { from, to, sql }
+}
+
+test.each([
+  [[sqlStep(1, 2), sqlStep(1, 3)], /duplicate/i],
+  [[sqlStep(1, 2), sqlStep(2, 1)], /cycle/i],
+  [[sqlStep(1, 1)], /same/i],
+  [[sqlStep(0, 2)], /version/i],
+] as const)('validateMigrations rejects %j', (steps, reason) => {
+  expect(() => validateMigrations(steps)).toThrow(reason)
+})
+
+test('findMigrationPath resolves empty, single-step, chained and missing paths', () => {
+  const migrations = [sqlStep(10, 20), sqlStep(20, 30)]
+  expect(findMigrationPath(30, 30, migrations)).toEqual([])
+  expect(findMigrationPath(20, 30, migrations)).toEqual([migrations[1]])
+  expect(findMigrationPath(10, 30, migrations)).toEqual(migrations)
+  expect(findMigrationPath(99, 30, migrations)).toBeNull()
+  expect(findMigrationPath(10, 40, migrations)).toBeNull()
+})
+
+function migrationExample(root: string) {
+  const oldDb = join(root, 'old.sqlite')
+  const migratedDb = join(root, 'migrated.sqlite')
+  const freshDb = join(root, 'fresh.sqlite')
+
+  createSampleDb(
+    oldDb,
+    100,
+    `
+      CREATE TABLE items (id TEXT PRIMARY KEY, title TEXT NOT NULL);
+      INSERT INTO items VALUES ('a', 'O Poderoso Chefão'), ('b', 'Amélie');
+      `,
+  )
+  createSampleDb(
+    freshDb,
+    300,
+    `
+      CREATE TABLE items (id TEXT PRIMARY KEY, title TEXT NOT NULL, title_key TEXT NOT NULL DEFAULT '');
+      CREATE INDEX items_by_key ON items(title_key);
+      CREATE TABLE item_tags (item_id TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (item_id, tag));
+      INSERT INTO items VALUES ('a', 'O Poderoso Chefão', 'o poderoso chefao'), ('b', 'Amélie', 'amelie');
+      INSERT INTO item_tags VALUES ('a', 'classic');
+      `,
+  )
+
+  const migrations: SchemaMigration[] = [
+    {
+      from: 100,
+      to: 200,
+      sql: `
+          ALTER TABLE items ADD COLUMN title_key TEXT NOT NULL DEFAULT '';
+          CREATE INDEX items_by_key ON items(title_key);
+        `,
+    },
+    {
+      from: 200,
+      to: 300,
+      run: (db) =>
+        Effect.gen(function* () {
+          yield* db.run('UPDATE items SET title_key = search_key(title)')
+          yield* db.exec(
+            'CREATE TABLE item_tags (item_id TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (item_id, tag))',
+          )
+          yield* db.run("INSERT INTO item_tags VALUES ('a', 'classic')")
+        }),
+    },
+  ]
+
+  return { oldDb, migratedDb, freshDb, migrations }
+}
+test('copies and migrates with SQL and TS (with SQL functions) and matches a fresh DB table by table', async () => {
+  const { oldDb, migratedDb, freshDb, migrations } = migrationExample(
+    useFixture().root,
+  )
+  expect(inspectDatabaseSchema(oldDb, { target: 300, migrations })).toEqual({
+    status: 'migratable',
+    from: 100,
+    to: 300,
+    steps: 2,
+  })
+
+  const result = await copyAndMigrateDatabase({
+    source: oldDb,
+    destination: migratedDb,
+    target: 300,
+    migrations,
+  })
+
+  expect(result).toEqual({
+    status: 'migrated',
+    from: 100,
+    to: 300,
+    steps: 2,
+  })
+  expect(
+    inspectDatabaseSchema(oldDb, { target: 300, migrations }),
+  ).toMatchObject({ from: 100 })
+  expect(
+    inspectDatabaseSchema(migratedDb, { target: 300, migrations }),
+  ).toEqual({
+    status: 'up_to_date',
+    from: 300,
+    to: 300,
+    steps: 0,
+  })
+  expect(await compareDatabases(migratedDb, freshDb)).toEqual({
+    equal: true,
+    differences: [],
+  })
+})
+
+function liveWalDatabase(root: string) {
+  const liveDb = join(root, 'live.sqlite')
+  const migratedDb = join(root, 'migrated-wal.sqlite')
+
+  const writer = new DatabaseSync(liveDb)
+  writer.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA wal_autocheckpoint = 0;
+      CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);
+      INSERT INTO notes VALUES (1, 'before');
+      PRAGMA user_version = 10;
+    `)
+  // Hold an open read transaction so the WAL cannot checkpoint.
+  const reader = new DatabaseSync(liveDb, { readOnly: true })
+  reader.exec('BEGIN; SELECT * FROM notes;')
+  writer.exec("INSERT INTO notes VALUES (2, 'in-wal-only');")
+
+  return { writer, reader, liveDb, migratedDb }
+}
+test('makes a coherent SQLite copy including uncheckpointed WAL pages without touching the live DB', async () => {
+  const { writer, reader, liveDb, migratedDb } = liveWalDatabase(
+    useFixture().root,
+  )
+  try {
+    expect(statSync(`${liveDb}-wal`).size).toBeGreaterThan(0)
+
+    const migrations: SchemaMigration[] = [
+      {
+        from: 10,
+        to: 20,
+        sql: "ALTER TABLE notes ADD COLUMN tag TEXT NOT NULL DEFAULT 'migrated';",
+      },
+    ]
+
+    const result = await copyAndMigrateDatabase({
+      source: liveDb,
+      destination: migratedDb,
+      target: 20,
+      migrations,
+    })
+
+    expect(result).toEqual({
+      status: 'migrated',
+      from: 10,
+      to: 20,
+      steps: 1,
+    })
+
+    const check = new DatabaseSync(migratedDb, { readOnly: true })
+    try {
+      expect(
+        check.prepare('SELECT id, body, tag FROM notes ORDER BY id').all(),
+      ).toEqual([
+        { id: 1, body: 'before', tag: 'migrated' },
+        { id: 2, body: 'in-wal-only', tag: 'migrated' },
+      ])
+    } finally {
+      check.close()
+    }
+
+    // Live DB still has the old schema and version.
+    expect(writer.prepare('PRAGMA user_version').get()).toEqual({
+      user_version: 10,
+    })
+    expect(
+      writer
+        .prepare("PRAGMA table_info('notes')")
+        .all()
+        .map((r) => r['name']),
+    ).toEqual(['id', 'body'])
+  } finally {
+    reader.exec('END;')
+    reader.close()
+    writer.close()
+  }
+})
+
+function migrationFiles(root: string) {
+  const source = join(root, 'fail-old.sqlite')
+  const destination = join(root, 'fail-new.sqlite')
+  createSampleDb(source, 10, 'CREATE TABLE t (id INTEGER PRIMARY KEY);')
+  return { source, destination, target: 20 }
+}
+
+test('refuses to overwrite the source or an occupied destination or staging file', async () => {
+  const files = migrationFiles(useFixture().root)
+  const migrate = (destination: string) =>
+    copyAndMigrateDatabase({
+      ...files,
+      destination,
+      migrations: [sqlStep(10, 20)],
+    })
+  await expect(migrate(files.source)).rejects.toThrow(/same/i)
+  for (const path of [`${files.destination}.part`, files.destination]) {
+    writeFileSync(path, 'occupied')
+    await expect(migrate(files.destination)).rejects.toThrow(/already exists/i)
+    expect(readFileSync(path, 'utf8')).toBe('occupied')
+    rmSync(path)
+  }
+})
+
+test.each([
+  [[], /no migration/i],
+  [
+    [sqlStep(10, 20, 'CREATE TABLE ok (x INT); THIS IS NOT VALID SQL;')],
+    /syntax error/i,
+  ],
+] as const)('cleans up failed migration %j', async (migrations, reason) => {
+  const files = migrationFiles(useFixture().root)
+  await expect(
+    copyAndMigrateDatabase({ ...files, migrations }),
+  ).rejects.toThrow(reason)
+  expect(existsSync(files.destination)).toBe(false)
+  expect(existsSync(`${files.destination}.part`)).toBe(false)
+  expect(
+    inspectDatabaseSchema(files.source, { target: 20, migrations: [] }),
+  ).toEqual({
+    status: 'rebuild_required',
+    from: 10,
+    to: 20,
+    steps: 0,
+  })
+})
+
+test('compareDatabases reports schema, index, view and row differences', async () => {
+  const fixture = useFixture()
+  const a = join(fixture.root, 'cmp-a.sqlite')
+  const b = join(fixture.root, 'cmp-b.sqlite')
+
+  createSampleDb(
+    a,
+    10,
+    `
+      CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT, raw BLOB);
+      CREATE INDEX t_val ON t(val);
+      CREATE VIEW v AS SELECT id, val, raw FROM t;
+      INSERT INTO t VALUES (1, 'one', X'0102');
+      `,
+  )
+  createSampleDb(
+    b,
+    10,
+    `
+      CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT UNIQUE, raw BLOB);
+      CREATE VIEW v AS SELECT id, val, raw FROM t;
+      INSERT INTO t VALUES (1, 'one', X'0103');
+      `,
+  )
+
+  const diff = await compareDatabases(a, b)
+  expect(diff.equal).toBe(false)
+  expect(diff.differences.join('\n')).toContain('index')
+  expect(diff.differences.join('\n')).toContain('table schema')
+  expect(diff.differences.join('\n')).toContain('view "v" row')
+})
+
+test('compareDatabases treats two fresh rebuilds of the real fixture as equal', async () => {
+  const first = useFixture()
+  const second = useFixture()
+
+  expect(await compareDatabases(first.database, second.database)).toEqual({
+    equal: true,
+    differences: [],
   })
 })

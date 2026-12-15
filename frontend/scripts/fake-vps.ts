@@ -84,7 +84,7 @@ case "$1" in
       shift
       echo "$IMAGE" >> "$E/throwaway"
       HOST_VOLUME=${'$'}{VOLUME%%:*}
-      exec env -i PATH="$PATH" STATE="$E" HOME="$E" GIT_CONFIG_NOSYSTEM=1 \
+      exec env -i PATH="$PATH" STATE="$E" HOME="$E" IMAGE="$IMAGE" GIT_CONFIG_NOSYSTEM=1 \
         $( [ -z "$ENV_FILE" ] || grep -v '^#' "$ENV_FILE" ) VOLUME="$HOST_VOLUME" "$@"
     fi
     [ ! -f "$C/$NAME" ] || { echo "Conflict: $NAME already exists" >&2; exit 125; }
@@ -115,8 +115,23 @@ PORT=$(echo "$URL" | sed -E 's|.*:([0-9]+)/.*|\1|')
 [ ! -f "$STATE/app-does-not-answer" ] || exit 7
 for P in "$STATE"/c/*.port; do
   if [ -f "$P" ] && [ "$(cat "$P")" = "$PORT" ]; then
+    CBASE=${'$'}{P%.port}
+    CIMAGE=$(cat "$CBASE")
+    CTAG=${'$'}{CIMAGE#*:}
     if [ -f "$STATE/schema-does-not-match" ] && [ "${'$'}{URL##*/}" = saude ]; then
       printf 'banco-desatualizado\n 503'
+    elif [ "${'$'}{URL##*/}" = saude ] && [ -f "$STATE/image-schema/$CTAG" ] && [ -f "$CBASE.vars" ]; then
+      DBPATH=$(sed -n 's|^FILMES_DATABASE=.*/\([^/]*\)$|\1|p' "$CBASE.vars" | head -n 1)
+      DBVER=$(cat "$STATE/db-schema/$DBPATH" 2>/dev/null || echo 1)
+      IMGVER=$(sed -n 's/^target=//p' "$STATE/image-schema/$CTAG" | head -n 1)
+      if [ -n "$DBPATH" ] && [ -n "$IMGVER" ] && [ "$DBVER" != "$IMGVER" ]; then
+        printf 'banco-desatualizado\n 503'
+      elif [ -f "$STATE/app-warming" ] && [ "$(wc -l < "$STATE/app-warming")" -lt 3 ]; then
+        echo >> "$STATE/app-warming"
+        printf 'aquecendo\n 503'
+      else
+        printf 'ok\n 200'
+      fi
     elif [ -f "$STATE/app-warming" ] && [ "${'$'}{URL##*/}" = saude ] && [ "$(wc -l < "$STATE/app-warming")" -lt 3 ]; then
       echo >> "$STATE/app-warming"
       printf 'aquecendo\n 503'
@@ -136,6 +151,9 @@ exit 7
  * diff; \`export\` writes what the test put in \`$STATE/exported\`;
  * \`social\` answers counts, or a refusal when the test asked for one. */
 const NODE = String.raw`#!/usr/bin/env bash
+if [ "$1" = -e ] && [[ "$3" = /data/db/* ]]; then
+  exec "${process.execPath}" -e "$2" "$VOLUME${'$'}{3#/data}"
+fi
 echo "node $*" >> "$STATE/calls"
 case "$2" in
   import)
@@ -162,6 +180,44 @@ case "$2" in
       *--apply*) echo '{"applied":true,"profiles":3,"closed":1}' ;;
       *) echo '{"applied":false,"profiles":3,"closed":1}' ;;
     esac ;;
+  migrate-check)
+    [ ! -f "$STATE/migration-check-fails" ] || { echo '{"error":{"code":"internal","message":"corrupt database"}}'; exit 1; }
+    [ ! -f "$STATE/migration-check-garbage" ] || { echo 'not-json-at-all'; exit 0; }
+    TAG=${'$'}{IMAGE#*:}
+    if [ -f "$STATE/image-schema/$TAG" ] && grep -qx 'legacy=1' "$STATE/image-schema/$TAG"; then
+      echo 'Usage: pnpm data:import <filmes-dados> <users.sqlite>'
+      exit 2
+    fi
+    DBNAME=$(basename "$3")
+    CUR=$(cat "$STATE/db-schema/$DBNAME" 2>/dev/null || echo 1)
+    TGT=$(sed -n 's/^target=//p' "$STATE/image-schema/$TAG" 2>/dev/null || true)
+    FROM=$(sed -n 's/^from=//p' "$STATE/image-schema/$TAG" 2>/dev/null || true)
+    [ -n "$TGT" ] || TGT=1
+    if [ "$CUR" = "$TGT" ]; then
+      echo "{\"status\":\"up_to_date\",\"from\":$CUR,\"to\":$TGT,\"steps\":0}"
+    elif [ -n "$FROM" ] && [ "$CUR" = "$FROM" ]; then
+      echo "{\"status\":\"migratable\",\"from\":$CUR,\"to\":$TGT,\"steps\":1}"
+    else
+      echo "{\"status\":\"rebuild_required\",\"from\":$CUR,\"to\":$TGT,\"steps\":0}"
+    fi ;;
+  migrate)
+    TAG=${'$'}{IMAGE#*:}
+    DBNAME=$(basename "$3")
+    DSTNAME=$(basename "$4")
+    CUR=$(cat "$STATE/db-schema/$DBNAME" 2>/dev/null || echo 1)
+    TGT=$(sed -n 's/^target=//p' "$STATE/image-schema/$TAG" 2>/dev/null || true)
+    [ -n "$TGT" ] || TGT=1
+    if [ -f "$STATE/migration-fails" ]; then
+      printf 'partial' > "$4.part"
+      echo '{"error":{"code":"internal","message":"migration sql failed"}}'
+      exit 1
+    fi
+    cp "$3" "$4.part"
+    printf -- '-migrated-to-%s' "$TGT" >> "$4.part"
+    mv "$4.part" "$4"
+    mkdir -p "$STATE/db-schema"
+    echo "$TGT" > "$STATE/db-schema/$DSTNAME"
+    echo "{\"status\":\"migrated\",\"from\":$CUR,\"to\":$TGT,\"steps\":1}" ;;
 esac
 `
 
@@ -208,6 +264,10 @@ type Fault =
   // The cutover's ops script (`NODE`).
   | 'import-short'
   | 'nightly-differs'
+  // Schema migration ops (`NODE`).
+  | 'migration-fails'
+  | 'migration-check-fails'
+  | 'migration-check-garbage'
 
 /** What temestudo already has on the VPS: a path from the root and its
  * content. */
@@ -346,6 +406,12 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
     container,
     variables,
     envFile,
+    seedLiveImage() {
+      writeFileSync(join(paths.folder, 'live'), 'fixture')
+      writeFileSync(join(state, 'images'), 'filmes-app:sha-fixture\n', {
+        flag: 'a',
+      })
+    },
     /** The images throwaway containers (`--rm`) ran, in order. */
     throwaway: () =>
       (read(join(state, 'throwaway')) ?? '').split('\n').filter(Boolean),
@@ -398,6 +464,25 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
     /** What `df` reports free on the disk from now on. */
     freeBytes(bytes: number) {
       writeFileSync(join(state, 'free-bytes'), `${bytes}\n`)
+    },
+    /** Configures the schema version (and optional migration source) of an image. */
+    setImageSchema(
+      sha: string,
+      spec: { target: number; from?: number; legacy?: boolean },
+    ) {
+      mkdirSync(join(state, 'image-schema'), { recursive: true })
+      const lines = [`target=${spec.target}`]
+      if (spec.from !== undefined) lines.push(`from=${spec.from}`)
+      if (spec.legacy) lines.push('legacy=1')
+      writeFileSync(
+        join(state, 'image-schema', `sha-${sha}`),
+        `${lines.join('\n')}\n`,
+      )
+    },
+    /** Records the schema version of a database file in `db/`. */
+    setDatabaseSchema(fileName: string, version: number) {
+      mkdirSync(join(state, 'db-schema'), { recursive: true })
+      writeFileSync(join(state, 'db-schema', fileName), `${version}\n`)
     },
   }
 }

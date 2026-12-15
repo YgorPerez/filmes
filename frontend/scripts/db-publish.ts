@@ -5,10 +5,13 @@
 //   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] \
 //     pnpm db:publish <file.sqlite> [--version <name>] [--sha <commit>] [--dry-run]
 //   … pnpm db:publish --build [--data <filmes-dados>] [--config <config>]
-//     [--version <name>] [--sha <commit>] [--dry-run]
+//     [--force] [--version <name>] [--sha <commit>] [--dry-run]
 //   … pnpm db:publish --rollback [<version>] [--dry-run]
 //
-// `--build` first builds the file with the engine's `rebuild` from
+// `--build` first asks the live database for its `SCHEMA_VERSION`
+// (`liveDatabaseProbe` in `deploy-plan.ts`); when it already matches this
+// checkout's, it says so and publishes nothing, unless `--force` is passed.
+// Otherwise it builds the file with the engine's `rebuild` from
 // filmes-dados (`--data`,
 // or `FILMES_DADOS`) and the config (`--config`, the repo's `config/` by
 // default), read where they are (`db-build.ts`); the dumps
@@ -46,6 +49,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { SCHEMA_VERSION } from '@filmes/engine'
 import {
   REPO,
   type Runner,
@@ -60,6 +64,8 @@ import {
   type VpsPaths,
   databasePublishPlan,
   databaseRollbackPlan,
+  liveDatabaseProbe,
+  parseLiveDatabaseProbe,
 } from './deploy-plan.ts'
 import {
   type Target,
@@ -141,12 +147,13 @@ type Command =
       config?: string
       version?: string
       sha?: string
+      force: boolean
       dryRun: boolean
     }
   | { mode: 'rollback'; version?: string; dryRun: boolean }
 
 const USAGE =
-  'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] pnpm db:publish <file.sqlite> | --build [--data <filmes-dados>] [--config <config>], then [--version <name>] [--sha <commit>] [--dry-run] | --rollback [<version>] [--dry-run]'
+  'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] pnpm db:publish <file.sqlite> | --build [--data <filmes-dados>] [--config <config>] [--force], then [--version <name>] [--sha <commit>] [--dry-run] | --rollback [<version>] [--dry-run]'
 
 /** A publish's command line: a file, or `--build` and its folders. */
 function parsePublish(args: string[], dryRun: boolean): Command | string {
@@ -161,6 +168,7 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
         build: { type: 'boolean' },
         data: { type: 'string' },
         config: { type: 'string' },
+        force: { type: 'boolean' },
       },
     })
   } catch {
@@ -168,13 +176,27 @@ function parsePublish(args: string[], dryRun: boolean): Command | string {
   }
   const { positionals, values } = parsed
   if (values.version === '' || values.sha === '') return USAGE
-  const { version, sha, build, data, config } = values
+  const { version, sha, build, data, config, force } = values
   if (build)
     return positionals.length === 0
-      ? { mode: 'build', data, config, version, sha, dryRun }
+      ? {
+          mode: 'build',
+          data,
+          config,
+          version,
+          sha,
+          force: force ?? false,
+          dryRun,
+        }
       : USAGE
   const [file, ...extra] = positionals
-  if (!file || extra.length > 0 || data !== undefined || config !== undefined)
+  if (
+    !file ||
+    extra.length > 0 ||
+    data !== undefined ||
+    config !== undefined ||
+    force
+  )
     return USAGE
   return { mode: 'publish', file, version, sha, dryRun }
 }
@@ -213,58 +235,58 @@ const publishPlan = (
 ) =>
   databasePublishPlan({ file, size: checkDatabase(file), version, sha, paths })
 
-/** Runs the command line: prints the plan on a dry run, which needs no VPS,
- * or follows it on the VPS from the `VPS_*` variables. Whatever stops it
- * throws, with a message for the terminal. */
-export function runCommand({
-  argv,
-  env,
-  connect,
-  print,
-  say,
-  ...where
-}: {
-  argv: readonly string[]
-  env: Record<string, string | undefined>
-  connect: (target: Target) => Vps
-  print: (text: string) => void
-  say: (line: string) => void
-  /** Where a relative path starts from. */
-  here: string
-  /** The time the default version is named after. */
-  date: Date
-  paths?: VpsPaths
-  /** Runs the engine's build process for `--build`. */
-  run?: Runner
-  /** The commit `--build` publishes the image of, without `--sha`. */
-  head?: () => string
-  /** Refuses a filmes-dados `--build` must not build from. */
-  checkData?: (data: string, say: (line: string) => void) => void
-}) {
-  const {
-    here,
-    date,
-    paths,
-    run = spawnRunner,
-    head = headOf,
-    checkData = checkDataCheckout,
-  } = where
-  const command = parseArguments(argv)
-  if (typeof command === 'string') throw new Error(command)
-  const target = command.dryRun ? undefined : targetFrom(env)
-  if (typeof target === 'string') throw new Error(target)
-  const follow = (steps: Step[]) => {
-    if (target) followThePlan({ steps, vps: connect(target), say })
-    else print(describePlan(steps))
-  }
-  if (command.mode === 'rollback')
-    return follow(databaseRollbackPlan({ version: command.version, paths }))
-  const version = command.version ?? versionAt(date)
-  if (command.mode === 'publish')
-    return follow(
-      publishPlan(resolve(here, command.file), version, command.sha, paths),
+/** Asks the VPS for its live database's schema stamp; returns true when it
+ * already matches `schema`, so `--build` can skip. */
+function liveSchemaMatches(
+  vps: Vps,
+  schema: number,
+  say: (line: string) => void,
+  paths?: VpsPaths,
+) {
+  const answer = vps.run(liveDatabaseProbe(paths, { allowMissing: true }))
+  if (!answer.trim()) return false
+  const live = parseLiveDatabaseProbe(answer)
+  if (live.stamp === schema) {
+    say(
+      `The live database ${live.version} already has schema ${live.stamp}; skipping the build (pass --force to build anyway).`,
     )
+    return true
+  }
+  say(
+    `The live database ${live.version} has schema ${live.stamp}, and this checkout expects ${schema}; building.`,
+  )
+  return false
+}
 
+type BuildCommand = Extract<Command, { mode: 'build' }>
+
+/** Builds the database from filmes-dados and follows its publish plan,
+ * keeping the built file on dry runs or failed publishes. */
+function buildAndPublish({
+  command,
+  version,
+  target,
+  env,
+  here,
+  paths,
+  run,
+  head,
+  checkData,
+  say,
+  follow,
+}: {
+  command: BuildCommand
+  version: string
+  target: Target | undefined
+  env: Record<string, string | undefined>
+  here: string
+  paths?: VpsPaths
+  run: Runner
+  head: () => string
+  checkData: (data: string, say: (line: string) => void) => void
+  say: (line: string) => void
+  follow: (steps: Step[]) => void
+}) {
   const data = dataFolder(command.data, env, here)
   checkData(data, say)
   // The image of the code that builds the database goes live with it.
@@ -291,6 +313,85 @@ export function runCommand({
     )
   }
   if (target) rmSync(dirname(file), { recursive: true, force: true })
+}
+
+/** Runs the command line: prints the plan on a dry run, which needs no VPS,
+ * or follows it on the VPS from the `VPS_*` variables. Whatever stops it
+ * throws, with a message for the terminal. */
+export function runCommand({
+  argv,
+  env,
+  connect,
+  print,
+  say,
+  ...where
+}: {
+  argv: readonly string[]
+  env: Record<string, string | undefined>
+  connect: (target: Target) => Vps
+  print: (text: string) => void
+  say: (line: string) => void
+  /** Where a relative path starts from. */
+  here: string
+  /** The time the default version is named after. */
+  date: Date
+  paths?: VpsPaths
+  /** The schema this checkout's engine opens (`SCHEMA_VERSION`). */
+  schema?: number
+  /** Runs the engine's build process for `--build`. */
+  run?: Runner
+  /** The commit `--build` publishes the image of, without `--sha`. */
+  head?: () => string
+  /** Refuses a filmes-dados `--build` must not build from. */
+  checkData?: (data: string, say: (line: string) => void) => void
+}) {
+  const {
+    here,
+    date,
+    paths,
+    schema = SCHEMA_VERSION,
+    run = spawnRunner,
+    head = headOf,
+    checkData = checkDataCheckout,
+  } = where
+  const command = parseArguments(argv)
+  if (typeof command === 'string') throw new Error(command)
+  const target = command.dryRun ? undefined : targetFrom(env)
+  if (typeof target === 'string') throw new Error(target)
+  let connection: Vps | undefined
+  const vpsFor = (to: Target) => (connection ??= connect(to))
+  const follow = (steps: Step[]) => {
+    if (target) followThePlan({ steps, vps: vpsFor(target), say })
+    else print(describePlan(steps))
+  }
+  if (command.mode === 'rollback')
+    return follow(databaseRollbackPlan({ version: command.version, paths }))
+  const version = command.version ?? versionAt(date)
+  if (command.mode === 'publish')
+    return follow(
+      publishPlan(resolve(here, command.file), version, command.sha, paths),
+    )
+
+  if (
+    target &&
+    !command.force &&
+    liveSchemaMatches(vpsFor(target), schema, say, paths)
+  )
+    return
+
+  buildAndPublish({
+    command,
+    version,
+    target,
+    env,
+    here,
+    paths,
+    run,
+    head,
+    checkData,
+    say,
+    follow,
+  })
 }
 
 if (import.meta.main) {
