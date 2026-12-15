@@ -207,6 +207,48 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   ).toBeVisible()
 })
 
+// The mode switch (#1803): "Explorar · Dar notas" at the right of the
+// title in both, each a link that keeps the search, the filters, the
+// Destaques and the order. Dar notas leaves Já vi and Onde assistir behind,
+// and has no "‹ Explorar": the switch is the way out.
+test(
+  'the mode switch keeps the filters both ways',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const kept = 'q=ca&genero=Drama&maior_nota=sim&ordem=nota'
+    await page.goto(`/explorar?${kept}&servico=8&visto=nao`)
+    const modes = page.getByRole('navigation', {
+      name: 'Explorar ou dar notas',
+    })
+    await expect(modes.getByRole('link', { name: 'Explorar' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+
+    await modes.getByRole('link', { name: 'Dar notas' }).click()
+    await expect(page).toHaveURL(new RegExp(`/galeria/avaliar\\?${kept}$`))
+    await expect(
+      modes.getByRole('link', { name: 'Dar notas' }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('a[data-back]')).toHaveCount(0)
+    await expect(
+      page
+        .locator('details[name="explorar-filtros"] > summary')
+        .filter({ hasText: 'Onde assistir' }),
+    ).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Já vi' })).toHaveCount(0)
+    await snap(page, info, 'galeria-modo-dar-notas')
+
+    await modes.getByRole('link', { name: 'Explorar' }).click()
+    await expect(page).toHaveURL(new RegExp(`/explorar\\?${kept}$`))
+    await expect(modes.getByRole('link', { name: 'Explorar' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  },
+)
+
 // The service logos, now in the "Onde assistir" chip's menu (#1478), the
 // offer types and the year shortcuts (#1177). Bruno's Casa has no Serviço,
 // so the menu has the most common of Brazil. The recorded TMDB offers have As Horas Lentas on Netflix by

@@ -185,7 +185,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 
-# The cinema.temestudo.cloud deploy steps only the maintainer does (#79,
+# The finder.temestudo.cloud deploy steps only the maintainer does (#79,
 # ADR 0006). Run from the repository root:
 #
 #   bash frontend/scripts/deploy-wizard.sh
@@ -208,7 +208,7 @@ GH_TOKEN=$(gh auth token --user YgorPerez 2>/dev/null || true)
 export GH_TOKEN
 export GH_REPO=YgorPerez/filmes
 
-HOST=cinema.temestudo.cloud
+HOST=finder.temestudo.cloud
 DEFAULT_KEY="$HOME/.ssh/filmes-deploy"
 
 banner "Deploy of $HOST"
@@ -234,8 +234,8 @@ say "temestudo.cloud's DNS lives at Hostinger (hPanel). One A record, $HOST → 
 say "certbot validates the name right on the VPS."
 open_url "https://hpanel.hostinger.com/"
 step "Open Domains → temestudo.cloud → DNS / Nameservers → DNS records."
-step "Add record: type A, name cinema, points to $VPS_HOST, TTL 300."
-step "No AAAA for cinema: Let's Encrypt would try IPv6 first."
+step "Add record: type A, name finder, points to $VPS_HOST, TTL 300."
+step "No AAAA for finder: Let's Encrypt would try IPv6 first."
 pause "Enter after saving the record."
 if command -v dig >/dev/null 2>&1; then
   seen=$(dig +short A "$HOST" @1.1.1.1 | tail -n1)
