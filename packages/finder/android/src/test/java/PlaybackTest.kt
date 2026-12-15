@@ -1,6 +1,15 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.source.SilenceMediaSource
+import androidx.media3.ui.PlayerView
+import org.robolectric.Shadows.shadowOf
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.ExoPlayer
 import org.robolectric.RuntimeEnvironment
 import org.json.JSONObject
@@ -13,6 +22,54 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlaybackTest {
+    private fun withEpisode(check: (PlayerView, ExoPlayer) -> Unit) {
+        val view = PlayerView(RuntimeEnvironment.getApplication())
+        val media = view.createEpisodePlayer()
+        try {
+            media.setMediaSource(SilenceMediaSource(60_000_000))
+            media.play()
+            media.prepare()
+            check(view, media)
+        } finally {
+            view.player = null
+            media.release()
+        }
+    }
+
+    @Test fun episodeScreenStaysAwakeOnlyWhilePlayingOrBuffering() = withEpisode { view, media ->
+        fun checkScreen(expected: Boolean) {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(expected, view.keepScreenOn)
+        }
+        checkScreen(true)
+        media.pause()
+        checkScreen(false)
+        media.play()
+        checkScreen(true)
+        media.stop()
+        checkScreen(false)
+    }
+
+    @Test fun episodeAudioYieldsToAnInterruptionAndResumesOnGain() = withEpisode { view, media ->
+        val audio = shadowOf(view.context.getSystemService(AudioManager::class.java))
+        fun drainPlayback() {
+            val done = CountDownLatch(1)
+            Handler(media.playbackLooper).post { done.countDown() }
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        drainPlayback()
+        val focus = requireNotNull(audio.lastAudioFocusRequest).listener
+        focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        drainPlayback()
+        assertEquals(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS, media.playbackSuppressionReason)
+        assertFalse(view.keepScreenOn)
+        focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        drainPlayback()
+        assertEquals(Player.PLAYBACK_SUPPRESSION_REASON_NONE, media.playbackSuppressionReason)
+        assertTrue(view.keepScreenOn)
+    }
+
     @Test fun keepsTheChoosersLanguageAndSubtitlePreferences() {
         val plan = FinderPlaybackPlan.of(JSONObject("""{
             "preferredAudioLanguage":"pt-BR", "fallbackAudioLanguage":"en",

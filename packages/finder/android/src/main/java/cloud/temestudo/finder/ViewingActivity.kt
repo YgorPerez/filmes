@@ -14,7 +14,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.util.concurrent.Executors
 import okhttp3.MediaType.Companion.toMediaType
@@ -315,9 +314,8 @@ class ViewingActivity : Activity() {
         selection: EpisodePlayback, id: String, version: Int, url: String,
         fallback: () -> Unit
     ) {
-        val media = ExoPlayer.Builder(this).build()
         val view = selection.plan.episodeView(this)
-        view.player = media
+        val media = view.createEpisodePlayer()
         episodeView = view
         (video.parent as FrameLayout).addView(view, 0, FrameLayout.LayoutParams(-1, -1))
         media.addListener(object : Player.Listener {

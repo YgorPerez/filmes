@@ -2,11 +2,13 @@ package cloud.temestudo.finder
 
 import android.content.Context
 import android.graphics.Color
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -62,6 +64,22 @@ class EpisodePlayback(private val session: JSONObject) {
     }
 
     val plan by lazy { FinderPlaybackPlan.of(session.getJSONObject("playbackProfile")) }
+}
+
+fun PlayerView.createEpisodePlayer(): ExoPlayer {
+    val media = ExoPlayer.Builder(context)
+        .setAudioAttributes(AudioAttributes.DEFAULT, true)
+        .build()
+    player = media
+    media.addListener(object : Player.Listener {
+        override fun onEvents(source: Player, events: Player.Events) {
+            if (player !== source) return
+            keepScreenOn = source.playWhenReady &&
+                source.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                (source.playbackState == Player.STATE_READY || source.playbackState == Player.STATE_BUFFERING)
+        }
+    })
+    return media
 }
 
 fun FinderPlaybackPlan.episodeView(context: Context) = PlayerView(context).apply {
