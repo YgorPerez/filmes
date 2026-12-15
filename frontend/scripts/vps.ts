@@ -30,9 +30,11 @@
 // strips.
 
 import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { keyFile } from './ssh-key.ts'
-import { stopwatch } from './stopwatch.ts'
+import { duration, stopwatch } from './stopwatch.ts'
 import {
   type DataRepo,
   type Step,
@@ -67,7 +69,100 @@ export type Target = {
   key?: string
 }
 
-function options({ port, key }: Target, portFlag: '-p' | '-P') {
+export type SshCommandResult = {
+  status: number | null
+  signal?: NodeJS.Signals | null
+  stdout: string
+  stderr: string
+  error?: Error
+}
+
+export type SshCommandRunner = (
+  command: string,
+  args: readonly string[],
+  options: { cwd?: string; input?: string; inheritOutput?: boolean },
+) => SshCommandResult
+
+export type OverSshOptions = {
+  /** Waits in milliseconds before each retry; its length is the retry count
+   * (default: 3 growing waits). */
+  waitsMs?: readonly number[]
+  /** Initial TCP and SSH handshake timeout in seconds (default: 15). */
+  connectTimeoutSeconds?: number
+  /** Logs each retry before waiting. */
+  say?: (line: string) => void
+  /** Waits between retries. */
+  wait?: (ms: number) => void
+  /** Forwards non-empty ssh/scp stderr on completion or final failure. */
+  writeErr?: (text: string) => void
+  /** Runs `ssh`, `scp`, or `rsync` (default: `spawnSync`). */
+  exec?: SshCommandRunner
+}
+
+/** Initial TCP and SSH handshake timeout: never kills a running command, only
+ * bounds a hung connect so retries happen in seconds instead of minutes. */
+const SSH_CONNECT_TIMEOUT_SECONDS = 15
+
+/** Growing waits before each of the 3 retries of a failed SSH connection
+ * (#1835): 2 s, 4 s, 8 s (4 attempts in total). */
+const SSH_RETRY_WAITS_MS = [2_000, 4_000, 8_000] as const
+
+/** OpenSSH lines emitted strictly before authentication and before any remote
+ * command or transfer can start. Anything else (empty log, mid-session reset,
+ * broken pipe, auth/host-key failure, remote exit) is never retried. */
+const CONNECT_LINE =
+  /^(?:ssh: connect to host .+ port \d+: |ssh: Could not resolve hostname .+:)/
+
+const BANNER_LINE =
+  /^(?:(?:kex_exchange_identification|ssh_exchange_identification):|Connection timed out during banner exchange|Banner exchange: Connection to )/
+
+const isPreConnectLine = (line: string) =>
+  CONNECT_LINE.test(line) || BANNER_LINE.test(line)
+
+const BANNER_CLOSE_LINE = /^Connection closed by .+ port \d+$/
+
+const SCP_CLOSE_LINE = /^(?:scp: Connection closed|lost connection)$/
+
+function isPreConnectFailure(
+  log: string,
+  { allowScpClose = false }: { allowScpClose?: boolean } = {},
+) {
+  const lines = log
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  if (lines.length === 0) return false
+  if (!lines.some(isPreConnectLine)) return false
+  const hasBanner = lines.some((line) => BANNER_LINE.test(line))
+  return lines.every(
+    (line) =>
+      isPreConnectLine(line) ||
+      (hasBanner && BANNER_CLOSE_LINE.test(line)) ||
+      (allowScpClose && SCP_CLOSE_LINE.test(line)),
+  )
+}
+
+/** The short reason from a pre-connect line, without the host or port. */
+function connectionReason(log: string) {
+  const line = log
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find(isPreConnectLine)
+  if (!line) return 'connection failed'
+  const parts = line.split(': ')
+  return (parts.at(-1) ?? line).replace(/\.$/, '')
+}
+
+function sleepSync(ms: number) {
+  if (ms <= 0) return
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+function options(
+  { port, key }: Target,
+  portFlag: '-p' | '-P',
+  connectTimeoutSeconds = SSH_CONNECT_TIMEOUT_SECONDS,
+) {
   return [
     portFlag,
     port,
@@ -75,20 +170,62 @@ function options({ port, key }: Target, portFlag: '-p' | '-P') {
     'BatchMode=yes',
     '-o',
     'StrictHostKeyChecking=accept-new',
+    '-o',
+    `ConnectTimeout=${connectTimeoutSeconds}`,
     ...(key ? ['-i', key, '-o', 'IdentitiesOnly=yes'] : []),
   ]
 }
 
-function run(command: string, args: string[], cwd?: string, input?: string) {
-  const r = spawnSync(command, args, {
-    cwd,
-    input,
-    encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'inherit'],
-  })
-  if (r.status !== 0)
-    throw new Error(`${command} failed (exited with ${r.status}).`)
-  return r.stdout
+const spawnCommand: SshCommandRunner = (command, args, opts) => {
+  const r = spawnSync(
+    command,
+    args,
+    opts.inheritOutput
+      ? { cwd: opts.cwd, stdio: 'inherit' }
+      : {
+          cwd: opts.cwd,
+          input: opts.input,
+          encoding: 'utf8',
+          stdio:
+            command === 'scp'
+              ? ['pipe', 'pipe', 'pipe']
+              : ['pipe', 'pipe', 'inherit'],
+        },
+  )
+  return {
+    status: r.status,
+    signal: r.signal,
+    stdout: typeof r.stdout === 'string' ? r.stdout : '',
+    stderr: typeof r.stderr === 'string' ? r.stderr : '',
+    error: r.error,
+  }
+}
+
+function withSshLog<T>(fn: (logFile: string) => T): { value: T; log: string } {
+  const folder = mkdtempSync(join(tmpdir(), 'vps-ssh-'))
+  const logFile = join(folder, 'ssh.log')
+  try {
+    const value = fn(logFile)
+    let log = ''
+    try {
+      log = readFileSync(logFile, 'utf8')
+    } catch {
+      log = ''
+    }
+    return { value, log }
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+function failureDetail(r: SshCommandResult) {
+  if (r.error) return r.error.message
+  if (r.signal) return `killed by ${r.signal}`
+  return `exited with ${r.status}`
+}
+
+function attemptSuffix(attempt: number) {
+  return attempt > 1 ? ` after ${attempt} attempts` : ''
 }
 
 /** `rsync -e` splits its command on spaces and honours single quotes. */
@@ -98,44 +235,130 @@ function shellWord(word: string) {
     : `'${word.replaceAll("'", `'\\''`)}'`
 }
 
-/** `rsync` with `ssh` on the target's port and key, its progress on the
- * terminal. */
-function rsync(target: Target, args: string[], failed: string) {
-  const ssh = ['ssh', ...options(target, '-p')].map(shellWord).join(' ')
-  const r = spawnSync(
-    'rsync',
-    ['--compress', '--info=progress2', '-e', ssh, ...args],
-    { stdio: 'inherit' },
-  )
-  if (r.status !== 0)
-    throw new Error(`rsync failed (exited with ${r.status}); ${failed}`)
-}
-
 /** The real VPS: the script goes through `ssh`'s stdin, the files through
  * `scp`, and the database through `rsync`, which keeps the part of an
- * interrupted transfer and resumes it, with its progress on the terminal. */
-export function overSsh(target: Target): Vps {
+ * interrupted transfer and resumes it, with its progress on the terminal.
+ *
+ * A connection that fails before anything runs on the VPS (DNS, TCP connect,
+ * or banner exchange, proved by `ssh`'s own `-E` log and empty stdout) is
+ * retried with growing waits (#1835). Any ambiguous failure or failure after
+ * the command may have started stops immediately without replaying. */
+export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
+  const {
+    waitsMs = SSH_RETRY_WAITS_MS,
+    connectTimeoutSeconds = SSH_CONNECT_TIMEOUT_SECONDS,
+    say = (line: string) => {
+      console.error(`[vps] ${line}`)
+    },
+    wait = sleepSync,
+    writeErr = (text: string) => {
+      process.stderr.write(text)
+    },
+    exec = spawnCommand,
+  } = sshOptions
   const account = `${target.user}@${target.host}`
   const { upload } = vpsPaths()
+  const sshOpts = options(target, '-p', connectTimeoutSeconds)
+  const scpOpts = options(target, '-P', connectTimeoutSeconds)
+
+  /** Runs `attempt` up to `1 + waitsMs.length` times, retrying only when
+   * `canRetry` proves the connection failed before anything ran remotely. */
+  function withRetry(
+    command: 'ssh' | 'scp' | 'rsync',
+    attemptOnce: () => { result: SshCommandResult; log: string },
+    canRetry: (result: SshCommandResult, log: string) => boolean,
+    formatError: (result: SshCommandResult, attempts: number) => string,
+  ): SshCommandResult {
+    const retries = waitsMs.length
+    for (let attempt = 1; ; attempt += 1) {
+      const { result, log } = attemptOnce()
+      if (!result.error && result.status === 0) {
+        if (log) writeErr(log)
+        return result
+      }
+      const waitMs = waitsMs[attempt - 1]
+      if (waitMs !== undefined && canRetry(result, log)) {
+        say(
+          `${command} connection failed (${connectionReason(log)}); retrying in ${duration(waitMs)} (${attempt}/${retries}).`,
+        )
+        wait(waitMs)
+        continue
+      }
+      if (log) writeErr(log)
+      throw new Error(formatError(result, attempt))
+    }
+  }
+
+  const runRsync = (args: string[], failed: string) => {
+    withRetry(
+      'rsync',
+      () => {
+        const { value: result, log } = withSshLog((logFile) => {
+          const ssh = ['ssh', '-E', logFile, ...sshOpts]
+            .map(shellWord)
+            .join(' ')
+          return exec(
+            'rsync',
+            ['--compress', '--info=progress2', '-e', ssh, ...args],
+            { inheritOutput: true },
+          )
+        })
+        return { result, log }
+      },
+      (r, log) =>
+        !r.error &&
+        r.status !== null &&
+        r.status !== 0 &&
+        isPreConnectFailure(log),
+      (r, attempts) =>
+        `rsync failed${attemptSuffix(attempts)} (${failureDetail(r)}); ${failed}`,
+    )
+  }
+
   return {
     run: (script) =>
-      run(
+      withRetry(
         'ssh',
-        [...options(target, '-p'), account, 'bash -s'],
-        undefined,
-        `${prologue()}${script}`,
-      ),
-    upload: (folder, names) =>
-      void run(
+        () => {
+          const { value: result, log } = withSshLog((logFile) =>
+            exec('ssh', ['-E', logFile, ...sshOpts, account, 'bash -s'], {
+              input: `${prologue()}${script}`,
+            }),
+          )
+          return { result, log }
+        },
+        (r, log) =>
+          !r.error &&
+          r.status === 255 &&
+          r.stdout.length === 0 &&
+          isPreConnectFailure(log),
+        (r, attempts) =>
+          `ssh failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
+      ).stdout,
+    upload: (folder, names) => {
+      withRetry(
         'scp',
-        [...options(target, '-P'), ...names, `${account}:${upload}/`],
-        folder,
-      ),
+        () => {
+          const result = exec(
+            'scp',
+            [...scpOpts, ...names, `${account}:${upload}/`],
+            { cwd: folder },
+          )
+          return { result, log: result.stderr }
+        },
+        (r, log) =>
+          !r.error &&
+          (r.status === 255 || r.status === 1) &&
+          r.stdout.length === 0 &&
+          isPreConnectFailure(log, { allowScpClose: true }),
+        (r, attempts) =>
+          `scp failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
+      )
+    },
     send: (file, to) =>
       // Writes straight into the part, so an interrupted transfer keeps
       // what arrived and the next one only sends the rest.
-      rsync(
-        target,
+      runRsync(
         ['--inplace', file, `${account}:${to}`],
         'run it again to resume.',
       ),
@@ -143,8 +366,7 @@ export function overSsh(target: Target): Vps {
       // The local file is the basis of the delta; the new one is written
       // beside it and renamed over it at the end, so an interrupted transfer
       // leaves the old file whole and its part in `.rsync-partial/`.
-      rsync(
-        target,
+      runRsync(
         ['--partial-dir=.rsync-partial', `${account}:${from}`, to],
         'the local database is as it was; run it again to resume.',
       ),
@@ -318,7 +540,7 @@ if (import.meta.main) {
   if (typeof target === 'string') stop(target)
   else if (typeof dataRepo === 'string') stop(dataRepo)
   else {
-    const vps = overSsh({ ...target, key: keyFile(target.key) })
+    const vps = overSsh({ ...target, key: keyFile(target.key) }, { say })
     if (mode === '--publish' && a) publish({ sha: a, dataRepo, vps, say })
     else if (mode === '--rollback') rollback({ sha: a, vps, say })
     else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
