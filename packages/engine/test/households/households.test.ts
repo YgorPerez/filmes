@@ -55,6 +55,8 @@ import {
   personState,
   billboardModel,
   pairTv,
+  signInDevice,
+  signOutDevice,
   setHouseholdLogin,
   signInHousehold,
   sharedProfiles,
@@ -1219,11 +1221,8 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
   expect(await f.ok(tvDebrid(second.deviceToken))).toEqual({ debrid: null })
   expect(await f.ok(tvProfiles(second.deviceToken))).toHaveProperty('profiles')
   await f.ok(deleteHousehold(casa), {}, AS_BRUNO)
-  await f.ok(
-    createHousehold({ name: 'Casa do Bruno', members: [] }),
-    {},
-    AS_BRUNO,
-  )
+  const recreate = createHousehold({ name: 'Casa do Bruno', members: [] })
+  await f.ok(recreate, {}, AS_BRUNO)
   await refuses(f.run(tvProfiles(second.deviceToken)))
 })
 
@@ -1349,37 +1348,26 @@ test('playback position follows the group and rejects replay after completion', 
   expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
 })
 
-test('a stale completion preserves the newer pause while dated reports still record history', async () => {
+test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {
   const { f, token, film, watched } = await viewingFixture(useFixture())
-  const progress = (position?: number, revisions?: readonly number[]) =>
-    tvPosition(token, ['iara'], film, position, revisions)
+  const progress = (position?: number, revision = 0) =>
+    tvPosition(token, ['iara'], film, position, [revision])
+  const report = (day?: string, rating?: number) =>
+    f.ok(tvWatched(token, film, [{ person: 'iara', rating }], day))
+  await f.ok(progress(0))
+  await report()
+  await refuses(f.run(progress(500)))
   const { revisions } = await f.ok(progress())
-  await f.ok(progress(8000, revisions))
-  await refuses(f.run(progress(0, revisions)))
+  await f.ok(progress(8000, revisions[0]))
+  await refuses(f.run(progress(0, revisions[0])))
+  await report()
   for (const day of ['2026-11-19', FIXTURE_TODAY]) {
-    await f.ok(tvWatched(token, film, [{ person: 'iara', rating: 8 }], day))
-    expect(await watched()).toContainEqual(
-      expect.objectContaining({ film, watched: day, rating: 4 }),
-    )
-    expect(await f.ok(progress())).toMatchObject({
-      position: 8000,
-      revisions: [1],
-    })
+    await report(day, 8)
+    const entry = { film, watched: day, rating: 4 }
+    expect(await watched()).toContainEqual(expect.objectContaining(entry))
+    const replay = { film, position: 8000, revisions: [2] }
+    expect(await f.ok(progress())).toEqual(replay)
   }
-})
-
-test('first completion fences off a delayed first pause and a retry leaves the replay alone', async () => {
-  const { f, token, film } = await viewingFixture(useFixture())
-  const complete = () => f.ok(tvWatched(token, film, [{ person: 'iara' }]))
-  await f.ok(tvPosition(token, ['iara'], film, 0, [0]))
-  await complete()
-  await refuses(f.run(tvPosition(token, ['iara'], film, 500, [0])))
-  await f.ok(tvPosition(token, ['iara'], film, 200, [1]))
-  await complete()
-  expect(await f.ok(tvPosition(token, ['iara'], film))).toMatchObject({
-    position: 200,
-    revisions: [2],
-  })
 })
 
 test('Casa login grants current profiles and shelves only until a Dono resets it', async () => {
@@ -1398,32 +1386,23 @@ test('Casa login grants current profiles and shelves only until a Dono resets it
     (await f.ok(sharedShelves(access, 'iara'))).shelves[0]?.films[0],
   ).toHaveProperty('id')
   await refuses(f.run(sharedShelves(access, 'vera')))
-  await f.ok(
-    removeHouseholdMember({ household: CASA, person: 'iara' }),
-    {},
-    AS_BRUNO,
-  )
+  const member = { household: CASA, person: 'iara' }
+  await f.ok(removeHouseholdMember(member), {}, AS_BRUNO)
   await refuses(f.run(sharedShelves(access, 'iara')))
-  await f.ok(
-    setHouseholdLogin(CASA, 'sala-verde', 'nova senha comprida'),
-    {},
-    AS_BRUNO,
-  )
+  const replacement = ['sala-verde', 'nova senha comprida'] as const
+  await f.ok(setHouseholdLogin(CASA, ...replacement), {}, AS_BRUNO)
   await refuses(f.run(sharedProfiles(access)))
   await refuses(f.run(sharedShelves(access, 'bruno')))
   await refuses(f.run(signInHousehold('sala-azul', password)))
-  await f.ok(signInHousehold('sala-verde', 'nova senha comprida'))
+  await f.ok(signInHousehold(...replacement))
 })
 
 test('two Casas cannot claim the same identifier or use each other’s login', async () => {
   const f = useFixture()
   const password = 'uma senha da fixture'
   const otherPassword = 'outra senha da fixture'
-  const other = await f.ok(
-    createHousehold({ name: 'Sala da Vera' }),
-    {},
-    AS_VERA,
-  )
+  const create = createHousehold({ name: 'Sala da Vera' })
+  const other = await f.ok(create, {}, AS_VERA)
   const login = (id: string) =>
     setHouseholdLogin(other.household, id, otherPassword)
   await f.ok(setHouseholdLogin(CASA, 'casa-azul', password), {}, AS_BRUNO)
@@ -1436,4 +1415,24 @@ test('two Casas cannot claim the same identifier or use each other’s login', a
   ).toEqual(['vera'])
   await refuses(f.run(sharedProfiles({ ...access, household: CASA })))
   await refuses(f.run(sharedShelves(access, 'bruno')))
+})
+
+test('Casa installations are individually revocable, cannot read keys and expire on reset without unpairing QR devices', async () => {
+  const f = useFixture()
+  const credentials = ['sala-azul', 'uma senha comprida'] as const
+  const reset = setHouseholdLogin(CASA, ...credentials)
+  await f.ok(reset, {}, AS_BRUNO)
+  await refuses(f.run(signInDevice('sala-azul', 'outra senha comprida')))
+  const first = await f.ok(signInDevice(...credentials))
+  const second = await f.ok(signInDevice(...credentials))
+  const qr = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
+  await refuses(f.run(tvDebrid(first.deviceToken)))
+  expect((await f.ok(tvProfiles(first.deviceToken))).target).toBe(false)
+  await f.ok(signOutDevice(first.deviceToken))
+  await refuses(f.run(signOutDevice(first.deviceToken)))
+  await refuses(f.run(tvProfiles(first.deviceToken)))
+  expect((await f.ok(tvProfiles(second.deviceToken))).id).toBe(second.id)
+  await f.ok(reset, {}, AS_BRUNO)
+  await refuses(f.run(tvProfiles(second.deviceToken)))
+  expect((await f.ok(tvProfiles(qr.deviceToken))).target).toBe(true)
 })

@@ -16,9 +16,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
 import java.util.concurrent.Executors
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /** A viewing owns the approvals. Replacing the prepared media keeps that viewing. */
@@ -27,8 +24,10 @@ class ViewingActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
     private val films by lazy { session.getJSONArray("films") }
-    private val token by lazy { FinderStore(this).deviceToken() }
-    private val socket = LiveSocket(::receive)
+    private val store by lazy { FinderStore(this) }
+    private val token by lazy { store.deviceToken() }
+    private val requests by lazy { FinderRequests(LiveSocket.http, store) }
+    private val socket by lazy { LiveSocket(store, ::receive) }
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
     private lateinit var video: VideoView
@@ -95,12 +94,14 @@ class ViewingActivity : Activity() {
                 play(films.getJSONObject(i).getString("id"))
             }.show()
         }
-        access = button("Controles") { disconnect() }
+        val receiver = session.optBoolean("target")
+        if (receiver) access = button("Controles") { disconnect() }
         button("Sair") { finish() }
         layout.addView(actions)
         setContentView(layout)
         if (session.has("film")) play(session.getString("film"))
         else status.text = "Escolha o filme no celular e peça para controlar esta TV."
+        if (!receiver) return
         connect()
         main.post(object : Runnable {
             override fun run() {
@@ -183,16 +184,6 @@ class ViewingActivity : Activity() {
     private var checkpoint: PlaybackCheckpoint? = null
     private var restoring = false
 
-    private fun post(action: String, body: JSONObject): JSONObject {
-        val request = Request.Builder().url("$ORIGIN/api/tv/$action")
-            .header("Authorization", "Bearer $token")
-            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        return LiveSocket.http.newCall(request).execute().use {
-            check(it.isSuccessful)
-            JSONObject(it.body!!.string())
-        }
-    }
-
     private fun savePosition(completed: Boolean = false) {
         if (session.optBoolean("offline")) return
         if (episode != null) {
@@ -203,7 +194,7 @@ class ViewingActivity : Activity() {
         val body = controls.player?.positionFor(session.getJSONArray("attendees")) ?: return
         worker.execute {
             val current = checkpoint ?: return@execute
-            if (!current.save(body, completed) { post("posicao", it) }) main.post {
+            if (!current.save(body, completed) { requests.position(requireNotNull(token), it) }) main.post {
                 if (!isDestroyed) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
             }
         }
@@ -217,7 +208,9 @@ class ViewingActivity : Activity() {
         worker.execute {
             var report = body
             do {
-                val saved = runCatching { post("episodio-visto", report) }.isSuccess
+                val saved = runCatching {
+                    requests.save("episodio-visto", requireNotNull(token), report)
+                }.getOrDefault(false)
                 val retry = selection.reportFinished(saved)
                 if (saved) return@execute
                 if (retry == null) break
@@ -250,9 +243,9 @@ class ViewingActivity : Activity() {
         worker.execute {
             var start = 0
             val source = runCatching {
-                val resolved = post("resolver", body)
+                val resolved = requests.resolve(requireNotNull(token), body)
                 if (selection == null) {
-                    val saved = post("posicao", body)
+                    val saved = requests.position(requireNotNull(token), body)
                     checkpoint = PlaybackCheckpoint(saved)
                     start = saved.getInt("position")
                 }
@@ -306,6 +299,10 @@ class ViewingActivity : Activity() {
                     }
                     if (restoring) video.seekTo(start)
                     video.start()
+                    if (isTelevision()) {
+                        (application as FinderApplication).reactNativeHost.reactInstanceManager
+                            .currentReactContext?.emitDeviceEvent("FinderPlaying", id)
+                    }
                     report()
                 }
                 video.setVideoPath(url)
