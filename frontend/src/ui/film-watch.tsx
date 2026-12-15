@@ -366,12 +366,17 @@ export function FilmPlayer(props: FilmPlayerProps) {
   )
 }
 
-function SourceActions(actions: ReturnType<typeof usePlayer>['actions']) {
-  const { source, pending, failure, play, film } = actions
-  const start = film.position
+type PlayerActions = ReturnType<typeof usePlayer>['actions']
+
+function sourceLabel({ source, failure, film }: PlayerActions) {
+  if (source) return failure ? 'Tentar novamente' : 'Trocar fonte'
+  return film.position
     ? 'Continuar de ' + clockText(film.position)
     : 'Reproduzir ' + (film.episode?.code ?? 'filme')
-  const change = failure ? 'Tentar novamente' : 'Trocar fonte'
+}
+
+function SourceActions(actions: PlayerActions) {
+  const { source, pending, failure, play } = actions
   return (
     <>
       <Button
@@ -380,7 +385,7 @@ function SourceActions(actions: ReturnType<typeof usePlayer>['actions']) {
         onClick={() => void play(source && !failure ? source.next : 0)}
       >
         {!source && <InlineIcon name="play" className="size-[18px]" />}
-        {source ? change : start}
+        {sourceLabel(actions)}
       </Button>
       {Array.isArray(failure) ? (
         <PlayerHandoff links={failure} />
