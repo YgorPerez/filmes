@@ -1,6 +1,6 @@
 import type { FilmPageWatch, PlaybackProfile } from '@filmes/engine'
 import { clockText } from '@filmes/finder/live'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { brDay } from '#/content/form-fields'
@@ -161,6 +161,7 @@ function playbackTracks(video: HTMLVideoElement, profile: PlaybackProfile) {
 }
 
 type FilmPlayerProps = {
+  episode?: { season: number; episode: number; code: string }
   household: string
   person: string
   film: string
@@ -172,14 +173,20 @@ type Source = { url: string; next: number }
 class NoSource extends Error {}
 
 async function post(
-  { household, film }: FilmPlayerProps,
+  { household, film, episode }: FilmPlayerProps,
   action: string,
   data: object,
 ) {
   const response = await fetch('/api/tv/' + action, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ household, film, ...data }),
+    body: JSON.stringify({
+      household,
+      film,
+      season: episode?.season,
+      episode: episode?.episode,
+      ...data,
+    }),
     keepalive: action === 'posicao',
   })
   if (action === 'resolver' && response.status === 404) throw new NoSource()
@@ -189,6 +196,18 @@ async function post(
 
 function watched(video: HTMLVideoElement) {
   return video.duration > 0 && video.currentTime > video.duration * 0.9
+}
+
+async function reportViewing(
+  props: FilmPlayerProps,
+  day?: string,
+  rating?: number,
+): Promise<{ watched: string }> {
+  const response = await post(props, 'assistida', {
+    viewers: [{ person: props.person, rating }],
+    day,
+  })
+  return (await response.json()) as { watched: string }
 }
 
 function useViewing(props: FilmPlayerProps) {
@@ -201,13 +220,12 @@ function useViewing(props: FilmPlayerProps) {
     setSaving(true)
     setRetry(false)
     try {
-      const response = await post(props, 'assistida', {
-        viewers: [{ person: props.person, rating }],
-        day,
-      })
-      const { watched } = (await response.json()) as { watched: string }
-      setDay(rating ? undefined : watched)
-      setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      const { watched } = await reportViewing(props, day, rating)
+      if (props.episode) setMessage('Episódio visto.')
+      else {
+        setDay(rating ? undefined : watched)
+        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      }
     } catch {
       setRetry(!rating)
       setMessage(
@@ -274,7 +292,7 @@ function usePlayer(props: FilmPlayerProps) {
     setPending(false)
   }
   function save(video: HTMLVideoElement) {
-    if (!video.readyState || video.error) return
+    if (props.episode || !video.readyState || video.error) return
     const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
     void post(props, 'posicao', { person, position: ms }).catch(() => undefined)
   }
@@ -302,6 +320,12 @@ function usePlayer(props: FilmPlayerProps) {
 
 export function FilmPlayer(props: FilmPlayerProps) {
   const player = usePlayer(props)
+  const startEpisode = useEffectEvent(() => {
+    if (props.episode) void player.play(0)
+  })
+  useEffect(() => {
+    startEpisode()
+  }, [])
   const { source, play, position, track, viewing, save, attach } = player
   const { profile } = props
   return (
@@ -310,7 +334,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
         <video
           key={source.next}
           className="w-full rounded-md"
-          aria-label="Reprodução do filme"
+          aria-label={
+            props.episode
+              ? 'Reprodução de ' + props.episode.code
+              : 'Reprodução do filme'
+          }
           data-subtitle-style={profile.subtitleStyle}
           data-subtitle-size={profile.subtitleSize}
           controls
@@ -327,7 +355,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onError={() => void play(source.next)}
         />
       )}
-      <SourceActions player={player} start={props.position} />
+      <SourceActions
+        player={player}
+        start={props.position}
+        episode={props.episode?.code}
+      />
       {viewing.prompt}
     </div>
   )
@@ -336,7 +368,9 @@ export function FilmPlayer(props: FilmPlayerProps) {
 function SourceActions({
   player,
   start,
+  episode,
 }: {
+  episode?: string
   player: ReturnType<typeof usePlayer>
   start: number
 }) {
@@ -350,7 +384,11 @@ function SourceActions({
           onClick={() => void play(0)}
         >
           <InlineIcon name="play" className="size-[18px]" />
-          {start ? 'Continuar de ' + clockText(start) : 'Reproduzir filme'}
+          {start
+            ? 'Continuar de ' + clockText(start)
+            : episode
+              ? 'Reproduzir ' + episode
+              : 'Reproduzir filme'}
         </Button>
       ) : (
         <Button
