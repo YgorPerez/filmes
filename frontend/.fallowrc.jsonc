@@ -4,6 +4,8 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
   "dynamicallyLoaded": [
+    // Nitro loads this WebSocket handler by path in vite.config.ts.
+    "server/live.ts",
     // React Doctor finds `doctor.config.ts` by name, at the root of the
     // project it scans. No import points to it.
     "doctor.config.ts",

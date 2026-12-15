@@ -50,5 +50,7 @@ class UpgradeTest {
             }
         }
         assertEquals(listOf(0,9), sent)
+        store.signOut()
+        assertNull(open().deviceToken())
     }
 }

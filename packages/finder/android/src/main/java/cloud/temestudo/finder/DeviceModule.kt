@@ -1,5 +1,6 @@
 package cloud.temestudo.finder
 
+import android.content.Intent
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -18,10 +19,37 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false).build()
     private var pending: String? = null
     override fun getName() = "FinderDevice"
-    override fun invalidate() { worker.shutdownNow() }
+    private val remote = LiveSocket { frame ->
+        reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
+    }
+    override fun invalidate() {
+        reactApplicationContext.runOnUiQueueThread { remote.close() }
+        worker.shutdownNow()
+    }
+
+    @ReactMethod fun view(body: String) {
+        if (!reactApplicationContext.isTelevision()) return
+        val activity = reactApplicationContext.currentActivity ?: return
+        activity.startActivity(Intent(activity, ViewingActivity::class.java).putExtra("viewing", body))
+    }
+
+    @ReactMethod fun control(action: String, body: String) {
+        if (reactApplicationContext.isTelevision()) return
+        reactApplicationContext.runOnUiQueueThread {
+            when (action) {
+                "open" -> store.deviceToken()?.let { remote.connect(it, body) }
+                "send" -> remote.send(body)
+                "close" -> remote.close()
+            }
+        }
+    }
+
+    override fun getConstants() = mutableMapOf<String, Any>("television" to reactApplicationContext.isTelevision())
 
     private fun request(action: String, token: String?, body: String? = null): Pair<Int, String> {
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action")
+        if (action == "codigo" && reactApplicationContext.isTelevision())
+            builder.header("X-Finder-Device", "android-tv")
         token?.let { builder.header("Authorization", "Bearer $it") }
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
         return client.newCall(builder.build()).execute().use { it.code to it.body?.string().orEmpty() }
@@ -30,6 +58,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {
         worker.execute {
             try {
+                if (action == "sair") {
+                    reactApplicationContext.runOnUiQueueThread { remote.close() }
+                    store.signOut()
+                    promise.resolve("{}")
+                    return@execute
+                }
                 val token = store.deviceToken()
                 if (action == "perfis" && token == null) {
                     promise.reject("pair", "Pair this device")

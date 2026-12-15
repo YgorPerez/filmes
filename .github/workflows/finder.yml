@@ -39,11 +39,11 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
-      - name: Capture the shelf and film on fixture data
+      - name: Capture the shelf, film and TV controls on fixture data
         env:
           E2E_SCREENSHOTS: ${{ runner.temp }}/screens
-          E2E_SPECS: home.e2e.ts film-page.e2e.ts
-        run: pnpm --filter frontend exec playwright test --project desktop -g 'Ver todos|opened from a Cartaz'
+          E2E_SPECS: home.e2e.ts film-page.e2e.ts households.e2e.ts live.e2e.ts
+        run: pnpm --filter frontend exec playwright test --project desktop -g 'Ver todos|opened from a Cartaz|QR survives|Casa controls ask|Dono identifies'
       - uses: actions/upload-artifact@v4
         with:
           name: finder-${{ matrix.revision }}

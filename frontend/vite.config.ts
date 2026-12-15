@@ -29,7 +29,10 @@ const appPlugins = (): PluginOption[] => [
     },
   }),
   routePreloads(),
-  nitro(),
+  nitro({
+    features: { websocket: true },
+    handlers: [{ route: '/api/tv/ao-vivo', handler: './server/live.ts' }],
+  }),
   viteReact(),
   // The React Compiler memoizes every component and hook in the build.
   // React's plugin 6 no longer brings Babel, and the compiler is still a

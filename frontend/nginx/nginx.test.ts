@@ -289,7 +289,20 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
     ])
     expect(
       named(https?.children, 'proxy_set_header').map((d) => d.args),
-    ).toContainEqual(['Connection', ''])
+    ).toContainEqual(['Connection', '$finder_connection'])
+    const upgrade = named(top, 'map').find(
+      (item) => item.args[1] === '$finder_connection',
+    )
+    expect(upgrade?.args[0]).toBe('$uri:$http_upgrade')
+    expect(upgrade?.children).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: '/api/tv/ao-vivo:websocket',
+          args: ['upgrade'],
+        }),
+        expect.objectContaining({ name: 'default', args: [''] }),
+      ]),
+    )
     // A location with a proxy_set_header of its own would inherit none.
     for (const location of locations)
       expect(named(location.children, 'proxy_set_header')).toEqual([])

@@ -12,6 +12,7 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     private val settings = FinderQualitySettings(context)
 
     fun deviceToken() = preferences.read(0)
+    fun signOut() = preferences.write(0, null)
     fun pair(token: String) = preferences.write(0, token)
     fun quality() = settings.read()
 

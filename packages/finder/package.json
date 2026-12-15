@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./screens": "./screens.tsx",
+    "./live": "./live.ts",
     "./client": "./client.ts"
   },
   "scripts": {
