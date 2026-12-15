@@ -562,6 +562,7 @@ const watchOf = (
 /** What the page shows the Pessoa who looks: her own Fatos on the film,
  * her Nota prevista and the Evidence behind it. */
 export interface FilmPageViewer {
+  readonly playbackPosition?: { household: string; position: number }
   readonly person: string
   /** Her current Nota, on the 1 to 10 scale of the Já vi. */
   readonly rating:

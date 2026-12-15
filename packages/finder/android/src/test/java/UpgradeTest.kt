@@ -18,7 +18,8 @@ class UpgradeTest {
     @Test fun resumesTheOldInstallationAfterAnOfflineRetryAndRestart() {
         val app = RuntimeEnvironment.getApplication()
         val key = KeyGenerator.getInstance("AES").generateKey()
-        val alias = "finder_device_https://finder.temestudo.cloud"
+        val alias = if (BuildConfig.APPLICATION_ID == "cloud.temestudo.finder.fixture")
+            "finder_device_http://localhost:5182" else "finder_device_https://finder.temestudo.cloud"
         val token = "fixture.grant"
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
         // The 1085 writer, independent of the new reader. Only AndroidKeyStore is replaced.

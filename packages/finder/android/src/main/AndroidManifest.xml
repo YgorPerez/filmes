@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
-    <application android:name=".FinderApplication" android:allowBackup="false" android:label="Finder"
+    <application android:usesCleartextTraffic="${cleartext}" android:name=".FinderApplication" android:allowBackup="false" android:label="Finder"
         android:icon="@drawable/finder_foreground" android:banner="@drawable/finder_foreground"
         android:theme="@style/Theme.AppCompat.NoActionBar">
         <activity android:name=".ViewingActivity" android:exported="false" android:screenOrientation="landscape" />

@@ -58,6 +58,8 @@ import {
   tvDebrid,
   householdTvs,
   tvProfiles,
+  tvPosition,
+  playbackPosition,
   tvShelves,
   tvSession,
   tvTonight,
@@ -1444,4 +1446,21 @@ test('Finder TV: a queued report keeps the day it was watched, up to 7 days back
     { film, watched: '2026-11-19', rating: 4 },
     { film, watched: '2026-11-13', rating: null },
   ])
+})
+
+test('only the receiving TV saves a film position for its fixed viewer', async () => {
+  const f = useFixture()
+  const tv = await f.ok(pairTv(tvCasa, true), {}, bruno)
+  const phone = await f.ok(pairTv(tvCasa), {}, bruno)
+  const film = 'tt9000102'
+  await refuses(f.run(tvPosition(phone.deviceToken, 'bruno', film, 12345)))
+  await refuses(f.run(tvPosition(tv.deviceToken, 'vera', film, 12345)))
+  await f.ok(tvPosition(tv.deviceToken, 'bruno', film, 12345))
+  expect(await f.ok(playbackPosition(film), {}, bruno)).toEqual({
+    household: tvCasa,
+    position: 12345,
+  })
+  expect(await f.ok(playbackPosition(film), {}, { owner: 'vera' })).toBeNull()
+  await f.ok(tvPosition(tv.deviceToken, 'bruno', film, 0))
+  expect(await f.ok(playbackPosition(film), {}, bruno)).toBeNull()
 })

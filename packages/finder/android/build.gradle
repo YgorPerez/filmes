@@ -6,13 +6,15 @@ plugins {
 android {
     namespace 'cloud.temestudo.finder'
     compileSdk 36
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId 'cloud.temestudo.finder'
         minSdk 24
         targetSdk 36
         versionCode 1086
         versionName '1.2.0-beta.7'
-        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+        buildConfigField 'String', 'ORIGIN', '"https://finder.temestudo.cloud"'
+        manifestPlaceholders = [cleartext: 'false']
     }
     signingConfigs {
         release {
@@ -24,8 +26,22 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix '.debug' }
-        release { signingConfig signingConfigs.release }
+        debug {
+            applicationIdSuffix '.debug'
+            ndk {
+                if (project.hasProperty('finderEmulator')) abiFilters 'x86_64'
+                else abiFilters 'armeabi-v7a', 'arm64-v8a'
+            }
+            if (project.hasProperty('finderFixture')) {
+                applicationIdSuffix '.fixture'
+                buildConfigField 'String', 'ORIGIN', '"http://localhost:5182"'
+                manifestPlaceholders = [cleartext: 'true']
+            }
+        }
+        release {
+            ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+            signingConfig signingConfigs.release
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

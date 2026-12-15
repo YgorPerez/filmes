@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { finderClient } from '@filmes/finder/client'
+import { writeFileSync, rmSync } from 'node:fs'
 import { liveController, type RemoteFrame } from '@filmes/finder/live'
 import { pairTv, revokeTv, removeHouseholdMember } from '@filmes/engine'
 import {
@@ -38,6 +39,7 @@ async function connectDevice(origin: string, deviceToken: string, id: string) {
   })
   return {
     socket,
+    headers: options.headers,
     reconnect: () => connectDevice(origin, deviceToken, id),
     id,
     send: (message: object) => socket.send(JSON.stringify(message)),
@@ -269,24 +271,29 @@ test('direct requests cannot cross Casas or change viewers while approved', asyn
   }
 })
 
-// A minute of solid colour gives a
-// seekable local source without a provider, transcoder or network request.
-test('the phone controls fixture media and playback continues after disconnect', async ({
+// Chrome drives a real media element as the receiver on CI. Android's
+// MediaPlayer and encrypted store have their own native tests.
+test('the phone starts a shelf film, the TV keeps playing on disconnect and its viewer resumes in Chrome', async ({
   baseURL,
   page,
-}) => {
+}, info) => {
   const tv = await device(baseURL!, true)
   const phone = await device(baseURL!, false)
   const remote = liveController(phone.send)
-  const media = readFileSync(
-    new URL('./fixture.webm', import.meta.url),
-  ).toString('base64')
-  await page.setContent(
-    '<video muted src="data:video/webm;base64,' + media + '"></video>',
-  )
+  const client = finderClient(async (path, data) => {
+    const result = await page.request.post('/api/tv/' + path, {
+      headers: phone.headers,
+      data,
+    })
+    return result.json()
+  })
+  const shelf = await client.shelf('bruno')
+  const selected = shelf!.films[0]!
+  const film = selected.id
+  const receiver = await page.context().newPage()
   let sample = 0
   const report = async () => {
-    const state = await page
+    const state = await receiver
       .locator('video')
       .evaluate((video: HTMLVideoElement) => ({
         position: Math.round(video.currentTime * 1000),
@@ -297,14 +304,14 @@ test('the phone controls fixture media and playback continues after disconnect',
       type: 'state',
       generation: 1,
       sample: ++sample,
-      film: 'tt9000102',
+      film,
       ...state,
     })
     remote.receive((await phone.next()) as RemoteFrame)
   }
   const execute = async () => {
     const command = await tv.next()
-    await page
+    await receiver
       .locator('video')
       .evaluate(async (video: HTMLVideoElement, frame) => {
         if (frame.type === 'play') await video.play()
@@ -326,7 +333,29 @@ test('the phone controls fixture media and playback continues after disconnect',
     const { controller } = await tv.next()
     await phone.next()
     tv.send({ type: 'approve', controller })
+    tv.send({ type: 'ready', generation: 0, sample: 1 })
+    remote.receive((await phone.next()) as RemoteFrame)
+    remote.start(film)
+    const start = await tv.next()
+    expect(start).toMatchObject({ type: 'start', film })
+    const source = await page.request.post('/api/tv/resolver', {
+      headers: tv.headers,
+      data: { household, attendees: ['bruno'], film: start.film },
+    })
+    expect(source.status()).toBe(200)
+    const { url } = (await source.json()) as { url: string }
+    await receiver.setContent('<video muted></video>')
+    await receiver
+      .locator('video')
+      .evaluate(async (video: HTMLVideoElement, src) => {
+        video.src = src
+        await video.play()
+      }, url)
     await report()
+    expect(remote.state()?.playing).toBe(true)
+    remote.command('pause')
+    await execute()
+    expect(remote.state()?.playing).toBe(false)
     remote.command('play')
     await execute()
     expect(remote.state()?.playing).toBe(true)
@@ -336,16 +365,49 @@ test('the phone controls fixture media and playback continues after disconnect',
     remote.command('seek', 15000)
     await execute()
     expect(remote.state()?.position).toBe(15000)
+    await loginAsBruno(page)
+    const shelfPage = await page.goto('/prateleiras/para-voce')
+    expect(await shelfPage!.text()).toContain('/filme/' + film)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      shelf!.title,
+    )
+    await snap(page, info, 'shelf')
+    await page.goto('/filme/' + film)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      selected.title,
+    )
+    await snap(page, info, 'before-resume')
+    const saved = await page.request.post('/api/tv/posicao', {
+      headers: tv.headers,
+      data: { person: 'bruno', film, position: remote.state()?.position },
+    })
+    expect(saved.status()).toBe(200)
     remote.command('play')
     await execute()
-    tv.socket.close()
-    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+    phone.socket.close()
+    expect(await tv.next()).toMatchObject({ type: 'left' })
     expect(
-      await page
+      await receiver
         .locator('video')
         .evaluate((video: HTMLVideoElement) => !video.paused),
     ).toBe(true)
+    const response = await page.reload()
+    expect(await response!.text()).toContain('Continuar de 0:15')
+    const resume = page.getByRole('button', { name: 'Continuar de 0:15' })
+    await snap(page, info, 'after-resume')
+    await resume.click()
+    const video = page.locator('video[aria-label="Reprodução do filme"]')
+    await expect
+      .poll(() =>
+        video.evaluate((v: HTMLVideoElement) => (v.paused ? 0 : v.currentTime)),
+      )
+      .toBeGreaterThanOrEqual(15)
+    expect(
+      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+    ).toBeLessThan(20)
+    await snap(page, info, 'resumed', video)
   } finally {
+    await receiver.close()
     tv.socket.close()
     phone.socket.close()
   }
@@ -431,6 +493,36 @@ test('removing a controller profile from the Casa ends its access before the nex
       }),
     )
     phone.send({ type: 'pause', nonce })
+    expect(await tv.next()).toEqual({ type: 'left', controller })
+  } finally {
+    tv.socket.close()
+    phone.socket.close()
+  }
+})
+
+test('the approved phone starts a film without replacing the TV viewer', async ({
+  baseURL,
+}) => {
+  const tv = await device(baseURL!, true)
+  const phone = await device(baseURL!, false)
+  const remote = liveController(phone.send)
+  try {
+    tv.send({ type: 'host', household, attendees: ['bruno'] })
+    const { id } = await tv.next()
+    phone.send({ type: 'request', household, id, person: 'iara' })
+    const { controller } = await tv.next()
+    await phone.next()
+    tv.send({ type: 'approve', controller })
+    tv.send({ type: 'ready', generation: 0, sample: 1 })
+    remote.receive((await phone.next()) as RemoteFrame)
+    remote.start('tt9000102')
+    expect(await tv.next()).toEqual({
+      type: 'start',
+      film: 'tt9000102',
+      generation: 0,
+      sample: 1,
+    })
+    phone.socket.close()
     expect(await tv.next()).toEqual({ type: 'left', controller })
   } finally {
     tv.socket.close()

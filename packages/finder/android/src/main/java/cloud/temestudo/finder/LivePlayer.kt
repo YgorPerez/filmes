@@ -24,6 +24,10 @@ class LivePlayer(
             .put("duration", media.duration.coerceAtLeast(0))
     }
 
+    fun positionFor(person: String): JSONObject = JSONObject()
+        .put("person", person).put("film", film)
+        .put("position", media.currentPosition.coerceAtLeast(0))
+
     fun applyCommand(message: JSONObject) {
         if (spent || message.optInt("generation") != generation ||
             message.optLong("sample") != sample || now() - reported >= 10000) return
@@ -33,5 +37,24 @@ class LivePlayer(
             "play" -> if (!media.isPlaying) media.start()
             "seek" -> media.seekTo(message.getInt("position").coerceIn(0, media.duration.coerceAtLeast(0)))
         }
+    }
+}
+
+/** No title is prepared yet. Only a fresh invitation may start the first film. */
+class ReadyPlayer(private val now: () -> Long = SystemClock::elapsedRealtime) {
+    private var sample = 0L
+    private var reported: Long? = null
+
+    fun state(): JSONObject {
+        reported = now()
+        return JSONObject().put("type", "ready").put("generation", 0).put("sample", ++sample)
+    }
+
+    fun accept(message: JSONObject): String? {
+        val sent = reported ?: return null
+        if (message.optString("type") != "start" || message.optInt("generation", -1) != 0 ||
+            message.optLong("sample") != sample || now() - sent >= 10000) return null
+        reported = null
+        return message.getString("film")
     }
 }

@@ -45,37 +45,36 @@ process.env.E2E_VAPID_KEY ??= generateKeyPairSync('ec', { namedCurve: 'P-256' })
 // at the start: deleting an account (#606) runs only there.
 const SQLITE_STORE = new Set(['account-delete.e2e.ts'])
 
-const appEnv = (
+export const appEnv = (
   { port, origin, engine, authDatabase }: E2EServer,
   file: string,
-) =>
-  [
-    ...(SQLITE_STORE.has(file)
-      ? ['FILMES_DATA_STORE=sqlite', `FILMES_USERS_DB=${engine}/users.sqlite`]
-      : []),
-    `APP_ORIGIN=${origin}`,
-    'GOOGLE_CLIENT_ID=e2e',
-    'GOOGLE_CLIENT_SECRET=e2e',
-    `GOOGLE_STUB_ORIGIN=http://localhost:${GOOGLE_PORT}`,
-    `AUTH_DATABASE_PATH=${authDatabase}`,
-    `DATA_REPO_PATH=${engine}/data`,
-    `FILMES_CONFIG=${engine}/config`,
-    `FILMES_DATABASE=${engine}/filmes.sqlite`,
-    `FILMES_HOJE=${FIXTURE_TODAY}`,
-    // Operações: the Catalog `evaluate` measures, and its reports' folder.
-    'FILMES_CATALOGO=../tests/fixture/catalogo',
-    `FILMES_AVALIACOES=${engine}/evaluations`,
-    // Recorded answers, never the network: with a key, TMDB answers from the
-    // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
-    // child and trigger Restrições of a new Session).
-    'FILMES_GRAVACOES=../tests/fixture/gravacoes',
-    'FILMES_TMDB_CHAVE=e2e',
-    'FILMES_OMDB_CHAVE=e2e',
-    'FILMES_DDD_CHAVE=e2e',
-    'FILMES_DEBRID_CHAVE=e2e-debrid-encryption-key',
-    `FILMES_VAPID_CHAVE=${process.env.E2E_VAPID_KEY}`,
-    `PORT=${port}`,
-  ].join(' ')
+) => [
+  ...(SQLITE_STORE.has(file)
+    ? ['FILMES_DATA_STORE=sqlite', `FILMES_USERS_DB=${engine}/users.sqlite`]
+    : []),
+  `APP_ORIGIN=${origin}`,
+  'GOOGLE_CLIENT_ID=e2e',
+  'GOOGLE_CLIENT_SECRET=e2e',
+  `GOOGLE_STUB_ORIGIN=http://localhost:${GOOGLE_PORT}`,
+  `AUTH_DATABASE_PATH=${authDatabase}`,
+  `DATA_REPO_PATH=${engine}/data`,
+  `FILMES_CONFIG=${engine}/config`,
+  `FILMES_DATABASE=${engine}/filmes.sqlite`,
+  `FILMES_HOJE=${FIXTURE_TODAY}`,
+  // Operações: the Catalog `evaluate` measures, and its reports' folder.
+  'FILMES_CATALOGO=../tests/fixture/catalogo',
+  `FILMES_AVALIACOES=${engine}/evaluations`,
+  // Recorded answers, never the network: with a key, TMDB answers from the
+  // recordings too (the Imports' queue), and OMDb and Does the Dog Die (the
+  // child and trigger Restrições of a new Session).
+  'FILMES_GRAVACOES=../tests/fixture/gravacoes',
+  'FILMES_TMDB_CHAVE=e2e',
+  'FILMES_OMDB_CHAVE=e2e',
+  'FILMES_DDD_CHAVE=e2e',
+  'FILMES_DEBRID_CHAVE=e2e-debrid-encryption-key',
+  `FILMES_VAPID_CHAVE=${process.env.E2E_VAPID_KEY}`,
+  `PORT=${port}`,
+]
 
 // Playwright starts the web servers one after the other: the first file's
 // builds the app, and the others serve that build. With `E2E_BUILT`, the
@@ -84,7 +83,7 @@ const build = process.env.E2E_BUILT ? '' : 'pnpm build && '
 const appServers = E2E_FILES.map((file, index) => {
   const server = serverOf(file)
   return {
-    command: `${index === 0 ? build : ''}${appEnv(server, file)} node ${file === 'live.e2e.ts' ? '--import ./e2e/live-clock.ts ' : ''}.output/server/index.mjs`,
+    command: `${index === 0 ? build : ''}${appEnv(server, file).join(' ')} node ${file === 'live.e2e.ts' ? '--import ./e2e/live-clock.ts ' : ''}.output/server/index.mjs`,
     url: `${server.origin}/entrar`,
     reuseExistingServer: false,
     stdout: 'ignore' as const,

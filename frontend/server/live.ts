@@ -152,7 +152,9 @@ const householdId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z0-9-]+$/.test(value)
 function playback(m: Frame) {
   const { film, playing, position, duration, generation, sample } = m
-  if (!filmId(film)) return
+  if (m.type === 'ready' && integer(generation) && integer(sample))
+    return { type: 'ready', generation, sample }
+  if (m.type !== 'state' || !filmId(film)) return
   if (typeof playing !== 'boolean') return
   if (![position, duration, generation, sample].every(integer)) return
   return {
@@ -180,7 +182,6 @@ async function receiveTv(tv: Viewing, m: Frame) {
 async function publish(tv: Viewing, m: Frame) {
   if (m.type === 'idle') tv.state = undefined
   else {
-    if (m.type !== 'state') return reject(tv.peer)
     tv.state = playback(m)
     if (!tv.state) return reject(tv.peer)
     tv.reported = Date.now()
@@ -200,8 +201,12 @@ async function publish(tv: Viewing, m: Frame) {
 const transport = new Set<unknown>(['play', 'pause'])
 const validSeek = (position: unknown, state: Frame) =>
   integer(position) && position <= Number(state.duration)
-function instruction({ type, position }: Frame, state: Frame) {
+function instruction({ type, position, film }: Frame, state: Frame) {
   const { generation, sample } = state
+  if (state.type === 'ready')
+    return type === 'start' && filmId(film)
+      ? { type, film, generation, sample }
+      : undefined
   if (transport.has(type)) return { type, generation, sample }
   if (type === 'seek' && validSeek(position, state))
     return { type, generation, sample, position }

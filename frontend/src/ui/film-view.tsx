@@ -18,6 +18,7 @@ import type {
   PredictionBreakdown,
 } from '@filmes/engine'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
+import { clockText } from '@filmes/finder/live'
 import { useId, type ReactNode, useState, useContext, useEffect } from 'react'
 import { BILLBOARD, SESSION_SHEET } from './billboard-lines'
 import { InlineIcon, Icon, type IconName } from './ds/icons'
@@ -41,7 +42,7 @@ import {
   PAGE_ACTION,
   formButtonClass,
 } from './ds/button-class'
-import { AppLink, PendingLine } from './ds/button'
+import { AppLink, PendingLine, Button } from './ds/button'
 import { filmActionSubmit } from '#/content/gallery'
 import {
   declaredOf,
@@ -1965,6 +1966,75 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
+function ResumeFilm({
+  film,
+  person,
+  household,
+  position,
+}: {
+  film: string
+  person: string
+  household: string
+  position: number
+}) {
+  const [url, setUrl] = useState<string>()
+  const [failed, setFailed] = useState(false)
+  const [pending, setPending] = useState(false)
+  async function resume() {
+    setPending(true)
+    setFailed(false)
+    try {
+      const result = await fetch('/api/tv/resolver', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ household, attendees: [person], film }),
+      })
+      if (result.ok) {
+        const source = (await result.json()) as { url: string }
+        setUrl(source.url)
+      } else setFailed(true)
+    } catch {
+      setFailed(true)
+    }
+    setPending(false)
+  }
+  if (!url)
+    return (
+      <div>
+        <Button
+          variant="secondary"
+          disabled={pending}
+          onClick={() => void resume()}
+        >
+          {'Continuar de ' + clockText(position)}
+        </Button>
+        {failed && (
+          <p role="alert">
+            Não foi possível reproduzir o filme. Tente novamente.
+          </p>
+        )}
+      </div>
+    )
+  return (
+    <video
+      className="w-full"
+      aria-label="Reprodução do filme"
+      controls
+      playsInline
+      src={url}
+      onLoadedMetadata={(event) => {
+        const video = event.currentTarget
+        video.currentTime = position / 1000
+        void video.play().catch(() => video.focus())
+      }}
+      onError={() => {
+        setUrl(undefined)
+        setFailed(true)
+      }}
+    />
+  )
+}
+
 function FilmView({
   page,
   friends = null,
@@ -1993,6 +2063,14 @@ function FilmView({
           sections={sectionsOf(page, providers)}
           url={address}
           title={page.title}
+        />
+      )}
+      {viewer?.playbackPosition && (
+        <ResumeFilm
+          key={page.id}
+          film={page.id}
+          person={viewer.person}
+          {...viewer.playbackPosition}
         />
       )}
       {session?.top}

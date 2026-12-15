@@ -8,6 +8,7 @@
 //
 // Plain `node`: only syntax it strips.
 
+import { readFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import {
   createServer,
@@ -128,6 +129,25 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
+  if (url.pathname === '/fixture.webm') {
+    const clip = readFileSync(new URL('./fixture.webm', import.meta.url))
+    const start = Number(
+      /^bytes=(\d+)-/.exec(request.headers.range ?? '')?.[1] ?? 0,
+    )
+    response.writeHead(request.headers.range ? 206 : 200, {
+      'content-type': 'video/webm',
+      'accept-ranges': 'bytes',
+      'content-length': clip.length - start,
+      ...(request.headers.range
+        ? {
+            'content-range':
+              'bytes ' + start + '-' + (clip.length - 1) + '/' + clip.length,
+          }
+        : {}),
+    })
+    response.end(clip.subarray(start))
+    return
+  }
   const reply = await route(request, url)
   response.writeHead(reply.status, {
     'content-type': reply.type ?? 'application/json',
@@ -136,7 +156,6 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   response.end(reply.body)
 }
 
-createServer((request, response) => void handle(request, response)).listen(
-  Number(process.env.PORT ?? 4513),
-  'localhost',
-)
+export const google = createServer(
+  (request, response) => void handle(request, response),
+).listen(Number(process.env.PORT ?? 4513), 'localhost')
