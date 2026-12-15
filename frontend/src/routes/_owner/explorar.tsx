@@ -1,5 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  useLocation,
+  useNavigate,
+  useRouter,
+} from '@tanstack/react-router'
 import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
 import { gallerySearch } from '#/content/gallery-search'
@@ -58,7 +63,15 @@ export const Route = createFileRoute('/_owner/explorar')({
   pendingComponent: pendingShape('grid'),
 })
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    searchFilm?: string
+  }
+}
+
 function ExploreRoute() {
+  const router = useRouter()
+  const film = useLocation({ select: (location) => location.state.searchFilm })
   const search = Route.useSearch()
   const { arrivals } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
@@ -67,6 +80,20 @@ function ExploreRoute() {
   if (list === null) return <PageSkeleton shape="grid" />
   return (
     <GalleryScreen
+      sheet={
+        search.q
+          ? {
+              film,
+              open: (searchFilm) =>
+                void navigate({
+                  search,
+                  state: { searchFilm },
+                  resetScroll: false,
+                }),
+              close: () => router.history.back(),
+            }
+          : undefined
+      }
       gallery={galleryViewOf(list.pages)}
       more={list}
       pending={list.pending}

@@ -1,3 +1,4 @@
+import { searchCatalog } from '../catalog/search.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
@@ -293,6 +294,37 @@ export const playbackCredential = Effect.fnUntraced(function* (
   if (h.slug !== household || !includesAll(members, attendees))
     return yield* denied()
   return yield* debridCredentialOf(h.slug)
+})
+
+export const tvSearch = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+  query: string,
+) {
+  const { members } = yield* paired(token)
+  if (!includesAll(members, [person])) return yield* invalid()
+  const { films, shows } = yield* searchCatalog({
+    query,
+    kinds: ['film', 'show'],
+  })
+  return {
+    films: [
+      ...films.map(({ id, title, year, originalTitle }) => ({
+        id,
+        title,
+        year,
+        originalTitle,
+        kind: 'film',
+      })),
+      ...shows.map(({ id, title, year, seasons }) => ({
+        id,
+        title,
+        year,
+        seasons,
+        kind: 'show',
+      })),
+    ],
+  }
 })
 
 export const tvShelves = Effect.fnUntraced(function* (
