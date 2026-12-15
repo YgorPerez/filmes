@@ -1,6 +1,6 @@
 import type { FilmPageWatch, PlaybackProfile } from '@filmes/engine'
 import { clockText } from '@filmes/finder/live'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { brDay } from '#/content/form-fields'
@@ -161,6 +161,7 @@ function playbackTracks(video: HTMLVideoElement, profile: PlaybackProfile) {
 }
 
 type FilmPlayerProps = {
+  episode?: { season: number; episode: number; code: string }
   household: string
   person: string
   film: string
@@ -174,14 +175,24 @@ type Source = { url: string; next: number }
 class NoSource extends Error {}
 
 async function post(
-  { household, film }: Pick<FilmPlayerProps, 'household' | 'film'>,
+  {
+    household,
+    film,
+    episode,
+  }: Pick<FilmPlayerProps, 'household' | 'film' | 'episode'>,
   action: string,
   data: object,
 ) {
   const response = await fetch('/api/tv/' + action, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ household, film, ...data }),
+    body: JSON.stringify({
+      household,
+      film,
+      season: episode?.season,
+      episode: episode?.episode,
+      ...data,
+    }),
     keepalive: action === 'posicao',
   })
   if (action === 'resolver' && response.status === 404) throw new NoSource()
@@ -219,8 +230,11 @@ function useViewing(
     setRetry(false)
     try {
       const { watched } = await reportViewing(props, day, rating)
-      setDay(rating ? undefined : watched)
-      setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      if (props.episode) setMessage('Episódio visto.')
+      else {
+        setDay(rating ? undefined : watched)
+        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      }
     } catch {
       setRetry(!rating)
       setMessage(
@@ -269,7 +283,7 @@ function useCheckpoint(props: FilmPlayerProps) {
   const position = useRef(props.position / 1000)
   const checkpoint = useRef<Promise<Checkpoint> | undefined>(undefined)
   async function restore() {
-    if (checkpoint.current) return
+    if (props.episode || checkpoint.current) return
     const saved = await post(props, 'posicao', { person })
     const current = (await saved.json()) as Checkpoint
     position.current = current.position / 1000
@@ -359,6 +373,12 @@ function usePlayer(props: FilmPlayerProps) {
 
 export function FilmPlayer(props: FilmPlayerProps) {
   const player = usePlayer(props)
+  const startEpisode = useEffectEvent(() => {
+    if (props.episode) void player.play(0)
+  })
+  useEffect(() => {
+    startEpisode()
+  }, [])
   const { source, play, position, track, viewing, save, attach } = player
   const { profile } = props
   return (
@@ -367,7 +387,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
         <video
           key={source.next}
           className="w-full rounded-md"
-          aria-label="Reprodução do filme"
+          aria-label={
+            props.episode
+              ? 'Reprodução de ' + props.episode.code
+              : 'Reprodução do filme'
+          }
           data-subtitle-style={profile.subtitleStyle}
           data-subtitle-size={profile.subtitleSize}
           controls
@@ -391,7 +415,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onError={() => void play(source.next)}
         />
       )}
-      <SourceActions player={player} start={props.position} />
+      <SourceActions
+        player={player}
+        start={props.position}
+        episode={props.episode?.code}
+      />
       {viewing.prompt}
     </div>
   )
@@ -400,7 +428,9 @@ export function FilmPlayer(props: FilmPlayerProps) {
 function SourceActions({
   player,
   start,
+  episode,
 }: {
+  episode?: string
   player: ReturnType<typeof usePlayer>
   start: number
 }) {
@@ -414,7 +444,11 @@ function SourceActions({
           onClick={() => void play(0)}
         >
           <InlineIcon name="play" className="size-[18px]" />
-          {start ? 'Continuar de ' + clockText(start) : 'Reproduzir filme'}
+          {start
+            ? 'Continuar de ' + clockText(start)
+            : episode
+              ? 'Reproduzir ' + episode
+              : 'Reproduzir filme'}
         </Button>
       ) : (
         <Button
