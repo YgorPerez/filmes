@@ -312,6 +312,47 @@ test('the rating mode writes five Notas in one Pronto', async ({
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
 })
 
+test('the Nota sheet opens film details and returns with its draft', async ({
+  page,
+}) => {
+  const name = ownName('Detalhes')
+  const email = `${name.toLowerCase().replace(' ', '.')}@example.org`
+  await addOwner(name, email)
+  await loginAs(page, email)
+  await page.goto('/galeria/avaliar')
+
+  const posters = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  await expect(async () => {
+    await posters.nth(0).click()
+    await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible({
+      timeout: 1000,
+    })
+  }).toPass()
+
+  await page
+    .getByRole('dialog', { name: /^Nota de / })
+    .getByRole('button', { name: 'Nota 8' })
+    .click()
+  await posters.nth(1).click()
+  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
+  const nota = page.getByRole('dialog', { name: /^Nota de / })
+  await nota.getByRole('button', { name: 'Ver detalhes' }).click()
+
+  const details = page.getByRole('dialog').filter({
+    has: page.getByRole('link', { name: 'Abrir página' }),
+  })
+  await expect(details).toBeVisible()
+  await details.getByRole('button', { name: 'Fechar' }).click()
+
+  await expect(nota).toBeVisible()
+  await nota.getByRole('button', { name: 'Nota 7' }).click()
+  await expect(page.getByText('2 notas a gravar')).toBeVisible()
+  await page.getByRole('button', { name: 'Pronto' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: '2 notas salvas.' }),
+  ).toBeVisible()
+})
+
 // Rating for a child (#1102): from her page, the parent narrows the
 // Galeria to the films rated up to 12 and a minimum of votes, and the way back still
 // says her name; each filter has a chip that takes it out.
