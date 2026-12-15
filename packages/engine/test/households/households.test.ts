@@ -1362,11 +1362,8 @@ test('Finder TV: profiles and shelves use current members only and reveal no per
   const result = await f.ok(tvShelves(token, 'iara'))
   expect(result.shelves[0]?.films[0]).toHaveProperty('id')
   expect(result.shelves[0]?.films[0]).not.toHaveProperty('evidence')
-  await f.ok(
-    removeHouseholdMember({ household: tvCasa, person: 'iara' }),
-    {},
-    bruno,
-  )
+  const member = { household: tvCasa, person: 'iara' }
+  await f.ok(removeHouseholdMember(member), {}, bruno)
   await refuses(f.run(tvShelves(token, 'iara')))
   await refuses(f.run(tvSession(token, ['bruno', 'iara'])))
 })
@@ -1379,11 +1376,8 @@ test('Finder TV: even two guests can watch together, and only this TV can confir
   const { session, films } = await f.ok(tvSession(token, attendees))
   const film = films[0]!.id
   expect(films[0]).not.toHaveProperty('evidence')
-  const web = await f.ok(
-    recommendSession({ attendees, household: tvCasa }),
-    {},
-    bruno,
-  )
+  const request = { attendees, household: tvCasa }
+  const web = await f.ok(recommendSession(request), {}, bruno)
   await refuses(f.run(tvTonight(token, web.session.id, web.films[0]!.id)))
   await refuses(f.run(tvTonight(other, session, film)))
   await refuses(f.run(tvTonight(token, session, 'tt9999999')))
@@ -1391,14 +1385,18 @@ test('Finder TV: even two guests can watch together, and only this TV can confir
   expect(await f.ok(sessionTonight(session))).toMatchObject({ film })
 })
 
-test('Finder TV: one dated viewing per selected member, ratings can arrive later and retries keep them', async () => {
-  const f = useFixture()
+async function viewingFixture(f: Fixture) {
   const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
   const film = 'tt9000301'
-  const watched = async (person: string) =>
-    (await f.ok(personView(person))).seen.filter(
-      (s) => s.source === 'Finder TV',
-    )
+  const watched = async (person = 'iara') => {
+    const { seen } = await f.ok(personView(person))
+    return seen.filter((entry) => entry.source === 'Finder TV')
+  }
+  return { f, token, film, watched }
+}
+
+test('Finder TV: one dated viewing per selected member, ratings can arrive later and retries keep them', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
   const both = [{ person: 'iara' }, { person: 'bruno' }]
   for (const invalid of [{ person: 'vera' }, { person: 'bruno', rating: 11 }]) {
     await refuses(f.run(tvWatched(token, film, [{ person: 'iara' }, invalid])))
@@ -1407,41 +1405,27 @@ test('Finder TV: one dated viewing per selected member, ratings can arrive later
   await f.ok(tvWatched(token, film, both))
   await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 9 }]))
   await f.ok(tvWatched(token, film, both))
-  expect(await watched('bruno')).toMatchObject([
-    { film, watched: FIXTURE_TODAY, rating: 4.5 },
-  ])
-  expect(await watched('iara')).toMatchObject([
-    { film, watched: FIXTURE_TODAY, rating: null },
-  ])
+  const viewing = { film, watched: FIXTURE_TODAY }
+  expect(await watched('bruno')).toMatchObject([{ ...viewing, rating: 4.5 }])
+  expect(await watched('iara')).toMatchObject([{ ...viewing, rating: null }])
   expect(await watched('teo')).toHaveLength(0)
 })
 
 test('Finder TV: a queued report keeps the day it was watched, up to 7 days back, and a later Nota on that day updates it', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
-  const film = 'tt9000301'
-  const watched = async () =>
-    (await f.ok(personView('iara'))).seen.filter(
-      (s) => s.source === 'Finder TV',
-    )
-  for (const day of [
-    '2026-11-21',
-    '2026-11-12',
-    '2026-11-19T22:00',
-    '19/11/2026',
-    '2026-11-31',
-  ])
-    expect(
-      await f.run(tvWatched(token, film, [{ person: 'iara' }], day)),
-    ).toMatchObject({ output: { error: { code: 'invalid_usage' } } })
+  const { f, token, film, watched } = await viewingFixture(useFixture())
+  const report = (day: string, rating?: number) =>
+    tvWatched(token, film, [{ person: 'iara', rating }], day)
+  const outside = ['2026-11-21', '2026-11-12']
+  const invalid = ['2026-11-19T22:00', '19/11/2026', '2026-11-31']
+  for (const day of [...outside, ...invalid])
+    expect((await f.run(report(day))).output).toMatchObject({
+      error: { code: 'invalid_usage' },
+    })
   expect(await watched()).toHaveLength(0)
-  expect(
-    await f.ok(tvWatched(token, film, [{ person: 'iara' }], '2026-11-19')),
-  ).toEqual({ film, watched: '2026-11-19' })
-  await f.ok(
-    tvWatched(token, film, [{ person: 'iara', rating: 8 }], '2026-11-19'),
-  )
-  await f.ok(tvWatched(token, film, [{ person: 'iara' }], '2026-11-13'))
+  const day = '2026-11-19'
+  expect(await f.ok(report(day))).toEqual({ film, watched: day })
+  await f.ok(report(day, 8))
+  await f.ok(report('2026-11-13'))
   expect(await watched()).toMatchObject([
     { film, watched: '2026-11-19', rating: 4 },
     { film, watched: '2026-11-13', rating: null },
@@ -1456,10 +1440,8 @@ test('only the receiving TV saves a film position for its fixed viewer', async (
   await refuses(f.run(tvPosition(phone.deviceToken, 'bruno', film, 12345)))
   await refuses(f.run(tvPosition(tv.deviceToken, 'vera', film, 12345)))
   await f.ok(tvPosition(tv.deviceToken, 'bruno', film, 12345))
-  expect(await f.ok(playbackPosition(film), {}, bruno)).toEqual({
-    household: tvCasa,
-    position: 12345,
-  })
+  const saved = await f.ok(playbackPosition(film), {}, bruno)
+  expect(saved).toEqual({ household: tvCasa, position: 12345 })
   expect(await f.ok(playbackPosition(film), {}, { owner: 'vera' })).toBeNull()
   await f.ok(tvPosition(tv.deviceToken, 'bruno', film, 0))
   expect(await f.ok(playbackPosition(film), {}, bruno)).toBeNull()
