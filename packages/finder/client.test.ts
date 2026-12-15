@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { finderClient, afterViewing } from './client.ts'
+import { finderClient, phoneAction, afterViewing } from './client.ts'
 
 await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
@@ -132,6 +132,28 @@ await test('returning after expiry offers a fresh challenge', async () => {
   })
   assert.equal(next.kind, 'pair')
   assert.equal(next.code, 'BCDEFGHJ')
+})
+
+await test('the film offers the last native position and quality only to its viewer', () => {
+  const state = {
+    person: 'bruno',
+    film: 'tt9000102',
+    position: 72000,
+    resolution: 480,
+  }
+  assert.equal(
+    phoneAction(state, 'bruno', state.film),
+    'Continuar de 1:12 · 480p',
+  )
+  assert.equal(phoneAction(state, 'lara', state.film), 'Assistir neste celular')
+  assert.equal(
+    phoneAction(state, 'bruno', 'tt9000103'),
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction({ ...state, position: 0 }, 'bruno', state.film),
+    'Assistir neste celular',
+  )
 })
 
 await test('a phone with downloads starts at local profiles without contacting Finder', async () => {
