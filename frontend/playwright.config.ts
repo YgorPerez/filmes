@@ -83,7 +83,7 @@ const build = process.env.E2E_BUILT ? '' : 'pnpm build && '
 const appServers = E2E_FILES.map((file, index) => {
   const server = serverOf(file)
   return {
-    command: `${index === 0 ? build : ''}${appEnv(server, file).join(' ')} node ${file === 'live.e2e.ts' ? '--import ./e2e/live-clock.ts ' : ''}.output/server/index.mjs`,
+    command: `${index === 0 ? build : ''}${appEnv(server, file).join(' ')} node ${['live.e2e.ts', 'playback.e2e.ts'].includes(file) ? '--import ./e2e/live-clock.ts ' : ''}.output/server/index.mjs`,
     url: `${server.origin}/entrar`,
     reuseExistingServer: false,
     stdout: 'ignore' as const,

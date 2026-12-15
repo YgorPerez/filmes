@@ -1389,6 +1389,7 @@ export async function serveTvAction(request: TvCommand) {
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
   switch (done.output.error.code) {
+    case 'unknown_household':
     case 'not_found':
       return response({ error: 'unauthorized' }, 401)
     case 'invalid_usage':
@@ -1485,6 +1486,12 @@ const validOffset = (n: unknown): n is number =>
 const validId = (value: unknown, pattern: RegExp): value is string =>
   typeof value === 'string' && pattern.test(value)
 
+function playbackTarget({ household, film }: Record<string, unknown>) {
+  if (!validId(household, /^[a-z0-9-]+$/) || !validId(film, /^tt[0-9]{7,10}$/))
+    return null
+  return { household, film }
+}
+
 function playbackRequest(body: Record<string, unknown>) {
   const { season, episode } = body
   if (
@@ -1492,15 +1499,10 @@ function playbackRequest(body: Record<string, unknown>) {
     !(positive(season) && positive(episode))
   )
     return null
-  const { household, film, attendees, from = 0 } = body
-  if (
-    !validId(household, /^[a-z0-9-]+$/) ||
-    !validId(film, /^tt[0-9]{7,10}$/) ||
-    !strings(attendees) ||
-    !validOffset(from)
-  )
-    return null
-  return { household, film, attendees, from, season, episode }
+  const target = playbackTarget(body)
+  const { attendees, from = 0 } = body
+  if (!target || !strings(attendees) || !validOffset(from)) return null
+  return { ...target, attendees, from, season, episode }
 }
 
 function playbackSources({
@@ -1508,7 +1510,12 @@ function playbackSources({
   film,
   season,
   episode,
-}: NonNullable<ReturnType<typeof playbackRequest>>) {
+}: {
+  household: string
+  film: string
+  season?: unknown
+  episode?: unknown
+}) {
   const config = process.env.FILMES_PLAYBACK_SOURCES
   if (config === undefined) return null
   let sources: unknown
@@ -1527,6 +1534,9 @@ function playbackSources({
       s.episode === episode,
   )
 }
+
+export const hasFilmSource = (household: string, film: string) =>
+  Boolean(playbackSources({ household, film })?.length)
 
 const verifiedFile = (source: PlaybackSource, signal: AbortSignal) =>
   source.service === 'premiumize' &&
@@ -1641,6 +1651,63 @@ async function debrid(engine: Engine, token: string) {
     : result(read)
 }
 
+const personalAction = (action: string) =>
+  action === 'resolver' || action === 'posicao' || action === 'assistida'
+
+function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
+  return (
+    Array.isArray(viewers) &&
+    viewers.length === 1 &&
+    viewer(viewers[0]) &&
+    viewers[0].person === owner.person
+  )
+}
+
+async function personalPlayback(
+  engine: Engine,
+  action: string,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
+  if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
+  const target = playbackTarget(body)
+  if (!target || !hasFilmSource(target.household, target.film)) return invalid()
+  const { household, film } = target
+  const { viewers, day, person, position } = body
+  const session = { owner: owner.person }
+  if (action === 'posicao' && person === owner.person && validOffset(position))
+    return result(
+      await engine.run(
+        tvPosition({ household }, person, film, position),
+        session,
+      ),
+    )
+  if (action !== 'assistida') return invalid()
+  return personalWatch(engine, household, film, owner, viewers, day)
+}
+
+async function personalWatch(
+  engine: Engine,
+  household: string,
+  film: string,
+  owner: Owner,
+  viewers: unknown,
+  day: unknown,
+) {
+  const session = { owner: owner.person }
+  if (
+    soleViewer(viewers, owner) &&
+    (day === undefined || typeof day === 'string')
+  )
+    return result(
+      await engine.run(
+        tvWatched({ household }, film, [viewers[0]], day),
+        session,
+      ),
+    )
+  return invalid()
+}
+
 export async function tvRequest(
   request: Request,
   action: string,
@@ -1660,11 +1727,17 @@ export async function tvRequest(
           request.headers.get('x-finder-device'),
         )
       : response({ error: 'unavailable' }, 503)
-  if (action === 'resolver' && owner && !request.headers.has('authorization')) {
+  if (
+    personalAction(action) &&
+    owner &&
+    !request.headers.has('authorization')
+  ) {
     if (!origin || request.headers.get('origin') !== origin)
       return response({ error: 'forbidden' }, 403)
     const body: unknown = await request.json().catch(() => null)
-    return object(body) ? resolvePlayback(engine, null, body, owner) : invalid()
+    return object(body)
+      ? personalPlayback(engine, action, body, owner)
+      : invalid()
   }
   const token = /^Bearer ([\w.-]+)$/i.exec(
     request.headers.get('authorization') ?? '',
@@ -1710,7 +1783,7 @@ export async function serveTv(request: Request, action: string) {
         : 403,
     )
   }
-  if (action === 'resolver' && !request.headers.has('authorization')) {
+  if (personalAction(action) && !request.headers.has('authorization')) {
     const { owner, origin } = await identity(request)
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }

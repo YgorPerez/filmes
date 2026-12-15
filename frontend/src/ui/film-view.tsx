@@ -18,7 +18,6 @@ import type {
   PredictionBreakdown,
 } from '@filmes/engine'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
-import { clockText } from '@filmes/finder/live'
 import { useId, type ReactNode, useState, useContext, useEffect } from 'react'
 import { BILLBOARD, SESSION_SHEET } from './billboard-lines'
 import { InlineIcon, Icon, type IconName } from './ds/icons'
@@ -42,7 +41,7 @@ import {
   PAGE_ACTION,
   formButtonClass,
 } from './ds/button-class'
-import { AppLink, PendingLine, Button } from './ds/button'
+import { AppLink, PendingLine } from './ds/button'
 import { filmActionSubmit } from '#/content/gallery'
 import {
   declaredOf,
@@ -84,7 +83,7 @@ import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
 import { RatingScale } from './rating-scale'
-import { FilmWatchForm } from './film-watch'
+import { FilmPlayer, FilmWatchForm } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
 import {
   QueryClientContext,
@@ -1970,81 +1969,11 @@ function FilmPlayback({ page }: { page: FilmPage }) {
   const { viewer } = page
   if (!viewer?.playbackPosition) return null
   return (
-    <ResumeFilm
+    <FilmPlayer
       key={page.id}
       film={page.id}
       person={viewer.person}
       {...viewer.playbackPosition}
-    />
-  )
-}
-
-type ResumeProps = NonNullable<FilmPageViewer['playbackPosition']> & {
-  film: string
-  person: string
-}
-
-async function resolveFilm({ household, person, film }: ResumeProps) {
-  const result = await fetch('/api/tv/resolver', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ household, attendees: [person], film }),
-  })
-  if (!result.ok) return
-  const source = (await result.json()) as { url: string }
-  return source.url
-}
-
-function ResumeFilm(props: ResumeProps) {
-  const { position } = props
-  const [url, setUrl] = useState<string>()
-  const [failed, setFailed] = useState(false)
-  const [pending, setPending] = useState(false)
-  async function resume() {
-    setPending(true)
-    setFailed(false)
-    try {
-      const source = await resolveFilm(props)
-      if (source) setUrl(source)
-      else setFailed(true)
-    } catch {
-      setFailed(true)
-    }
-    setPending(false)
-  }
-  if (!url)
-    return (
-      <div>
-        <Button
-          variant="secondary"
-          disabled={pending}
-          onClick={() => void resume()}
-        >
-          {'Continuar de ' + clockText(position)}
-        </Button>
-        {failed && (
-          <p role="alert">
-            Não foi possível reproduzir o filme. Tente novamente.
-          </p>
-        )}
-      </div>
-    )
-  return (
-    <video
-      className="w-full"
-      aria-label="Reprodução do filme"
-      controls
-      playsInline
-      src={url}
-      onLoadedMetadata={(event) => {
-        const video = event.currentTarget
-        video.currentTime = position / 1000
-        void video.play().catch(() => video.focus())
-      }}
-      onError={() => {
-        setUrl(undefined)
-        setFailed(true)
-      }}
     />
   )
 }

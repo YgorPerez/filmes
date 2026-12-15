@@ -2353,6 +2353,60 @@ test('Finder playback: a same-origin personal session resolves only its own prof
   expect((await resolve(tvOwner, tvOrigin, ['iara'])).status).toBe(401)
 })
 
+test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
+  const { engine } = tvPairingSetup(useFixture())
+  const film = 'tt9000102'
+  sources({ ...direct, film })
+  const post = (
+    action: string,
+    data: object,
+    headers: Record<string, string> = {},
+  ) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/' + action, {
+        method: 'POST',
+        headers: { origin: tvOrigin, ...headers },
+        body: JSON.stringify({ household: tvCasa, film, ...data }),
+      }),
+      action,
+      engine,
+      tvPairing(),
+      tvOrigin,
+      tvOwner,
+    )
+  const position = { person: 'bruno', position: 15000 }
+  const report = { viewers: [{ person: 'bruno' }] }
+  expect(
+    (await post('posicao', position, { origin: 'https://other.example' }))
+      .status,
+  ).toBe(403)
+  expect(
+    (await post('assistida', report, { authorization: 'Bearer invalid' }))
+      .status,
+  ).toBe(401)
+  expect((await post('posicao', { ...position, person: 'iara' })).ok).toBe(
+    false,
+  )
+  expect(
+    (
+      await post('assistida', {
+        viewers: [...report.viewers, { person: 'iara' }],
+      })
+    ).ok,
+  ).toBe(false)
+  expect((await post('assistida', { ...report, household: 'other' })).ok).toBe(
+    false,
+  )
+  expect(await (await post('posicao', position)).json()).toEqual({
+    film,
+    position: 15000,
+  })
+  expect(await (await post('assistida', report)).json()).toEqual({
+    film,
+    watched: '2026-11-20',
+  })
+})
+
 function premiumizeFixture(key: string, link: string) {
   const provider = vi.fn<(input: URL, init: RequestInit) => Promise<Response>>(
     async (input, init) => {

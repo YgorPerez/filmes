@@ -70,3 +70,9 @@ A pairing is a receiver only when Android detects TV mode or Fire TV, asks for i
 Nitro accepts `/api/tv/ao-vivo` through the Nginx upgrade map. A single process holds live connections. The TV opens a viewing for fixed Presentes. An authorized controller requests the device id and compares its short code with the TV prompt. Only that socket can use the approval. The server rechecks login or bearer and membership through the app on delivery. Reports contain playback fields only. Each command consumes a nonce for the last report and the TV checks its media generation, sample and monotonic age. The TV sends actual state after actions, on seek completion and every 2.5 seconds. An idle controller expires after 30 minutes without commands, a pending request after one minute, a report after ten seconds.
 
 Changing media keeps approvals. Changing viewers, leaving the player, closing a connection or restarting the server drops them. A disconnected TV keeps playing locally and reconnects with a fresh report. Each sender requests approval again. Keep the resolver deployment gate above in place.
+
+## Personal web playback (#1849, map #1843)
+
+The film page and the search sheet show a start or resume action to a member with a configured film. Only an explicit play request resolves a link. On media failure or manual switching, the browser sends the previous response's `next` as `from` and keeps the playhead. Native track selection depends on the browser exposing the corresponding audio and text tracks.
+
+A same-origin personal session can post `posicao` and `assistida` with the Casa slug in `household`, for its own Pessoa only. Membership is checked inside each write. The browser uses the TV's existing per-day viewing and its scale, reporting past 90% (#1816) and reusing the returned day when the viewer chooses a rating. An Authorization header always selects the device path.
