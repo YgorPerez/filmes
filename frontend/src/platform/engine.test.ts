@@ -3,6 +3,7 @@ import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
+  progress,
   readPeople,
   makeEngine,
   type Engine,
@@ -2380,10 +2381,25 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     { ...direct, film: 'tt0000002' },
     { ...direct, url: 'http://unsafe.example' },
     direct,
-    { ...direct, url: 'https://media.example/backup.mp4' },
+    { ...direct, quality: 720, url: 'https://media.example/backup.mp4' },
   )
   const resolve = (changes: object = {}) =>
     api('resolver', deviceToken, { ...playback, ...changes })
+  for (const quality of [
+    null,
+    '720',
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
+    expect((await resolve({ quality })).status).toBe(400)
+  }
+  expect((await resolve({ quality: 1080 })).status).toBe(404)
+  expect(await (await resolve({ quality: 720 })).json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 1,
+  })
   const first = await resolve()
   expect(first.status).toBe(200)
   expect(first.headers.get('cache-control')).toContain('no-store')
@@ -2484,6 +2500,64 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await (await post('assistida', report)).json()).toEqual({
     film,
     watched: '2026-11-20',
+  })
+})
+
+function episodeReport(fixture: ReturnType<typeof useFixture>) {
+  const { engine } = tvPairingSetup(fixture)
+  const target = { household: tvCasa, film: 'tt9050703', season: 2, episode: 1 }
+  sources({ ...direct, ...target })
+  const report = (changes: object = {}, owner = tvOwner) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/assistida', {
+        method: 'POST',
+        headers: { origin: tvOrigin },
+        body: JSON.stringify({
+          ...target,
+          viewers: [{ person: owner.person }],
+          ...changes,
+        }),
+      }),
+      'assistida',
+      engine,
+      tvPairing(),
+      tvOrigin,
+      owner,
+    )
+  return { report, engine, target }
+}
+
+test('Finder playback: an ambiguous episode number cannot mark either episode', async () => {
+  const fixture = useFixture()
+  const db = new DatabaseSync(fixture.database)
+  try {
+    db.exec(
+      "INSERT INTO episodios VALUES ('tt9999876', 'tt9050703', 2, 1, 'Outra linha', 2017, 30)",
+    )
+  } finally {
+    db.close()
+  }
+  const { report } = episodeReport(fixture)
+  expect((await report()).ok).toBe(false)
+})
+
+test('Finder playback: retrying an episode marks only that episode for the signed-in viewer', async () => {
+  const { report, engine, target } = episodeReport(useFixture())
+  expect((await report({ viewers: [{ person: 'iara' }] })).ok).toBe(false)
+  expect((await report({ season: 1 })).ok).toBe(false)
+  expect((await report({}, { ...tvOwner, person: 'vera' })).ok).toBe(false)
+  expect((await report()).ok).toBe(true)
+  expect((await report()).ok).toBe(true)
+  const read = await engine.run(progress({ person: 'bruno' }))
+  expect(read.output).toMatchObject({
+    finished: expect.arrayContaining([
+      expect.objectContaining({
+        show: target.film,
+        watched: 1,
+        date: '2026-11-20',
+        last: expect.objectContaining({ episode: 'tt9050733' }),
+      }),
+    ]),
   })
 })
 

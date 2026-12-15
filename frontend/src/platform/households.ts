@@ -44,6 +44,9 @@ import {
   tvPosition,
   tvDebrid,
   playbackCredential,
+  showEpisodes,
+  markEpisodes,
+  requestToday,
   tvSession,
   tvSearch,
   tvShelves,
@@ -1493,7 +1496,7 @@ async function premiumize(
   }
 }
 
-const positive = (n: unknown) =>
+const positive = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 
 const validOffset = (n: unknown): n is number =>
@@ -1531,6 +1534,18 @@ function playbackSources({
   season?: unknown
   episode?: unknown
 }) {
+  return (
+    configuredSources()?.filter(
+      (s) =>
+        s.household === household &&
+        s.film === film &&
+        s.season === season &&
+        s.episode === episode,
+    ) ?? null
+  )
+}
+
+function configuredSources(): PlaybackSource[] | null {
   const config = process.env.FILMES_PLAYBACK_SOURCES
   if (config === undefined) return null
   let sources: unknown
@@ -1540,14 +1555,26 @@ function playbackSources({
     return null
   }
   if (!Array.isArray(sources)) return null
-  return sources.filter(
-    (s: unknown): s is PlaybackSource =>
-      object(s) &&
-      s.household === household &&
+  return sources.filter(object)
+}
+
+export function episodeHouseholds(
+  film: string,
+  members: readonly { household: string }[],
+) {
+  const houses = new Set(members.map((h) => h.household))
+  const available: Record<string, string> = {}
+  for (const s of configuredSources() ?? []) {
+    if (
       s.film === film &&
-      s.season === season &&
-      s.episode === episode,
-  )
+      typeof s.household === 'string' &&
+      houses.has(s.household) &&
+      positive(s.season) &&
+      positive(s.episode)
+    )
+      available[`${s.season}:${s.episode}`] ??= s.household
+  }
+  return available
 }
 
 export const hasFilmSource = (household: string, film: string) =>
@@ -1562,6 +1589,16 @@ const sameService = (
   key: string,
 ) => credential?.service === 'premiumize' && credential.key === key
 
+const validDownloadQuality = (
+  quality: unknown,
+): quality is number | undefined => quality === undefined || positive(quality)
+
+function sourcesForQuality(sources: PlaybackSource[], quality?: number) {
+  return quality === undefined
+    ? sources
+    : sources.filter((source) => source.quality === quality)
+}
+
 async function resolvePlayback(
   engine: Engine,
   token: string | null,
@@ -1569,7 +1606,8 @@ async function resolvePlayback(
   owner?: Owner,
 ) {
   const request = playbackRequest(body)
-  if (!request) return invalid()
+  const { quality } = body
+  if (!request || !validDownloadQuality(quality)) return invalid()
   const { household, attendees, from } = request
   const authorizePlayback = () =>
     engine.run(
@@ -1581,8 +1619,9 @@ async function resolvePlayback(
     return ['not_found', 'unknown_household'].includes(access.output.error.code)
       ? response({ error: 'unauthorized' }, 401)
       : response({ error: 'unavailable' }, 503)
-  const options = playbackSources(request)
-  if (!options) return response({ error: 'unavailable' }, 503)
+  const sources = playbackSources(request)
+  if (!sources) return response({ error: 'unavailable' }, 503)
+  const options = sourcesForQuality(sources, quality)
   return nextSource(options, from, access.output, async (key) => {
     const current = await authorizePlayback()
     return current.exitCode === 0 && sameService(current.output, key)
@@ -1684,6 +1723,61 @@ function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   )
 }
 
+function episodeTarget(body: Record<string, unknown>, owner: Owner) {
+  const target = playbackTarget(body)
+  const { season, episode, viewers } = body
+  if (
+    !target ||
+    !positive(season) ||
+    !positive(episode) ||
+    !soleViewer(viewers, owner) ||
+    !playbackSources({ ...target, season, episode })?.length
+  )
+    return null
+  return { ...target, season, episode }
+}
+
+async function watchEpisode(
+  engine: Engine,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
+  const target = episodeTarget(body, owner)
+  if (!target) return invalid()
+  const { season, episode } = target
+  const person = owner.person
+  const session = { owner: person }
+  const access = await engine.run(
+    playbackCredential(target.household, [person], null),
+    session,
+  )
+  if (access.exitCode !== 0) return result(access)
+  const show = target.film
+  const catalog = await engine.run(showEpisodes({ show }), session)
+  if (catalog.exitCode !== 0) return result(catalog)
+  const matches = catalog.output.episodes.filter(
+    (e) => e.season === season && e.number === episode,
+  )
+  if (matches.length !== 1) return invalid()
+  const [selected] = matches
+  const today = await engine.run(requestToday)
+  if (today.exitCode !== 0) return result(today)
+  const saved = await engine.run(
+    markEpisodes({
+      person,
+      show,
+      episodes: [selected.episode],
+      date: today.output,
+      source: 'Finder',
+      author: { name: owner.name, email: owner.email },
+    }),
+    session,
+  )
+  return saved.exitCode === 0
+    ? response({ watched: today.output })
+    : result(saved)
+}
+
 async function personalPlayback(
   engine: Engine,
   action: string,
@@ -1691,6 +1785,19 @@ async function personalPlayback(
   owner: Owner,
 ) {
   if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
+  if (body.season !== undefined || body.episode !== undefined)
+    return action === 'assistida'
+      ? watchEpisode(engine, body, owner)
+      : invalid()
+  return personalFilmPlayback(engine, action, body, owner)
+}
+
+async function personalFilmPlayback(
+  engine: Engine,
+  action: string,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
   const target = playbackTarget(body)
   if (!target || !hasFilmSource(target.household, target.film)) return invalid()
   const { household, film } = target

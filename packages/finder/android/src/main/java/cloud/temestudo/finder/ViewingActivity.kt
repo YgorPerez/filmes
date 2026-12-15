@@ -37,7 +37,8 @@ class ViewingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (token == null) return finish()
+        val offline = !isTelevision() && session.optBoolean("offline")
+        if (!offline && token == null) return finish()
         status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
         if (!isTelevision()) {
             if (!session.has("film")) return finish()
@@ -51,7 +52,13 @@ class ViewingActivity : Activity() {
                 addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
                 addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             })
-            play(session.getString("film"))
+            val film = session.getString("film")
+            if (offline) {
+                val file = DownloadStore(this).file(session.getString("person"), film) ?: return finish()
+                status.visibility = View.GONE
+                video.setVideoPath(file.absolutePath)
+                video.start()
+            } else play(film)
             return
         }
         val layout = LinearLayout(this).apply {
