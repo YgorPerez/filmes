@@ -21,7 +21,14 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
-import { finderClient, type Home, type Profile, type ShelfData } from './client'
+import {
+  finderClient,
+  phoneAction,
+  type PhonePlayback,
+  type Home,
+  type Profile,
+  type ShelfData,
+} from './client'
 import { Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -182,6 +189,16 @@ function PhoneRemote({
 }
 
 function Finder() {
+  const [playback, setPlayback] = useState<PhonePlayback>()
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlayback',
+      (data: string) => {
+        setPlayback(JSON.parse(data) as PhonePlayback)
+      },
+    )
+    return () => listener.remove()
+  }, [])
   const [household, setHousehold] = useState('')
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   const scroll = useRef<ScrollView>(null)
@@ -336,6 +353,7 @@ function Finder() {
                       onPress: () =>
                         void open(async () => {
                           await request('sair')
+                          setPlayback(undefined)
                           return home()
                         }),
                     },
@@ -355,6 +373,13 @@ function Finder() {
               household,
               attendees: [screen.person],
               film: id,
+              resume:
+                playback &&
+                playback.person === screen.person &&
+                playback.film === id &&
+                playback.position > 0
+                  ? playback
+                  : undefined,
               films: device.television
                 ? shelf.films.map(({ id, title }) => ({ id, title }))
                 : [],
@@ -388,7 +413,7 @@ function Finder() {
                 <Text style={label}>
                   {device.television
                     ? 'Assistir nesta TV'
-                    : 'Assistir neste celular'}
+                    : phoneAction(playback, screen.person, film.id)}
                 </Text>
               </Choice>
               {film.synopsis && <Text style={label}>{film.synopsis}</Text>}

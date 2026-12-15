@@ -1,6 +1,8 @@
 package cloud.temestudo.finder
 
+import android.app.Activity
 import android.content.Intent
+import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -22,14 +24,33 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val remote = LiveSocket { frame ->
         reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
     }
+    private var viewing = false
+    private val playback = object : BaseActivityEventListener() {
+        override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+            if (requestCode != 1857) return
+            viewing = false
+            if (resultCode == Activity.RESULT_OK)
+                data?.getStringExtra("playback")?.let {
+                    reactApplicationContext.emitDeviceEvent("FinderPlayback", it)
+                }
+        }
+    }
+    init { context.addActivityEventListener(playback) }
+
     override fun invalidate() {
+        reactApplicationContext.removeActivityEventListener(playback)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         worker.shutdownNow()
     }
 
     @ReactMethod fun view(body: String) {
         val activity = reactApplicationContext.currentActivity ?: return
-        activity.startActivity(Intent(activity, ViewingActivity::class.java).putExtra("viewing", body))
+        val intent = Intent(activity, ViewingActivity::class.java).putExtra("viewing", body)
+        if (activity.isTelevision()) activity.startActivity(intent)
+        else if (!viewing) {
+            viewing = true
+            activity.startActivityForResult(intent, 1857)
+        }
     }
 
     @ReactMethod fun control(action: String, body: String) {
