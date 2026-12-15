@@ -29,6 +29,7 @@ import { Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
   television: boolean
+  updates(manual: boolean): void
   view(body: string): void
   control(action: string, body: string): void
   call(action: string, body: string | null): Promise<string>
@@ -278,6 +279,7 @@ function Finder() {
       void Linking.getInitialURL().then((url) => {
         if (active && url) setTarget(readHandoff(url))
       })
+    device.updates(false)
     void home().then(
       (result) => {
         if (active) setScreen(result)
@@ -657,6 +659,11 @@ function Finder() {
       )}
       <View key={page} style={{ gap: 16 }}>
         {content()}
+        {['profiles', 'pair', 'error'].includes(screen.kind) && (
+          <Choice onPress={() => device.updates(true)}>
+            <Text style={label}>Versões e atualizações</Text>
+          </Choice>
+        )}
       </View>
     </ScrollView>
   )

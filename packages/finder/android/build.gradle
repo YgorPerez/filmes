@@ -7,7 +7,7 @@ android {
     namespace 'cloud.temestudo.finder'
     compileSdk 36
     buildFeatures { buildConfig true }
-    testOptions { unitTests.includeAndroidResources = true }
+    testOptions.unitTests.includeAndroidResources = true
     defaultConfig {
         applicationId 'cloud.temestudo.finder'
         minSdk 24
