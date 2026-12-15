@@ -82,6 +82,7 @@ class PhoneVideo(
 
     private var prepared: JSONObject? = null
     private var previous: Playback? = null
+    var onCompleted: (() -> Unit)? = null
     private var completed = false
     private var restoring: Int? = null
     private var playbackVersion = 0
@@ -110,7 +111,7 @@ class PhoneVideo(
         }
 
     fun prepare(source: JSONObject, resume: Int, failed: () -> Unit) {
-        previous = prepared?.let { Playback(it, requireNotNull(resultPosition), isPlaying) }
+        previous = prepared?.takeUnless { completed }?.let { Playback(it, requireNotNull(resultPosition), isPlaying) }
         prepared = null
         val last = previous
         load(Playback(source, last?.position ?: resume, last?.playing ?: true), failed, last)
@@ -149,6 +150,7 @@ class PhoneVideo(
             completed = true
             save(true)
             refreshAction()
+            onCompleted?.invoke()
         }
         replaceSource(source.getString("url"), playback.position, playback.playing)
     }

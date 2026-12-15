@@ -72,8 +72,20 @@ class ViewingActivity : Activity() {
             screen.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             setContentView(screen)
             if (offline) {
-                val file = DownloadStore(this).file(session.getString("person"), film) ?: return finish()
-                preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
+                val store = DownloadStore(this)
+                val person = session.getString("person")
+                var current = store.library(person).firstOrNull { it.id == film } ?: return finish()
+                fun startLocal() {
+                    val file = store.file(person, current.id) ?: return finish()
+                    preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
+                }
+                if (current.show != null) phone.onCompleted = advance@{
+                    current = store.library(person).firstOrNull {
+                        it.show == current.show && it.season == current.season && it.number == current.number + 1
+                    } ?: return@advance
+                    startLocal()
+                }
+                startLocal()
             } else play(film, session.optInt("resolution"))
             return
         }
