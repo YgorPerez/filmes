@@ -1,3 +1,4 @@
+import type { APIRequestContext } from '@playwright/test'
 import { finderClient } from '@filmes/finder/client'
 import { writeFileSync, rmSync } from 'node:fs'
 import { liveController, type RemoteFrame } from '@filmes/finder/live'
@@ -567,14 +568,21 @@ test('a phone signs in with Google and chooses a Casa on the same device', async
       expect.objectContaining({ person: 'bruno' }),
     ]),
   })
+  await expectPhonePlayback(page.request, headers)
+})
+
+async function expectPhonePlayback(
+  request: APIRequestContext,
+  headers: { authorization: string },
+) {
   const client = finderClient(async (path, data) => {
-    const result = await page.request.post('/api/tv/' + path, { headers, data })
+    const result = await request.post('/api/tv/' + path, { headers, data })
     return result.json()
   })
   const shelf = await client.shelf('bruno')
   const film = shelf?.films[0]?.id
   expect(film).toBeDefined()
-  const source = await page.request.post('/api/tv/resolver', {
+  const source = await request.post('/api/tv/resolver', {
     headers,
     data: {
       household,
@@ -585,13 +593,13 @@ test('a phone signs in with Google and chooses a Casa on the same device', async
     },
   })
   expect(source.status()).toBe(200)
-  expect(await source.json()).toMatchObject({
+  const playback = (await source.json()) as { url: string }
+  expect(playback).toMatchObject({
     qualities: [48, 96],
     resolution: 96,
   })
-  const { url: media } = (await source.json()) as { url: string }
-  const clip = await page.request.get(media, {
+  const clip = await request.get(playback.url, {
     headers: { Range: 'bytes=0-99' },
   })
   expect(clip.status()).toBe(206)
-})
+}

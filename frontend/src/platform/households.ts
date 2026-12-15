@@ -1528,12 +1528,42 @@ function playbackSources({
   )
 }
 
-const verifiedFile = (source: PlaybackSource) =>
-  source.service === 'premiumize' && source.verifiedCrossNetwork === true
-const sameService = (
-  credential: { service: string; key: string } | null,
-  key: string,
-) => credential?.service === 'premiumize' && credential.key === key
+type PlaybackCredential = { service: string; key: string } | null
+
+function authorizedSource(
+  source: PlaybackSource,
+  credential: PlaybackCredential,
+) {
+  if (source.service === undefined) {
+    const url = directLink(source.url, credential?.key)
+    return url ? { url } : null
+  }
+  if (
+    source.service === 'premiumize' &&
+    source.verifiedCrossNetwork === true &&
+    credential?.service === 'premiumize'
+  )
+    return { key: credential.key }
+  return null
+}
+
+function playbackQualities(
+  options: PlaybackSource[],
+  credential: PlaybackCredential,
+) {
+  const qualities = new Set<number>()
+  for (const source of options) {
+    if (
+      validResolution(source.resolution) &&
+      authorizedSource(source, credential)
+    )
+      qualities.add(source.resolution)
+  }
+  return [...qualities]
+}
+
+const sameService = (credential: PlaybackCredential, key: string) =>
+  credential?.service === 'premiumize' && credential.key === key
 
 async function resolvePlayback(
   engine: Engine,
@@ -1560,19 +1590,7 @@ async function resolvePlayback(
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
   const choices =
     body.qualities === true
-      ? [
-          ...new Set(
-            options
-              .filter((source) =>
-                source.service === undefined
-                  ? directLink(source.url, access.output?.key)
-                  : access.output?.service === 'premiumize' &&
-                    verifiedFile(source),
-              )
-              .map((source) => source.resolution)
-              .filter(validResolution),
-          ),
-        ]
+      ? playbackQualities(options, access.output)
       : undefined
   return nextSource(
     options,
@@ -1593,7 +1611,7 @@ const validResolution = (value: unknown): value is number =>
 async function nextSource(
   options: PlaybackSource[],
   from: number,
-  credential: { service: string; key: string } | null,
+  credential: PlaybackCredential,
   resolution: number | undefined,
   qualities: number[] | undefined,
   stillAuthorized: (key: string) => Promise<boolean>,
@@ -1601,31 +1619,32 @@ async function nextSource(
   const signal = AbortSignal.timeout(8000)
   for (const [offset, source] of options.slice(from).entries()) {
     if (resolution !== undefined && source.resolution !== resolution) continue
-    let url: string | null = null
-    if (source.service === undefined)
-      url = directLink(source.url, credential?.key)
-    else if (
-      verifiedFile(source) &&
-      !signal.aborted &&
-      credential?.service === 'premiumize'
-    ) {
-      url = await premiumize(source, credential.key, signal)
+    const authorized = authorizedSource(source, credential)
+    if (!authorized) continue
+    let url: string | null | undefined = authorized.url
+    if (authorized.key !== undefined) {
+      if (signal.aborted) continue
+      url = await premiumize(source, authorized.key, signal)
       // A provider round trip can outlive the grant or a service change.
-      if (!(await stillAuthorized(credential.key)))
+      if (!(await stillAuthorized(authorized.key)))
         return response({ error: 'unauthorized' }, 401)
     }
-    if (url)
-      return response({
-        url,
-        next: from + offset + 1,
-        qualities,
-        resolution:
-          qualities && validResolution(source.resolution)
-            ? source.resolution
-            : undefined,
-      })
+    if (url) return playbackResponse(url, from + offset + 1, source, qualities)
   }
   return response({ error: 'no_source' }, 404)
+}
+
+function playbackResponse(
+  url: string,
+  next: number,
+  source: PlaybackSource,
+  qualities: number[] | undefined,
+) {
+  if (!qualities) return response({ url, next })
+  const resolution = validResolution(source.resolution)
+    ? source.resolution
+    : undefined
+  return response({ url, next, qualities, resolution })
 }
 
 type Play = (
