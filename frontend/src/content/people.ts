@@ -6,6 +6,7 @@ import type {
   ChoiceSettingsJson,
   LinkWeightPreview,
   SeedGridFilters,
+  PlaybackProfileJson,
 } from '@filmes/engine'
 import { CHOICE_LINKS, type ChoiceLink } from './person-action'
 import { oneOf } from './form-fields'
@@ -191,6 +192,18 @@ export const readChoiceSettings = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appChoiceSettings } = await import('#/platform/people')
     return appChoiceSettings(context.owner, data)
+  })
+
+/** The full Finder TV audio and subtitle preferences for her or someone she keeps. */
+export const readAudioProfile = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((person: unknown) =>
+    typeof person === 'string' && person !== '' ? person : undefined,
+  )
+  .handler(async ({ context, data }): Promise<PlaybackProfileJson | null> => {
+    requireOwner(context.owner)
+    const { appAudioProfile } = await import('#/platform/people')
+    return appAudioProfile(context.owner, data)
   })
 
 /** What the preview of an elo weight asks: whose, which elo, which

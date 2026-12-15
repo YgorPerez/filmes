@@ -74,6 +74,9 @@ import {
   recommend,
   type RecommendRequest,
   previewLinkWeight,
+  audioProfile,
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
 import {
@@ -637,9 +640,35 @@ Amiga da faculdade.
       "---\nname: Ana\nopen_questions:\n- {text: Curte X?, date: '2026-01-01', skips: 1}\n- {text: curte x?, date: '2026-01-02', skips: 1}\n---\n",
       "pergunta aberta repetida: 'curte x?'",
     ],
+    [
+      'an audio_profile that is not a map',
+      '---\nname: Ana\naudio_profile: en\n---\n',
+      'audio_profile: informe um mapa',
+    ],
+    [
+      'an audio_profile with an unknown language',
+      '---\nname: Ana\naudio_profile:\n  subtitle_language: xx\n---\n',
+      'audio_profile: idioma de legenda inválido',
+    ],
   ]
 
   describe('reading the Pessoas', () => {
+    test('an audio_profile with some keys keeps the default in the others', async () => {
+      const fixture = useFixture()
+      write(
+        fixture,
+        'ana',
+        '---\nname: Ana\naudio_profile:\n  subtitle_size: large\n---\n',
+      )
+
+      expect(
+        (await fixture.ok(audioProfile({ person: 'ana' }))).profile,
+      ).toEqual({
+        ...DEFAULT_AUDIO_PROFILE,
+        subtitleSize: 'large',
+      })
+    })
+
     test.each(INVALID_FILES)('%s is invalid_data', async (_, text, message) => {
       const fixture = useFixture()
       write(fixture, 'ana', text)
@@ -1367,5 +1396,82 @@ describe('taste', () => {
         (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
       ).toEqual({})
     })
+  })
+
+  test('Perfil de reprodução: reads defaults and saves per-Pessoa preferences in her file', async () => {
+    const fixture = useFixture()
+
+    expect(await fixture.ok(audioProfile({ person: 'iara' }))).toEqual({
+      person: 'iara',
+      name: 'Iara',
+      profile: DEFAULT_AUDIO_PROFILE,
+    })
+
+    const profile = {
+      ...DEFAULT_AUDIO_PROFILE,
+      preferredAudioLanguage: 'en',
+      fallbackAudioLanguage: 'pt-BR',
+      subtitleLanguage: 'es',
+      subtitlesOnlyWhenAudioDiffers: false,
+      subtitleSize: 'large' as const,
+      subtitleStyle: 'yellow' as const,
+    }
+    await fixture.ok(audioProfileSet({ person: 'iara', profile }))
+
+    expect(await fixture.ok(audioProfile({ person: 'iara' }))).toEqual({
+      person: 'iara',
+      name: 'Iara',
+      profile,
+    })
+    expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
+      preferred_audio_language: 'en',
+      fallback_audio_language: 'pt-BR',
+      subtitle_language: 'es',
+      subtitles_only_when_audio_differs: false,
+      subtitle_size: 'large',
+      subtitle_style: 'yellow',
+    })
+  })
+
+  test('Perfil de reprodução: saving the same profile writes nothing, and the default leaves the file clean', async () => {
+    const fixture = useFixture()
+    const profile = { ...DEFAULT_AUDIO_PROFILE, subtitleSize: 'large' }
+
+    expect(
+      (await fixture.ok(audioProfileSet({ person: 'iara', profile }))).new,
+    ).toBe(true)
+    expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
+      subtitle_size: 'large',
+    })
+    expect(
+      (await fixture.ok(audioProfileSet({ person: 'iara', profile }))).new,
+    ).toBe(false)
+
+    await fixture.ok(
+      audioProfileSet({ person: 'iara', profile: DEFAULT_AUDIO_PROFILE }),
+    )
+    expect(frontmatter(fixture, 'iara').audio_profile).toBeUndefined()
+  })
+
+  test('Perfil de reprodução: rejects an unsupported language and subtitle style', async () => {
+    const fixture = useFixture()
+    const result = await fixture.run(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...DEFAULT_AUDIO_PROFILE, preferredAudioLanguage: 'xx' },
+      }),
+    )
+
+    expect(result.exitCode).toBe(2)
+    expect(JSON.stringify(result.output)).toContain('idioma')
+
+    const invalidStyle = await fixture.run(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...DEFAULT_AUDIO_PROFILE, subtitleStyle: 'purple' },
+      }),
+    )
+    expect(invalidStyle.exitCode).toBe(2)
+    expect(JSON.stringify(invalidStyle.output)).toContain('estilo de legenda')
   })
 })

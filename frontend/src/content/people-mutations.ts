@@ -14,6 +14,7 @@ import {
 } from './form-fields'
 import { createServerFn } from '@tanstack/react-start'
 import { requestContext, parameter } from '#/platform/form-post'
+import { audioProfileInput } from './audio-profile'
 
 const setupSkipInput = input({ step: 'passo' })
 type SetupSkipInput = ReturnType<typeof setupSkipInput.read>
@@ -172,6 +173,28 @@ const choiceSettingsMutation = createServerFn({ method: 'POST' })
 export const choiceSettingsSubmit = submit(
   choiceSettingsMutation,
   choiceSettingsInput.read,
+)
+
+const audioProfileMutation = createServerFn({ method: 'POST' })
+  .validator(audioProfileInput.decode)
+  .handler(async ({ data }) => {
+    const { serveAudioProfile } = await import('#/platform/people')
+    return serveAudioProfile({
+      ...requestContext(),
+      data: {
+        person: data.person ?? '',
+        preferredAudioLanguage: data.preferredAudioLanguage ?? '',
+        fallbackAudioLanguage: data.fallbackAudioLanguage ?? '',
+        subtitleLanguage: data.subtitleLanguage ?? '',
+        subtitlesOnlyWhenAudioDiffers: data.subtitlesOnlyWhenAudioDiffers ?? '',
+        subtitleSize: data.subtitleSize ?? '',
+        subtitleStyle: data.subtitleStyle ?? '',
+      },
+    })
+  })
+export const audioProfileSubmit = submit(
+  audioProfileMutation,
+  audioProfileInput.read,
 )
 
 const programsMutation = createServerFn({ method: 'POST' })
