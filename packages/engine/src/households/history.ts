@@ -269,6 +269,25 @@ export const tvDebrid = Effect.fnUntraced(function* (token: string) {
   return { debrid: yield* debridCredentialOf(h.slug) }
 })
 
+/** Server only. Never serialize this result into the playback response. */
+export const playbackCredential = Effect.fnUntraced(function* (
+  household: string,
+  attendees: readonly string[],
+  token: string | null,
+) {
+  if (token === null) {
+    yield* signedIn
+    const owner = yield* requester
+    if (!includesAll([owner], attendees)) return yield* denied()
+    yield* visible(household, owner)
+    return yield* debridCredentialOf(household)
+  }
+  const { h, members } = yield* paired(token)
+  if (h.slug !== household || !includesAll(members, attendees))
+    return yield* denied()
+  return yield* debridCredentialOf(h.slug)
+})
+
 export const tvShelves = Effect.fnUntraced(function* (
   token: string,
   person: string,
