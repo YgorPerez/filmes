@@ -193,6 +193,18 @@ function watched(video: HTMLVideoElement) {
   return video.duration > 0 && video.currentTime > video.duration * 0.9
 }
 
+async function reportViewing(
+  props: FilmPlayerProps,
+  day?: string,
+  rating?: number,
+): Promise<{ watched: string }> {
+  const response = await post(props, 'assistida', {
+    viewers: [{ person: props.person, rating }],
+    day,
+  })
+  return (await response.json()) as { watched: string }
+}
+
 function useViewing(
   props: FilmPlayerProps,
   save: (video: HTMLVideoElement) => void,
@@ -206,11 +218,7 @@ function useViewing(
     setSaving(true)
     setRetry(false)
     try {
-      const response = await post(props, 'assistida', {
-        viewers: [{ person: props.person, rating }],
-        day,
-      })
-      const { watched } = (await response.json()) as { watched: string }
+      const { watched } = await reportViewing(props, day, rating)
       setDay(rating ? undefined : watched)
       setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
     } catch {
