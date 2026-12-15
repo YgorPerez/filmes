@@ -17,6 +17,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  TextInput,
   Text,
   View,
   useWindowDimensions,
@@ -28,6 +29,7 @@ import {
   type Profile,
   type ShelfData,
 } from './client'
+import { TitleSearch, type TitleSearchField } from './title-search'
 import { Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -42,13 +44,23 @@ async function request(action: string, body?: { person: string }) {
   )
 }
 const client = finderClient(request)
+type Search = {
+  query: string
+  films?: readonly Film[]
+  status?: 'pending' | 'failed' | 'short'
+}
 type Screen =
   | { kind: 'start' }
   | { kind: 'error' }
   | Awaited<ReturnType<typeof client.startPhone>>
   | { kind: 'library'; person: string; name: string; films: Download[] }
-  | { kind: 'empty'; person: string }
-  | { kind: 'shelf'; shelf: ShelfData; film?: Film; person: string }
+  | {
+      kind: 'shelf'
+      shelf: ShelfData
+      film?: Film
+      person: string
+      search?: Search
+    }
 
 function Choice({
   onPress,
@@ -81,6 +93,37 @@ function Choice({
   )
 }
 const label = { color: 'white', fontSize: 18 }
+// Android TV skips EditText during directional navigation. Let the remote
+// select a normal focus target before opening the system keyboard.
+function SearchField({ field }: { field: TitleSearchField }) {
+  const [editing, setEditing] = useState(false)
+  if (device.television && !editing)
+    return (
+      <Choice onPress={() => setEditing(true)}>
+        <Text style={label}>{field.value || field.placeholder}</Text>
+      </Choice>
+    )
+  return (
+    <TextInput
+      autoFocus={device.television}
+      onBlur={() => setEditing(false)}
+      accessibilityLabel={field.label}
+      placeholder={field.placeholder}
+      placeholderTextColor="#d8ccd0"
+      maxLength={120}
+      returnKeyType="search"
+      value={field.value}
+      onChangeText={field.change}
+      onSubmitEditing={(event) => field.search(event.nativeEvent.text)}
+      style={{
+        ...label,
+        padding: 12,
+        backgroundColor: '#2c1f28',
+      }}
+    />
+  )
+}
+
 function Cover({ film }: { film: Film }) {
   return film.poster ? (
     <Image
@@ -205,10 +248,25 @@ function Finder() {
   const [household, setHousehold] = useState('')
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   const scroll = useRef<ScrollView>(null)
-  const page = screen.kind === 'shelf' && screen.film ? 'film' : screen.kind
+  const offset = useRef(0)
+  const page =
+    screen.kind !== 'shelf'
+      ? screen.kind
+      : screen.film
+        ? 'film'
+        : screen.search
+          ? 'search'
+          : 'shelf'
+  const previous = useRef(page)
   useEffect(() => {
-    if (!device.television && page === 'film')
-      scroll.current?.scrollTo({ y: 0, animated: false })
+    if (!device.television) {
+      if (previous.current !== 'film' && page !== 'film') offset.current = 0
+      scroll.current?.scrollTo({
+        y: page === 'film' ? 0 : offset.current,
+        animated: false,
+      })
+    }
+    previous.current = page
   }, [page])
   const { width } = useWindowDimensions()
   const gutter = Platform.isTV ? 48 : 20
@@ -255,10 +313,13 @@ function Finder() {
       downloads()
       return true
     }
-    if (screen.kind !== 'shelf' && screen.kind !== 'empty') return false
-    if (screen.kind === 'shelf' && screen.film)
+    if (screen.kind !== 'shelf') return false
+    if (screen.film) {
       setScreen({ ...screen, film: undefined })
-    else setScreen({ kind: 'profiles', profiles, household })
+    } else if (screen.search) {
+      setSelected(undefined)
+      setScreen({ ...screen, search: undefined })
+    } else setScreen({ kind: 'profiles', profiles, household })
     return true
   }
   useEffect(() => {
@@ -375,8 +436,6 @@ function Finder() {
             />
           </>
         )
-      case 'empty':
-        return button('Sem filmes. Voltar aos perfis', back)
       case 'pair':
         return (
           <>
@@ -431,9 +490,14 @@ function Finder() {
                     setHousehold(screen.household)
                     setSelected(undefined)
                     const shelf = await client.shelf(person)
-                    return shelf
-                      ? { kind: 'shelf', shelf, person }
-                      : { kind: 'empty', person }
+                    return {
+                      kind: 'shelf',
+                      shelf: shelf ?? {
+                        title: 'Sem filmes nas Prateleiras',
+                        films: [],
+                      },
+                      person,
+                    }
                   })
                 }
               >
@@ -445,7 +509,30 @@ function Finder() {
           </>
         )
       case 'shelf': {
-        const { shelf, film } = screen
+        const { shelf, film, search } = screen
+        const films = search ? (search.films ?? []) : shelf.films
+        const title = search ? 'Busca' : shelf.title
+        function submit(query: string) {
+          if (screen.kind !== 'shelf') return
+          setSelected(undefined)
+          if (query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) {
+            setScreen({ ...screen, search: { query, status: 'short' } })
+            return
+          }
+          const pending = {
+            ...screen,
+            search: { query, status: 'pending' as const },
+          }
+          setScreen(pending)
+          const finish = (result: Search) =>
+            setScreen((current) =>
+              current === pending ? { ...screen, search: result } : current,
+            )
+          void client.search(screen.person, query).then(
+            (films) => finish({ query, films }),
+            () => finish({ query, status: 'failed' }),
+          )
+        }
         const view = (id?: string) =>
           device.view(
             JSON.stringify({
@@ -453,14 +540,16 @@ function Finder() {
               attendees: [screen.person],
               film: id,
               films: device.television
-                ? shelf.films.map(({ id, title }) => ({ id, title }))
+                ? films
+                    .filter((item) => item.kind !== 'show')
+                    .map(({ id, title }) => ({ id, title }))
                 : [],
             }),
           )
         if (film)
           return (
             <>
-              {button('Voltar para ' + shelf.title, back)}
+              {button('Voltar para ' + title, back)}
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 {film.poster && (
                   <View style={{ width: Math.min(180, width / 3) }}>
@@ -471,8 +560,17 @@ function Finder() {
                   heading="h1"
                   film={{
                     ...film,
+                    originalTitle:
+                      film.originalTitle === film.title
+                        ? null
+                        : film.originalTitle,
                     facts: [
+                      film.kind === 'show' && 'Série',
                       film.year,
+                      film.seasons &&
+                        (film.seasons === 1
+                          ? '1 temporada'
+                          : film.seasons + ' temporadas'),
                       film.runtimeMinutes && film.runtimeMinutes + ' min',
                       film.genres?.join(', '),
                     ]
@@ -481,14 +579,16 @@ function Finder() {
                   }}
                 />
               </View>
-              <Choice onPress={() => view(film.id)}>
-                <Text style={label}>
-                  {device.television
-                    ? 'Assistir nesta TV'
-                    : 'Assistir neste celular'}
-                </Text>
-              </Choice>
-              {!device.television && (
+              {film.kind !== 'show' && (
+                <Choice onPress={() => view(film.id)}>
+                  <Text style={label}>
+                    {device.television
+                      ? 'Assistir nesta TV'
+                      : 'Assistir neste celular'}
+                  </Text>
+                </Choice>
+              )}
+              {film.kind !== 'show' && !device.television && (
                 <DownloadOptions
                   key={film.id}
                   open={downloads}
@@ -530,24 +630,79 @@ function Finder() {
         return (
           <>
             <Choice onPress={back}>
-              <Text style={label}>Voltar aos perfis</Text>
+              <Text style={label}>
+                {search ? 'Voltar às Prateleiras' : 'Voltar aos perfis'}
+              </Text>
             </Choice>
-            <Text accessibilityRole="header" style={label}>
-              {shelf.title}
-            </Text>
-            {device.television && (
-              <Choice onPress={() => view()}>
-                <Text style={label}>Receber do celular</Text>
-              </Choice>
+            {search ? (
+              <>
+                <TitleSearch
+                  value={search.query}
+                  change={(query) =>
+                    setScreen({ ...screen, search: { query } })
+                  }
+                  submit={submit}
+                >
+                  {(field) => (
+                    <>
+                      <SearchField field={field} />
+                      <Choice
+                        preferred={!films.length}
+                        onPress={() => field.search()}
+                      >
+                        <Text style={label}>
+                          {search.status === 'failed'
+                            ? 'Tentar novamente'
+                            : 'Buscar'}
+                        </Text>
+                      </Choice>
+                    </>
+                  )}
+                </TitleSearch>
+                {search.status === 'pending' && (
+                  <View style={{ height: 90, backgroundColor: '#2c1f28' }} />
+                )}
+                {search.status === 'short' && (
+                  <Text style={label}>
+                    Digite pelo menos duas letras ou números.
+                  </Text>
+                )}
+                {search.status === 'failed' && (
+                  <Text style={label}>Não foi possível buscar agora.</Text>
+                )}
+                {search.films?.length === 0 && (
+                  <Text style={label}>Nenhum filme ou série encontrado.</Text>
+                )}
+              </>
+            ) : (
+              <>
+                <Choice
+                  preferred={!films.length}
+                  onPress={() => {
+                    setSelected(undefined)
+                    setScreen({ ...screen, search: { query: '' } })
+                  }}
+                >
+                  <Text style={label}>Buscar filmes e séries</Text>
+                </Choice>
+                <Text accessibilityRole="header" style={label}>
+                  {title}
+                </Text>
+                {device.television && (
+                  <Choice onPress={() => view()}>
+                    <Text style={label}>Receber do celular</Text>
+                  </Choice>
+                )}
+              </>
             )}
             <Shelf
-              films={shelf.films}
+              films={films}
               grid={(items, render) => items.map(render)}
               card={(item) => (
                 <Choice
                   key={item.id}
                   width={cardWidth}
-                  preferred={item.id === (selected ?? shelf.films[0].id)}
+                  preferred={item.id === (selected ?? films[0]?.id)}
                   onPress={() => {
                     setSelected(item.id)
                     setScreen({ ...screen, film: item })
@@ -555,8 +710,12 @@ function Finder() {
                 >
                   <Cover film={item} />
                   <Text style={label}>{item.title}</Text>
-                  {item.year != null && (
-                    <Text style={{ color: '#d8ccd0' }}>{item.year}</Text>
+                  {(search || item.year != null) && (
+                    <Text style={{ color: '#d8ccd0' }}>
+                      {search && (item.kind === 'show' ? 'Série' : 'Filme')}
+                      {search && item.year != null && ' · '}
+                      {item.year}
+                    </Text>
                   )}
                 </Choice>
               )}
@@ -569,6 +728,13 @@ function Finder() {
   return (
     <ScrollView
       ref={scroll}
+      onScroll={
+        page === 'shelf' || page === 'search'
+          ? (event) => {
+              offset.current = event.nativeEvent.contentOffset.y
+            }
+          : undefined
+      }
       key={device.television ? page : screen.kind}
       style={{ backgroundColor: '#130c10' }}
       contentContainerStyle={{
@@ -580,14 +746,13 @@ function Finder() {
       <Text style={{ color: '#ff779e', fontSize: 24, fontWeight: 'bold' }}>
         Finder
       </Text>
-      {(screen.kind === 'shelf' || screen.kind === 'empty') &&
-        !device.television && (
-          <PhoneRemote
-            film={screen.kind === 'shelf' ? screen.film : undefined}
-            household={household}
-            person={screen.person}
-          />
-        )}
+      {screen.kind === 'shelf' && !device.television && (
+        <PhoneRemote
+          film={screen.film?.kind === 'show' ? undefined : screen.film}
+          household={household}
+          person={screen.person}
+        />
+      )}
       <View key={page} style={{ gap: 16 }}>
         {content()}
       </View>

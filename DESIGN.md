@@ -196,6 +196,10 @@ Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e a f
 
 Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o resto é neutro.
 
+### Legendas do vídeo
+
+A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc34a`) para as legendas. Essas cores seguem o Finder TV e valem só sobre o vídeo, nos dois temas.
+
 ### Primary
 
 - **Veludo** (brand; dark-brand): a ação principal da tela (um botão por tela), o "Ver N filmes" da folha. Texto em on-brand (branco): 7,5:1 no claro, 5,0:1 no escuro. No escolhido (`chosen.ts`) e no chip incluído, só o contorno, em volta do veludo claro (#1350).

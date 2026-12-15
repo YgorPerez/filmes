@@ -1,3 +1,4 @@
+import { hasFilmSource } from './households'
 import {
   contentNotes,
   type ContentNotes,
@@ -8,6 +9,8 @@ import {
   favoritedBy,
   filmPage,
   playbackPosition,
+  audioProfile,
+  listHouseholds,
   friendsWatched,
   listsWithFilm,
   watchProviders,
@@ -353,12 +356,17 @@ async function filmPageFor(
       : await run(filmPage({ id, viewer }), { owner: viewer })
   if (outcome.exitCode === 0) {
     const page = outcome.output
-    if (viewer && page.viewer && process.env.FILMES_PLAYBACK_SOURCES) {
-      const saved = await run(playbackPosition(id), { owner: viewer })
-      if (saved.exitCode === 0 && saved.output)
+    if (
+      viewer &&
+      page.viewer &&
+      page.kind === 'film' &&
+      process.env.FILMES_PLAYBACK_SOURCES
+    ) {
+      const playback = await filmPlayback(run, id, viewer)
+      if (playback)
         return {
           ...page,
-          viewer: { ...page.viewer, playbackPosition: saved.output },
+          viewer: { ...page.viewer, playbackPosition: playback },
         }
     }
     return page
@@ -366,6 +374,41 @@ async function filmPageFor(
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
   logEngineError(outcome)
   return null
+}
+
+function playableHousehold(
+  houses: readonly { household: string }[],
+  film: string,
+  saved?: string,
+) {
+  const available = houses.filter((h) => hasFilmSource(h.household, film))
+  return (
+    available.find((h) => h.household === saved)?.household ??
+    available[0]?.household
+  )
+}
+
+async function filmPlayback(run: Engine['run'], id: string, viewer: string) {
+  const owner = { owner: viewer }
+  const [saved, houses, audio] = await Promise.all([
+    run(playbackPosition(id), owner),
+    run(listHouseholds({}), owner),
+    run(audioProfile({ person: viewer }), owner),
+  ])
+  if (houses.exitCode !== 0 || saved.exitCode !== 0 || audio.exitCode !== 0)
+    return undefined
+  const household = playableHousehold(
+    houses.output.households,
+    id,
+    saved.output?.household,
+  )
+  return household
+    ? {
+        household,
+        position: saved.output?.position ?? 0,
+        profile: audio.output.profile,
+      }
+    : undefined
 }
 
 /** The page for the app: the process's engine, the logged-in Dono or

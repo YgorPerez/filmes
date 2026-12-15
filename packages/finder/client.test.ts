@@ -184,3 +184,16 @@ await test('a revoked phone still offers local playback before another account c
     revoked: true,
   })
 })
+
+await test('a viewer can find a show, get no matches or retry a failed search', async () => {
+  const show = { id: 'tt9050701', title: 'Vila Serena', kind: 'show' }
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'buscar')
+    assert.equal(body?.person, 'bruno')
+    if (body?.query === 'offline') throw new Error('offline')
+    return { films: body?.query === 'Vila' ? [show] : [] }
+  })
+  assert.deepEqual(await client.search('bruno', ' Vila '), [show])
+  assert.deepEqual(await client.search('bruno', 'zzzz'), [])
+  await assert.rejects(client.search('bruno', 'offline'), /offline/)
+})

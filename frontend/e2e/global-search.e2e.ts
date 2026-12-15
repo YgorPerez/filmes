@@ -30,6 +30,17 @@ test('Bruno types a title in Explorar and the grid narrows to it', async ({
     page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
   ).toHaveCount(0)
   await snap(page, info, 'busca-explorar')
+  const result = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+  await result.press('Enter')
+  const sheet = page.getByRole('dialog').filter({ hasText: 'O Farol de Areia' })
+  await expect(sheet).toBeVisible()
+  await snap(page, info, 'ficha')
+  await page.goBack()
+  await expect(sheet).toHaveCount(0)
+  await expect(page).toHaveURL(/explorar[?]q=farol$/)
+  await expect(box(page)).toHaveValue('farol')
+  await expect(result).toBeFocused()
+  await snap(page, info, 'volta')
 })
 
 test('the people the search finds lead to their page', async ({ page }) => {
@@ -94,3 +105,24 @@ test.describe('without the JavaScript', () => {
     ).toHaveAttribute('href', '/filme/tt9000101')
   })
 })
+
+test(
+  'a show opens from search and Back keeps the series filter',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?tipo=serie&q=vila')
+    const result = page.getByRole('link', { name: 'Vila Serena (2019)' })
+    await reactHydrated(box(page))
+    if (isMobile) await result.tap()
+    else await result.click()
+    const sheet = page.getByRole('dialog').filter({ hasText: 'Vila Serena' })
+    await expect(sheet).toBeVisible()
+    await snap(page, info, 'serie')
+    await page.goBack()
+    await expect(sheet).toHaveCount(0)
+    await expect(box(page)).toHaveValue('vila')
+    await expect(result).toBeVisible()
+    await expect(page).toHaveURL(/tipo=serie/)
+  },
+)

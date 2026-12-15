@@ -17,13 +17,14 @@ export type ShelfData = { title: string; films: readonly Film[] }
 
 type Request = (
   action:
+    | 'buscar'
     | 'perfis'
     | 'prateleiras'
     | 'codigo'
     | 'token'
     | 'downloads'
     | 'download',
-  body?: { person: string },
+  body?: { person: string; query?: string },
 ) => Promise<unknown>
 
 export type Downloads = {
@@ -105,6 +106,14 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    async search(person: string, query: string) {
+      const { films } = (await request('buscar', {
+        person,
+        query: query.trim(),
+      })) as ShelfData
+      if (!Array.isArray(films)) throw new Error('Invalid search response')
+      return films
     },
     async shelf(person: string) {
       const { shelves } = (await request('prateleiras', { person })) as {

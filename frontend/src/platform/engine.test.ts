@@ -2186,6 +2186,29 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   expect((await api('token', pollToken)).status).toBe(410)
 })
 
+test('Finder TV: a paired member searches films and shows outside shelves', async () => {
+  const { api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
+  const search = (query: string, person = 'iara', token = deviceToken) =>
+    api('buscar', token, { person, query })
+  expect(await (await search('farol')).json()).toMatchObject({
+    films: [
+      { id: 'tt9000101', kind: 'film' },
+      { id: 'tt9053502', kind: 'film' },
+    ],
+  })
+  expect(await (await search('Vila Serena')).json()).toMatchObject({
+    films: [{ id: 'tt9050701', title: 'Vila Serena', kind: 'show' }],
+  })
+  expect(await (await search('zzzzzz')).json()).toEqual({ films: [] })
+  expect((await search('farol', 'vera')).status).toBe(400)
+  expect((await search('farol', 'iara', 'invalid')).status).toBe(401)
+})
+
 test('Finder TV: the bearer opens shelves and a session, confirms the film and records the selected viewers', async () => {
   const { api, start, act } = tvPairingSetup(useFixture())
   const { code, pollToken } = await start()
@@ -2366,6 +2389,60 @@ test('Finder playback: a same-origin personal session resolves only its own prof
     (await resolve({ ...tvOwner, person: 'vera' }, tvOrigin, ['vera'])).status,
   ).toBe(401)
   expect((await resolve(tvOwner, tvOrigin, ['iara'])).status).toBe(401)
+})
+
+test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
+  const { engine } = tvPairingSetup(useFixture())
+  const film = 'tt9000102'
+  sources({ ...direct, film })
+  const post = (
+    action: string,
+    data: object,
+    headers: Record<string, string> = {},
+  ) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/' + action, {
+        method: 'POST',
+        headers: { origin: tvOrigin, ...headers },
+        body: JSON.stringify({ household: tvCasa, film, ...data }),
+      }),
+      action,
+      engine,
+      tvPairing(),
+      tvOrigin,
+      tvOwner,
+    )
+  const position = { person: 'bruno', position: 15000 }
+  const report = { viewers: [{ person: 'bruno' }] }
+  expect(
+    (await post('posicao', position, { origin: 'https://other.example' }))
+      .status,
+  ).toBe(403)
+  expect(
+    (await post('assistida', report, { authorization: 'Bearer invalid' }))
+      .status,
+  ).toBe(401)
+  expect((await post('posicao', { ...position, person: 'iara' })).ok).toBe(
+    false,
+  )
+  expect(
+    (
+      await post('assistida', {
+        viewers: [...report.viewers, { person: 'iara' }],
+      })
+    ).ok,
+  ).toBe(false)
+  expect((await post('assistida', { ...report, household: 'other' })).ok).toBe(
+    false,
+  )
+  expect(await (await post('posicao', position)).json()).toEqual({
+    film,
+    position: 15000,
+  })
+  expect(await (await post('assistida', report)).json()).toEqual({
+    film,
+    watched: '2026-11-20',
+  })
 })
 
 function premiumizeFixture(key: string, link: string) {
