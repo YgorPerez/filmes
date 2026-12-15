@@ -9,15 +9,20 @@
 # script only adds: a swap file, the `/opt/filmes` folders (the volume with `db/` for the
 # database versions, `backups/` for the nightly copies of users.sqlite, and
 # room for `auth.sqlite` and `users.sqlite`), a temporary vhost on port 80
-# that only serves certbot's challenge for cinema.temestudo.cloud, and that
-# certificate, by webroot, and the VAPID key for web push in `app.env`. It
+# that only serves certbot's challenge for finder.temestudo.cloud while no
+# live vhost does, and the certificate, by webroot, for finder.temestudo.cloud
+# and cinema.temestudo.cloud (the old name, which redirects to it, #1807),
+# and the VAPID key for web push in `app.env`. It
 # installs Docker, Nginx and certbot only when one is missing, never upgrades them, and touches no other site's file, port or
 # container. The real vhost comes with the first deploy (`vps.ts`). It can run
 # again: what is already done stays as it is.
 set -euo pipefail
 
 EMAIL=${1:?"Usage: bash -s -- <e-mail for the certificate notices>"}
-HOST=cinema.temestudo.cloud
+HOST=finder.temestudo.cloud
+# The name before the Finder (#1807): the same certificate covers it, so its
+# 301 keeps working on https.
+OLD_HOST=cinema.temestudo.cloud
 ROOT=/opt/filmes
 ACME=$ROOT/acme
 CERT=/etc/letsencrypt/live/$HOST/fullchain.pem
@@ -80,14 +85,19 @@ fi
 if [ -f "$CERT" ]; then
   echo "The certificate for $HOST already exists."
 else
-  if [ ! -e /etc/nginx/sites-enabled/filmes.conf ]; then
-    # Before the first deploy. No default_server: temestudo's vhost has it.
+  # Before the first deploy, or before the first deploy of the Finder's
+  # vhost, which the live filmes.conf of cinema.temestudo.cloud does not
+  # serve yet. That one still serves $OLD_HOST's challenge from the same
+  # webroot. No default_server: temestudo's vhost has it.
+  if ! grep -qs "server_name $HOST" /etc/nginx/sites-enabled/filmes.conf; then
+    NAMES=$HOST
+    [ -e /etc/nginx/sites-enabled/filmes.conf ] || NAMES="$HOST $OLD_HOST"
     cat > /etc/nginx/sites-available/filmes-acme.conf <<EOF
-# Temporary, until the first deploy installs filmes.conf.
+# Temporary, until the deploy installs the Finder's filmes.conf.
 server {
   listen 80;
   listen [::]:80;
-  server_name $HOST;
+  server_name $NAMES;
   access_log off;
   location ^~ /.well-known/acme-challenge/ { root $ACME; }
   location / { return 503; }
@@ -102,7 +112,9 @@ EOF
     fi
     systemctl reload nginx
   fi
-  certbot certonly --webroot -w "$ACME" --cert-name "$HOST" -d "$HOST" \
+  DOMAINS=(-d "$HOST")
+  if getent hosts "$OLD_HOST" >/dev/null; then DOMAINS+=(-d "$OLD_HOST"); fi
+  certbot certonly --webroot -w "$ACME" --cert-name "$HOST" "${DOMAINS[@]}" \
     --email "$EMAIL" --agree-tos --no-eff-email -n \
     --deploy-hook 'systemctl reload nginx'
 fi

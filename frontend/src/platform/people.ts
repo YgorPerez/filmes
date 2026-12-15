@@ -51,6 +51,9 @@ import {
   type TasteSummary,
   choiceSettings,
   choiceSettingsSet,
+  audioProfile,
+  audioProfileSet,
+  type PlaybackProfileJson,
   previewLinkWeight,
   type ChoiceSettingsJson,
   type Link,
@@ -95,6 +98,10 @@ import {
   RATING_SCREEN_SOURCE,
   REWATCH_TEXT,
 } from '@filmes/engine'
+import {
+  audioProfilePathOf,
+  parseAudioProfileForm,
+} from '#/content/audio-profile'
 import type {
   PersonActionInput,
   PersonActionCommand,
@@ -1891,6 +1898,19 @@ async function linkWeightPreview(
 export const appChoiceSettings = (owner: Owner, person?: string) =>
   choiceSettingsPage(appEngine(), owner, person)
 
+/** A Pessoa's Finder TV preferences, or those of a Pessoa she keeps. */
+export const appAudioProfile = async (
+  owner: Owner,
+  person: string = owner.person,
+): Promise<PlaybackProfileJson | null> => {
+  const outcome = await appEngine().run(audioProfile({ person }), {
+    owner: owner.person,
+  })
+  if (outcome.exitCode === 0) return outcome.output
+  logEngineError(outcome)
+  return null
+}
+
 export const appLinkWeightPreview = (
   owner: Owner,
   ask: Parameters<typeof linkWeightPreview>[2],
@@ -1899,6 +1919,42 @@ export const appLinkWeightPreview = (
 export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
   const { owner, origin } = await identity(request.http)
   return choiceSettingsAction(request, owner, appEngine(), origin)
+}
+
+/** Saves the complete audio and subtitle profile for the signed-in Dono or a Pessoa she keeps. */
+export const serveAudioProfile = async (request: {
+  http: Request
+  headers: Headers
+  data: {
+    person: string
+    preferredAudioLanguage: string
+    fallbackAudioLanguage: string
+    subtitleLanguage: string
+    subtitlesOnlyWhenAudioDiffers: string
+    subtitleSize: string
+    subtitleStyle: string
+  }
+}) => {
+  const { owner, origin } = await identity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const data = request.data
+  const profile = parseAudioProfileForm(data)
+  const saved = await appEngine().run(
+    audioProfileSet({
+      author: ownerAuthor(poster),
+      person: data.person || poster.person,
+      profile,
+    }),
+    { owner: poster.person },
+  )
+  const person = data.person || poster.person
+  const path = audioProfilePathOf(person === poster.person ? undefined : person)
+  if (saved.exitCode === 0) return destination(`${path}?feito=salvo`)
+  if (saved.output.error.code === 'invalid_usage')
+    return destination(`${path}?erro=invalido`)
+  logEngineError(saved)
+  return destination(`${path}?erro=${failureOf(saved)}`)
 }
 
 // Só o que temos on the forms (#500): the services a Session asks for, as Nova Sessão, the edit form and the Casa's

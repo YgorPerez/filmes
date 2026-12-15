@@ -716,8 +716,12 @@ export const GALLERY = {
   searchEmptyHint: 'A busca soma com os filtros ligados.',
   /** The people the search finds, over the covers (#1478). */
   people: 'Pessoas',
-  /** The rating mode, from the grid (#1478). */
-  rate: 'Dar notas',
+  /** The mode switch (#1803): Explorar and its rating mode. */
+  modes: {
+    label: 'Explorar ou dar notas',
+    explore: 'Explorar',
+    rate: 'Dar notas',
+  },
   sorts: {
     votos: 'Mais votados',
     prevista: 'Nota prevista',

@@ -30,6 +30,7 @@ import {
   choicePathOf,
   type ShowDone,
 } from '#/content/person-action'
+import { audioProfilePathOf } from '#/content/audio-profile'
 import type { PersonEntry, PersonPage } from '#/platform/people'
 import {
   type PeopleRefusal,
@@ -2442,6 +2443,12 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
         className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
       >
         {choice.link}
+      </AppLink>
+      <AppLink
+        href={audioProfilePathOf(own ? undefined : page.person)}
+        className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
+      >
+        Ajustar áudio e legendas
       </AppLink>
     </div>
   )

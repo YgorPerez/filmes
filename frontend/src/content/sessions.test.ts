@@ -14,6 +14,8 @@ import {
   parseRatingMode,
   ratingModeHref,
   ratingModeSearch,
+  exploreModeHref,
+  rateModeHref,
   parseSeen,
   parseProgramAction,
   programSaveAsked,
@@ -160,6 +162,40 @@ describe('sessions', () => {
       expect(ratingModeSearch({ sagas: 'nao' })).toEqual({})
       expect(ratingModeHref({ pessoa: 'teo', sagas: 'sim' })).toBe(
         '/galeria/avaliar?pessoa=teo&sagas=sim',
+      )
+    })
+  })
+
+  describe('the mode switch (#1803)', () => {
+    it('takes Explorar to Dar notas with every filter but Já vi and Onde assistir', () => {
+      expect(
+        rateModeHref({
+          q: 'cais',
+          genero: 'Drama',
+          'sem-decada': 1990,
+          ordem: 'nota',
+          curadoria: 'criterion',
+          visto: 'sim',
+          servico: '8',
+          'sem-servico': '337',
+          oferta: 'aluguel',
+        }),
+      ).toBe(
+        '/galeria/avaliar?q=cais&genero=Drama&sem-decada=1990&curadoria=criterion&ordem=nota',
+      )
+    })
+
+    it('takes Dar notas back to Explorar with the same filters', () => {
+      const search = ratingModeSearch({
+        q: 'cais',
+        genero: 'Drama',
+        ordem: 'nota',
+        pessoa: 'teo',
+        feito: '3',
+        sagas: 'sim',
+      })
+      expect(exploreModeHref(search)).toBe(
+        '/explorar?q=cais&genero=Drama&ordem=nota',
       )
     })
   })
