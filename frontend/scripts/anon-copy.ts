@@ -94,6 +94,7 @@ const USERS_TABLES = new Set([
   'person_access',
   'claim_links',
   'erasures',
+  'household_debrid',
   'schema_migrations',
 ])
 
