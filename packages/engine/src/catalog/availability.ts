@@ -663,6 +663,19 @@ const fillGenome = (
     )
   })
 
+// Match the compact schema's source ordering, including identical sources.
+function genomeSources(genome: Dump, latest: Dump | undefined) {
+  const primary = sourceOf(genome)
+  const extra = latest && sourceOf(latest)
+  const order = extra ? compareTuple(primary, extra) : 0
+  return {
+    primary,
+    extra,
+    primaryId: order > 0 ? 1 : 0,
+    extraId: order < 0 ? 1 : 0,
+  }
+}
+
 /** `carregar`: nothing without ml-32m in the manifest (the manifest check
  * already asked for both GroupLens dumps together). */
 export const loadReview = (
@@ -679,11 +692,7 @@ export const loadReview = (
     )
     const genome = dumps.get(GENOME)!
     const latest = dumps.get(ML_LATEST)
-    const primary = sourceOf(genome)
-    const extra = latest && sourceOf(latest)
-    const order = extra ? compareTuple(primary, extra) : 0
-    const primaryId = order > 0 ? 1 : 0
-    const extraId = order < 0 ? 1 : 0
+    const { primary, extra, primaryId, extraId } = genomeSources(genome, latest)
     const ids = yield* timedPart(
       '11_catalogo_real:review:genome',
       loadGenome(db, dumpPath(catalog, GENOME, genome), {
@@ -702,7 +711,7 @@ export const loadReview = (
         ),
       )
     if (ids.size === 0) return
-    if (extra && order !== 0) {
+    if (extra && primaryId !== extraId) {
       const inserted = yield* db.run(
         'INSERT INTO genoma_fontes SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM genoma_relevancias WHERE fonte_id = ?)',
         extraId,
