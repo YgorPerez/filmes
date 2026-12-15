@@ -597,7 +597,7 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
 })
 
 // "Quero ver" (#566): a Dono of this test alone puts the first film of the
-// grid on her Lista do filmes from the poster's bookmark (#1043); "Na minha
+// grid on her Lista do Finder from the poster's bookmark (#1043); "Na minha
 // lista" shows it; taking it off, it leaves that filter.
 test('“Quero ver” puts a film on her list and takes it off', async ({
   page,

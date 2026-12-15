@@ -1,6 +1,7 @@
 import type { ReactNode, ComponentProps, MouseEvent } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
+import { Logo } from './ds/logo'
 import { SHELL, goesBack } from './came-from'
 import { Link, useRouter } from '@tanstack/react-router'
 
@@ -62,8 +63,7 @@ export function AppLink(props: Props) {
 }
 
 const LOST = {
-  brand: 'filmes',
-  home: 'filmes, início',
+  home: 'Finder, início',
   notFound: {
     title: 'Não achamos esta página',
     lead: 'O endereço pode ter mudado, ou o link veio cortado.',
@@ -101,7 +101,7 @@ const LOST = {
 
 // The pages for an address that leads nowhere (DESIGN.md, Página perdida, #268): a 404 and the error of a page that
 // failed to open, in the shop's voice, with the way back. Inside the app shell they are only the page; outside it (no
-// Dono, or the guest pages) `OutsideShell` (`outside-shell.tsx`) adds the raised bar with "filmes" and the footer,
+// Dono, or the guest pages) `OutsideShell` (`outside-shell.tsx`) adds the raised bar with the Finder mark and the footer,
 // and the way in is Entrar. Neither says why the address leads nowhere (a page only an admin opens is a 404 like any
 // other).
 
@@ -226,33 +226,33 @@ export function SkipTarget({ children }: { children: ReactNode }) {
 // The frame of a page with no Dono, apart from the app shell (`shell.tsx`) so `/entrar`, the 404 and the error
 // outside the shell do not load the Dono's tabs (#898).
 
-/** "filmes", leading home, in the 44px link of the bar: the design
+/** The Finder mark, leading home, in the 44px link of the bar: the design
  * system's word mark (#993), as the tab bar writes it from 900px. */
 function Brand() {
   return (
     <AppLink
       href="/"
       aria-label={SHELL.home}
-      className="inline-flex min-h-11 items-center rounded-sm text-title-m text-brand-ink no-underline font-stretch-condensed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+      className="inline-flex min-h-11 items-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
-      {SHELL.brand}
+      <Logo height={24} />
     </AppLink>
   )
 }
 
 /** The design system's raised bar, as `OutsideShell` draws it (#1035: the
- * guest flow went from this black bar to the light pages), with "filmes"
- * as a name, not a link, over a page someone opens without a Conta
+ * guest flow went from this black bar to the light pages), with the Finder
+ * mark as a name, not a link, over a page someone opens without a Conta
  * (`/entrar`, the Session link): there, the start page would only be
- * Entrar again. `column` is the page's width, so "filmes" sits over its
+ * Entrar again. `column` is the page's width, so the mark sits over its
  * left edge (#921: the guest's page had no name of the site at all). */
 export function BrandBar({ column }: { column: string }) {
   return (
     <header className="border-b border-line bg-raised font-ui">
       <p
-        className={`mx-auto flex min-h-14 items-center px-4 text-title-m text-brand-ink font-stretch-condensed ${column}`}
+        className={`mx-auto flex min-h-14 items-center px-4 text-fg ${column}`}
       >
-        {SHELL.brand}
+        <Logo height={24} />
       </p>
     </header>
   )
@@ -260,7 +260,7 @@ export function BrandBar({ column }: { column: string }) {
 
 /** A page with no Dono (the 404 and the error outside the shell,
  * `/creditos` logged out, the public Perfil for a visitor): the design
- * system's raised bar (#993) with "filmes" leading home, over the page, in
+ * system's raised bar (#993) with the Finder mark leading home, over the page, in
  * the 720px column. No footer: the credits link lives only in Você,
  * `/entrar` and the Session link's pages (#1537). The page carries its own
  * way in, so the bar has no Entrar. */

@@ -29,6 +29,11 @@
   --color-brand-ink: #a80f3a;
   /* The seat's tint: a selected row, the active filter band. */
   --color-brand-tint: #f8e3e9;
+  /* The Finder F (#1805, #1806): the same velvet in both themes, never
+   * overridden below, so the mark looks the same in any room. */
+  --color-logo-front: #a80f3a;
+  --color-logo-fold: #d42855;
+  --color-logo-shade: #130c10;
   /* The aisle light: what the app thinks of a film (a predicted Nota, the
    * Escolha do app seal, "novo"). Text on it is `on-mark`. */
   --color-mark: #f0a020;
@@ -206,10 +211,12 @@
 /* The durations, named once and read by the pieces: `state` for a chip or
  * a button that changes, `sheet` for a sheet or a dialog that opens or
  * closes, the dimmed room behind it included (#1178: 260ms, and 360ms for
- * the room, made every sheet take 400ms to settle). */
+ * the room, made every sheet take 400ms to settle). `intro` is the whole
+ * Finder intro, the F drawn and the fade (#1808): under 1.5s. */
 :root {
   --duration-state: 120ms;
   --duration-sheet: 200ms;
+  --duration-intro: 1400ms;
 }
 
 /* What is chosen inside a sheet or a dialog shows at once (#1178): the

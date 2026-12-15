@@ -219,7 +219,7 @@ function Service({ offer }: { offer: WatchProvider }) {
 
 const ARRIVALS = {
   title: 'Chegou',
-  lead: 'Os filmes das listas de vocês que chegaram a um serviço da Casa. O filmes confere todo dia.',
+  lead: 'Os filmes das listas de vocês que chegaram a um serviço da Casa. O Finder confere todo dia.',
   /** "Chegou na Netflix". */
   on: (service: string) => `Chegou na ${service}`,
   /** The list of services did not open: the service has no name. */
@@ -244,7 +244,7 @@ const ARRIVALS = {
     /** Nothing arrived yet. */
     nothing: {
       title: 'Nada chegou ainda',
-      body: 'Ponha filmes na sua lista ou no Queremos ver da Casa. O filmes confere os serviços uma vez por dia e mostra aqui o que chegar.',
+      body: 'Ponha filmes na sua lista ou no Queremos ver da Casa. O Finder confere os serviços uma vez por dia e mostra aqui o que chegar.',
       action: 'Procurar filmes na Galeria',
     },
   },

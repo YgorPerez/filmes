@@ -3026,7 +3026,7 @@ const EXAMPLE = {
   back: 'Entrar',
   overline: 'Exemplo',
   title: 'O Cartaz de uma noite',
-  lead: 'É isto que o filmes responde quando alguém pede um filme: a lista, o porquê de cada um e os Votos de quem vai assistir. Esta noite é inventada, com filmes e pessoas que não existem.',
+  lead: 'É isto que o Finder responde quando alguém pede um filme: a lista, o porquê de cada um e os Votos de quem vai assistir. Esta noite é inventada, com filmes e pessoas que não existem.',
   /** The night's request, as the Cartaz says it. */
   request: {
     items: ['Iara e Teo', 'até 2h', 'pra rir', 'ninguém viu'],
@@ -3042,7 +3042,7 @@ const EXAMPLE = {
   why: 'Por que cada um vai gostar',
   /** A Presente with no Fato about the film: said, never guessed. */
   withoutFact: (person: string) =>
-    `${person}: sem fato sobre este filme. O filmes diz quando não sabe.`,
+    `${person}: sem fato sobre este filme. O Finder diz quando não sabe.`,
   votes: 'Votos',
   yes: 'sim',
   /** "Iara: sim, em 1º lugar", for a screen reader. */
@@ -3053,7 +3053,7 @@ const EXAMPLE = {
   films: FILMS,
   cta: {
     title: 'Monte o Cartaz da sua noite',
-    lead: 'Entre, diga quem vai ver e o clima, e o filmes responde assim, com o gosto de vocês.',
+    lead: 'Entre, diga quem vai ver e o clima, e o Finder responde assim, com o gosto de vocês.',
     signIn: 'Entrar com Google',
     /** For a Dono who opened the example logged in. */
     home: 'Ir para Hoje',

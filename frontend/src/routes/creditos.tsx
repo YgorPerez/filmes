@@ -7,7 +7,7 @@ import { AppShell } from '#/ui/shell'
 
 // The sources' credits (#292), open to anyone: Você, `/entrar` and the
 // Session link's pages link here (#1537). A Dono reads them in the app
-// shell, under Você; anyone else gets the bar with "filmes" alone.
+// shell, under Você; anyone else gets the bar with the Finder mark alone.
 export const Route = createFileRoute('/creditos')({
   loader: () => readCredits(),
   component: CreditsPage,

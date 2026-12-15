@@ -14,7 +14,7 @@ export default meta
 export const Light: StoryObj<typeof meta> = {
   decorators: [light],
   render: () => (
-    <div className="flex flex-col items-start gap-5">
+    <div className="flex flex-col items-start gap-5 text-fg">
       <Logo height={80} />
       <div className="flex items-center gap-4">
         <Logo markOnly height={16} />
@@ -26,7 +26,6 @@ export const Light: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const logos = within(canvasElement).getAllByRole('img', { name: 'Finder' })
     await expect(logos).toHaveLength(4)
-    for (const logo of logos) await (logo as HTMLImageElement).decode()
   },
 }
 

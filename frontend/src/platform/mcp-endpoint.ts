@@ -82,7 +82,7 @@ function protectedResource(oauth: OAuthServer) {
     oauthMetadata: oauth.metadata(),
     resourceServerUrl: new URL(oauth.resource),
     scopesSupported: [MCP_SCOPE],
-    resourceName: 'filmes',
+    resourceName: 'Finder',
     // Only a local origin (the e2e) is http; the login refuses any other.
     dangerouslyAllowInsecureIssuerUrl: origin.startsWith('http://'),
   })
@@ -120,7 +120,7 @@ export async function mcpRequest(
       ? protectedResource(oauth)
       : plain(404, 'Página não encontrada.')
   if (pathname !== '/mcp') return oauth ? oauth.handle(request) : null
-  if (!oauth) return plain(503, 'O conector do filmes ainda não está ligado.')
+  if (!oauth) return plain(503, 'O conector do Finder ainda não está ligado.')
   const authInfo = await bearer(oauth)(request)
   if (authInfo instanceof Response) return authInfo
   return handler.fetch(request, { authInfo })

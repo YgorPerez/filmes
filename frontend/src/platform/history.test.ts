@@ -329,7 +329,7 @@ describe('historyAction', () => {
       fixture,
       beto.owner,
       { acao: 'apagar', origem: 'trakt', id: 'trakt:1a2b3c4d5e6f' },
-      trakt(['A mudança ficou no filmes, mas o envio ao Trakt falhou.']),
+      trakt(['A mudança ficou no Finder, mas o envio ao Trakt falhou.']),
     )
     expect(removed.location).toBe('/historico?feito=apagado&aviso=trakt')
     expect(posts).toEqual([

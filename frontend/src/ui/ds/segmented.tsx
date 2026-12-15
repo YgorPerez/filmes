@@ -5,6 +5,7 @@ import { fadeOf, useHiddenEdges } from './hidden-edges'
 import { Icon, type IconName, InlineIcon } from './icons'
 import { formButtonClass, PRESSED_PILL } from './button-class'
 import { MarkText } from './option'
+import { Logo } from './logo'
 
 // The segmented control (#986): two to four choices of one kind, side by side, one always on (Filmes · Séries, Lista
 // · Grade). It is a group of radios, so the arrows move between them and the screen reader says "1 de 2". The chosen
@@ -184,8 +185,8 @@ export function TabBar({
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-raised pb-safe-bottom font-ui min-[900px]:sticky min-[900px]:top-0 min-[900px]:bottom-auto min-[900px]:border-t-0 min-[900px]:border-b min-[900px]:pb-0"
     >
       <div className="mx-auto flex max-w-[1040px] min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4">
-        <span className="hidden pr-6 text-title-m text-brand-ink font-stretch-condensed min-[900px]:block">
-          filmes
+        <span className="hidden pr-6 text-fg min-[900px]:block">
+          <Logo height={24} />
         </span>
         <ul className="grid flex-1 grid-cols-4 min-[900px]:flex min-[900px]:flex-none min-[900px]:gap-1">
           {TABS.map((tab) => {

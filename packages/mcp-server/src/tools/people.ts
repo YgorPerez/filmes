@@ -550,7 +550,7 @@ const input = z.object({
         'mark_episodes (marcar episódios vistos), unmark_episode (desmarcar um episódio), progress (séries em andamento), ' +
         'program_save (salvar um Programa do Dono), program_remove (tirar um Programa do Dono ou esconder um fixo), ' +
         'program_restore (restaurar os Programas fixos), ' +
-        'watchlist_add (pôr na lista do filmes), watchlist_remove (tirar da lista do filmes) ou favorites (Favoritos)',
+        'watchlist_add (pôr na lista do Finder), watchlist_remove (tirar da lista do Finder) ou favorites (Favoritos)',
     ),
   person: personName('slug, nome ou apelido; "dono" é o Dono').optional(),
   name: word('nome').optional().describe('create: nome da Pessoa'),
@@ -597,7 +597,7 @@ const input = z.object({
     .boolean()
     .optional()
     .describe(
-      'seen, edit de Já visto: "já tinha visto antes", a primeira vez no filmes de um filme que ela já tinha visto (conta como Reprise)',
+      'seen, edit de Já visto: "já tinha visto antes", a primeira vez no Finder de um filme que ela já tinha visto (conta como Reprise)',
     ),
   film: z
     .string()
@@ -972,9 +972,9 @@ export const personTool = defineTool({
     'com o nome de um Programa fixo, é a versão dele, que toma o lugar do fixo só para ele. ' +
     'program_remove: tira um Programa dele pelo nome; o nome de um fixo (mudado por ele ou não) o esconde só para ele. ' +
     'program_restore: tira as versões dele dos Programas fixos e traz de volta os que ele escondeu; os outros Programas dele ficam. ' +
-    'watchlist_add: põe o filme (film) na lista do filmes da Pessoa, a Watchlist que ela tem no filmes, em nome do Dono; ' +
+    'watchlist_add: põe o filme (film) na lista do Finder da Pessoa, a Watchlist que ela tem no Finder, em nome do Dono; ' +
     'conta a favor dela como a lista do Letterboxd ou do Trakt, até ela ver o filme. watchlist_remove: tira o filme da ' +
-    'lista do filmes; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
+    'lista do Finder; um filme que veio da lista de um import (Letterboxd, Trakt, Simkl, TV Time, IMDb) se tira lá, e o erro ' +
     'diz onde. favorites: grava os Favoritos da Pessoa (films, até 4, na ordem dela), que aparecem na página dela e não ' +
     'mexem na Recomendação. Falta de campo é erro invalid_usage. ' +
     'O que se grava ou tira vale já na próxima Recomendação e na próxima Sessão; cada gravação é um commit em nome do Dono.',

@@ -407,7 +407,7 @@ export const FILM_PAGE = {
   why: 'Por que pode ser para você',
   /** The same list, on a film she saw or whose strongest line weighs
    * against it (#930). */
-  whyNeutral: 'O que o filmes sabe',
+  whyNeutral: 'O que o Finder sabe',
   /** No Evidência yet: no "fato", an internal word (#1043). */
   withoutFact: 'Ainda não sabemos o suficiente do seu gosto.',
   /** The shortcuts under the title (#1175), and each section's name. */
@@ -424,8 +424,8 @@ export const FILM_PAGE = {
    * what it does, and leads to Entrar and back. */
   signIn: {
     lead: {
-      film: 'Com uma conta, o filmes diz por que este filme pode ser para você e guarda o que você acha dele.',
-      show: 'Com uma conta, o filmes diz por que esta série pode ser para você e guarda o que você acha dela.',
+      film: 'Com uma conta, o Finder diz por que este filme pode ser para você e guarda o que você acha dele.',
+      show: 'Com uma conta, o Finder diz por que esta série pode ser para você e guarda o que você acha dela.',
     },
     enter: 'Entrar',
     actions: [
@@ -439,8 +439,8 @@ export const FILM_PAGE = {
       {
         label: 'Dar nota',
         does: {
-          film: 'Entre para dar uma nota de 1 a 10: é por elas que o filmes aprende o seu gosto.',
-          show: 'Entre para dar uma nota de 1 a 10: é por elas que o filmes aprende o seu gosto.',
+          film: 'Entre para dar uma nota de 1 a 10: é por elas que o Finder aprende o seu gosto.',
+          show: 'Entre para dar uma nota de 1 a 10: é por elas que o Finder aprende o seu gosto.',
         },
       },
       {
@@ -828,7 +828,7 @@ export const STATS = {
     },
     awards: 'Ganhadores',
     /** Her Listas and those of whom she follows (#631). */
-    filmLists: 'Listas no filmes',
+    filmLists: 'Listas no Finder',
     /** A followed Pessoa's Lista: "de Beto". */
     by: (name: string) => `de ${name}`,
     topRated: (n: number) => `As ${count(n)} maiores notas do IMDb`,

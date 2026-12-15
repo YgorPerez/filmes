@@ -1403,7 +1403,7 @@ const SLOT =
   'inline-flex h-11 w-9.5 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink'
 
 /** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
- * beside "Já vi", a toggle for her Lista do filmes, filled while on it.
+ * beside "Já vi", a toggle for her Lista do Finder, filled while on it.
  * A film only an imported list has gets none: the menu says where to
  * take it off. */
 function WantToWatch({
@@ -1641,7 +1641,7 @@ type GalleryPosterProps = {
   onUndo?: () => void
   /** The list it is on now (#566): `filmes`, a service, or null. */
   list: string | null
-  /** Puts it on her Lista do filmes or takes it off; none before the
+  /** Puts it on her Lista do Finder or takes it off; none before the
    * script. */
   onList?: () => void
   /** The Indicação's rows (#567); none, no rows. */

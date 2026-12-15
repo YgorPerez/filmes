@@ -109,8 +109,8 @@ const ICONS = [
 ] as const
 
 const MANIFEST = {
-  name: 'filmes',
-  short_name: 'filmes',
+  name: 'Finder',
+  short_name: 'Finder',
   description: 'Recomendações de filmes com evidência.',
   lang: 'pt-BR',
   start_url: '/',
@@ -130,7 +130,7 @@ const MANIFEST = {
 const offlineHtml = () =>
   `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">` +
   `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-  `<title>${OFFLINE.title} · filmes</title>` +
+  `<title>${OFFLINE.title} · Finder</title>` +
   `<link rel="stylesheet" href="/fonts/fonts.css">` +
   `<link rel="stylesheet" href="${css}">` +
   `<link rel="icon" type="image/svg+xml" href="${favicon}">` +

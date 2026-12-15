@@ -70,11 +70,11 @@ export interface TraktWatchResult {
 type Deps = Environment | Sqlite | Run | DataStore | Transport
 
 const FAILED =
-  'A mudança ficou no filmes, mas o envio ao Trakt falhou. Ela volta do Trakt na próxima leitura só no filmes, que a guarda.'
+  'A mudança ficou no Finder, mas o envio ao Trakt falhou. Ela volta do Trakt na próxima leitura só no Finder, que a guarda.'
 const UNNAMED =
   'O Trakt não deu o id desta vez do filme, e ele tem outras: apague-a no Trakt também.'
 const NOT_SENT =
-  'A mudança ficou no filmes, mas não foi ao Trakt: o Trakt não está conectado com o seu sim.'
+  'A mudança ficou no Finder, mas não foi ao Trakt: o Trakt não está conectado com o seu sim.'
 
 /** Her Trakt watch, or why it is not hers to change. */
 const traktWatch = (person: Person, id: string) =>

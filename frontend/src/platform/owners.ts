@@ -875,7 +875,7 @@ export class OAuthServer {
     if (!registered)
       return plain(
         400,
-        'Este aplicativo não está registrado no filmes. Conecte o filmes de novo no seu chat.',
+        'Este aplicativo não está registrado no filmes. Conecte o Finder de novo no seu chat.',
       )
     const asked = single(params, 'redirect_uri')
     const redirectUri =
@@ -889,7 +889,7 @@ export class OAuthServer {
     if (redirectUri === undefined)
       return plain(
         400,
-        'O endereço de retorno deste aplicativo não confere. Conecte o filmes de novo no seu chat.',
+        'O endereço de retorno deste aplicativo não confere. Conecte o Finder de novo no seu chat.',
       )
     const state = single(params, 'state')
     const back = (error: string, description: string) =>
@@ -1164,7 +1164,7 @@ export class OAuthServer {
     const device = code === null ? null : this.waitingDevice(code)
     if (!device)
       return devicePage(
-        'Conectar um aplicativo ao filmes',
+        'Conectar um aplicativo ao Finder',
         `${code !== null || unknown ? '<p role="alert">Esse código não existe ou já expirou. Peça um novo ao aplicativo.</p>' : ''}
         <p>Digite o código que o aplicativo mostrou.</p>
         <form method="get" action="/oauth/device">
@@ -1174,8 +1174,8 @@ export class OAuthServer {
         code !== null || unknown ? 400 : 200,
       )
     return devicePage(
-      'Conectar um aplicativo ao filmes',
-      `<p><strong>${escapeHtml(device.client)}</strong> quer usar o filmes em seu nome: ver e gravar Sessões e o gosto das Pessoas.</p>
+      'Conectar um aplicativo ao Finder',
+      `<p><strong>${escapeHtml(device.client)}</strong> quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.</p>
       <p>Confira se o código é o mesmo que o aplicativo mostra:</p>
       <p class="code">${device.shown}</p>
       <form method="post" action="/oauth/device">
@@ -1252,7 +1252,7 @@ export class OAuthServer {
     if (account)
       return devicePage(
         'Pronto, conectado',
-        `<p>O aplicativo agora usa o filmes como ${escapeHtml(account.login.person)}. Feche esta página e volte a ele.</p>`,
+        `<p>O aplicativo agora usa o Finder como ${escapeHtml(account.login.person)}. Feche esta página e volte a ele.</p>`,
       )
     return signed.kind === 'limited'
       ? devicePage(
@@ -1262,7 +1262,7 @@ export class OAuthServer {
         )
       : devicePage(
           'Esta Pessoa precisa ser reivindicada',
-          '<p>Uma Pessoa do filmes já tem o e-mail desta conta do Google. Entre no site para reivindicá-la e depois conecte o aplicativo de novo.</p>',
+          '<p>Uma Pessoa do Finder já tem o e-mail desta conta do Google. Entre no site para reivindicá-la e depois conecte o aplicativo de novo.</p>',
           403,
         )
   }
@@ -1516,7 +1516,7 @@ function devicePage(title: string, body: string, status = 200) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="same-origin">
-<title>${escapeHtml(title)} · filmes</title>
+<title>${escapeHtml(title)} · Finder</title>
 <style>
 /* System colors, not the app's theme: this page is outside the app and
    follows the phone's light or dark mode by itself. */
@@ -1708,7 +1708,7 @@ export class Auth {
     if (url.pathname === '/auth/logout' && request.method === 'POST')
       return request.headers.get('origin') === this.options.origin
         ? this.logout(request)
-        : authPlain(403, 'Abra o filmes neste site e tente de novo.')
+        : authPlain(403, 'Abra o Finder neste site e tente de novo.')
     return authPlain(404, 'Página não encontrada.')
   }
 

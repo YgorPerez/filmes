@@ -47,7 +47,7 @@ test('opened from a Cartaz, the way back is the Sessão, and his Nota shows once
   )
   await loginAsBruno(page)
   await page.goto(`/sessoes/${session.id}`)
-  await expect(page).toHaveTitle(/^Sessão de .+ · filmes$/)
+  await expect(page).toHaveTitle(/^Sessão de .+ · Finder$/)
   const film = page.locator('article a[href^="/filme/"]').first()
   // A tap before the Cartaz hydrates can be lost (#984).
   await reactHydrated(film)

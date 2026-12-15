@@ -1521,7 +1521,7 @@ export const skipSetupStep = (
       }),
   )
 
-// Adding to and removing from the Lista do filmes (#564), one commit each. An entry an import brought is that
+// Adding to and removing from the Lista do Finder (#564), one commit each. An entry an import brought is that
 // service's: removing it in filmes is refused, naming where to remove it.
 
 export interface WatchlistInput extends WrittenBy {
@@ -1618,7 +1618,7 @@ const importedFrom = (db: Connection, slug: string, film: string) =>
     },
   )
 
-/** Why the film cannot leave her Lista do filmes: another service's list
+/** Why the film cannot leave her Lista do Finder: another service's list
  * has it, or no list of hers does. */
 const notOnList = (db: Connection, person: Person, film: string) =>
   Effect.gen(function* () {
@@ -1626,7 +1626,7 @@ const notOnList = (db: Connection, person: Person, film: string) =>
     if (service === undefined)
       return yield* engineError(
         'unknown_watchlist',
-        `${film} não está na lista do filmes de ${person.name}`,
+        `${film} não está na lista do Finder de ${person.name}`,
       )
     return yield* engineError(
       'invalid_usage',
@@ -1657,14 +1657,14 @@ export const watchlistRemove = (
     }),
   )
 
-// What the Galeria's poster says of her lists (#566): for each film on one of her Watchlists, the Lista do filmes
+// What the Galeria's poster says of her lists (#566): for each film on one of her Watchlists, the Lista do Finder
 // (`filmes`), which she edits there, or else the service whose imported list has it, removed only there.
 
 /** The list a film is on: `filmes`, or the imported service's name
  * ("Letterboxd", "Trakt", "Simkl", "TV Time"). */
 export type WatchlistMark = string
 
-/** The list of each of the films on one of hers; her Lista do filmes wins
+/** The list of each of the films on one of hers; her Lista do Finder wins
  * over an imported one, and of these the latest entry. */
 export const personWatchlistOf = (
   request: PersonRatingsOfRequest,

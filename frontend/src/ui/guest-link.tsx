@@ -53,12 +53,12 @@ const GUEST_JOIN = {
   join: 'Entrar na noite',
   joining: 'Entrando…',
   lead: (owner: string | null) =>
-    `Você entra na lista desta noite e o filmes começa a guardar o seu gosto. ${capitalized(who(owner))} pode tirar você da lista depois.`,
+    `Você entra na lista desta noite e o Finder começa a guardar o seu gosto. ${capitalized(who(owner))} pode tirar você da lista depois.`,
   refusals: {
     nome: 'Escreva o seu nome.',
     longo: 'Esse nome é comprido demais: use até 40 letras.',
     existe:
-      'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
+      'Esse nome já é de outra pessoa no Finder: acrescente um sobrenome.',
     // Without the name (an old link's `quem`): the line says it plainly.
     presente: 'Esse nome já está na lista: toque no nome acima.',
     limite:

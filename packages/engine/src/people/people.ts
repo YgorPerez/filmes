@@ -196,7 +196,7 @@ export const forgetPerson = (slug: string) =>
     )
   })
 
-// The Lista do filmes [watchlist] (#564): the Watchlist a Pessoa keeps in filmes, `watchlist:` in her file's
+// The Lista do Finder [watchlist] (#564): the Watchlist a Pessoa keeps in filmes, `watchlist:` in her file's
 // frontmatter, one entry per film:
 //
 //     watchlist:
@@ -218,7 +218,7 @@ export interface WatchlistEntry {
   readonly addedBy: string
 }
 
-/** The start of a Lista do filmes fato_id, and its Fonte. */
+/** The start of a Lista do Finder fato_id, and its Fonte. */
 export const FILMES_SOURCE = 'filmes'
 
 /** The services whose watchlist an import brings, by the start of the
@@ -288,7 +288,7 @@ const sourceOf = (slug: string, entry: WatchlistEntry) =>
     ? FILMES_SOURCE
     : `${FILMES_SOURCE}, por ${entry.addedBy}`
 
-/** Inserts her Lista do filmes into `watchlist`. */
+/** Inserts her Lista do Finder into `watchlist`. */
 export const insertWatchlist = (
   db: Connection,
   person: Person,
@@ -307,7 +307,7 @@ export const insertWatchlist = (
     { discard: true },
   )
 
-/** Deletes the rows of the Lista do filmes: one Pessoa's, or everyone's. */
+/** Deletes the rows of the Lista do Finder: one Pessoa's, or everyone's. */
 export const DELETE_WATCHLIST = (one: boolean): string =>
   `DELETE FROM watchlist WHERE ${one ? 'pessoa = ? AND ' : ''}fato_id LIKE '${FILMES_SOURCE}:%'`
 

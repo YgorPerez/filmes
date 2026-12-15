@@ -291,7 +291,7 @@ test('the bar and the page start at one edge on every Pessoas screen', async ({
     await page.goto(path)
     const brand = await page
       .getByRole('navigation', { name: 'Principal' })
-      .getByText('filmes', { exact: true })
+      .getByRole('img', { name: 'Finder' })
       .boundingBox()
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
     expect(title?.x).toBe(brand?.x)

@@ -240,7 +240,7 @@ async function readRssAndRemoveZip(page: Page, info: TestInfo) {
   await rss
     .getByLabel(/^Nome do perfil no Letterboxd/)
     .fill('https://letterboxd.com/olga_farol/')
-  await rss.getByLabel(/^Olga concordou que o filmes leia/).check()
+  await rss.getByLabel(/^Olga concordou que o Finder leia/).check()
   await rss.getByRole('button', { name: 'Ler o perfil' }).click()
   await expect(notice(page)).toContainText('Perfil do Letterboxd lido')
   await expect(section(page, 'Arquivos e perfis')).toContainText('@olga_farol')
@@ -311,7 +311,7 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
 
   const rss = await profile(page)
   await rss.getByLabel(/^Nome do perfil no Letterboxd/).fill('@ninguem_aqui')
-  await rss.getByLabel(/^Lia concordou que o filmes leia/).check()
+  await rss.getByLabel(/^Lia concordou que o Finder leia/).check()
   await rss.getByRole('button', { name: 'Ler o perfil' }).click()
   await expect(
     page.getByRole('form', { name: PROFILE }).getByRole('alert'),
@@ -338,7 +338,7 @@ test('the Dono imports an IMDb ratings CSV', async ({ page }, info) => {
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    'O CSV do IMDb entrou: entraram 3 Notas novas. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+    'O CSV do IMDb entrou: entraram 3 Notas novas. 1 filme ficou de fora: o Catálogo do Finder não tem.',
   )
   await expect(section(page, RESULTS)).toContainText('IMDb: 3 Notas')
   await snap(page, info, 'importar-imdb')
@@ -359,7 +359,7 @@ test('the Dono imports an IMDb Watchlist CSV', async ({ page }, info) => {
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    'O CSV do IMDb entrou: entraram 1 filme na watchlist. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+    'O CSV do IMDb entrou: entraram 1 filme na watchlist. 1 filme ficou de fora: o Catálogo do Finder não tem.',
   )
   await expect(section(page, RESULTS)).toContainText(
     // Every count said (#932).
@@ -412,7 +412,7 @@ test('the Dono maps another CSV, sees its preview and imports it', async ({
 
   await form.getByRole('button', { name: 'Importar', exact: true }).click()
   await expect(notice(page)).toHaveText(
-    'O CSV entrou: entraram 2 Notas novas. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+    'O CSV entrou: entraram 2 Notas novas. 1 filme ficou de fora: o Catálogo do Finder não tem.',
   )
   await expect(section(page, RESULTS)).toContainText('Outro CSV: 2 Notas')
   await snap(page, info, 'importar-csv')
@@ -438,7 +438,7 @@ test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do filmes não tem\.$/,
+    /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do Finder não tem\.$/,
   )
   await expect(section(page, RESULTS)).toContainText(
     'Simkl: 3 Notas, 2 Já vistos sem Nota e 1 filme na watchlist',
@@ -471,7 +471,7 @@ test('the Dono imports a TV Time backup', async ({ page }, info) => {
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    /^O backup do TV Time entrou: entraram 2 Notas novas.* 1 filme ficou de fora: o Catálogo do filmes não tem\.$/,
+    /^O backup do TV Time entrou: entraram 2 Notas novas.* 1 filme ficou de fora: o Catálogo do Finder não tem\.$/,
   )
   await expect(section(page, RESULTS)).toContainText(
     'TV Time: 2 Notas, 1 Já visto sem Nota e 1 filme na watchlist',

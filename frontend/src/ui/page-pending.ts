@@ -8,7 +8,7 @@ export const pendingShape = (shape: PageShape) =>
     return createElement(PageSkeleton, { shape })
   }
 
-// The `<title>` of each page (#268): what the page is, then "filmes", so tabs and the history tell the pages apart.
+// The `<title>` of each page (#268): what the page is, then "Finder", so tabs and the history tell the pages apart.
 // One table by route id, read by the root's `head` from the deepest match (`titleOf`), so no route names its own and
 // a new page adds a line here. Code, not a component.
 
@@ -87,14 +87,14 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/participar/perguntas/': 'Perguntas de gosto',
 }
 
-/** "Sessões · filmes"; "filmes" with no name. */
+/** "Sessões · Finder"; "Finder" with no name. */
 const pageTitle = (name?: string | null) =>
-  name ? `${name} · filmes` : 'filmes'
+  name ? `${name} · Finder` : 'Finder'
 
 /** The title of the page the router matched: "Página não encontrada" when
  * an address leads nowhere, else the outermost route whose loader says it
  * `covers` its children (it shows in their place: the link closed), else
- * the deepest route's, else "filmes". */
+ * the deepest route's, else "Finder". */
 export function titleOf(matches: readonly Match[]): string {
   if (matches.some((m) => m.status === 'notFound' || m._notFound === true))
     return pageTitle(NOT_FOUND)
