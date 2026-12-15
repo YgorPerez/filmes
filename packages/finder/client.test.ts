@@ -1,6 +1,11 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { finderClient, phoneAction, afterViewing } from './client.ts'
+import {
+  finderClient,
+  phoneAction,
+  afterViewing,
+  discoveryViewers,
+} from './client.ts'
 
 await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
@@ -241,6 +246,116 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
 })
 
+await test('discovery combines genres, excludes one and clears the query for a fresh page', async () => {
+  const { DiscoveryFilters } = await import('./discovery.ts')
+  const groups = [
+    {
+      key: 'genero',
+      exclude: 'sem-genero',
+      title: 'Gênero',
+      options: [
+        { value: 'Drama', label: 'Drama' },
+        { value: 'Comedy', label: 'Comédia' },
+      ],
+    },
+  ]
+  let filters: Record<string, string> = { q: 'Mar', cursor: 'page2' }
+  const choose = (label: string) => {
+    const choices = new Map<string, () => void>()
+    void DiscoveryFilters({
+      groups,
+      filters,
+      change: (next) => {
+        filters = next
+      },
+      active: 'genero',
+      open: () => {},
+      button: (_key, text, action) => {
+        choices.set(text, action)
+        return null
+      },
+    })
+    assert.ok(choices.has(label), label)
+    choices.get(label)!()
+  }
+  choose('Drama')
+  choose('Comédia')
+  assert.deepEqual(filters, { q: 'Mar', genero: 'Drama,Comedy' })
+  choose('✓ Drama')
+  assert.deepEqual(filters, {
+    q: 'Mar',
+    genero: 'Comedy',
+    'sem-genero': 'Drama',
+  })
+  const client = finderClient(async (path, body) => {
+    assert.equal(path, 'explorar')
+    assert.deepEqual(body, { person: 'iara', filters })
+    return { films: [], total: 0, next: null, groups }
+  })
+  assert.equal((await client.explore('iara', filters)).total, 0)
+  choose('Limpar filtros')
+  assert.deepEqual(filters, {})
+})
+
+await test('discovery distinguishes provisional results and uncounted streaming pages', async () => {
+  const { discoveryStatus } = await import('./discovery.ts')
+  const page = {
+    films: [],
+    groups: [],
+    total: null,
+    next: 'more',
+    computing: true,
+    warnings: ['Serviço indisponível'],
+  }
+  const client = finderClient(async () => page)
+  const status = discoveryStatus(
+    await client.explore('bruno', { servico: '8' }),
+  )
+  assert.equal(status.title, 'Nenhum resultado até aqui')
+  assert.match(status.notice, /Calculando.*mais votados/)
+  assert.match(status.notice, /Serviço indisponível/)
+  assert.equal(
+    discoveryStatus({ ...page, films: [{ id: 'tt1', title: 'Mar' }] }).title,
+    'Resultados',
+  )
+})
+
+await test('group discovery starts unseen and drops the opt-out when leaving the group', async () => {
+  const { DiscoveryFilters } = await import('./discovery.ts')
+  let filters: Record<string, string> = { grupo: 'iara' }
+  const render = () => {
+    const buttons = new Map<string, { press: () => void; selected: boolean }>()
+    void DiscoveryFilters({
+      groups: [
+        {
+          key: 'grupo',
+          title: 'Assistir com',
+          options: [{ value: 'iara', label: 'Iara' }],
+        },
+        { key: 'visto', title: 'Já vi?', options: [] },
+      ],
+      filters,
+      active: 'grupo',
+      open: () => {},
+      change: (next) => {
+        filters = next
+      },
+      button: (key, _label, press, selected) => {
+        buttons.set(key, { press, selected })
+        return null
+      },
+    })
+    return buttons
+  }
+  const unseen = render().get('visto')!
+  assert.equal(unseen.selected, true)
+  unseen.press()
+  assert.equal(render().get('visto')!.selected, false)
+  assert.equal(filters.visto, 'todos')
+  render().get('grupo:iara')!.press()
+  assert.deepEqual(filters, {})
+})
+
 await test('an unpaired installation can enter a Casa before requesting a QR challenge', async () => {
   let installed = false
   const client = finderClient(async (action, body) => {
@@ -270,6 +385,31 @@ await test('an unpaired installation can enter a Casa before requesting a QR cha
     profiles: [{ person: 'iara', name: 'Iara' }],
     id: '1234abcd',
   })
+})
+
+await test('discovery keeps the primary playback profile when the group changes or clears', async () => {
+  const client = finderClient(async () => ({
+    profiles: [
+      { person: 'iara', name: 'Iara' },
+      {
+        person: 'bruno',
+        name: 'Bruno',
+        playbackProfile: { subtitleSize: 'small' },
+      },
+      { person: 'vera', name: 'Vera' },
+    ],
+  }))
+  const profiles = await client.profiles()
+  const [iara, bruno, vera] = profiles
+  assert.deepEqual(discoveryViewers(bruno, profiles, { grupo: 'iara' }), [
+    bruno,
+    iara,
+  ])
+  assert.deepEqual(discoveryViewers(bruno, profiles, { grupo: 'vera' }), [
+    bruno,
+    vera,
+  ])
+  assert.deepEqual(discoveryViewers(bruno, profiles, {}), [bruno])
 })
 
 await test('a group opens its own recommendations and records one rating per chosen viewer', async () => {
