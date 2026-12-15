@@ -1545,8 +1545,7 @@ async function nextSource(
   stillAuthorized: (key: string) => Promise<boolean>,
 ) {
   const signal = AbortSignal.timeout(8000)
-  for (const [index, source] of options.entries()) {
-    if (index < from) continue
+  for (const [offset, source] of options.slice(from).entries()) {
     let url: string | null = null
     if (source.service === undefined)
       url = directLink(source.url, credential?.key)
@@ -1559,7 +1558,7 @@ async function nextSource(
       if (!(await stillAuthorized(credential.key)))
         return response({ error: 'unauthorized' }, 401)
     }
-    if (url) return response({ url, next: index + 1 })
+    if (url) return response({ url, next: from + offset + 1 })
   }
   return response({ error: 'no_source' }, 404)
 }
