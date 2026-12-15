@@ -39,6 +39,9 @@ function leave(peer: Peer) {
     hosts.delete(peer.id)
     for (const c of tv.controllers.values()) reject(c.peer)
   }
+  leaveController(peer)
+}
+function leaveController(peer: Peer) {
   const c = controls.get(peer.id)
   if (c) {
     controls.delete(peer.id)
@@ -54,6 +57,18 @@ function reject(peer: Peer) {
 }
 
 // Dispatch through Start so every check has a fresh Conta and DataStore read.
+async function profiles(authorization: string) {
+  const result = await serverFetch('/api/tv/perfis', {
+    headers: { authorization },
+  })
+  if (!result.ok) return
+  return (await result.json()) as {
+    id: string
+    target: boolean
+    household: string
+    profiles: { person: string }[]
+  }
+}
 async function device(
   peer: Peer,
   household: string,
@@ -61,28 +76,22 @@ async function device(
   target: boolean,
 ) {
   const authorization = peer.request.headers.get('authorization')
-  if (
-    !authorization ||
-    !people.length ||
-    new Set(people).size !== people.length
-  )
-    return
-  const result = await serverFetch('/api/tv/perfis', {
-    headers: { authorization },
-  })
-  if (!result.ok) return
-  const grant = (await result.json()) as {
-    id: string
-    target: boolean
-    household: string
-    profiles: { person: string }[]
-  }
-  if (
+  if (!authorization) return
+  const grant = await profiles(authorization)
+  if (!grant) return
+  return validDevice(grant, household, people, target) ? grant.id : undefined
+}
+function validDevice(
+  grant: NonNullable<Awaited<ReturnType<typeof profiles>>>,
+  household: string,
+  people: string[],
+  target: boolean,
+) {
+  return (
     grant.target === target &&
     grant.household === household &&
     people.every((id) => grant.profiles.some((p) => p.person === id))
   )
-    return grant.id
 }
 
 async function member(peer: Peer, household: string, person: string) {
@@ -91,6 +100,9 @@ async function member(peer: Peer, household: string, person: string) {
       return 'Celular · ' + person
     return
   }
+  return browserMember(peer, household, person)
+}
+async function browserMember(peer: Peer, household: string, person: string) {
   const origin = peer.request.headers.get('origin')
   const cookie = peer.request.headers.get('cookie')
   if (!origin || !cookie) return
@@ -119,46 +131,61 @@ function report(c: Controller) {
   send(c.peer, { ...c.tv.state, nonce: c.nonce })
 }
 
-async function receiveTv(tv: Viewing, m: Frame) {
-  const { peer, controllers } = tv
-  if (!(await device(peer, tv.household, tv.attendees, true)))
-    return reject(peer)
-  if (!hosts.has(peer.id)) return
-  if (m.type === 'approve' || m.type === 'disconnect') {
-    const c = controllers.get(String(m.controller))
-    if (!c) return
-    if (m.type === 'disconnect') return reject(c.peer)
-    if (!c.approved && (await current(c))) {
-      c.approved = true
-      c.active = Date.now()
-      report(c)
-    }
-    return
+async function decide(tv: Viewing, m: Frame) {
+  const c = tv.controllers.get(String(m.controller))
+  if (!c) return
+  if (m.type === 'disconnect') return reject(c.peer)
+  return approve(c)
+}
+async function approve(c: Controller) {
+  if (c.approved) return
+  if (await current(c)) {
+    c.approved = true
+    c.active = Date.now()
+    report(c)
   }
-  if (m.type === 'state') {
-    const { film, playing, position, duration, generation, sample } = m
-    if (
-      typeof film !== 'string' ||
-      !/^tt\d{7,12}$/.test(film) ||
-      typeof playing !== 'boolean' ||
-      !integer(position) ||
-      !integer(duration) ||
-      !integer(generation) ||
-      !integer(sample)
-    )
-      return reject(peer)
-    tv.state = {
-      type: 'state',
-      film,
-      playing,
-      position,
-      duration,
-      generation,
-      sample,
-    }
+}
+
+const filmId = (value: unknown) =>
+  typeof value === 'string' && /^tt\d{7,12}$/.test(value)
+const householdId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z0-9-]+$/.test(value)
+function playback(m: Frame) {
+  const { film, playing, position, duration, generation, sample } = m
+  if (!filmId(film)) return
+  if (typeof playing !== 'boolean') return
+  if (![position, duration, generation, sample].every(integer)) return
+  return {
+    type: 'state',
+    film,
+    playing,
+    position,
+    duration,
+    generation,
+    sample,
+  }
+}
+
+async function active(tv: Viewing) {
+  return (
+    (await device(tv.peer, tv.household, tv.attendees, true)) &&
+    hosts.has(tv.peer.id)
+  )
+}
+async function receiveTv(tv: Viewing, m: Frame) {
+  if (!(await active(tv))) return reject(tv.peer)
+  if (m.type === 'approve' || m.type === 'disconnect') return decide(tv, m)
+  return publish(tv, m)
+}
+async function publish(tv: Viewing, m: Frame) {
+  if (m.type === 'idle') tv.state = undefined
+  else {
+    if (m.type !== 'state') return reject(tv.peer)
+    tv.state = playback(m)
+    if (!tv.state) return reject(tv.peer)
     tv.reported = Date.now()
-  } else if (m.type === 'idle') tv.state = undefined
-  else return reject(peer)
+  }
+  const { controllers } = tv
   // Spend the previous sample before yielding for the fresh membership checks.
   await Promise.all(
     [...controllers.values()].map(async (c) => {
@@ -170,97 +197,106 @@ async function receiveTv(tv: Viewing, m: Frame) {
   )
 }
 
-async function command(c: Controller, m: Frame) {
-  const { peer, tv } = c
-  if (!c.approved) return reject(peer)
-  if (!c.nonce || m.nonce !== c.nonce) return
-  const basis = tv.state
-  c.nonce = undefined
-  if (!(await device(tv.peer, tv.household, tv.attendees, true)))
-    return reject(tv.peer)
-  if (
-    !(await current(c)) ||
-    !tv.state ||
-    tv.state !== basis ||
-    Date.now() - tv.reported > 10_000 ||
-    c.nonce
-  )
-    return
-  const { generation, sample } = tv.state
-  const { type, position } = m
-  if (
-    type !== 'play' &&
-    type !== 'pause' &&
-    !(
-      type === 'seek' &&
-      integer(position) &&
-      position <= Number(tv.state.duration)
-    )
-  )
-    return reject(peer)
-  c.active = Date.now()
-  send(tv.peer, {
-    type,
-    generation,
-    sample,
-    ...(type === 'seek' ? { position } : {}),
-  })
+const transport = new Set<unknown>(['play', 'pause'])
+const validSeek = (position: unknown, state: Frame) =>
+  integer(position) && position <= Number(state.duration)
+function instruction({ type, position }: Frame, state: Frame) {
+  const { generation, sample } = state
+  if (transport.has(type)) return { type, generation, sample }
+  if (type === 'seek' && validSeek(position, state))
+    return { type, generation, sample, position }
 }
 
-async function receive(peer: Peer, m: Frame) {
+async function deliver(c: Controller, m: Frame, basis: Frame) {
+  const { tv } = c
+  if (!(await active(tv))) return reject(tv.peer)
+  if (!(await current(c))) return
+  if (!fresh(tv, basis)) return
+  apply(c, m, basis)
+}
+function apply(c: Controller, m: Frame, basis: Frame) {
+  const { peer, tv } = c
+  const action = instruction(m, basis)
+  if (!action) return reject(peer)
+  c.active = Date.now()
+  send(tv.peer, action)
+}
+
+const matches = (c: Controller, m: Frame) =>
+  Boolean(c.nonce) && c.nonce === m.nonce
+const fresh = (tv: Viewing, basis: Frame) =>
+  tv.state === basis && Date.now() - tv.reported < 10000
+function command(c: Controller, m: Frame) {
+  if (!c.approved) return reject(c.peer)
+  if (!matches(c, m)) return
+  c.nonce = undefined
+  const { state } = c.tv
+  if (state) return deliver(c, m, state)
+}
+
+function validAttendees(people: unknown): people is string[] {
+  if (!Array.isArray(people) || !people.length) return false
+  return (
+    new Set(people).size === people.length &&
+    people.every((p) => typeof p === 'string')
+  )
+}
+
+async function host(peer: Peer, household: string, attendees: unknown) {
+  if (!validAttendees(attendees)) return reject(peer)
+  const id = await device(peer, household, attendees, true)
+  if (!id) return reject(peer)
+  const old = [...hosts.values()].find((tv) => tv.id === id)
+  if (old) reject(old.peer)
+  hosts.set(peer.id, {
+    peer,
+    household,
+    attendees,
+    id,
+    reported: 0,
+    controllers: new Map(),
+  })
+  send(peer, { type: 'hosting', id })
+}
+
+async function ask(peer: Peer, tv: Viewing, person: string, label: string) {
+  if (!(await active(tv))) return reject(peer)
+  if (tv.controllers.size >= 12) return reject(peer)
+  const controller = { peer, tv, person, approved: false, active: Date.now() }
+  tv.controllers.set(peer.id, controller)
+  controls.set(peer.id, controller)
+  send(peer, { type: 'waiting', controller: peer.id })
+  send(tv.peer, { type: 'request', controller: peer.id, label })
+}
+
+async function discover(
+  peer: Peer,
+  m: Frame,
+  household: string,
+  person: string,
+) {
+  const label = await member(peer, household, person)
+  if (!label) return reject(peer)
+  const available = [...hosts.values()].filter((h) => h.household === household)
+  if (m.type === 'list')
+    return send(peer, { type: 'list', ids: available.map((h) => h.id) })
+  const target = available.find((h) => m.type === 'request' && h.id === m.id)
+  if (!target) return reject(peer)
+  return ask(peer, target, person, label)
+}
+function join(peer: Peer, m: Frame) {
+  const { household, attendees, person } = m
+  if (!householdId(household)) return reject(peer)
+  if (m.type === 'host') return host(peer, household, attendees)
+  if (typeof person !== 'string') return reject(peer)
+  return discover(peer, m, household, person)
+}
+function receive(peer: Peer, m: Frame) {
   const tv = hosts.get(peer.id)
   if (tv) return receiveTv(tv, m)
   const c = controls.get(peer.id)
   if (c) return command(c, m)
-  const { household, attendees, person } = m
-  if (typeof household !== 'string' || !/^[a-z0-9-]+$/.test(household))
-    return reject(peer)
-  if (
-    m.type === 'host' &&
-    Array.isArray(attendees) &&
-    attendees.every((p) => typeof p === 'string')
-  ) {
-    const id = await device(peer, household, attendees, true)
-    if (!id) return reject(peer)
-    for (const old of hosts.values()) if (old.id === id) reject(old.peer)
-    hosts.set(peer.id, {
-      peer,
-      household,
-      attendees,
-      id,
-      reported: 0,
-      controllers: new Map(),
-    })
-    send(peer, { type: 'hosting', id })
-    return
-  }
-  if (typeof person !== 'string') return reject(peer)
-  const label = await member(peer, household, person)
-  if (!label) return reject(peer)
-  const available = [...hosts.values()].filter((h) => h.household === household)
-  if (m.type === 'list') {
-    send(peer, { type: 'list', ids: available.map((h) => h.id) })
-    return
-  }
-  const target = available.find((h) => h.id === m.id)
-  if (m.type !== 'request' || !target || target.controllers.size >= 12)
-    return reject(peer)
-  if (
-    !(await device(target.peer, household, target.attendees, true)) ||
-    !hosts.has(target.peer.id)
-  )
-    return reject(peer)
-  const controller = {
-    peer,
-    tv: target,
-    person,
-    approved: false,
-    active: Date.now(),
-  }
-  target.controllers.set(peer.id, controller)
-  controls.set(peer.id, controller)
-  send(peer, { type: 'waiting', controller: peer.id })
-  send(target.peer, { type: 'request', controller: peer.id, label })
+  return join(peer, m)
 }
 
 const queues = new Map<string, Promise<void>>()

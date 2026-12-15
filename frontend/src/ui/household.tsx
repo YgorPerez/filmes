@@ -2067,6 +2067,10 @@ export function ProgramList({
   )
 }
 
+type BrowserControl = {
+  frame: RemoteFrame
+  remote: ReturnType<typeof liveController>
+}
 function BrowserRemote({
   household,
   person,
@@ -2076,10 +2080,7 @@ function BrowserRemote({
   person: string
   id: string
 }) {
-  const [control, setControl] = useState<{
-    frame: RemoteFrame
-    remote: ReturnType<typeof liveController>
-  }>()
+  const [control, setControl] = useState<BrowserControl>()
   const socket = useRef<WebSocket | null>(null)
   useEffect(
     () => () => {
@@ -2106,6 +2107,26 @@ function BrowserRemote({
     ws.onmessage = (event) => update(JSON.parse(event.data) as RemoteFrame)
     ws.onclose = () => update({ type: 'closed' })
   }
+  return (
+    <ControlPanel
+      control={control}
+      id={id}
+      connect={connect}
+      disconnect={() => socket.current?.close()}
+    />
+  )
+}
+function ControlPanel({
+  control,
+  id,
+  connect,
+  disconnect,
+}: {
+  control?: BrowserControl
+  id: string
+  connect: () => void
+  disconnect: () => void
+}) {
   const frame = control?.frame
   const title = 'Controlar TV ' + id.slice(-4).toUpperCase()
   if (!frame || frame.type === 'closed')
@@ -2144,11 +2165,7 @@ function BrowserRemote({
           </div>
         </>
       )}
-      <Button
-        variant="quiet"
-        className="self-start"
-        onClick={() => socket.current?.close()}
-      >
+      <Button variant="quiet" className="self-start" onClick={disconnect}>
         Sair do controle
       </Button>
     </div>
