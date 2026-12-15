@@ -308,6 +308,22 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
       expect(named(location.children, 'proxy_set_header')).toEqual([])
   })
 
+  test('Android downloads and version lists follow channel changes on disk', () => {
+    for (const path of [
+      '/android/teste/Finder.apk',
+      '/android/estavel/versions.json',
+      '/android/1086/source.tar.gz',
+    ]) {
+      const location = at(path)
+      expect(named(location?.children, 'root')[0]?.args).toEqual([
+        '/opt/filmes',
+      ])
+      expect(
+        named(location?.children, 'add_header').map((d) => d.args),
+      ).toContainEqual(['Cache-Control', 'no-store'])
+    }
+  })
+
   test('answers HTTP/3 on 443 and says so in Alt-Svc, also where a location adds its own headers', () => {
     const quic = named(https?.children, 'listen').filter((l) =>
       l.args.includes('quic'),

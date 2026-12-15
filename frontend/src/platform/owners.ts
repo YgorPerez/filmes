@@ -462,7 +462,7 @@ const nameOf = (name: unknown) =>
     ? name.trim()
     : null
 
-function readCookie(request: Request, name: string) {
+export function readCookie(request: Request, name: string) {
   return request.headers
     .get('cookie')
     ?.split(';')

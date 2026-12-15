@@ -78,6 +78,14 @@ export default defineConfig({
                   test: /\/content\/(?:gallery|film-page|lists)\.ts$/,
                   minSize: 0,
                 },
+                // Both public account entry points use the same login UI and
+                // router. Keep the profile shelves out of the login request.
+                {
+                  name: 'sign-in',
+                  test: /\/routes\/(?:entrar|reivindicar)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // Widely used by editors and detail screens, but not by Home.
                 {
                   name: 'film-labels',
