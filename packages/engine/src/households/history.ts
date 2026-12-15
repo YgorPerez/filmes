@@ -6,7 +6,7 @@ import { DEFAULT_AUDIO_PROFILE } from '../people/audio-profile.ts'
 import { personColors } from '../people/colors.ts'
 import { targetLabel } from '../people/facts.ts'
 import { addItem, items, replaceItem, type Person } from '../people/Person.ts'
-import { readPeople } from '../people/people.ts'
+import { readPeople, savePerson } from '../people/people.ts'
 import { pyRound } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
@@ -451,4 +451,48 @@ export const tvWatched = Effect.fnUntraced(function* (
         return { film, watched }
       }),
   )
+})
+
+export const tvPosition = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+  film: string,
+  position: number,
+) {
+  const store = yield* DataStore
+  return yield* store.transaction(
+    { author: ENGINE_AUTHOR, message: 'save TV playback position' },
+    (db) =>
+      Effect.gen(function* () {
+        const { h, members, target } = yield* paired(token)
+        const viewer = members.find((member) => member.slug === person)
+        if (!target || !viewer) return yield* denied()
+        if (
+          !/^tt\d{7,10}$/.test(film) ||
+          !Number.isSafeInteger(position) ||
+          position < 0 ||
+          position > 2147483647
+        )
+          return yield* invalid()
+        yield* targetLabel(db, film)
+        const playbackPositions = (viewer.playbackPositions ?? []).filter(
+          (entry) => entry.film !== film,
+        )
+        if (position)
+          playbackPositions.push({ film, household: h.slug, position })
+        yield* savePerson({ ...viewer, playbackPositions })
+        return { film, position }
+      }),
+  )
+})
+
+export const playbackPosition = Effect.fnUntraced(function* (film: string) {
+  yield* signedIn
+  const owner = yield* requester
+  const saved = owner.playbackPositions?.find((entry) => entry.film === film)
+  if (!saved) return null
+  const h = yield* readHouseholdFile(saved.household)
+  return h?.members.includes(owner.slug)
+    ? { household: h.slug, position: saved.position }
+    : null
 })

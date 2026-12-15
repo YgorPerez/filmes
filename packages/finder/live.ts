@@ -8,18 +8,26 @@ export type Playback = {
 }
 export type RemoteFrame =
   | Playback
+  | { type: 'ready'; nonce: string }
   | { type: 'waiting'; controller: string }
   | { type: 'idle' | 'closed' }
   | { type: 'list'; ids: string[] }
 export function liveController(send: (frame: object) => void, now = Date.now) {
   let last: Playback | undefined
+  let ready: string | undefined
   let received = 0
   const state = () => (now() - received < 10000 ? last : undefined)
   return {
     state,
     receive(frame: RemoteFrame) {
       last = frame.type === 'state' ? frame : undefined
+      ready = frame.type === 'ready' ? frame.nonce : undefined
       received = now()
+    },
+    start(film: string) {
+      if (!ready || now() - received >= 10000) return
+      send({ type: 'start', film, nonce: ready })
+      ready = undefined
     },
     command(type: 'play' | 'pause' | 'seek', position?: number) {
       const current = state()

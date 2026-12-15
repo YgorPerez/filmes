@@ -7,6 +7,7 @@ import {
   filmCovers,
   favoritedBy,
   filmPage,
+  playbackPosition,
   friendsWatched,
   listsWithFilm,
   watchProviders,
@@ -350,7 +351,18 @@ async function filmPageFor(
     viewer === null
       ? await run(filmPage({ id }))
       : await run(filmPage({ id, viewer }), { owner: viewer })
-  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.exitCode === 0) {
+    const page = outcome.output
+    if (viewer && page.viewer && process.env.FILMES_PLAYBACK_SOURCES) {
+      const saved = await run(playbackPosition(id), { owner: viewer })
+      if (saved.exitCode === 0 && saved.output)
+        return {
+          ...page,
+          viewer: { ...page.viewer, playbackPosition: saved.output },
+        }
+    }
+    return page
+  }
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
   logEngineError(outcome)
   return null

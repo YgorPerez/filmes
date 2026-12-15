@@ -216,6 +216,11 @@ export interface Person {
   /** The day she finished or skipped the swipe's first-time tutorial
    * (`swipe_tutorial:`, #1341); absent until then. */
   readonly swipeTutorial?: string
+  readonly playbackPositions?: readonly {
+    film: string
+    household: string
+    position: number
+  }[]
   /** What she changed of the watches her Trakt gave (`trakt_edits:`, #1745), in order; absent when none. */
   readonly traktEdits?: readonly TraktEdit[]
   /** The Sessões whose watch she marked "só eu" (`hidden_sessions:`, map #1740), by id: only she sees it, and she leaves the

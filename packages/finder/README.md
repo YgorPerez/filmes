@@ -4,6 +4,27 @@ Run `pnpm install --frozen-lockfile` from the root. With JDK 21, Android SDK 36 
 
 The site keeps its loaders, session, links, virtualized grid and design system. The device uses the Casa API (ADR 0014). Grant and poll tokens stay in Kotlin. Pair using the code on the screen and confirm on a personal device. Open a profile for its first populated shelf. Back returns to the shelf, then the profiles. On Android TV or Fire TV, confirm the receiver checkbox during pairing, then choose “Assistir nesta TV” on the film. The native player resolves through #1874. Use a fixture deployment configured with authorized media. On a paired phone choose “Controlar uma TV” above the shelf, or open the Casa in a browser. Match the four characters on the TV before approving. “Controles” disconnects a sender, “Trocar filme” keeps approvals, and Back or “Sair” ends the viewing. A grant from before #1875 needs a new pairing to receive commands. The in-place device check belongs to #1876.
 
+## Local casting fixture (#1876)
+
+From the repository root after install, run these commands in separate terminals.
+
+```sh
+pnpm --filter frontend build
+cd frontend && node --import ./e2e/finder-fixture.ts .output/server/index.mjs
+```
+
+```sh
+cd packages/finder/android
+ANDROID_HOME="$HOME/Android/Sdk" ./gradlew assembleDebug -PfinderEmulator -PfinderFixture
+```
+
+The APK is `packages/finder/android/build/outputs/apk/debug/Finder-debug.apk`. Both devices use the same APK. The emulator flag selects x86_64 for debug only. Omit it for ARM. The fixture flag selects a separate debug installation (`cloud.temestudo.finder.fixture`) and enables local HTTP. Forward device loopback TCP 5182 and 5181 to the same host ports on both devices. The preload starts the app on 5182 and fake Google with a synthetic, seekable WebM on 5181. Each run gets a new fixture copy, so pair again after restarting the server.
+
+1. Sign in as `bruno@example.org` on `http://localhost:5182`. Confirm both codes at `/tv` for Casa do Bruno, selecting receiver only for the TV. Choose Bruno on both devices. Compare Para você with `/prateleiras/para-voce`, open the same film and check Back and focus.
+2. On the TV shelf choose “Receber do celular”. On the phone open the film, choose “Controlar uma TV”, match the code, approve on the TV and tap “Assistir na TV”. The TV resolves the clip for its own viewer. Disconnect the phone during playback and check that the TV keeps playing. Reconnect, approve and pause.
+3. Reload the film page in the signed-in browser. Click “Continuar de …” and check the timestamp. The TV saves on pause, paused seek, exit and local title change. Completion clears the position. Offline delivery and conflict handling belong to #1865.
+4. Automated proof with a Chrome media receiver runs from the root with `E2E_PORT=5190 E2E_SPECS=live.e2e.ts pnpm --filter frontend e2e`. Run `pnpm --filter @filmes/finder apk` separately for the default ARM debug APK and Robolectric tests.
+
 ## Upgrade
 
 The old full flavor used `cloud.temestudo.finder`, version code 1085. Debug keeps the old `.debug` suffix. Release uses the same four environment variables as the fork (`FINDER_RELEASE_STORE_FILE`, `FINDER_RELEASE_STORE_PASSWORD`, `FINDER_RELEASE_KEY_ALIAS`, `FINDER_RELEASE_KEY_PASSWORD`). Use an absolute keystore path. Compare the signing certificate with the last distributed APK using `apksigner verify --print-certs` before distribution. Verify a higher version code and an update without uninstalling on each target. Never substitute a new key.

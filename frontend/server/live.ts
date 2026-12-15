@@ -151,10 +151,22 @@ const filmId = (value: unknown) =>
 const householdId = (value: unknown): value is string =>
   typeof value === 'string' && /^[a-z0-9-]+$/.test(value)
 function playback(m: Frame) {
-  const { film, playing, position, duration, generation, sample } = m
+  const { generation, sample } = m
+  if (![generation, sample].every(integer)) return
+  if (m.type === 'ready') return { type: 'ready', generation, sample }
+  if (m.type === 'state') return playingState(m)
+}
+function playingState({
+  film,
+  playing,
+  position,
+  duration,
+  generation,
+  sample,
+}: Frame) {
   if (!filmId(film)) return
   if (typeof playing !== 'boolean') return
-  if (![position, duration, generation, sample].every(integer)) return
+  if (![position, duration].every(integer)) return
   return {
     type: 'state',
     film,
@@ -180,7 +192,6 @@ async function receiveTv(tv: Viewing, m: Frame) {
 async function publish(tv: Viewing, m: Frame) {
   if (m.type === 'idle') tv.state = undefined
   else {
-    if (m.type !== 'state') return reject(tv.peer)
     tv.state = playback(m)
     if (!tv.state) return reject(tv.peer)
     tv.reported = Date.now()
@@ -198,13 +209,18 @@ async function publish(tv: Viewing, m: Frame) {
 }
 
 const transport = new Set<unknown>(['play', 'pause'])
-const validSeek = (position: unknown, state: Frame) =>
-  integer(position) && position <= Number(state.duration)
-function instruction({ type, position }: Frame, state: Frame) {
+const validSeek = ({ type, position }: Frame, state: Frame) =>
+  type === 'seek' && integer(position) && position <= Number(state.duration)
+function startFilm({ type, film }: Frame, { generation, sample }: Frame) {
+  if (type === 'start' && filmId(film))
+    return { type, film, generation, sample }
+}
+function instruction(message: Frame, state: Frame) {
+  if (state.type === 'ready') return startFilm(message, state)
+  const { type, position } = message
   const { generation, sample } = state
   if (transport.has(type)) return { type, generation, sample }
-  if (type === 'seek' && validSeek(position, state))
-    return { type, generation, sample, position }
+  if (validSeek(message, state)) return { type, generation, sample, position }
 }
 
 async function deliver(c: Controller, m: Frame, basis: Frame) {

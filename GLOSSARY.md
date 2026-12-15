@@ -163,6 +163,9 @@ Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perf
 Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
 _Evitar_: plataforma, assinatura, provedor
 
+**Posição de reprodução** [playback position, `playbackPosition`]:
+O ponto em milissegundos em que uma Pessoa parou um filme na Casa. Retomar dali não marca o filme como visto.
+
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 

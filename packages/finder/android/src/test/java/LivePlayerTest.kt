@@ -14,6 +14,16 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LivePlayerTest {
+    @Test fun onlyTheLatestInvitationCanStartAFilmOnce() {
+        var now = 0L
+        val ready = ReadyPlayer { now }
+        val command = ready.state().put("type", "start").put("film", "tt9000102")
+        now += 11000
+        assertNull(ready.accept(command))
+        val fresh = ready.state().put("type", "start").put("film", "tt9000102")
+        assertEquals("tt9000102", ready.accept(fresh))
+        assertNull(ready.accept(fresh))
+    }
     @Test fun reportsThePlayerAfterSeekAndIgnoresRepeatedOrLateCommands() {
         val source = "file:///fixture.mp4"
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(source), ShadowMediaPlayer.MediaInfo(60000, 0))
@@ -38,6 +48,10 @@ class LivePlayerTest {
         assertTrue(media.isPlaying)
         player.applyCommand(player.state().put("type", "pause"))
         assertFalse(player.state().getBoolean("playing"))
+        val saved = player.positionFor("bruno")
+        assertEquals("bruno", saved.getString("person"))
+        assertEquals("tt9000102", saved.getString("film"))
+        assertEquals(15000, saved.getInt("position"))
         media.release()
     }
 }

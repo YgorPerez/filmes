@@ -5,7 +5,7 @@ import java.security.MessageDigest
 import javax.crypto.SecretKey
 import org.json.JSONObject
 
-const val ORIGIN = "https://finder.temestudo.cloud"
+const val ORIGIN = BuildConfig.ORIGIN
 
 class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     private val preferences = ProtectedProfilePreferences(context, "finder_device", "finder_device_$ORIGIN", key)

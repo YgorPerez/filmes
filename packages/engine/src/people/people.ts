@@ -694,10 +694,27 @@ const decodeParts = (
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
       ...(yield* decodeTraktEditsOf(file, listOf(frontmatter, 'trakt_edits'))),
+      ...decodePositions(listOf(frontmatter, 'playback_positions')),
       ...decodeHiddenSessions(listOf(frontmatter, 'hidden_sessions')),
       body,
     }
   })
+
+function decodePositions(list: readonly YamlValue[]) {
+  const playbackPositions = list.flatMap((entry) => {
+    if (!isMapping(entry)) return []
+    const film = entry.get('film')
+    const household = entry.get('household')
+    const value = entry.get('position')
+    return typeof film === 'string' &&
+      typeof household === 'string' &&
+      isPyInt(value) &&
+      typeof value.int === 'number'
+      ? [{ film, household, position: value.int }]
+      : []
+  })
+  return playbackPositions.length ? { playbackPositions } : {}
+}
 
 /** A Pessoa from the text of her file. `file` names the file in the
  * errors and gives the slug. */
@@ -798,6 +815,18 @@ export const encodePerson = (person: Person): YamlMapping => {
   if (person.settings !== undefined && !isEmpty(person.settings))
     front.set('settings', encodeSettings(person.settings))
   encodeAudioProfile(front, person.audioProfile)
+  if (person.playbackPositions?.length)
+    front.set(
+      'playback_positions',
+      person.playbackPositions.map(
+        ({ film, household, position }) =>
+          new Map<string, YamlValue>([
+            ['film', film],
+            ['household', household],
+            ['position', pyInt(position)],
+          ]),
+      ),
+    )
   if (person.birthYear !== undefined)
     front.set('birth_year', pyInt(person.birthYear))
   if (person.swipeTutorial !== undefined)

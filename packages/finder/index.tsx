@@ -4,7 +4,7 @@ import {
   playbackButtons,
   type RemoteFrame,
 } from './live'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Alert,
   AppRegistry,
@@ -95,9 +95,11 @@ async function home(): Promise<Screen> {
 }
 
 function PhoneRemote({
+  film,
   household,
   person,
 }: {
+  film?: Film
   household: string
   person: string
 }) {
@@ -160,6 +162,12 @@ function PhoneRemote({
           Confirme o controle {frame.controller.slice(-4).toUpperCase()} na TV.
         </Text>
       )}
+      {frame.type === 'ready' &&
+        (film ? (
+          action('Assistir na TV · ' + film.title, () => remote.start(film.id))
+        ) : (
+          <Text style={label}>Escolha um filme para assistir na TV.</Text>
+        ))}
       {frame.type === 'idle' && (
         <Text style={label}>Sem reprodução na TV.</Text>
       )}
@@ -185,6 +193,12 @@ function PhoneRemote({
 function Finder() {
   const [household, setHousehold] = useState('')
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
+  const scroll = useRef<ScrollView>(null)
+  const page = screen.kind === 'shelf' && screen.film ? 'film' : screen.kind
+  useEffect(() => {
+    if (!device.television && page === 'film')
+      scroll.current?.scrollTo({ y: 0, animated: false })
+  }, [page])
   const { width } = useWindowDimensions()
   const gutter = Platform.isTV ? 48 : 20
   const columns = Platform.isTV ? 5 : width > 600 ? 4 : 2
@@ -321,6 +335,15 @@ function Finder() {
         )
       case 'shelf': {
         const { shelf, film } = screen
+        const view = (id?: string) =>
+          device.view(
+            JSON.stringify({
+              household,
+              attendees: [screen.person],
+              film: id,
+              films: shelf.films.map(({ id, title }) => ({ id, title })),
+            }),
+          )
         if (film)
           return (
             <>
@@ -346,21 +369,7 @@ function Finder() {
                 />
               </View>
               {device.television && (
-                <Choice
-                  onPress={() =>
-                    device.view(
-                      JSON.stringify({
-                        household,
-                        attendees: [screen.person],
-                        film: film.id,
-                        films: shelf.films.map(({ id, title }) => ({
-                          id,
-                          title,
-                        })),
-                      }),
-                    )
-                  }
-                >
+                <Choice onPress={() => view(film.id)}>
                   <Text style={label}>Assistir nesta TV</Text>
                 </Choice>
               )}
@@ -375,6 +384,11 @@ function Finder() {
             <Text accessibilityRole="header" style={label}>
               {shelf.title}
             </Text>
+            {device.television && (
+              <Choice onPress={() => view()}>
+                <Text style={label}>Receber do celular</Text>
+              </Choice>
+            )}
             <Shelf
               films={shelf.films}
               grid={(items, render) => items.map(render)}
@@ -403,7 +417,8 @@ function Finder() {
   }
   return (
     <ScrollView
-      key={screen.kind === 'shelf' && screen.film ? 'film' : screen.kind}
+      ref={scroll}
+      key={device.television ? page : screen.kind}
       style={{ backgroundColor: '#130c10' }}
       contentContainerStyle={{
         paddingHorizontal: gutter,
@@ -416,9 +431,15 @@ function Finder() {
       </Text>
       {(screen.kind === 'shelf' || screen.kind === 'empty') &&
         !device.television && (
-          <PhoneRemote household={household} person={screen.person} />
+          <PhoneRemote
+            film={screen.kind === 'shelf' ? screen.film : undefined}
+            household={household}
+            person={screen.person}
+          />
         )}
-      {content()}
+      <View key={page} style={{ gap: 16 }}>
+        {content()}
+      </View>
     </ScrollView>
   )
 }

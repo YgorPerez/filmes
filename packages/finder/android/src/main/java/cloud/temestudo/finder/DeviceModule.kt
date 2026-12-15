@@ -16,7 +16,7 @@ import org.json.JSONObject
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
     private val worker = Executors.newSingleThreadExecutor()
-    private val client = OkHttpClient.Builder().followRedirects(false).retryOnConnectionFailure(false).build()
+    private val client = OkHttpClient.Builder().followRedirects(false).build()
     private var pending: String? = null
     override fun getName() = "FinderDevice"
     private val remote = LiveSocket { frame ->

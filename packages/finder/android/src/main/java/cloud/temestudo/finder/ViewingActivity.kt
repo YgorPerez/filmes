@@ -27,6 +27,7 @@ class ViewingActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var access: Button
     private var generation = 0
+    private val ready = ReadyPlayer()
     private var player: LivePlayer? = null
     private var connected = false
 
@@ -53,7 +54,10 @@ class ViewingActivity : Activity() {
         }
         button("−10 s") { seek(-10000) }
         button("Reproduzir / pausar") {
-            if (video.isPlaying) video.pause() else video.start()
+            if (video.isPlaying) {
+                video.pause()
+                savePosition()
+            } else video.start()
             report()
         }.requestFocus()
         button("+10 s") { seek(10000) }
@@ -67,7 +71,8 @@ class ViewingActivity : Activity() {
         button("Sair") { finish() }
         layout.addView(actions)
         setContentView(layout)
-        play(session.getString("film"))
+        if (session.has("film")) play(session.getString("film"))
+        else status.text = "Escolha o filme no celular e peça para controlar esta TV."
         connect()
         main.post(object : Runnable {
             override fun run() {
@@ -89,7 +94,9 @@ class ViewingActivity : Activity() {
     }
 
     private fun report() {
-        if (connected) socket.send((player?.state() ?: JSONObject().put("type", "idle")).toString())
+        if (!connected) return
+        val frame = if (generation == 0) ready.state() else player?.state() ?: JSONObject().put("type", "idle")
+        socket.send(frame.toString())
     }
 
     private fun decision(id: String, approve: Boolean) {
@@ -133,17 +140,39 @@ class ViewingActivity : Activity() {
                         decision(id, true)
                     }.setOnCancelListener { pending.remove(id); decision(id, false) }.show()
             }
+            "start" -> if (generation == 0) ready.accept(frame)?.let(::play)
             "left" -> { pending.remove(id)?.dismiss(); controllers.remove(id) }
             "closed" -> {
                 clearAccess()
                 access.text = "Sem conexão"
                 if (!frame.optBoolean("revoked")) main.postDelayed(::connect, 3000)
             }
-            else -> { player?.applyCommand(frame); report() }
+            else -> {
+                player?.applyCommand(frame)
+                if (frame.optString("type") == "pause" && !video.isPlaying) savePosition()
+                report()
+            }
+        }
+    }
+
+    private fun savePosition(completed: Boolean = false) {
+        val body = player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
+        if (completed) body.put("position", 0)
+        worker.execute {
+            val saved = runCatching {
+                val request = Request.Builder().url("$ORIGIN/api/tv/posicao")
+                    .header("Authorization", "Bearer $token")
+                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+                LiveSocket.http.newCall(request).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+            if (!saved) main.post {
+                if (!isDestroyed) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
     private fun play(id: String) {
+        savePosition()
         val version = ++generation
         player = null
         video.stopPlayback()
@@ -176,13 +205,26 @@ class ViewingActivity : Activity() {
                     player = LivePlayer(media, id, version)
                     status.text = (0 until films.length()).map { films.getJSONObject(it) }
                         .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
-                    media.setOnSeekCompleteListener { report() }
+                    media.setOnSeekCompleteListener {
+                        if (!video.isPlaying) savePosition()
+                        report()
+                    }
+                    video.setOnCompletionListener {
+                        savePosition(completed = true)
+                        player = null
+                        report()
+                    }
                     video.start()
                     report()
                 }
                 video.setVideoPath(url)
             }
         }
+    }
+
+    override fun onPause() {
+        savePosition()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -195,7 +237,7 @@ class ViewingActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         socket.close()
         clearAccess()
-        worker.shutdownNow()
+        worker.shutdown()
         if (::video.isInitialized) video.stopPlayback()
         super.onDestroy()
     }

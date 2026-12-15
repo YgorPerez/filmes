@@ -70,3 +70,16 @@ await test('a controller waits for the player, never retries and forgets stale s
   assert.equal(remote.state(), undefined)
   assert.equal(sent.length, 1)
 })
+
+await test('a ready TV accepts one film selection and disconnect clears permission', async () => {
+  const { liveController } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  remote.receive({ type: 'ready', nonce: 'first' })
+  remote.start('tt9000102')
+  remote.start('tt9000103')
+  remote.receive({ type: 'ready', nonce: 'second' })
+  remote.receive({ type: 'closed' })
+  remote.start('tt9000103')
+  assert.deepEqual(sent, [{ type: 'start', film: 'tt9000102', nonce: 'first' }])
+})

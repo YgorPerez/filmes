@@ -36,6 +36,7 @@ import {
   pairTv,
   revokeTv,
   tvProfiles,
+  tvPosition,
   tvDebrid,
   playbackCredential,
   tvSession,
@@ -1406,12 +1407,17 @@ const strings = (v: unknown): v is string[] =>
 const exposesKey = (value: string, key?: string) =>
   key && (value.includes(key) || decodeURIComponent(value).includes(key))
 
+const fixtureClip = (value: string, url: URL) =>
+  /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
+  /^http:\/\/localhost:\d+\/fixture\.webm$/.test(value) &&
+  url.origin === process.env.GOOGLE_STUB_ORIGIN
+
 function directLink(value: unknown, key?: string) {
   if (typeof value !== 'string') return null
   try {
     const url = new URL(value)
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash)
-      return null
+    if (url.protocol !== 'https:' && !fixtureClip(value, url)) return null
+    if (url.username || url.password || url.hash) return null
     if (exposesKey(value, key)) return null
     return url.href
   } catch {
@@ -1587,6 +1593,12 @@ type Play = (
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
+  posicao: async (engine, token, { person, film, position }) =>
+    typeof person === 'string' &&
+    typeof film === 'string' &&
+    validOffset(position)
+      ? result(await engine.run(tvPosition(token, person, film, position)))
+      : invalid(),
   prateleiras: async (engine, token, { person }) =>
     typeof person === 'string'
       ? result(await engine.run(tvShelves(token, person)))
