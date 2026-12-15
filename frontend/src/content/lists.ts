@@ -411,7 +411,7 @@ export type TvCommand = Command<ReturnType<typeof tvInput.read>>
 const tvMutation = createServerFn({ method: 'POST' })
   .validator(tvInput.decode)
   .handler(async ({ data }) => {
-    const { serveTvAction } = await import('#/platform/tv')
+    const { serveTvAction } = await import('#/platform/households')
     return serveTvAction({ ...requestContext(), data })
   })
 export const tvSubmit = submit(tvMutation, tvInput.read)

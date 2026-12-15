@@ -7,7 +7,7 @@ async function handle({
   request: Request
   params: { action: string }
 }) {
-  const { serveTv } = await import('#/platform/tv')
+  const { serveTv } = await import('#/platform/households')
   return serveTv(request, params.action)
 }
 

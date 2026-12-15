@@ -37,12 +37,12 @@ import {
   accountsFromEngine,
   claimPage,
   claimsFromEngine,
+  attemptLimit,
   GoogleLogin,
   accountOf,
   allowedRedirect,
   OAuthServer,
 } from './owners'
-import { attemptLimit } from './client-limits'
 import {
   openAuthDatabase,
   tokenHash,
