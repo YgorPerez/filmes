@@ -26,6 +26,46 @@ class PhoneVideoTest {
         "url":"file:///$height.mp4","resolution":$height,"qualities":[1080,480]
     }""")
 
+    @Test fun delayedQualityResponsesExpireOnCompletionReplayAndSourceReplacement() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video.screen {})
+        val media = shadowOf(video)
+        video.prepare(source(1080), 0) { fail() }
+        media.onPreparedListener.onPrepared(MediaPlayer())
+        val target = requireNotNull(video.switchTarget)
+        video.pause()
+        assertEquals(target, video.switchTarget)
+        media.onCompletionListener.onCompletion(MediaPlayer())
+        assertNull(video.switchTarget)
+        assertEquals(0, video.resultPosition)
+        video.start()
+        val replay = requireNotNull(video.switchTarget)
+        assertNotEquals(target, replay)
+        video.prepare(source(480), 0) { fail() }
+        assertNull(video.switchTarget)
+        media.onPreparedListener.onPrepared(MediaPlayer())
+        assertNotEquals(replay, video.switchTarget)
+    }
+
+    @Test fun replayAfterCompletionSavesThePausedPositionAndUnlocksQuality() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video.screen {})
+        video.prepare(source(1080), 0) { fail() }
+        val media = shadowOf(video)
+        media.onPreparedListener.onPrepared(MediaPlayer())
+        video.pause()
+        media.onCompletionListener.onCompletion(MediaPlayer())
+        assertEquals(0, video.resultPosition)
+        assertFalse(video.canSwitch)
+        video.start()
+        video.seekTo(13000)
+        video.pause()
+        assertEquals(13000, video.resultPosition)
+        assertTrue(video.canSwitch)
+    }
+
     @Test fun aFailedReplacementRestoresPausedAndPlayingSourcesAndAllowsRetry() {
         for (playing in listOf(false, true)) {
             val activity = Robolectric.buildActivity(Activity::class.java).setup().get()

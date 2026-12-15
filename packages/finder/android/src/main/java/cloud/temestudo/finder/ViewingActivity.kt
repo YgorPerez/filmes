@@ -210,7 +210,8 @@ class ViewingActivity : Activity() {
 
     private fun play(id: String, choice: Int? = null) {
         val phone = video as? PhoneVideo
-        val switching = phone?.canSwitch == true
+        val target = phone?.switchTarget
+        val switching = target != null
         savePosition()
         val version = ++generation
         if (!switching) {
@@ -236,6 +237,7 @@ class ViewingActivity : Activity() {
             }.getOrNull()
             main.post {
                 if (isFinishing || isDestroyed || version != generation) return@post
+                if (switching && phone?.switchTarget != target) return@post
                 if (source == null) {
                     if (switching) {
                         Toast.makeText(this, "Qualidade indisponível.", Toast.LENGTH_SHORT).show()

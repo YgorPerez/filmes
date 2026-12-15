@@ -14,6 +14,33 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
+internal class ViewingLauncher(private val returned: (String) -> Unit) : BaseActivityEventListener() {
+    private var viewing = false
+
+    fun open(activity: Activity, body: String) {
+        activity.runOnUiThread {
+            if (activity.isFinishing || activity.isDestroyed || viewing) return@runOnUiThread
+            val intent = Intent(activity, ViewingActivity::class.java).putExtra("viewing", body)
+            try {
+                if (activity.isTelevision()) activity.startActivity(intent)
+                else {
+                    viewing = true
+                    activity.startActivityForResult(intent, 1857)
+                }
+            } catch (error: RuntimeException) {
+                viewing = false
+                android.widget.Toast.makeText(activity, "Não foi possível abrir o vídeo.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != 1857) return
+        viewing = false
+        if (resultCode == Activity.RESULT_OK) data?.getStringExtra("playback")?.let(returned)
+    }
+}
+
 // Only these operations cross the bridge. Neither bearer is returned to JS.
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
@@ -25,17 +52,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val remote = LiveSocket { frame ->
         reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
     }
-    private var viewing = false
-    private val playback = object : BaseActivityEventListener() {
-        override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-            if (requestCode != 1857) return
-            viewing = false
-            if (resultCode == Activity.RESULT_OK)
-                data?.getStringExtra("playback")?.let {
-                    reactApplicationContext.emitDeviceEvent("FinderPlayback", it)
-                }
-        }
-    }
+    private val playback = ViewingLauncher { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init { context.addActivityEventListener(playback) }
 
     override fun invalidate() {
@@ -54,13 +71,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     @ReactMethod fun view(body: String) {
-        val activity = reactApplicationContext.currentActivity ?: return
-        val intent = Intent(activity, ViewingActivity::class.java).putExtra("viewing", body)
-        if (activity.isTelevision()) activity.startActivity(intent)
-        else if (!viewing) {
-            viewing = true
-            activity.startActivityForResult(intent, 1857)
-        }
+        reactApplicationContext.currentActivity?.let { playback.open(it, body) }
     }
 
     @ReactMethod fun control(action: String, body: String) {

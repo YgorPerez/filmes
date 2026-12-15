@@ -80,12 +80,23 @@ class PhoneVideo(private val host: Activity) : VideoView(host) {
     private var prepared: JSONObject? = null
     private var previous: Playback? = null
     private var completed = false
+    private var playbackVersion = 0
+    val switchTarget: Int? get() = playbackVersion.takeIf { canSwitch }
+
+    override fun start() {
+        super.start()
+        if (completed) {
+            completed = false
+            playbackVersion++
+        }
+    }
+
     val resolution: Int get() = (prepared ?: previous?.source)?.optInt("resolution") ?: 0
     val canSwitch: Boolean get() = prepared != null && !completed
     val resultPosition: Int?
         get() = when {
             prepared == null -> previous?.position
-            completed && !isPlaying -> 0
+            completed -> 0
             else -> currentPosition.coerceAtLeast(0)
         }
 
@@ -107,6 +118,7 @@ class PhoneVideo(private val host: Activity) : VideoView(host) {
             true
         }
         setOnPreparedListener {
+            playbackVersion++
             prepared = source
             previous = null
             completed = false
