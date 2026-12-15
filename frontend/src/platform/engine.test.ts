@@ -2433,6 +2433,34 @@ test('Finder playback: a same-origin personal session resolves only its own prof
   expect((await resolve(tvOwner, tvOrigin, ['iara'])).status).toBe(401)
 })
 
+test('Finder playback: a TV saves pause and completion for every viewer in either order', async () => {
+  const { api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
+  const film = 'tt9000102'
+  const position = async (attendees: string[], update = {}) =>
+    (await api('posicao', deviceToken, { film, attendees, ...update })).json()
+  const group = ['bruno', 'iara']
+  await position(['bruno'], { position: 500, revisions: [0] })
+  expect(await position(group)).toMatchObject({
+    position: 500,
+    revisions: [1, 0],
+  })
+  expect(await position([...group].reverse())).toMatchObject({
+    position: 0,
+    revisions: [0, 1],
+  })
+  await position([...group].reverse(), { position: 7500, revisions: [0, 1] })
+  for (const viewer of group)
+    expect(await position([viewer])).toMatchObject({ position: 7500 })
+  await position(group, { position: 0, revisions: [2, 1] })
+  for (const viewer of group)
+    expect(await position([viewer])).toMatchObject({ position: 0 })
+})
+
 test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
   const { engine } = tvPairingSetup(useFixture())
   const film = 'tt9000102'
