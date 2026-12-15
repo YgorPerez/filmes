@@ -154,7 +154,7 @@ _Evitar_: grupo, turma, família
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
 **TV pareada** [TV device, `TvDevice`, `deviceToken`]:
-Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa. Qualquer Dono membro pode desconectar a TV (#1810).
+Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
 
 **Serviço** [streaming service, `StreamingService`]:
 Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).

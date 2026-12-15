@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { savePersonAndSync } from '../people/actions.ts'
+import { DEFAULT_AUDIO_PROFILE } from '../people/audio-profile.ts'
 import { personColors } from '../people/colors.ts'
 import { targetLabel } from '../people/facts.ts'
 import { addItem, items, replaceItem, type Person } from '../people/Person.ts'
@@ -100,15 +101,15 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   return {
     household: h.slug,
     name: h.name,
-    profiles: members.map(({ slug, name }) => ({
+    profiles: members.map(({ slug, name, audioProfile }) => ({
       person: slug,
       name,
       avatar: {
         initial: name.slice(0, 1).toUpperCase(),
         color: colors.get(slug),
       },
-      // #1811 supplies this member's audio and subtitle preferences.
-      playbackProfile: null,
+      // Her audio and subtitle choices (#1811); the TV picks the tracks.
+      playbackProfile: audioProfile ?? DEFAULT_AUDIO_PROFILE,
     })),
   }
 })

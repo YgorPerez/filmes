@@ -59,6 +59,8 @@ import {
   tvTonight,
   tvWatched,
   sessionTonight,
+  audioProfileSet,
+  DEFAULT_AUDIO_PROFILE,
 } from '../../src/index.ts'
 import {
   useFixture,
@@ -1184,6 +1186,25 @@ describe('Finder TV', () => {
       bruno,
     )
     expect((await f.run(tvProfiles(second.deviceToken))).exitCode).not.toBe(0)
+  })
+
+  test('each profile carries the member’s audio and subtitle profile, the default when she set none', async () => {
+    const f = useFixture()
+    const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+    const iara = {
+      ...DEFAULT_AUDIO_PROFILE,
+      preferredAudioLanguage: 'en',
+      subtitleStyle: 'yellow',
+    } as const
+    await f.ok(audioProfileSet({ person: 'iara', profile: iara }), {}, bruno)
+    const { profiles } = await f.ok(tvProfiles(token))
+    expect(
+      Object.fromEntries(profiles.map((p) => [p.person, p.playbackProfile])),
+    ).toEqual({
+      bruno: DEFAULT_AUDIO_PROFILE,
+      iara,
+      teo: DEFAULT_AUDIO_PROFILE,
+    })
   })
 
   test('profiles and shelves use current members only and reveal no personal evidence', async () => {

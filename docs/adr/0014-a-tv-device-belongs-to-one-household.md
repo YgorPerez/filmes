@@ -17,7 +17,7 @@ All replies are JSON and private, with caching disabled. A missing or revoked be
 
 | Request under `/api/tv/` | Input                                     | Result                                                                                                  |
 | ------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| GET `perfis`             | —                                         | Casa slug, name and profiles with initials and avatar colours. `playbackProfile` is reserved for #1811. |
+| GET `perfis`             | —                                         | Casa slug, name and profiles with initials, avatar colours and each one's `playbackProfile` (#1811).    |
 | POST `prateleiras`       | `{person}`                                | One member's shelf rows with film cards                                                                 |
 | POST `sessao`            | `{attendees: [slug, slug, …]}`            | Session id in `session` and ranked `films`                                                              |
 | POST `hoje`              | `{session, film}`                         | Confirmed film and session                                                                              |
