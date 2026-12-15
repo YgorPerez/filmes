@@ -11,7 +11,6 @@ import android.view.View
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -226,10 +225,10 @@ class ViewingActivity : Activity() {
     private fun play(id: String) {
         savePosition()
         episode = if (session.has("episode") && id == session.optString("film")) EpisodePlayback(session) else null
-        resolve(id, 0, 0)
+        resolve(id, 0)
     }
 
-    private fun resolve(id: String, from: Int, resume: Int) {
+    private fun resolve(id: String, from: Int) {
         val selection = episode
         val version = ++generation
         player = null
@@ -259,9 +258,9 @@ class ViewingActivity : Activity() {
                     return@post
                 }
                 if (selection != null) {
-                    playEpisode(selection, id, version, url, resume) { position ->
+                    playEpisode(selection, id, version, url) {
                         val next = source.optInt("next")
-                        if (next > from) resolve(id, next, position)
+                        if (next > from) resolve(id, next)
                         else {
                             releaseEpisode()
                             status.visibility = View.VISIBLE
@@ -313,8 +312,8 @@ class ViewingActivity : Activity() {
     }
 
     private fun playEpisode(
-        selection: EpisodePlayback, id: String, version: Int, url: String, resume: Int,
-        fallback: (Int) -> Unit
+        selection: EpisodePlayback, id: String, version: Int, url: String,
+        fallback: () -> Unit
     ) {
         val media = ExoPlayer.Builder(this).build()
         val view = selection.plan.episodeView(this)
@@ -329,7 +328,8 @@ class ViewingActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 if (episodeView !== view) return
                 player = null
-                fallback(media.currentPosition.coerceAtLeast(0).toInt())
+                selection.remember(media)
+                fallback()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -353,9 +353,8 @@ class ViewingActivity : Activity() {
                 }
             }
         })
-        media.setMediaItem(MediaItem.fromUri(url), resume.toLong())
+        selection.open(media, url)
         media.prepare()
-        media.play()
     }
 
     override fun onPause() {

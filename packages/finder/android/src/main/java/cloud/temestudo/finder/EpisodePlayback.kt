@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import android.content.Context
 import android.graphics.Color
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
@@ -18,6 +19,19 @@ class EpisodePlayback(private val session: JSONObject) {
     private enum class History { NEW, PENDING, COMPLETED_PENDING, FAILED, FINAL_PENDING, ACKNOWLEDGED, EXHAUSTED }
     private var history = History.NEW
     val title get() = episode.getString("code") + " · " + episode.getString("title")
+
+    private var positionMs = 0L
+    private var playWhenReady = true
+
+    fun remember(media: Player) {
+        positionMs = media.currentPosition.coerceAtLeast(0)
+        playWhenReady = media.playWhenReady
+    }
+
+    fun open(media: Player, url: String) {
+        media.setMediaItem(MediaItem.fromUri(url), positionMs)
+        media.playWhenReady = playWhenReady
+    }
 
     fun resolve(from: Int) = JSONObject()
         .put("household", session.getString("household"))
