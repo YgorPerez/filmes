@@ -149,6 +149,27 @@ async function checkAssets(
   return assetPerfs
 }
 
+async function checkOldHostRedirect(
+  fetch: Fetch,
+  host: string,
+  oldHost: string,
+  lines: string[],
+) {
+  const old = `https://${oldHost}/sessoes?x=1`
+  const same = `https://${host}/sessoes?x=1`
+  const moved = await fetch(old, {
+    redirect: 'manual',
+    signal: AbortSignal.timeout(15_000),
+  })
+  await moved.body?.cancel()
+  const to = moved.headers.get('location')
+  if (moved.status !== 301 || to !== same)
+    throw new Failure(
+      `${old} answered ${moved.status} to ${to ?? 'nothing'}, not a 301 to ${same}`,
+    )
+  lines.push(`${host}: ${old} leads to ${same} (301)`)
+}
+
 /** One attempt: the lines of what passed and live-perf timings, or a `Failure`
  * with what went wrong and what came. */
 async function checkOnce(
@@ -195,21 +216,7 @@ async function checkOnce(
     )
   lines.push(`${host}: ${http} leads to ${https}`)
 
-  if (oldHost) {
-    const old = `https://${oldHost}/sessoes?x=1`
-    const same = `https://${host}/sessoes?x=1`
-    const moved = await fetch(old, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(15_000),
-    })
-    await moved.body?.cancel()
-    const to = moved.headers.get('location')
-    if (moved.status !== 301 || to !== same)
-      throw new Failure(
-        `${old} answered ${moved.status} to ${to ?? 'nothing'}, not a 301 to ${same}`,
-      )
-    lines.push(`${host}: ${old} leads to ${same} (301)`)
-  }
+  if (oldHost) await checkOldHostRedirect(fetch, host, oldHost, lines)
 
   const immutableCount = assetPerfs.filter((a) => a.immutable).length
   const compressedCount = assetPerfs.filter((a) => a.compressed).length

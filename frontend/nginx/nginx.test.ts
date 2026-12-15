@@ -158,7 +158,9 @@ describe('the finder.temestudo.cloud vhost, its servers', () => {
       ['301', `https://${HOST}$request_uri`],
     ])
   })
+})
 
+describe('the cinema.temestudo.cloud vhost (#1807)', () => {
   test('the old name sends every path to the same path on the Finder, with a 301 (#1807)', () => {
     const old = servers.find(
       (s) => names(s).includes(OLD_HOST) && listensOn(s, '443'),
@@ -186,7 +188,9 @@ describe('the finder.temestudo.cloud vhost, its servers', () => {
       ['/opt/filmes/acme'],
     ])
   })
+})
 
+describe('the finder.temestudo.cloud vhost, its TLS', () => {
   test('443 passes to the container through the include the deploy writes, with its own TLS', () => {
     const https = servers.find((s) =>
       named(s.children, 'listen').some((l) => l.args.includes('ssl')),
