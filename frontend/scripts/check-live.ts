@@ -3,10 +3,11 @@
 // `/` page arrives as HTML, each `/assets/*.js` and `/assets/*.css` it cites
 // arrives with its type, and not as an HTML error page, `/saude` says `ok`
 // (the database opens and the user data store answers a read, #483), and
-// http leads to https with the query along. `deploy.yml` calls it like this, from
-// `frontend/`:
+// http leads to https with the query along; with the old name, a path on it
+// leads with a 301 to the same path on the host (#1807). `deploy.yml` calls
+// it like this, from `frontend/`:
 //
-//   node scripts/check-live.ts cinema.temestudo.cloud <sha>
+//   node scripts/check-live.ts finder.temestudo.cloud <sha> cinema.temestudo.cloud
 //
 // The TanStack page carries a NUL byte (the `"__root__\0"` id of the
 // dehydrated root route), and `grep` reads it as binary: here the search is
@@ -22,6 +23,8 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 export type CheckOptions = {
   host: string
+  /** The name before `host`, which must only redirect to it. */
+  oldHost?: string
   /** Goes in the page's query, to bust the cache of whoever is in between. */
   mark: string
   fetch?: Fetch
@@ -153,6 +156,7 @@ async function checkOnce(
   host: string,
   mark: string,
   now: () => number,
+  oldHost: string | undefined,
 ) {
   const base = `https://${host}/`
   const lines: string[] = []
@@ -191,6 +195,22 @@ async function checkOnce(
     )
   lines.push(`${host}: ${http} leads to ${https}`)
 
+  if (oldHost) {
+    const old = `https://${oldHost}/sessoes?x=1`
+    const same = `https://${host}/sessoes?x=1`
+    const moved = await fetch(old, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15_000),
+    })
+    await moved.body?.cancel()
+    const to = moved.headers.get('location')
+    if (moved.status !== 301 || to !== same)
+      throw new Failure(
+        `${old} answered ${moved.status} to ${to ?? 'nothing'}, not a 301 to ${same}`,
+      )
+    lines.push(`${host}: ${old} leads to ${same} (301)`)
+  }
+
   const immutableCount = assetPerfs.filter((a) => a.immutable).length
   const compressedCount = assetPerfs.filter((a) => a.compressed).length
   lines.push(`${host}: TTFB cold ${coldTtfbMs} ms, warm ${warmTtfbMs} ms`)
@@ -208,6 +228,7 @@ async function checkOnce(
  * container has just swapped, and the first connection may drop. */
 export async function checkLive({
   host,
+  oldHost,
   mark,
   fetch: get = fetch,
   deadlineMs = 60_000,
@@ -220,7 +241,7 @@ export async function checkLive({
   for (;;) {
     attempts++
     try {
-      const { lines, perf } = await checkOnce(get, host, mark, now)
+      const { lines, perf } = await checkOnce(get, host, mark, now, oldHost)
       return { ok: true, lines, perf }
     } catch (error) {
       const reason =
@@ -253,14 +274,16 @@ export function formatLivePerfSummary(host: string, perf: LivePerf): string {
 }
 
 if (import.meta.main) {
-  const [host, mark] = process.argv.slice(2)
+  const [host, mark, oldHost] = process.argv.slice(2)
   if (!host || !mark) {
-    console.error('[live] Usage: node scripts/check-live.ts <host> <sha>')
+    console.error(
+      '[live] Usage: node scripts/check-live.ts <host> <sha> [<old host>]',
+    )
     process.exit(1)
   }
   const say = (line: string) => console.log(`[live] ${line}`)
   const r = await stopwatch(say).step('Outside check', () =>
-    checkLive({ host, mark }),
+    checkLive({ host, mark, oldHost }),
   )
   if (r.ok) {
     for (const line of r.lines) say(line)
