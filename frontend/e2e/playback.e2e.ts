@@ -296,6 +296,45 @@ test.describe('Android fallback', () => {
   })
 })
 
+for (const [device, agent] of [
+  ['phone', 'Android 14; Pixel 7 Mobile'],
+  ['Android TV', 'Android 12; Android TV'],
+  ['Fire TV', 'Android 9; AFTMM Build/PS'],
+]) {
+  test.describe(device, () => {
+    test.use({ userAgent: `Mozilla/5.0 (Linux; ${agent}) Chrome/130.0` })
+
+    test('only phones offer Finder after both episode sources fail', async ({
+      page,
+    }) => {
+      await loginAsBruno(page)
+      await page.goto('/serie/tt9050703')
+      const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+      await reactHydrated(start)
+      let attempts = 0
+      await page.route('**/fixture.webm', async (route) => {
+        attempts++
+        await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
+      })
+      await start.click()
+      await expect(
+        page.getByRole('link', { name: 'Abrir no VLC' }),
+      ).toBeVisible()
+      expect(attempts).toBe(2)
+      const app = page.getByRole('link', { name: 'Abrir no Finder' })
+      if (device !== 'phone') {
+        await expect(app).toHaveCount(0)
+        return
+      }
+      const fallback = encodeURIComponent(page.url() + '#player')
+      await expect(app).toHaveAttribute(
+        'href',
+        `intent://play/tt9050703/2/1#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;S.browser_fallback_url=${fallback};end`,
+      )
+    })
+  })
+}
+
 test('a search result leads to a playable episode on the series ficha', async ({
   page,
 }, info) => {
