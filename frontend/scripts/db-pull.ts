@@ -23,7 +23,12 @@ import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { databasePath, makeEngine, SCHEMA_VERSION } from '@filmes/engine'
 import { REPO } from './db-build.ts'
-import { liveDatabaseProbe, type VpsPaths, vpsPaths } from './deploy-plan.ts'
+import {
+  liveDatabaseProbe,
+  parseLiveDatabaseProbe,
+  type VpsPaths,
+  vpsPaths,
+} from './deploy-plan.ts'
 import { keyFile } from './ssh-key.ts'
 import { type Target, type Vps, overSsh, targetFrom } from './vps.ts'
 
@@ -53,21 +58,13 @@ const sizeOf = (path: string) => {
   }
 }
 
-/** The live database, from the probe's line: `<version> <size> <stamp>`. */
-function parseProbe(line: string) {
-  const [version, size, stamp] = line.trim().split(' ')
-  if (!version || !/^\d+$/.test(size ?? '') || !/^\d+$/.test(stamp ?? ''))
-    throw new Error(`The VPS answered the probe with "${line.trim()}".`)
-  return { version, size: Number(size), stamp: Number(stamp) }
-}
-
 const gigabytes = (bytes: number) =>
   `${(bytes / 1024 ** 3).toFixed(1).replace('.', ',')} GB`
 
 /** Asks the VPS for its live database, and refuses one this engine's
  * schema cannot open. */
 function liveDatabase(vps: Vps, schema: number, paths: VpsPaths) {
-  const live = parseProbe(vps.run(liveDatabaseProbe(paths)))
+  const live = parseLiveDatabaseProbe(vps.run(liveDatabaseProbe(paths)))
   if (live.stamp !== schema)
     throw new Error(
       `The VPS's live database ${live.version} has schema ${live.stamp}, and this checkout's engine expects ${schema}: pull from a checkout of the code that is live, or publish a database of this schema (pnpm db:publish --build).`,
