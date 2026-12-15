@@ -2684,6 +2684,29 @@ function KindSwitch({
   )
 }
 
+/** Explorar's tabs, with the mode switch at the right of the title (#1803). */
+function CatalogTabs({
+  search,
+  arrivals,
+}: {
+  search: GallerySearch
+  arrivals: boolean
+}) {
+  return (
+    <ExploreTabs
+      current="catalog"
+      arrivals={arrivals}
+      aside={
+        <ModeSwitch
+          current="explore"
+          explore={galleryHref(search)}
+          rate={rateModeHref(search)}
+        />
+      }
+    />
+  )
+}
+
 function CatalogFilters({
   gallery,
   search,
@@ -2697,17 +2720,7 @@ function CatalogFilters({
 }) {
   return (
     <>
-      <ExploreTabs
-        current="catalog"
-        arrivals={arrivals}
-        aside={
-          <ModeSwitch
-            current="explore"
-            explore={galleryHref(search)}
-            rate={rateModeHref(search)}
-          />
-        }
-      />
+      <CatalogTabs search={search} arrivals={arrivals} />
       {/* The search and Filmes · Séries on one row, also on the phone
           (#1599), so the first posters come into the first half of the
           screen. */}
