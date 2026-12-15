@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.media.MediaPlayer
 import android.os.SystemClock
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Bound to one prepared title. A command spends the sample it was based on. */
@@ -24,8 +25,8 @@ class LivePlayer(
             .put("duration", media.duration.coerceAtLeast(0))
     }
 
-    fun positionFor(person: String): JSONObject = JSONObject()
-        .put("person", person).put("film", film)
+    fun positionFor(attendees: JSONArray): JSONObject = JSONObject()
+        .put("attendees", attendees).put("film", film)
         .put("position", media.currentPosition.coerceAtLeast(0))
 
     fun applyCommand(message: JSONObject) {

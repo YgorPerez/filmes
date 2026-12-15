@@ -279,9 +279,28 @@ function Finder() {
     }
   }, [])
   useEffect(() => {
-    if (screen.kind !== 'pair' || device.television) return
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void open(() => client.resume(screen))
+      if (state !== 'active') return
+      if (screen.kind === 'pair' && !device.television)
+        void open(() => client.resume(screen))
+      if (screen.kind === 'shelf') {
+        void client
+          .shelf(screen.person)
+          .then((shelf) => {
+            setScreen((current) =>
+              current.kind === 'shelf' && current.person === screen.person
+                ? {
+                    ...current,
+                    shelf: shelf ?? {
+                      title: 'Sem filmes nas Prateleiras',
+                      films: [],
+                    },
+                  }
+                : current,
+            )
+          })
+          .catch(() => undefined)
+      }
     })
     return () => subscription.remove()
   }, [screen, open])
@@ -436,6 +455,8 @@ function Finder() {
             () => finish({ query, status: 'failed' }),
           )
         }
+        const unfinished = search ? [] : (shelf.unfinished ?? [])
+        const first = unfinished[0] ?? films[0]
         const view = (id?: string) =>
           device.view(
             JSON.stringify({
@@ -443,7 +464,12 @@ function Finder() {
               attendees: [screen.person],
               film: id,
               films: device.television
-                ? films
+                ? [
+                    ...unfinished.filter(
+                      (f) => !films.some((item) => item.id === f.id),
+                    ),
+                    ...films,
+                  ]
                     .filter((item) => item.kind !== 'show')
                     .map(({ id, title }) => ({ id, title }))
                 : [],
@@ -452,7 +478,7 @@ function Finder() {
         if (film)
           return (
             <>
-              {button('Voltar para ' + title, back)}
+              {button('Voltar para ' + (title || 'Continuar assistindo'), back)}
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 {film.poster && (
                   <View style={{ width: Math.min(180, width / 3) }}>
@@ -513,10 +539,7 @@ function Finder() {
                   {(field) => (
                     <>
                       <SearchField field={field} />
-                      <Choice
-                        preferred={!films.length}
-                        onPress={() => field.search()}
-                      >
+                      <Choice preferred={!first} onPress={() => field.search()}>
                         <Text style={label}>
                           {search.status === 'failed'
                             ? 'Tentar novamente'
@@ -544,7 +567,7 @@ function Finder() {
             ) : (
               <>
                 <Choice
-                  preferred={!films.length}
+                  preferred={!first}
                   onPress={() => {
                     setSelected(undefined)
                     setScreen({ ...screen, search: { query: '' } })
@@ -552,9 +575,32 @@ function Finder() {
                 >
                   <Text style={label}>Buscar filmes e séries</Text>
                 </Choice>
-                <Text accessibilityRole="header" style={label}>
-                  {title}
-                </Text>
+                {unfinished.length > 0 && (
+                  <>
+                    <Text accessibilityRole="header" style={label}>
+                      Continuar assistindo
+                    </Text>
+                    {unfinished.map((item) => (
+                      <Choice
+                        key={item.id}
+                        preferred={item.id === (selected ?? first.id)}
+                        onPress={() => {
+                          setSelected(item.id)
+                          setScreen({ ...screen, film: item })
+                        }}
+                      >
+                        <Text style={label}>
+                          {item.title} · {clockText(item.position)}
+                        </Text>
+                      </Choice>
+                    ))}
+                  </>
+                )}
+                {title && (
+                  <Text accessibilityRole="header" style={label}>
+                    {title}
+                  </Text>
+                )}
                 {device.television && (
                   <Choice onPress={() => view()}>
                     <Text style={label}>Receber do celular</Text>
@@ -569,7 +615,16 @@ function Finder() {
                 <Choice
                   key={item.id}
                   width={cardWidth}
-                  preferred={item.id === (selected ?? films[0]?.id)}
+                  preferred={
+                    item.id ===
+                    (selected ??
+                      [
+                        ...unfinished.filter(
+                          (f) => !films.some((item) => item.id === f.id),
+                        ),
+                        ...films,
+                      ][0]?.id)
+                  }
                   onPress={() => {
                     setSelected(item.id)
                     setScreen({ ...screen, film: item })

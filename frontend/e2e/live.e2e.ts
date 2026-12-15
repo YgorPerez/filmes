@@ -325,7 +325,8 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     await report()
   }
   try {
-    tv.send({ type: 'host', household, attendees: ['bruno'] })
+    const attendees = ['bruno', 'iara']
+    tv.send({ type: 'host', household, attendees })
     const { id } = await tv.next()
     phone.send({ type: 'list', household, person: 'bruno' })
     expect(await phone.next()).toMatchObject({ ids: [id] })
@@ -340,18 +341,59 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     expect(start).toMatchObject({ type: 'start', film })
     const source = await page.request.post('/api/tv/resolver', {
       headers: tv.headers,
-      data: { household, attendees: ['bruno'], film: start.film },
+      data: { household, attendees, film: start.film },
     })
     expect(source.status()).toBe(200)
     const { url } = (await source.json()) as { url: string }
+    await loginAsBruno(page)
+    await page.goto('/')
+    await snap(page, info, 'before-continue')
+    const phonePosition = await page.evaluate(async (src) => {
+      const video = document.createElement('video')
+      video.muted = true
+      video.src = src
+      await video.play()
+      video.pause()
+      await new Promise<void>((resolve) => {
+        video.onseeked = () => resolve()
+        video.currentTime = 7
+      })
+      return Math.round(video.currentTime * 1000)
+    }, url)
+    const paused = {
+      attendees,
+      film,
+      position: phonePosition,
+      revisions: [0, 0],
+    }
+    expect(
+      (
+        await page.request.post('/api/tv/posicao', {
+          headers: phone.headers,
+          data: paused,
+        })
+      ).ok(),
+    ).toBe(true)
+    const checkpoint = await page.request.post('/api/tv/posicao', {
+      headers: tv.headers,
+      data: { attendees, film },
+    })
+    const { position, revisions } = (await checkpoint.json()) as {
+      position: number
+      revisions: number[]
+    }
+    expect(position).toBe(7000)
     await receiver.setContent('<video muted></video>')
-    await receiver
-      .locator('video')
-      .evaluate(async (video: HTMLVideoElement, src) => {
-        video.src = src
+    await receiver.locator('video').evaluate(
+      async (video: HTMLVideoElement, { url, position }) => {
+        video.src = url
+        video.currentTime = position / 1000
         await video.play()
-      }, url)
+      },
+      { url, position },
+    )
     await report()
+    expect(remote.state()?.position).toBeGreaterThanOrEqual(7000)
     expect(remote.state()?.playing).toBe(true)
     remote.command('pause')
     await execute()
@@ -365,7 +407,6 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     remote.command('seek', 15000)
     await execute()
     expect(remote.state()?.position).toBe(15000)
-    await loginAsBruno(page)
     const shelfPage = await page.goto('/prateleiras/para-voce')
     expect(await shelfPage!.text()).toContain('/filme/' + film)
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
@@ -381,7 +422,7 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     await report()
     const saved = await page.request.post('/api/tv/posicao', {
       headers: tv.headers,
-      data: { person: 'bruno', film, position: remote.state()?.position },
+      data: { attendees, revisions, film, position: remote.state()?.position },
     })
     expect(saved.status()).toBe(200)
     remote.command('play')
@@ -393,8 +434,21 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
         .locator('video')
         .evaluate((video: HTMLVideoElement) => !video.paused),
     ).toBe(true)
-    const response = await page.reload()
-    expect(await response!.text()).toContain('Continuar de 0:15')
+    expect(
+      (
+        await page.request.post('/api/tv/posicao', {
+          headers: phone.headers,
+          data: paused,
+        })
+      ).ok(),
+    ).toBe(false)
+    expect((await client.shelf('iara'))?.unfinished).toMatchObject([
+      { id: film, position: 15000 },
+    ])
+    await page.reload()
+    await expect(
+      page.getByRole('button', { name: 'Continuar de 0:15' }),
+    ).toBeVisible()
     const resume = page.getByRole('button', { name: 'Continuar de 0:15' })
     await snap(page, info, 'after-resume')
     await resume.click()
@@ -408,6 +462,13 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
       await video.evaluate((v: HTMLVideoElement) => v.currentTime),
     ).toBeLessThan(20)
     await snap(page, info, 'resumed', video)
+    await page.goto('/')
+    await snap(page, info, 'after-continue')
+    await expect(
+      page
+        .getByRole('region', { name: 'Continuar assistindo' })
+        .getByRole('link', { name: selected.title + ' · 0:15' }),
+    ).toBeVisible()
   } finally {
     await receiver.close()
     tv.socket.close()

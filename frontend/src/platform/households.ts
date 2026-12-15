@@ -1609,12 +1609,7 @@ type Play = (
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
-  posicao: async (engine, token, { person, film, position }) =>
-    typeof person === 'string' &&
-    typeof film === 'string' &&
-    validOffset(position)
-      ? result(await engine.run(tvPosition(token, person, film, position)))
-      : invalid(),
+  posicao: (engine, token, body) => reportPosition(engine, token, body),
   buscar: async (engine, token, { person, query }) =>
     typeof person === 'string' &&
     typeof query === 'string' &&
@@ -1670,6 +1665,32 @@ function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   )
 }
 
+async function reportPosition(
+  engine: Engine,
+  access: string | { household: string },
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  const { film, position, revisions, person, attendees = [person] } = body
+  const expected =
+    Array.isArray(revisions) && revisions.every(validOffset)
+      ? revisions
+      : undefined
+  if (
+    typeof film !== 'string' ||
+    !strings(attendees) ||
+    (owner && (person !== owner.person || body.attendees !== undefined)) ||
+    (position !== undefined && !(validOffset(position) && expected))
+  )
+    return invalid()
+  return result(
+    await engine.run(
+      tvPosition(access, attendees, film, position, expected),
+      owner ? { owner: owner.person } : undefined,
+    ),
+  )
+}
+
 async function personalPlayback(
   engine: Engine,
   action: string,
@@ -1680,15 +1701,9 @@ async function personalPlayback(
   const target = playbackTarget(body)
   if (!target || !hasFilmSource(target.household, target.film)) return invalid()
   const { household, film } = target
-  const { viewers, day, person, position } = body
-  const session = { owner: owner.person }
-  if (action === 'posicao' && person === owner.person && validOffset(position))
-    return result(
-      await engine.run(
-        tvPosition({ household }, person, film, position),
-        session,
-      ),
-    )
+  const { viewers, day } = body
+  if (action === 'posicao')
+    return reportPosition(engine, { household }, body, owner)
   if (action !== 'assistida') return invalid()
   return personalWatch(engine, household, film, owner, viewers, day)
 }

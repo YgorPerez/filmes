@@ -167,6 +167,8 @@ type FilmPlayerProps = {
   position: number
   profile: PlaybackProfile
 }
+type Checkpoint = { position: number; revisions: number[] }
+
 type Source = { url: string; next: number }
 
 class NoSource extends Error {}
@@ -255,6 +257,9 @@ function usePlayer(props: FilmPlayerProps) {
   const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
   const [pending, setPending] = useState(false)
   const position = useRef(props.position / 1000)
+  const checkpoint = useRef<Promise<Checkpoint | undefined> | undefined>(
+    undefined,
+  )
   const viewing = useViewing(props)
   const { profile, person } = props
   async function play(from: number) {
@@ -267,6 +272,12 @@ function usePlayer(props: FilmPlayerProps) {
         attendees: [person],
         from,
       })
+      if (!from && !checkpoint.current) {
+        const saved = await post(props, 'posicao', { person })
+        const current = (await saved.json()) as Checkpoint
+        position.current = current.position / 1000
+        checkpoint.current = Promise.resolve(current)
+      }
       setSource((await response.json()) as Source)
     } catch (error) {
       setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
@@ -274,9 +285,20 @@ function usePlayer(props: FilmPlayerProps) {
     setPending(false)
   }
   function save(video: HTMLVideoElement) {
-    if (!video.readyState || video.error) return
-    const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
-    void post(props, 'posicao', { person, position: ms }).catch(() => undefined)
+    if (!video.readyState || video.error || video.seeking) return
+    const ms =
+      video.ended || watched(video) ? 0 : Math.round(video.currentTime * 1000)
+    checkpoint.current = checkpoint.current
+      ?.then(async (previous) => {
+        if (!previous || previous.position === ms) return previous
+        const response = await post(props, 'posicao', {
+          person,
+          position: ms,
+          revisions: previous.revisions,
+        })
+        return (await response.json()) as Checkpoint
+      })
+      .catch(() => undefined)
   }
   function track(video: HTMLVideoElement) {
     if (video.readyState) position.current = video.currentTime
@@ -324,6 +346,10 @@ export function FilmPlayer(props: FilmPlayerProps) {
           }}
           onTimeUpdate={(event) => track(event.currentTarget)}
           onPause={(event) => save(event.currentTarget)}
+          onSeeked={(event) => {
+            if (event.currentTarget.paused) save(event.currentTarget)
+          }}
+          onEnded={(event) => save(event.currentTarget)}
           onError={() => void play(source.next)}
         />
       )}

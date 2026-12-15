@@ -9,6 +9,7 @@ import {
   favoritedBy,
   filmPage,
   playbackPosition,
+  unfinishedFilms,
   audioProfile,
   listHouseholds,
   friendsWatched,
@@ -1269,6 +1270,14 @@ function showShelfFromEngine(engine: Engine): ShowShelf {
 const appShelf = () => showShelfFromEngine(appEngine())
 
 /** Her shows for the app. */
+export async function appUnfinishedFilms(owner: string) {
+  if (!process.env.FILMES_PLAYBACK_SOURCES) return []
+  const result = await appEngine().run(unfinishedFilms, { owner })
+  return result.exitCode === 0
+    ? result.output.filter((f) => hasFilmSource(f.household, f.id))
+    : []
+}
+
 export const appShows = (person: string) => showsOf(person, appShelf())
 
 /** The marking route for the app: the logged-in Dono, the process's

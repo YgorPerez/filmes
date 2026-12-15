@@ -45,7 +45,7 @@ class ViewingActivity : Activity() {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsetsCompat.Type.systemBars())
             }
-            video = PhoneVideo(this)
+            video = PhoneVideo(this) { savePosition() }
             setContentView(FrameLayout(this).apply {
                 setBackgroundColor(android.graphics.Color.BLACK)
                 addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
@@ -174,19 +174,31 @@ class ViewingActivity : Activity() {
         }
     }
 
+    // Only the single worker reads and advances the server revision.
+    private var checkpoint: JSONObject? = null
+    private var restoring = false
+
+    private fun post(action: String, body: JSONObject): JSONObject {
+        val request = Request.Builder().url("$ORIGIN/api/tv/$action")
+            .header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        return LiveSocket.http.newCall(request).execute().use {
+            check(it.isSuccessful)
+            JSONObject(it.body!!.string())
+        }
+    }
+
     private fun savePosition(completed: Boolean = false) {
-        // The position endpoint accepts only a paired TV receiver until #1858.
-        if (!isTelevision()) return
-        val body = player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
+        if (restoring && !completed) return
+        val body = player?.positionFor(session.getJSONArray("attendees")) ?: return
         if (completed) body.put("position", 0)
         worker.execute {
-            val saved = runCatching {
-                val request = Request.Builder().url("$ORIGIN/api/tv/posicao")
-                    .header("Authorization", "Bearer $token")
-                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-                LiveSocket.http.newCall(request).execute().use { it.isSuccessful }
-            }.getOrDefault(false)
-            if (!saved) main.post {
+            val previous = checkpoint ?: return@execute
+            if (previous.getInt("position") == body.getInt("position")) return@execute
+            checkpoint = runCatching {
+                post("posicao", body.put("revisions", previous.getJSONArray("revisions")))
+            }.getOrNull()
+            if (checkpoint == null) main.post {
                 if (!isDestroyed) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
             }
         }
@@ -202,20 +214,19 @@ class ViewingActivity : Activity() {
         val body = JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
         worker.execute {
-            val url = runCatching {
-                val request = Request.Builder().url("$ORIGIN/api/tv/resolver")
-                    .header("Authorization", "Bearer $token")
-                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-                LiveSocket.http.newCall(request).execute().use {
-                    if (it.isSuccessful) JSONObject(it.body!!.string()).getString("url") else null
-                }
+            val source = runCatching {
+                val url = post("resolver", body).getString("url")
+                val saved = post("posicao", body)
+                checkpoint = saved
+                url to saved.getInt("position")
             }.getOrNull()
             main.post {
                 if (isDestroyed || version != generation) return@post
-                if (url == null) {
+                if (source == null) {
                     status.text = "Filme indisponível. Escolha outro filme."
                     return@post
                 }
+                val (url, start) = source
                 video.setOnErrorListener { _, _, _ ->
                     player = null
                     status.visibility = View.VISIBLE
@@ -228,7 +239,10 @@ class ViewingActivity : Activity() {
                     if (!isTelevision()) status.visibility = View.GONE
                     else status.text = (0 until films.length()).map { films.getJSONObject(it) }
                         .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
+                    restoring = start > 0
                     media.setOnSeekCompleteListener {
+                        if (version != generation) return@setOnSeekCompleteListener
+                        restoring = false
                         if (!video.isPlaying) savePosition()
                         report()
                     }
@@ -237,6 +251,7 @@ class ViewingActivity : Activity() {
                         player = null
                         report()
                     }
+                    if (restoring) video.seekTo(start)
                     video.start()
                     report()
                 }

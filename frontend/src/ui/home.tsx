@@ -1,3 +1,4 @@
+import { clockText } from '@filmes/finder/live'
 import { AppLink } from './ds/button'
 import { setupSkipSubmit } from '#/content/people-mutations'
 import {
@@ -1401,6 +1402,7 @@ function LatestOrNone({ home }: { home: HomeData }) {
 }
 
 type HomeProps = {
+  unfinished?: readonly { id: string; title: string; position: number }[]
   home: HomeData
   shelves?: Promise<HomeShelves> | HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
@@ -1448,15 +1450,46 @@ export function Home({
   shelves,
   loadShelf,
   shows = null,
+  unfinished = [],
   showDone,
   name,
   toTell,
 }: HomeProps) {
   const setup = home.setup
+  const continuing = unfinished.length > 0 && (
+    <section aria-labelledby="continuar-filmes" className="flex flex-col gap-3">
+      <h2 id="continuar-filmes" className="text-title-m">
+        Continuar assistindo
+      </h2>
+      <div className="flex flex-wrap gap-3">
+        {unfinished.map((film) => (
+          <AppLink
+            key={film.id}
+            href={filmPath(film.id)}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {film.title} · {clockText(film.position)}
+          </AppLink>
+        ))}
+      </div>
+    </section>
+  )
   const showRow = <HomeShows shows={shows} showDone={showDone} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
-    return <FirstVisit home={home} setup={setup} name={name} shows={showRow} />
+    return (
+      <FirstVisit
+        home={home}
+        setup={setup}
+        name={name}
+        shows={
+          <>
+            {continuing}
+            {showRow}
+          </>
+        }
+      />
+    )
   const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
   return (
@@ -1471,6 +1504,7 @@ export function Home({
           />
         )}
         <Ask another={tonight !== null} />
+        {continuing}
         {shelves && (
           <HomeShelvesRows
             shelves={shelves}

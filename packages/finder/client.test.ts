@@ -145,3 +145,17 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   assert.deepEqual(await client.search('bruno', 'zzzz'), [])
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
 })
+
+await test('the active profile can continue films without losing the regular shelf', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', position: 15000 }
+  const client = finderClient(async (_, body) => ({
+    unfinished: body?.person === 'bruno' ? [film] : [],
+    shelves: [
+      { title: 'Para você', films: [{ id: 'tt9000101', title: 'Outro' }] },
+    ],
+  }))
+  const shelf = await client.shelf('bruno')
+  assert.equal(shelf?.title, 'Para você')
+  assert.deepEqual(shelf?.unfinished, [film])
+  assert.deepEqual((await client.shelf('iara'))?.unfinished, [])
+})

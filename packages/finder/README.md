@@ -23,7 +23,7 @@ The APK is `packages/finder/android/build/outputs/apk/debug/Finder-debug.apk`. B
 1. Sign in as `bruno@example.org` on `http://localhost:5182`. Approve the TV at `/tv` for Casa do Bruno with receiver checked. On the phone, use “Entrar com Google” with the same fixture account and choose Casa do Bruno. Choose Bruno on both devices. Compare Para você with `/prateleiras/para-voce`, open the same film and check Back and focus.
    On the phone, tap “Assistir neste celular”. Tap the video for the Android playback controls, pause, seek, resume and use Back to return to the film.
 2. On the TV shelf choose “Receber do celular”. On the phone open the film, choose “Controlar uma TV”, match the code, approve on the TV and tap “Assistir na TV”. The TV resolves the clip for its own viewer. Disconnect the phone during playback and check that the TV keeps playing. Reconnect, approve and pause.
-3. Reload the film page in the signed-in browser. Click “Continuar de …” and check the timestamp. The TV saves on pause, paused seek, exit and local title change. Completion clears the position. Offline delivery and conflict handling belong to #1865.
+3. Reload the film page in the signed-in browser. Click “Continuar de …” and check the timestamp. A phone or TV saves on pause, paused seek, exit and local title change. Check Continuar assistindo for the same profile on another device. Completion removes the film. A stale report cannot overwrite newer progress. Offline delivery belongs to #1865.
 4. Automated proof with a Chrome media receiver runs from the root with `E2E_PORT=5190 E2E_SPECS=live.e2e.ts pnpm --filter frontend e2e`. Run `pnpm --filter @filmes/finder apk` separately for the default ARM debug APK and Robolectric tests.
 
 ## Upgrade

@@ -12,7 +12,11 @@ export type Profile = {
     subtitleStyle: string
   }
 }
-export type ShelfData = { title: string; films: readonly Film[] }
+export type ShelfData = {
+  title: string
+  films: readonly Film[]
+  unfinished?: readonly (Film & { position: number })[]
+}
 
 type Request = (
   action: 'buscar' | 'perfis' | 'prateleiras' | 'codigo' | 'token',
@@ -66,10 +70,19 @@ export function finderClient(request: Request) {
       return films
     },
     async shelf(person: string) {
-      const { shelves } = (await request('prateleiras', { person })) as {
+      const { shelves, unfinished } = (await request('prateleiras', {
+        person,
+      })) as {
         shelves: ShelfData[]
+        unfinished?: ShelfData['unfinished']
       }
-      return shelves.find((row) => row.films.length > 0) ?? null
+      const shelf = shelves.find((row) => row.films.length > 0)
+      if (!shelf && !unfinished?.length) return null
+      return {
+        title: shelf?.title ?? '',
+        films: shelf?.films ?? [],
+        ...(unfinished && { unfinished }),
+      }
     },
   }
 }

@@ -15,7 +15,8 @@ import org.robolectric.annotation.Config
 class PhoneVideoTest {
     @Test fun theAndroidTransportControlsPauseAtTheChosenPositionAndResume() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val video = PhoneVideo(activity)
+        var saved: Int? = null
+        val video = PhoneVideo(activity) { saved = it }
         activity.setContentView(video)
         video.setVideoPath("file:///fixture.mp4")
         val controls: MediaController.MediaPlayerControl = video
@@ -23,6 +24,7 @@ class PhoneVideoTest {
         controls.seekTo(13000)
         controls.pause()
         assertFalse(controls.isPlaying)
+        assertEquals(13000, saved)
         assertEquals(13000, controls.currentPosition)
         controls.start()
         assertTrue(controls.isPlaying)

@@ -2397,7 +2397,7 @@ test('Finder playback: only the signed-in member can report their own viewing an
       tvOrigin,
       tvOwner,
     )
-  const position = { person: 'bruno', position: 15000 }
+  const position = { person: 'bruno', position: 15000, revisions: [0] }
   const report = { viewers: [{ person: 'bruno' }] }
   expect(
     (await post('posicao', position, { origin: 'https://other.example' }))
@@ -2423,7 +2423,12 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await (await post('posicao', position)).json()).toEqual({
     film,
     position: 15000,
+    revisions: [1],
   })
+  expect((await post('posicao', position)).ok).toBe(false)
+  expect(
+    await (await post('posicao', { person: 'bruno' })).json(),
+  ).toMatchObject({ position: 15000, revisions: [1] })
   expect(await (await post('assistida', report)).json()).toEqual({
     film,
     watched: '2026-11-20',

@@ -1432,17 +1432,18 @@ test('Finder TV: a queued report keeps the day it was watched, up to 7 days back
   ])
 })
 
-test('only the receiving TV saves a film position for its fixed viewer', async () => {
-  const f = useFixture()
-  const tv = await f.ok(pairTv(tvCasa, true), {}, bruno)
-  const phone = await f.ok(pairTv(tvCasa), {}, bruno)
-  const film = 'tt9000102'
-  await refuses(f.run(tvPosition(phone.deviceToken, 'bruno', film, 12345)))
-  await refuses(f.run(tvPosition(tv.deviceToken, 'vera', film, 12345)))
-  await f.ok(tvPosition(tv.deviceToken, 'bruno', film, 12345))
-  const saved = await f.ok(playbackPosition(film), {}, bruno)
-  expect(saved).toEqual({ household: tvCasa, position: 12345 })
-  expect(await f.ok(playbackPosition(film), {}, { owner: 'vera' })).toBeNull()
-  await f.ok(tvPosition(tv.deviceToken, 'bruno', film, 0))
+test('playback position follows the group and rejects replay after completion', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
+  const { deviceToken: tv } = await f.ok(pairTv(tvCasa, true), {}, bruno)
+  const both = ['bruno', 'iara']
+  await refuses(f.run(tvPosition(tv, ['vera'], film, 1000, [0])))
+  await f.ok(tvPosition(token, both, film, 1000, [0, 0]))
+  expect((await f.ok(tvPosition(tv, both, film))).position).toBe(1000)
+  await f.ok(tvPosition(tv, ['bruno'], film, 900, [1]))
+  expect((await f.ok(playbackPosition(film), {}, bruno))?.position).toBe(900)
+  await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 8 }]))
+  await refuses(f.run(tvPosition(token, both, film, 1000, [0, 0])))
   expect(await f.ok(playbackPosition(film), {}, bruno)).toBeNull()
+  expect((await f.ok(tvShelves(tv, 'iara'))).unfinished).toHaveLength(1)
+  expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
 })
