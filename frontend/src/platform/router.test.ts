@@ -700,8 +700,7 @@ describe('pwa', () => {
         'text/html; charset=utf-8',
       )
       expect(html).toMatch(/^<!DOCTYPE html><html lang="pt-BR">/u)
-      expect(html).toContain('href="/favicon.ico"')
-      expect(html).toContain('href="/favicon.svg"')
+      expect(html).toContain('rel="icon" type="image/svg+xml" href="data:')
       expect(html).toContain('Sem conexão')
       expect(html).toContain('O filmes volta quando a internet voltar.')
       expect(html).toContain('href="/fonts/fonts.css"')

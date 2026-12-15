@@ -79,6 +79,7 @@ import icon192 from '../../public/brand/app-icon-192.png?inline'
 import icon512 from '../../public/brand/app-icon-512.png?inline'
 import iconMaskable from '../../public/brand/app-icon-maskable-512.png?inline'
 import appleTouchIcon from '../../public/brand/apple-touch-icon.png?inline'
+import favicon from '../../public/favicon.svg?inline'
 import tokens from '#/ui/tokens.css?raw'
 import workerPush from './service-worker-push.js?raw'
 import worker from './service-worker.js?raw'
@@ -132,8 +133,7 @@ const offlineHtml = () =>
   `<title>${OFFLINE.title} · filmes</title>` +
   `<link rel="stylesheet" href="/fonts/fonts.css">` +
   `<link rel="stylesheet" href="${css}">` +
-  `<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">` +
-  `<link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any">` +
+  `<link rel="icon" type="image/svg+xml" href="${favicon}">` +
   `</head><body>${renderToStaticMarkup(createElement(OfflinePage))}</body></html>`
 
 /** The service worker: web push handlers plus the minimal offline fallback

@@ -10,6 +10,8 @@ import {
 } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 import css from '../styles.css?url'
+// Inlined as a data URL so the tab's icon costs no request (perf budget).
+import icon from '../../public/favicon.svg?inline'
 import { ownerQuery } from '#/content/owner'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
@@ -50,13 +52,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     links: [
       { rel: 'stylesheet', href: '/fonts/fonts.css' },
       { rel: 'stylesheet', href: css },
-      { rel: 'icon', href: '/favicon.ico', sizes: '16x16 32x32 48x48' },
-      {
-        rel: 'icon',
-        type: 'image/svg+xml',
-        href: '/favicon.svg',
-        sizes: 'any',
-      },
+      { rel: 'icon', type: 'image/svg+xml', href: icon },
       { rel: 'manifest', href: '/manifest.webmanifest' },
       { rel: 'apple-touch-icon', href: '/apple-touch-icon.png?finder' },
     ],
