@@ -24,6 +24,9 @@ class PhoneVideoTest {
         controls.pause()
         assertFalse(controls.isPlaying)
         assertEquals(13000, controls.currentPosition)
+        video.replaceSource("file:///second.mp4", controls.currentPosition, controls.isPlaying)
+        assertFalse(controls.isPlaying)
+        assertEquals(13000, controls.currentPosition)
         controls.start()
         assertTrue(controls.isPlaying)
     }

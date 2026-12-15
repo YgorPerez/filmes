@@ -123,16 +123,40 @@ function hideSubtitles(audio: Tracks | undefined, profile: PlaybackProfile) {
   )
 }
 
-function playbackTracks(video: HTMLVideoElement, profile: PlaybackProfile) {
+type Selection = { audio?: string; subtitles?: string | null }
+
+function rememberTracks(video: HTMLVideoElement, selection: Selection) {
+  const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
+    .audioTracks
+  const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
+  if (spoken) selection.audio = spoken
+  const text = Array.from(video.textTracks).filter(
+    (t) => t.kind === 'subtitles' || t.kind === 'captions',
+  )
+  if (text.length)
+    selection.subtitles =
+      text.find((t) => t.mode === 'showing')?.language ?? null
+}
+
+function playbackTracks(
+  video: HTMLVideoElement,
+  profile: PlaybackProfile,
+  selection: Selection,
+) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
   const text = video.textTracks
   function subtitles() {
-    const hide = hideSubtitles(audio, profile)
+    const hide =
+      selection.subtitles === null ||
+      (!selection.subtitles && hideSubtitles(audio, profile))
     const tracks = Array.from(text).filter(
       (t) => t.kind === 'subtitles' || t.kind === 'captions',
     )
-    const match = preferred(tracks, profile.subtitleLanguage)
+    const match = preferred(
+      tracks,
+      selection.subtitles ?? profile.subtitleLanguage,
+    )
     if (hide || match)
       for (const track of tracks)
         track.mode = !hide && track === match ? 'showing' : 'disabled'
@@ -141,8 +165,9 @@ function playbackTracks(video: HTMLVideoElement, profile: PlaybackProfile) {
     if (audio) {
       const tracks = Array.from(audio)
       const choice =
-        preferred(tracks, profile.preferredAudioLanguage) ??
-        preferred(tracks, profile.fallbackAudioLanguage)
+        (selection.audio && preferred(tracks, selection.audio)) ||
+        (preferred(tracks, profile.preferredAudioLanguage) ??
+          preferred(tracks, profile.fallbackAudioLanguage))
       if (choice) for (const track of tracks) track.enabled = track === choice
     }
     subtitles()
@@ -167,7 +192,7 @@ type FilmPlayerProps = {
   position: number
   profile: PlaybackProfile
 }
-type Source = { url: string; next: number }
+type Source = { url: string; next: number; sources: number[] }
 
 class NoSource extends Error {}
 
@@ -255,19 +280,30 @@ function usePlayer(props: FilmPlayerProps) {
   const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
   const [pending, setPending] = useState(false)
   const position = useRef(props.position / 1000)
+  const current = useRef<HTMLVideoElement | null>(null)
+  const selection = useRef<Selection>({})
+  const resume = useRef(true)
   const viewing = useViewing(props)
   const { profile, person } = props
   async function play(from: number) {
     if (pending) return
     setPending(true)
     setFailure(undefined)
-    if (!from) setSource(undefined)
+    if (failure) setSource(undefined)
     try {
       const response = await post(props, 'resolver', {
         attendees: [person],
         from,
+        sources: true,
       })
-      setSource((await response.json()) as Source)
+      const next = (await response.json()) as Source
+      const video = current.current
+      if (video?.readyState && !video.error) {
+        position.current = video.currentTime
+        resume.current = !video.paused
+        rememberTracks(video, selection.current)
+      }
+      setSource(next)
     } catch (error) {
       setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
     }
@@ -283,8 +319,15 @@ function usePlayer(props: FilmPlayerProps) {
     viewing.progress(video)
   }
   const attach = useCallback(
-    (video: HTMLVideoElement | null) =>
-      video ? playbackTracks(video, profile) : undefined,
+    (video: HTMLVideoElement | null) => {
+      current.current = video
+      if (!video) return
+      const detach = playbackTracks(video, profile, selection.current)
+      return () => {
+        current.current = null
+        detach()
+      }
+    },
     [profile],
   )
   return {
@@ -293,6 +336,7 @@ function usePlayer(props: FilmPlayerProps) {
     failure,
     play,
     position,
+    resume,
     track,
     viewing,
     save,
@@ -320,7 +364,8 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onLoadedMetadata={(event) => {
             const video = event.currentTarget
             video.currentTime = position.current
-            void video.play().catch(() => video.focus())
+            if (player.resume.current)
+              void video.play().catch(() => video.focus())
           }}
           onTimeUpdate={(event) => track(event.currentTarget)}
           onPause={(event) => save(event.currentTarget)}
@@ -353,13 +398,41 @@ function SourceActions({
           {start ? 'Continuar de ' + clockText(start) : 'Reproduzir filme'}
         </Button>
       ) : (
-        <Button
-          variant="quiet"
-          disabled={pending}
-          onClick={() => void play(failure ? 0 : source.next)}
-        >
-          {failure ? 'Tentar novamente' : 'Trocar fonte'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {!failure && (
+            <span className="text-caption text-fg-2">Fonte {source.next}</span>
+          )}
+          {source.sources.length > 1 && (
+            <details key={source.next}>
+              <summary className={buttonClass({ variant: 'quiet' })}>
+                Trocar fonte
+              </summary>
+              <div className="flex flex-wrap gap-2">
+                {source.sources
+                  .filter((n) => failure || n !== source.next)
+                  .map((n) => (
+                    <Button
+                      key={n}
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() => void play(n - 1)}
+                    >
+                      Fonte {n}
+                    </Button>
+                  ))}
+              </div>
+            </details>
+          )}
+          {failure && (
+            <Button
+              variant="quiet"
+              disabled={pending}
+              onClick={() => void play(0)}
+            >
+              Tentar novamente
+            </Button>
+          )}
+        </div>
       )}
       {failure && (
         <p role="alert">

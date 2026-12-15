@@ -145,3 +145,13 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   assert.deepEqual(await client.search('bruno', 'zzzz'), [])
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
 })
+
+await test('a controller shows only the prepared source reported by the TV', async () => {
+  const { playbackStatus } = await import('./live.ts')
+  const state = { playing: false, position: 12000, duration: 60000 }
+  assert.equal(playbackStatus(state), 'Em pausa · 0:12 / 1:00')
+  assert.equal(
+    playbackStatus({ ...state, source: 3 }),
+    'Em pausa · 0:12 / 1:00 · Fonte 3',
+  )
+})

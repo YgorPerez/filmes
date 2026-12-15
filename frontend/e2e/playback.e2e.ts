@@ -68,6 +68,57 @@ test('a search link opens the ficha and a failed source advances to the next aut
     .toBeGreaterThan(0)
 })
 
+test('switching sources keeps a paused film, its subtitles and one viewing', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/assistida'))
+      reports.push(request.method())
+  })
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect(page.getByRole('button', { name: 'Pular nota' })).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.textTracks[1]!.mode = 'disabled'
+    v.textTracks[0]!.mode = 'showing'
+  })
+  await snap(page, info, 'before-choice', video.locator('..'))
+  await page.getByText('Trocar fonte', { exact: true }).click()
+  const choice = page.getByRole('button', { name: 'Fonte 2' })
+  await expect(choice).toBeVisible()
+  await snap(page, info, 'choices', video.locator('..'))
+  await choice.click()
+  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
+    .toBe('showing')
+  expect(reports).toHaveLength(1)
+  await snap(page, info, 'switched', video.locator('..'))
+})
+
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
   page,
 }, info) => {

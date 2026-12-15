@@ -34,6 +34,28 @@ class ViewingActivity : Activity() {
     private val ready = ReadyPlayer()
     private var player: LivePlayer? = null
     private var connected = false
+    private lateinit var sourceButton: Button
+    private var choices = emptyList<Int>()
+    private var active = 0
+    private var position = 0
+    private var playing = true
+    private var titleId = ""
+    private val plan by lazy { session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) } }
+
+    private fun chooseSource() {
+        val alternatives = choices.filter { it != active }
+        if (alternatives.isEmpty()) return resolve(titleId, 0)
+        AlertDialog.Builder(this).setTitle("Trocar fonte")
+            .setItems(alternatives.map { "Fonte $it" }.toTypedArray()) { _, index ->
+                resolve(titleId, alternatives[index] - 1)
+            }.show()
+    }
+
+    private fun remember() {
+        if (player == null) return
+        position = video.currentPosition.coerceAtLeast(0)
+        playing = video.isPlaying
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,10 +68,15 @@ class ViewingActivity : Activity() {
                 hide(WindowInsetsCompat.Type.systemBars())
             }
             video = PhoneVideo(this)
+            sourceButton = Button(this).apply {
+                isAllCaps = false
+                setOnClickListener { chooseSource() }
+            }
             setContentView(FrameLayout(this).apply {
                 setBackgroundColor(android.graphics.Color.BLACK)
                 addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
                 addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                addView(sourceButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
             })
             play(session.getString("film"))
             return
@@ -80,6 +107,7 @@ class ViewingActivity : Activity() {
             report()
         }.requestFocus()
         button("+10 s") { seek(10000) }
+        sourceButton = button("Fonte") { chooseSource() }.apply { visibility = View.GONE }
         button("Trocar filme") {
             val titles = Array(films.length()) { films.getJSONObject(it).getString("title") }
             AlertDialog.Builder(this).setTitle("Escolha outro filme").setItems(titles) { _, i ->
@@ -194,41 +222,69 @@ class ViewingActivity : Activity() {
 
     private fun play(id: String) {
         savePosition()
+        titleId = id
+        player = null
+        position = 0
+        playing = true
+        active = 0
+        choices = emptyList()
+        resolve(id, 0)
+    }
+
+    private fun resolve(id: String, from: Int) {
+        remember()
         val version = ++generation
         player = null
         video.stopPlayback()
         report()
+        sourceButton.visibility = View.GONE
+        status.visibility = View.VISIBLE
         status.text = "Preparando o filme…"
         val body = JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
+            .put("sources", true).put("from", from)
         worker.execute {
-            val url = runCatching {
+            val source = runCatching {
                 val request = Request.Builder().url("$ORIGIN/api/tv/resolver")
                     .header("Authorization", "Bearer $token")
                     .post(body.toString().toRequestBody("application/json".toMediaType())).build()
                 LiveSocket.http.newCall(request).execute().use {
-                    if (it.isSuccessful) JSONObject(it.body!!.string()).getString("url") else null
+                    if (it.isSuccessful) JSONObject(it.body!!.string()) else null
                 }
             }.getOrNull()
             main.post {
-                if (isDestroyed || version != generation) return@post
-                if (url == null) {
-                    status.text = "Filme indisponível. Escolha outro filme."
+                if (isFinishing || isDestroyed || version != generation) return@post
+                if (source == null) {
+                    active = 0
+                    status.text = "Não foi possível reproduzir o filme."
+                    sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
+                    sourceButton.visibility = View.VISIBLE
                     return@post
                 }
+                val next = source.getInt("next")
+                val values = source.optJSONArray("sources")
+                choices = if (values == null) listOf(next) else List(values.length()) { values.getInt(it) }
                 video.setOnErrorListener { _, _, _ ->
-                    player = null
-                    status.visibility = View.VISIBLE
-                    status.text = "Não foi possível reproduzir o filme."
-                    report()
+                    if (version == generation) {
+                        player = null
+                        main.post {
+                            if (version == generation && !isFinishing) resolve(id, next)
+                        }
+                    }
                     true
                 }
                 video.setOnPreparedListener { media ->
-                    player = LivePlayer(media, id, version)
+                    if (version != generation) return@setOnPreparedListener
+                    runCatching { plan?.applyTo(media) }
+                    active = next
+                    sourceButton.text = "Fonte $next · Trocar"
+                    if (choices.size > 1) sourceButton.visibility = View.VISIBLE
+                    player = LivePlayer(media, id, version, next)
                     if (!isTelevision()) status.visibility = View.GONE
                     else status.text = (0 until films.length()).map { films.getJSONObject(it) }
                         .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
                     media.setOnSeekCompleteListener {
+                        remember()
                         if (!video.isPlaying) savePosition()
                         report()
                     }
@@ -237,10 +293,16 @@ class ViewingActivity : Activity() {
                         player = null
                         report()
                     }
-                    video.start()
-                    report()
+                    if (position == 0) report()
+                    main.postDelayed(object : Runnable {
+                        override fun run() {
+                            if (version != generation || player == null) return
+                            remember()
+                            main.postDelayed(this, 1000)
+                        }
+                    }, 1000)
                 }
-                video.setVideoPath(url)
+                video.replaceSource(source.getString("url"), position, playing)
             }
         }
     }

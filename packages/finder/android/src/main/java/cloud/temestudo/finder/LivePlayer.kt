@@ -9,6 +9,7 @@ class LivePlayer(
     private val media: MediaPlayer,
     private val film: String,
     private val generation: Int,
+    private val source: Int = 1,
     private val now: () -> Long = SystemClock::elapsedRealtime
 ) {
     private var sample = 0L
@@ -18,7 +19,7 @@ class LivePlayer(
     fun state(): JSONObject {
         reported = now()
         spent = false
-        return JSONObject().put("type", "state").put("film", film)
+        return JSONObject().put("type", "state").put("film", film).put("source", source)
             .put("generation", generation).put("sample", ++sample)
             .put("playing", media.isPlaying).put("position", media.currentPosition.coerceAtLeast(0))
             .put("duration", media.duration.coerceAtLeast(0))

@@ -1,5 +1,5 @@
 import {
-  clockText,
+  playbackStatus,
   liveController,
   playbackButtons,
   type RemoteFrame,
@@ -207,10 +207,7 @@ function PhoneRemote({
       )}
       {frame.type === 'state' && (
         <>
-          <Text style={label}>
-            {frame.playing ? 'Em reprodução' : 'Em pausa'} ·{' '}
-            {clockText(frame.position)} / {clockText(frame.duration)}
-          </Text>
+          <Text style={label}>{playbackStatus(frame)}</Text>
           {playbackButtons(frame, remote).map(({ label: title, run }) =>
             action(title, run),
           )}
@@ -441,6 +438,8 @@ function Finder() {
             JSON.stringify({
               household,
               attendees: [screen.person],
+              playbackProfile: profiles.find((p) => p.person === screen.person)
+                ?.playbackProfile,
               film: id,
               films: device.television
                 ? films

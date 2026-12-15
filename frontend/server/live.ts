@@ -157,6 +157,7 @@ function playback(m: Frame) {
   if (m.type === 'state') return playingState(m)
 }
 function playingState({
+  source,
   film,
   playing,
   position,
@@ -169,6 +170,7 @@ function playingState({
   if (![position, duration].every(integer)) return
   return {
     type: 'state',
+    source: integer(source) && source > 0 ? source : undefined,
     film,
     playing,
     position,

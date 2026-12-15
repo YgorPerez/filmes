@@ -2331,6 +2331,11 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
   expect(first.status).toBe(200)
   expect(first.headers.get('cache-control')).toContain('no-store')
   expect(await first.json()).toEqual({ url: direct.url, next: 2 })
+  expect(await (await resolve({ sources: true, from: 2 })).json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 3,
+    sources: [2, 3],
+  })
   expect(await (await resolve({ from: 2 })).json()).toEqual({
     url: 'https://media.example/backup.mp4',
     next: 3,

@@ -1539,10 +1539,30 @@ function playbackSources({
 export const hasFilmSource = (household: string, film: string) =>
   Boolean(playbackSources({ household, film })?.length)
 
-const verifiedFile = (source: PlaybackSource, signal: AbortSignal) =>
-  source.service === 'premiumize' &&
-  source.verifiedCrossNetwork === true &&
-  !signal.aborted
+type PlaybackCredential = { service: string; key: string } | null
+
+function authorizedSource(
+  source: PlaybackSource,
+  credential: PlaybackCredential,
+) {
+  if (source.service === undefined) {
+    const url = directLink(source.url, credential?.key)
+    return url ? { url } : null
+  }
+  if (
+    source.service === 'premiumize' &&
+    source.verifiedCrossNetwork === true &&
+    credential?.service === 'premiumize' &&
+    typeof source.folder === 'string' &&
+    source.folder &&
+    !source.folder.includes(credential.key) &&
+    typeof source.file === 'string' &&
+    source.file
+  )
+    return { key: credential.key }
+  return null
+}
+
 const sameService = (
   credential: { service: string; key: string } | null,
   key: string,
@@ -1569,7 +1589,13 @@ async function resolvePlayback(
       : response({ error: 'unavailable' }, 503)
   const options = playbackSources(request)
   if (!options) return response({ error: 'unavailable' }, 503)
-  return nextSource(options, from, access.output, async (key) => {
+  const sources =
+    body.sources === true
+      ? options.flatMap((source, i) =>
+          authorizedSource(source, access.output) ? [i + 1] : [],
+        )
+      : undefined
+  return nextSource(options, from, access.output, sources, async (key) => {
     const current = await authorizePlayback()
     return current.exitCode === 0 && sameService(current.output, key)
   })
@@ -1578,24 +1604,23 @@ async function resolvePlayback(
 async function nextSource(
   options: PlaybackSource[],
   from: number,
-  credential: { service: string; key: string } | null,
+  credential: PlaybackCredential,
+  sources: number[] | undefined,
   stillAuthorized: (key: string) => Promise<boolean>,
 ) {
   const signal = AbortSignal.timeout(8000)
   for (const [offset, source] of options.slice(from).entries()) {
-    let url: string | null = null
-    if (source.service === undefined)
-      url = directLink(source.url, credential?.key)
-    else if (
-      verifiedFile(source, signal) &&
-      credential?.service === 'premiumize'
-    ) {
-      url = await premiumize(source, credential.key, signal)
+    const authorized = authorizedSource(source, credential)
+    if (!authorized) continue
+    let url: string | null | undefined = authorized.url
+    if (authorized.key !== undefined) {
+      if (signal.aborted) continue
+      url = await premiumize(source, authorized.key, signal)
       // A provider round trip can outlive the grant or a service change.
-      if (!(await stillAuthorized(credential.key)))
+      if (!(await stillAuthorized(authorized.key)))
         return response({ error: 'unauthorized' }, 401)
     }
-    if (url) return response({ url, next: from + offset + 1 })
+    if (url) return response({ url, next: from + offset + 1, sources })
   }
   return response({ error: 'no_source' }, 404)
 }
