@@ -2353,6 +2353,36 @@ test('Finder playback: a same-origin personal session resolves only its own prof
   expect((await resolve(tvOwner, tvOrigin, ['iara'])).status).toBe(401)
 })
 
+function premiumizeFixture(key: string, link: string) {
+  const provider = vi.fn<(input: URL, init: RequestInit) => Promise<Response>>(
+    async (input, init) => {
+      if (
+        input.href !== 'https://www.premiumize.me/api/folder/list?id=folder' ||
+        init.redirect !== 'error' ||
+        new Headers(init.headers).get('authorization') !== 'Bearer ' + key
+      )
+        return new Response(null, { status: 401 })
+      return Response.json({
+        status: 'success',
+        content: [
+          {
+            type: 'file',
+            id: 'unsafe',
+            link: 'https://cdn.example/%70rivate-fixture-key',
+          },
+          { type: 'file', id: 'approved', link },
+        ],
+        message: key,
+      })
+    },
+  )
+  vi.stubGlobal('fetch', provider)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return provider
+}
+
 test('Finder playback: only verified Premiumize files resolve, skipping links that expose the service key', async () => {
   const { api, start, act, engine } = tvPairingSetup(useFixture())
   const { code, pollToken } = await start()
@@ -2381,32 +2411,7 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
     file,
   )
   const link = 'https://cdn.example/authorized.mp4'
-  const provider = vi.fn<(input: URL, init: RequestInit) => Promise<Response>>(
-    async (input, init) => {
-      if (
-        input.href !== 'https://www.premiumize.me/api/folder/list?id=folder' ||
-        init.redirect !== 'error' ||
-        new Headers(init.headers).get('authorization') !== 'Bearer ' + key
-      )
-        return new Response(null, { status: 401 })
-      return Response.json({
-        status: 'success',
-        content: [
-          {
-            type: 'file',
-            id: 'unsafe',
-            link: 'https://cdn.example/%70rivate-fixture-key',
-          },
-          { type: 'file', id: 'approved', link },
-        ],
-        message: key,
-      })
-    },
-  )
-  vi.stubGlobal('fetch', provider)
-  onTestFinished(() => {
-    vi.unstubAllGlobals()
-  })
+  const provider = premiumizeFixture(key, link)
   const resolved = await api('resolver', deviceToken, playback)
   expect(await resolved.json()).toEqual({ url: link, next: 4 })
   provider.mockRejectedValue(new Error(key))
