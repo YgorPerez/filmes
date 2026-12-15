@@ -640,7 +640,7 @@ export const isClaimKey = (value: unknown): value is string =>
 
 const TITLE_PAGE = /^\/(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}$/
 
-const TV_PAGE = /^\/tv(?:\?codigo=[A-HJ-NP-Z]{8})?$/
+const TV_PAGE = /^\/tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>
