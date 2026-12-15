@@ -89,7 +89,7 @@ export default defineConfig({
                 // The Casa film page and the personal ficha share one player.
                 {
                   name: 'viewing',
-                  test: /\/(?:routes\/perfis\.tsx\?|ui\/film-watch\.tsx$)/,
+                  test: /\/(?:routes\/perfis\.tsx\?|ui\/film-watch\.tsx$|finder\/web-playback\.ts$)/,
                   priority: 7,
                 },
                 // Widely used by editors and detail screens, but not by Home.

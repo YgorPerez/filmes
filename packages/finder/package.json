@@ -5,6 +5,7 @@
   "exports": {
     "./title-search": "./title-search.ts",
     "./screens": "./screens.tsx",
+    "./web-playback": "./web-playback.ts",
     "./live": "./live.ts",
     "./client": "./client.ts"
   },
