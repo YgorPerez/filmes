@@ -287,7 +287,7 @@ Cada peça mora em `frontend/src/ui/ds/`, com a história na seção "Design sys
 
 ### Marca do Finder (`logo.tsx`)
 
-O F é uma fita dobrada em dois tons de veludo. A frente usa o veludo da sala escura e a haste usa o do saguão. As dobras se distinguem pelo tom, mesmo a 16px. A marca completa traz o nome em Archivo estreita 800 na cor de texto do tema. Use `markOnly` para o F sozinho.
+O F é uma fita dobrada em dois tons de veludo. A frente usa o veludo da sala escura e a haste usa o do saguão. As dobras se distinguem pelo tom, mesmo a 16px. Em `Logo`, a variante padrão (`wordmark`) usa o F dobrado como primeira letra de Finder, seguido de “inder” em Archivo estreita 800 na cor de texto do tema. Use `mark` para o F sozinho nos ícones e `bar` nas barras. A barra mostra só o F em telas com menos de 400 px CSS e o nome completo a partir de 400 px CSS.
 
 O desenho original é `frontend/public/brand/mark.svg`. Depois de editar a fita, rode `pnpm --filter frontend brand` para gerar a marca com o nome, o ICO, os ícones de instalação e as artes da TV.
 
