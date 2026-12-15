@@ -13,6 +13,7 @@ import css from '../styles.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
 import { ownerQuery } from '#/content/owner'
+import { Intro } from '#/ui/intro'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useServiceWorker } from '#/ui/page-pending'
@@ -97,9 +98,11 @@ function Root() {
   useServiceWorker()
   useTrackCameFrom()
   return (
-    <html lang="pt-BR">
+    // The intro's script marks <html> before hydration (`ui/intro.tsx`).
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>{staticLogin ? <LoginHead /> : <HeadContent />}</head>
       <body>
+        <Intro />
         <Outlet />
         {staticLogin ? (
           <script>{`if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
