@@ -281,6 +281,12 @@ Com `prefers-reduced-motion`, nada se move: a folha e o passo aparecem, o esquel
 
 Cada peça mora em `frontend/src/ui/ds/`, com a história na seção "Design system" do Storybook, que roda o axe e o teste de alvo de 44px no claro e no escuro.
 
+### Marca do Finder (`logo.tsx`)
+
+O F é uma fita dobrada em dois tons de veludo. A frente usa o veludo da sala escura e a haste usa o do saguão. As dobras se distinguem pelo tom, mesmo a 16px. A marca completa traz o nome em Archivo estreita 800 na cor de texto do tema. Use `markOnly` para o F sozinho.
+
+O desenho original é `frontend/public/brand/mark.svg`. Depois de editar a fita, rode `pnpm --filter frontend brand` para gerar a marca com o nome, o ICO, os ícones de instalação e as artes da TV.
+
 ### Chip de três estados (assinatura): `tri-chip.tsx`
 
 A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`TRI_STATE_WORDS`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). A lógica dos estados está em `filter-state.ts`, sem tela.
