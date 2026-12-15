@@ -16,6 +16,8 @@ import { GALLERY_RATING, GALLERY } from './gallery-query'
 import { Button, AppLink } from './ds/button'
 import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -1702,6 +1704,10 @@ function queryOf(search: RatingModeSearch) {
 }
 
 /** The strip of the open film and the pending count, at the foot. */
+const RatingFilmSheet = lazy(async () => ({
+  default: (await import('./film-view')).GalleryFilmSheet,
+}))
+
 function Foot({
   state,
   action,
@@ -1717,6 +1723,7 @@ function Foot({
   progress: string
 }) {
   const { draft, open, setOpen, mark, send } = state
+  const [details, setDetails] = useState<string | null>(null)
   // The bar shows only with something to save, or an open strip (#1558):
   // no dead Pronto over the grid's last row.
   const drafting = Object.keys(draft).length > 0 || sagaPending > 0
@@ -1733,6 +1740,7 @@ function Foot({
             mark(open, null)
             hide(open.id)
           }}
+          onDetails={() => setDetails(open.id)}
           onClose={() => setOpen(null)}
         />
       )}
@@ -1744,6 +1752,15 @@ function Foot({
           saga={sagaPending}
           progress={progress}
         />
+      )}
+      {details !== null && (
+        <Suspense fallback={null}>
+          <RatingFilmSheet
+            key={details}
+            id={details}
+            onClose={() => setDetails(null)}
+          />
+        </Suspense>
       )}
     </div>
   )

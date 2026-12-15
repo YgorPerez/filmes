@@ -234,6 +234,7 @@ export function RatingStrip({
   value,
   onRate,
   onSkip,
+  onDetails,
   onClose,
 }: {
   /** The film's title, as its poster says it. */
@@ -243,6 +244,8 @@ export function RatingStrip({
   onRate: (rating: number) => void
   /** "Não vi", in the rating mode. */
   onSkip?: () => void
+  /** Opens this film's full sheet from Dar notas. */
+  onDetails?: () => void
   onClose: () => void
 }) {
   const group = useFocusOnOpen()
@@ -267,6 +270,15 @@ export function RatingStrip({
         <div className="flex flex-wrap gap-xs">
           <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
         </div>
+      )}
+      {onDetails && (
+        <button
+          type="button"
+          className={buttonVariants({ variant: 'option' })}
+          onClick={onDetails}
+        >
+          Ver detalhes
+        </button>
       )}
     </dialog>
   )
