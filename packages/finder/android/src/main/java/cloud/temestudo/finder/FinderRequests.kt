@@ -31,8 +31,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     fun transfer(token: String, household: String, film: Download, pending: DownloadStore.Pending,
                  progress: (Long) -> Unit) {
-        val body = JSONObject().put("film", film.id).put("household", household)
+        val body = JSONObject().put("film", film.show ?: film.id).put("household", household)
             .put("attendees", org.json.JSONArray().put(film.person))
+        if (film.show != null) body.put("season", film.season).put("episode", film.number)
         if (film.quality != 0) body.put("quality", film.quality)
         val url = resolve(token, body).getString("url")
         val request = Request.Builder().url(url).build()

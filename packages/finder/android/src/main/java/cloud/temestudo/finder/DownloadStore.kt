@@ -1,17 +1,23 @@
 package cloud.temestudo.finder
 
 import android.content.Context
+import android.util.AtomicFile
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
+import org.json.JSONArray
 import org.json.JSONObject
 
-data class Download(val person: String, val name: String, val id: String, val title: String, val quality: Int) {
+data class Download(val person: String, val name: String, val id: String, val title: String, val quality: Int,
+                    val show: String? = null, val season: Int = 0, val number: Int = 0) {
     constructor(data: JSONObject) : this(data.getString("person"), data.getString("name"),
-        data.getString("id"), data.getString("title"), data.getInt("quality"))
+        data.getString("id"), data.getString("title"), data.getInt("quality"),
+        if (data.has("show")) data.getString("show") else null, data.optInt("season"), data.optInt("number"))
 
     fun json() = JSONObject().put("person", person).put("name", name).put("id", id)
-        .put("title", title).put("quality", quality)
+        .put("title", title).put("quality", quality).apply {
+            if (show != null) put("show", show).put("season", season).put("number", number)
+        }
 }
 
 class DownloadStore(context: Context) {
@@ -22,6 +28,27 @@ class DownloadStore(context: Context) {
     }
 
     private val root = File(context.filesDir, "downloads")
+
+    private val queue = AtomicFile(File(root, "queue"))
+
+    // The caller holds lock across read, deduplication and atomic replacement.
+    internal fun jobs(): MutableList<JSONObject> {
+        val data = try { queue.readFully() } catch (_: java.io.FileNotFoundException) { return mutableListOf() }
+        val rows = JSONArray(String(data, Charsets.UTF_8))
+        return MutableList(rows.length()) { rows.getJSONObject(it) }
+    }
+
+    internal fun saveJobs(rows: List<JSONObject>) {
+        if (rows.isEmpty()) return queue.delete()
+        val output = queue.startWrite()
+        try {
+            output.write(JSONArray(rows).toString().toByteArray())
+            queue.finishWrite(output)
+        } catch (error: Exception) {
+            queue.failWrite(output)
+            throw error
+        }
+    }
 
     private fun entries() = root.listFiles().orEmpty().mapNotNull { dir ->
         if (dir.name.endsWith(".part") || !File(dir, "video").isFile) null

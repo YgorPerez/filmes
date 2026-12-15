@@ -4,6 +4,7 @@ import {
   finderClient,
   phoneAction,
   afterViewing,
+  updateLibrary,
   discoveryViewers,
 } from './client.ts'
 
@@ -526,4 +527,99 @@ await test('only unambiguous episode numbers can reach the resolver', async () =
     { number: 1, episodes: [previous] },
     { number: 2, episodes: [adjacent] },
   ])
+})
+
+await test('the picker queues an episode or its season for the first group viewer', async () => {
+  const show = {
+    id: 'tt9050701',
+    title: 'Vila Serena',
+    household: 'casa-do-bruno',
+  }
+  const profile = { person: 'bruno', name: 'Bruno' }
+  const viewers = [profile, { person: 'iara', name: 'Iara' }]
+  const episodes = [
+    {
+      episode: 'tt9050713',
+      season: 2,
+      number: 1,
+      code: 'T2E1',
+      title: 'Inverno',
+    },
+    {
+      episode: 'tt9050714',
+      season: 2,
+      number: 2,
+      code: 'T2E2',
+      title: 'O Farol',
+    },
+  ]
+  const client = finderClient(async (action, body) => {
+    if (action === 'episodios') return { show: show.id, episodes }
+    assert.equal(action, 'download')
+    return body
+  })
+  const [season] = await client.seasons(profile.person, show.id)
+  const first = {
+    id: 'tt9050713',
+    season: 2,
+    number: 1,
+    title: 'Vila Serena · T2E1 · Inverno',
+  }
+  const second = {
+    id: 'tt9050714',
+    season: 2,
+    number: 2,
+    title: 'Vila Serena · T2E2 · O Farol',
+  }
+  assert.deepEqual(
+    await client.downloadEpisodes(viewers, show, season.episodes, 720),
+    {
+      ...profile,
+      household: show.household,
+      show: show.id,
+      quality: 720,
+      cellular: false,
+      episodes: [first, second],
+    },
+  )
+  assert.deepEqual(
+    await client.downloadEpisodes(
+      viewers,
+      show,
+      [season.episodes[1]],
+      1080,
+      true,
+    ),
+    {
+      ...profile,
+      household: show.household,
+      show: show.id,
+      quality: 1080,
+      cellular: true,
+      episodes: [second],
+    },
+  )
+})
+
+await test('an open library drops pending episodes on revocation and accepts retries only for its profile', async () => {
+  const saved = { id: 'tt9050713', title: 'Inverno', quality: 720 }
+  const next = {
+    id: 'tt9050714',
+    title: 'O Farol',
+    quality: 720,
+    progress: 'queued',
+  }
+  const films = [saved, next]
+  const failed = [saved, { ...next, progress: 'failed' }]
+  assert.deepEqual(updateLibrary('bruno', films, { revoked: true }), [saved])
+  const event = { person: 'bruno', films: failed }
+  assert.deepEqual(updateLibrary('iara', films, event), films)
+  const visible = updateLibrary('bruno', films, event)
+  assert.deepEqual(visible, failed)
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    assert.deepEqual(body, { person: 'bruno', retry: next.id })
+    return {}
+  })
+  await client.retry('bruno', visible[1].id)
 })
