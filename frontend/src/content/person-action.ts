@@ -5,11 +5,10 @@ import type {
   ChoiceValues,
   FlagReason,
 } from '@filmes/engine'
-import { within, oneOf } from './form-fields'
+import { within, oneOf, dayOf } from './form-fields'
 import { MY_TASTE, personPath, titlePath } from './paths'
 import type { PersonActionInput, PersonCreateInput } from './people-mutations'
 import type { FilmActionInput, ShowActionInput } from '#/content/gallery'
-import { dayOf } from './watch-day'
 import type { HistoryInput } from './lists'
 import type { ReactionsInput, ModerationActionInput } from '#/content/lists'
 import type { StremioFormInput } from '#/content/people-mutations'

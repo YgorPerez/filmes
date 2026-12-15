@@ -98,10 +98,8 @@ import {
   RATING_SCREEN_SOURCE,
   REWATCH_TEXT,
 } from '@filmes/engine'
-import {
-  audioProfilePathOf,
-  parseAudioProfileForm,
-} from '#/content/audio-profile'
+import { audioProfilePathOf } from '#/content/paths'
+import { parseAudioProfileForm } from '#/content/form-fields'
 import type {
   PersonActionInput,
   PersonActionCommand,

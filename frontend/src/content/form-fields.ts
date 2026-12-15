@@ -1,3 +1,4 @@
+import type { PlaybackProfile } from '@filmes/engine'
 /** Text mutations carry repeated values. Only file uploads need multipart data. */
 export type MutationFields = URLSearchParams | FormData
 
@@ -301,4 +302,53 @@ export const ownerSagaInput = input(
 type OwnerSagaInput = ReturnType<typeof ownerSagaInput.read>
 export type OwnerSagaCommand = Command<OwnerSagaInput> & {
   search: URLSearchParams
+}
+
+export const audioProfileInput = input({
+  person: 'pessoa',
+  preferredAudioLanguage: 'audio-preferido',
+  fallbackAudioLanguage: 'audio-alternativo',
+  subtitleLanguage: 'legenda-idioma',
+  subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
+  subtitleSize: 'legenda-tamanho',
+  subtitleStyle: 'legenda-estilo',
+})
+export type AudioProfileInput = ReturnType<typeof audioProfileInput.read>
+
+/** Convert the screen's complete form into the engine's playback shape. */
+export const parseAudioProfileForm = (
+  form: AudioProfileInput,
+): PlaybackProfile => ({
+  preferredAudioLanguage:
+    form.preferredAudioLanguage as PlaybackProfile['preferredAudioLanguage'],
+  fallbackAudioLanguage:
+    form.fallbackAudioLanguage as PlaybackProfile['fallbackAudioLanguage'],
+  subtitleLanguage:
+    form.subtitleLanguage as PlaybackProfile['subtitleLanguage'],
+  subtitlesOnlyWhenAudioDiffers: form.subtitlesOnlyWhenAudioDiffers === 'sim',
+  subtitleSize: form.subtitleSize as PlaybackProfile['subtitleSize'],
+  subtitleStyle: form.subtitleStyle as PlaybackProfile['subtitleStyle'],
+})
+
+// The day of a watch as its forms write it (#923): dd/mm/aaaa, whatever the browser's language, not the browser's own date
+// field. Shared by the pages and the server, so nothing here imports the engine.
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const BR_DAY = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/
+
+/** A day of the calendar, `YYYY-MM-DD`, from dd/mm/aaaa or ISO; undefined when it is neither or no such day (31/02). */
+export function dayOf(text: string): string | undefined {
+  const br = BR_DAY.exec(text)
+  const iso = br
+    ? `${br[3]}-${br[2]?.padStart(2, '0')}-${br[1]?.padStart(2, '0')}`
+    : text
+  if (!DAY.test(iso)) return undefined
+  const date = new Date(`${iso}T00:00:00Z`)
+  return date.toISOString().slice(0, 10) === iso ? iso : undefined
+}
+
+/** `YYYY-MM-DD` as the form shows it: dd/mm/aaaa. */
+export const brDay = (iso: string): string => {
+  const [year, month, day] = iso.split('-')
+  return `${day}/${month}/${year}`
 }

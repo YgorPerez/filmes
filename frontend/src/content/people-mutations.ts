@@ -11,10 +11,10 @@ import {
   linkSagaInput,
   linkSeenCheckInput,
   ownerSagaInput,
+  audioProfileInput,
 } from './form-fields'
 import { createServerFn } from '@tanstack/react-start'
 import { requestContext, parameter } from '#/platform/form-post'
-import { audioProfileInput } from './audio-profile'
 
 const setupSkipInput = input({ step: 'passo' })
 type SetupSkipInput = ReturnType<typeof setupSkipInput.read>

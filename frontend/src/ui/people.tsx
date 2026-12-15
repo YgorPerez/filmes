@@ -30,7 +30,7 @@ import {
   choicePathOf,
   type ShowDone,
 } from '#/content/person-action'
-import { audioProfilePathOf } from '#/content/audio-profile'
+import { audioProfilePathOf } from '#/content/paths'
 import type { PersonEntry, PersonPage } from '#/platform/people'
 import {
   type PeopleRefusal,
