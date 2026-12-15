@@ -24,7 +24,7 @@ import {
 } from 'react-native'
 import { finderClient, type Home, type Profile, type ShelfData } from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
-import { readHandoff } from './handoff'
+import { handoffViewing, listenHandoff, type readHandoff } from './handoff'
 import { Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -269,16 +269,15 @@ function Finder() {
   }, [])
   useEffect(() => {
     let active = true
-    const links = Linking.addEventListener('url', ({ url }) => {
-      const next = readHandoff(url)
-      if (!next || device.television) return
-      setTarget(next)
-      void open(home)
-    })
-    if (!device.television)
-      void Linking.getInitialURL().then((url) => {
-        if (active && url) setTarget(readHandoff(url))
-      })
+    const stop = device.television
+      ? undefined
+      : listenHandoff(Linking, (next, warm) => {
+          setTarget(next)
+          if (warm) {
+            active = false
+            void open(home)
+          }
+        })
     device.updates(false)
     void home().then(
       (result) => {
@@ -290,7 +289,7 @@ function Finder() {
     )
     return () => {
       active = false
-      links.remove()
+      stop?.()
     }
   }, [open])
   useEffect(() => {
@@ -389,25 +388,27 @@ function Finder() {
               </>
             )}
             <Text style={label}>Quem está assistindo?</Text>
-            {screen.profiles.map(({ person, name }, i) => (
+            {screen.profiles.map((profile, i) => (
               <Choice
-                key={person}
+                key={profile.person}
                 preferred={!i}
                 onPress={() =>
                   void open(async () => {
+                    const { person } = profile
                     setProfiles(screen.profiles)
                     setHousehold(screen.household)
                     setSelected(undefined)
                     if (target) {
-                      setTarget(null)
-                      device.view(
-                        JSON.stringify({
-                          ...target,
-                          household: screen.household,
-                          attendees: [person],
-                          films: [],
-                        }),
+                      const viewing = await handoffViewing(
+                        target,
+                        screen.household,
+                        profile,
+                        client,
                       )
+                      setTarget(null)
+                      if (viewing) device.view(JSON.stringify(viewing))
+                      else
+                        Alert.alert('Não foi possível encontrar esse episódio.')
                       return screen
                     }
                     const shelf = await client.shelf(person)
@@ -422,7 +423,7 @@ function Finder() {
                   })
                 }
               >
-                <Text style={label}>{name}</Text>
+                <Text style={label}>{profile.name}</Text>
               </Choice>
             ))}
             <Choice

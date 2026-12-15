@@ -1,22 +1,29 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { finderClient } from './client.ts'
-import { playbackLinks, readHandoff } from './handoff.ts'
+import {
+  playbackLinks,
+  readHandoff,
+  handoffViewing,
+  listenHandoff,
+  playbackTarget,
+} from './handoff.ts'
+
+const profile = {
+  person: 'bruno',
+  name: 'Bruno',
+  playbackProfile: {
+    preferredAudioLanguage: 'pt-BR',
+    fallbackAudioLanguage: 'en',
+    subtitleLanguage: 'pt-BR',
+    subtitlesOnlyWhenAudioDiffers: true,
+    subtitleSize: 'small',
+    subtitleStyle: 'yellow',
+  },
+}
 
 await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
-  const profile = {
-    person: 'bruno',
-    name: 'Bruno',
-    playbackProfile: {
-      preferredAudioLanguage: 'pt-BR',
-      fallbackAudioLanguage: 'en',
-      subtitleLanguage: 'pt-BR',
-      subtitlesOnlyWhenAudioDiffers: true,
-      subtitleSize: 'small',
-      subtitleStyle: 'yellow',
-    },
-  }
   const client = finderClient(async (path, body) => {
     if (path === 'perfis') return { profiles: [profile] }
     if (path === 'prateleiras' && body?.person === 'bruno')
@@ -181,4 +188,131 @@ await test('Android hands Finder the episode id and VLC only the authorized clip
     links[1].href,
     /^intent:\/\/media.example\/clip.webm\?signature=123#Intent;scheme=https;type=video\/\*;package=org.videolan.vlc;/,
   )
+})
+
+await test('TV browsers keep VLC without offering the phone-only Finder handler', () => {
+  const links = (agent: string) =>
+    playbackLinks(
+      { film: 'tt9000102' },
+      'https://media.example/clip',
+      agent,
+      'https://localhost/filme',
+    )
+  for (const agent of [
+    'Linux; Android TV 12',
+    'Android 11; Smart-TV',
+    'Android 9; AFTMM Build/PS',
+    'Android 11; Fire TV Stick',
+    'Android 9; Silk/115.1 like Chrome',
+    'Linux; Silk/102.1',
+  ]) {
+    assert.deepEqual(
+      links(agent).map((link) => link.label),
+      ['Abrir no VLC'],
+    )
+  }
+  assert.match(
+    links('Linux; Android 14; Pixel 7 Mobile')[0].href,
+    /^intent:\/\/play\/tt9000102#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;/,
+  )
+})
+
+await test('the player hands off only the show and selected ordinals', () => {
+  const props = {
+    film: 'tt9000102',
+    episode: { season: 2, episode: 7, code: 'T2E7' },
+    household: 'private',
+  }
+  assert.deepEqual(playbackTarget(props), {
+    film: props.film,
+    season: 2,
+    episode: 7,
+  })
+  assert.deepEqual(playbackTarget({ film: props.film }), { film: props.film })
+})
+
+await test('only a unique catalog episode for the selected profile reaches the player', async () => {
+  const target = { film: 'tt9000102', season: 2, episode: 7 }
+  const entry = {
+    episode: 'tt9000700',
+    season: 2,
+    number: 7,
+    code: 'T2E7',
+    title: 'Fim',
+  }
+  const client = finderClient(async () => {
+    throw new Error('Unexpected request')
+  })
+  const play = (episodes: (typeof entry)[]) =>
+    handoffViewing(target, 'casa', profile, {
+      ...client,
+      async seasons(person: string, show: string) {
+        assert.equal(person, profile.person)
+        assert.equal(show, target.film)
+        return [{ number: 2, episodes }]
+      },
+    })
+  const film = {
+    film: target.film,
+    household: 'casa',
+    attendees: [profile.person],
+    films: [],
+    playbackProfile: profile.playbackProfile,
+  }
+  assert.deepEqual(
+    await handoffViewing({ film: target.film }, 'casa', profile, client),
+    film,
+  )
+  assert.deepEqual(await play([{ ...entry, number: 6 }, entry]), {
+    ...film,
+    episode: entry,
+  })
+  for (const entries of [
+    [],
+    [{ ...entry, season: 1 }],
+    [{ ...entry, episode: '' }],
+    [entry, { ...entry, episode: 'tt9000701' }],
+  ])
+    assert.equal(await play(entries), null)
+})
+
+await test('warm links supersede cold links and survive pairing until profile selection', async () => {
+  let warm: (event: { url: string }) => void = () => assert.fail()
+  const targets: NonNullable<ReturnType<typeof readHandoff>>[] = []
+  const links = {
+    addEventListener(_: string, handler: typeof warm) {
+      warm = handler
+      return { remove() {} }
+    },
+    async getInitialURL() {
+      return 'finder://play/tt9000102'
+    },
+  }
+  const stop = listenHandoff(links, (t) => targets.push(t))
+  await Promise.resolve()
+  stop()
+  const close = listenHandoff(links, (t) => targets.push(t))
+  warm({ url: 'finder://play/tt9000103' })
+  warm({ url: 'finder://play/invalid' })
+  const client = finderClient(async (action) =>
+    action === 'token'
+      ? { status: 'ok' }
+      : { profiles: [profile], household: 'casa' },
+  )
+  const home = await client.resume({
+    kind: 'pair',
+    url: 'https://finder.example',
+    code: 'ABCDEFGH',
+  })
+  assert.equal(home.kind, 'profiles')
+  assert.deepEqual(targets, [{ film: 'tt9000102' }, { film: 'tt9000103' }])
+  const viewing = await handoffViewing(
+    targets[1],
+    home.household,
+    home.profiles[0],
+    client,
+  )
+  assert.equal(viewing?.film, 'tt9000103')
+  assert.equal(viewing?.playbackProfile, profile.playbackProfile)
+  close()
 })

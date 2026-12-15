@@ -1,5 +1,5 @@
 import type { FilmPageWatch, PlaybackProfile } from '@filmes/engine'
-import { playbackLinks } from '@filmes/finder/handoff'
+import { playbackLinks, playbackTarget } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import { useCallback, useRef, useState } from 'react'
 import { InlineIcon } from './ds/icons'
@@ -162,6 +162,7 @@ function playbackTracks(video: HTMLVideoElement, profile: PlaybackProfile) {
 }
 
 type FilmPlayerProps = {
+  episode?: { season: number; episode: number; code: string }
   household: string
   person: string
   film: string
@@ -251,10 +252,19 @@ function useViewing(props: FilmPlayerProps) {
   }
 }
 
-function playbackFailure(error: unknown, film: string, failed?: Source) {
+function playbackFailure(
+  error: unknown,
+  props: FilmPlayerProps,
+  failed?: Source,
+) {
   if (!(error instanceof NoSource)) return 'unavailable' as const
   if (!failed) return 'exhausted' as const
-  return playbackLinks({ film }, failed.url, navigator.userAgent, location.href)
+  return playbackLinks(
+    playbackTarget(props),
+    failed.url,
+    navigator.userAgent,
+    location.href,
+  )
 }
 
 function usePlayer(props: FilmPlayerProps) {
@@ -277,7 +287,7 @@ function usePlayer(props: FilmPlayerProps) {
       setSource((await response.json()) as Source)
     } catch (error) {
       setFailure(
-        playbackFailure(error, props.film, mediaFailed ? source : undefined),
+        playbackFailure(error, props, mediaFailed ? source : undefined),
       )
     }
     setPending(false)
