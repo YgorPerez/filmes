@@ -1,4 +1,4 @@
-import { useState, useRef, type ReactNode } from 'react'
+import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { Film } from './screens'
 
 export type Filters = Record<string, string>
@@ -13,8 +13,53 @@ type Group = {
 export type Discovery = {
   films: readonly Film[]
   groups: Group[]
-  total: number
+  total: number | null
+  warnings?: readonly string[]
+  streaming?: { looked: number; stopped: boolean }
+  computing?: boolean
   next: string | null
+}
+
+export function discoveryStatus(page: Discovery) {
+  const notice = [
+    ...(page.warnings ?? []),
+    page.computing &&
+      'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  if (!page.films.length)
+    return {
+      notice,
+      title: page.next
+        ? 'Nenhum resultado até aqui'
+        : 'Nenhum filme ou série encontrado.',
+    }
+  return {
+    notice,
+    title: page.total === null ? 'Resultados' : page.total + ' resultados',
+  }
+}
+
+/** Keep the provisional page visible and never overlap prediction reads. */
+export function usePredictionRetry(
+  computing: boolean,
+  refresh: () => Promise<void>,
+) {
+  useEffect(() => {
+    if (!computing) return
+    let pending = false
+    const timer = setInterval(() => {
+      if (pending) return
+      pending = true
+      void refresh()
+        .catch(() => {})
+        .finally(() => {
+          pending = false
+        })
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [computing, refresh])
 }
 
 const values = (field?: string) => (field ? field.split(',') : [])
@@ -38,6 +83,7 @@ function pick(filters: Filters, group: Group, value: string) {
   } else if (had || (key === 'ordem' && value === 'votos')) delete next[key]
   else next[key] = value
   if (!next.servico && !next['sem-servico']) delete next.oferta
+  if (!next.grupo && next.visto === 'todos') delete next.visto
   if (next.grupo) {
     for (const field of ['q', 'ordem', 'lista', 'ano']) delete next[field]
     if (next.visto === 'sim') delete next.visto
@@ -84,6 +130,17 @@ export function DiscoveryFilters({
     if (filters.grupo && ['ordem', 'ano', 'lista'].includes(key)) continue
     if (key === 'oferta' && !filters.servico && !filters['sem-servico'])
       continue
+    if (filters.grupo && key === 'visto') {
+      buttons.push(
+        button(
+          key,
+          'Só o que ninguém viu',
+          () => change(pick(filters, group, 'todos')),
+          filters.visto !== 'todos',
+        ),
+      )
+      continue
+    }
     const included = values(
       filters[key] ??
         (key === 'oferta'
@@ -112,12 +169,7 @@ export function DiscoveryFilters({
     for (const v of [...included, ...excluded])
       if (!options.has(v)) options.set(v, v)
     for (const [value, label] of options) {
-      if (
-        filters.grupo &&
-        ((key === 'nota' && value === '6') ||
-          (key === 'visto' && value === 'sim'))
-      )
-        continue
+      if (filters.grupo && key === 'nota' && value === '6') continue
       const prefix = included.includes(value)
         ? '✓ '
         : excluded.includes(value)

@@ -1,5 +1,7 @@
 import {
   DiscoveryFilters,
+  discoveryStatus,
+  usePredictionRetry,
   type Filters,
   useDiscovery,
   type Discovery,
@@ -249,6 +251,25 @@ function Finder() {
           : screen.search
             ? 'search'
             : 'shelf'
+  const refresh = useCallback(async () => {
+    if (screen.kind !== 'shelf' || !screen.search?.filters) return
+    const { cursor: _, ...filters } = screen.search.filters
+    const results = await client.explore(screen.person, filters)
+    setScreen((current) =>
+      current === screen
+        ? {
+            ...screen,
+            search: { query: '', filters, results, films: results.films },
+          }
+        : current,
+    )
+  }, [screen])
+  usePredictionRetry(
+    page === 'search' &&
+      screen.kind === 'shelf' &&
+      !!screen.search?.results?.computing,
+    refresh,
+  )
   const previous = useRef(page)
   useEffect(() => {
     if (!device.television) {
@@ -428,6 +449,7 @@ function Finder() {
         )
       case 'shelf': {
         const { shelf, film, search } = screen
+        const status = search?.results && discoveryStatus(search.results)
         const films = search ? (search.films ?? []) : shelf.films
         const title = search?.filters
           ? 'Explorar'
@@ -555,7 +577,10 @@ function Finder() {
                 {search.filters ? (
                   <>
                     <Text style={label}>Explorar</Text>
-                    {search.results && (
+                    {status?.notice && (
+                      <Text style={label}>{status.notice}</Text>
+                    )}
+                    {status && (
                       <Choice
                         preferred={!films.length}
                         onPress={() =>
@@ -565,9 +590,7 @@ function Finder() {
                           })
                         }
                       >
-                        <Text style={label}>
-                          Filtros · {search.results.total} resultados
-                        </Text>
+                        <Text style={label}>Filtros · {status.title}</Text>
                       </Choice>
                     )}
                     {search.status === 'failed' && (
@@ -615,7 +638,7 @@ function Finder() {
                 {search.status === 'failed' && (
                   <Text style={label}>Não foi possível buscar agora.</Text>
                 )}
-                {search.films?.length === 0 && (
+                {!status && search.films?.length === 0 && (
                   <Text style={label}>Nenhum filme ou série encontrado.</Text>
                 )}
               </>

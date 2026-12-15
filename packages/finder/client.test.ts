@@ -196,3 +196,62 @@ await test('discovery combines genres, excludes one and clears the query for a f
   choose('Limpar filtros')
   assert.deepEqual(filters, {})
 })
+
+await test('discovery distinguishes provisional results and uncounted streaming pages', async () => {
+  const { discoveryStatus } = await import('./discovery.ts')
+  const page = {
+    films: [],
+    groups: [],
+    total: null,
+    next: 'more',
+    computing: true,
+    warnings: ['Serviço indisponível'],
+  }
+  const client = finderClient(async () => page)
+  const status = discoveryStatus(
+    await client.explore('bruno', { servico: '8' }),
+  )
+  assert.equal(status.title, 'Nenhum resultado até aqui')
+  assert.match(status.notice, /Calculando.*mais votados/)
+  assert.match(status.notice, /Serviço indisponível/)
+  assert.equal(
+    discoveryStatus({ ...page, films: [{ id: 'tt1', title: 'Mar' }] }).title,
+    'Resultados',
+  )
+})
+
+await test('group discovery starts unseen and drops the opt-out when leaving the group', async () => {
+  const { DiscoveryFilters } = await import('./discovery.ts')
+  let filters: Record<string, string> = { grupo: 'iara' }
+  const render = () => {
+    const buttons = new Map<string, { press: () => void; selected: boolean }>()
+    void DiscoveryFilters({
+      groups: [
+        {
+          key: 'grupo',
+          title: 'Assistir com',
+          options: [{ value: 'iara', label: 'Iara' }],
+        },
+        { key: 'visto', title: 'Já vi?', options: [] },
+      ],
+      filters,
+      active: 'grupo',
+      open: () => {},
+      change: (next) => {
+        filters = next
+      },
+      button: (key, _label, press, selected) => {
+        buttons.set(key, { press, selected })
+        return null
+      },
+    })
+    return buttons
+  }
+  const unseen = render().get('visto')!
+  assert.equal(unseen.selected, true)
+  unseen.press()
+  assert.equal(render().get('visto')!.selected, false)
+  assert.equal(filters.visto, 'todos')
+  render().get('grupo:iara')!.press()
+  assert.deepEqual(filters, {})
+})

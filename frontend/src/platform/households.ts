@@ -1,9 +1,11 @@
 import {
+  LIST_FILTERS,
+  SORT_LABELS,
+  offered,
   GALLERY_RATINGS,
   GALLERY_VOTES,
-  SORT_LABELS,
-  LIST_FILTERS,
-  offered,
+} from '@filmes/finder/filter-options'
+import {
   type GallerySearch,
   browseRequestOf,
   gallerySearch,
@@ -1998,44 +2000,42 @@ async function discovery(
   if (!group) return false
   const search = gallerySearch({ ...filters, lista_id: undefined })
   const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
-  if (group.length) {
-    const menu = await discoveryMenu(engine, person)
-    if (!menu) return null
-    const films = await groupFilms(
-      engine,
-      person,
-      group,
-      casa.household,
-      search,
-      kind,
-    )
-    return (
-      films && {
-        films,
-        total: films.length,
-        groups: discoveryGroups(menu, others),
-        next: null,
-      }
-    )
-  }
-  const results = await galleryPage(engine, person, search, {
-    cursor: discoveryCursor(filters.cursor),
-  })
+  const results = group.length
+    ? await groupFilms(
+        engine,
+        person,
+        group,
+        casa.household,
+        search,
+        kind,
+        filters.visto !== 'todos',
+      )
+    : await galleryPage(engine, person, search, {
+        cursor: discoveryCursor(filters.cursor),
+      })
   if (!results) return null
   const options = results.options ?? (await discoveryMenu(engine, person))
   if (!options) return null
   return {
-    films: results.films.map(({ id, title, year, poster }) => ({
-      id,
-      title,
-      year,
-      poster,
+    films: results.films.map((film) => ({
+      id: film.id,
+      title: film.title,
+      year: film.year,
+      poster: film.poster,
+      ...('synopsis' in film && { synopsis: film.synopsis }),
       kind,
     })),
-    total: results.total,
+    total: discoveryTotal(search, results.total),
+    warnings: results.warnings,
+    computing: results.computing,
+    streaming: results.streaming,
     next: results.next,
     groups: discoveryGroups(options, others),
   }
+}
+
+function discoveryTotal(search: GallerySearch, total: number) {
+  return search.servico || search['sem-servico'] ? null : total
 }
 
 async function groupFilms(
@@ -2045,6 +2045,7 @@ async function groupFilms(
   household: string,
   search: GallerySearch,
   kind: 'film' | 'show',
+  unseen: boolean,
 ) {
   const {
     include,
@@ -2062,19 +2063,21 @@ async function groupFilms(
       kind,
       minRating,
       minVotes,
-      unseen: search.visto === 'nao',
+      unseen,
       filters: { include, exclude, offerTypes, topRated, maxAgeRating },
     }),
   )
   if (ranked.exitCode !== 0) return null
-  return ranked.output.films.map(({ id, title, year, poster, synopsis }) => ({
-    id,
-    title,
-    year,
-    poster,
-    synopsis,
-    kind,
-  }))
+  const { films, warnings } = ranked.output
+  return {
+    films,
+    warnings,
+    total: films.length,
+    next: null,
+    options: undefined,
+    computing: undefined,
+    streaming: undefined,
+  }
 }
 
 async function discoveryOptions(engine: Engine, field: string, query: string) {
@@ -2137,8 +2140,12 @@ function discoveryGroups(
         group,
       ),
     })),
-    single('nota', 'Nota mínima no IMDb', numbers(GALLERY_RATINGS)),
-    single('votos', 'Votos no IMDb', numbers(GALLERY_VOTES)),
+    single(
+      'nota',
+      'Nota mínima no IMDb',
+      numbers([...GALLERY_RATINGS, 9, 9.5]),
+    ),
+    single('votos', 'Votos no IMDb', numbers([...GALLERY_VOTES, 50_000])),
     single('classificacao', 'Classificação até', numbers(GALLERY_AGE_RATINGS)),
     single('ano', 'Lançamento', { este: 'Este ano', passado: 'Ano passado' }),
     single('visto', 'Já vi?', { sim: 'Já vi', nao: 'Não vi' }),

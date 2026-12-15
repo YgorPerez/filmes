@@ -9,7 +9,7 @@ import {
   signIn,
   type ErrorCode,
   type Outcome,
-  recommend,
+  computePredictions,
   recommendSession,
   recordFeedback,
   type SetupGuide,
@@ -2122,12 +2122,26 @@ describe('Finder shared Casa login', () => {
   })
 })
 
-function tvPairingSetup(fixture: Fixture) {
-  const engine = makeEngine({
-    ...fixture.vars,
-    FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
-  })
+function tvEngine(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = makeEngine(
+    {
+      ...fixture.vars,
+      FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+    },
+    options,
+  )
   onTestFinished(engine.dispose)
+  return engine
+}
+
+function tvPairingSetup(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = tvEngine(fixture, options)
   let now = 0
   const pairing = tvPairing(() => now)
   const api = (action: string, token?: string, body?: object) => {
@@ -2244,8 +2258,11 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   expect((await api('token', pollToken)).status).toBe(410)
 })
 
-async function pairedDiscovery(fixture: Fixture) {
-  const { engine, api, start, act } = tvPairingSetup(fixture)
+async function pairedDevice(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const { engine, api, start, act } = tvPairingSetup(fixture, options)
   const { code, pollToken } = await start()
   await act(code)
   const { deviceToken } = (await (await api('token', pollToken)).json()) as {
@@ -2257,7 +2274,7 @@ async function pairedDiscovery(fixture: Fixture) {
 }
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
-  const { engine, explore } = await pairedDiscovery(useFixture())
+  const { engine, explore } = await pairedDevice(useFixture())
   for (const filters of [
     {
       genero: 'Drama,Comedy',
@@ -2280,37 +2297,23 @@ test('Finder discovery matches Explorar for genres, exclusions and empty results
 })
 
 test('Finder discovery offers gallery filters and credit lookup', async () => {
-  const { api, deviceToken, explore } = await pairedDiscovery(useFixture())
+  const { api, deviceToken, explore } = await pairedDevice(useFixture())
   const menu = (await (await explore({})).json()) as {
     groups: { key: string; options: { label: string }[] }[]
   }
-  expect(menu.groups.map((group) => group.key)).toEqual(
-    expect.arrayContaining([
-      'genero',
-      'clima',
-      'decada',
-      'servico',
-      'pais',
-      'idioma',
-      'premio',
-      'curadoria',
-      'tag',
-      'com',
-      'saga',
-      'compositor',
-      'estudio',
-      'ordem',
-      'nota',
-      'votos',
-      'classificacao',
-      'visto',
-      'lista',
-      'maior_nota',
-      'ano',
-      'tipo',
-      'oferta',
-    ]),
-  )
+  const keys = menu.groups.map((group) => group.key)
+  const expected = [
+    'genero clima decada servico pais idioma premio curadoria tag com',
+    'saga compositor estudio ordem nota votos classificacao visto lista',
+    'maior_nota ano tipo oferta',
+  ]
+    .join(' ')
+    .split(' ')
+  expect(keys).toEqual(expect.arrayContaining(expected))
+  const labels = (key: string) =>
+    menu.groups.find((g) => g.key === key)?.options.map((o) => o.label)
+  expect(labels('nota')).toEqual(expect.arrayContaining(['9', '9,5']))
+  expect(labels('votos')).toContain('50.000')
   expect(menu.groups.find((g) => g.key === 'genero')?.options).toContainEqual({
     label: 'Drama',
     value: 'Drama',
@@ -2327,20 +2330,68 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
   })
 })
 
-test('Finder discovery ranks groups and restricts attendees to paired profiles', async () => {
-  const { engine, api, explore } = await pairedDiscovery(useFixture())
-  const group = await engine.run(
-    recommend({
-      attendees: ['bruno', 'iara'],
-      household: tvCasa,
-      filters: { include: { genres: ['Drama'] } },
-    }),
-  )
-  if (group.exitCode !== 0) throw new Error(group.output.error.message)
-  expect(group.output.films.length).toBeGreaterThan(0)
+test('Finder discovery warns when streaming is unavailable and never counts unfiltered titles', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  for (const grupo of ['', 'iara']) {
+    expect(await (await explore({ grupo, servico: '8' })).json()).toMatchObject(
+      {
+        total: null,
+        warnings: expect.arrayContaining([
+          expect.stringContaining('filtro de streaming não vale'),
+        ]),
+      },
+    )
+  }
+})
+
+test('Finder discovery reports the provisional prediction order', async () => {
+  const { engine, explore } = await pairedDevice(useFixture(), {
+    predictions: () => {},
+  })
+  const read = async () => (await explore({ ordem: 'prevista' })).json()
+  expect(await read()).toMatchObject({ computing: true })
   expect(
-    await (await explore({ grupo: 'iara', genero: 'Drama' })).json(),
-  ).toMatchObject({ films: group.output.films.map(({ id }) => ({ id })) })
+    (await engine.run(computePredictions({ person: 'bruno' }))).exitCode,
+  ).toBe(0)
+  expect(await read()).not.toHaveProperty('computing')
+})
+
+test('Finder discovery ranks groups like a new Session', async () => {
+  const { engine, explore } = await pairedDevice(useFixture())
+  for (const thresholds of [
+    {},
+    { minRating: 9 },
+    { minRating: 9.5 },
+    { minVotes: 50000 },
+    { unseen: false },
+    { filters: { include: { genres: ['Drama'] } } },
+  ]) {
+    const group = await engine.run(
+      recommendSession({
+        attendees: ['bruno', 'iara'],
+        household: tvCasa,
+        ...thresholds,
+      }),
+      { owner: 'bruno' },
+    )
+    if (group.exitCode !== 0) throw new Error(group.output.error.message)
+    const page = await (
+      await explore({
+        grupo: 'iara',
+        genero: thresholds.filters?.include.genres.join(','),
+        visto: thresholds.unseen === false ? 'todos' : undefined,
+        nota: thresholds.minRating,
+        votos: thresholds.minVotes,
+      })
+    ).json()
+    expect(page).toMatchObject({
+      films: group.output.films.map(({ id }) => ({ id })),
+    })
+  }
+})
+
+test('Finder discovery restricts attendees to paired profiles', async () => {
+  const { api, explore } = await pairedDevice(useFixture())
   expect((await explore({ grupo: 'iara,iara' })).status).toBe(400)
   expect((await explore({ grupo: 'bruno' })).status).toBe(400)
   expect((await explore({ grupo: 'vera' })).status).toBe(400)
@@ -2351,12 +2402,7 @@ test('Finder discovery ranks groups and restricts attendees to paired profiles',
 })
 
 test('Finder TV: a paired member searches films and shows outside shelves', async () => {
-  const { api, start, act } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
-    deviceToken: string
-  }
+  const { api, deviceToken } = await pairedDevice(useFixture())
   const search = (query: string, person = 'iara', token = deviceToken) =>
     api('buscar', token, { person, query })
   expect(await (await search('farol')).json()).toMatchObject({
@@ -2435,12 +2481,7 @@ test('Finder TV: one client cannot keep requesting codes or guessing them', asyn
 })
 
 test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
-  const { api, start, act, engine } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
-    deviceToken: string
-  }
+  const { api, deviceToken, engine } = await pairedDevice(useFixture())
   await engine.run(
     setHouseholdDebrid({
       household: tvCasa,
@@ -2625,12 +2666,7 @@ function premiumizeFixture(key: string, link: string) {
 }
 
 test('Finder playback: only verified Premiumize files resolve, skipping links that expose the service key', async () => {
-  const { api, start, act, engine } = tvPairingSetup(useFixture())
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
-    deviceToken: string
-  }
+  const { api, deviceToken, engine } = await pairedDevice(useFixture())
   const key = 'private-fixture-key'
   const saved = await engine.run(
     setHouseholdDebrid({ household: tvCasa, service: 'premiumize', key }),

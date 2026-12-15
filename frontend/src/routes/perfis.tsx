@@ -1,10 +1,13 @@
+import { useCallback } from 'react'
 import {
   DiscoveryFilters,
+  discoveryStatus,
+  usePredictionRetry,
   type Discovery,
   type Filters,
   useDiscovery,
 } from '@filmes/finder/discovery'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { ProfilePicker } from '@filmes/finder/screens'
@@ -389,13 +392,28 @@ function ExploreResults({
   person: string
   applied: Filters
 }) {
+  const router = useRouter()
+  const refresh = useCallback(async () => {
+    if (applied.cursor) {
+      const { cursor: _, ...first } = applied
+      await router.navigate({
+        to: '/perfis',
+        search: {
+          pessoa: person,
+          explorar: new URLSearchParams(first).toString(),
+          filme: undefined,
+          erro: undefined,
+        },
+        replace: true,
+      })
+    } else await router.invalidate()
+  }, [router, applied, person])
+  usePredictionRetry(!!page.computing, refresh)
+  const { title, notice } = discoveryStatus(page)
   return (
     <>
-      <h2 className="text-title-m">
-        {page.films.length
-          ? page.total + ' resultados'
-          : 'Nenhum filme ou série encontrado.'}
-      </h2>
+      {notice && <Alert>{notice}</Alert>}
+      <h2 className="text-title-m">{title}</h2>
       <ProfileShelf
         films={page.films}
         href={(id) => address(person, applied, id)}

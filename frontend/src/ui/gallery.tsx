@@ -1,8 +1,7 @@
+import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { TitleSearch } from '@filmes/finder/title-search'
 import {
   GALLERY_OFFERS,
-  GALLERY_RATINGS,
-  GALLERY_VOTES,
   GALLERY_YEARS,
   galleryListState,
   gallerySearch,

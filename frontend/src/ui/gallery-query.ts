@@ -1,4 +1,9 @@
-export { LIST_FILTERS } from '#/content/gallery-search'
+import {
+  LIST_FILTERS,
+  offered,
+  SORT_LABELS,
+} from '@filmes/finder/filter-options'
+export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { ratingText } from './ds/nota'
 import {
   nominateFromGallerySubmit,
@@ -14,9 +19,6 @@ import {
 import { useState } from 'react'
 import {
   GALLERY_NOMINATE,
-  LIST_FILTERS,
-  offered,
-  SORT_LABELS,
   type NominateAnswer,
   GALLERY_SEEN,
   type SeenAnswer,
