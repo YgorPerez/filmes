@@ -275,6 +275,9 @@ importers:
       embla-carousel-react:
         specifier: ^8.6.0
         version: 8.6.0(react@19.3.1)
+      nitro:
+        specifier: 3.0.260903-beta
+        version: 3.0.260903-beta
       react:
         specifier: ^19.3.0
         version: 19.3.1
@@ -354,9 +357,6 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
-      nitro:
-        specifier: 3.0.260903-beta
-        version: 3.0.260903-beta
       playwright:
         specifier: 1.64.0
         version: 1.64.0

@@ -1,0 +1,439 @@
+import { readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { liveController, type RemoteFrame } from '@filmes/finder/live'
+import { pairTv, revokeTv, removeHouseholdMember } from '@filmes/engine'
+import {
+  engineRun,
+  engineRoot,
+  expect,
+  test,
+  loginAsBruno,
+  snap,
+} from './support'
+
+test.describe.configure({ mode: 'default' })
+test.skip(
+  ({ isMobile }) => Boolean(isMobile),
+  'These device grants and the server clock belong to one fixture run',
+)
+const household = 'casa-do-bruno'
+async function device(origin: string, target: boolean) {
+  const { deviceToken, id } = await engineRun((engine) =>
+    engine.run(pairTv(household, target), { owner: 'bruno' }),
+  )
+  return connectDevice(origin, deviceToken, id)
+}
+async function connectDevice(origin: string, deviceToken: string, id: string) {
+  // Node supports upgrade headers. The DOM constructor types only describe browser protocols.
+  const options = { headers: { Authorization: 'Bearer ' + deviceToken } }
+  const socket = new WebSocket(
+    origin.replace(/^http/, 'ws') + '/api/tv/ao-vivo',
+    options as unknown as string[],
+  )
+  const messages: Record<string, unknown>[] = []
+  socket.onmessage = (e) =>
+    messages.push(JSON.parse(String(e.data)) as Record<string, unknown>)
+  await new Promise<void>((resolve, reject) => {
+    socket.onopen = () => resolve()
+    socket.onerror = () => reject(new Error('Upgrade failed'))
+  })
+  return {
+    socket,
+    reconnect: () => connectDevice(origin, deviceToken, id),
+    id,
+    send: (message: object) => socket.send(JSON.stringify(message)),
+    async next() {
+      await expect.poll(() => messages.length).toBeGreaterThan(0)
+      return messages.shift()!
+    },
+  }
+}
+
+test('only a paired TV can host a viewing', async ({ baseURL }) => {
+  const phone = await device(baseURL!, false)
+  const tv = await device(baseURL!, true)
+  try {
+    for (const peer of [phone, tv])
+      peer.send({ type: 'host', household, attendees: ['bruno'] })
+    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+    expect(await tv.next()).toMatchObject({ type: 'hosting' })
+  } finally {
+    phone.socket.close()
+    tv.socket.close()
+  }
+})
+
+test('a phone needs its own approval and sees only actual TV reports', async ({
+  baseURL,
+}) => {
+  const tv = await device(baseURL!, true)
+  const phone = await device(baseURL!, false)
+  const other = await device(baseURL!, false)
+  try {
+    tv.send({ type: 'host', household, attendees: ['bruno'] })
+    const { id } = await tv.next()
+    const state = {
+      type: 'state',
+      film: 'tt9000102',
+      playing: true,
+      position: 3100,
+      duration: 60000,
+      generation: 1,
+      sample: 1,
+    }
+    tv.send({ ...state, url: 'private' })
+    for (const peer of [phone, other])
+      peer.send({ type: 'request', household, id, person: 'bruno' })
+    const pending = await phone.next()
+    expect(pending).toEqual({ type: 'waiting', controller: expect.any(String) })
+    expect(await other.next()).toMatchObject({ type: 'waiting' })
+    const requests = [await tv.next(), await tv.next()]
+    expect(requests).toContainEqual({
+      type: 'request',
+      controller: pending.controller,
+      label: 'Celular · bruno',
+    })
+    tv.send({ type: 'approve', controller: pending.controller })
+    const approved = await phone.next()
+    expect(approved).toEqual({ ...state, nonce: expect.any(String) })
+    const command = { type: 'pause', nonce: approved.nonce }
+    phone.send(command)
+    expect(await tv.next()).toEqual({ type: 'pause', generation: 1, sample: 1 })
+    phone.send(command)
+    tv.send({ ...state, playing: false, sample: 2 })
+    expect(await phone.next()).toMatchObject({ playing: false, sample: 2 })
+    other.send(command)
+    await expect.poll(() => other.socket.readyState).toBe(WebSocket.CLOSED)
+    expect(await tv.next()).toMatchObject({ type: 'left' })
+    tv.send({ type: 'disconnect', controller: pending.controller })
+    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+  } finally {
+    tv.socket.close()
+    phone.socket.close()
+    other.socket.close()
+  }
+})
+
+test('Casa controls ask this TV and follow its actual position', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await device(baseURL!, true)
+  try {
+    tv.send({ type: 'host', household, attendees: ['iara'] })
+    const { id } = await tv.next()
+    await loginAsBruno(page)
+    await page.goto('/casas/casa-do-bruno')
+    const panel = page.getByRole('region', { name: 'Finder TV' })
+    await panel
+      .getByRole('button', {
+        name: 'Controlar TV ' + String(id).slice(-4).toUpperCase(),
+      })
+      .click()
+    const request = await tv.next()
+    expect(request.label).toBe('Navegador · bruno')
+    await expect(panel).toContainText(
+      String(request.controller).slice(-4).toUpperCase(),
+    )
+    await snap(page, info, 'request', panel)
+    tv.send({ type: 'approve', controller: request.controller })
+    const state = {
+      type: 'state',
+      film: 'tt9000102',
+      playing: true,
+      position: 3100,
+      duration: 60000,
+      generation: 1,
+      sample: 1,
+    }
+    tv.send(state)
+    await panel.getByRole('button', { name: 'Pausar' }).click()
+    expect(await tv.next()).toMatchObject({ type: 'pause' })
+    tv.send({ ...state, playing: false, sample: 2 })
+    await panel.getByRole('button', { name: 'Avançar 10 s' }).click()
+    expect(await tv.next()).toMatchObject({ type: 'seek', position: 13100 })
+    tv.send({ ...state, playing: false, position: 12500, sample: 3 })
+    await expect(panel).toContainText('0:12')
+    await snap(page, info, 'remote', panel)
+    await panel.getByRole('button', { name: 'Reproduzir' }).click()
+    expect(await tv.next()).toMatchObject({ type: 'play' })
+    await page.request.post('/auth/logout', { headers: { origin: baseURL! } })
+    tv.send({ ...state, sample: 4 })
+    expect(await tv.next()).toMatchObject({ type: 'left' })
+  } finally {
+    tv.socket.close()
+  }
+})
+
+test('the Dono identifies a receiving TV when approving its pairing', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const response = await page.request.post('/api/tv/codigo', {
+    headers: { 'X-Finder-Device': 'android-tv' },
+  })
+  const { url, pollToken } = (await response.json()) as {
+    url: string
+    pollToken: string
+  }
+  await page.goto(url)
+  await page.getByRole('combobox', { name: 'Casa' }).selectOption(household)
+  await page.getByLabel('É uma Android TV ou Fire TV Stick').check()
+  await snap(page, info, 'pair')
+  await page.getByRole('button', { name: 'Conectar TV' }).click()
+  await expect(page.getByText('TV conectada.')).toBeVisible()
+  const grant = await page.request.post('/api/tv/token', {
+    headers: { authorization: 'Bearer ' + pollToken },
+  })
+  const { deviceToken } = (await grant.json()) as { deviceToken: string }
+  const profiles = await page.request.get('/api/tv/perfis', {
+    headers: { authorization: 'Bearer ' + deviceToken },
+  })
+  expect(await profiles.json()).toMatchObject({ target: true })
+})
+
+test('a viewing survives a title change but never carries approval through expiry or revocation', async ({
+  baseURL,
+}) => {
+  const tv = await device(baseURL!, true)
+  const clock = engineRoot() + '/advance-clock'
+  const state = {
+    type: 'state',
+    film: 'tt9000102',
+    playing: false,
+    position: 0,
+    duration: 60000,
+    generation: 1,
+    sample: 1,
+  }
+  tv.send({ type: 'host', household, attendees: ['bruno'] })
+  const { id } = await tv.next()
+  async function approve() {
+    const phone = await device(baseURL!, false)
+    phone.send({ type: 'request', person: 'bruno', household, id })
+    const { controller } = await tv.next()
+    await phone.next()
+    tv.send({ type: 'approve', controller })
+    return phone
+  }
+  try {
+    const phone = await approve()
+    tv.send(state)
+    expect(await phone.next()).toMatchObject(state)
+    tv.send({ ...state, generation: 2, film: 'tt0000001' })
+    expect(await phone.next()).toMatchObject({ film: 'tt0000001' })
+    writeFileSync(clock, '')
+    tv.send({ ...state, generation: 2, sample: 2 })
+    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+    expect(await tv.next()).toMatchObject({ type: 'left' })
+    rmSync(clock)
+    const next = await approve()
+    tv.send({ ...state, generation: 3 })
+    await next.next()
+    await engineRun((engine) =>
+      engine.run(revokeTv(household, next.id), { owner: 'bruno' }),
+    )
+    tv.send({ ...state, generation: 3, sample: 2 })
+    await expect.poll(() => next.socket.readyState).toBe(WebSocket.CLOSED)
+  } finally {
+    rmSync(clock, { force: true })
+    tv.socket.close()
+  }
+})
+
+test('direct requests cannot cross Casas or change viewers while approved', async ({
+  baseURL,
+}) => {
+  const tv = await device(baseURL!, true)
+  const phone = await device(baseURL!, false)
+  const outsider = await device(baseURL!, false)
+  try {
+    tv.send({ type: 'host', household, attendees: ['bruno'] })
+    const { id } = await tv.next()
+    outsider.send({
+      type: 'request',
+      person: 'bruno',
+      household: 'outra-casa',
+      id,
+    })
+    await expect.poll(() => outsider.socket.readyState).toBe(WebSocket.CLOSED)
+    phone.send({ type: 'request', person: 'bruno', household, id })
+    const { controller } = await tv.next()
+    await phone.next()
+    tv.send({ type: 'approve', controller })
+    tv.send({ type: 'host', household, attendees: ['iara'] })
+    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+  } finally {
+    tv.socket.close()
+    phone.socket.close()
+    outsider.socket.close()
+  }
+})
+
+// A minute of solid colour gives a
+// seekable local source without a provider, transcoder or network request.
+test('the phone controls fixture media and playback continues after disconnect', async ({
+  baseURL,
+  page,
+}) => {
+  const tv = await device(baseURL!, true)
+  const phone = await device(baseURL!, false)
+  const remote = liveController(phone.send)
+  const media = readFileSync(
+    new URL('./fixture.webm', import.meta.url),
+  ).toString('base64')
+  await page.setContent(
+    '<video muted src="data:video/webm;base64,' + media + '"></video>',
+  )
+  let sample = 0
+  const report = async () => {
+    const state = await page
+      .locator('video')
+      .evaluate((video: HTMLVideoElement) => ({
+        position: Math.round(video.currentTime * 1000),
+        duration: Math.round(video.duration * 1000),
+        playing: !video.paused,
+      }))
+    tv.send({
+      type: 'state',
+      generation: 1,
+      sample: ++sample,
+      film: 'tt9000102',
+      ...state,
+    })
+    remote.receive((await phone.next()) as RemoteFrame)
+  }
+  const execute = async () => {
+    const command = await tv.next()
+    await page
+      .locator('video')
+      .evaluate(async (video: HTMLVideoElement, frame) => {
+        if (frame.type === 'play') await video.play()
+        else if (frame.type === 'pause') video.pause()
+        else if (frame.type === 'seek')
+          await new Promise<void>((resolve) => {
+            video.onseeked = () => resolve()
+            video.currentTime = Number(frame.position) / 1000
+          })
+      }, command)
+    await report()
+  }
+  try {
+    tv.send({ type: 'host', household, attendees: ['bruno'] })
+    const { id } = await tv.next()
+    phone.send({ type: 'list', household, person: 'bruno' })
+    expect(await phone.next()).toMatchObject({ ids: [id] })
+    phone.send({ type: 'request', household, id, person: 'bruno' })
+    const { controller } = await tv.next()
+    await phone.next()
+    tv.send({ type: 'approve', controller })
+    await report()
+    remote.command('play')
+    await execute()
+    expect(remote.state()?.playing).toBe(true)
+    remote.command('pause')
+    await execute()
+    expect(remote.state()?.playing).toBe(false)
+    remote.command('seek', 15000)
+    await execute()
+    expect(remote.state()?.position).toBe(15000)
+    remote.command('play')
+    await execute()
+    tv.socket.close()
+    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+    expect(
+      await page
+        .locator('video')
+        .evaluate((video: HTMLVideoElement) => !video.paused),
+    ).toBe(true)
+  } finally {
+    tv.socket.close()
+    phone.socket.close()
+  }
+})
+
+test('reconnecting refreshes the actual state and cannot replay an old command', async ({
+  baseURL,
+}) => {
+  const tv = await device(baseURL!, true)
+  const phone = await device(baseURL!, false)
+  const request = { type: 'request', household, id: tv.id, person: 'bruno' }
+  const state = {
+    type: 'state',
+    film: 'tt9000102',
+    playing: true,
+    position: 2500,
+    duration: 60000,
+    generation: 1,
+    sample: 1,
+  }
+  try {
+    tv.send({ type: 'host', household, attendees: ['bruno'] })
+    await tv.next()
+    phone.send(request)
+    const { controller } = await tv.next()
+    await phone.next()
+    tv.send({ type: 'approve', controller })
+    tv.send(state)
+    const old = await phone.next()
+    phone.socket.close()
+    expect(await tv.next()).toMatchObject({ type: 'left' })
+    const fresh = await phone.reconnect()
+    try {
+      tv.send({ ...state, sample: 2, position: 4000 })
+      fresh.send(request)
+      const approval = await tv.next()
+      expect(await fresh.next()).toMatchObject({ type: 'waiting' })
+      tv.send({ type: 'approve', controller: approval.controller })
+      const report = await fresh.next()
+      expect(report.position).toBe(4000)
+      fresh.send({ type: 'pause', nonce: old.nonce })
+      fresh.send({ type: 'seek', position: 12000, nonce: report.nonce })
+      expect(await tv.next()).toEqual({
+        type: 'seek',
+        position: 12000,
+        generation: 1,
+        sample: 2,
+      })
+    } finally {
+      fresh.socket.close()
+    }
+  } finally {
+    tv.socket.close()
+    phone.socket.close()
+  }
+})
+
+test('removing a controller profile from the Casa ends its access before the next command', async ({
+  baseURL,
+}) => {
+  const tv = await device(baseURL!, true)
+  const phone = await device(baseURL!, false)
+  try {
+    tv.send({ type: 'host', household, attendees: ['bruno'] })
+    await tv.next()
+    phone.send({ type: 'request', household, id: tv.id, person: 'teo' })
+    const { controller } = await tv.next()
+    await phone.next()
+    tv.send({ type: 'approve', controller })
+    tv.send({
+      type: 'state',
+      film: 'tt9000102',
+      generation: 1,
+      sample: 1,
+      position: 0,
+      duration: 60000,
+      playing: true,
+    })
+    const { nonce } = await phone.next()
+    await engineRun((engine) =>
+      engine.run(removeHouseholdMember({ household, person: 'teo' }), {
+        owner: 'bruno',
+      }),
+    )
+    phone.send({ type: 'pause', nonce })
+    expect(await tv.next()).toEqual({ type: 'left', controller })
+  } finally {
+    tv.socket.close()
+    phone.socket.close()
+  }
+})

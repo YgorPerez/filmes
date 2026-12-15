@@ -1217,6 +1217,7 @@ const expired = () => response({ error: 'expired' }, 410)
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 const lifetime = 600
 type Pending = {
+  target: boolean
   client: string
   expires: number
   pollToken: string
@@ -1247,7 +1248,12 @@ function newCode(pending: Map<string, Pending>) {
   return code
 }
 
-function start(exchange: Exchange, origin: string, client: string) {
+function start(
+  exchange: Exchange,
+  origin: string,
+  client: string,
+  target: boolean,
+) {
   prune(exchange)
   const { pending, now } = exchange
   const mine = [...pending.values()].filter((e) => e.client === client)
@@ -1256,6 +1262,7 @@ function start(exchange: Exchange, origin: string, client: string) {
   const code = newCode(pending)
   const pollToken = randomBytes(32).toString('base64url')
   pending.set(code, {
+    target,
     client,
     expires: now() + lifetime * 1000,
     pollToken,
@@ -1288,6 +1295,7 @@ async function confirm(
   { code, household }: { code: string; household: string },
   owner: Owner,
   engine: Engine,
+  target: boolean,
 ) {
   prune(exchange)
   const { pending, attempts, now } = exchange
@@ -1301,7 +1309,7 @@ async function confirm(
   // Reserve synchronously before yielding to the Casa write.
   entry.confirming = true
   try {
-    const paired = await engine.run(pairTv(household), {
+    const paired = await engine.run(pairTv(household, target && entry.target), {
       owner: owner.person,
     })
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
@@ -1321,10 +1329,16 @@ export function tvPairing(now: () => number = Date.now) {
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
-    start: (origin: string, client: string) => start(exchange, origin, client),
+    start: (origin: string, client: string, target = false) =>
+      start(exchange, origin, client, target),
     poll: (token: string) => poll(exchange, token),
-    confirm: (code: string, household: string, owner: Owner, engine: Engine) =>
-      confirm(exchange, { code, household }, owner, engine),
+    confirm: (
+      code: string,
+      household: string,
+      owner: Owner,
+      engine: Engine,
+      target = false,
+    ) => confirm(exchange, { code, household }, owner, engine, target),
   }
 }
 
@@ -1357,6 +1371,7 @@ export async function tvAction(
     household,
     poster,
     engine,
+    request.data.target === 'sim',
   )
 }
 
@@ -1622,7 +1637,11 @@ export async function tvRequest(
     return response({ error: 'method' }, 405)
   if (action === 'codigo')
     return origin
-      ? exchange.start(origin, clientIpHash(request))
+      ? exchange.start(
+          origin,
+          clientIpHash(request),
+          request.headers.get('x-finder-device') === 'android-tv',
+        )
       : response({ error: 'unavailable' }, 503)
   if (action === 'resolver' && owner && !request.headers.has('authorization')) {
     if (!origin || request.headers.get('origin') !== origin)
@@ -1646,6 +1665,34 @@ export async function tvRequest(
 }
 
 export async function serveTv(request: Request, action: string) {
+  if (action === 'controle') {
+    const { owner, origin } = await identity(request)
+    if (
+      !origin ||
+      request.headers.get('origin') !== origin ||
+      !owner ||
+      request.method !== 'POST' ||
+      request.headers.has('authorization')
+    )
+      return response({}, 403)
+    const body: unknown = await request.json().catch(() => null)
+    if (
+      !object(body) ||
+      typeof body.household !== 'string' ||
+      owner.person !== body.person
+    )
+      return invalid()
+    const casa = await appEngine().run(
+      readHousehold({ household: body.household }),
+      { owner: owner.person },
+    )
+    return response(
+      {},
+      casa.exitCode === 0 && casa.output.members.includes(owner.person)
+        ? 200
+        : 403,
+    )
+  }
   if (action === 'resolver' && !request.headers.has('authorization')) {
     const { owner, origin } = await identity(request)
     return tvRequest(request, action, appEngine(), pairing, origin, owner)

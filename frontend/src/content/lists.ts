@@ -406,7 +406,12 @@ export const followSubmit = submit(followMutation, (form, url) => ({
   input: followInput.read(form),
 }))
 
-const tvInput = input({ household: 'casa', code: 'codigo', device: 'tv' })
+const tvInput = input({
+  household: 'casa',
+  code: 'codigo',
+  device: 'tv',
+  target: 'receptor',
+})
 export type TvCommand = Command<ReturnType<typeof tvInput.read>>
 const tvMutation = createServerFn({ method: 'POST' })
   .validator(tvInput.decode)

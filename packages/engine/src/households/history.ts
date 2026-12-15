@@ -149,6 +149,7 @@ export const householdHistory = (input: {
 // Assistidas, and the Casa's debrid service and key (#1812).
 
 export interface TvDevice {
+  readonly target?: boolean
   readonly id: string
   readonly pairedOn: string
 }
@@ -164,7 +165,8 @@ const signedIn = Effect.gen(function* () {
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
   const h = yield* visible(household, yield* requester)
-  return [...tvGrants(h)].map(([id, { pairedOn }]): TvDevice => ({
+  return [...tvGrants(h)].map(([id, { pairedOn, target }]): TvDevice => ({
+    ...(target ? { target } : {}),
     id,
     pairedOn,
   }))
@@ -172,7 +174,10 @@ export const householdTvs = Effect.fnUntraced(function* (household: string) {
 
 /** Only the pairing exchange gets the token. Neither the code nor the
  * polling credential is a device grant. */
-export const pairTv = Effect.fnUntraced(function* (household: string) {
+export const pairTv = Effect.fnUntraced(function* (
+  household: string,
+  target = false,
+) {
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
@@ -180,7 +185,7 @@ export const pairTv = Effect.fnUntraced(function* (household: string) {
       const deviceToken = h.slug + '.' + randomBytes(32).toString('base64url')
       const id = randomBytes(8).toString('hex')
       const grants = tvGrants(h)
-      grants.set(id, { hash: digest(deviceToken), pairedOn: today })
+      grants.set(id, { hash: digest(deviceToken), pairedOn: today, target })
       yield* writeHousehold(withTvGrants(h, grants))
       return { deviceToken, id }
     }),
@@ -212,7 +217,7 @@ const paired = Effect.fnUntraced(function* (token: string) {
   if (!grant) return yield* denied()
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
   const members = h.members.flatMap((slug) => people.get(slug) ?? [])
-  return { h, members, id: grant[0] }
+  return { h, members, id: grant[0], target: grant[1].target }
 })
 
 const includesAll = (members: readonly Person[], people: readonly string[]) =>
@@ -221,10 +226,12 @@ const includesAll = (members: readonly Person[], people: readonly string[]) =>
   people.every((slug) => members.some((p) => p.slug === slug))
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
-  const { h, members } = yield* paired(token)
+  const { h, members, id, target } = yield* paired(token)
   const colors = personColors(h.members)
   return {
     household: h.slug,
+    id,
+    target,
     name: h.name,
     profiles: members.map(({ slug, name, audioProfile }) => ({
       person: slug,

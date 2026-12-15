@@ -1,0 +1,58 @@
+package cloud.temestudo.finder
+
+import android.app.UiModeManager
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Handler
+import android.os.Looper
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.*
+import org.json.JSONObject
+
+fun Context.isTelevision() =
+    getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+        packageManager.hasSystemFeature("amazon.hardware.fire_tv")
+
+/** One connection at a time. Never replay a buffered command on a replacement socket. */
+class LiveSocket(private val receive: (JSONObject) -> Unit) {
+    private val main = Handler(Looper.getMainLooper())
+    private var socket: WebSocket? = null
+
+    fun connect(token: String, hello: String) {
+        close()
+        val request = Request.Builder().url("$ORIGIN/api/tv/ao-vivo")
+            .header("Authorization", "Bearer $token").build()
+        socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                main.post { if (socket === webSocket) webSocket.send(hello) }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                main.post { if (socket === webSocket) receive(JSONObject(text)) }
+            }
+
+            private fun ended(webSocket: WebSocket, revoked: Boolean) {
+                main.post {
+                    if (socket === webSocket) {
+                        close()
+                        receive(JSONObject().put("type", "closed").put("revoked", revoked))
+                    }
+                }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = ended(webSocket, code == 1008)
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = ended(webSocket, false)
+        })
+    }
+
+    fun send(message: String) { socket?.send(message) }
+    fun close() {
+        socket?.cancel()
+        socket = null
+    }
+
+    companion object {
+        val http = OkHttpClient.Builder().followRedirects(false).pingInterval(20, TimeUnit.SECONDS).build()
+    }
+}

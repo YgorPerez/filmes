@@ -34,3 +34,39 @@ await test('a paired viewer opens their first populated shelf with their playbac
     films: [film],
   })
 })
+
+await test('a controller waits for the player, never retries and forgets stale state', async () => {
+  const { liveController } = await import('./live.ts')
+  let now = 0
+  const sent: object[] = []
+  const remote = liveController(
+    (frame) => sent.push(frame),
+    () => now,
+  )
+  remote.command('pause')
+  assert.deepEqual(sent, [])
+  remote.receive({
+    type: 'state',
+    nonce: 'first',
+    position: 2000,
+    duration: 10000,
+    film: 'tt9000102',
+    playing: true,
+  })
+  remote.command('seek', 3000)
+  remote.command('pause')
+  assert.deepEqual(sent, [{ type: 'seek', nonce: 'first', position: 3000 }])
+  remote.receive({
+    type: 'state',
+    nonce: 'second',
+    position: 2880,
+    duration: 10000,
+    film: 'tt9000102',
+    playing: true,
+  })
+  assert.equal(remote.state()?.position, 2880)
+  now += 11000
+  remote.command('play')
+  assert.equal(remote.state(), undefined)
+  assert.equal(sent.length, 1)
+})

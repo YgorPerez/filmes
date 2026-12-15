@@ -1,7 +1,15 @@
+import {
+  clockText,
+  liveController,
+  playbackButtons,
+  type RemoteFrame,
+} from './live'
 import { useEffect, useState, type ReactNode } from 'react'
 import {
+  Alert,
   AppRegistry,
   BackHandler,
+  DeviceEventEmitter,
   Image,
   NativeModules,
   Platform,
@@ -14,8 +22,12 @@ import {
 import { finderClient, type Profile, type ShelfData } from './client'
 import { Shelf, FilmIdentity, type Film } from './screens'
 
-const device: { call(action: string, body: string | null): Promise<string> } =
-  NativeModules.FinderDevice
+const device: {
+  television: boolean
+  view(body: string): void
+  control(action: string, body: string): void
+  call(action: string, body: string | null): Promise<string>
+} = NativeModules.FinderDevice
 async function request(action: string, body?: { person: string }) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
@@ -26,9 +38,9 @@ type Screen =
   | { kind: 'start' }
   | { kind: 'error' }
   | { kind: 'pair'; code: string; url: string }
-  | { kind: 'profiles'; profiles: Profile[] }
-  | { kind: 'empty' }
-  | { kind: 'shelf'; shelf: ShelfData; film?: Film }
+  | { kind: 'profiles'; profiles: Profile[]; household: string }
+  | { kind: 'empty'; person: string }
+  | { kind: 'shelf'; shelf: ShelfData; film?: Film; person: string }
 
 function Choice({
   onPress,
@@ -72,8 +84,8 @@ function Cover({ film }: { film: Film }) {
 
 async function home(): Promise<Screen> {
   try {
-    const people = await client.profiles()
-    return { kind: 'profiles', profiles: people }
+    const { profiles, household } = await request('perfis')
+    return { kind: 'profiles', profiles, household }
   } catch (error) {
     if (!(error instanceof Object && 'code' in error && error.code === 'pair'))
       throw error
@@ -82,7 +94,96 @@ async function home(): Promise<Screen> {
   }
 }
 
+function PhoneRemote({
+  household,
+  person,
+}: {
+  household: string
+  person: string
+}) {
+  const [frame, setFrame] = useState<RemoteFrame>()
+  const [remote] = useState(() =>
+    liveController((message) =>
+      device.control('send', JSON.stringify(message)),
+    ),
+  )
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderControl',
+      (data: string) => {
+        const next = JSON.parse(data) as RemoteFrame
+        remote.receive(next)
+        setFrame(next)
+      },
+    )
+    return () => {
+      listener.remove()
+      device.control('close', '')
+    }
+  }, [remote])
+  function action(title: string, run: () => void) {
+    return (
+      <Choice key={title} onPress={run}>
+        <Text style={label}>{title}</Text>
+      </Choice>
+    )
+  }
+  if (!frame || frame.type === 'closed')
+    return (
+      <>
+        {frame && <Text style={label}>Controle desconectado.</Text>}
+        {action('Controlar uma TV', () =>
+          device.control(
+            'open',
+            JSON.stringify({ type: 'list', household, person }),
+          ),
+        )}
+      </>
+    )
+  return (
+    <View style={{ gap: 8 }}>
+      {frame.type === 'list' &&
+        (frame.ids.length ? (
+          frame.ids.map((id) =>
+            action('TV ' + id.slice(-4).toUpperCase(), () =>
+              device.control(
+                'send',
+                JSON.stringify({ type: 'request', household, person, id }),
+              ),
+            ),
+          )
+        ) : (
+          <Text style={label}>Nenhuma TV em reprodução.</Text>
+        ))}
+      {frame.type === 'waiting' && (
+        <Text style={label}>
+          Confirme o controle {frame.controller.slice(-4).toUpperCase()} na TV.
+        </Text>
+      )}
+      {frame.type === 'idle' && (
+        <Text style={label}>Sem reprodução na TV.</Text>
+      )}
+      {frame.type === 'state' && (
+        <>
+          <Text style={label}>
+            {frame.playing ? 'Em reprodução' : 'Em pausa'} ·{' '}
+            {clockText(frame.position)} / {clockText(frame.duration)}
+          </Text>
+          {playbackButtons(frame, remote).map(({ label: title, run }) =>
+            action(title, run),
+          )}
+        </>
+      )}
+      {action('Sair do controle', () => {
+        device.control('close', '')
+        setFrame(undefined)
+      })}
+    </View>
+  )
+}
+
 function Finder() {
+  const [household, setHousehold] = useState('')
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   const { width } = useWindowDimensions()
   const gutter = Platform.isTV ? 48 : 20
@@ -117,8 +218,8 @@ function Finder() {
   function back() {
     if (screen.kind !== 'shelf' && screen.kind !== 'empty') return false
     if (screen.kind === 'shelf' && screen.film)
-      setScreen({ kind: 'shelf', shelf: screen.shelf })
-    else setScreen({ kind: 'profiles', profiles })
+      setScreen({ ...screen, film: undefined })
+    else setScreen({ kind: 'profiles', profiles, household })
     return true
   }
   useEffect(() => {
@@ -152,6 +253,12 @@ function Finder() {
         return (
           <>
             <Text style={label}>Abra {screen.url} e confirme o código</Text>
+            {device.television && (
+              <Text style={label}>
+                Marque Android TV ou Fire TV Stick ao confirmar para usar
+                controles remotos.
+              </Text>
+            )}
             <Text style={{ color: '#ffcb6b', fontSize: 36 }}>
               {screen.code}
             </Text>
@@ -177,15 +284,39 @@ function Finder() {
                 onPress={() =>
                   void open(async () => {
                     setProfiles(screen.profiles)
+                    setHousehold(screen.household)
                     setSelected(undefined)
                     const shelf = await client.shelf(person)
-                    return shelf ? { kind: 'shelf', shelf } : { kind: 'empty' }
+                    return shelf
+                      ? { kind: 'shelf', shelf, person }
+                      : { kind: 'empty', person }
                   })
                 }
               >
                 <Text style={label}>{name}</Text>
               </Choice>
             ))}
+            <Choice
+              onPress={() =>
+                Alert.alert(
+                  'Sair deste aparelho?',
+                  'Você vai precisar de um novo código para entrar.',
+                  [
+                    { text: 'Cancelar', style: 'cancel' },
+                    {
+                      text: 'Sair',
+                      onPress: () =>
+                        void open(async () => {
+                          await request('sair')
+                          return home()
+                        }),
+                    },
+                  ],
+                )
+              }
+            >
+              <Text style={label}>Sair deste aparelho</Text>
+            </Choice>
           </>
         )
       case 'shelf': {
@@ -214,6 +345,25 @@ function Finder() {
                   }}
                 />
               </View>
+              {device.television && (
+                <Choice
+                  onPress={() =>
+                    device.view(
+                      JSON.stringify({
+                        household,
+                        attendees: [screen.person],
+                        film: film.id,
+                        films: shelf.films.map(({ id, title }) => ({
+                          id,
+                          title,
+                        })),
+                      }),
+                    )
+                  }
+                >
+                  <Text style={label}>Assistir nesta TV</Text>
+                </Choice>
+              )}
               {film.synopsis && <Text style={label}>{film.synopsis}</Text>}
             </>
           )
@@ -264,6 +414,10 @@ function Finder() {
       <Text style={{ color: '#ff779e', fontSize: 24, fontWeight: 'bold' }}>
         Finder
       </Text>
+      {(screen.kind === 'shelf' || screen.kind === 'empty') &&
+        !device.television && (
+          <PhoneRemote household={household} person={screen.person} />
+        )}
       {content()}
     </ScrollView>
   )

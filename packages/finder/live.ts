@@ -1,0 +1,64 @@
+export type Playback = {
+  type: 'state'
+  film: string
+  playing: boolean
+  position: number
+  duration: number
+  nonce: string
+}
+export type RemoteFrame =
+  | Playback
+  | { type: 'waiting'; controller: string }
+  | { type: 'idle' | 'closed' }
+  | { type: 'list'; ids: string[] }
+export function liveController(send: (frame: object) => void, now = Date.now) {
+  let last: Playback | undefined
+  let received = 0
+  const state = () => (now() - received < 10000 ? last : undefined)
+  return {
+    state,
+    receive(frame: RemoteFrame) {
+      last = frame.type === 'state' ? frame : undefined
+      received = now()
+    },
+    command(type: 'play' | 'pause' | 'seek', position?: number) {
+      const current = state()
+      if (!current) return
+      last = undefined
+      send({
+        type,
+        nonce: current.nonce,
+        ...(type === 'seek' ? { position } : {}),
+      })
+    },
+  }
+}
+
+export function clockText(milliseconds: number) {
+  const seconds = Math.floor(milliseconds / 1000)
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+}
+
+export function playbackButtons(
+  state: Playback,
+  remote: ReturnType<typeof liveController>,
+) {
+  return [
+    {
+      label: 'Voltar 10 s',
+      run: () => remote.command('seek', Math.max(0, state.position - 10000)),
+    },
+    {
+      label: state.playing ? 'Pausar' : 'Reproduzir',
+      run: () => remote.command(state.playing ? 'pause' : 'play'),
+    },
+    {
+      label: 'Avançar 10 s',
+      run: () =>
+        remote.command(
+          'seek',
+          Math.min(state.duration, state.position + 10000),
+        ),
+    },
+  ]
+}

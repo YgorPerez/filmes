@@ -153,6 +153,9 @@ _Evitar_: grupo, turma, família
 **Pareamento da TV** [TV pairing, `tvPairing`]:
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
+**Controle remoto** [controller, `Controller`]:
+Um celular ou navegador autorizado pela TV para comandar a reprodução de uma Casa. A aprovação vale durante a exibição [viewing, `Viewing`] para os mesmos Presentes. A TV que pode receber comandos é o receptor [target, `target`].
+
 **TV pareada** [TV device, `TvDevice`, `deviceToken`]:
 Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
 

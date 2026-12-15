@@ -1,4 +1,10 @@
 import {
+  clockText,
+  liveController,
+  playbackButtons,
+  type RemoteFrame,
+} from '@filmes/finder/live'
+import {
   type ReactNode,
   useEffect,
   useId,
@@ -1584,7 +1590,7 @@ function HouseholdSections({
     <>
       <HouseholdHead notice={notice} refusal={refusal} />
       <Members household={household} self={self} />
-      <HouseholdTvs household={household} />
+      <HouseholdTvs household={household} self={self} />
       {defaults && (
         <HouseholdDefaultsSection
           slug={household.household}
@@ -2061,13 +2067,124 @@ export function ProgramList({
   )
 }
 
-function HouseholdTvs({ household }: { household: HouseholdPage }) {
+type BrowserControl = {
+  frame: RemoteFrame
+  remote: ReturnType<typeof liveController>
+}
+function BrowserRemote({
+  household,
+  person,
+  id,
+}: {
+  household: string
+  person: string
+  id: string
+}) {
+  const [control, setControl] = useState<BrowserControl>()
+  const socket = useRef<WebSocket | null>(null)
+  useEffect(
+    () => () => {
+      socket.current?.close()
+    },
+    [],
+  )
+  function connect() {
+    const ws = new WebSocket(
+      location.origin.replace(/^http/, 'ws') + '/api/tv/ao-vivo',
+    )
+    socket.current?.close()
+    socket.current = ws
+    const remote = liveController((message) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message))
+    })
+    ws.onopen = () =>
+      ws.send(JSON.stringify({ type: 'request', household, person, id }))
+    const update = (next: RemoteFrame) => {
+      if (socket.current !== ws) return
+      remote.receive(next)
+      setControl({ frame: next, remote })
+    }
+    ws.onmessage = (event) => update(JSON.parse(event.data) as RemoteFrame)
+    ws.onclose = () => update({ type: 'closed' })
+  }
+  return (
+    <ControlPanel
+      control={control}
+      id={id}
+      connect={connect}
+      disconnect={() => socket.current?.close()}
+    />
+  )
+}
+function ControlPanel({
+  control,
+  id,
+  connect,
+  disconnect,
+}: {
+  control?: BrowserControl
+  id: string
+  connect: () => void
+  disconnect: () => void
+}) {
+  const frame = control?.frame
+  const title = 'Controlar TV ' + id.slice(-4).toUpperCase()
+  if (!frame || frame.type === 'closed')
+    return (
+      <div>
+        {frame && (
+          <p role="status">
+            Controle desconectado. Confira se a TV está reproduzindo.
+          </p>
+        )}
+        <Button variant="secondary" onClick={connect}>
+          {title}
+        </Button>
+      </div>
+    )
+  return (
+    <div className="flex w-full flex-col gap-sm">
+      {frame.type === 'waiting' && (
+        <p role="status">
+          Confirme o controle {frame.controller.slice(-4).toUpperCase()} na TV.
+        </p>
+      )}
+      {frame.type === 'idle' && <p>Sem reprodução na TV.</p>}
+      {frame.type === 'state' && (
+        <>
+          <p className="tabular-nums">
+            {frame.playing ? 'Em reprodução' : 'Em pausa'} ·{' '}
+            {clockText(frame.position)} / {clockText(frame.duration)}
+          </p>
+          <div className="flex flex-wrap gap-sm">
+            {playbackButtons(frame, control.remote).map(({ label, run }) => (
+              <Button key={label} variant="secondary" onClick={run}>
+                {label}
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+      <Button variant="quiet" className="self-start" onClick={disconnect}>
+        Sair do controle
+      </Button>
+    </div>
+  )
+}
+
+function HouseholdTvs({
+  household,
+  self,
+}: {
+  household: HouseholdPage
+  self: string
+}) {
   return (
     <Section id="tvs" title="Finder TV">
       {household.tvs === null ? (
         <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
       ) : (
-        household.tvs.map(({ id, pairedOn }) => (
+        household.tvs.map(({ id, pairedOn, target }) => (
           <ValidatedForm
             key={id}
             action="/tv"
@@ -2084,6 +2201,13 @@ function HouseholdTvs({ household }: { household: HouseholdPage }) {
                 <Button type="submit" variant="secondary" disabled={busy}>
                   Desconectar TV
                 </Button>
+                {target && (
+                  <BrowserRemote
+                    household={household.household}
+                    person={self}
+                    id={id}
+                  />
+                )}
               </>
             )}
           </ValidatedForm>
@@ -2183,6 +2307,16 @@ function TvPairingForm({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="flex min-h-touch cursor-pointer items-center gap-md">
+            <input
+              type="checkbox"
+              name="receptor"
+              value="sim"
+              className="size-6 shrink-0 accent-ink"
+            />
+            É uma Android TV ou Fire TV Stick e pode receber comandos após
+            confirmação na tela.
           </label>
           <p className="text-body-m text-fg-2">
             Quem usar esta TV poderá ver as sugestões de cada pessoa da Casa e
