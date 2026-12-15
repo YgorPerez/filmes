@@ -29,6 +29,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         worker.shutdownNow()
     }
 
+    @ReactMethod fun updates(manual: Boolean) {
+        val activity = reactApplicationContext.currentActivity ?: return
+        activity.runOnUiThread {
+            if (manual) chooseChannel(activity) { checkUpdates(activity, it, true) }
+            else checkUpdates(activity, updateChannel(activity), false)
+        }
+    }
+
     @ReactMethod fun view(body: String) {
         val activity = reactApplicationContext.currentActivity ?: return
         activity.startActivity(Intent(activity, ViewingActivity::class.java).putExtra("viewing", body))
