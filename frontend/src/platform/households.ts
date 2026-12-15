@@ -97,7 +97,6 @@ import {
   clientIpHash,
   type Owner,
 } from './owners'
-import { serverEnv } from './server-env'
 import { serviceChoices, type OnlyOursChoice } from './people'
 import { HISTORY } from '#/ui/household-settings'
 import type { ListOptions } from '#/content/gallery-search'
@@ -1428,5 +1427,9 @@ export async function tvRequest(
   return play(engine, action, token, body)
 }
 
-export const serveTv = (request: Request, action: string) =>
-  tvRequest(request, action, appLinkEngine(), pairing, serverEnv().APP_ORIGIN)
+/** Only the code request needs the app's origin, for the QR. */
+export async function serveTv(request: Request, action: string) {
+  const origin =
+    action === 'codigo' ? (await identity(request)).origin : undefined
+  return tvRequest(request, action, appLinkEngine(), pairing, origin)
+}

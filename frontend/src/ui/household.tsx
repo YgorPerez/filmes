@@ -2042,55 +2042,63 @@ export function TvPairingScreen({
           </AppLink>
         </>
       ) : (
-        <ValidatedForm
-          action="/tv"
-          submit={tvSubmit}
-          className="flex w-full max-w-[60ch] flex-col gap-lg"
-        >
-          {(busy) => (
-            <>
-              <label className="flex flex-col gap-xs">
-                Código da TV
-                <input
-                  className={`${FIELD} uppercase tracking-widest`}
-                  name="codigo"
-                  autoComplete="one-time-code"
-                  autoCapitalize="characters"
-                  required
-                  minLength={8}
-                  maxLength={8}
-                  defaultValue={code}
-                />
-              </label>
-              <label className="flex flex-col gap-xs">
-                Casa
-                <select className={FIELD} name="casa" required defaultValue="">
-                  <option value="" disabled>
-                    Escolha uma Casa
-                  </option>
-                  {households.map((h) => (
-                    <option key={h.household} value={h.household}>
-                      {h.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="text-body-m text-fg-2">
-                Quem usar esta TV poderá ver as sugestões de cada pessoa da Casa
-                e registrar filmes e notas em nome dela. Você pode desconectar a
-                TV na página da Casa.
-              </p>
-              <Button type="submit" disabled={busy}>
-                <BusyLabel
-                  busy={busy}
-                  label="Conectar TV"
-                  pending="Conectando…"
-                />
-              </Button>
-            </>
-          )}
-        </ValidatedForm>
+        <TvPairingForm households={households} code={code} />
       )}
     </Screen>
+  )
+}
+
+function TvPairingForm({
+  households,
+  code,
+}: {
+  households: HouseholdEntry[]
+  code: string
+}) {
+  return (
+    <ValidatedForm
+      action="/tv"
+      submit={tvSubmit}
+      className="flex w-full max-w-[60ch] flex-col gap-lg"
+    >
+      {(busy) => (
+        <>
+          <label className="flex flex-col gap-xs">
+            Código da TV
+            <input
+              className={`${FIELD} uppercase tracking-widest`}
+              name="codigo"
+              autoComplete="one-time-code"
+              autoCapitalize="characters"
+              required
+              minLength={8}
+              maxLength={8}
+              defaultValue={code}
+            />
+          </label>
+          <label className="flex flex-col gap-xs">
+            Casa
+            <select className={FIELD} name="casa" required defaultValue="">
+              <option value="" disabled>
+                Escolha uma Casa
+              </option>
+              {households.map((h) => (
+                <option key={h.household} value={h.household}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-body-m text-fg-2">
+            Quem usar esta TV poderá ver as sugestões de cada pessoa da Casa e
+            registrar filmes e notas em nome dela. Você pode desconectar a TV na
+            página da Casa.
+          </p>
+          <Button type="submit" disabled={busy}>
+            <BusyLabel busy={busy} label="Conectar TV" pending="Conectando…" />
+          </Button>
+        </>
+      )}
+    </ValidatedForm>
   )
 }
