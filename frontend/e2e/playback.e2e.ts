@@ -32,6 +32,18 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
     .toBeGreaterThan(0)
   await snap(page, info, 'playing', video)
   await snap(page, info, 'player-page')
+  // Completion must invalidate a delayed first pause even if history is offline.
+  await page.route('/api/tv/assistida', (route) => route.abort())
+  const completion = page.waitForResponse((response) =>
+    response.url().endsWith('/api/tv/posicao'),
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = v.duration
+  })
+  expect(await (await completion).json()).toMatchObject({
+    position: 0,
+    revisions: [1],
+  })
 })
 
 test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({

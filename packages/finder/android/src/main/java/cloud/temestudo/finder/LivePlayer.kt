@@ -59,3 +59,14 @@ class ReadyPlayer(private val now: () -> Long = SystemClock::elapsedRealtime) {
         return message.getString("film")
     }
 }
+
+/** Keep the last acknowledgement on failure. A retry cannot claim a newer revision. */
+class PlaybackCheckpoint(private var saved: JSONObject) {
+    fun save(body: JSONObject, completed: Boolean, post: (JSONObject) -> JSONObject): Boolean {
+        if (completed) body.put("position", 0)
+        else if (saved.getInt("position") == body.getInt("position")) return true
+        return runCatching {
+            saved = post(body.put("revisions", saved.getJSONArray("revisions")))
+        }.isSuccess
+    }
+}

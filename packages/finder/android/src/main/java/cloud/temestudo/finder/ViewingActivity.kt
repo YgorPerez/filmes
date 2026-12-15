@@ -175,7 +175,7 @@ class ViewingActivity : Activity() {
     }
 
     // Only the single worker reads and advances the server revision.
-    private var checkpoint: JSONObject? = null
+    private var checkpoint: PlaybackCheckpoint? = null
     private var restoring = false
 
     private fun post(action: String, body: JSONObject): JSONObject {
@@ -191,14 +191,9 @@ class ViewingActivity : Activity() {
     private fun savePosition(completed: Boolean = false) {
         if (restoring && !completed) return
         val body = player?.positionFor(session.getJSONArray("attendees")) ?: return
-        if (completed) body.put("position", 0)
         worker.execute {
-            val previous = checkpoint ?: return@execute
-            if (previous.getInt("position") == body.getInt("position")) return@execute
-            checkpoint = runCatching {
-                post("posicao", body.put("revisions", previous.getJSONArray("revisions")))
-            }.getOrNull()
-            if (checkpoint == null) main.post {
+            val current = checkpoint ?: return@execute
+            if (!current.save(body, completed) { post("posicao", it) }) main.post {
                 if (!isDestroyed) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
             }
         }
@@ -217,7 +212,7 @@ class ViewingActivity : Activity() {
             val source = runCatching {
                 val url = post("resolver", body).getString("url")
                 val saved = post("posicao", body)
-                checkpoint = saved
+                checkpoint = PlaybackCheckpoint(saved)
                 url to saved.getInt("position")
             }.getOrNull()
             main.post {

@@ -1447,3 +1447,32 @@ test('playback position follows the group and rejects replay after completion', 
   expect((await f.ok(tvShelves(tv, 'iara'))).unfinished).toHaveLength(1)
   expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
 })
+
+test('a dated offline viewing adds history without replacing a newer or same-day pause', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
+  const viewers = ['iara']
+  await f.ok(tvPosition(token, viewers, film, 8000, [0]))
+  for (const day of ['2026-11-19', FIXTURE_TODAY]) {
+    await f.ok(tvWatched(token, film, [{ person: 'iara', rating: 8 }], day))
+    expect(await watched()).toContainEqual(
+      expect.objectContaining({ film, watched: day, rating: 4 }),
+    )
+    expect(await f.ok(tvPosition(token, viewers, film))).toMatchObject({
+      position: 8000,
+      revisions: [1],
+    })
+  }
+})
+
+test('first completion fences off a delayed first pause and a retry leaves the replay alone', async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const complete = () => f.ok(tvWatched(token, film, [{ person: 'iara' }]))
+  await complete()
+  await refuses(f.run(tvPosition(token, ['iara'], film, 500, [0])))
+  await f.ok(tvPosition(token, ['iara'], film, 200, [1]))
+  await complete()
+  expect(await f.ok(tvPosition(token, ['iara'], film))).toMatchObject({
+    position: 200,
+    revisions: [2],
+  })
+})

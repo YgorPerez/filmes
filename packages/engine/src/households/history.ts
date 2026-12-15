@@ -457,6 +457,8 @@ const viewing = Effect.fnUntraced(function* (
   label: string,
   day: string,
   rating: number | null,
+  household: string,
+  queued: boolean,
 ) {
   const previous = (yield* items(person, 'seen')).find(
     (s) => s.target === film && s.watched === day && s.source === source,
@@ -465,12 +467,23 @@ const viewing = Effect.fnUntraced(function* (
     return rating === null || previous.rating === rating
       ? null
       : yield* replaceItem(person, 'seen', previous, { ...previous, rating })
-  const completed = person.playbackPositions?.map((entry) =>
-    entry.film === film && entry.position
-      ? { ...entry, position: 0, revision: entry.revision + 1 }
-      : entry,
-  )
-  return (yield* addItem({ ...person, playbackPositions: completed }, 'seen', {
+  const positions = person.playbackPositions ?? []
+  const saved = positions.find((entry) => entry.film === film)
+  // A queued day cannot order a viewing against a pause. Only a live
+  // completion may replace an existing position.
+  const playbackPositions =
+    queued && saved
+      ? positions
+      : [
+          {
+            film,
+            household,
+            position: 0,
+            revision: (saved?.revision ?? 0) + 1,
+          },
+          ...positions.filter((entry) => entry.film !== film),
+        ]
+  return (yield* addItem({ ...person, playbackPositions }, 'seen', {
     date: day,
     watched: day,
     source,
@@ -504,7 +517,7 @@ export const tvWatched = Effect.fnUntraced(function* (
     { author: ENGINE_AUTHOR, message: 'record TV viewing' },
     (db) =>
       Effect.gen(function* () {
-        const { members } = yield* playbackViewers(access)
+        const { h, members } = yield* playbackViewers(access)
         const watched = reportedDay(day, today)
         if (watched === null)
           return yield* engineError(
@@ -534,6 +547,8 @@ export const tvWatched = Effect.fnUntraced(function* (
             label,
             watched,
             rating === undefined ? null : rating / 2,
+            h.slug,
+            day !== undefined,
           )
           if (updated) yield* savePersonAndSync(db, updated)
         }

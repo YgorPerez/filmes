@@ -1,6 +1,10 @@
 import { finderClient } from '@filmes/finder/client'
 import { writeFileSync, rmSync } from 'node:fs'
-import { liveController, type RemoteFrame } from '@filmes/finder/live'
+import {
+  clockText,
+  liveController,
+  type RemoteFrame,
+} from '@filmes/finder/live'
 import { pairTv, revokeTv, removeHouseholdMember } from '@filmes/engine'
 import {
   engineRun,
@@ -461,13 +465,49 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
       await video.evaluate((v: HTMLVideoElement) => v.currentTime),
     ).toBeLessThan(20)
     await snap(page, info, 'resumed', video)
+    const path = '/api/tv/posicao'
+    await page.context().setOffline(true)
+    const failed = page.waitForEvent('requestfailed', (req) =>
+      req.url().endsWith(path),
+    )
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+    await failed
+    await page.context().setOffline(false)
+    const recovered = page.waitForResponse((res) => res.url().endsWith(path))
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.currentTime = 21
+    })
+    expect((await recovered).ok()).toBe(true)
+    await video.evaluate(async (v: HTMLVideoElement) => {
+      await v.play()
+    })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(22)
     await page.goto('/')
+    const persisted = async () =>
+      (await client.shelf('bruno'))?.unfinished?.find(
+        (entry) => entry.id === film,
+      )?.position
+    await expect.poll(persisted).toBeGreaterThan(22000)
+    const last = (await persisted())!
+    await page.reload()
     await snap(page, info, 'after-continue')
-    await expect(
-      page
-        .getByRole('region', { name: 'Continuar assistindo' })
-        .getByRole('link', { name: selected.title + ' · 0:15' }),
-    ).toBeVisible()
+    const link = page
+      .getByRole('region', { name: 'Continuar assistindo' })
+      .getByRole('link', { name: selected.title + ' · ' + clockText(last) })
+    await link.click()
+    await page
+      .getByRole('button', { name: 'Continuar de ' + clockText(last) })
+      .click()
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime * 1000))
+      .toBeGreaterThan(last)
+    await page
+      .getByRole('navigation', { name: 'Principal' })
+      .getByRole('link', { name: 'Hoje', exact: true })
+      .click()
+    await expect.poll(persisted).toBeGreaterThan(last)
   } finally {
     await receiver.close()
     tv.socket.close()

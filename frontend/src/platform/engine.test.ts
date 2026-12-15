@@ -2379,7 +2379,7 @@ test('Finder playback: a same-origin personal session resolves only its own prof
 test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
   const { engine } = tvPairingSetup(useFixture())
   const film = 'tt9000102'
-  sources({ ...direct, film })
+  sources({ ...direct, film }, { ...direct, film: 'tt9000301' })
   const post = (
     action: string,
     data: object,
@@ -2398,6 +2398,12 @@ test('Finder playback: only the signed-in member can report their own viewing an
       tvOwner,
     )
   const position = { person: 'bruno', position: 15000, revisions: [0] }
+  const other = 'tt9000301'
+  expect(
+    (await post('assistida', { film: other, viewers: [{ person: 'bruno' }] }))
+      .ok,
+  ).toBe(true)
+  expect((await post('posicao', { ...position, film: other })).ok).toBe(false)
   const report = { viewers: [{ person: 'bruno' }] }
   expect(
     (await post('posicao', position, { origin: 'https://other.example' }))

@@ -167,14 +167,14 @@ type FilmPlayerProps = {
   position: number
   profile: PlaybackProfile
 }
-type Checkpoint = { position: number; revisions: number[] }
+type Checkpoint = { position: number; revisions: number[]; completed?: boolean }
 
 type Source = { url: string; next: number }
 
 class NoSource extends Error {}
 
 async function post(
-  { household, film }: FilmPlayerProps,
+  { household, film }: Pick<FilmPlayerProps, 'household' | 'film'>,
   action: string,
   data: object,
 ) {
@@ -253,11 +253,9 @@ function useViewing(props: FilmPlayerProps) {
 }
 
 function useCheckpoint(props: FilmPlayerProps) {
-  const { person } = props
+  const { person, film, household } = props
   const position = useRef(props.position / 1000)
-  const checkpoint = useRef<Promise<Checkpoint | undefined> | undefined>(
-    undefined,
-  )
+  const checkpoint = useRef<Promise<Checkpoint> | undefined>(undefined)
   async function restore() {
     if (checkpoint.current) return
     const saved = await post(props, 'posicao', { person })
@@ -265,22 +263,29 @@ function useCheckpoint(props: FilmPlayerProps) {
     position.current = current.position / 1000
     checkpoint.current = Promise.resolve(current)
   }
-  function save(video: HTMLVideoElement) {
-    if (!video.readyState || video.error || video.seeking) return
-    const ms =
-      video.ended || watched(video) ? 0 : Math.round(video.currentTime * 1000)
-    checkpoint.current = checkpoint.current
-      ?.then(async (previous) => {
-        if (!previous || previous.position === ms) return previous
-        const response = await post(props, 'posicao', {
-          person,
-          position: ms,
-          revisions: previous.revisions,
-        })
-        return (await response.json()) as Checkpoint
+  const save = useCallback(
+    (video: HTMLVideoElement) => {
+      if (!video.readyState || video.error || video.seeking) return
+      const completed = video.ended || watched(video)
+      const ms = completed ? 0 : Math.round(video.currentTime * 1000)
+      checkpoint.current = checkpoint.current?.then(async (previous) => {
+        if (previous.position === ms && (!completed || previous.completed))
+          return previous
+        try {
+          const response = await post({ household, film }, 'posicao', {
+            person,
+            position: ms,
+            revisions: previous.revisions,
+          })
+          return { ...((await response.json()) as Checkpoint), completed }
+        } catch {
+          // Retry the next sample only against the last acknowledged revisions.
+          return previous
+        }
       })
-      .catch(() => undefined)
-  }
+    },
+    [film, household, person],
+  )
   function track(video: HTMLVideoElement) {
     if (video.readyState) position.current = video.currentTime
   }
@@ -312,9 +317,20 @@ function usePlayer(props: FilmPlayerProps) {
     setPending(false)
   }
   const attach = useCallback(
-    (video: HTMLVideoElement | null) =>
-      video ? playbackTracks(video, profile) : undefined,
-    [profile],
+    (video: HTMLVideoElement | null) => {
+      if (!video) return
+      const release = playbackTracks(video, profile)
+      const exit = () => save(video)
+      window.addEventListener('beforeunload', exit)
+      window.addEventListener('pagehide', exit)
+      return () => {
+        window.removeEventListener('beforeunload', exit)
+        window.removeEventListener('pagehide', exit)
+        exit()
+        release()
+      }
+    },
+    [profile, save],
   )
   return {
     source,
