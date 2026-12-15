@@ -1,33 +1,41 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createWebDiscovery } from '@filmes/finder/web-discovery'
+import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
-import { FilmIdentity, ProfilePicker, Shelf } from '@filmes/finder/screens'
+import { ProfilePicker } from '@filmes/finder/screens'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { FilmCard } from '#/ui/home'
 import { Option } from '#/ui/ds/option'
 import { Button } from '#/ui/ds/button'
 import { FilmPlayer } from '#/ui/film-watch'
+import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { Alert } from '#/ui/ds/notice'
 
 const readProfiles = createServerFn({ method: 'GET' })
-  .validator((value: { person: string; session: string }) => ({
-    person: typeof value?.person === 'string' ? value.person : '',
-    session: typeof value?.session === 'string' ? value.session : '',
-  }))
+  .validator(
+    (value: { person: string; session: string; explore?: string }) => ({
+      person: typeof value?.person === 'string' ? value.person : '',
+      explore:
+        typeof value?.explore === 'string'
+          ? value.explore.slice(0, 8000)
+          : undefined,
+      session: typeof value?.session === 'string' ? value.session : '',
+    }),
+  )
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { householdView } = await import('#/platform/households')
-    return householdView(getRequest(), data.person, data.session)
+    return householdView(getRequest(), data.person, data.session, data.explore)
   })
 
 export const Route = createFileRoute('/perfis')({
   validateSearch: (search) => ({
     sessao: typeof search.sessao === 'string' ? search.sessao : '',
-    filme: typeof search.filme === 'string' ? search.filme : '',
     pessoa: typeof search.pessoa === 'string' ? search.pessoa : '',
+    explorar: typeof search.explorar === 'string' ? search.explorar : undefined,
+    filme: typeof search.filme === 'string' ? search.filme : undefined,
     erro:
       search.erro === 'perfis'
         ? 'perfis'
@@ -40,6 +48,7 @@ export const Route = createFileRoute('/perfis')({
   loaderDeps: ({ search }) => ({
     person: search.pessoa,
     session: search.sessao,
+    explore: search.explorar,
   }),
   beforeLoad: ({ context }) => {
     if (context.owner) throw redirect({ to: '/' })
@@ -50,8 +59,11 @@ export const Route = createFileRoute('/perfis')({
 })
 
 function Profiles() {
+  const router = useRouter()
   const data = Route.useLoaderData()
   const selected = data?.selected
+  const first = selected?.viewers[0]
+  const { pessoa, explorar, filme } = Route.useSearch()
   return (
     <OutsideShell>
       <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
@@ -70,8 +82,25 @@ function Profiles() {
                 </button>
               </form>
             </div>
-            {selected ? (
-              <ProfileShelves selected={selected} household={data.household} />
+            {selected && first ? (
+              <Browser
+                selected={selected}
+                query={explorar}
+                person={pessoa}
+                film={filme}
+                refresh={() => router.invalidate()}
+                play={(film) => (
+                  <FilmPlayer
+                    key={selected.session + first.person + film}
+                    household={data.household}
+                    shared={selected}
+                    person={first.person}
+                    film={film}
+                    position={0}
+                    profile={first.playbackProfile}
+                  />
+                )}
+              />
             ) : (
               <Picker profiles={data.profiles} />
             )}
@@ -114,114 +143,6 @@ function SharedLogin() {
   )
 }
 
-const viewerNames = new Intl.ListFormat('pt-BR')
-
-function ProfileShelves({
-  household,
-  selected,
-}: {
-  household: string
-  selected: NonNullable<View['selected']>
-}) {
-  const { filme } = Route.useSearch()
-  const { viewers, session, shelves } = selected
-  const first = viewers[0]!
-  const names = viewerNames.format(viewers.map((v) => v.name))
-  const path =
-    '/perfis?' +
-    (session
-      ? 'sessao=' + encodeURIComponent(session)
-      : 'pessoa=' + encodeURIComponent(first.person))
-  const film = shelves.flatMap((row) => row.films).find((f) => f.id === filme)
-  if (film)
-    return (
-      <>
-        <AppLink
-          href={path}
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'self-start',
-          })}
-        >
-          Voltar às sugestões
-        </AppLink>
-        <FilmIdentity
-          heading="h1"
-          film={{
-            ...film,
-            facts: [film.year, names].filter(Boolean).join(' · '),
-          }}
-        />
-        {film.synopsis && <p>{film.synopsis}</p>}
-        <FilmPlayer
-          key={path + film.id}
-          household={household}
-          shared={{ session, viewers }}
-          person={first.person}
-          film={film.id}
-          position={0}
-          profile={first.playbackProfile}
-        />
-      </>
-    )
-  return <Suggestions selected={selected} names={names} path={path} />
-}
-
-function Suggestions({
-  selected,
-  names,
-  path,
-}: {
-  selected: NonNullable<View['selected']>
-  names: string
-  path: string
-}) {
-  return (
-    <>
-      <AppLink
-        href="/perfis"
-        data-reload
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'self-start',
-        })}
-      >
-        Trocar perfis
-      </AppLink>
-      <h1 className="text-display font-stretch-condensed">
-        {selected.session
-          ? 'Sugestões para ' + names
-          : 'Prateleiras de ' + names}
-      </h1>
-      {selected.shelves.length === 0 && (
-        <p>Ainda não há Prateleiras para este perfil.</p>
-      )}
-      {selected.shelves.map((row) => (
-        <section key={row.slug} className="flex flex-col gap-3">
-          <h2 className="text-title-m">{row.title}</h2>
-          <Shelf
-            films={row.films}
-            grid={(films, render) => (
-              <ol className="grid grid-cols-3 gap-3 sm:grid-cols-5">
-                {films.map((film, index) => (
-                  <li key={film.id}>{render(film, index)}</li>
-                ))}
-              </ol>
-            )}
-            card={(film, priority) => (
-              <FilmCard
-                href={path + '&filme=' + film.id}
-                film={{ ...film, predicted: null, confidence: null }}
-                priority={priority}
-              />
-            )}
-          />
-        </section>
-      ))}
-    </>
-  )
-}
-
 function Picker({ profiles }: { profiles: View['profiles'] }) {
   const { erro } = Route.useSearch()
   return (
@@ -256,3 +177,28 @@ function Picker({ profiles }: { profiles: View['profiles'] }) {
     </form>
   )
 }
+
+const lookup = createServerFn({ method: 'GET' })
+  .validator((data: { field: string; query: string }) => {
+    if (typeof data?.field !== 'string' || typeof data.query !== 'string')
+      throw new Error('Invalid filter search')
+    return { field: data.field, query: data.query.slice(0, 120) }
+  })
+  .handler(async ({ data }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { sharedOptions } = await import('#/platform/households')
+    return sharedOptions(getRequest(), data.field, data.query)
+  })
+
+const Browser = createWebDiscovery({
+  Shelf: ProfileShelf,
+  Detail: ProfileFilm,
+  Alert,
+  lookup: (field, query) => lookup({ data: { field, query } }),
+  primary: buttonClass({ className: 'self-start' }),
+  chip: buttonClass({
+    variant: 'secondary',
+    className: 'aria-pressed:bg-brand-tint aria-pressed:border-brand',
+  }),
+  backClass: buttonClass({ variant: 'secondary', className: 'self-start' }),
+})

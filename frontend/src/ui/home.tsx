@@ -1220,16 +1220,14 @@ function GrowingRow({
 
 export function FilmCard({
   film,
-  href,
   priority,
 }: {
   film: ShelfFilm
-  href?: string
   priority: boolean
 }) {
   return (
     <PosterCard
-      href={href ?? filmPath(film.id)}
+      href={filmPath(film.id)}
       film={{
         title: film.title,
         year: film.year,

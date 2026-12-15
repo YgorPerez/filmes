@@ -217,4 +217,109 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await snap(page, info, 'film')
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+  await page.getByRole('link', { name: 'Trocar perfis' }).click()
+  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await exploreTitles(page, info)
+  await exploreServicesAndGroup(page, info)
+  await page.getByRole('link', { name: 'Trocar perfis' }).click()
+}
+
+async function exploreTitles(page: Page, info: TestInfo) {
+  const choose = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('link', { name: 'Explorar' }).click()
+  const covers = page.getByRole('listitem').getByRole('link')
+  await covers.first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(covers.nth(1)).toBeFocused()
+  await choose('Gênero')
+  await choose('Drama')
+  await choose('Década')
+  await choose('anos 2010')
+  await snap(page, info, 'filters')
+  await choose('Aplicar filtros')
+  const title = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+  await expect(title).toBeVisible()
+  await snap(page, info, 'results')
+  await title.click()
+  await expect(
+    page.getByRole('heading', { name: 'O Farol de Areia' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toBeVisible()
+  await snap(page, info, 'filtered-film')
+  await page.goBack()
+  await expect(title).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Gênero · Drama' }),
+  ).toBeVisible()
+  await page.getByLabel('Buscar um título').fill('zzzzzz')
+  await choose('Aplicar filtros')
+  await expect(
+    page.getByText('Nenhum filme ou série encontrado.'),
+  ).toBeVisible()
+  await choose('Limpar filtros')
+  await choose('Aplicar filtros')
+  await expect(
+    page.getByRole('button', { name: 'Gênero', exact: true }),
+  ).toBeVisible()
+}
+
+async function exploreServicesAndGroup(page: Page, info: TestInfo) {
+  const choose = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click()
+  const covers = page.getByRole('listitem').getByRole('link')
+  if (info.project.name === 'mobile') {
+    await page.goto('/perfis?pessoa=teo&explorar=ordem%3Dprevista')
+    const pending = page.getByText(/Calculando suas Notas previstas/)
+    await expect(pending).toBeVisible()
+    await snap(page, info, 'predictions')
+    await expect(pending).toHaveCount(0, { timeout: 15000 })
+    await expect(covers.first()).toBeVisible()
+  }
+  await page.goto('/perfis?pessoa=iara&explorar=servico%3D8')
+  await expect(
+    page.getByRole('heading', { name: 'Resultados', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByText(/\d+ resultados/)).toHaveCount(0)
+  await snap(page, info, 'streaming')
+  await choose('Limpar filtros')
+  await choose('Assistir com')
+  await choose('Bruno')
+  await expect(
+    page.getByRole('button', { name: 'Só o que ninguém viu' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await choose('Nota mínima no IMDb')
+  await expect(
+    page.getByRole('button', { name: '9,5', exact: true }),
+  ).toBeVisible()
+  await choose('Votos no IMDb')
+  await expect(
+    page.getByRole('button', { name: '50.000', exact: true }),
+  ).toBeVisible()
+  await choose('1.000')
+  await choose('Aplicar filtros')
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Bruno' }),
+  ).toBeVisible()
+  await expect(covers.first()).toBeVisible()
+  await snap(page, info, 'filtered-group')
+  const session = new URL(page.url()).searchParams.get('sessao')!
+  const draft = await engineRun((engine) =>
+    engine.run(sessionRequestEditDraft(session)),
+  )
+  expect(draft.minVotes).toBe(1000)
+  expect(draft.attendees.toSorted()).toEqual(['bruno', 'iara'])
+  await covers.first().click()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toBeVisible()
+  await page.goBack()
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Bruno' }),
+  ).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
 }

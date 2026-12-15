@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import {
   editSessionAttendees,
+  removeHouseholdMember,
   personRate,
   personView,
   setHouseholdLogin,
@@ -244,6 +245,11 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   for (const name of ['Iara', 'Teo'])
     await page.getByRole('checkbox', { name }).check()
   await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await page.getByRole('link', { name: 'Explorar' }).click()
+  await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Teo' }),
+  ).toBeVisible()
   await page.locator('ol a').first().click()
   const play = page.getByRole('button', { name: 'Reproduzir filme' })
   await reactHydrated(play)
@@ -290,11 +296,12 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await expectGroupRatings(film, 4.5, 3)
   await page.goBack()
   await expect(
-    page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
+    page.getByRole('button', { name: 'Assistir com · Teo' }),
   ).toBeVisible()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
 
-  await rejectStaleGroup(page, origin, household)
+  await rejectStaleGroup(page, origin, household, false)
+  await rejectStaleGroup(page, origin, household, true)
 })
 
 async function rejectForgedViewers(
@@ -319,12 +326,21 @@ async function rejectForgedViewers(
   }
 }
 
-async function rejectStaleGroup(page: Page, origin: string, household: string) {
+async function rejectStaleGroup(
+  page: Page,
+  origin: string,
+  household: string,
+  remove: boolean,
+) {
   // Only an attending Dono can change the session in a second tab.
   await page.goto('/perfis')
   for (const name of ['Bruno', 'Teo'])
     await page.getByRole('checkbox', { name }).check()
   await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  if (remove) {
+    await page.getByRole('link', { name: 'Explorar' }).click()
+    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  }
   await page.locator('ol a').first().click()
   const current = new URL(page.url()).searchParams
   const stale = {
@@ -338,11 +354,18 @@ async function rejectStaleGroup(page: Page, origin: string, household: string) {
     data: stale,
   })
   expect(resolved.ok()).toBe(true)
-  await engineRun((engine) =>
-    engine.run(editSessionAttendees(stale.session, ['bruno', 'iara']), {
-      owner: 'bruno',
-    }),
-  )
+  if (remove)
+    await engineRun((engine) =>
+      engine.run(removeHouseholdMember({ household, person: 'teo' }), {
+        owner: 'bruno',
+      }),
+    )
+  else
+    await engineRun((engine) =>
+      engine.run(editSessionAttendees(stale.session, ['bruno', 'iara']), {
+        owner: 'bruno',
+      }),
+    )
   for (const [action, report] of [
     ['posicao', { position: 14000 }],
     ['assistida', { viewers: [{ person: 'bruno' }, { person: 'teo' }] }],
@@ -352,7 +375,9 @@ async function rejectStaleGroup(page: Page, origin: string, household: string) {
       headers: { origin },
       data: { ...stale, ...report },
     })
-    expect(response.status(), action).toBe(400)
+    expect(response.status(), action).toBe(
+      remove && action === 'resolver' ? 401 : 400,
+    )
   }
   await page.reload()
   await expect(

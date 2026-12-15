@@ -54,6 +54,12 @@ export default defineConfig({
               minSize: 4096,
               groups: [
                 {
+                  // Pairing and Casa management both render the household UI.
+                  name: 'household',
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household\.tsx$)/,
+                  priority: 7,
+                },
+                {
                   name: 'finder',
                   test: /node_modules\/react-native-web\//,
                   priority: 8,
@@ -89,7 +95,7 @@ export default defineConfig({
                 // The Casa film page and the personal ficha share one player.
                 {
                   name: 'viewing',
-                  test: /\/(?:routes\/perfis\.tsx\?|ui\/film-watch\.tsx$|finder\/web-playback\.ts$)/,
+                  test: /\/(?:ui\/film-watch\.tsx$|finder\/web-playback\.ts$)/,
                   priority: 7,
                 },
                 // Widely used by editors and detail screens, but not by Home.

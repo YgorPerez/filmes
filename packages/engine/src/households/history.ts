@@ -22,7 +22,11 @@ import {
   Environment,
 } from '../runtime/EngineError.ts'
 import { Owner, requestToday, Run } from '../runtime/Run.ts'
-import { listSessions, OpeningTv } from '../sessions/directory.ts'
+import {
+  listSessions,
+  OpeningTv,
+  type RecommendSessionRequest,
+} from '../sessions/directory.ts'
 import { readOpenSession, sessionAttendees } from '../sessions/file.ts'
 import {
   recordedFeedback,
@@ -552,6 +556,10 @@ const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
 export const tvSession = Effect.fnUntraced(function* (
   token: GroupAccess,
   attendees: readonly string[],
+  options: Pick<
+    RecommendSessionRequest,
+    'filters' | 'minRating' | 'minVotes' | 'unseen'
+  > = {},
 ) {
   const { h, members, id } = yield* groupMembers(token)
   const dono =
@@ -559,11 +567,19 @@ export const tvSession = Effect.fnUntraced(function* (
     members.find((p) => p.owner)
   if (!dono || attendees.length < 2 || !includesAll(members, attendees))
     return yield* invalid()
-  const result = yield* recommendSession({ household: h.slug, attendees }).pipe(
+  const result = yield* recommendSession({
+    ...options,
+    household: h.slug,
+    attendees,
+  }).pipe(
     Effect.provideService(Owner, dono.slug),
     Effect.provideService(OpeningTv, id),
   )
-  return { session: result.session.id, films: result.films.map(card) }
+  return {
+    session: result.session.id,
+    films: result.films.map(card),
+    warnings: result.warnings,
+  }
 })
 
 const openGroup = Effect.fnUntraced(function* (
