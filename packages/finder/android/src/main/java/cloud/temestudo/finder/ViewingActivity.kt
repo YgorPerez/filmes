@@ -11,6 +11,12 @@ import android.view.View
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import java.util.concurrent.Executors
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -28,6 +34,7 @@ class ViewingActivity : Activity() {
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
     private lateinit var video: VideoView
+    private var episodeView: PlayerView? = null
     private lateinit var status: TextView
     private lateinit var access: Button
     private var generation = 0
@@ -74,10 +81,11 @@ class ViewingActivity : Activity() {
         }
         button("−10 s") { seek(-10000) }
         button("Reproduzir / pausar") {
-            if (video.isPlaying) {
-                video.pause()
+            val current = player ?: return@button
+            if (current.isPlaying) {
+                current.pause()
                 savePosition()
-            } else video.start()
+            } else current.start()
             report()
         }.requestFocus()
         button("+10 s") { seek(10000) }
@@ -103,7 +111,7 @@ class ViewingActivity : Activity() {
     }
 
     private fun seek(delta: Int) {
-        if (player != null) video.seekTo((video.currentPosition + delta).coerceIn(0, video.duration.coerceAtLeast(0)))
+        player?.let { it.seekTo(it.currentPosition + delta) }
     }
 
     private fun connect() {
@@ -169,7 +177,7 @@ class ViewingActivity : Activity() {
             }
             else -> {
                 player?.applyCommand(frame)
-                if (frame.optString("type") == "pause" && !video.isPlaying) savePosition()
+                if (frame.optString("type") == "pause" && player?.isPlaying == false) savePosition()
                 report()
             }
         }
@@ -188,19 +196,28 @@ class ViewingActivity : Activity() {
     }
 
     private fun recordEpisode(completed: Boolean = false) {
-        val body = episode?.watched(video.currentPosition, video.duration, completed) ?: return
-        save("episodio-visto", body, "Não foi possível registrar o episódio.")
+        val selection = episode ?: return
+        val current = player ?: return
+        val body = selection.watched(current.currentPosition, current.duration, completed) ?: return
+        save("episodio-visto", body, "Não foi possível registrar o episódio.", selection)
     }
 
-    private fun save(action: String, body: JSONObject, failure: String) {
+    private fun save(action: String, body: JSONObject, failure: String, selection: EpisodePlayback? = null) {
         worker.execute {
-            val saved = runCatching {
-                val request = Request.Builder().url("$ORIGIN/api/tv/$action")
-                    .header("Authorization", "Bearer $token")
-                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-                LiveSocket.http.newCall(request).execute().use { it.isSuccessful }
-            }.getOrDefault(false)
-            if (!saved) main.post {
+            var report = body
+            do {
+                val saved = runCatching {
+                    val request = Request.Builder().url("$ORIGIN/api/tv/$action")
+                        .header("Authorization", "Bearer $token")
+                        .post(report.toString().toRequestBody("application/json".toMediaType())).build()
+                    LiveSocket.http.newCall(request).execute().use { it.isSuccessful }
+                }.getOrDefault(false)
+                val retry = selection?.reportFinished(saved)
+                if (saved) return@execute
+                if (retry == null) break
+                report = retry
+            } while (true)
+            main.post {
                 if (!isDestroyed) Toast.makeText(this, failure, Toast.LENGTH_LONG).show()
             }
         }
@@ -216,7 +233,9 @@ class ViewingActivity : Activity() {
         val selection = episode
         val version = ++generation
         player = null
+        releaseEpisode()
         video.stopPlayback()
+        video.visibility = if (selection == null) View.VISIBLE else View.GONE
         report()
         status.visibility = View.VISIBLE
         status.text = selection?.title ?: "Preparando o filme…"
@@ -239,15 +258,22 @@ class ViewingActivity : Activity() {
                         else "Filme indisponível. Escolha outro filme."
                     return@post
                 }
-                var position = resume
+                if (selection != null) {
+                    playEpisode(selection, id, version, url, resume) { position ->
+                        val next = source.optInt("next")
+                        if (next > from) resolve(id, next, position)
+                        else {
+                            releaseEpisode()
+                            status.visibility = View.VISIBLE
+                            status.text = "Não foi possível reproduzir o episódio."
+                            report()
+                        }
+                    }
+                    return@post
+                }
                 video.setOnErrorListener { _, _, _ ->
                     if (version != generation) return@setOnErrorListener true
                     player = null
-                    val next = source.optInt("next")
-                    if (selection != null && next > from) {
-                        resolve(id, next, position)
-                        return@setOnErrorListener true
-                    }
                     status.visibility = View.VISIBLE
                     status.text = "Não foi possível reproduzir o filme."
                     report()
@@ -255,14 +281,9 @@ class ViewingActivity : Activity() {
                 }
                 video.setOnPreparedListener { media ->
                     if (version != generation) return@setOnPreparedListener
-                    if (selection != null) {
-                        // Some platform decoders cannot enumerate or select tracks.
-                        runCatching { selection.prepare(media) }
-                        if (resume > 0) video.seekTo(resume)
-                    }
                     player = LivePlayer(media, id, version)
                     if (!isTelevision()) status.visibility = View.GONE
-                    else status.text = selection?.title ?: (0 until films.length()).map { films.getJSONObject(it) }
+                    else status.text = (0 until films.length()).map { films.getJSONObject(it) }
                         .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
                     media.setOnSeekCompleteListener {
                         if (!video.isPlaying) savePosition()
@@ -275,19 +296,66 @@ class ViewingActivity : Activity() {
                         report()
                     }
                     video.start()
-                    if (selection != null) main.post(object : Runnable {
+                    report()
+                }
+                video.setVideoPath(url)
+            }
+        }
+    }
+
+    private fun releaseEpisode() {
+        val view = episodeView ?: return
+        episodeView = null
+        val media = view.player
+        view.player = null
+        media?.release()
+        (view.parent as FrameLayout).removeView(view)
+    }
+
+    private fun playEpisode(
+        selection: EpisodePlayback, id: String, version: Int, url: String, resume: Int,
+        fallback: (Int) -> Unit
+    ) {
+        val media = ExoPlayer.Builder(this).build()
+        val view = selection.plan.episodeView(this)
+        view.player = media
+        episodeView = view
+        (video.parent as FrameLayout).addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+        media.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                if (episodeView === view) selection.plan.selectTracks(media, tracks)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (episodeView !== view) return
+                player = null
+                fallback(media.currentPosition.coerceAtLeast(0).toInt())
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (episodeView !== view) return
+                if (state == Player.STATE_ENDED) {
+                    savePosition(completed = true)
+                    player = null
+                    report()
+                } else if (state == Player.STATE_READY && player == null) {
+                    val current = LivePlayer(media, id, version)
+                    player = current
+                    if (!isTelevision()) status.visibility = View.GONE
+                    main.post(object : Runnable {
                         override fun run() {
-                            if (version != generation || player == null) return
-                            position = video.currentPosition.coerceAtLeast(0)
+                            if (player !== current) return
                             recordEpisode()
                             main.postDelayed(this, 1000)
                         }
                     })
                     report()
                 }
-                video.setVideoPath(url)
             }
-        }
+        })
+        media.setMediaItem(MediaItem.fromUri(url), resume.toLong())
+        media.prepare()
+        media.play()
     }
 
     override fun onPause() {
@@ -306,6 +374,7 @@ class ViewingActivity : Activity() {
         socket.close()
         clearAccess()
         worker.shutdown()
+        releaseEpisode()
         if (::video.isInitialized) video.stopPlayback()
         super.onDestroy()
     }

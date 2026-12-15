@@ -1,15 +1,22 @@
 package cloud.temestudo.finder
 
-import android.media.MediaFormat
-import android.media.MediaPlayer
-import android.media.MediaPlayer.TrackInfo
+import android.content.Context
+import android.graphics.Color
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import org.json.JSONObject
 import java.util.Locale
 
 /** The same selection survives every source attempt. Only the resolver uses ordinal numbers. */
 class EpisodePlayback(private val session: JSONObject) {
     private val episode = session.getJSONObject("episode")
-    private var reported = false
+    private enum class History { NEW, PENDING, COMPLETED_PENDING, FAILED, FINAL_PENDING, ACKNOWLEDGED, EXHAUSTED }
+    private var history = History.NEW
     val title get() = episode.getString("code") + " · " + episode.getString("title")
 
     fun resolve(from: Int) = JSONObject()
@@ -20,33 +27,64 @@ class EpisodePlayback(private val session: JSONObject) {
         .put("episode", episode.getInt("number"))
         .put("from", from)
 
-    fun watched(position: Int, duration: Int, completed: Boolean = false): JSONObject? {
-        if (reported || (!completed && (duration <= 0 || position * 10L < duration * 9L))) return null
-        reported = true
+    @Synchronized fun watched(position: Int, duration: Int, completed: Boolean = false): JSONObject? {
+        if (completed && history == History.PENDING) history = History.COMPLETED_PENDING
+        if (history != History.NEW && history != History.FAILED) return null
+        if (!completed && (history == History.FAILED || duration <= 0 || position * 10L < duration * 9L)) return null
+        history = if (completed) History.FINAL_PENDING else History.PENDING
         return JSONObject().put("show", session.getString("film"))
             .put("episode", episode.getString("episode"))
             .put("attendees", session.getJSONArray("attendees"))
     }
 
-    fun prepare(media: MediaPlayer) {
-        val plan = FinderPlaybackPlan.of(session.getJSONObject("playbackProfile"))
-        val tracks = media.trackInfo
-        val audio = tracks.indices.filter { tracks[it].trackType == TrackInfo.MEDIA_TRACK_TYPE_AUDIO }
-        val captions = tracks.indices.filter { tracks[it].trackType == TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE }
-        val preferred = plan.audioIndex(audio.map { tracks[it].language })?.let { audio[it] }
-        if (preferred != null) media.selectTrack(preferred)
-        val actual = preferred ?: media.getSelectedTrack(TrackInfo.MEDIA_TRACK_TYPE_AUDIO)
-        val forced = captions.indices.filter {
-            val format = tracks[captions[it]].format
-            val key = MediaFormat.KEY_IS_FORCED_SUBTITLE
-            format != null && format.containsKey(key) && format.getInteger(key) == 1
-        }.toSet()
-        val selected = plan.subtitleIndex(tracks.getOrNull(actual)?.language.orEmpty(),
-            captions.map { tracks[it].language }, forced)
-        val previous = media.getSelectedTrack(TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE)
-        if (selected != null) media.selectTrack(captions[selected])
-        else if (previous >= 0) media.deselectTrack(previous)
+    @Synchronized fun reportFinished(saved: Boolean): JSONObject? {
+        val retry = !saved && history == History.COMPLETED_PENDING
+        history = when {
+            saved -> History.ACKNOWLEDGED
+            history == History.FINAL_PENDING -> History.EXHAUSTED
+            else -> History.FAILED
+        }
+        return if (retry) watched(0, 0, completed = true) else null
     }
+
+    val plan by lazy { FinderPlaybackPlan.of(session.getJSONObject("playbackProfile")) }
+}
+
+fun FinderPlaybackPlan.episodeView(context: Context) = PlayerView(context).apply {
+    useController = !context.isTelevision()
+    val view = requireNotNull(subtitleView)
+    view.setApplyEmbeddedStyles(false)
+    view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizePercent / 100f)
+    view.setStyle(CaptionStyleCompat(subtitleTextColor, Color.TRANSPARENT, Color.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null))
+}
+
+private data class Track(val group: Tracks.Group, val index: Int) {
+    val format get() = group.getTrackFormat(index)
+    val language get() = format.language.orEmpty()
+    fun override() = TrackSelectionOverride(group.mediaTrackGroup, index)
+}
+
+fun FinderPlaybackPlan.selectTracks(player: Player, tracks: Tracks) {
+    fun available(type: Int) = tracks.groups.filter { it.type == type }.flatMap { group ->
+        (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
+    }
+    val audio = available(C.TRACK_TYPE_AUDIO)
+    val captions = available(C.TRACK_TYPE_TEXT)
+    val preferred = audioIndex(audio.map { it.language })?.let { audio[it] }
+    val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
+    val forced = captions.indices.filter {
+        captions[it].format.selectionFlags and C.SELECTION_FLAG_FORCED != 0
+    }.toSet()
+    val selected = subtitleIndex(actual?.language.orEmpty(), captions.map { it.language }, forced)
+    val settings = player.trackSelectionParameters.buildUpon()
+        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, selected == null)
+    if (preferred != null) settings.setOverrideForType(preferred.override())
+    if (selected != null) settings.setOverrideForType(captions[selected].override())
+    val next = settings.build()
+    if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
 }
 
 private fun language(tag: String): String {

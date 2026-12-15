@@ -173,3 +173,24 @@ await test('a viewer can open the series shelf and choose a season by its catalo
     { number: 2, episodes: [episode] },
   ])
 })
+
+await test('only unambiguous episode numbers can reach the resolver', async () => {
+  const show = 'tt9050701'
+  const first = { episode: 'tt9050713', season: 2, number: 1 }
+  const adjacent = { episode: 'tt9050714', season: 2, number: 2 }
+  const previous = { episode: 'tt9050702', season: 1, number: 1 }
+  const client = finderClient(async () => ({
+    show,
+    episodes: [
+      previous,
+      first,
+      adjacent,
+      { ...first, episode: 'tt9050799' },
+      adjacent,
+    ],
+  }))
+  assert.deepEqual(await client.seasons('iara', show), [
+    { number: 1, episodes: [previous] },
+    { number: 2, episodes: [adjacent] },
+  ])
+})

@@ -90,8 +90,17 @@ export function finderClient(request: Request) {
       }
       if (result.show !== show || !Array.isArray(result.episodes))
         throw new Error('Invalid episode response')
-      const seasons = new Map<number, Episode[]>()
+      // The resolver only receives season and number. Never guess between catalog IDs.
+      const ordinals = new Map<string, Episode | null>()
       for (const item of result.episodes) {
+        const key = item.season + '/' + item.number
+        const previous = ordinals.get(key)
+        if (previous === undefined) ordinals.set(key, item)
+        else if (previous?.episode !== item.episode) ordinals.set(key, null)
+      }
+      const seasons = new Map<number, Episode[]>()
+      for (const item of ordinals.values()) {
+        if (!item) continue
         const entries = seasons.get(item.season) ?? []
         entries.push(item)
         seasons.set(item.season, entries)

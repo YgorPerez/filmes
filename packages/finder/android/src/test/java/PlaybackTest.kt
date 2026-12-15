@@ -44,6 +44,27 @@ class PlaybackTest {
         assertEquals("tt9050713", report.getString("episode"))
         assertEquals("tt9050701", report.getString("show"))
         assertEquals("""["iara","bruno"]""", report.getJSONArray("attendees").toString())
-        assertNull(playback.watched(1000, 1000))
+        assertNull(playback.watched(950, 1000))
+        assertNull(playback.reportFinished(false))
+        assertNull(playback.watched(980, 1000))
+        val retryReport = playback.watched(1000, 1000, completed = true)
+        assertEquals(report.toString(), retryReport.toString())
+        assertNull(playback.reportFinished(true))
+        assertNull(playback.watched(1000, 1000, completed = true))
+    }
+
+    @Test fun completionDuringAPendingPostRetriesOnlyOnFailure() {
+        for (saved in listOf(true, false)) {
+            val playback = EpisodePlayback(JSONObject("""{"film":"tt9050701",
+                "attendees":["iara","bruno"],"episode":{"episode":"tt9050713"}}"""))
+            val report = requireNotNull(playback.watched(900, 1000))
+            assertNull(playback.watched(1000, 1000, completed = true))
+            val retry = playback.reportFinished(saved)
+            if (saved) assertNull(retry) else {
+                assertEquals(report.toString(), retry.toString())
+                assertNull(playback.reportFinished(false))
+            }
+            assertNull(playback.watched(1000, 1000, completed = true))
+        }
     }
 }
