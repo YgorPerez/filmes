@@ -7,10 +7,7 @@ import android.net.NetworkCapabilities
 import com.facebook.react.bridge.Promise
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -169,33 +166,15 @@ class PhoneDownloads(
 
     private fun transfer(client: OkHttpClient, token: String, data: JSONObject,
                          film: Download, pending: DownloadStore.Pending) {
-        val body = JSONObject().put("film", film.show ?: film.id).put("household", data.getString("household"))
-            .put("attendees", JSONArray().put(film.person))
-        if (film.show != null) body.put("season", film.season).put("episode", film.number)
-        if (film.quality != 0) body.put("quality", film.quality)
-        val resolve = Request.Builder().url("$ORIGIN/api/tv/resolver")
-            .header("Authorization", "Bearer $token")
-            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        val url = client.newCall(resolve).execute().use {
-            check(it.isSuccessful)
-            JSONObject(it.body!!.string()).getString("url")
-        }
-        val request = Request.Builder().url(url).build()
-        client.newCall(request).execute().use {
-            check(it.code == 200)
-            val media = requireNotNull(it.body)
-            val length = media.contentLength()
-            var last = -1L
-            pending.copy(media.byteStream(), length) { size ->
-                val value = size * 100 / length
-                if (value != last) {
-                    last = value
-                    val event = film.json().put("progress", "$value%")
-                    synchronized(lock) {
-                        check(active === client)
-                        if (film.show != null) progress = event
-                        emit(event)
-                    }
+        var last = -1L
+        FinderRequests(client, device).transfer(token, data.getString("household"), film, pending) { value ->
+            if (value != last) {
+                last = value
+                val event = film.json().put("progress", "$value%")
+                synchronized(lock) {
+                    check(active === client)
+                    if (film.show != null) progress = event
+                    emit(event)
                 }
             }
         }

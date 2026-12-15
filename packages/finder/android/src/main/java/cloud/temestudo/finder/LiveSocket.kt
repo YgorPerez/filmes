@@ -15,7 +15,7 @@ fun Context.isTelevision() =
         packageManager.hasSystemFeature("amazon.hardware.fire_tv")
 
 /** One connection at a time. Never replay a buffered command on a replacement socket. */
-class LiveSocket(private val receive: (JSONObject) -> Unit) {
+class LiveSocket(private val store: FinderStore, private val receive: (JSONObject) -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var socket: WebSocket? = null
 
@@ -42,7 +42,11 @@ class LiveSocket(private val receive: (JSONObject) -> Unit) {
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = ended(webSocket, code == 1008)
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = ended(webSocket, false)
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                val status = response?.code
+                if (status != null) store.revokeIfRejected(token, status)
+                ended(webSocket, status == 401 || status == 410)
+            }
         })
     }
 

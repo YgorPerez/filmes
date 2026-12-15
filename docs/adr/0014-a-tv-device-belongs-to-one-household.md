@@ -84,3 +84,9 @@ The shared screens in `@filmes/finder/screens` take platform renderers for the f
 The film page and the search sheet show a start or resume action to a member with a configured film. Only an explicit play request resolves a link. On media failure or manual switching, the browser sends the previous response's `next` as `from` and keeps the playhead. Native track selection depends on the browser exposing the corresponding audio and text tracks.
 
 A same-origin personal session can post `posicao` and `assistida` with the Casa slug in `household`, for its own Pessoa only. Membership is checked inside each write. The browser uses the TV's existing per-day viewing and its scale, reporting past 90% (#1816) and reusing the returned day when the viewer chooses a rating. An Authorization header always selects the device path.
+
+## Shared Android access (#1846)
+
+Phones and TVs can post the Casa identifier and password to `/api/tv/entrar`. It shares the browser's failed-attempt limit. After verifying the password, the engine rechecks the credential revision inside the write transaction and issues a new device grant marked `shared`. Kotlin stores the bearer in the same protected slot as a QR grant. Neither the password nor a personal cookie is needed on subsequent requests.
+
+A Dono can remove one installation by its public id. Replacing Casa credentials removes all shared grants in that transaction and preserves QR pairings. Shared grants can request playback and record Assistidas and Notas for current members. They cannot fetch the legacy debrid key or host controls. A receiver still needs explicit approval through QR pairing.
