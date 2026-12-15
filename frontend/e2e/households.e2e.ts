@@ -4,7 +4,7 @@
 // pages are made for. `E2E_SCREENSHOTS=<folder>` saves a capture of each
 // screen there.
 
-import { householdDebridCredential, listSessions } from '@filmes/engine'
+import { listSessions, pairTv, tvDebrid } from '@filmes/engine'
 import {
   callPresente,
   engineRun,
@@ -115,16 +115,16 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
   await snap(page, info, 'casa-debrid-configurado')
 
+  // Only a TV paired with the Casa gets the key back.
+  const tv = await engineRun((engine) =>
+    engine.run(pairTv(slug), { owner: 'bruno' }),
+  )
   const credential = await engineRun(
-    (engine) =>
-      engine.run(householdDebridCredential({ household: slug }), {
-        owner: 'bruno',
-      }),
+    (engine) => engine.run(tvDebrid(tv.deviceToken)),
     { FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key' },
   )
   expect(credential).toEqual({
-    service: 'torbox',
-    key: 'fake-tv-debrid-token',
+    debrid: { service: 'torbox', key: 'fake-tv-debrid-token' },
   })
 
   await section.getByRole('button', { name: 'Remover chave' }).click()

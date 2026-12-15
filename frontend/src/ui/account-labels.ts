@@ -210,7 +210,7 @@ export const PUSH_OFFER = {
   busy: 'Salvando…',
   done: 'Pronto: amanhã chega o lembrete neste aparelho.',
   failure: {
-    off: 'Os avisos ainda não estão ligados no filmes.',
+    off: 'Os avisos ainda não estão ligados no Finder.',
     failed: 'Não deu para ligar o lembrete. Tente de novo.',
   },
 } as const
@@ -228,7 +228,7 @@ export const PUSH_SETTINGS = {
     off: 'Desligado neste aparelho.',
     busy: 'Salvando…',
     /** The server has no VAPID key: nothing to turn on yet (#922). */
-    unready: 'Os avisos ainda não estão ligados no filmes.',
+    unready: 'Os avisos ainda não estão ligados no Finder.',
   },
   /** An iPhone or iPad in Safari: push only from the installed app. */
   install:
@@ -237,7 +237,7 @@ export const PUSH_SETTINGS = {
   denied:
     'Os avisos estão bloqueados neste navegador. Para desfazer, toque no cadeado ao lado do endereço, permita as notificações do Finder e recarregue a página.',
   failure: {
-    off: 'Os avisos ainda não estão ligados no filmes.',
+    off: 'Os avisos ainda não estão ligados no Finder.',
     failed: 'Não deu para mudar os avisos agora. Tente de novo daqui a pouco.',
   },
   unavailable: 'Não deu para ler os seus aparelhos agora.',
@@ -354,7 +354,7 @@ export const PEOPLE = {
     submitting: 'Acrescentando…',
     refusals: {
       nome: 'Esse nome não dá um nome de arquivo válido. Use letras, números ou espaços.',
-      reservado: '"dono" é uma palavra do filmes. Escolha outro nome.',
+      reservado: '"dono" é uma palavra do Finder. Escolha outro nome.',
       existe: 'Já existe uma Pessoa com esse nome.',
       'nome-usado':
         'Esse nome ou um desses apelidos já é de outra Pessoa. Escolha outro.',
@@ -693,7 +693,7 @@ export const PERSON = {
       'nome-usado':
         'Outra Pessoa já tem esse nome. Escolha outro, com o sobrenome, por exemplo.',
       'nome-longo': 'O nome vai até 40 letras.',
-      'nome-reservado': '"Dono" é uma palavra do filmes. Escolha outro nome.',
+      'nome-reservado': '"Dono" é uma palavra do Finder. Escolha outro nome.',
       nascimento: `Esse ano não dá uma idade de criança. Escreva o ano em que ${name} nasceu, com 4 algarismos.`,
       'e-dono': `${name} entra no site. Tire o acesso primeiro.`,
       'tem-import': `${name} tem histórico importado. Tire as importações primeiro.`,

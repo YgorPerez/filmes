@@ -207,7 +207,7 @@ export const forgetPerson = (slug: string) =>
 // "filmes, por <slug>" when someone else added it), so no import replaces it and the Watchlist signal reads it like
 // the others.
 
-/** A film on the Lista do filmes. */
+/** A film on the Lista do Finder. */
 export interface WatchlistEntry {
   /** A film (tt...). */
   readonly film: string

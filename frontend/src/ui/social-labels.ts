@@ -40,7 +40,7 @@ export const QUICK_REACTION = {
   failed: 'Não deu para anotar agora. Tente de novo daqui a pouco.',
   expired: 'Este link expirou',
   expiredLead:
-    'Peça um novo pra quem te mandou, ou dê a nota pela Sessão no filmes.',
+    'Peça um novo pra quem te mandou, ou dê a nota pela Sessão no Finder.',
   /** The way out of an expired link (#1239): the home, or the login. */
   expiredHome: 'Abrir o Finder',
   noFilm: 'Ainda não sabemos o que vocês viram',

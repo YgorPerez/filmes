@@ -1407,9 +1407,12 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof session === 'string' && typeof film === 'string'
       ? result(await engine.run(tvTonight(token, session, film)))
       : invalid(),
-  assistida: async (engine, token, { film, viewers }) =>
-    typeof film === 'string' && Array.isArray(viewers) && viewers.every(viewer)
-      ? result(await engine.run(tvWatched(token, film, viewers)))
+  assistida: async (engine, token, { film, viewers, day }) =>
+    typeof film === 'string' &&
+    Array.isArray(viewers) &&
+    viewers.every(viewer) &&
+    (day === undefined || typeof day === 'string')
+      ? result(await engine.run(tvWatched(token, film, viewers, day)))
       : invalid(),
 }
 

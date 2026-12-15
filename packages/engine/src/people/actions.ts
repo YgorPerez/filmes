@@ -1565,7 +1565,7 @@ const filmOf = (film: string) =>
         invalidUsage(`a lista só tem filmes (tt...), não ${pyReprStr(film)}`),
       )
 
-/** Puts the film on the Pessoa's Lista do filmes. A film already there
+/** Puts the film on the Pessoa's Lista do Finder. A film already there
  * keeps its entry. */
 export const watchlistAdd = (
   input: WatchlistAddInput,
@@ -1635,7 +1635,7 @@ const notOnList = (db: Connection, person: Person, film: string) =>
     )
   })
 
-/** Takes the film off the Pessoa's Lista do filmes. */
+/** Takes the film off the Pessoa's Lista do Finder. */
 export const watchlistRemove = (
   input: WatchlistInput,
 ): Effect.Effect<WatchlistResult, PersonWriteError, PersonServices> =>

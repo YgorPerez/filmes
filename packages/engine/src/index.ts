@@ -607,7 +607,6 @@ export {
   type HouseholdDebridStatus,
   readHouseholdDebrid,
   setHouseholdDebrid,
-  householdDebridCredential,
   removeHouseholdDebrid,
   type CollectionFilmJson,
   type CollectionJson,

@@ -875,7 +875,7 @@ export class OAuthServer {
     if (!registered)
       return plain(
         400,
-        'Este aplicativo não está registrado no filmes. Conecte o Finder de novo no seu chat.',
+        'Este aplicativo não está registrado no Finder. Conecte o Finder de novo no seu chat.',
       )
     const asked = single(params, 'redirect_uri')
     const redirectUri =

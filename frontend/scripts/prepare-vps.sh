@@ -12,7 +12,7 @@
 # that only serves certbot's challenge for finder.temestudo.cloud while no
 # live vhost does, and the certificate, by webroot, for finder.temestudo.cloud
 # and cinema.temestudo.cloud (the old name, which redirects to it, #1807),
-# and the VAPID key for web push in `app.env`. It
+# and the VAPID key for web push and the debrid encryption key in `app.env`. It
 # installs Docker, Nginx and certbot only when one is missing, never upgrades them, and touches no other site's file, port or
 # container. The real vhost comes with the first deploy (`vps.ts`). It can run
 # again: what is already done stays as it is.
@@ -80,6 +80,19 @@ else
       | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 -w0)
     printf 'FILMES_VAPID_CHAVE=%s\n' "$VAPID" >> "$APP_ENV" )
   echo "VAPID key generated into $APP_ENV."
+fi
+
+# The key that encrypts each Casa's debrid key (#1812, ADR 0014). It is
+# hashed once with SHA-256, with no KDF, so it must be random and high
+# entropy, never a passphrase: 32 random bytes. Never printed: a new key
+# leaves every stored debrid key unreadable until each Casa saves it again.
+if grep -q '^FILMES_DEBRID_CHAVE=' "$APP_ENV" 2>/dev/null; then
+  echo "The debrid key already exists in $APP_ENV."
+else
+  command -v openssl >/dev/null || { echo "The VPS has no openssl for the debrid key." >&2; exit 1; }
+  ( umask 077
+    printf 'FILMES_DEBRID_CHAVE=%s\n' "$(openssl rand -base64 32)" >> "$APP_ENV" )
+  echo "Debrid key generated into $APP_ENV."
 fi
 
 if [ -f "$CERT" ]; then
