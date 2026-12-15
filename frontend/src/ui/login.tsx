@@ -165,6 +165,16 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
             >
               {buttonLabel}
             </a>
+            <a
+              href="/perfis"
+              data-reload
+              className={buttonClass({
+                variant: 'secondary',
+                className: 'sm:self-start',
+              })}
+            >
+              Entrar com uma Casa
+            </a>
             {/* Votar numa Sessão needs no account (#1037). */}
             <a
               href={JOIN_PATH}

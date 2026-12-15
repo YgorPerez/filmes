@@ -1,3 +1,4 @@
+import { sharedHousehold, type HouseholdAccess } from './login.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
@@ -30,6 +31,7 @@ import { textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
 import {
+  type Household,
   readHouseholdFile,
   tvGrants,
   withTvGrants,
@@ -215,9 +217,17 @@ const paired = Effect.fnUntraced(function* (token: string) {
   const hash = digest(token)
   const grant = [...tvGrants(h)].find(([, g]) => g.hash === hash)
   if (!grant) return yield* denied()
+  return {
+    h,
+    members: yield* currentMembers(h),
+    id: grant[0],
+    target: grant[1].target,
+  }
+})
+
+const currentMembers = Effect.fnUntraced(function* (h: Household) {
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
-  const members = h.members.flatMap((slug) => people.get(slug) ?? [])
-  return { h, members, id: grant[0], target: grant[1].target }
+  return h.members.flatMap((slug) => people.get(slug) ?? [])
 })
 
 const includesAll = (members: readonly Person[], people: readonly string[]) =>
@@ -227,11 +237,20 @@ const includesAll = (members: readonly Person[], people: readonly string[]) =>
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   const { h, members, id, target } = yield* paired(token)
+  return { id, target, ...profileList(h, members) }
+})
+
+export const sharedProfiles = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+) {
+  const h = yield* sharedHousehold(access)
+  return profileList(h, yield* currentMembers(h))
+})
+
+function profileList(h: Household, members: readonly Person[]) {
   const colors = personColors(h.members)
   return {
     household: h.slug,
-    id,
-    target,
     name: h.name,
     profiles: members.map(({ slug, name, audioProfile }) => ({
       person: slug,
@@ -244,7 +263,7 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
       playbackProfile: audioProfile ?? DEFAULT_AUDIO_PROFILE,
     })),
   }
-})
+}
 
 // Send film metadata only. Evidence, predicted ratings and file names
 // belong to the app, never to the living-room screen.
@@ -300,6 +319,23 @@ export const tvShelves = Effect.fnUntraced(function* (
   person: string,
 ) {
   const { members } = yield* paired(token)
+  return yield* memberShelves(members, person)
+})
+
+export const sharedShelves = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+  person: string,
+) {
+  return yield* memberShelves(
+    yield* currentMembers(yield* sharedHousehold(access)),
+    person,
+  )
+})
+
+const memberShelves = Effect.fnUntraced(function* (
+  members: readonly Person[],
+  person: string,
+) {
   if (!includesAll(members, [person])) return yield* invalid()
   const result = yield* shelves({ person })
   return {

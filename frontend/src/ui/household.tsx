@@ -1,3 +1,4 @@
+import { HouseholdLoginForm } from './household-login'
 import {
   clockText,
   liveController,
@@ -1590,6 +1591,14 @@ function HouseholdSections({
     <>
       <HouseholdHead notice={notice} refusal={refusal} />
       <Members household={household} self={self} />
+      <Section id="acesso" title="Acesso compartilhado">
+        <p>
+          Para escolher um perfil e ver as Prateleiras, use um identificador de
+          4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
+          12 caracteres. Salvar encerra os acessos compartilhados anteriores.
+        </p>
+        <HouseholdLoginForm household={household.household} />
+      </Section>
       <HouseholdTvs household={household} self={self} />
       {defaults && (
         <HouseholdDefaultsSection

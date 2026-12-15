@@ -128,6 +128,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/household-list/, ['household-list.e2e.ts']],
   [/household-shows/, ['household-shows.e2e.ts']],
   [/household|casa/, ['households.e2e.ts']],
+  [/household|casa|perfis|finder\/screens/, ['shared.e2e.ts']],
   [/household|finder|server\/live/, ['live.e2e.ts']],
   [/import|fila|trakt|letterboxd|csv-mapper/, ['imports.e2e.ts']],
   [/film-list|lists|lista/, ['lists.e2e.ts']],

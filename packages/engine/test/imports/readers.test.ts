@@ -28,6 +28,7 @@ import {
   importImdb,
   importNetflix,
   exportMyData,
+  setHouseholdLogin,
   personVeto,
   presets,
   programRemove,
@@ -1719,6 +1720,11 @@ describe('my data', () => {
         as,
       )
     }
+    await fixture.ok(
+      setHouseholdLogin('casa-de-ana', 'casa-ana', 'uma senha privada'),
+      {},
+      ana.as,
+    )
     fixture.docs.write('household-offers/casa-de-ana.json', '{}\n')
 
     const { members, manifest } = await exported(fixture, ana.account)
@@ -1736,6 +1742,9 @@ describe('my data', () => {
       [...kinds.keys()].filter((path) => /beto|household-offers/.test(path)),
     ).toEqual([])
     expect(String(members.get('episodes/ana.md'))).toContain('tt9050712')
+    expect(String(members.get('households/casa-de-ana.md'))).not.toContain(
+      'household_login',
+    )
     const readme = String(members.get('LEIAME.txt'))
     for (const folder of ['episodes/', 'favorites/', 'push/', 'households/'])
       expect(readme).toContain(folder)

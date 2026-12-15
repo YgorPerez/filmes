@@ -1,0 +1,109 @@
+import { createHousehold, pairTv } from '@filmes/engine'
+import { engineRun, expect, loginAsBruno, notice, snap, test } from './support'
+
+test(
+  'a shared browser signs in without a personal Conta',
+  { tag: '@layout' },
+  async ({ page, context }, info) => {
+    test.setTimeout(90000)
+    const slug =
+      info.project.name === 'desktop'
+        ? 'casa-do-bruno'
+        : (
+            await engineRun((engine) =>
+              engine.run(
+                createHousehold({
+                  name: 'Casa do Bruno no celular',
+                  members: ['iara', 'teo'],
+                }),
+                { owner: 'bruno' },
+              ),
+            )
+          ).household
+    const casa = '/casas/' + slug
+    const identifier = 'sala-' + info.project.name
+    const password = 'uma senha da fixture'
+    await page.goto('/entrar')
+    await snap(page, info, 'login')
+    await loginAsBruno(page)
+    await engineRun((engine) => engine.run(pairTv(slug), { owner: 'bruno' }))
+    await page.goto(casa)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
+    await snap(page, info, 'household')
+    await page.getByLabel('Identificador da Casa').fill(identifier)
+    await page.getByLabel('Nova senha da Casa').fill(password)
+    await page.getByRole('button', { name: 'Salvar acesso' }).click()
+    await expect(notice(page)).toHaveText('Acesso compartilhado salvo.')
+    expect(await page.content()).not.toContain(password)
+    expect(await page.content()).not.toContain(identifier)
+
+    // Leave real admin forms open. Each will post with only the shared cookie.
+    const [members, services, devices] = await Promise.all(
+      [1, 2, 3].map(async () => {
+        const tab = await context.newPage()
+        await tab.goto(casa)
+        return tab
+      }),
+    )
+    await context.clearCookies()
+    await page.goto('/entrar')
+    await page.getByRole('link', { name: 'Entrar com uma Casa' }).click()
+    await snap(page, info, 'sign-in')
+    const enter = async (value: string) => {
+      await page.getByLabel('Identificador da Casa').fill(identifier)
+      await page.getByLabel('Senha da Casa').fill(value)
+      await page.getByRole('button', { name: 'Entrar na Casa' }).click()
+    }
+    await enter('outra senha da fixture')
+    await expect(page.getByRole('alert')).toContainText(
+      'Confira o identificador',
+    )
+    await enter(password)
+    await expect(
+      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+    ).toBeVisible()
+    await snap(page, info, 'profiles')
+    await page.getByRole('link', { name: 'Iara', exact: true }).click()
+    await expect(
+      page.getByRole('heading', { name: 'Prateleiras de Iara' }),
+    ).toBeVisible()
+    await expect(page.getByRole('listitem').first()).toBeVisible()
+    await snap(page, info, 'shelves')
+    await page.goBack()
+    await expect(
+      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+    ).toBeVisible()
+    await page.goto('/perfis?pessoa=vera')
+    await expect(
+      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+    ).toBeVisible()
+    const origin = new URL(page.url()).origin
+    const refused = await page.request.post('/api/casa/salvar', {
+      headers: { origin },
+      form: { casa: slug, identificador: identifier, senha: password },
+    })
+    expect(refused.status()).toBe(403)
+    await members
+      .getByRole('listitem')
+      .filter({ hasText: 'Iara' })
+      .locator('summary')
+      .first()
+      .click()
+    await members.getByRole('button', { name: 'Tirar Iara da Casa' }).click()
+    await expect(members).toHaveURL(/\/entrar/)
+    await services.getByRole('checkbox', { name: 'Netflix' }).first().check()
+    await services.getByRole('button', { name: 'Salvar serviços' }).click()
+    await expect(services).toHaveURL(/\/entrar/)
+    await devices.getByRole('button', { name: 'Desconectar TV' }).click()
+    await expect(devices).toHaveURL(/\/entrar/)
+    await page.goto(casa)
+    await expect(page).toHaveURL(/\/entrar/)
+    await page.goto('/perfis')
+    await page.getByRole('button', { name: 'Sair da Casa' }).click()
+    await expect(page).toHaveURL(/\/entrar$/)
+    await page.goto('/perfis?pessoa=iara')
+    await expect(
+      page.getByRole('button', { name: 'Entrar na Casa' }),
+    ).toBeVisible()
+  },
+)

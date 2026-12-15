@@ -51,3 +51,36 @@ export function FilmIdentity({
     </Identity>
   )
 }
+
+export function HouseholdSignIn({
+  setting,
+  field,
+  submit,
+}: {
+  setting: boolean
+  field: (name: 'identificador' | 'senha', label: string) => ReactNode
+  submit: (label: string) => ReactNode
+}) {
+  return (
+    <ShelfFrame>
+      {field('identificador', 'Identificador da Casa')}
+      {field('senha', setting ? 'Nova senha da Casa' : 'Senha da Casa')}
+      {submit(setting ? 'Salvar acesso' : 'Entrar na Casa')}
+    </ShelfFrame>
+  )
+}
+
+export function ProfilePicker<T extends { person: string; name: string }>({
+  profiles,
+  choice,
+}: {
+  profiles: readonly T[]
+  choice: (profile: T) => ReactNode
+}) {
+  return (
+    <>
+      <Title as="h1">Quem está assistindo?</Title>
+      <ShelfFrame>{profiles.map(choice)}</ShelfFrame>
+    </>
+  )
+}

@@ -156,6 +156,7 @@ export const HOUSEHOLDS = {
     criada: 'Casa criada.',
     tv: 'TV conectada.',
     desconectada: 'TV desconectada.',
+    acesso: 'Acesso compartilhado salvo.',
     renomeada: 'Nome salvo.',
     posta: 'Pessoa posta na Casa.',
     tirada: 'Pessoa tirada da Casa.',
@@ -175,6 +176,8 @@ export const HOUSEHOLDS = {
     'servicos-fora':
       'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
     'chave-debrid': 'Digite a chave do serviço.',
+    acesso:
+      'Não foi possível salvar o acesso. Confira a senha ou tente outro identificador.',
     acao: 'O formulário veio incompleto. Tente de novo.',
     indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para salvar. O erro ficou registrado.',

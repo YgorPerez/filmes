@@ -1,3 +1,4 @@
+import { parseMarkdown, isMapping, formatMarkdown } from '../../data/yaml.ts'
 import { PEOPLE_FOLDER } from '../../people/people.ts'
 import { SESSIONS_FOLDER } from '../../sessions/file.ts'
 import { Effect } from 'effect'
@@ -244,7 +245,18 @@ const documentsOf = (mine: Mine) =>
     for (const { kind, prefix, owns } of MY_DATA_KINDS)
       for (const path of yield* store.list(prefix)) {
         if (!owns(path, mine)) continue
-        const content = yield* store.readBytes(path)
+        let content = yield* store.readBytes(path)
+        if (content && kind === 'households') {
+          const { frontmatter, body } = yield* parseMarkdown(
+            path,
+            new TextDecoder().decode(content),
+          )
+          if (isMapping(frontmatter) && frontmatter.has('household_login')) {
+            const fields = new Map(frontmatter)
+            fields.delete('household_login')
+            content = new TextEncoder().encode(formatMarkdown(fields, body))
+          }
+        }
         if (content !== null) documents.push({ path, kind, content })
       }
     return documents

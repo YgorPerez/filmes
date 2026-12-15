@@ -615,6 +615,11 @@ export {
   addToCollection,
   removeFromCollection,
 } from './households/households.ts'
+export {
+  setHouseholdLogin,
+  signInHousehold,
+  type HouseholdAccess,
+} from './households/login.ts'
 export * from './households/history.ts'
 export {
   householdProgress,
