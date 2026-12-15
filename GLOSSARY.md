@@ -150,6 +150,12 @@ _Evitar_: grupo, turma
 Um grupo de Pessoas com nome que dura entre as Sessões, como "Casa da Iara" ou "Amigos do vôlei". Uma Pessoa pode estar em várias. Qualquer Dono que é membro a cuida (nome, membros, Serviços, padrões); quem não é membro não a vê; o último Dono não sai, e excluir a Casa guarda as Sessões dela (#485). Os padrões dela são os campos de um Programa e enchem a Sessão nova como um, e o pedido vence (#489). Numa Sessão da Casa, a Satisfação só conta as Sessões dela (#492).
 _Evitar_: grupo, turma, família
 
+**Pareamento da TV** [TV pairing, `tvPairing`]:
+Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
+
+**TV pareada** [TV device, `TvDevice`, `deviceToken`]:
+Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
+
 **Serviço** [streaming service, `StreamingService`]:
 Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
 _Evitar_: plataforma, assinatura, provedor

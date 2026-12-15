@@ -121,3 +121,16 @@ export const MENU_PANEL = 'rounded-md border border-line bg-raised p-1 font-ui'
 
 /** The name of a group of rows, over them. */
 export const MENU_LABEL = 'px-3 pt-2 pb-1 text-overline text-fg-2 uppercase'
+
+/** The padding of `MARK_PILL` (`option.tsx`) for a button that says its
+ * state in `aria-pressed`. */
+export const PRESSED_PILL = 'px-3xl aria-pressed:px-[9.5px]'
+
+/** A choice that is a button (a Programa, a time): the pill of a Clima's
+ * option, marked the same way (#1166), with the room of its ✓ kept. The
+ * option button has the `md` corner (#1213); this one keeps the pill, as
+ * the Climas beside it. */
+export const CHOICE_PILL = formButtonClass({
+  variant: 'option',
+  className: `rounded-pill gap-sm ${PRESSED_PILL} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`,
+})

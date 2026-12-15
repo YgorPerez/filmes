@@ -21,6 +21,8 @@ import {
   PROFILE,
   PROFILE_SWITCH,
   SHOW_HISTORY,
+  REACTIONS,
+  DONE_ANSWERS,
 } from './social-labels'
 import { type ReactNode, useState } from 'react'
 import type {
@@ -30,7 +32,7 @@ import type {
   BlockedPerson,
   PublicCommentJson,
 } from '@filmes/engine'
-import { shortDate, REACTIONS, DONE_ANSWERS } from './dates'
+import { shortDate } from './dates'
 import { LinkRow, LinkList } from './ds/fold-row'
 import {
   type MorePages,

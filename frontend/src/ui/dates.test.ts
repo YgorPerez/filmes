@@ -1,7 +1,7 @@
 import { expect, it, describe } from 'vite-plus/test'
 import { entryFor, type CameFrom } from './came-from'
 import { shortDate, weekdayDate, dayAndMonth } from './dates'
-import { excerpt } from './dates'
+import { excerpt } from './social-labels'
 import { initialsOf } from './social-queries'
 import { ownSourceText, sessionSourceText, sourceText } from './account-labels'
 import { decadesLine } from './request-summary'

@@ -154,6 +154,8 @@ export const HOUSEHOLDS = {
   },
   notices: {
     criada: 'Casa criada.',
+    tv: 'TV conectada.',
+    desconectada: 'TV desconectada.',
     renomeada: 'Nome salvo.',
     posta: 'Pessoa posta na Casa.',
     tirada: 'Pessoa tirada da Casa.',

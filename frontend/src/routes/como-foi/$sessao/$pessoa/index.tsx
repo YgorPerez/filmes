@@ -4,7 +4,7 @@ import { readQuickReaction } from '#/content/session-link'
 import { sessionLinkHeaders } from '#/content/paths'
 import { SiteFooter } from '#/ui/feed'
 import { QuickReaction } from '#/ui/operations'
-import { QUICK_REACTION } from '#/ui/dates'
+import { QUICK_REACTION } from '#/ui/social-labels'
 
 // The Como foi page (#581): one Presente's Nota in one tap, from the
 // Lembrete or a link the Dono copied. No login: the key is the link's.

@@ -1158,47 +1158,51 @@ export const confirmTonight = (
 > =>
   Effect.gen(function* () {
     const id = request.session
-    const { today } = yield* Run
     // Read again under the write: a Voto may have changed the screen.
     return yield* byAttendingOwner(
       id,
       'escolher o filme de hoje para',
       'o filme de hoje vai no Feedback',
       `confirm tonight ${id}`,
-      ({ session, front }, owner) =>
-        Effect.gen(function* () {
-          const screen = shownFilms(currentVersion(front))
-          const film = screen.find((f) => f.id === request.film)
-          if (
-            film === undefined ||
-            !leaving(front, screen).keep.includes(film.id)
-          )
-            return yield* engineError(
-              'invalid_usage',
-              `${request.film} não está mais na lista da Sessão ${id}`,
-            )
-          const result: ConfirmTonight = {
-            session: { id, file: sessionRelative(id) },
-            film: film.id,
-            title: titleOf(film),
-          }
-          // Already tonight's film (the match, #1511, which the phone
-          // confirms after it): it stays as it was, the match too.
-          if (storedTonight(front)?.film === film.id) return result
-          front.set(
-            'tonight',
-            new Map<string, YamlValue>([
-              ['film', film.id],
-              ['title', titleOf(film)],
-              ['by', owner.slug],
-              ['date', today],
-            ]),
-          )
-          yield* writeSession(id, front, session.body)
-          return result
-        }),
+      (open, owner) => confirmOpenTonight(request, open, owner.slug),
     )
   })
+
+/** Caller has authorized the current screen under the write lock. */
+export const confirmOpenTonight = Effect.fnUntraced(function* (
+  request: ConfirmTonightRequest,
+  { session, front }: Effect.Success<ReturnType<typeof readOpenSession>>,
+  by: string,
+) {
+  const id = request.session
+  const { today } = yield* Run
+  const screen = shownFilms(currentVersion(front))
+  const film = screen.find((f) => f.id === request.film)
+  if (film === undefined || !leaving(front, screen).keep.includes(film.id))
+    return yield* engineError(
+      'invalid_usage',
+      `${request.film} não está mais na lista da Sessão ${id}`,
+    )
+  const result: ConfirmTonight = {
+    session: { id, file: sessionRelative(id) },
+    film: film.id,
+    title: titleOf(film),
+  }
+  // Already tonight's film (the match, #1511, which the phone
+  // confirms after it): it stays as it was, the match too.
+  if (storedTonight(front)?.film === film.id) return result
+  front.set(
+    'tonight',
+    new Map<string, YamlValue>([
+      ['film', film.id],
+      ['title', titleOf(film)],
+      ['by', by],
+      ['date', today],
+    ]),
+  )
+  yield* writeSession(id, front, session.body)
+  return result
+})
 
 export interface ReopenVotes {
   readonly session: { readonly id: string; readonly file: string }

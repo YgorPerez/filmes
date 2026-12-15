@@ -6,9 +6,9 @@ import {
   type ReactionAnswer,
 } from '#/content/person-action'
 import type { ReactionsData } from '#/platform/lists'
-import { shortDate, REACTIONS } from './dates'
+import { shortDate } from './dates'
 import { Notice } from './ds/notice'
-import { FEED, PROFILE } from './social-labels'
+import { FEED, PROFILE, REACTIONS } from './social-labels'
 import { Reactions } from './profile'
 import { SocialPage } from './feed'
 

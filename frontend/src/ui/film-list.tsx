@@ -56,7 +56,7 @@ import {
 import { useBeforeUnload, usePostedFeedback } from './mutation-submit'
 import { Option, OptionHint, MarkText } from './ds/option'
 import { AppLink, Button, BusyLabel } from './ds/button'
-import { buttonClass, FIELD } from './ds/button-class'
+import { buttonClass, CHOICE_PILL, FIELD } from './ds/button-class'
 import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import {
   FILM_LIST,
@@ -79,7 +79,8 @@ import {
 } from '#/content/paths'
 import { field } from '#/content/form-fields'
 import { LinkList } from './ds/fold-row'
-import { YOU_BACK, weekdayDate, shortDate, REACTIONS } from './dates'
+import { YOU_BACK, weekdayDate, shortDate } from './dates'
+import { REACTIONS } from './social-labels'
 import { FilmListRows } from './film-view'
 import { ratingText } from './ds/nota'
 import { watchedPath, type ReactionAnswer } from '#/content/person-action'
@@ -108,7 +109,6 @@ import {
 import { controlValues } from './session-actions'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
-import { CHOICE_PILL } from './ds/choice-pill'
 import { presetSummary, ONLY_OURS } from './request-summary'
 import { Segmented } from './ds/segmented'
 import { asHeld } from './service-ids'

@@ -1264,6 +1264,8 @@ const ACTIONS = [
 
 /** What a Casa page says after a form went through. */
 const HOUSEHOLD_NOTICES = [
+  'tv',
+  'desconectada',
   'criada',
   'renomeada',
   'posta',

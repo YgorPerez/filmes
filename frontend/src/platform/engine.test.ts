@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, test } from 'vite-plus/test'
+import { describe, expect, it, vi, test, onTestFinished } from 'vite-plus/test'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -16,6 +16,7 @@ import {
   type ErrorReason,
   type CsvPreview,
   stremioConnect,
+  setHouseholdDebrid,
   type Vars,
 } from '@filmes/engine'
 import {
@@ -69,6 +70,9 @@ import {
   sessionEditPage,
   sessionEditsFromEngine,
   type SessionEdits,
+  tvPairing,
+  tvRequest,
+  tvAction,
 } from './households'
 import { sessionEditAction, homeData, type LatestSession } from './sessions'
 import { linkSeenCheckInput } from '#/content/form-fields'
@@ -76,7 +80,7 @@ import {
   useFixture as SeenCheckuseFixture,
   type Fixture as SeenCheckFixture,
 } from '../../../packages/engine/test/fixture'
-import { sessionLinkPath, sessionLinkSearch } from '#/content/paths'
+import { loginBack, sessionLinkPath, sessionLinkSearch } from '#/content/paths'
 import {
   linkSeenCheck,
   linkSeenCheckAction,
@@ -2413,4 +2417,187 @@ describe('stremio', () => {
 
     expect(statuses).toEqual([400, 403, '/entrar', 404])
   })
+})
+
+// Finder TV (#1810): the pairing exchange and the device API, on the
+// fixture's Casa do Bruno.
+const tvOrigin = 'https://finder.example'
+const tvCasa = 'casa-do-bruno'
+const tvOwner = {
+  person: 'bruno',
+  name: 'Bruno',
+  email: 'bruno@example.org',
+  admin: false,
+}
+
+function tvPairingSetup(fixture: Fixture) {
+  const engine = makeEngine({
+    ...fixture.vars,
+    FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+  })
+  onTestFinished(engine.dispose)
+  let now = 0
+  const pairing = tvPairing(() => now)
+  const api = (action: string, token?: string, body?: object) => {
+    const req = new Request(tvOrigin + '/api/tv/' + action, {
+      method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: 'Bearer ' + token }),
+      },
+      ...(body && { body: JSON.stringify(body) }),
+    })
+    return tvRequest(req, action, engine, pairing, tvOrigin)
+  }
+  const start = async () => {
+    const response = await api('codigo')
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    return (await response.json()) as {
+      code: string
+      pollToken: string
+      qrSvg: string
+      url: string
+    }
+  }
+  const act = (
+    code: string,
+    user: typeof tvOwner | null = tvOwner,
+    from = tvOrigin,
+    device?: string,
+  ) =>
+    tvAction(
+      {
+        headers: new Headers({ origin: from }),
+        data: { code, household: tvCasa, ...(device && { device }) },
+      },
+      user,
+      tvOrigin,
+      engine,
+      pairing,
+    )
+  return {
+    engine,
+    api,
+    start,
+    act,
+    expire: () => {
+      now += 600_001
+    },
+  }
+}
+
+test('Finder TV: only a same-origin Dono member approves a code, only the polling secret collects it, once', async () => {
+  const fixture = useFixture()
+  const { engine, api, start, act } = tvPairingSetup(fixture)
+  const { code, pollToken, url, qrSvg } = await start()
+  expect(url).toBe(tvOrigin + '/tv?codigo=' + code)
+  expect(loginBack(new URL(url).pathname + new URL(url).search)).toBe(
+    '/tv?codigo=' + code,
+  )
+  expect(loginBack('/tv?codigo=' + code + '&voltar=//bad')).toBeUndefined()
+  expect(qrSvg).toContain('<svg')
+  expect((await api('token', code)).status).toBe(410)
+  expect(await act(code, null)).toEqual({ to: '/entrar' })
+  expect(await act(code, tvOwner, 'https://other.example')).toMatchObject({
+    status: 403,
+  })
+  expect(await act(code, { ...tvOwner, person: 'vera' })).toEqual({
+    to: '/tv?erro=casa',
+  })
+  expect((await api('token', pollToken)).status).toBe(202)
+  const answers = await Promise.all([act(code), act(code)])
+  expect(answers).toContainEqual({ to: '/tv?erro=codigo' })
+  expect(answers).toContainEqual({ to: '/casas/' + tvCasa + '?feito=tv' })
+  const { deviceToken, id } = (await (
+    await api('token', pollToken)
+  ).json()) as { deviceToken: string; id: string }
+  expect((await api('token', pollToken)).status).toBe(410)
+  expect((await api('perfis')).status).toBe(401)
+  expect((await api('perfis', pollToken)).status).toBe(401)
+  expect(await (await api('debrid', deviceToken)).json()).toEqual({
+    debrid: null,
+  })
+  const key = 'fake-debrid-key-for-tests'
+  const saved = await engine.run(
+    setHouseholdDebrid({ household: tvCasa, service: 'torbox', key }),
+    { owner: 'bruno' },
+  )
+  expect(saved.exitCode).toBe(0)
+  expect(await (await api('debrid', deviceToken)).json()).toEqual({
+    debrid: { service: 'torbox', key },
+  })
+  const keyless = makeEngine(fixture.vars)
+  onTestFinished(keyless.dispose)
+  const request = new Request(tvOrigin + '/api/tv/debrid', {
+    headers: { Authorization: 'Bearer ' + deviceToken },
+  })
+  expect(
+    (await tvRequest(request, 'debrid', keyless, tvPairing(), tvOrigin)).status,
+  ).toBe(503)
+  const profiles = await api('perfis', deviceToken)
+  expect(profiles.headers.get('cache-control')).toContain('no-store')
+  expect(await profiles.json()).toMatchObject({ household: tvCasa })
+  expect(await act('', tvOwner, tvOrigin, id)).toEqual({
+    to: '/casas/' + tvCasa + '?feito=desconectada',
+  })
+  expect((await api('perfis', deviceToken)).status).toBe(401)
+  expect((await api('debrid', deviceToken)).status).toBe(401)
+})
+
+test('Finder TV: an expired code cannot be approved or exchanged', async () => {
+  const { api, start, act, expire } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  expire()
+  expect(await act(code)).toEqual({ to: '/tv?erro=codigo' })
+  expect((await api('token', pollToken)).status).toBe(410)
+})
+
+test('Finder TV: the bearer opens shelves and a session, confirms the film and records the selected viewers', async () => {
+  const { api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken: token } = (await (
+    await api('token', pollToken)
+  ).json()) as { deviceToken: string }
+  expect((await api('nada', token, {})).status).toBe(404)
+  expect((await api('prateleiras', token)).status).toBe(400)
+  expect((await api('prateleiras', token, { person: 1 })).status).toBe(400)
+  expect((await api('prateleiras', token, { person: 'vera' })).status).toBe(400)
+  expect((await api('prateleiras', token, { person: 'iara' })).status).toBe(200)
+  expect((await api('sessao', token, { attendees: [{}] })).status).toBe(400)
+  const response = await api('sessao', token, {
+    attendees: ['bruno', 'iara'],
+  })
+  const { session, films } = (await response.json()) as {
+    session: string
+    films: { id: string }[]
+  }
+  const film = films[0]!.id
+  expect((await api('hoje', token, { session })).status).toBe(400)
+  expect((await api('hoje', token, { session, film })).status).toBe(200)
+  expect(
+    (await api('assistida', token, { film, viewers: [null] })).status,
+  ).toBe(400)
+  expect(
+    (await api('assistida', token, { film, viewers: [{ person: 'vera' }] }))
+      .status,
+  ).toBe(400)
+  expect(
+    (
+      await api('assistida', token, {
+        film,
+        viewers: [{ person: 'iara', rating: 8 }, { person: 'bruno' }],
+      })
+    ).status,
+  ).toBe(200)
+})
+
+test('Finder TV: one client cannot keep requesting codes or guessing them', async () => {
+  const { api, act, expire } = tvPairingSetup(useFixture())
+  for (let i = 0; i < 5; i++) await act('INVALID')
+  expect(await act('INVALID')).toEqual({ to: '/tv?erro=limite' })
+  for (let i = 0; i < 10; i++) expect((await api('codigo')).status).toBe(200)
+  expect((await api('codigo')).status).toBe(429)
+  expire()
+  expect((await api('codigo')).status).toBe(200)
 })

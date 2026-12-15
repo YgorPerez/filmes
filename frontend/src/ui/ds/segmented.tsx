@@ -3,8 +3,8 @@ import { cx } from './cx'
 import { AppLink } from './button'
 import { fadeOf, useHiddenEdges } from './hidden-edges'
 import { Icon, type IconName, InlineIcon } from './icons'
-import { formButtonClass } from './button-class'
-import { MarkText, PRESSED_PILL } from './option'
+import { formButtonClass, PRESSED_PILL } from './button-class'
+import { MarkText } from './option'
 import { Logo } from './logo'
 
 // The segmented control (#986): two to four choices of one kind, side by side, one always on (Filmes · Séries, Lista

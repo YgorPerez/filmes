@@ -141,7 +141,7 @@ const nameOf = (raw: string) => {
 }
 
 /** One commit, by the Dono, that changes the Casa she can see. */
-const change = <A>(
+export const change = <A>(
   slug: string,
   message: string,
   use: (
@@ -345,18 +345,35 @@ export const setHouseholdDebrid = (input: {
     return { service: input.service, configuredOn }
   })
 
+interface DebridCredential {
+  readonly service: DebridService
+  readonly key: string
+}
+
 /** Server side only: the paired-TV endpoint uses this to hand a key to its Casa. */
 export const householdDebridCredential = (input: {
   readonly household: string
 }): Effect.Effect<
-  { readonly service: DebridService; readonly key: string } | null,
+  DebridCredential | null,
   EngineError,
   DataStore | Run | Environment
 > =>
   Effect.gen(function* () {
-    const dono = yield* requester
-    yield* visible(input.household, dono)
-    const row = yield* readAccounts((db) => debridRow(db, input.household))
+    yield* visible(input.household, yield* requester)
+    return yield* debridCredentialOf(input.household)
+  })
+
+/** The clear key, for a caller that already proved its right to the Casa:
+ * a Dono member, or the device token of a TV paired with it. */
+export const debridCredentialOf = (
+  household: string,
+): Effect.Effect<
+  DebridCredential | null,
+  EngineError,
+  DataStore | Environment
+> =>
+  Effect.gen(function* () {
+    const row = yield* readAccounts((db) => debridRow(db, household))
     if (row === null) return null
     const key = yield* encryptionKey
     const clear = yield* Effect.try({

@@ -16,9 +16,25 @@ import {
   type MockInstance,
 } from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
-import { setRealKeyboard } from '../../ui/press-key.fixture'
 import { axeBothThemes } from './axe'
 import { smallTapTargets } from './tap-targets'
+
+// A key pressed on a field as a person presses it, for a story's play (#1450). In this test it is Chrome's own
+// keyboard, whose trusted events let the browser run its microtask
+// checkpoint between two listeners, where a re-render out of turn put the Painel's range back on its old step;
+// Testing Library's keyboard does not move a range at all. In Storybook's own page, the range's step and the event
+// the key gives.
+
+type Press = (keys: string) => Promise<void>
+
+const SLOT = '__filmesPressKey'
+
+const slot = globalThis as typeof globalThis & { [SLOT]?: Press }
+
+/** The real keyboard, set by the stories test. */
+function setRealKeyboard(press: Press) {
+  slot[SLOT] = press
+}
 
 const MODULES = import.meta.glob<Parameters<typeof composeStories>[0]>(
   '../../ui/ds/**/*.stories.tsx',

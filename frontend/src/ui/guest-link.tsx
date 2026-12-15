@@ -19,7 +19,7 @@ import {
   type MouseEvent,
 } from 'react'
 import { buttonVariants, controlValues } from './session-actions'
-import { FIELD, formButtonClass } from './ds/button-class'
+import { FIELD, formButtonClass, PRESSED_PILL } from './ds/button-class'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
@@ -38,7 +38,7 @@ import {
   SheetWanted,
   type ListLink,
 } from './household-settings'
-import { MarkText, PRESSED_PILL } from './ds/option'
+import { MarkText } from './ds/option'
 import { useMutationSubmit } from './mutation-submit'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" and her own Letterboxd or Trakt. She may not know the
