@@ -4,7 +4,7 @@
 // pages are made for. `E2E_SCREENSHOTS=<folder>` saves a capture of each
 // screen there.
 
-import { listSessions } from '@filmes/engine'
+import { householdDebridCredential, listSessions } from '@filmes/engine'
 import {
   callPresente,
   engineRun,
@@ -90,6 +90,45 @@ test('a Dono who is not in a Casa gets the lost page for it', async ({
   )
   await expect(page.getByRole('link', { name: 'Ver as Casas' })).toBeVisible()
   await snap(page, info, 'casa-perdida')
+})
+
+test('a Casa keeps its debrid key write-only and lets a Dono replace or remove it', async ({
+  page,
+}, info) => {
+  const slug = await newCasa(
+    page,
+    `Debrid ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
+    [],
+  )
+  const section = page.getByRole('region', { name: 'Serviço de debrid' })
+  await expect(section).toContainText(
+    'Só um Dono da Casa pode trocar ou remover.',
+  )
+  await section.getByLabel('Serviço').selectOption('torbox')
+  await section.getByLabel('Chave do serviço').fill('fake-tv-debrid-token')
+  await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
+  await expect(notice(page)).toHaveText('Serviço de debrid salvo.')
+  await expect(section).toContainText('TorBox configurado em')
+  await expect(section).not.toContainText('fake-tv-debrid-token')
+  await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
+  await snap(page, info, 'casa-debrid-configurado')
+
+  const credential = await engineRun(
+    (engine) =>
+      engine.run(householdDebridCredential({ household: slug }), {
+        owner: 'bruno',
+      }),
+    { FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key' },
+  )
+  expect(credential).toEqual({
+    service: 'torbox',
+    key: 'fake-tv-debrid-token',
+  })
+
+  await section.getByRole('button', { name: 'Remover chave' }).click()
+  await expect(notice(page)).toHaveText('Chave do serviço removida.')
+  await expect(section).not.toContainText('TorBox configurado em')
+  await snap(page, info, 'casa-debrid-removido')
 })
 
 test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa', async ({
