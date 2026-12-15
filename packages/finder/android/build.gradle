@@ -8,6 +8,7 @@ android {
     compileSdk 36
     testOptions { unitTests.includeAndroidResources = true }
     buildFeatures { buildConfig true }
+    testOptions.unitTests.includeAndroidResources = true
     defaultConfig {
         applicationId 'cloud.temestudo.finder'
         minSdk 24

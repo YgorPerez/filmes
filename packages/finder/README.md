@@ -41,3 +41,20 @@ The Android application derives from [Finder TV at 45352e0](https://github.com/Y
 - The shared TypeScript and React Native Web UI is new. The web build does not import the GPL Kotlin code. React, React Native TV and Hermes declare MIT licenses. Gradle tooling is separate from the APK.
 
 Distribute the combined Android app under GPLv3. Keep attribution, license text, change notices and warranty disclaimer. Alongside every download provide equivalent access at no extra charge to complete corresponding source for that exact build, including shared client, modifications, dependencies requiring source, lockfile and build/install scripts. Include installation information where GPLv3 section 6 requires it. Before publishing, check all packaged third-party licenses and notices, verify source availability for recipients even if this repository is private, and clear any incompatible distribution terms. A debug build is not release clearance.
+
+## Android channels (#1866)
+
+The permanent [stable APK](https://finder.temestudo.cloud/android/estavel/Finder.apk) and [test APK](https://finder.temestudo.cloud/android/teste/Finder.apk) have matching [stable](https://finder.temestudo.cloud/android/estavel/) and [test](https://finder.temestudo.cloud/android/teste/) history pages. A channel starts empty (404). The pages include earlier test builds and link each APK to its corresponding source. Both channels use one package, certificate and global sequence of increasing version codes. Changing back to stable waits for a newer stable build.
+
+Run from this package with SDK build-tools 36.0.0. Bump both version fields in android/build.gradle. Build with the four original signing variables above in a private environment. Keep the keystore outside the checkout. Clear the signing environment before staging. Supply the trusted previous full APK and a separately reviewed complete source archive as described under Provenance. Never archive a working directory. The automated archive checks cannot establish completeness or detect every secret.
+
+```sh
+(cd android && ./gradlew assembleRelease)
+node distribution/channels.ts test "$ROOT" "$PREVIOUS" android/build/outputs/apk/release/Finder-release.apk "$SOURCE_TAR_GZ"
+# Only after separate approval for this exact tested version code
+node distribution/channels.ts promote "$ROOT" "$PREVIOUS" "$CODE"
+```
+
+ROOT is a local distribution tree outside the checkout. Retain its numbered directories. For deployment, copy only the new numbered directory to /opt/filmes/android/ on the Finder host, then atomically replace only the approved relative symlink (teste or estavel) with its local target. Keep directories readable and traversable by Nginx. Do not follow links when copying. Verify versions.json, Finder.apk and source.tar.gz against the local hashes. No release is part of the website deploy.
+
+Run `bash distribution/test.sh` to exercise both channels in a temporary directory with disposable keys. Its miniature signed packages test distribution only. Use the Android tests above for the legacy data fixture and the prompt. Before rollout, upgrade an installed full build without clearing storage, verify the paired Casa and quality settings, and confirm a pending viewing survives offline and syncs once after reconnection.
