@@ -403,8 +403,20 @@ const viewing = Effect.fnUntraced(function* (
   })).person
 })
 
+// A device proves its grant. A personal session only ever speaks for
+// its signed-in member. Recheck membership inside each write transaction.
+type PlaybackAccess = string | { household: string }
+
+const playbackViewers = Effect.fnUntraced(function* (access: PlaybackAccess) {
+  if (typeof access === 'string') return yield* paired(access)
+  yield* signedIn
+  const owner = yield* requester
+  const h = yield* visible(access.household, owner)
+  return { h, members: [owner], target: true }
+})
+
 export const tvWatched = Effect.fnUntraced(function* (
-  token: string,
+  access: PlaybackAccess,
   film: string,
   viewers: readonly TvViewer[],
   day?: string,
@@ -415,7 +427,7 @@ export const tvWatched = Effect.fnUntraced(function* (
     { author: ENGINE_AUTHOR, message: 'record TV viewing' },
     (db) =>
       Effect.gen(function* () {
-        const { members } = yield* paired(token)
+        const { members } = yield* playbackViewers(access)
         const watched = reportedDay(day, today)
         if (watched === null)
           return yield* engineError(
@@ -454,7 +466,7 @@ export const tvWatched = Effect.fnUntraced(function* (
 })
 
 export const tvPosition = Effect.fnUntraced(function* (
-  token: string,
+  access: PlaybackAccess,
   person: string,
   film: string,
   position: number,
@@ -464,7 +476,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     { author: ENGINE_AUTHOR, message: 'save TV playback position' },
     (db) =>
       Effect.gen(function* () {
-        const { h, members, target } = yield* paired(token)
+        const { h, members, target } = yield* playbackViewers(access)
         const viewer = members.find((member) => member.slug === person)
         if (!target || !viewer) return yield* denied()
         if (

@@ -1,3 +1,4 @@
+import { hasFilmSource } from './households'
 import {
   contentNotes,
   type ContentNotes,
@@ -8,6 +9,8 @@ import {
   favoritedBy,
   filmPage,
   playbackPosition,
+  audioProfile,
+  listHouseholds,
   friendsWatched,
   listsWithFilm,
   watchProviders,
@@ -353,12 +356,35 @@ async function filmPageFor(
       : await run(filmPage({ id, viewer }), { owner: viewer })
   if (outcome.exitCode === 0) {
     const page = outcome.output
-    if (viewer && page.viewer && process.env.FILMES_PLAYBACK_SOURCES) {
-      const saved = await run(playbackPosition(id), { owner: viewer })
-      if (saved.exitCode === 0 && saved.output)
+    if (
+      viewer &&
+      page.viewer &&
+      page.kind === 'film' &&
+      process.env.FILMES_PLAYBACK_SOURCES
+    ) {
+      const owner = { owner: viewer }
+      const [saved, houses, audio] = await Promise.all([
+        run(playbackPosition(id), owner),
+        run(listHouseholds({}), owner),
+        run(audioProfile({ person: viewer }), owner),
+      ])
+      if (houses.exitCode !== 0 || saved.exitCode !== 0 || audio.exitCode !== 0)
+        return page
+      const household =
+        saved.output?.household ??
+        houses.output.households.find((h) => hasFilmSource(h.household, id))
+          ?.household
+      if (household)
         return {
           ...page,
-          viewer: { ...page.viewer, playbackPosition: saved.output },
+          viewer: {
+            ...page.viewer,
+            playbackPosition: {
+              household,
+              position: saved.output?.position ?? 0,
+              profile: audio.output.profile,
+            },
+          },
         }
     }
     return page
