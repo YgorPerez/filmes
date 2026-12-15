@@ -1,4 +1,3 @@
-import { parseMarkdown, isMapping, formatMarkdown } from '../../data/yaml.ts'
 import { PEOPLE_FOLDER } from '../../people/people.ts'
 import { SESSIONS_FOLDER } from '../../sessions/file.ts'
 import { Effect } from 'effect'
@@ -10,7 +9,10 @@ import {
   type PersonAccess,
   DataStore,
 } from '../../data/DataStore.ts'
-import { readHouseholds } from '../../households/Household.ts'
+import {
+  readHouseholds,
+  withoutHouseholdLogin,
+} from '../../households/Household.ts'
 import { zipStored } from '../../imports/zip.ts'
 import { AccountAccess, Run } from '../../runtime/Run.ts'
 import type { EngineServices } from '../../runtime/Engine.ts'
@@ -246,17 +248,8 @@ const documentsOf = (mine: Mine) =>
       for (const path of yield* store.list(prefix)) {
         if (!owns(path, mine)) continue
         let content = yield* store.readBytes(path)
-        if (content && kind === 'households') {
-          const { frontmatter, body } = yield* parseMarkdown(
-            path,
-            new TextDecoder().decode(content),
-          )
-          if (isMapping(frontmatter) && frontmatter.has('household_login')) {
-            const fields = new Map(frontmatter)
-            fields.delete('household_login')
-            content = new TextEncoder().encode(formatMarkdown(fields, body))
-          }
-        }
+        if (content && kind === 'households')
+          content = yield* withoutHouseholdLogin(path, content)
         if (content !== null) documents.push({ path, kind, content })
       }
     return documents

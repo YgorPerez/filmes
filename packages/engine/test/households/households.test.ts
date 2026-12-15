@@ -24,6 +24,7 @@ import {
   recordFeedback,
   unmarkHouseholdEpisodes,
   addHouseholdMember,
+  type DebridService,
   type EngineServices,
   type Run,
   createHousehold,
@@ -377,9 +378,9 @@ describe('collection', () => {
       AS_BRUNO,
     )
 
-    expect((await progressOfCasa(fixture)).shows.map((s) => s.last.code)).toEqual([
-      'T1E1',
-    ])
+    expect(
+      (await progressOfCasa(fixture)).shows.map((s) => s.last.code),
+    ).toEqual(['T1E1'])
   })
 
   test('marking "pela Casa" marks every member, and the undo takes it back', async () => {
@@ -805,10 +806,8 @@ describe('households', () => {
 
 // The Casa's debrid service and key (#1812): encrypted, write-only, out of the export, and gone with the Casa.
 const DEBRID_KEY = 'fake-debrid-key-for-tests'
-const debrid = (
-  service: 'torbox' | 'real-debrid' | 'alldebrid' | 'premiumize',
-  key = DEBRID_KEY,
-) => setHouseholdDebrid({ household: CASA, service, key })
+const debrid = (service: DebridService, key = DEBRID_KEY) =>
+  setHouseholdDebrid({ household: CASA, service, key })
 const DEBRID_ENV = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
 const readDebrid = (fixture: Fixture) =>
   fixture.ok(readHouseholdDebrid(casa), DEBRID_ENV, AS_BRUNO)

@@ -14,7 +14,7 @@ const SIZED = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w\d+|original)(\/.+)$/
 
 /** The `srcset` of a TMDB URL at each width of its kind; `undefined` for
  * a URL that is not TMDB's, which is left as it is. */
-export function tmdbSrcSet(src: string, kind: TmdbImageKind) {
+function tmdbSrcSet(src: string, kind: TmdbImageKind) {
   const match = SIZED.exec(src)
   if (match === null) return undefined
   const [, base, file] = match
@@ -52,10 +52,10 @@ export function TmdbImage({
   kind: TmdbImageKind
   /** The slot's width, as the `sizes` attribute (`"(min-width: 560px)
    * 180px, 112px"`). */
-  sizes: string
+  sizes?: string
   load?: ImageLoad
 }) {
-  const srcSet = tmdbSrcSet(src, kind)
+  const srcSet = sizes ? tmdbSrcSet(src, kind) : undefined
   return (
     <img
       {...rest}
@@ -65,7 +65,7 @@ export function TmdbImage({
       {...BOX[kind]}
       decoding="async"
       loading={load === 'lazy' ? 'lazy' : 'eager'}
-      fetchPriority={load === 'priority' ? 'high' : undefined}
+      fetchPriority={load === 'priority' ? 'high' : rest.fetchPriority}
     />
   )
 }

@@ -1,4 +1,4 @@
-import { tmdbSrcSet } from './tmdb-image'
+import { TmdbImage } from './tmdb-image'
 import { coverWordStyle, predictedText } from './nota'
 import { cx } from './cx'
 import type { ReactNode } from 'react'
@@ -23,7 +23,6 @@ export function Poster({
   priority?: boolean
   className?: string
 }) {
-  const srcSet = src && sizes ? tmdbSrcSet(src, 'poster') : undefined
   return (
     <div
       className={cx(
@@ -32,16 +31,13 @@ export function Poster({
       )}
     >
       {src ? (
-        <img
+        <TmdbImage
           src={src}
           alt=""
-          srcSet={srcSet}
-          sizes={srcSet ? sizes : undefined}
-          width={342}
-          height={513}
-          decoding="async"
-          loading={priority ? 'eager' : 'lazy'}
-          fetchPriority={priority ? 'high' : 'auto'}
+          kind="poster"
+          sizes={sizes}
+          load={priority ? 'priority' : 'lazy'}
+          fetchPriority="auto"
           className="size-full object-cover"
         />
       ) : (
