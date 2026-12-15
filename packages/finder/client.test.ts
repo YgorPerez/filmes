@@ -83,3 +83,52 @@ await test('a ready TV accepts one film selection and disconnect clears permissi
   remote.start('tt9000103')
   assert.deepEqual(sent, [{ type: 'start', film: 'tt9000102', nonce: 'first' }])
 })
+
+await test('returning from Google keeps the code until approval and opens the chosen Casa', async () => {
+  let approved = false
+  const client = finderClient(async (action) => {
+    if (action === 'codigo')
+      return {
+        code: 'ABCDEFGH',
+        url: 'https://finder.example/tv?codigo=ABCDEFGH&celular=sim',
+      }
+    if (action === 'token') return approved ? {} : { status: 'pending' }
+    if (action === 'perfis' && approved)
+      return {
+        household: 'casa-do-bruno',
+        profiles: [{ person: 'bruno', name: 'Bruno' }],
+      }
+    throw Object.assign(new Error('Pair this device'), { code: 'pair' })
+  })
+  const start = await client.home()
+  assert.equal(start.kind, 'pair')
+  assert.equal(
+    start.url,
+    'https://finder.example/tv?codigo=ABCDEFGH&celular=sim',
+  )
+  assert.deepEqual(await client.resume(start), start)
+  approved = true
+  assert.deepEqual(await client.resume(start), {
+    kind: 'profiles',
+    household: 'casa-do-bruno',
+    profiles: [{ person: 'bruno', name: 'Bruno' }],
+  })
+})
+
+await test('returning after expiry offers a fresh challenge', async () => {
+  const client = finderClient(async (action) => {
+    if (action === 'codigo')
+      return {
+        code: 'BCDEFGHJ',
+        url: 'https://finder.example/tv?codigo=BCDEFGHJ&celular=sim',
+      }
+    throw Object.assign(new Error('Pair this device'), { code: 'pair' })
+  })
+  const next = await client.resume({
+    kind: 'pair',
+    code: 'ABCDEFGH',
+    url: 'https://finder.example/tv?codigo=ABCDEFGH&celular=sim',
+  })
+  assert.equal(next.kind, 'pair')
+  assert.equal(next.code, 'BCDEFGHJ')
+})

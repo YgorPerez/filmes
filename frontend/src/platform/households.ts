@@ -1218,6 +1218,7 @@ const expired = () => response({ error: 'expired' }, 410)
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
 const lifetime = 600
 type Pending = {
+  phone: boolean
   target: boolean
   client: string
   expires: number
@@ -1253,7 +1254,7 @@ function start(
   exchange: Exchange,
   origin: string,
   client: string,
-  target: boolean,
+  device: string | null,
 ) {
   prune(exchange)
   const { pending, now } = exchange
@@ -1262,14 +1263,16 @@ function start(
     return response({ error: 'busy' }, 429)
   const code = newCode(pending)
   const pollToken = randomBytes(32).toString('base64url')
+  const phone = device === 'android-phone'
   pending.set(code, {
-    target,
+    phone,
+    target: device === 'android-tv',
     client,
     expires: now() + lifetime * 1000,
     pollToken,
     confirming: false,
   })
-  const url = origin + '/tv?codigo=' + code
+  const url = origin + '/tv?codigo=' + code + (phone ? '&celular=sim' : '')
   return response({
     code,
     pollToken,
@@ -1315,7 +1318,9 @@ async function confirm(
     })
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
     entry.grant = paired.output
-    return destination(householdPath(household) + '?feito=tv')
+    return destination(
+      householdPath(household) + (entry.phone ? '?feito=celular' : '?feito=tv'),
+    )
   } finally {
     entry.confirming = false
   }
@@ -1330,8 +1335,8 @@ export function tvPairing(now: () => number = Date.now) {
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
-    start: (origin: string, client: string, target = false) =>
-      start(exchange, origin, client, target),
+    start: (origin: string, client: string, device: string | null = null) =>
+      start(exchange, origin, client, device),
     poll: (token: string) => poll(exchange, token),
     confirm: (
       code: string,
@@ -1652,7 +1657,7 @@ export async function tvRequest(
       ? exchange.start(
           origin,
           clientIpHash(request),
-          request.headers.get('x-finder-device') === 'android-tv',
+          request.headers.get('x-finder-device'),
         )
       : response({ error: 'unavailable' }, 503)
   if (action === 'resolver' && owner && !request.headers.has('authorization')) {

@@ -28,7 +28,6 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     @ReactMethod fun view(body: String) {
-        if (!reactApplicationContext.isTelevision()) return
         val activity = reactApplicationContext.currentActivity ?: return
         activity.startActivity(Intent(activity, ViewingActivity::class.java).putExtra("viewing", body))
     }
@@ -48,8 +47,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     private fun request(action: String, token: String?, body: String? = null): Pair<Int, String> {
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action")
-        if (action == "codigo" && reactApplicationContext.isTelevision())
-            builder.header("X-Finder-Device", "android-tv")
+        if (action == "codigo")
+            builder.header("X-Finder-Device", if (reactApplicationContext.isTelevision()) "android-tv" else "android-phone")
         token?.let { builder.header("Authorization", "Bearer $it") }
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
         return client.newCall(builder.build()).execute().use { it.code to it.body?.string().orEmpty() }
@@ -81,7 +80,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 val result = JSONObject(data)
                 when (action) {
-                    "codigo" -> pending = result.remove("pollToken") as String
+                    "codigo" -> {
+                        val screen = pairingScreen(result, reactApplicationContext.isTelevision())
+                        pending = result.getString("pollToken")
+                        promise.resolve(screen.toString())
+                        return@execute
+                    }
                     "token" -> if (status == 200) {
                         store.pair(result.getString("deviceToken"))
                         pending = null

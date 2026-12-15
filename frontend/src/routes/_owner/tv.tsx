@@ -7,11 +7,14 @@ import { pendingShape } from '#/ui/page-pending'
 export const Route = createFileRoute('/_owner/tv')({
   validateSearch: ({
     codigo,
+    celular,
     erro,
   }): {
+    celular: 'sim' | undefined
     codigo: string | undefined
     erro: 'codigo' | 'casa' | 'limite' | undefined
   } => ({
+    celular: celular === 'sim' ? 'sim' : undefined,
     codigo:
       typeof codigo === 'string' && /^[A-HJ-NP-Z]{8}$/.test(codigo)
         ? codigo
@@ -28,10 +31,11 @@ export const Route = createFileRoute('/_owner/tv')({
 })
 
 function TvPage() {
-  const { codigo, erro } = Route.useSearch()
+  const { codigo, erro, celular } = Route.useSearch()
   return (
     <TvPairingScreen
       households={Route.useLoaderData()}
+      phone={celular === 'sim'}
       code={codigo ?? ''}
       error={erro}
     />

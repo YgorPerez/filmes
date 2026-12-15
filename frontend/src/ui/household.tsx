@@ -2233,18 +2233,24 @@ const pairingErrors = {
 }
 
 export function TvPairingScreen({
+  phone = false,
   households,
   code,
   error,
 }: {
   households: HouseholdEntry[] | null
   code: string
+  phone?: boolean
   error: keyof typeof pairingErrors | undefined
 }) {
   return (
     <Screen
-      title="Conectar o Finder TV"
-      lead="Confira o código na tela da sua TV e escolha a Casa de quem vai assistir."
+      title={phone ? 'Conectar este celular' : 'Conectar o Finder TV'}
+      lead={
+        phone
+          ? 'Confira o código no app Finder e escolha a Casa de quem vai assistir.'
+          : 'Confira o código na tela da sua TV e escolha a Casa de quem vai assistir.'
+      }
       back={{ href: '/casas', label: 'Casas' }}
     >
       {error && <Alert>{pairingErrors[error]}</Alert>}
@@ -2252,7 +2258,10 @@ export function TvPairingScreen({
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : households.length === 0 ? (
         <>
-          <p>Crie uma Casa para escolher quem pode assistir na TV.</p>
+          <p>
+            Crie uma Casa para escolher quem pode assistir{' '}
+            {phone ? 'no celular' : 'na TV'}.
+          </p>
           <AppLink
             href={NEW_HOUSEHOLD_PATH}
             className={buttonClass({ className: 'self-start' })}
@@ -2261,7 +2270,7 @@ export function TvPairingScreen({
           </AppLink>
         </>
       ) : (
-        <TvPairingForm households={households} code={code} />
+        <TvPairingForm phone={phone} households={households} code={code} />
       )}
     </Screen>
   )
@@ -2270,7 +2279,9 @@ export function TvPairingScreen({
 function TvPairingForm({
   households,
   code,
+  phone,
 }: {
+  phone: boolean
   households: HouseholdEntry[]
   code: string
 }) {
@@ -2283,7 +2294,7 @@ function TvPairingForm({
       {(busy) => (
         <>
           <label className="flex flex-col gap-xs">
-            Código da TV
+            {phone ? 'Código do celular' : 'Código da TV'}
             <input
               className={`${FIELD} uppercase tracking-widest`}
               name="codigo"
@@ -2292,6 +2303,7 @@ function TvPairingForm({
               required
               minLength={8}
               maxLength={8}
+              readOnly={phone && Boolean(code)}
               defaultValue={code}
             />
           </label>
@@ -2308,23 +2320,30 @@ function TvPairingForm({
               ))}
             </select>
           </label>
-          <label className="flex min-h-touch cursor-pointer items-center gap-md">
-            <input
-              type="checkbox"
-              name="receptor"
-              value="sim"
-              className="size-6 shrink-0 accent-ink"
-            />
-            É uma Android TV ou Fire TV Stick e pode receber comandos após
-            confirmação na tela.
-          </label>
+          {!phone && (
+            <label className="flex min-h-touch cursor-pointer items-center gap-md">
+              <input
+                type="checkbox"
+                name="receptor"
+                value="sim"
+                className="size-6 shrink-0 accent-ink"
+              />
+              É uma Android TV ou Fire TV Stick e pode receber comandos após
+              confirmação na tela.
+            </label>
+          )}
           <p className="text-body-m text-fg-2">
-            Quem usar esta TV poderá ver as sugestões de cada pessoa da Casa e
-            registrar filmes e notas em nome dela. Você pode desconectar a TV na
-            página da Casa.
+            Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
+            sugestões de cada pessoa da Casa e registrar filmes e notas em nome
+            dela. Você pode desconectar {phone ? 'o celular' : 'a TV'} na página
+            da Casa.
           </p>
           <Button type="submit" disabled={busy}>
-            <BusyLabel busy={busy} label="Conectar TV" pending="Conectando…" />
+            <BusyLabel
+              busy={busy}
+              label={phone ? 'Conectar celular' : 'Conectar TV'}
+              pending="Conectando…"
+            />
           </Button>
         </>
       )}
