@@ -125,36 +125,7 @@ test(
     ).toBeVisible()
     await snap(page, info, 'profiles')
     await expect(page.getByRole('checkbox', { name: 'Iara' })).toBeVisible()
-    await page.getByRole('checkbox', { name: 'Iara', exact: true }).check()
-    await page.getByRole('button', { name: 'Ver sugestões' }).click()
-    await expect(
-      page.getByRole('heading', { name: 'Prateleiras de Iara' }),
-    ).toBeVisible()
-    await expect(page.getByRole('listitem').first()).toBeVisible()
-    await snap(page, info, 'shelves')
-    await page.goBack()
-    await expect(
-      page.getByRole('heading', { name: 'Quem está assistindo?' }),
-    ).toBeVisible()
-    await page.getByRole('checkbox', { name: 'Iara' }).check()
-    await page.getByRole('checkbox', { name: 'Teo' }).check()
-    await page.getByRole('button', { name: 'Ver sugestões' }).click()
-    await expect(
-      page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
-    ).toBeVisible()
-    await snap(page, info, 'group')
-    const session = new URL(page.url()).searchParams.get('sessao')!
-    const draft = await engineRun((engine) =>
-      engine.run(sessionRequestEditDraft(session)),
-    )
-    expect(draft.attendees).toEqual(['iara', 'teo'])
-    await page.locator('ol a').first().click()
-    await expect(
-      page.getByRole('button', { name: 'Reproduzir filme' }),
-    ).toBeVisible()
-    await snap(page, info, 'film')
-    await page.goBack()
-    expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+    await checkProfileShelves(page, info)
     await page.goto('/perfis?pessoa=vera')
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
@@ -184,3 +155,36 @@ test(
     ).toBeVisible()
   },
 )
+
+async function checkProfileShelves(page: Page, info: TestInfo) {
+  await page.getByRole('checkbox', { name: 'Iara', exact: true }).check()
+  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Prateleiras de Iara' }),
+  ).toBeVisible()
+  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await snap(page, info, 'shelves')
+  await page.goBack()
+  await expect(
+    page.getByRole('heading', { name: 'Quem está assistindo?' }),
+  ).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Iara' }).check()
+  await page.getByRole('checkbox', { name: 'Teo' }).check()
+  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
+  ).toBeVisible()
+  await snap(page, info, 'group')
+  const session = new URL(page.url()).searchParams.get('sessao')!
+  const draft = await engineRun((engine) =>
+    engine.run(sessionRequestEditDraft(session)),
+  )
+  expect(draft.attendees).toEqual(['iara', 'teo'])
+  await page.locator('ol a').first().click()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toBeVisible()
+  await snap(page, info, 'film')
+  await page.goBack()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+}

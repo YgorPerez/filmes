@@ -666,6 +666,28 @@ export const tvWatched = Effect.fnUntraced(function* (
   )
 })
 
+function updatedPositions(
+  viewer: Person,
+  film: string,
+  household: string,
+  position: number,
+) {
+  const positions = (viewer.playbackPositions ?? []).filter(
+    (entry) => entry.film !== film,
+  )
+  if (position) positions.push({ film, household, position })
+  return positions
+}
+
+const isBrowser = (access: PlaybackAccess) =>
+  typeof access !== 'string' && 'browser' in access
+
+const validFilmPosition = (film: string, position: number) =>
+  /^tt\d{7,10}$/.test(film) &&
+  Number.isSafeInteger(position) &&
+  position >= 0 &&
+  position <= 2147483647
+
 export const tvPosition = Effect.fnUntraced(function* (
   access: PlaybackAccess,
   person: string | readonly string[],
@@ -679,10 +701,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     (db) =>
       Effect.gen(function* () {
         const attendees = typeof person === 'string' ? [person] : person
-        if (
-          typeof person !== 'string' &&
-          (typeof access === 'string' || !('browser' in access))
-        )
+        if (typeof person !== 'string' && !isBrowser(access))
           return yield* denied()
         const { h, members, target } = yield* playbackViewers(
           access,
@@ -690,21 +709,16 @@ export const tvPosition = Effect.fnUntraced(function* (
           session,
         )
         if (!target || !includesAll(members, attendees)) return yield* denied()
-        if (
-          !/^tt\d{7,10}$/.test(film) ||
-          !Number.isSafeInteger(position) ||
-          position < 0 ||
-          position > 2147483647
-        )
-          return yield* invalid()
+        if (!validFilmPosition(film, position)) return yield* invalid()
         yield* targetLabel(db, film)
         for (const viewer of members) {
           if (!attendees.includes(viewer.slug)) continue
-          const playbackPositions = (viewer.playbackPositions ?? []).filter(
-            (entry) => entry.film !== film,
+          const playbackPositions = updatedPositions(
+            viewer,
+            film,
+            h.slug,
+            position,
           )
-          if (position)
-            playbackPositions.push({ film, household: h.slug, position })
           yield* savePerson({ ...viewer, playbackPositions })
         }
         return { film, position }

@@ -6,7 +6,7 @@ import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { PosterCard } from '#/ui/ds/poster'
+import { FilmCard } from '#/ui/home'
 import { Option } from '#/ui/ds/option'
 import { Button } from '#/ui/ds/button'
 import { FilmPlayer } from '#/ui/film-watch'
@@ -114,6 +114,8 @@ function SharedLogin() {
   )
 }
 
+const viewerNames = new Intl.ListFormat('pt-BR')
+
 function ProfileShelves({
   household,
   selected,
@@ -124,7 +126,7 @@ function ProfileShelves({
   const { filme } = Route.useSearch()
   const { viewers, session, shelves } = selected
   const first = viewers[0]!
-  const names = new Intl.ListFormat('pt-BR').format(viewers.map((v) => v.name))
+  const names = viewerNames.format(viewers.map((v) => v.name))
   const path =
     '/perfis?' +
     (session
@@ -162,6 +164,18 @@ function ProfileShelves({
         />
       </>
     )
+  return <Suggestions selected={selected} names={names} path={path} />
+}
+
+function Suggestions({
+  selected,
+  names,
+  path,
+}: {
+  selected: NonNullable<View['selected']>
+  names: string
+  path: string
+}) {
   return (
     <>
       <AppLink
@@ -175,7 +189,9 @@ function ProfileShelves({
         Trocar perfis
       </AppLink>
       <h1 className="text-display font-stretch-condensed">
-        {session ? 'Sugestões para ' + names : 'Prateleiras de ' + names}
+        {selected.session
+          ? 'Sugestões para ' + names
+          : 'Prateleiras de ' + names}
       </h1>
       {selected.shelves.length === 0 && (
         <p>Ainda não há Prateleiras para este perfil.</p>
@@ -193,9 +209,9 @@ function ProfileShelves({
               </ol>
             )}
             card={(film, priority) => (
-              <PosterCard
+              <FilmCard
                 href={path + '&filme=' + film.id}
-                film={{ ...film, posterUrl: film.poster }}
+                film={{ ...film, predicted: null, confidence: null }}
                 priority={priority}
               />
             )}

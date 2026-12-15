@@ -200,6 +200,46 @@ function watched(video: HTMLVideoElement) {
   return video.duration > 0 && video.currentTime > video.duration * 0.9
 }
 
+function RatingPrompt({
+  viewer,
+  rate,
+  skipViewer,
+}: {
+  viewer: { person: string; name: string } | undefined
+  rate: (rating: number) => void
+  skipViewer: () => void
+}) {
+  return (
+    <ViewerRating
+      viewer={viewer}
+      scale={(label) => <RatingScale label={label} onRate={rate} />}
+      skip={(label) => (
+        <Button variant="quiet" onClick={skipViewer}>
+          {label}
+        </Button>
+      )}
+    />
+  )
+}
+
+async function reportViewing(
+  props: FilmPlayerProps,
+  viewers: readonly { person: string }[],
+  index: number,
+  day?: string,
+  rating?: number,
+) {
+  const response = await post(props, 'assistida', {
+    viewers: viewers.map(({ person }, i) => ({
+      person,
+      rating: i === index ? rating : undefined,
+    })),
+    day,
+  })
+  const { watched } = (await response.json()) as { watched: string }
+  return watched
+}
+
 function useViewing(props: FilmPlayerProps) {
   const reported = useRef(false)
   const [day, setDay] = useState<string>()
@@ -212,14 +252,7 @@ function useViewing(props: FilmPlayerProps) {
     setSaving(true)
     setRetry(false)
     try {
-      const response = await post(props, 'assistida', {
-        viewers: viewers.map(({ person }, i) => ({
-          person,
-          rating: i === index ? rating : undefined,
-        })),
-        day,
-      })
-      const { watched } = (await response.json()) as { watched: string }
+      const watched = await reportViewing(props, viewers, index, day, rating)
       if (rating) setIndex(index + 1)
       else setDay(watched)
       setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
@@ -251,19 +284,10 @@ function useViewing(props: FilmPlayerProps) {
         )}
         {day && (
           <div className="w-full" inert={saving}>
-            <ViewerRating
+            <RatingPrompt
               viewer={viewers[index]}
-              scale={(label) => (
-                <RatingScale
-                  label={label}
-                  onRate={(rating) => void record(rating)}
-                />
-              )}
-              skip={(label) => (
-                <Button variant="quiet" onClick={() => setIndex(index + 1)}>
-                  {label}
-                </Button>
-              )}
+              rate={(rating) => void record(rating)}
+              skipViewer={() => setIndex(index + 1)}
             />
           </div>
         )}

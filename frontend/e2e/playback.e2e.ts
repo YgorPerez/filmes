@@ -1,4 +1,6 @@
+import type { Page } from '@playwright/test'
 import {
+  editSessionAttendees,
   personRate,
   personView,
   setHouseholdLogin,
@@ -257,7 +259,36 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   expect(
     await engineRun((engine) => engine.run(sessionTonight(session))),
   ).toMatchObject({ film })
-  for (const person of ['vera', 'bruno']) {
+  await rejectForgedViewers(page, origin, household, film, session)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+  })
+  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
+  await expect(prompt).toBeVisible()
+  await snap(page, info, 'group-rating')
+  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await expect(page.getByRole('group', { name: 'Nota de Teo' })).toBeVisible()
+  await page.getByRole('button', { name: 'Pular nota' }).click()
+  await expect(page.getByRole('group', { name: 'Nota de Teo' })).toHaveCount(0)
+  await expectGroupRatings(film)
+  await page.goBack()
+  await expect(
+    page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
+  ).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+
+  await rejectStaleGroup(page, origin, household)
+})
+
+async function rejectForgedViewers(
+  page: Page,
+  origin: string,
+  household: string,
+  film: string,
+  session: string,
+) {
+  for (const person of ['vera', 'bruno', 'teo']) {
     const forged = await page.request.post('/api/casa/assistida', {
       headers: { origin },
       data: {
@@ -270,17 +301,46 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
     })
     expect(forged.status()).toBe(400)
   }
-  await video.evaluate((v: HTMLVideoElement) => {
-    v.pause()
-    v.currentTime = 56
+}
+
+async function rejectStaleGroup(page: Page, origin: string, household: string) {
+  // Only an attending Dono can change the session in a second tab.
+  await page.goto('/perfis')
+  for (const name of ['Bruno', 'Teo'])
+    await page.getByRole('checkbox', { name }).check()
+  await page.getByRole('button', { name: 'Ver sugestões' }).click()
+  await page.locator('ol a').first().click()
+  const current = new URL(page.url()).searchParams
+  const stale = {
+    household,
+    film: current.get('filme')!,
+    session: current.get('sessao')!,
+    attendees: ['bruno', 'teo'],
+  }
+  const resolved = await page.request.post('/api/casa/resolver', {
+    headers: { origin },
+    data: stale,
   })
-  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
-  await expect(prompt).toBeVisible()
-  await snap(page, info, 'group-rating')
-  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
-  await expect(page.getByRole('group', { name: 'Nota de Teo' })).toBeVisible()
-  await page.getByRole('button', { name: 'Pular nota' }).click()
-  await expect(page.getByRole('group', { name: 'Nota de Teo' })).toHaveCount(0)
+  expect(resolved.ok()).toBe(true)
+  await engineRun((engine) =>
+    engine.run(editSessionAttendees(stale.session, ['bruno', 'iara']), {
+      owner: 'bruno',
+    }),
+  )
+  for (const [action, report] of [
+    ['posicao', { position: 14000 }],
+    ['assistida', { viewers: [{ person: 'bruno' }, { person: 'teo' }] }],
+    ['resolver', {}],
+  ] as const) {
+    const response = await page.request.post('/api/casa/' + action, {
+      headers: { origin },
+      data: { ...stale, ...report },
+    })
+    expect(response.status(), action).toBe(400)
+  }
+}
+
+async function expectGroupRatings(film: string) {
   for (const person of ['iara', 'teo', 'bruno', 'vera']) {
     const { seen } = await engineRun((engine) => engine.run(personView(person)))
     const records = seen.filter(
@@ -290,9 +350,4 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
       person === 'iara' ? [4.5] : person === 'teo' ? [null] : [],
     )
   }
-  await page.goBack()
-  await expect(
-    page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
-  ).toBeVisible()
-  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
-})
+}
