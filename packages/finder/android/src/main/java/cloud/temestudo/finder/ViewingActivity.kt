@@ -63,7 +63,8 @@ open class ViewingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (token == null) return finish()
+        val offline = !isTelevision() && session.optBoolean("offline")
+        if (!offline && token == null) return finish()
         status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
         if (!isTelevision()) {
             if (!session.has("film")) return finish()
@@ -72,17 +73,31 @@ open class ViewingActivity : Activity() {
                 hide(WindowInsetsCompat.Type.systemBars())
             }
             video = PhoneVideo(this, ::remember)
+            val layout = FrameLayout(this).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            }
+            setContentView(layout)
+            val film = session.getString("film")
+            if (offline) {
+                val file = DownloadStore(this).file(session.getString("person"), film) ?: return finish()
+                status.visibility = View.GONE
+                video.setOnErrorListener { _, _, _ ->
+                    status.text = "Não foi possível reproduzir o filme baixado."
+                    status.visibility = View.VISIBLE
+                    true
+                }
+                video.setVideoPath(file.absolutePath)
+                video.start()
+                return
+            }
             sourceButton = Button(this).apply {
                 isAllCaps = false
                 setOnClickListener { chooseSource() }
             }
-            setContentView(FrameLayout(this).apply {
-                setBackgroundColor(android.graphics.Color.BLACK)
-                addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-                addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-                addView(sourceButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
-            })
-            play(session.getString("film"))
+            layout.addView(sourceButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+            play(film)
             return
         }
         val layout = LinearLayout(this).apply {

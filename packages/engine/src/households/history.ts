@@ -1,6 +1,6 @@
-import { searchCatalog } from '../catalog/search.ts'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { Effect } from 'effect'
+import { searchCatalog } from '../catalog/search.ts'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { DEFAULT_AUDIO_PROFILE } from '../people/audio-profile.ts'
@@ -31,6 +31,8 @@ import { textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
 import {
+  type Household,
+  readHouseholds,
   readHouseholdFile,
   tvGrants,
   withTvGrants,
@@ -216,9 +218,17 @@ const paired = Effect.fnUntraced(function* (token: string) {
   const hash = digest(token)
   const grant = [...tvGrants(h)].find(([, g]) => g.hash === hash)
   if (!grant) return yield* denied()
+  return {
+    h,
+    members: yield* currentMembers(h),
+    id: grant[0],
+    target: grant[1].target,
+  }
+})
+
+const currentMembers = Effect.fnUntraced(function* (h: Household) {
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
-  const members = h.members.flatMap((slug) => people.get(slug) ?? [])
-  return { h, members, id: grant[0], target: grant[1].target }
+  return h.members.flatMap((slug) => people.get(slug) ?? [])
 })
 
 const includesAll = (members: readonly Person[], people: readonly string[]) =>
@@ -228,11 +238,111 @@ const includesAll = (members: readonly Person[], people: readonly string[]) =>
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   const { h, members, id, target } = yield* paired(token)
+  return { id, target, ...profileList(h, members) }
+})
+
+const loginDenied = () =>
+  engineError('invalid_usage', 'Confira o identificador e a senha da Casa.')
+const identifierHash = (value: string) =>
+  createHash('sha256').update(value.trim().toLowerCase()).digest('hex')
+const derive = (password: string, salt: string) =>
+  Effect.promise(
+    () =>
+      new Promise<Buffer>((resolve, reject) => {
+        scrypt(
+          password,
+          salt,
+          32,
+          { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
+          (error, key) => (error ? reject(error) : resolve(key)),
+        )
+      }),
+  )
+
+const login = (h: Household) => {
+  const saved = h.rest.get('household_login')
+  if (typeof saved !== 'string') return null
+  const [identifier, salt, hash] = saved.split('.')
+  return identifier && salt && hash && /^[a-f0-9]{64}$/.test(hash)
+    ? { identifier, salt, hash }
+    : null
+}
+
+export const setHouseholdLogin = Effect.fnUntraced(function* (
+  household: string,
+  identifier: string,
+  password: string,
+) {
+  if (
+    !(yield* Owner) ||
+    !/^[a-z0-9-]{4,48}$/i.test(identifier.trim()) ||
+    password.trim().length < 12 ||
+    password.length > 128
+  )
+    return yield* loginDenied()
+  yield* visible(household, yield* requester)
+  const id = identifierHash(identifier)
+  const salt = randomBytes(16).toString('hex')
+  const hash = yield* derive(password, salt)
+  yield* change(household, 'set login', (h) =>
+    Effect.gen(function* () {
+      if (
+        (yield* readHouseholds).some(
+          (other) => other.slug !== h.slug && login(other)?.identifier === id,
+        )
+      )
+        return yield* loginDenied()
+      const rest = new Map(h.rest)
+      rest.set('household_login', [id, salt, hash.toString('hex')].join('.'))
+      yield* writeHousehold({ ...h, rest })
+    }),
+  )
+})
+
+// Only the server keeps this reference. A reset or a recreated Casa gets a fresh salt.
+export interface HouseholdAccess {
+  readonly household: string
+  readonly revision: string
+}
+
+export const signInHousehold = Effect.fnUntraced(function* (
+  identifier: string,
+  password: string,
+) {
+  if (identifier.length > 64 || password.length > 128)
+    return yield* loginDenied()
+  const id = identifierHash(identifier)
+  const h = (yield* readHouseholds).find(
+    (candidate) => login(candidate)?.identifier === id,
+  )
+  const saved = h && login(h)
+  const actual = yield* derive(
+    password,
+    saved?.salt ?? randomBytes(16).toString('hex'),
+  )
+  if (!h || !saved || !timingSafeEqual(actual, Buffer.from(saved.hash, 'hex')))
+    return yield* loginDenied()
+  return { household: h.slug, revision: saved.salt }
+})
+
+const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
+  const h = yield* readHouseholdFile(access.household)
+  if (!h || !access.revision || login(h)?.salt !== access.revision)
+    return yield* loginDenied()
+  return h
+})
+
+export const sharedProfiles = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+) {
+  const h = yield* sharedHousehold(access)
+  return profileList(h, yield* currentMembers(h))
+})
+
+function profileList(h: Household, members: readonly Person[]) {
   const colors = personColors(h.members)
   return {
     household: h.slug,
-    id,
-    target,
     name: h.name,
     profiles: members.map(({ slug, name, audioProfile }) => ({
       person: slug,
@@ -245,7 +355,7 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
       playbackProfile: audioProfile ?? DEFAULT_AUDIO_PROFILE,
     })),
   }
-})
+}
 
 // Send film metadata only. Evidence, predicted ratings and file names
 // belong to the app, never to the living-room screen.
@@ -332,6 +442,23 @@ export const tvShelves = Effect.fnUntraced(function* (
   person: string,
 ) {
   const { members } = yield* paired(token)
+  return yield* memberShelves(members, person)
+})
+
+export const sharedShelves = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+  person: string,
+) {
+  return yield* memberShelves(
+    yield* currentMembers(yield* sharedHousehold(access)),
+    person,
+  )
+})
+
+const memberShelves = Effect.fnUntraced(function* (
+  members: readonly Person[],
+  person: string,
+) {
   if (!includesAll(members, [person])) return yield* invalid()
   const result = yield* shelves({ person })
   return {

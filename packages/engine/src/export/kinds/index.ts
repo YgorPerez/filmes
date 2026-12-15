@@ -9,7 +9,10 @@ import {
   type PersonAccess,
   DataStore,
 } from '../../data/DataStore.ts'
-import { readHouseholds } from '../../households/Household.ts'
+import {
+  readHouseholds,
+  withoutHouseholdLogin,
+} from '../../households/Household.ts'
 import { zipStored } from '../../imports/zip.ts'
 import { AccountAccess, Run } from '../../runtime/Run.ts'
 import type { EngineServices } from '../../runtime/Engine.ts'
@@ -244,7 +247,9 @@ const documentsOf = (mine: Mine) =>
     for (const { kind, prefix, owns } of MY_DATA_KINDS)
       for (const path of yield* store.list(prefix)) {
         if (!owns(path, mine)) continue
-        const content = yield* store.readBytes(path)
+        let content = yield* store.readBytes(path)
+        if (content && kind === 'households')
+          content = yield* withoutHouseholdLogin(path, content)
         if (content !== null) documents.push({ path, kind, content })
       }
     return documents

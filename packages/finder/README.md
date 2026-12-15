@@ -26,6 +26,14 @@ The APK is `packages/finder/android/build/outputs/apk/debug/Finder-debug.apk`. B
 3. Reload the film page in the signed-in browser. Click “Continuar de …” and check the timestamp. The TV saves on pause, paused seek, exit and local title change. Completion clears the position. Offline delivery and conflict handling belong to #1865.
 4. Automated proof with a Chrome media receiver runs from the root with `E2E_PORT=5190 E2E_SPECS=live.e2e.ts pnpm --filter frontend e2e`. Run `pnpm --filter @filmes/finder apk` separately for the default ARM debug APK and Robolectric tests.
 
+## Phone downloads (#1862)
+
+Use an authorized direct media file that Android can play. “Padrão” uses the usual resolver order, including sources without a resolution. For exact choices, give the corresponding entries in `FILMES_PLAYBACK_SOURCES` a numeric `quality` of 720 or 1080. The resolver filters those requests before trying sources. An unavailable resolution fails without substituting another file. Finder does no transcoding. The local casting fixture has a single unlabelled clip, so use “Padrão” there.
+
+From a phone film screen choose a quality and tap “Baixar só por Wi-Fi”. Allow mobile data explicitly to use another network. Keep the app running until “Ver downloads” appears. The transfer uses the selected network throughout. An interruption requires starting over. Only complete files are published. A replacement leaves the old copy available until the new one finishes.
+
+Stop the fixture server and restart the app. Pick a local profile and play the film, then switch profiles to check isolation. “Abrir catálogo online” requests the current grant. Losing connectivity or revoking the grant leaves local playback intact. To replace the account, confirm “Sair deste aparelho” to remove all its downloads. Local profiles share the phone's access controls.
+
 ## Upgrade
 
 The old full flavor used `cloud.temestudo.finder`, version code 1085. Debug keeps the old `.debug` suffix. Release uses the same four environment variables as the fork (`FINDER_RELEASE_STORE_FILE`, `FINDER_RELEASE_STORE_PASSWORD`, `FINDER_RELEASE_KEY_ALIAS`, `FINDER_RELEASE_KEY_PASSWORD`). Use an absolute keystore path. Compare the signing certificate with the last distributed APK using `apksigner verify --print-certs` before distribution. Verify a higher version code and an update without uninstalling on each target. Never substitute a new key.
@@ -41,3 +49,20 @@ The Android application derives from [Finder TV at 45352e0](https://github.com/Y
 - The shared TypeScript and React Native Web UI is new. The web build does not import the GPL Kotlin code. React, React Native TV and Hermes declare MIT licenses. Gradle tooling is separate from the APK.
 
 Distribute the combined Android app under GPLv3. Keep attribution, license text, change notices and warranty disclaimer. Alongside every download provide equivalent access at no extra charge to complete corresponding source for that exact build, including shared client, modifications, dependencies requiring source, lockfile and build/install scripts. Include installation information where GPLv3 section 6 requires it. Before publishing, check all packaged third-party licenses and notices, verify source availability for recipients even if this repository is private, and clear any incompatible distribution terms. A debug build is not release clearance.
+
+## Android channels (#1866)
+
+The permanent [stable APK](https://finder.temestudo.cloud/android/estavel/Finder.apk) and [test APK](https://finder.temestudo.cloud/android/teste/Finder.apk) have matching [stable](https://finder.temestudo.cloud/android/estavel/) and [test](https://finder.temestudo.cloud/android/teste/) history pages. A channel starts empty (404). The pages include earlier test builds and link each APK to its corresponding source. Both channels use one package, certificate and global sequence of increasing version codes. Changing back to stable waits for a newer stable build.
+
+Run from this package with SDK build-tools 36.0.0. Bump both version fields in android/build.gradle. Build with the four original signing variables above in a private environment. Keep the keystore outside the checkout. Clear the signing environment before staging. Supply the trusted previous full APK and a separately reviewed complete source archive as described under Provenance. Never archive a working directory. The automated archive checks cannot establish completeness or detect every secret.
+
+```sh
+(cd android && ./gradlew assembleRelease)
+node distribution/channels.ts test "$ROOT" "$PREVIOUS" android/build/outputs/apk/release/Finder-release.apk "$SOURCE_TAR_GZ"
+# Only after separate approval for this exact tested version code
+node distribution/channels.ts promote "$ROOT" "$PREVIOUS" "$CODE"
+```
+
+ROOT is a local distribution tree outside the checkout. Retain its numbered directories. For deployment, copy only the new numbered directory to /opt/filmes/android/ on the Finder host, then atomically replace only the approved relative symlink (teste or estavel) with its local target. Keep directories readable and traversable by Nginx. Do not follow links when copying. Verify versions.json, Finder.apk and source.tar.gz against the local hashes. No release is part of the website deploy.
+
+Run `bash distribution/test.sh` to exercise both channels in a temporary directory with disposable keys. Its miniature signed packages test distribution only. Use the Android tests above for the legacy data fixture and the prompt. Before rollout, upgrade an installed full build without clearing storage, verify the paired Casa and quality settings, and confirm a pending viewing survives offline and syncs once after reconnection.
