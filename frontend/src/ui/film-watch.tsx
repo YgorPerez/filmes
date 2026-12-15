@@ -254,28 +254,42 @@ function useViewing(
   }
   return {
     progress,
-    prompt: (
-      <>
-        {message && <p role="status">{message}</p>}
-        {retry && (
-          <Button variant="quiet" onClick={() => void record()}>
-            Registrar de novo
-          </Button>
-        )}
-        {day && (
-          <div className="w-full" inert={saving}>
-            <RatingScale
-              label="Sua nota para o filme"
-              onRate={(rating) => void record(rating)}
-            />
-            <Button variant="quiet" onClick={() => setDay(undefined)}>
-              Pular nota
-            </Button>
-          </div>
-        )}
-      </>
-    ),
+    message,
+    retry,
+    day,
+    saving,
+    record,
+    skip: () => setDay(undefined),
   }
+}
+
+function ViewingPrompt({
+  viewing,
+}: {
+  viewing: ReturnType<typeof useViewing>
+}) {
+  const { message, retry, day, saving, record, skip } = viewing
+  return (
+    <>
+      {message && <p role="status">{message}</p>}
+      {retry && (
+        <Button variant="quiet" onClick={() => void record()}>
+          Registrar de novo
+        </Button>
+      )}
+      {day && (
+        <div className="w-full" inert={saving}>
+          <RatingScale
+            label="Sua nota para o filme"
+            onRate={(rating) => void record(rating)}
+          />
+          <Button variant="quiet" onClick={skip}>
+            Pular nota
+          </Button>
+        </div>
+      )}
+    </>
+  )
 }
 
 function useCheckpoint(props: FilmPlayerProps) {
@@ -318,30 +332,55 @@ function useCheckpoint(props: FilmPlayerProps) {
   return { position, restore, save, track }
 }
 
-function usePlayer(props: FilmPlayerProps) {
+function useSource(props: FilmPlayerProps, restore: () => Promise<void>) {
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
-  const [pending, setPending] = useState(false)
+  // Selecting an episode already requested playback. A film waits for Play.
+  const [from, setFrom] = useState<number | undefined>(
+    props.episode ? 0 : undefined,
+  )
+  const pending = from !== undefined
+  function play(index: number) {
+    if (pending) return
+    setFailure(undefined)
+    if (!index) setSource(undefined)
+    setFrom(index)
+  }
+  const resolveSource = useEffectEvent(async (index: number) => {
+    const response = await post(props, 'resolver', {
+      attendees: [props.person],
+      from: index,
+    })
+    if (!index) await restore()
+    return (await response.json()) as Source
+  })
+  useEffect(() => {
+    if (from === undefined) return
+    let active = true
+    void resolveSource(from).then(
+      (next) => {
+        if (!active) return
+        setSource(next)
+        setFrom(undefined)
+      },
+      (error: unknown) => {
+        if (!active) return
+        setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
+        setFrom(undefined)
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [from])
+  return { source, pending, failure, play }
+}
+
+function usePlayer(props: FilmPlayerProps) {
   const { position, restore, save, track } = useCheckpoint(props)
   const viewing = useViewing(props, save)
-  const { profile, person } = props
-  async function play(from: number) {
-    if (pending) return
-    setPending(true)
-    setFailure(undefined)
-    if (!from) setSource(undefined)
-    try {
-      const response = await post(props, 'resolver', {
-        attendees: [person],
-        from,
-      })
-      if (!from) await restore()
-      setSource((await response.json()) as Source)
-    } catch (error) {
-      setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
-    }
-    setPending(false)
-  }
+  const source = useSource(props, restore)
+  const { profile } = props
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
       if (!video) return
@@ -359,10 +398,7 @@ function usePlayer(props: FilmPlayerProps) {
     [profile, save],
   )
   return {
-    source,
-    pending,
-    failure,
-    play,
+    ...source,
     position,
     track,
     viewing,
@@ -373,12 +409,6 @@ function usePlayer(props: FilmPlayerProps) {
 
 export function FilmPlayer(props: FilmPlayerProps) {
   const player = usePlayer(props)
-  const startEpisode = useEffectEvent(() => {
-    if (props.episode) void player.play(0)
-  })
-  useEffect(() => {
-    startEpisode()
-  }, [])
   const { source, play, position, track, viewing, save, attach } = player
   const { profile } = props
   return (
@@ -412,7 +442,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
             if (event.currentTarget.paused) save(event.currentTarget)
           }}
           onEnded={(event) => save(event.currentTarget)}
-          onError={() => void play(source.next)}
+          onError={() => play(source.next)}
         />
       )}
       <SourceActions
@@ -420,7 +450,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
         start={props.position}
         episode={props.episode?.code}
       />
-      {viewing.prompt}
+      <ViewingPrompt viewing={viewing} />
     </div>
   )
 }
@@ -438,11 +468,7 @@ function SourceActions({
   return (
     <>
       {!source ? (
-        <Button
-          variant="secondary"
-          disabled={pending}
-          onClick={() => void play(0)}
-        >
+        <Button variant="secondary" disabled={pending} onClick={() => play(0)}>
           <InlineIcon name="play" className="size-[18px]" />
           {start
             ? 'Continuar de ' + clockText(start)
@@ -454,7 +480,7 @@ function SourceActions({
         <Button
           variant="quiet"
           disabled={pending}
-          onClick={() => void play(failure ? 0 : source.next)}
+          onClick={() => play(failure ? 0 : source.next)}
         >
           {failure ? 'Tentar novamente' : 'Trocar fonte'}
         </Button>

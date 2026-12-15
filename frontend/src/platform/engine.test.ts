@@ -2478,8 +2478,8 @@ test('Finder playback: a TV saves pause and completion for every viewer in eithe
     expect(await position([viewer])).toMatchObject({ position: 0 })
 })
 
-test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
-  const { engine } = tvPairingSetup(useFixture())
+function personalPlaybackRequests(fixture: ReturnType<typeof useFixture>) {
+  const { engine } = tvPairingSetup(fixture)
   const film = 'tt9000102'
   sources({ ...direct, film }, { ...direct, film: 'tt9000301' })
   const post = (
@@ -2499,6 +2499,11 @@ test('Finder playback: only the signed-in member can report their own viewing an
       tvOrigin,
       tvOwner,
     )
+  return { film, post }
+}
+
+test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
+  const { film, post } = personalPlaybackRequests(useFixture())
   const position = { person: 'bruno', position: 15000, revisions: [0] }
   const other = 'tt9000301'
   expect(

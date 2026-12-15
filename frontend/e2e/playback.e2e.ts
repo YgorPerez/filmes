@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { personRate, personView } from '@filmes/engine'
 import {
   engineRun,
@@ -13,6 +14,15 @@ test.skip(
   ({ isMobile }) => Boolean(isMobile),
   'The two projects share Bruno’s saved positions and viewings',
 )
+
+function playbackRequests(page: Page, action: 'assistida' | 'posicao') {
+  const methods: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/' + action))
+      methods.push(request.method())
+  })
+  return methods
+}
 
 test('a personal Conta can start a film from the server-rendered ficha', async ({
   page,
@@ -132,11 +142,7 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   await link.click()
   const start = page.getByRole('button', { name: 'Reproduzir filme' })
   await reactHydrated(start)
-  const reports: string[] = []
-  page.on('request', (request) => {
-    if (request.url().endsWith('/api/tv/assistida'))
-      reports.push(request.method())
-  })
+  const reports = playbackRequests(page, 'assistida')
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
   await expect
@@ -274,22 +280,14 @@ test('a search result leads to a playable episode on the series ficha', async ({
     (route) => route.fulfill({ contentType: 'video/webm', body: 'broken' }),
     { times: 1 },
   )
-  const positions: string[] = []
-  page.on('request', (request) => {
-    if (request.url().endsWith('/api/tv/posicao'))
-      positions.push(request.method())
-  })
+  const positions = playbackRequests(page, 'posicao')
   await start.click()
   const video = page.getByLabel('Reprodução de T2E1')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
   await snap(page, info, 'episode', season)
-  const reports: string[] = []
-  page.on('request', (request) => {
-    if (request.url().endsWith('/api/tv/assistida'))
-      reports.push(request.method())
-  })
+  const reports = playbackRequests(page, 'assistida')
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
     v.currentTime = 55

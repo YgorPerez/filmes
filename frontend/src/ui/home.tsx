@@ -1360,12 +1360,12 @@ function FirstVisit({
   home,
   setup,
   name,
-  shows,
+  children,
 }: {
   home: HomeData
   setup: NonNullable<HomeData['setup']>
   name?: ReactNode
-  shows: ReactNode
+  children: ReactNode
 }) {
   return (
     <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
@@ -1376,7 +1376,7 @@ function FirstVisit({
         mcpUrl={home.mcpUrl}
         name={name}
       />
-      {shows}
+      {children}
     </main>
   )
 }
@@ -1489,17 +1489,10 @@ export function Home({
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
     return (
-      <FirstVisit
-        home={home}
-        setup={setup}
-        name={name}
-        shows={
-          <>
-            {continuing}
-            {showRow}
-          </>
-        }
-      />
+      <FirstVisit home={home} setup={setup} name={name}>
+        {continuing}
+        {showRow}
+      </FirstVisit>
     )
   const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
