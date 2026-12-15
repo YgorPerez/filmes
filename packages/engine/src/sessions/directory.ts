@@ -1,5 +1,5 @@
 import type { Recommendation } from '../recommendation/ranking.ts'
-import { Effect, Random, Clock } from 'effect'
+import { Context, Effect, Random, Clock } from 'effect'
 import {
   type YamlMapping,
   isMapping,
@@ -457,6 +457,12 @@ export const authorFor = (
         Effect.orElseSucceed(() => ENGINE_AUTHOR),
       )
 
+/** Only an open from a paired TV carries its public device id. */
+export const OpeningTv = Context.Reference<string | null>(
+  '@filmes/engine/OpeningTv',
+  { defaultValue: () => null },
+)
+
 /** Opens the Session of a Recomendação (`sessao.abrir`), with no Feedback
  * yet: writes its file, syncs its rows and commits it. With `reuse`, the
  * file is that open Session's, which had no version yet (#547). */
@@ -475,6 +481,7 @@ export const openSession = (
     const owners = yield* (yield* Sqlite).read(requestOwners)
     const writer = yield* DataStore
     const attendees = recommendation.attendees
+    const tv = yield* OpeningTv
     return yield* writer.transaction(
       {
         author: yield* authorFor(owners[0]),
@@ -492,6 +499,7 @@ export const openSession = (
           const front = new Map<string, YamlValue>([
             ['date', today],
             ['owner', owners[0] ?? null],
+            ...(tv === null ? [] : [['tv_device', tv] as const]),
             ...(household === undefined
               ? []
               : [['household', household] as const]),

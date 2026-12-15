@@ -405,3 +405,13 @@ export const followSubmit = submit(followMutation, (form, url) => ({
   handle: segment(url, 2),
   input: followInput.read(form),
 }))
+
+const tvInput = input({ household: 'casa', code: 'codigo', device: 'tv' })
+export type TvCommand = Command<ReturnType<typeof tvInput.read>>
+const tvMutation = createServerFn({ method: 'POST' })
+  .validator(tvInput.decode)
+  .handler(async ({ data }) => {
+    const { serveTvAction } = await import('#/platform/tv')
+    return serveTvAction({ ...requestContext(), data })
+  })
+export const tvSubmit = submit(tvMutation, tvInput.read)

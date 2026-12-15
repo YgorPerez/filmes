@@ -127,7 +127,7 @@ const nameOf = (raw: string) => {
 }
 
 /** One commit, by the Dono, that changes the Casa she can see. */
-const change = <A>(
+export const change = <A>(
   slug: string,
   message: string,
   use: (

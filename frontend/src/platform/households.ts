@@ -27,6 +27,8 @@ import {
   createHousehold,
   deleteHousehold,
   householdHistory,
+  householdTvs,
+  type TvDevice,
   listHouseholds,
   readHousehold,
   readPeople,
@@ -811,6 +813,7 @@ export type HouseholdPage = HouseholdEntry & {
   defaults: HouseholdDefaults
   services: HouseholdServices
   /** Null when it did not open (the log says why). */
+  tvs: TvDevice[] | null
   history: HouseholdHistoryView | null
 }
 
@@ -824,6 +827,7 @@ interface Households {
   pickable(owner: Owner): Promise<Outcome<HouseholdPerson[]>>
   /** TMDB's streaming services of Brazil (#494). */
   services(): Promise<Outcome<StreamingServicesJson>>
+  tvs(household: string, owner: Owner): Promise<Outcome<TvDevice[]>>
   /** Its Sessions and the Satisfação over them (#492). */
   history(household: string, owner: Owner): Promise<Outcome<HouseholdHistory>>
   list(owner: Owner): Promise<Outcome<readonly HouseholdJson[]>>
@@ -853,6 +857,8 @@ function householdsFromEngine(engine: Engine): Households {
     pickable: (owner) =>
       engine.run(readVisiblePeople, { owner: owner.person }).then(shown),
     services: () => engine.run(streamingServices),
+    tvs: (household, owner) =>
+      engine.run(householdTvs(household), { owner: owner.person }),
     history: (household, owner) =>
       engine.run(householdHistory({ household }), { owner: owner.person }),
     list: (owner) =>
@@ -951,12 +957,13 @@ async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people, pickable, services, history] = await Promise.all([
+  const [found, people, pickable, services, history, tvs] = await Promise.all([
     households.read(household, owner),
     households.people(),
     households.pickable(owner),
     households.services(),
     households.history(household, owner),
+    households.tvs(household, owner),
   ])
   if (found.exitCode !== 0)
     return found.output.error.code === 'unknown_household'
@@ -974,6 +981,7 @@ async function householdPage(
     others: pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
     services: servicesOf(h, services),
+    tvs: tvs.exitCode === 0 ? tvs.output : null,
     history: historyOf(history, people.output),
   }
 }

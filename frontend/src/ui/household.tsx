@@ -28,6 +28,7 @@ import { WATCH, asHeld } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
+  tvSubmit,
   householdDefaultsSubmit,
   householdListSubmit,
   householdActionSubmit,
@@ -48,7 +49,7 @@ import { Option } from './ds/option'
 import { ValidatedForm, useHydrated } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
 import { TargetField, type Describe } from './film-lookup'
-import { BusyLabel, AppLink } from './ds/button'
+import { BusyLabel, AppLink, Button } from './ds/button'
 import {
   HOUSEHOLD_DEFAULTS,
   HISTORY,
@@ -1492,6 +1493,7 @@ function HouseholdSections({
     <>
       <HouseholdHead notice={notice} refusal={refusal} />
       <Members household={household} self={self} />
+      <HouseholdTvs household={household} />
       {defaults && (
         <HouseholdDefaultsSection
           slug={household.household}
@@ -1961,5 +1963,134 @@ export function ProgramList({
       </Items>
       {changed && <Restore />}
     </Panel>
+  )
+}
+
+function HouseholdTvs({ household }: { household: HouseholdPage }) {
+  return (
+    <Section id="tvs" title="Finder TV">
+      {household.tvs === null ? (
+        <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
+      ) : (
+        household.tvs.map(({ id, pairedOn }) => (
+          <ValidatedForm
+            key={id}
+            action="/tv"
+            submit={tvSubmit}
+            values={{ casa: household.household, tv: id }}
+            className="flex flex-wrap items-center justify-between gap-md"
+          >
+            {(busy) => (
+              <>
+                <p>
+                  TV {id.slice(-4).toUpperCase()} · conectada em{' '}
+                  {shortDate(pairedOn)}
+                </p>
+                <Button type="submit" variant="secondary" disabled={busy}>
+                  Desconectar TV
+                </Button>
+              </>
+            )}
+          </ValidatedForm>
+        ))
+      )}
+      <AppLink
+        href="/tv"
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'self-start px-0',
+        })}
+      >
+        Conectar uma TV
+      </AppLink>
+    </Section>
+  )
+}
+
+const pairingErrors = {
+  codigo: 'O código não vale mais. Confira o código na TV ou peça outro.',
+  casa: 'Não foi possível conectar a TV a essa Casa. Confira se você ainda faz parte dela.',
+  limite: 'Muitas tentativas. Tente de novo em um minuto.',
+}
+
+export function TvPairingScreen({
+  households,
+  code,
+  error,
+}: {
+  households: HouseholdEntry[] | null
+  code: string
+  error: keyof typeof pairingErrors | undefined
+}) {
+  return (
+    <Screen
+      title="Conectar o Finder TV"
+      lead="Confira o código na tela da sua TV e escolha a Casa de quem vai assistir."
+      back={{ href: '/casas', label: 'Casas' }}
+    >
+      {error && <Alert>{pairingErrors[error]}</Alert>}
+      {households === null ? (
+        <Alert>{HOUSEHOLDS.unavailable}</Alert>
+      ) : households.length === 0 ? (
+        <>
+          <p>Crie uma Casa para escolher quem pode assistir na TV.</p>
+          <AppLink
+            href={NEW_HOUSEHOLD_PATH}
+            className={buttonClass({ className: 'self-start' })}
+          >
+            {HOUSEHOLDS.create}
+          </AppLink>
+        </>
+      ) : (
+        <ValidatedForm
+          action="/tv"
+          submit={tvSubmit}
+          className="flex w-full max-w-[60ch] flex-col gap-lg"
+        >
+          {(busy) => (
+            <>
+              <label className="flex flex-col gap-xs">
+                Código da TV
+                <input
+                  className={`${FIELD} uppercase tracking-widest`}
+                  name="codigo"
+                  autoComplete="one-time-code"
+                  autoCapitalize="characters"
+                  required
+                  minLength={8}
+                  maxLength={8}
+                  defaultValue={code}
+                />
+              </label>
+              <label className="flex flex-col gap-xs">
+                Casa
+                <select className={FIELD} name="casa" required defaultValue="">
+                  <option value="" disabled>
+                    Escolha uma Casa
+                  </option>
+                  {households.map((h) => (
+                    <option key={h.household} value={h.household}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="text-body-m text-fg-2">
+                Quem usar esta TV poderá ver as sugestões de cada pessoa da Casa
+                e registrar filmes e notas em nome dela. Você pode desconectar a
+                TV na página da Casa.
+              </p>
+              <Button type="submit" disabled={busy}>
+                <BusyLabel
+                  busy={busy}
+                  label="Conectar TV"
+                  pending="Conectando…"
+                />
+              </Button>
+            </>
+          )}
+        </ValidatedForm>
+      )}
+    </Screen>
   )
 }

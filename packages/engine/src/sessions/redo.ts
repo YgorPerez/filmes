@@ -21,6 +21,7 @@ import {
   authorFor,
   nextSessionId,
   openSession,
+  OpeningTv,
   recommendationFields,
   requestOwners,
   sessionContext,
@@ -846,6 +847,7 @@ const sessionIdOf =
     session !== undefined
       ? Effect.succeed(session)
       : Effect.gen(function* () {
+          if (yield* OpeningTv) return yield* nextSessionId(db, attendees)
           const reused = yield* reusableSession({
             owner: (yield* requestOwners(db))[0] ?? null,
             attendees,
@@ -947,7 +949,7 @@ const rankInSession = (
     const count = ask.asking.count ?? requested
     const ranking = rankingOf(ask, household?.slug, count, session)
     const { ranked, reused } =
-      session === undefined
+      session === undefined && !(yield* OpeningTv)
         ? yield* sharedRead('openSession', request, ranking)
         : yield* ranking
     return {

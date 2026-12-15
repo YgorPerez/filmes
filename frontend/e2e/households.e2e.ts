@@ -234,3 +234,65 @@ test('a Dono marks two of the Casa’s Serviços and sees them saved', async ({
   ).not.toBeChecked()
   await snap(page, info, 'casa-servicos-gravados')
 })
+
+test('the TV QR survives Google login and the Casa can disconnect the TV', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'One grant on the shared Casa')
+  const start = await page.request.post('/api/tv/codigo')
+  expect(start.status()).toBe(200)
+  const { code, url, pollToken } = (await start.json()) as {
+    code: string
+    url: string
+    pollToken: string
+  }
+  await page.goto(url)
+  await expect(page).toHaveURL(new RegExp('/entrar.*' + code))
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page.getByLabel('Código da TV')).toHaveValue(code)
+  await page
+    .getByRole('combobox', { name: 'Casa' })
+    .selectOption('casa-do-bruno')
+  await snap(page, info, 'tv')
+  await page.getByRole('button', { name: 'Conectar TV' }).click()
+  await expect(notice(page)).toHaveText('TV conectada.')
+  const grant = await page.request.post('/api/tv/token', {
+    headers: { Authorization: 'Bearer ' + pollToken },
+  })
+  expect(grant.status()).toBe(200)
+  const { deviceToken } = (await grant.json()) as { deviceToken: string }
+  const profiles = () =>
+    page.request.get('/api/tv/perfis', {
+      headers: { Authorization: 'Bearer ' + deviceToken },
+    })
+  expect((await profiles()).status()).toBe(200)
+  await snap(page, info, 'tv-connected')
+  await page.getByRole('button', { name: 'Desconectar TV' }).click()
+  await expect(notice(page)).toHaveText('TV desconectada.')
+  expect((await profiles()).status()).toBe(401)
+})
+
+test(
+  'the manual TV code fits on the phone and an unknown code can be corrected',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/tv')
+    const code = page.getByLabel('Código da TV')
+    await reactHydrated(code)
+    await code.fill('00000000')
+    await page
+      .getByRole('combobox', { name: 'Casa' })
+      .selectOption('casa-do-bruno')
+    expect(
+      await code.evaluate((input) => input.clientWidth >= input.scrollWidth),
+    ).toBe(true)
+    await snap(page, info, 'manual-tv')
+    await page.getByRole('button', { name: 'Conectar TV' }).click()
+    await expect(page.getByRole('alert')).toContainText(
+      'O código não vale mais',
+    )
+  },
+)

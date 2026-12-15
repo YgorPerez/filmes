@@ -1250,6 +1250,8 @@ const ACTIONS = ['renomear', 'por', 'tirar', 'excluir', 'servicos'] as const
 
 /** What a Casa page says after a form went through. */
 const HOUSEHOLD_NOTICES = [
+  'tv',
+  'desconectada',
   'criada',
   'renomeada',
   'posta',

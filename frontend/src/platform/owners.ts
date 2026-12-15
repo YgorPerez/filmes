@@ -1588,7 +1588,7 @@ const HOUR = 60 * 60 * 1000
  * Nginx takes from `CF-Connecting-IP` only on a connection from Cloudflare
  * (`nginx/cloudflare-ips.conf`, #893). Without the header (no Nginx in
  * front), one bucket. */
-function clientIpHash(request: Request) {
+export function clientIpHash(request: Request) {
   const forwarded = request.headers.get('x-forwarded-for') ?? ''
   const ip = forwarded.split(',').at(-1)?.trim() || 'local'
   return hash(ip)
