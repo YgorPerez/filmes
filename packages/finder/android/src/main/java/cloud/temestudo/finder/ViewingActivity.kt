@@ -37,7 +37,7 @@ class ViewingActivity : Activity() {
     private lateinit var access: Button
     private var generation = 0
     private val ready = ReadyPlayer()
-    private var player: LivePlayer? = null
+    private val controls = ViewingControls(::savePosition, ::report)
     private var connected = false
     private var episode: EpisodePlayback? = null
 
@@ -85,14 +85,9 @@ class ViewingActivity : Activity() {
             actions.addView(this)
         }
         button("−10 s") { seek(-10000) }
-        button("Reproduzir / pausar") {
-            val current = player ?: return@button
-            if (current.isPlaying) {
-                current.pause()
-                savePosition()
-            } else current.start()
-            report()
-        }.requestFocus()
+        val playPause = controls.playPauseButton(this)
+        actions.addView(playPause)
+        playPause.requestFocus()
         button("+10 s") { seek(10000) }
         button("Trocar filme") {
             val titles = Array(films.length()) { films.getJSONObject(it).getString("title") }
@@ -116,7 +111,7 @@ class ViewingActivity : Activity() {
     }
 
     private fun seek(delta: Int) {
-        player?.let { it.seekTo(it.currentPosition + delta) }
+        controls.player?.let { it.seekTo(it.currentPosition + delta) }
     }
 
     private fun connect() {
@@ -128,7 +123,7 @@ class ViewingActivity : Activity() {
 
     private fun report() {
         if (!connected) return
-        val frame = if (generation == 0) ready.state() else player?.state() ?: JSONObject().put("type", "idle")
+        val frame = if (generation == 0) ready.state() else controls.state()
         socket.send(frame.toString())
     }
 
@@ -180,29 +175,25 @@ class ViewingActivity : Activity() {
                 access.text = "Sem conexão"
                 if (!frame.optBoolean("revoked")) main.postDelayed(::connect, 3000)
             }
-            else -> {
-                player?.applyCommand(frame)
-                if (frame.optString("type") == "pause" && player?.isPlaying == false) savePosition()
-                report()
-            }
+            else -> controls.receive(frame)
         }
     }
 
     private fun savePosition(completed: Boolean = false) {
         if (episode != null) {
-            if (player != null) recordEpisode(completed)
+            recordEpisode(completed)
             return
         }
         // The position endpoint accepts only a paired TV receiver until #1858.
         if (!isTelevision()) return
-        val body = player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
+        val body = controls.player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
         if (completed) body.put("position", 0)
         save("posicao", body, "Não foi possível salvar a posição.")
     }
 
     private fun recordEpisode(completed: Boolean = false) {
         val selection = episode ?: return
-        val current = player ?: return
+        val current = controls.player ?: return
         val body = selection.watched(current.currentPosition, current.duration, completed) ?: return
         save("episodio-visto", body, "Não foi possível registrar o episódio.", selection)
     }
@@ -237,7 +228,7 @@ class ViewingActivity : Activity() {
     private fun resolve(id: String, from: Int) {
         val selection = episode
         val version = ++generation
-        player = null
+        controls.prepared = null
         releaseEpisode()
         video.stopPlayback()
         video.visibility = if (selection == null) View.VISIBLE else View.GONE
@@ -278,7 +269,7 @@ class ViewingActivity : Activity() {
                 }
                 video.setOnErrorListener { _, _, _ ->
                     if (version != generation) return@setOnErrorListener true
-                    player = null
+                    controls.prepared = null
                     status.visibility = View.VISIBLE
                     status.text = "Não foi possível reproduzir o filme."
                     report()
@@ -286,7 +277,7 @@ class ViewingActivity : Activity() {
                 }
                 video.setOnPreparedListener { media ->
                     if (version != generation) return@setOnPreparedListener
-                    player = LivePlayer(media, id, version)
+                    controls.prepared = LivePlayer(media, id, version)
                     if (!isTelevision()) status.visibility = View.GONE
                     else status.text = (0 until films.length()).map { films.getJSONObject(it) }
                         .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
@@ -296,9 +287,7 @@ class ViewingActivity : Activity() {
                     }
                     video.setOnCompletionListener {
                         if (version != generation) return@setOnCompletionListener
-                        savePosition(completed = true)
-                        player = null
-                        report()
+                        controls.complete()
                     }
                     video.start()
                     report()
@@ -332,7 +321,7 @@ class ViewingActivity : Activity() {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (episodeView !== view) return
-                player = null
+                controls.prepared = null
                 selection.remember(media)
                 fallback()
             }
@@ -340,16 +329,14 @@ class ViewingActivity : Activity() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (episodeView !== view) return
                 if (state == Player.STATE_ENDED) {
-                    savePosition(completed = true)
-                    player = null
-                    report()
-                } else if (state == Player.STATE_READY && player == null) {
+                    controls.complete()
+                } else if (state == Player.STATE_READY && controls.player == null) {
                     val current = LivePlayer(media, id, version)
-                    player = current
+                    controls.prepared = current
                     if (!isTelevision()) status.visibility = View.GONE
                     main.post(object : Runnable {
                         override fun run() {
-                            if (player !== current) return
+                            if (controls.player !== current) return
                             recordEpisode()
                             main.postDelayed(this, 1000)
                         }
@@ -377,6 +364,7 @@ class ViewingActivity : Activity() {
         main.removeCallbacksAndMessages(null)
         socket.close()
         clearAccess()
+        controls.prepared = null
         worker.shutdown()
         releaseEpisode()
         if (::video.isInitialized) video.stopPlayback()
