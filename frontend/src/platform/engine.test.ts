@@ -2244,8 +2244,8 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   expect((await api('token', pollToken)).status).toBe(410)
 })
 
-async function pairedDiscovery() {
-  const { engine, api, start, act } = tvPairingSetup(useFixture())
+async function pairedDiscovery(fixture: Fixture) {
+  const { engine, api, start, act } = tvPairingSetup(fixture)
   const { code, pollToken } = await start()
   await act(code)
   const { deviceToken } = (await (await api('token', pollToken)).json()) as {
@@ -2257,7 +2257,7 @@ async function pairedDiscovery() {
 }
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
-  const { engine, explore } = await pairedDiscovery()
+  const { engine, explore } = await pairedDiscovery(useFixture())
   for (const filters of [
     {
       genero: 'Drama,Comedy',
@@ -2280,7 +2280,7 @@ test('Finder discovery matches Explorar for genres, exclusions and empty results
 })
 
 test('Finder discovery offers gallery filters and credit lookup', async () => {
-  const { api, deviceToken, explore } = await pairedDiscovery()
+  const { api, deviceToken, explore } = await pairedDiscovery(useFixture())
   const menu = (await (await explore({})).json()) as {
     groups: { key: string; options: { label: string }[] }[]
   }
@@ -2328,7 +2328,7 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
 })
 
 test('Finder discovery ranks groups and restricts attendees to paired profiles', async () => {
-  const { engine, api, explore } = await pairedDiscovery()
+  const { engine, api, explore } = await pairedDiscovery(useFixture())
   const group = await engine.run(
     recommend({
       attendees: ['bruno', 'iara'],
