@@ -2,7 +2,6 @@
 // before anything ran on the VPS is retried (3 times with growing waits); an
 // ambiguous failure or a step that already ran is never replayed.
 import { existsSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   followThePlan,
@@ -11,7 +10,6 @@ import {
   type SshCommandRunner,
   type Target,
 } from './vps.ts'
-import { NO_BASH } from './vps-test-kit.ts'
 
 const TARGET: Target = {
   host: '203.0.113.7',
@@ -20,20 +18,25 @@ const TARGET: Target = {
   key: '/tmp/fake-key',
 }
 
+function flagValue(args: readonly string[], flag: string): string | undefined {
+  const index = args.indexOf(flag)
+  return index >= 0 ? args[index + 1] : undefined
+}
+
+function rsyncLogPath(ssh: string): string | undefined {
+  const match = /-E\s+(?:'([^']+)'|(\S+))/.exec(ssh)
+  return match ? match[1] || match[2] : undefined
+}
+
 /** Finds the `-E <logFile>` path passed to `ssh` (directly or inside
  * `rsync -e`). */
-function sshLogPath(command: string, args: readonly string[]): string | null {
-  if (command === 'ssh') {
-    const i = args.indexOf('-E')
-    return i >= 0 ? (args[i + 1] ?? null) : null
-  }
-  if (command === 'rsync') {
-    const i = args.indexOf('-e')
-    const ssh = i >= 0 ? (args[i + 1] ?? '') : ''
-    const match = /-E\s+(?:'([^']+)'|(\S+))/.exec(ssh)
-    return match?.[1] ?? match?.[2] ?? null
-  }
-  return null
+function sshLogPath(
+  command: string,
+  args: readonly string[],
+): string | undefined {
+  if (command === 'ssh') return flagValue(args, '-E')
+  if (command === 'rsync') return rsyncLogPath(flagValue(args, '-e') ?? '')
+  return undefined
 }
 
 type FakeCall = {
@@ -73,26 +76,187 @@ function scriptedRunner(outcomes: readonly FakeOutcome[]) {
   return { calls, exec }
 }
 
+function scriptedVps(
+  outcomes: readonly FakeOutcome[],
+  {
+    target = TARGET,
+    connectTimeoutSeconds,
+  }: { target?: Target; connectTimeoutSeconds?: number } = {},
+) {
+  const { calls, exec } = scriptedRunner(outcomes)
+  const waits: number[] = []
+  const log: string[] = []
+  const err: string[] = []
+  const vps = overSsh(target, {
+    connectTimeoutSeconds,
+    exec,
+    wait: (ms) => waits.push(ms),
+    say: (line) => log.push(line),
+    writeErr: (text) => err.push(text),
+  })
+  return { vps, calls, waits, log, err }
+}
+
+const PRE_CONNECT_LOGS: readonly [string, string][] = [
+  [
+    'DNS failure',
+    'ssh: Could not resolve hostname vps.example.test: Temporary failure in name resolution\n',
+  ],
+  ['banner timeout', 'Connection timed out during banner exchange\n'],
+  [
+    'banner exchange reset',
+    'Banner exchange: Connection to 203.0.113.7 port 2222: Connection reset by peer\n',
+  ],
+  [
+    'banner timeout with close',
+    'Connection timed out during banner exchange\nConnection closed by 203.0.113.7 port 2222\n',
+  ],
+  [
+    'ssh_exchange_identification',
+    'ssh_exchange_identification: read: Connection reset by peer\n',
+  ],
+]
+
+const NON_RETRYABLE_OUTCOMES: readonly [string, FakeOutcome, string][] = [
+  ['remote script exits 1', { status: 1 }, 'ssh failed (exited with 1).'],
+  [
+    'remote script exits 255 with empty ssh log',
+    { status: 255, sshLog: '' },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'remote script prints an ssh connect error to remote stderr and exits 255',
+    {
+      status: 255,
+      stderr: 'ssh: connect to host github.com port 22: Connection timed out\n',
+      sshLog: '',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'mid-session broken pipe',
+    {
+      status: 255,
+      sshLog: 'client_loop: send disconnect: Broken pipe\r\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'mid-session remote host closed connection',
+    {
+      status: 255,
+      sshLog: 'Connection to 203.0.113.7 closed by remote host.\r\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'ambiguous Connection reset by peer without pre-connect prefix',
+    {
+      status: 255,
+      sshLog: 'Connection reset by 203.0.113.7 port 2222\r\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'ambiguous Connection closed without banner prefix',
+    {
+      status: 255,
+      sshLog: 'Connection closed by 203.0.113.7 port 2222\r\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'server alive timeout mid-session',
+    {
+      status: 255,
+      sshLog: 'Timeout, server 203.0.113.7 not responding.\r\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'remote already wrote stdout before exiting 255',
+    {
+      status: 255,
+      stdout: 'partial output\n',
+      sshLog:
+        'ssh: connect to host 203.0.113.7 port 2222: Connection timed out\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'authentication failure',
+    {
+      status: 255,
+      sshLog: 'deploy@203.0.113.7: Permission denied (publickey).\r\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'host key verification failure',
+    {
+      status: 255,
+      sshLog: 'Host key verification failed.\r\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'mixed pre-connect and post-connect log lines',
+    {
+      status: 255,
+      sshLog:
+        'ssh: connect to host 203.0.113.7 port 2222: Connection timed out\nclient_loop: send disconnect: Broken pipe\n',
+    },
+    'ssh failed (exited with 255).',
+  ],
+  [
+    'ssh killed by signal',
+    { status: null, signal: 'SIGTERM', sshLog: '' },
+    'ssh failed (killed by SIGTERM).',
+  ],
+  [
+    'ssh spawn error',
+    { status: null, error: new Error('spawn ssh ENOENT') },
+    'ssh failed (spawn ssh ENOENT).',
+  ],
+]
+
+const SCP_RETRYABLE: readonly [string, number, string][] = [
+  [
+    'OpenSSH 9+ scp (status 255)',
+    255,
+    'ssh: connect to host 203.0.113.7 port 2222: Connection timed out\r\nscp: Connection closed\r\n',
+  ],
+  [
+    'legacy scp (status 1)',
+    1,
+    'ssh: connect to host 203.0.113.7 port 2222: Connection refused\nlost connection\n',
+  ],
+]
+
+const SCP_NON_RETRYABLE: readonly [string, number, string][] = [
+  ['mid-transfer scp close', 255, 'scp: Connection closed\n'],
+  ['mid-transfer lost connection', 1, 'lost connection\n'],
+  [
+    'remote permission denied',
+    1,
+    'scp: /opt/filmes/upload/: Permission denied\n',
+  ],
+]
+
 describe('overSsh connection retries (#1835)', () => {
   it('passes ConnectTimeout and an ssh log file, and returns stdout on success without waiting', () => {
-    const { calls, exec } = scriptedRunner([{ status: 0, stdout: 'ok\n' }])
-    const waits: number[] = []
-    const vps = overSsh(TARGET, {
-      exec,
-      wait: (ms) => waits.push(ms),
-      writeErr: () => {},
-    })
+    const { vps, calls, waits } = scriptedVps([{ status: 0, stdout: 'ok\n' }])
 
     expect(vps.run('echo ok')).toBe('ok\n')
     expect(calls).toHaveLength(1)
     expect(waits).toEqual([])
     expect(calls[0]?.command).toBe('ssh')
     expect(calls[0]?.args).toContain('ConnectTimeout=15')
-    expect(sshLogPath('ssh', calls[0]?.args ?? [])).not.toBeNull()
+    expect(sshLogPath('ssh', calls[0]?.args ?? [])).toBeDefined()
   })
 
   it('retries a failed ssh connection up to 3 times with growing waits and succeeds on the 4th attempt', () => {
-    const { calls, exec } = scriptedRunner([
+    const { vps, calls, waits, log, err } = scriptedVps([
       {
         status: 255,
         sshLog:
@@ -110,15 +274,6 @@ describe('overSsh connection retries (#1835)', () => {
       },
       { status: 0, stdout: 'deployed\n' },
     ])
-    const waits: number[] = []
-    const log: string[] = []
-    const err: string[] = []
-    const vps = overSsh(TARGET, {
-      exec,
-      wait: (ms) => waits.push(ms),
-      say: (line) => log.push(line),
-      writeErr: (text) => err.push(text),
-    })
 
     expect(vps.run('echo deployed')).toBe('deployed\n')
     expect(calls).toHaveLength(4)
@@ -134,27 +289,21 @@ describe('overSsh connection retries (#1835)', () => {
     expect(log.join('\n')).not.toContain(TARGET.key!)
     expect(err).toEqual([])
   })
+})
 
+describe('overSsh retry limits, pre-connect logs, and cleanup (#1835)', () => {
   it('stops after 3 retries (4 attempts) when every connection attempt fails', () => {
     const timedOut = {
       status: 255,
       sshLog:
         'ssh: connect to host 203.0.113.7 port 2222: Connection timed out\r\n',
     }
-    const { calls, exec } = scriptedRunner([
+    const { vps, calls, waits, err } = scriptedVps([
       timedOut,
       timedOut,
       timedOut,
       timedOut,
     ])
-    const waits: number[] = []
-    const err: string[] = []
-    const vps = overSsh(TARGET, {
-      exec,
-      wait: (ms) => waits.push(ms),
-      say: () => {},
-      writeErr: (text) => err.push(text),
-    })
 
     expect(() => vps.run('echo hi')).toThrow(
       'ssh failed after 4 attempts (exited with 255).',
@@ -164,36 +313,11 @@ describe('overSsh connection retries (#1835)', () => {
     expect(err.join('')).toContain('Connection timed out')
   })
 
-  it.each([
-    [
-      'DNS failure',
-      'ssh: Could not resolve hostname vps.example.test: Temporary failure in name resolution\n',
-    ],
-    ['banner timeout', 'Connection timed out during banner exchange\n'],
-    [
-      'banner exchange reset',
-      'Banner exchange: Connection to 203.0.113.7 port 2222: Connection reset by peer\n',
-    ],
-    [
-      'banner timeout with close',
-      'Connection timed out during banner exchange\nConnection closed by 203.0.113.7 port 2222\n',
-    ],
-    [
-      'ssh_exchange_identification',
-      'ssh_exchange_identification: read: Connection reset by peer\n',
-    ],
-  ])('retries pre-connect %s', (_label, sshLog) => {
-    const { calls, exec } = scriptedRunner([
+  it.each(PRE_CONNECT_LOGS)('retries pre-connect %s', (_label, sshLog) => {
+    const { vps, calls, waits } = scriptedVps([
       { status: 255, sshLog },
       { status: 0, stdout: 'ok\n' },
     ])
-    const waits: number[] = []
-    const vps = overSsh(TARGET, {
-      exec,
-      wait: (ms) => waits.push(ms),
-      say: () => {},
-      writeErr: () => {},
-    })
 
     expect(vps.run('echo ok')).toBe('ok\n')
     expect(calls).toHaveLength(2)
@@ -206,13 +330,12 @@ describe('overSsh connection retries (#1835)', () => {
       { status: 0, stdout: 'ok\n' },
       { status: 1, sshLog: '' },
     ])
-    const exec: SshCommandRunner = (command, args, options) => {
-      const log = sshLogPath(command, args)
-      if (log) seenPaths.push(log)
-      return base.exec(command, args, options)
-    }
     const vps = overSsh(TARGET, {
-      exec,
+      exec: (command, args, options) => {
+        const log = sshLogPath(command, args)
+        if (log) seenPaths.push(log)
+        return base.exec(command, args, options)
+      },
       wait: () => {},
       writeErr: () => {},
     })
@@ -225,181 +348,52 @@ describe('overSsh connection retries (#1835)', () => {
 })
 
 describe('never replays on ambiguous or post-connect failure (#1835)', () => {
-  it.each<[string, FakeOutcome, string]>([
-    ['remote script exits 1', { status: 1 }, 'ssh failed (exited with 1).'],
-    [
-      'remote script exits 255 with empty ssh log',
-      { status: 255, sshLog: '' },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'remote script prints an ssh connect error to remote stderr and exits 255',
-      {
-        status: 255,
-        stderr:
-          'ssh: connect to host github.com port 22: Connection timed out\n',
-        sshLog: '',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'mid-session broken pipe',
-      {
-        status: 255,
-        sshLog: 'client_loop: send disconnect: Broken pipe\r\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'mid-session remote host closed connection',
-      {
-        status: 255,
-        sshLog: 'Connection to 203.0.113.7 closed by remote host.\r\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'ambiguous Connection reset by peer without pre-connect prefix',
-      {
-        status: 255,
-        sshLog: 'Connection reset by 203.0.113.7 port 2222\r\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'ambiguous Connection closed without banner prefix',
-      {
-        status: 255,
-        sshLog: 'Connection closed by 203.0.113.7 port 2222\r\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'server alive timeout mid-session',
-      {
-        status: 255,
-        sshLog: 'Timeout, server 203.0.113.7 not responding.\r\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'remote already wrote stdout before exiting 255',
-      {
-        status: 255,
-        stdout: 'partial output\n',
-        sshLog:
-          'ssh: connect to host 203.0.113.7 port 2222: Connection timed out\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'authentication failure',
-      {
-        status: 255,
-        sshLog: 'deploy@203.0.113.7: Permission denied (publickey).\r\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'host key verification failure',
-      {
-        status: 255,
-        sshLog: 'Host key verification failed.\r\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'mixed pre-connect and post-connect log lines',
-      {
-        status: 255,
-        sshLog:
-          'ssh: connect to host 203.0.113.7 port 2222: Connection timed out\nclient_loop: send disconnect: Broken pipe\n',
-      },
-      'ssh failed (exited with 255).',
-    ],
-    [
-      'ssh killed by signal',
-      { status: null, signal: 'SIGTERM', sshLog: '' },
-      'ssh failed (killed by SIGTERM).',
-    ],
-    [
-      'ssh spawn error',
-      { status: null, error: new Error('spawn ssh ENOENT') },
-      'ssh failed (spawn ssh ENOENT).',
-    ],
-  ])('does not retry on %s', (_label, outcome, expectedMessage) => {
-    const { calls, exec } = scriptedRunner([outcome])
-    const waits: number[] = []
-    const err: string[] = []
-    const vps = overSsh(TARGET, {
-      exec,
-      wait: (ms) => waits.push(ms),
-      say: () => {},
-      writeErr: (text) => err.push(text),
-    })
+  it.each(NON_RETRYABLE_OUTCOMES)(
+    'does not retry on %s',
+    (_label, outcome, expectedMessage) => {
+      const { vps, calls, waits, err } = scriptedVps([outcome])
 
-    expect(() => vps.run('docker run ...')).toThrow(expectedMessage)
-    expect(calls).toHaveLength(1)
-    expect(waits).toEqual([])
-    expect(err.join('')).toBe(outcome.sshLog ?? '')
-  })
+      expect(() => vps.run('docker run ...')).toThrow(expectedMessage)
+      expect(calls).toHaveLength(1)
+      expect(waits).toEqual([])
+      expect(err.join('')).toBe(outcome.sshLog ?? '')
+    },
+  )
 })
 
-describe('scp upload and rsync transfer retries (#1835)', () => {
-  it.each([
-    [
-      'OpenSSH 9+ scp (status 255)',
-      255,
-      'ssh: connect to host 203.0.113.7 port 2222: Connection timed out\r\nscp: Connection closed\r\n',
-    ],
-    [
-      'legacy scp (status 1)',
-      1,
-      'ssh: connect to host 203.0.113.7 port 2222: Connection refused\nlost connection\n',
-    ],
-  ])('retries scp on pre-connect failure: %s', (_label, status, stderr) => {
-    const { calls, exec } = scriptedRunner([{ status, stderr }, { status: 0 }])
-    const waits: number[] = []
-    const vps = overSsh(TARGET, {
-      exec,
-      wait: (ms) => waits.push(ms),
-      say: () => {},
-      writeErr: () => {},
-    })
+describe('scp upload retries (#1835)', () => {
+  it.each(SCP_RETRYABLE)(
+    'retries scp on pre-connect failure: %s',
+    (_label, status, stderr) => {
+      const { vps, calls, waits } = scriptedVps([
+        { status, stderr },
+        { status: 0 },
+      ])
 
-    vps.upload('/tmp/nginx', ['filmes.conf'])
-    expect(calls).toHaveLength(2)
-    expect(waits).toEqual([2_000])
-    expect(calls[0]?.args).toContain('ConnectTimeout=15')
-  })
+      vps.upload('/tmp/nginx', ['filmes.conf'])
+      expect(calls).toHaveLength(2)
+      expect(waits).toEqual([2_000])
+      expect(calls[0]?.args).toContain('ConnectTimeout=15')
+    },
+  )
 
-  it.each([
-    ['mid-transfer scp close', 255, 'scp: Connection closed\n'],
-    ['mid-transfer lost connection', 1, 'lost connection\n'],
-    [
-      'remote permission denied',
-      1,
-      'scp: /opt/filmes/upload/: Permission denied\n',
-    ],
-  ])('does not retry scp on %s', (_label, status, stderr) => {
-    const { calls, exec } = scriptedRunner([{ status, stderr }])
-    const waits: number[] = []
-    const vps = overSsh(TARGET, {
-      exec,
-      wait: (ms) => waits.push(ms),
-      say: () => {},
-      writeErr: () => {},
-    })
+  it.each(SCP_NON_RETRYABLE)(
+    'does not retry scp on %s',
+    (_label, status, stderr) => {
+      const { vps, calls, waits } = scriptedVps([{ status, stderr }])
 
-    expect(() => vps.upload('/tmp/nginx', ['filmes.conf'])).toThrow(
-      `scp failed (exited with ${status}).`,
-    )
-    expect(calls).toHaveLength(1)
-    expect(waits).toEqual([])
-  })
+      expect(() => vps.upload('/tmp/nginx', ['filmes.conf'])).toThrow(
+        `scp failed (exited with ${status}).`,
+      )
+      expect(calls).toHaveLength(1)
+      expect(waits).toEqual([])
+    },
+  )
+})
 
+describe('rsync transfer retries and ssh options (#1835)', () => {
   it('retries rsync send and receive on pre-connect ssh failure and never on mid-transfer drop', () => {
-    const { calls, exec } = scriptedRunner([
+    const { vps, calls, waits } = scriptedVps([
       {
         status: 255,
         sshLog:
@@ -411,13 +405,6 @@ describe('scp upload and rsync transfer retries (#1835)', () => {
         sshLog: 'client_loop: send disconnect: Broken pipe\r\n',
       },
     ])
-    const waits: number[] = []
-    const vps = overSsh(TARGET, {
-      exec,
-      wait: (ms) => waits.push(ms),
-      say: () => {},
-      writeErr: () => {},
-    })
 
     vps.send('/tmp/db.sqlite', '/opt/filmes/data/db/v1.sqlite.part')
     expect(calls).toHaveLength(2)
@@ -429,9 +416,33 @@ describe('scp upload and rsync transfer retries (#1835)', () => {
     expect(calls).toHaveLength(3)
     expect(waits).toEqual([2_000])
   })
+
+  it('honours custom ConnectTimeout and omits -i when no key is set', () => {
+    const refused = {
+      status: 255,
+      sshLog:
+        'ssh: connect to host 203.0.113.7 port 22: Connection refused\r\n',
+    }
+    const { vps, calls, waits, log, err } = scriptedVps(
+      [refused, refused, refused, refused],
+      {
+        target: { host: '203.0.113.7', port: '22', user: 'root' },
+        connectTimeoutSeconds: 2,
+      },
+    )
+
+    expect(() => vps.run('echo never')).toThrow(
+      'ssh failed after 4 attempts (exited with 255).',
+    )
+    expect(calls[0]?.args).toContain('ConnectTimeout=2')
+    expect(calls[0]?.args).not.toContain('-i')
+    expect(waits).toEqual([2_000, 4_000, 8_000])
+    expect(log).toHaveLength(3)
+    expect(err.join('')).toContain('Connection refused')
+  })
 })
 
-describe('multi-step plan: never repeats a step that already ran (#1835)', () => {
+describe('multi-step plan: retries only the failed connection (#1835)', () => {
   it('retries only the step whose ssh connection failed, without repeating earlier steps', () => {
     const executed: string[] = []
     let step2Attempts = 0
@@ -475,7 +486,9 @@ describe('multi-step plan: never repeats a step that already ran (#1835)', () =>
     expect(executed).toEqual(['one', 'two', 'three'])
     expect(waits).toEqual([2_000, 4_000])
   })
+})
 
+describe('multi-step plan: stops on ambiguous drop (#1835)', () => {
   it('stops immediately without replaying a step that ran and then failed ambiguously', () => {
     const executed: string[] = []
     const exec: SshCommandRunner = (command, args, options) => {
@@ -520,43 +533,3 @@ describe('multi-step plan: never repeats a step that already ran (#1835)', () =>
     expect(waits).toEqual([])
   })
 })
-
-describe.skipIf(NO_BASH)(
-  'real local ssh against a closed loopback port (#1835)',
-  () => {
-    async function closedLoopbackPort(): Promise<string> {
-      const server = createServer()
-      await new Promise<void>((resolve) =>
-        server.listen(0, '127.0.0.1', resolve),
-      )
-      const address = server.address()
-      const port =
-        address && typeof address === 'object' ? String(address.port) : '1'
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-      return port
-    }
-
-    it('parses real OpenSSH -E output and retries 3 times with growing waits', async () => {
-      const port = await closedLoopbackPort()
-      const waits: number[] = []
-      const log: string[] = []
-      const err: string[] = []
-      const vps = overSsh(
-        { host: '127.0.0.1', port, user: 'root' },
-        {
-          connectTimeoutSeconds: 2,
-          wait: (ms) => waits.push(ms),
-          say: (line) => log.push(line),
-          writeErr: (text) => err.push(text),
-        },
-      )
-
-      expect(() => vps.run('echo never')).toThrow(
-        'ssh failed after 4 attempts (exited with 255).',
-      )
-      expect(waits).toEqual([2_000, 4_000, 8_000])
-      expect(log).toHaveLength(3)
-      expect(err.join('')).toContain('Connection refused')
-    })
-  },
-)

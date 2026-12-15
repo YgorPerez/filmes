@@ -235,6 +235,124 @@ function shellWord(word: string) {
     : `'${word.replaceAll("'", `'\\''`)}'`
 }
 
+type RetryConfig = {
+  waitsMs: readonly number[]
+  say: (line: string) => void
+  wait: (ms: number) => void
+  writeErr: (text: string) => void
+}
+
+type SshSession = {
+  retry: RetryConfig
+  exec: SshCommandRunner
+  account: string
+  upload: string
+  sshOpts: string[]
+  scpOpts: string[]
+}
+
+/** Runs `attemptOnce` up to `1 + waitsMs.length` times, retrying only when
+ * `canRetry` proves the connection failed before anything ran remotely. */
+function runWithRetry(
+  config: RetryConfig,
+  command: 'ssh' | 'scp' | 'rsync',
+  attemptOnce: () => { result: SshCommandResult; log: string },
+  canRetry: (result: SshCommandResult, log: string) => boolean,
+  formatError: (result: SshCommandResult, attempts: number) => string,
+): SshCommandResult {
+  const retries = config.waitsMs.length
+  for (let attempt = 1; ; attempt += 1) {
+    const { result, log } = attemptOnce()
+    if (!result.error && result.status === 0) {
+      if (log) config.writeErr(log)
+      return result
+    }
+    const waitMs = config.waitsMs[attempt - 1]
+    if (waitMs !== undefined && canRetry(result, log)) {
+      config.say(
+        `${command} connection failed (${connectionReason(log)}); retrying in ${duration(waitMs)} (${attempt}/${retries}).`,
+      )
+      config.wait(waitMs)
+      continue
+    }
+    if (log) config.writeErr(log)
+    throw new Error(formatError(result, attempt))
+  }
+}
+
+function runSsh(session: SshSession, script: string): string {
+  return runWithRetry(
+    session.retry,
+    'ssh',
+    () => {
+      const { value: result, log } = withSshLog((logFile) =>
+        session.exec(
+          'ssh',
+          ['-E', logFile, ...session.sshOpts, session.account, 'bash -s'],
+          { input: `${prologue()}${script}` },
+        ),
+      )
+      return { result, log }
+    },
+    (r, log) =>
+      !r.error &&
+      r.status === 255 &&
+      r.stdout.length === 0 &&
+      isPreConnectFailure(log),
+    (r, attempts) =>
+      `ssh failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
+  ).stdout
+}
+
+function runScp(session: SshSession, folder: string, names: readonly string[]) {
+  runWithRetry(
+    session.retry,
+    'scp',
+    () => {
+      const result = session.exec(
+        'scp',
+        [...session.scpOpts, ...names, `${session.account}:${session.upload}/`],
+        { cwd: folder },
+      )
+      return { result, log: result.stderr }
+    },
+    (r, log) =>
+      !r.error &&
+      (r.status === 255 || r.status === 1) &&
+      r.stdout.length === 0 &&
+      isPreConnectFailure(log, { allowScpClose: true }),
+    (r, attempts) =>
+      `scp failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
+  )
+}
+
+function runRsync(session: SshSession, args: string[], failed: string) {
+  runWithRetry(
+    session.retry,
+    'rsync',
+    () => {
+      const { value: result, log } = withSshLog((logFile) => {
+        const ssh = ['ssh', '-E', logFile, ...session.sshOpts]
+          .map(shellWord)
+          .join(' ')
+        return session.exec(
+          'rsync',
+          ['--compress', '--info=progress2', '-e', ssh, ...args],
+          { inheritOutput: true },
+        )
+      })
+      return { result, log }
+    },
+    (r, log) =>
+      !r.error &&
+      r.status !== null &&
+      r.status !== 0 &&
+      isPreConnectFailure(log),
+    (r, attempts) =>
+      `rsync failed${attemptSuffix(attempts)} (${failureDetail(r)}); ${failed}`,
+  )
+}
+
 /** The real VPS: the script goes through `ssh`'s stdin, the files through
  * `scp`, and the database through `rsync`, which keeps the part of an
  * interrupted transfer and resumes it, with its progress on the terminal.
@@ -256,110 +374,24 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
     },
     exec = spawnCommand,
   } = sshOptions
-  const account = `${target.user}@${target.host}`
-  const { upload } = vpsPaths()
-  const sshOpts = options(target, '-p', connectTimeoutSeconds)
-  const scpOpts = options(target, '-P', connectTimeoutSeconds)
-
-  /** Runs `attempt` up to `1 + waitsMs.length` times, retrying only when
-   * `canRetry` proves the connection failed before anything ran remotely. */
-  function withRetry(
-    command: 'ssh' | 'scp' | 'rsync',
-    attemptOnce: () => { result: SshCommandResult; log: string },
-    canRetry: (result: SshCommandResult, log: string) => boolean,
-    formatError: (result: SshCommandResult, attempts: number) => string,
-  ): SshCommandResult {
-    const retries = waitsMs.length
-    for (let attempt = 1; ; attempt += 1) {
-      const { result, log } = attemptOnce()
-      if (!result.error && result.status === 0) {
-        if (log) writeErr(log)
-        return result
-      }
-      const waitMs = waitsMs[attempt - 1]
-      if (waitMs !== undefined && canRetry(result, log)) {
-        say(
-          `${command} connection failed (${connectionReason(log)}); retrying in ${duration(waitMs)} (${attempt}/${retries}).`,
-        )
-        wait(waitMs)
-        continue
-      }
-      if (log) writeErr(log)
-      throw new Error(formatError(result, attempt))
-    }
-  }
-
-  const runRsync = (args: string[], failed: string) => {
-    withRetry(
-      'rsync',
-      () => {
-        const { value: result, log } = withSshLog((logFile) => {
-          const ssh = ['ssh', '-E', logFile, ...sshOpts]
-            .map(shellWord)
-            .join(' ')
-          return exec(
-            'rsync',
-            ['--compress', '--info=progress2', '-e', ssh, ...args],
-            { inheritOutput: true },
-          )
-        })
-        return { result, log }
-      },
-      (r, log) =>
-        !r.error &&
-        r.status !== null &&
-        r.status !== 0 &&
-        isPreConnectFailure(log),
-      (r, attempts) =>
-        `rsync failed${attemptSuffix(attempts)} (${failureDetail(r)}); ${failed}`,
-    )
+  const session: SshSession = {
+    retry: { waitsMs, say, wait, writeErr },
+    exec,
+    account: `${target.user}@${target.host}`,
+    upload: vpsPaths().upload,
+    sshOpts: options(target, '-p', connectTimeoutSeconds),
+    scpOpts: options(target, '-P', connectTimeoutSeconds),
   }
 
   return {
-    run: (script) =>
-      withRetry(
-        'ssh',
-        () => {
-          const { value: result, log } = withSshLog((logFile) =>
-            exec('ssh', ['-E', logFile, ...sshOpts, account, 'bash -s'], {
-              input: `${prologue()}${script}`,
-            }),
-          )
-          return { result, log }
-        },
-        (r, log) =>
-          !r.error &&
-          r.status === 255 &&
-          r.stdout.length === 0 &&
-          isPreConnectFailure(log),
-        (r, attempts) =>
-          `ssh failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
-      ).stdout,
-    upload: (folder, names) => {
-      withRetry(
-        'scp',
-        () => {
-          const result = exec(
-            'scp',
-            [...scpOpts, ...names, `${account}:${upload}/`],
-            { cwd: folder },
-          )
-          return { result, log: result.stderr }
-        },
-        (r, log) =>
-          !r.error &&
-          (r.status === 255 || r.status === 1) &&
-          r.stdout.length === 0 &&
-          isPreConnectFailure(log, { allowScpClose: true }),
-        (r, attempts) =>
-          `scp failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
-      )
-    },
+    run: (script) => runSsh(session, script),
+    upload: (folder, names) => runScp(session, folder, names),
     send: (file, to) =>
       // Writes straight into the part, so an interrupted transfer keeps
       // what arrived and the next one only sends the rest.
       runRsync(
-        ['--inplace', file, `${account}:${to}`],
+        session,
+        ['--inplace', file, `${session.account}:${to}`],
         'run it again to resume.',
       ),
     receive: (from, to) =>
@@ -367,7 +399,8 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
       // beside it and renamed over it at the end, so an interrupted transfer
       // leaves the old file whole and its part in `.rsync-partial/`.
       runRsync(
-        ['--partial-dir=.rsync-partial', `${account}:${from}`, to],
+        session,
+        ['--partial-dir=.rsync-partial', `${session.account}:${from}`, to],
         'the local database is as it was; run it again to resume.',
       ),
   }
