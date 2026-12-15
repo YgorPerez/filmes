@@ -143,10 +143,7 @@ export const TAB_LANDINGS = {
     profile: { label: 'Seu Perfil', hint: 'O que os outros veem' },
     households: { label: 'Casas', hint: 'Quem mora junto e o que tem' },
     settings: 'Conta e aparelhos',
-    data: {
-      label: 'Dados',
-      hint: 'Stremio, baixar e restaurar seus dados',
-    },
+    data: { label: 'Dados', hint: 'Baixar e restaurar seus dados' },
     notifications: { label: 'Avisos', hint: 'Lembretes neste aparelho' },
     account: { label: 'Conta', hint: 'Nome, Perfil público, excluir a conta' },
     operations: { label: 'Operações', hint: 'Só para admin' },

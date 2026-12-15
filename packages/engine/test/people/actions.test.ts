@@ -60,7 +60,6 @@ import {
   createHousehold,
   personImports,
   readVisiblePeople,
-  stremioConnect,
   swipeTutorialDone,
   swipeTutorialSeen,
   choiceSettings,
@@ -901,8 +900,7 @@ Amiga da faculdade.
   // Acesso to (#920, map #919; the rule of #516): the Casa's "Pôr na Casa",
   // the Presentes of a new Session and of Editar Presentes, and the /pessoas
   // list read `readVisiblePeople`; Comparar picks from the Compatibilidade;
-  // Avaliar, the imports of another Pessoa and the Stremio add-on name her by
-  // slug, which `resolvePerson` refuses for another Conta's Pessoa.
+  // Avaliar and the imports of another Pessoa name her by slug, which `resolvePerson` refuses for another Conta's Pessoa.
 
   /** Ana's Conta with a Pessoa she keeps (Caio), and Beto's Conta. */
   const twoAccounts = async (fixture: Fixture) => {
@@ -952,7 +950,7 @@ Amiga da faculdade.
         ).toBe('unknown_person')
     })
 
-    test('Avaliar, the imports and the Stremio add-on refuse another Conta’s Pessoa', async () => {
+    test('Avaliar and the imports refuse another Conta’s Pessoa', async () => {
       const fixture = useFixture()
       const { beto } = await twoAccounts(fixture)
       const run: Fixture['run'] = (effect) => fixture.run(effect, {}, beto.as)
@@ -962,9 +960,6 @@ Amiga da faculdade.
           'unknown_person',
         )
         expect(await codeOf(run(personImports(person)))).toBe('unknown_person')
-        expect(
-          await codeOf(run(stremioConnect({ person, author: AUTHOR }))),
-        ).toBe('unknown_person')
       }
     })
   })

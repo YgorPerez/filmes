@@ -10,7 +10,6 @@ import {
   readPersonBySlug,
   readPeople,
 } from './people.ts'
-import { stremioPath } from '../stremio/stremio.ts'
 import { existsSync } from 'node:fs'
 import { Effect, Clock } from 'effect'
 import {
@@ -310,7 +309,8 @@ export const personDelete = (
       yield* store.ready
       yield* store.remove(personFile(person.slug))
       yield* store.remove(favoritesPath(person.slug))
-      yield* store.remove(stremioPath(person.slug))
+      // The retired Stremio add-on (#1818) may have left her link's hash and openings.
+      yield* store.remove(`stremio/${person.slug}.json`)
       if (db !== null)
         yield* Effect.forEach(
           [

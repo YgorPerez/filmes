@@ -21,7 +21,7 @@ import {
 } from './profile'
 import { GuestTasteInvite } from './guest-link'
 import { GUEST_IMPORT } from './import-status'
-import { MyDataDownload, RestorePackage, StremioSection } from './my-data'
+import { MyDataDownload, RestorePackage } from './my-data'
 import type { MyTasteData } from './my-taste-queries'
 import type { MyTasteSearch } from '#/content/owner'
 import { PersonScreen } from './people'
@@ -336,7 +336,7 @@ function ChoiceSettingsLink() {
 // Meu gosto (map #218), the logged-in Dono's own Pessoa page, in two tabs (#926, #1419): Gosto (her glance,
 // Favoritos, Notas, taste and Programas) and O que você disse (her Vetos, Declarados and Relatos, #1300); and the two
 // pages Você leads to that were tabs of it (#1419): Dados e apps (the connector and the setup guide's leftovers,
-// Stremio, "Seus dados" with its download, #605, and restore, #642) and Conta (her name, her Perfil's switch, #594,
+// "Seus dados" with its download, #605, and restore, #642) and Conta (her name, her Perfil's switch, #594,
 // her browsers' Avisos, #582, who keeps her, whom she blocks, #604, and Excluir minha conta). Each loads only what it
 // shows; the notice of her hidden Perfil is on every one.
 
@@ -349,7 +349,7 @@ type MyTastePageProps = {
 
 export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
   const { feito, erro, em, campo, editar, item, perfil, programa } = search
-  const { page, moderation, profile, programs, stremio, restore } = data
+  const { page, moderation, profile, programs, restore } = data
   return (
     <PersonScreen
       slug={person}
@@ -381,9 +381,6 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
           <ChoiceSettingsLink />
           <ProgramList programs={programs} answer={programa} />
         </>
-      }
-      stremio={
-        <StremioSection slug={person} panel={stremio} answer={search.stremio} />
       }
       myData={<MyDataPart search={search} restore={restore} />}
       banner={

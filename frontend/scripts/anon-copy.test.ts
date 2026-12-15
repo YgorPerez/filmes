@@ -2,7 +2,8 @@
 // what production has that the fixture lacks written through the engine:
 // Contas, a Session with the Dono's request, a Relato, an entry of the
 // Diário with its Resenha, a Lista, a Seguir, a Letterboxd ZIP with the
-// profile and a review, a claim link and the Stremio add-on. After the
+// profile and a review, a claim link and a Stremio add-on document of
+// before #1818. After the
 // copy, no original name, slug, e-mail or text is in its bytes, and the
 // engine loads it: a fake Dono logs in and gets a Recomendação.
 
@@ -35,7 +36,6 @@ import {
   SCHEMA_VERSION,
   type RunOptions,
   signIn,
-  stremioConnect,
 } from '@filmes/engine'
 import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { zipOf } from '../../packages/engine/test/imports/zip.ts'
@@ -160,7 +160,8 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(createClaimLink({ person: 'teo' }), {}, vera)
-  await fixture.ok(stremioConnect({ person: 'vera' }), {}, vera)
+  // What the Stremio add-on left in production before it was retired (#1818).
+  fixture.docs.write('stremio/vera.json', '{"hash":"x","opened":[]}\n')
 }
 
 /** Every whole-word mention of `word` in the file's bytes, read as UTF-8. */

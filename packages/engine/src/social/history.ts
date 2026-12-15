@@ -25,7 +25,8 @@ import {
 //
 // - the day comes from the Fato that says when she watched it: an
 //   Assistida (the Letterboxd diary, Trakt's history, a Sessão's night, the
-//   day of an app watch...), a Netflix or CSV line, a Stremio opening;
+//   day of an app watch...), a Netflix or CSV line, an opening in the
+//   Stremio add-on (retired in #1818; its Fatos stay);
 // - the Fatos of one film and day are one watch, as in `assistidas`;
 // - a Fato with no watch day (watched.csv, a rating file, a Já vi or a Nota
 //   given in the app before it asked the day) joins the latest watch of the
@@ -45,7 +46,8 @@ import {
 // nor the Fatos folded in, which can name a Sessão and so its Presentes (`cartaz <id>`). The Nota of a Pergunta par a par, a
 // Declarado, a Relato and a series Nota derived from episodes are no watch.
 
-/** Where a watch came from. `app`: a Já vi or a Nota given in the app (Cartaz, film page, Dar notas, Stremio...), a former
+/** Where a watch came from. `app`: a Já vi or a Nota given in the app (Cartaz, film page, Dar notas, the former
+ * Stremio add-on...), a former
  * Diário entry included (#1744). */
 export type HistorySourceKind =
   | 'app'

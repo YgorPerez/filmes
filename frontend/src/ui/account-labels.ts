@@ -159,7 +159,7 @@ export const MY_DATA_RESTORE = {
     households: (n: number) =>
       `${count('arquivo das suas Casas', 'arquivos das suas Casas')(n)}: a Casa é de todos os membros, e quem está nela continua com ela.`,
     devices: (n: number) =>
-      `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos, Stremio): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
+      `${count('aparelho ou link', 'aparelhos e links')(n)} (Avisos; o add-on do Stremio saiu): ${n === 1 ? 'vale' : 'valem'} para um navegador só; ligue de novo neste.`,
     social: (n: number) =>
       `${count('arquivo', 'arquivos')(n)} de quem você segue, Curtidas, Comentários e Bloqueios: ${n === 1 ? 'é' : 'são'} da sua parte pública, que não volta por aqui.`,
   },

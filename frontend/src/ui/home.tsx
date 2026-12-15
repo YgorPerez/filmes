@@ -1290,8 +1290,8 @@ function ShelvesLoading() {
 // Sessão further down (#1417). It ends with the list of what lives under Hoje (`TodayMore`, #987).
 //
 // Before her first Nota, and before any Sessão, the home is the setup guide alone, with one call to action; the rest
-// and "Para contar" wait for her Notas (#1109). What she already has still shows under it: "Como foi?" above, her
-// Perguntas do Stremio and Continuar assistindo below (#1128). At the end, once, the invite to install the app on a
+// and "Para contar" wait for her Notas (#1109). What she already has still shows under it: "Como foi?" above,
+// Continuar assistindo below (#1128). At the end, once, the invite to install the app on a
 // phone's browser (#1302). From her first Nota or Sessão the home has no guide: the shelves' line says how many Notas
 // are left, and the connector and the skipped steps wait in Meu gosto (#1223; before, the guide came back with the
 // connector, and the home had five calls).
@@ -1353,13 +1353,11 @@ function FirstVisit({
   home,
   setup,
   name,
-  reminder,
   shows,
 }: {
   home: HomeData
   setup: NonNullable<HomeData['setup']>
   name?: ReactNode
-  reminder?: ReactNode
   shows: ReactNode
 }) {
   return (
@@ -1371,7 +1369,6 @@ function FirstVisit({
         mcpUrl={home.mcpUrl}
         name={name}
       />
-      {reminder}
       {shows}
     </main>
   )
@@ -1408,7 +1405,6 @@ type HomeProps = {
   shelves?: Promise<HomeShelves> | HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
   loadShelf?: ShelfLoader
-  reminder?: ReactNode
   /** Her shows; null when the engine cannot say. */
   shows?: ShowsView | null
   /** What the last marking did. */
@@ -1446,13 +1442,11 @@ function HomeInstallInvite() {
 
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
- * them, no row. `reminder`: her Perguntas do
- * Stremio (#698), under the counter. */
+ * them, no row. */
 export function Home({
   home,
   shelves,
   loadShelf,
-  reminder,
   shows = null,
   showDone,
   name,
@@ -1462,15 +1456,7 @@ export function Home({
   const showRow = <HomeShows shows={shows} showDone={showDone} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
-    return (
-      <FirstVisit
-        home={home}
-        setup={setup}
-        name={name}
-        reminder={reminder}
-        shows={showRow}
-      />
-    )
+    return <FirstVisit home={home} setup={setup} name={name} shows={showRow} />
   const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
   return (
@@ -1485,7 +1471,6 @@ export function Home({
           />
         )}
         <Ask another={tonight !== null} />
-        {reminder}
         {shelves && (
           <HomeShelvesRows
             shelves={shelves}

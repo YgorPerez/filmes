@@ -397,7 +397,6 @@ describe('sessions', () => {
       expect(myTasteTab({ restaurar: 'abc' })).toBe('dados')
       expect(myTasteTab({ 'restauro-erro': 'falha' })).toBe('dados')
       expect(myTasteTab({ erro: 'meus-dados' })).toBe('dados')
-      expect(myTasteTab({ stremio: 'conectado' })).toBe('dados')
       expect(myTasteTab({ programa: 'salvo' })).toBe('gosto')
     })
 
