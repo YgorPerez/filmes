@@ -70,14 +70,17 @@ writeFileSync(join(output, 'brand/app-icon-maskable-512.png'), maskable)
 writeFileSync(join(output, 'brand/tv/launcher.png'), maskable)
 
 const lettering = new Resvg(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 128"><text x="136" y="105" font-family="Archivo Condensed" font-size="114" font-weight="800">Finder</text></svg>',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 112"><text x="80" y="97" font-family="Archivo Condensed" font-size="114" font-weight="800">inder</text></svg>',
   { font: { fontBuffers: [font] } },
 )
 const outline = /<path [^>]*d="([^"]+)"/u.exec(lettering.toString())?.[1]
 lettering.free()
 if (!outline) throw new Error('Missing Archivo outline')
-const ribbon = mark.trim().replace('<svg ', '<svg width="128" height="128" ')
-const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 128">
+// Align the folded F with the ascender and baseline of "inder".
+const ribbon = mark
+  .trim()
+  .replace('<svg ', '<svg x="-14" y="9" width="96" height="96" ')
+const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 112">
   <style>@media (prefers-color-scheme: dark) { #name { fill: #f6eff2 } }</style>
   ${ribbon}
   <path id="name" fill="#1a1216" d="${outline}"/>
@@ -85,9 +88,9 @@ const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 128">
 `
 writeFileSync(join(output, 'brand/finder.svg'), logo)
 
-// Centre the 448×128 logo at 280×80 on the dark TV canvas.
+// Centre the 320×112 wordmark at 280×98 on the dark TV canvas.
 const banner = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
-  <g transform="translate(20 50) scale(.625)">
+  <g transform="translate(20 41) scale(.875)">
     ${ribbon}
     <path fill="#f6eff2" d="${outline}"/>
   </g>

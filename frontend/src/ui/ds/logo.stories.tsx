@@ -16,16 +16,25 @@ export const Light: StoryObj<typeof meta> = {
   render: () => (
     <div className="flex flex-col items-start gap-5 text-fg">
       <Logo height={80} />
+      <Logo variant="bar" height={24} />
       <div className="flex items-center gap-4">
-        <Logo markOnly height={16} />
-        <Logo markOnly height={32} />
-        <Logo markOnly height={64} />
+        <Logo variant="mark" height={16} />
+        <Logo variant="mark" height={32} />
+        <Logo variant="mark" height={64} />
       </div>
     </div>
   ),
   play: async ({ canvasElement }) => {
     const logos = within(canvasElement).getAllByRole('img', { name: 'Finder' })
-    await expect(logos).toHaveLength(4)
+    await expect(logos).toHaveLength(5)
+    const [wordmark, bar] = logos.map((logo) => logo.getBoundingClientRect())
+    await expect(wordmark.width).toBeLessThan(wordmark.height * 3)
+    if (window.innerWidth < 400) await expect(bar.width).toBe(bar.height)
+    else
+      await expect(bar.width).toBeCloseTo(
+        (bar.height * wordmark.width) / wordmark.height,
+        0,
+      )
   },
 }
 
