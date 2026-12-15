@@ -15,14 +15,14 @@ The app issues one revocable bearer token per installation. A Dono member approv
 
 All replies are JSON and private, with caching disabled. A missing or revoked bearer gets HTTP 401. The API accepts member slugs, IMDb film ids and integer ratings from 1 to 10.
 
-| Request under `/api/tv/` | Input                                     | Result                                                                                                  |
-| ------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| GET `perfis`             | —                                         | Casa slug, name and profiles with initials, avatar colours and each one's `playbackProfile` (#1811).    |
-| POST `prateleiras`       | `{person}`                                | One member's shelf rows with film cards                                                                 |
-| POST `sessao`            | `{attendees: [slug, slug, …]}`            | Session id in `session` and ranked `films`                                                              |
-| POST `hoje`              | `{session, film}`                         | Confirmed film and session                                                                              |
-| POST `assistida`         | `{film, viewers: [{person, rating?}, …]}` | Film and viewing day. Send the group at the watch threshold, then each optional rating on the same day. |
-| GET `debrid`             | —                                         | Reserved for #1812. Returns `{debrid: null}` until connected.                                           |
+| Request under `/api/tv/` | Input                                     | Result                                                                                                                                                    |
+| ------------------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET `perfis`             | —                                         | Casa slug, name and profiles with initials, avatar colours and each one's `playbackProfile` (#1811).                                                      |
+| POST `prateleiras`       | `{person}`                                | One member's shelf rows with film cards                                                                                                                   |
+| POST `sessao`            | `{attendees: [slug, slug, …]}`            | Session id in `session` and ranked `films`                                                                                                                |
+| POST `hoje`              | `{session, film}`                         | Confirmed film and session                                                                                                                                |
+| POST `assistida`         | `{film, viewers: [{person, rating?}, …]}` | Film and viewing day. Send the group at the watch threshold, then each optional rating on the same day.                                                   |
+| GET `debrid`             | —                                         | The Casa's debrid service and key (#1812) as `{debrid: {service, key}}`, or `{debrid: null}` without one; 503 when the server cannot open the stored key. |
 
 ## Consequences
 
