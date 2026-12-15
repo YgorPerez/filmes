@@ -55,6 +55,8 @@ import {
   personState,
   billboardModel,
   pairTv,
+  signInDevice,
+  signOutDevice,
   setHouseholdLogin,
   signInHousehold,
   sharedProfiles,
@@ -1320,21 +1322,14 @@ test.each(['edited', 'removed', 'closed'])(
     else if (change === 'removed')
       await asBruno(f, removeHouseholdMember({ ...casa, person: 'vera' }))
     else await asBruno(f, recordFeedback({ session, film: null }))
-    const tonight = await f.run(tvTonight(browser, session, film, attendees))
-    const watched = await f.run(
-      tvWatched(browser, film, viewers, undefined, session),
-    )
-    const saved = await f.run(
-      tvPosition(browser, attendees, film, 456, session),
-    )
-    expect(await asBruno(f, playbackPosition(film))).toBeNull()
-    expect(
-      (await f.ok(personView('bruno'))).seen.filter(
-        (entry) => entry.source === 'Finder TV',
-      ),
-    ).toEqual([])
-    for (const result of [tonight, watched, saved])
-      expect(result.exitCode).not.toBe(0)
+    await refuses(f.run(tvTonight(browser, session, film, attendees)))
+    await refuses(f.run(tvWatched(browser, film, viewers, undefined, session)))
+    await refuses(f.run(tvPosition(browser, attendees, film, 456, session)))
+    for (const owner of attendees) {
+      expect(await f.ok(playbackPosition(film), {}, { owner })).toBeNull()
+      const { seen } = await f.ok(personView(owner))
+      expect(seen.some((entry) => entry.source === 'Finder TV')).toBe(false)
+    }
   },
 )
 
@@ -1371,12 +1366,10 @@ test('Casa login grants playback and shelves to current members until a Dono res
   await asBruno(f, set)
   await refuses(f.run(signInHousehold('sala-azul', 'outra senha comprida')))
   const access = await f.ok(signInHousehold('Sala-Azul', password))
-  expect(
-    (await f.ok(sharedProfiles(access))).profiles.map((p) => p.person),
-  ).toEqual(['bruno', 'iara', 'teo'])
-  expect(
-    (await f.ok(sharedShelves(access, 'iara'))).shelves[0]?.films[0],
-  ).toHaveProperty('id')
+  const { profiles } = await f.ok(sharedProfiles(access))
+  expect(profiles.map((p) => p.person)).toEqual(['bruno', 'iara', 'teo'])
+  const { shelves } = await f.ok(sharedShelves(access, 'iara'))
+  expect(shelves[0]?.films[0]).toHaveProperty('id')
   await refuses(f.run(sharedShelves(access, 'vera')))
   const browser = { ...access, browser: 'first' }
   const attendees = ['iara', 'teo']
@@ -1406,31 +1399,38 @@ test('Casa login grants playback and shelves to current members until a Dono res
 
 test('two Casas cannot claim the same identifier or use each other’s login', async () => {
   const f = useFixture()
-  const other = await f.ok(
-    createHousehold({ name: 'Sala da Vera' }),
-    {},
-    AS_VERA,
-  )
-  await asBruno(f, setHouseholdLogin(CASA, 'casa-azul', 'uma senha da fixture'))
-  await refuses(
-    f.run(
-      setHouseholdLogin(other.household, 'CASA-AZUL', 'outra senha da fixture'),
-      {},
-      AS_VERA,
-    ),
-  )
-  await f.ok(
-    setHouseholdLogin(other.household, 'casa-verde', 'outra senha da fixture'),
-    {},
-    AS_VERA,
-  )
-  await refuses(f.run(signInHousehold('casa-verde', 'uma senha da fixture')))
-  const access = await f.ok(
-    signInHousehold('casa-verde', 'outra senha da fixture'),
-  )
-  expect(
-    (await f.ok(sharedProfiles(access))).profiles.map((p) => p.person),
-  ).toEqual(['vera'])
+  const create = createHousehold({ name: 'Sala da Vera' })
+  const { household } = await f.ok(create, {}, AS_VERA)
+  const password = 'uma senha da fixture'
+  const other = 'outra senha da fixture'
+  const set = (id: string) => setHouseholdLogin(household, id, other)
+  await asBruno(f, setHouseholdLogin(CASA, 'casa-azul', password))
+  await refuses(f.run(set('CASA-AZUL'), {}, AS_VERA))
+  await f.ok(set('casa-verde'), {}, AS_VERA)
+  await refuses(f.run(signInHousehold('casa-verde', password)))
+  const access = await f.ok(signInHousehold('casa-verde', other))
+  const { profiles } = await f.ok(sharedProfiles(access))
+  expect(profiles.map((p) => p.person)).toEqual(['vera'])
   await refuses(f.run(sharedProfiles({ ...access, household: CASA })))
   await refuses(f.run(sharedShelves(access, 'bruno')))
+})
+
+test('Casa installations are individually revocable, cannot read keys and expire on reset without unpairing QR devices', async () => {
+  const f = useFixture()
+  const credentials = ['sala-azul', 'uma senha comprida'] as const
+  const reset = setHouseholdLogin(CASA, ...credentials)
+  await f.ok(reset, {}, AS_BRUNO)
+  await refuses(f.run(signInDevice('sala-azul', 'outra senha comprida')))
+  const first = await f.ok(signInDevice(...credentials))
+  const second = await f.ok(signInDevice(...credentials))
+  const qr = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
+  await refuses(f.run(tvDebrid(first.deviceToken)))
+  expect((await f.ok(tvProfiles(first.deviceToken))).target).toBe(false)
+  await f.ok(signOutDevice(first.deviceToken))
+  await refuses(f.run(signOutDevice(first.deviceToken)))
+  await refuses(f.run(tvProfiles(first.deviceToken)))
+  expect((await f.ok(tvProfiles(second.deviceToken))).id).toBe(second.id)
+  await f.ok(reset, {}, AS_BRUNO)
+  await refuses(f.run(tvProfiles(second.deviceToken)))
+  expect((await f.ok(tvProfiles(qr.deviceToken))).target).toBe(true)
 })

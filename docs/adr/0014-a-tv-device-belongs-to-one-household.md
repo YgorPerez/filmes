@@ -90,3 +90,9 @@ A same-origin personal session can post `posicao` and `assistida` with the Casa 
 A same-origin POST to `/api/casa/escolher` redirects one viewer to personal shelves or opens a fresh group Session and redirects to `/perfis?sessao=…`. Following a film link adds `filme`. Neither Back nor a reload creates a Session. The browser login retains its last eight groups for navigation. The Session records a namespaced digest of that browser's random token in the existing opening-device field. No device grant is issued.
 
 Only the Casa endpoints accept this login. The server checks the exact group, the credential revision and current membership. Successful resolution confirms the group film and binds subsequent reports to the resolved film for that selection. The first selected profile in Casa order supplies the playback preferences. A report past 90% records all selected viewers together. Each optional Nota reuses that day and the same viewers, so skipping or retrying preserves earlier Notas. The shared picker and rating prompt in `@filmes/finder/screens` take platform controls.
+
+## Shared Android access (#1846)
+
+Phones and TVs can post the Casa identifier and password to `/api/tv/entrar`. It shares the browser's failed-attempt limit. After verifying the password, the engine rechecks the credential revision inside the write transaction and issues a new device grant marked `shared`. Kotlin stores the bearer in the same protected slot as a QR grant. Neither the password nor a personal cookie is needed on subsequent requests.
+
+A Dono can remove one installation by its public id. Replacing Casa credentials removes all shared grants in that transaction and preserves QR pairings. Shared grants can request playback and record Assistidas and Notas for current members. They cannot fetch the legacy debrid key or host controls. A receiver still needs explicit approval through QR pairing.

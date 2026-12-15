@@ -6,10 +6,7 @@ import android.net.NetworkCapabilities
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import java.util.concurrent.Executors
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,7 +45,14 @@ class PhoneDownloads(private val context: ReactApplicationContext, private val d
             try {
                 val film = Download(data)
                 device.beginDownload(token, film).use { pending ->
-                    transfer(client, token, data, film, pending)
+                    var last = -1L
+                    FinderRequests(client, device).transfer(token, data.getString("household"), film, pending) { value ->
+                        synchronized(this) { check(active === client) }
+                        if (value != last) {
+                            last = value
+                            context.emitDeviceEvent("FinderDownload", film.json().put("progress", "$value%").toString())
+                        }
+                    }
                     synchronized(this) {
                         check(active === client)
                         pending.publish()
@@ -59,36 +63,6 @@ class PhoneDownloads(private val context: ReactApplicationContext, private val d
                 promise.reject("failed", "Download failed")
             } finally {
                 synchronized(this) { if (active === client) active = null }
-            }
-        }
-    }
-
-    private fun transfer(client: OkHttpClient, token: String, data: JSONObject,
-                         film: Download, pending: DownloadStore.Pending) {
-        val body = JSONObject().put("film", film.id).put("household", data.getString("household"))
-            .put("attendees", JSONArray().put(film.person))
-        if (film.quality != 0) body.put("quality", film.quality)
-        val resolve = Request.Builder().url("$ORIGIN/api/tv/resolver")
-            .header("Authorization", "Bearer $token")
-            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        val url = client.newCall(resolve).execute().use {
-            check(it.isSuccessful)
-            JSONObject(it.body!!.string()).getString("url")
-        }
-        val request = Request.Builder().url(url).build()
-        client.newCall(request).execute().use {
-            check(it.code == 200)
-            val media = requireNotNull(it.body)
-            val length = media.contentLength()
-            var last = -1L
-            pending.copy(media.byteStream(), length) { size ->
-                synchronized(this) { check(active === client) }
-                val value = size * 100 / length
-                if (value != last) {
-                    last = value
-                    val progress = "$value%"
-                    context.emitDeviceEvent("FinderDownload", film.json().put("progress", progress).toString())
-                }
             }
         }
     }

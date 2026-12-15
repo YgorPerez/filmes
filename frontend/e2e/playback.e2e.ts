@@ -267,11 +267,27 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   const prompt = page.getByRole('group', { name: 'Nota de Iara' })
   await expect(prompt).toBeVisible()
   await snap(page, info, 'group-rating')
-  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
-  await expect(page.getByRole('group', { name: 'Nota de Teo' })).toBeVisible()
+  const second = page.getByRole('group', { name: 'Nota de Teo' })
   await page.getByRole('button', { name: 'Pular nota' }).click()
-  await expect(page.getByRole('group', { name: 'Nota de Teo' })).toHaveCount(0)
-  await expectGroupRatings(film)
+  await second.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await expect(second).toHaveCount(0)
+  await expectGroupRatings(film, null, 3.5)
+
+  // Replay on the same day. The first rating must leave the second intact.
+  await page.reload()
+  await reactHydrated(play)
+  await play.click()
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.pause()
+    v.currentTime = 56
+  })
+  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await expect(second).toBeVisible()
+  await expectGroupRatings(film, 4.5, 3.5)
+  await second.getByRole('button', { name: 'Nota 6', exact: true }).click()
+  await expect(second).toHaveCount(0)
+  await expectGroupRatings(film, 4.5, 3)
   await page.goBack()
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
@@ -347,14 +363,18 @@ async function rejectStaleGroup(page: Page, origin: string, household: string) {
   ).toHaveCount(0)
 }
 
-async function expectGroupRatings(film: string) {
+async function expectGroupRatings(
+  film: string,
+  iara: number | null,
+  teo: number,
+) {
   for (const person of ['iara', 'teo', 'bruno', 'vera']) {
     const { seen } = await engineRun((engine) => engine.run(personView(person)))
     const records = seen.filter(
       (s) => s.source === 'Finder TV' && s.film === film,
     )
     expect(records.map((r) => r.rating)).toEqual(
-      person === 'iara' ? [4.5] : person === 'teo' ? [null] : [],
+      person === 'iara' ? [iara] : person === 'teo' ? [teo] : [],
     )
   }
 }
