@@ -1,3 +1,4 @@
+import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
 
@@ -28,6 +29,20 @@ export type ShelfData = {
   films: readonly Film[]
 }
 
+export function discoveryViewers(
+  primary: Profile,
+  profiles: Profile[],
+  filters: Filters,
+) {
+  const group = filters.grupo?.split(',')
+  return [
+    primary,
+    ...profiles.filter(
+      (p) => p.person !== primary.person && group?.includes(p.person),
+    ),
+  ]
+}
+
 export function afterViewing<
   T extends { shelf: ShelfData; search?: { films?: readonly Film[] } },
 >(screen: T, id: string) {
@@ -39,6 +54,7 @@ export function afterViewing<
 
 type Request = (
   action:
+    | 'explorar'
     | 'sessao'
     | 'assistida'
     | 'entrar'
@@ -159,6 +175,20 @@ export function finderClient(request: Request) {
     async profiles() {
       const { profiles } = (await request('perfis')) as { profiles: Profile[] }
       return profiles
+    },
+    async explore(person: string, filters: Filters) {
+      const page = (await request('explorar', { person, filters })) as Discovery
+      if (!Array.isArray(page.films) || !Array.isArray(page.groups))
+        throw new Error('Invalid discovery response')
+      return page
+    },
+    async options(person: string, field: string, query: string) {
+      const { options } = (await request('explorar', {
+        person,
+        field,
+        query,
+      })) as { options: Option[] }
+      return options
     },
     async search(person: string, query: string) {
       const { films } = (await request('buscar', {
