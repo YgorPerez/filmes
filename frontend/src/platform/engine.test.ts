@@ -2243,6 +2243,29 @@ test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   expect((await api('token', pollToken)).status).toBe(410)
 })
 
+test('Finder TV: a paired member searches films and shows outside shelves', async () => {
+  const { api, start, act } = tvPairingSetup(useFixture())
+  const { code, pollToken } = await start()
+  await act(code)
+  const { deviceToken } = (await (await api('token', pollToken)).json()) as {
+    deviceToken: string
+  }
+  const search = (query: string, person = 'iara', token = deviceToken) =>
+    api('buscar', token, { person, query })
+  expect(await (await search('farol')).json()).toMatchObject({
+    films: [
+      { id: 'tt9000101', kind: 'film' },
+      { id: 'tt9053502', kind: 'film' },
+    ],
+  })
+  expect(await (await search('Vila Serena')).json()).toMatchObject({
+    films: [{ id: 'tt9050701', title: 'Vila Serena', kind: 'show' }],
+  })
+  expect(await (await search('zzzzzz')).json()).toEqual({ films: [] })
+  expect((await search('farol', 'vera')).status).toBe(400)
+  expect((await search('farol', 'iara', 'invalid')).status).toBe(401)
+})
+
 test('Finder TV: the bearer opens shelves and a session, confirms the film and records the selected viewers', async () => {
   const { api, start, act } = tvPairingSetup(useFixture())
   const { code, pollToken } = await start()

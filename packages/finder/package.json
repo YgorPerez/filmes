@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./title-search": "./title-search.ts",
     "./screens": "./screens.tsx",
     "./live": "./live.ts",
     "./client": "./client.ts"

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { ShelfFrame, Identity, Title, Original, Facts } from './platform'
 
 export type Film = {
+  kind?: 'film' | 'show'
+  seasons?: number
   id: string
   title: string
   year?: number | null
