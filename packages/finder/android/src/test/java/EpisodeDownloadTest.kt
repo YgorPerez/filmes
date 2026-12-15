@@ -92,11 +92,67 @@ class EpisodeDownloadTest {
         phone.enqueue(season, token)
         tasks.removeFirst().run()
         assertNull(device.deviceToken())
+        assertTrue(events.single().getBoolean("revoked"))
         assertEquals(listOf(1), requests.map { it.getInt("episode") })
         val store = DownloadStore(app)
         assertTrue(store.jobs().isEmpty())
         assertEquals(listOf(saved), store.library("bruno"))
         assertEquals("clip", store.file("bruno", saved.id)!!.readText())
+    }
+
+    @Test fun staleWorkerCannotRunOrUpdateAnotherPairingsQueue() {
+        device.pair(token)
+        val phone = phone()
+        phone.enqueue(season, token)
+        device.revoke(token)
+        device.pair("other.grant")
+        phone.enqueue(season, "other.grant")
+        tasks.removeFirst().run()
+        assertTrue(events.isEmpty())
+        assertTrue(requests.isEmpty())
+        assertTrue(DownloadStore(app).jobs().all { it.getString("progress") == "queued" })
+        tasks.removeFirst().run()
+        assertEquals(listOf(1, 2), requests.map { it.getInt("episode") })
+    }
+
+    @Test fun lateRejectionCannotClearOrFailAnIdenticalJobFromANewGrant() {
+        device.pair(token)
+        val next = phone()
+        val delayed = client.newBuilder().apply {
+            interceptors().add(0) { chain ->
+                device.signOut()
+                device.pair("other.grant")
+                next.enqueue(season, "other.grant")
+                chain.proceed(chain.request())
+            }
+        }.build()
+        status = 401
+        PhoneDownloads(app, device, { events.add(it) }, { delayed }, { it.run() }).enqueue(season, token)
+        assertEquals("other.grant", device.deviceToken())
+        assertTrue(events.isEmpty())
+        assertEquals(listOf("queued", "queued"), DownloadStore(app).jobs().map { it.getString("progress") })
+        status = 200
+        tasks.removeFirst().run()
+        assertEquals(listOf(1, 1, 2), requests.map { it.getInt("episode") })
+    }
+
+    @Test fun storageFailureAllowsRetryInTheOpenLibrary() {
+        device.pair(token)
+        val phone = phone()
+        phone.enqueue(season, token)
+        phone.enqueue(season, token)
+        val blocked = java.io.File(app.filesDir, "downloads/queue.new")
+        assertTrue(blocked.resolve("occupied").mkdirs())
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        val visible = events.last().getJSONArray("films")
+        assertFalse(visible.getJSONObject(0).has("progress"))
+        assertEquals("failed", visible.getJSONObject(1).getString("progress"))
+        assertEquals(visible.toString(), phone.list("""{"person":"bruno"}"""))
+        assertTrue(blocked.deleteRecursively())
+        repeat(2) { phone.retry("bruno", "tt9050714", token) }
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(listOf(1, 2), requests.map { it.getInt("episode") })
+        assertTrue(DownloadStore(app).jobs().isEmpty())
     }
 
     @Test fun queueWriteFailureAfterPublicationResumesWithoutDownloadingTwice() {

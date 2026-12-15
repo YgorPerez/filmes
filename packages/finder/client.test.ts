@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { finderClient, afterViewing } from './client.ts'
+import { finderClient, afterViewing, updateLibrary } from './client.ts'
 
 await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
@@ -436,4 +436,27 @@ await test('the picker queues an episode or its season for the first group viewe
       episodes: [second],
     },
   )
+})
+
+await test('an open library drops pending episodes on revocation and accepts retries only for its profile', async () => {
+  const saved = { id: 'tt9050713', title: 'Inverno', quality: 720 }
+  const next = {
+    id: 'tt9050714',
+    title: 'O Farol',
+    quality: 720,
+    progress: 'queued',
+  }
+  const films = [saved, next]
+  const failed = [saved, { ...next, progress: 'failed' }]
+  assert.deepEqual(updateLibrary('bruno', films, { revoked: true }), [saved])
+  const event = { person: 'bruno', films: failed }
+  assert.deepEqual(updateLibrary('iara', films, event), films)
+  const visible = updateLibrary('bruno', films, event)
+  assert.deepEqual(visible, failed)
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    assert.deepEqual(body, { person: 'bruno', retry: next.id })
+    return {}
+  })
+  await client.retry('bruno', visible[1].id)
 })

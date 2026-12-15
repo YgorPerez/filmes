@@ -28,6 +28,7 @@ class PhoneDownloads(
     private val lock = DownloadStore.lock
     private var active: OkHttpClient? = null
     private var generation = 0
+    private var pausedToken: String? = null
     private var progress: JSONObject? = null
 
     fun list(body: String?): String = synchronized(lock) {
@@ -37,12 +38,24 @@ class PhoneDownloads(
             JSONArray(profiles.map { (person, name) -> JSONObject().put("person", person).put("name", name) }).toString()
         } else {
             val person = JSONObject(body).getString("person")
-            val ready = store.library(person).map { it.json() }
-            val rows = pending.filter { it.getString("person") == person }.map { job ->
-                progress?.takeIf { same(it, job) } ?: job
-            }
-            JSONArray((ready + rows).distinctBy { it.getString("id") }
-                .sortedWith(compareBy({ it.optString("show") }, { it.optInt("season") }, { it.optInt("number") }))).toString()
+            library(person, pending).toString()
+        }
+    }
+
+    private fun library(person: String, pending: List<JSONObject>): JSONArray {
+        val paused = pausedToken != null && pausedToken == device.deviceToken()
+        val ready = store.library(person).map { it.json() }
+        val rows = pending.filter { it.getString("person") == person }.map { job ->
+            if (paused && job.optString("progress") == "queued") Download(job).json().put("progress", "failed")
+            else progress?.takeIf { same(it, job) } ?: job
+        }
+        return JSONArray((ready + rows).distinctBy { it.getString("id") }
+            .sortedWith(compareBy({ it.optString("show") }, { it.optInt("season") }, { it.optInt("number") })))
+    }
+
+    private fun refresh(jobs: List<JSONObject>) {
+        for (person in jobs.map { it.getString("person") }.distinct()) {
+            emit(JSONObject().put("person", person).put("films", library(person, jobs)))
         }
     }
 
@@ -89,11 +102,15 @@ class PhoneDownloads(
     }
 
     private fun schedule(token: String) {
+        if (pausedToken == token) {
+            pausedToken = null
+            refresh(store.jobs())
+        }
         val version = generation
         worker.execute {
             while (true) {
                 val job = synchronized(lock) {
-                    if (generation != version) return@execute
+                    if (generation != version || device.deviceToken() != token) return@execute
                     store.jobs().firstOrNull { it.optString("progress") == "queued" } ?: return@execute
                 }
                 val film = Download(job)
@@ -104,7 +121,7 @@ class PhoneDownloads(
                         val client = connect(job.getBoolean("cellular"))
                         if (client == null) "wifi" else {
                             synchronized(lock) {
-                                if (generation != version) return@execute
+                                if (generation != version || device.deviceToken() != token) return@execute
                                 active = client
                             }
                             save(client, token, job, film)
@@ -116,6 +133,11 @@ class PhoneDownloads(
                     if (generation != version) return@execute
                     active = null
                     progress = null
+                    val current = device.deviceToken()
+                    if (current != token) {
+                        if (current == null) emit(JSONObject().put("revoked", true))
+                        return@execute
+                    }
                     val jobs = store.jobs()
                     val entry = jobs.firstOrNull { same(it, job) } ?: return@execute
                     if (failure == null) jobs.remove(entry) else entry.put("progress", failure)
@@ -123,8 +145,10 @@ class PhoneDownloads(
                     try {
                         store.saveJobs(jobs)
                     } catch (_: IOException) {
-                        // Keep the last durable queue. Resume skips already published files.
-                        emit(event)
+                        // Stop duplicate scheduled workers until an explicit retry can persist the queue.
+                        generation++
+                        pausedToken = token
+                        refresh(store.jobs())
                         return@execute
                     }
                     emit(event)
@@ -135,6 +159,7 @@ class PhoneDownloads(
 
     fun cancel() = synchronized(lock) {
         generation++
+        pausedToken = null
         active?.dispatcher?.cancelAll()
         active = null
         progress = null

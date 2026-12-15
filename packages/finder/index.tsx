@@ -25,6 +25,8 @@ import { Library, DownloadOptions, EpisodeDownload } from './downloads'
 import { Choice, label, Login, Viewers, Ratings } from './access'
 import {
   afterViewing,
+  updateLibrary,
+  type DownloadEvent,
   finderClient,
   type Episode,
   type Season,
@@ -344,16 +346,13 @@ function Finder() {
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
       (data: string) => {
-        const entry: Download & { person: string; progress: string } =
-          JSON.parse(data)
-        if (!entry.show) return setTransfer(entry)
+        const entry: DownloadEvent = JSON.parse(data)
+        if ('id' in entry && !entry.show) return setTransfer(entry)
         setScreen((current) =>
-          current.kind === 'library' && current.person === entry.person
+          current.kind === 'library'
             ? {
                 ...current,
-                films: current.films.map((item) =>
-                  item.id === entry.id ? entry : item,
-                ),
+                films: updateLibrary(current.person, current.films, entry),
               }
             : current,
         )

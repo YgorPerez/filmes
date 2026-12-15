@@ -17,6 +17,22 @@ export type Download = Pick<Film, 'id' | 'title'> & {
   show?: string
   progress?: string
 }
+export type DownloadEvent =
+  | { revoked: true }
+  | { person: string; films: Download[] }
+  | (Download & { person: string; progress: string })
+
+export function updateLibrary(
+  person: string,
+  films: Download[],
+  event: DownloadEvent,
+) {
+  if ('revoked' in event) return films.filter((film) => !film.progress)
+  if (event.person !== person) return films
+  if ('films' in event) return event.films
+  return films.map((film) => (film.id === event.id ? event : film))
+}
+
 export type Episode = {
   episode: string
   season: number
