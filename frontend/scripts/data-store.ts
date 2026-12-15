@@ -30,9 +30,9 @@
 //
 // Runs on plain `node`, which reads TypeScript by itself.
 
-import { existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
+  EngineError,
   copyAndMigrateDatabase,
   everyoneFollows,
   exportData,
@@ -159,17 +159,6 @@ async function runMigration({ argv, print, migrationOptions }: DataStoreArgs) {
     return 2
   }
   const source = resolve(first)
-  if (!existsSync(source)) {
-    print(
-      JSON.stringify({
-        error: {
-          code: 'missing_database',
-          message: `Database not found at ${source}.`,
-        },
-      }),
-    )
-    return 1
-  }
   try {
     const result =
       second === undefined
@@ -183,9 +172,7 @@ async function runMigration({ argv, print, migrationOptions }: DataStoreArgs) {
     return 0
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    const code = /no migration/i.test(message)
-      ? 'outdated_database'
-      : 'internal'
+    const code = error instanceof EngineError ? error.code : 'internal'
     print(JSON.stringify({ error: { code, message } }))
     return 1
   }

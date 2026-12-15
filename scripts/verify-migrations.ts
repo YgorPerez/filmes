@@ -20,20 +20,19 @@
 //   node scripts/verify-migrations.ts [base]
 
 import { execFile, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { schemaHash } from '../packages/engine/src/index.ts'
 import {
   appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, relative, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const FIXTURE_TODAY = '2026-11-20'
@@ -116,25 +115,8 @@ function runNodeJsonAsync<T>(
   })
 }
 
-/** Matches `schemaHash()` in `packages/engine/src/rebuild/rebuild.ts`. */
 export function computeSchemaHash(tree: string): number {
-  const schemaDir = join(tree, 'packages/engine/src/rebuild/schema')
-  const compactDir = join(schemaDir, 'compact')
-  const sqlFiles = (folder: string) =>
-    readdirSync(folder)
-      .filter((file) => file.endsWith('.sql'))
-      .sort()
-  const files = [
-    ...sqlFiles(schemaDir).map((file) => join(schemaDir, file)),
-    ...sqlFiles(compactDir).map((file) => join(compactDir, file)),
-  ]
-  const hash = createHash('sha256')
-  for (const file of files) {
-    hash.update(`${relative(schemaDir, file)}\0`)
-    hash.update(readFileSync(file))
-    hash.update('\0')
-  }
-  return Number.parseInt(hash.digest('hex').slice(0, 7), 16) || 1
+  return schemaHash(join(tree, 'packages/engine/src/rebuild/schema'))
 }
 
 function readSchemaVersionFromSource(text: string, label: string): number {
@@ -246,7 +228,7 @@ function inspectHeadMigrations(
   const script = `
     import { join } from 'node:path'
     const [root, baseVersionStr, headVersionStr] = process.argv.slice(1)
-    const mod = await import(join(root, 'packages/engine/src/rebuild/migrations.ts'))
+    const mod = await import(join(root, 'packages/engine/src/index.ts'))
     mod.validateMigrations(mod.SCHEMA_MIGRATIONS)
     const path = mod.findMigrationPath(
       Number(baseVersionStr),
@@ -283,7 +265,7 @@ function migrateAndCompare(
     import { join } from 'node:path'
     import { DatabaseSync } from 'node:sqlite'
     const [root, baseDb, migratedDb, freshDb] = process.argv.slice(1)
-    const mod = await import(join(root, 'packages/engine/src/rebuild/migrations.ts'))
+    const mod = await import(join(root, 'packages/engine/src/index.ts'))
     const result = await mod.copyAndMigrateDatabase({
       source: baseDb,
       destination: migratedDb,
@@ -293,7 +275,7 @@ function migrateAndCompare(
       checkSrc.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0,
     )
     checkSrc.close()
-    const comparison = mod.compareDatabases(migratedDb, freshDb)
+    const comparison = await mod.compareDatabases(migratedDb, freshDb)
     console.log(JSON.stringify({
       steps: result.steps,
       sourceVersionAfter,

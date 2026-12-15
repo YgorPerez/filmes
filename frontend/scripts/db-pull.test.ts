@@ -53,6 +53,7 @@ function vpsWithLive(version: string, stamp: number) {
   const vps = fakeVps()
   folders.push(join(vps.paths.folder, '..', '..'))
   mkdirSync(join(vps.paths.data, 'db'), { recursive: true })
+  vps.seedLiveImage()
   database(join(vps.paths.data, 'db', `${version}.sqlite`), stamp, version)
   writeFileSync(join(vps.paths.folder, 'db-live'), `${version}\n`)
   return vps
@@ -158,4 +159,18 @@ describe('db:pull safety checks and dry run', () => {
 
     expect(() => dbPull([], vps, target)).toThrow(/without schema/)
   })
+})
+
+it('keeps the local database when only the live WAL has the expected schema', () => {
+  const vps = vpsWithLive('pending', 1)
+  const target = join(folder(), 'local.sqlite')
+  database(target, SCHEMA, 'local')
+  const writer = new DatabaseSync(join(vps.paths.data, 'db/pending.sqlite'))
+  try {
+    writer.exec(`PRAGMA journal_mode=WAL; PRAGMA user_version=${SCHEMA}`)
+    expect(() => dbPull([], vps, target)).toThrow(/WAL/)
+    expect(textOf(target)).toBe('local')
+  } finally {
+    writer.close()
+  }
 })

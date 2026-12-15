@@ -22,7 +22,11 @@ import {
   expect,
   it,
 } from 'vite-plus/test'
-import { SCHEMA_VERSION } from '../packages/engine/src/rebuild/schema-version.ts'
+import {
+  SCHEMA_VERSION,
+  compareDatabases,
+} from '../packages/engine/src/index.ts'
+import { DatabaseSync } from 'node:sqlite'
 import { computeSchemaHash, verifyMigrations } from './verify-migrations.ts'
 
 const REPO = resolve(import.meta.dirname, '..')
@@ -242,3 +246,32 @@ describe('verifyMigrations (#1834)', () => {
     })
   })
 })
+
+it.each(['titulos_busca', 'rotulos_busca'])(
+  'detects stale %s trigrams even with identical content and document sizes',
+  async (table) => {
+    const folder = mkdtempSync(join(tmpdir(), 'compare-fts-'))
+    tempDirs.push(folder)
+    const migrated = join(folder, 'migrated.sqlite')
+    const fresh = join(folder, 'fresh.sqlite')
+    const index = table + '_fts'
+    for (const path of [migrated, fresh]) {
+      const db = new DatabaseSync(path)
+      db.exec(`CREATE TABLE ${table}(chave TEXT);
+ CREATE VIRTUAL TABLE ${index} USING fts5(chave,content='${table}',tokenize='trigram');
+ INSERT INTO ${table} VALUES ('${path === fresh ? 'verde' : 'preto'}');
+ INSERT INTO ${index}(${index}) VALUES('rebuild');
+ UPDATE ${table} SET chave='verde'`)
+      db.close()
+    }
+    const before = readFileSync(migrated)
+    const diff = await compareDatabases(migrated, fresh)
+    expect(diff.equal).toBe(false)
+    expect(diff.differences.join(' ')).toContain(index)
+    expect(readFileSync(migrated)).toEqual(before)
+    const db = new DatabaseSync(migrated)
+    db.exec(`INSERT INTO ${index}(${index}) VALUES('rebuild')`)
+    db.close()
+    expect((await compareDatabases(migrated, fresh)).equal).toBe(true)
+  },
+)

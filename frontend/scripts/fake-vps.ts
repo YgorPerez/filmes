@@ -151,6 +151,9 @@ exit 7
  * diff; \`export\` writes what the test put in \`$STATE/exported\`;
  * \`social\` answers counts, or a refusal when the test asked for one. */
 const NODE = String.raw`#!/usr/bin/env bash
+if [ "$1" = -e ] && [[ "$3" = /data/db/* ]]; then
+  exec "${process.execPath}" -e "$2" "$VOLUME${'$'}{3#/data}"
+fi
 echo "node $*" >> "$STATE/calls"
 case "$2" in
   import)
@@ -403,6 +406,12 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
     container,
     variables,
     envFile,
+    seedLiveImage() {
+      writeFileSync(join(paths.folder, 'live'), 'fixture')
+      writeFileSync(join(state, 'images'), 'filmes-app:sha-fixture\n', {
+        flag: 'a',
+      })
+    },
     /** The images throwaway containers (`--rm`) ran, in order. */
     throwaway: () =>
       (read(join(state, 'throwaway')) ?? '').split('\n').filter(Boolean),
