@@ -5,15 +5,30 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.InputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
-import java.io.InputStream
+import java.util.concurrent.TimeUnit
 
 // Pin the selection to the immutable version shown in the dialog. Android
 // performs its own signature and user-consent checks when opening the APK.
 fun installer(activity: Activity, update: Update, input: InputStream): Intent {
     val folder = File(activity.cacheDir, "updates").apply { mkdirs() }
-    val apk = File(folder, "Finder.apk")
+    // Android may open an earlier intent after another download has started.
+    val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+    folder.listFiles()?.forEach { file ->
+        if (file.extension == "apk" && file.lastModified() < cutoff) file.delete()
+    }
+    val apk = File.createTempFile("Finder-", ".apk", folder)
+    try {
+        return validatedIntent(activity, update, input, apk)
+    } catch (failure: Throwable) {
+        apk.delete()
+        throw failure
+    }
+}
+
+private fun validatedIntent(activity: Activity, update: Update, input: InputStream, apk: File): Intent {
     val digest = MessageDigest.getInstance("SHA-256")
     apk.outputStream().use { DigestInputStream(input, digest).copyTo(it) }
     require(digest.digest().joinToString("") { "%02x".format(it) } == update.sha256)
