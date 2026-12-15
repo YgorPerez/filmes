@@ -464,7 +464,7 @@ export function ClaimLanding({
     <div className="flex min-h-dvh flex-col">
       <header className="bg-case">
         <p className="mx-auto flex min-h-[56px] max-w-[464px] items-center px-2xl text-case-ink">
-          <Logo height={24} />
+          <Logo variant="bar" height={24} />
         </p>
       </header>
       <main className="mx-auto w-full max-w-[464px] px-2xl pt-14 pb-3xl sm:pt-24">

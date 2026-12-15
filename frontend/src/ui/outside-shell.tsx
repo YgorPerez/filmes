@@ -233,9 +233,9 @@ function Brand() {
     <AppLink
       href="/"
       aria-label={SHELL.home}
-      className="inline-flex min-h-11 items-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+      className="inline-flex min-h-11 min-w-11 items-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
-      <Logo height={24} />
+      <Logo variant="bar" height={24} />
     </AppLink>
   )
 }
@@ -252,7 +252,7 @@ export function BrandBar({ column }: { column: string }) {
       <p
         className={`mx-auto flex min-h-14 items-center px-4 text-fg ${column}`}
       >
-        <Logo height={24} />
+        <Logo variant="bar" height={24} />
       </p>
     </header>
   )
