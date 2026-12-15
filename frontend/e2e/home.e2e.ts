@@ -124,7 +124,7 @@ test('with a mouse, the next arrow moves Para você', async ({ page }, info) => 
 test('the top bar keeps one edge on every tab, wide page or narrow', async ({
   page,
 }, info) => {
-  // Switching tabs never moves "filmes" or the tabs (#973).
+  // Switching tabs never moves the Finder mark or the tabs (#973).
   test.skip(info.project.name === 'mobile', 'the tabs are at the bottom')
   await page.setViewportSize({ width: 1440, height: 900 })
   await loginAsBruno(page)
@@ -139,7 +139,7 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
   ]) {
     await page.goto(path)
     const bar = page.getByRole('navigation', { name: 'Principal' })
-    const brand = await bar.getByText('filmes', { exact: true }).boundingBox()
+    const brand = await bar.getByRole('img', { name: 'Finder' }).boundingBox()
     const tabs = await bar.getByRole('link').first().boundingBox()
     edges.add(`${brand?.x} ${tabs?.x}`)
   }
@@ -151,7 +151,7 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
 }, info) => {
   // #1360: the 720px pages sat centred under the 1040px bar, so the left
   // edge of the content jumped between Hoje and Explorar. Each page's title
-  // starts where "filmes" does, and no button of these pages is wider than
+  // starts where the Finder mark does, and no button of these pages is wider than
   // 400px.
   test.skip(info.project.name === 'mobile', 'the phone has one column')
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -169,7 +169,7 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
     await page.goto(path)
     const brand = await page
       .getByRole('navigation', { name: 'Principal' })
-      .getByText('filmes', { exact: true })
+      .getByRole('img', { name: 'Finder' })
       .boundingBox()
     const title = await page.getByRole('heading', { level: 1 }).boundingBox()
     expect(title?.x, path).toBe(brand?.x)

@@ -742,16 +742,16 @@ export function PushSettings({
 /** The Stremio add-on (#698): her ficha and the next-day question. */
 const STREMIO = {
   title: 'Stremio',
-  lead: 'Um add-on só seu. No Stremio aparecem os filmes que o filmes recomenda, os da Sessão de hoje e os da sua lista. Se abrir um filme por ali, no dia seguinte o filmes pergunta se você viu.',
+  lead: 'Um add-on só seu. No Stremio aparecem os filmes que o Finder recomenda, os da Sessão de hoje e os da sua lista. Se abrir um filme por ali, no dia seguinte o Finder pergunta se você viu.',
   trakt:
-    'Para não precisar responder, ligue o Trakt no Stremio (Configurações, Trakt) e conecte o mesmo Trakt aqui. O filmes vê no histórico o que você terminou.',
+    'Para não precisar responder, ligue o Trakt no Stremio (Configurações, Trakt) e conecte o mesmo Trakt aqui. O Finder vê no histórico o que você terminou.',
   /** On another Pessoa's page (#1101): the Dono reads about her, in the
    * third person, by her name. */
   of: {
     lead: (name: string) =>
-      `Um add-on de ${name}. No Stremio aparecem os filmes que o filmes recomenda, os da Sessão de hoje e os da lista de ${name}. Se abrir um filme por ali, no dia seguinte o filmes pergunta se viu.`,
+      `Um add-on de ${name}. No Stremio aparecem os filmes que o Finder recomenda, os da Sessão de hoje e os da lista de ${name}. Se abrir um filme por ali, no dia seguinte o Finder pergunta se viu.`,
     trakt: (name: string) =>
-      `Para ${name} não precisar responder, ligue o Trakt no Stremio de ${name} (Configurações, Trakt) e conecte o mesmo Trakt aqui. O filmes vê no histórico o que ${name} terminou.`,
+      `Para ${name} não precisar responder, ligue o Trakt no Stremio de ${name} (Configurações, Trakt) e conecte o mesmo Trakt aqui. O Finder vê no histórico o que ${name} terminou.`,
     ask: (name: string, title: string, when: string) =>
       `${name} viu ${title} ${when}?`,
   },
@@ -787,7 +787,7 @@ const STREMIO_ANSWERS = {
   conectado: 'Stremio conectado. Instale o add-on pelo link abaixo.',
   desconectado: 'Stremio desconectado. O link parou de funcionar.',
   respondido: 'Nota salva. O filme entrou nos Já vistos.',
-  'nao-viu': 'Anotado. O filmes não pergunta mais desse filme.',
+  'nao-viu': 'Anotado. O Finder não pergunta mais desse filme.',
   'outra-dona': STREMIO.otherOwner,
   'sem-pergunta': 'Essa pergunta já foi respondida.',
   indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',

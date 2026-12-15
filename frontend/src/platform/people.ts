@@ -343,7 +343,7 @@ export interface GalleryFilm {
   readonly poster: string | null
   /** The JÁ VI stamp (#562): her Nota of 1 to 10, `seen` for a Já visto without one, or null for a film she has not seen. */
   readonly seen: SeenMark | null
-  /** The list it is on (#566): `filmes` for her Lista do filmes, the service's name for an imported one, or null. */
+  /** The list it is on (#566): `filmes` for her Lista do Finder, the service's name for an imported one, or null. */
   readonly watchlist: string | null
   /** Under the Nota prevista order (#1702): her Nota prevista, 1 to 10, and how sure it is, 0 to 1. */
   readonly predicted?: { readonly value: number; readonly confidence: number }
@@ -1647,7 +1647,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Programa pessoal (#634).
   program_name_taken: 'indisponivel',
   empty_program: 'indisponivel',
-  // Not met on create: taking an imported film off the Lista do filmes (#564).
+  // Not met on create: taking an imported film off the Lista do Finder (#564).
   imported_watchlist: 'indisponivel',
   nomination_refused: 'indisponivel',
   // A child's birth year on create (#1222); a Dono's never reaches the engine, the form drops it.

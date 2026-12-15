@@ -156,8 +156,7 @@ export const FOLLOWER_VIEW = {
 } as const
 
 export const SHELL = {
-  brand: 'filmes',
-  home: 'filmes, início',
+  home: 'Finder, início',
   /** The way in, on a public page a visitor reads (#594). */
   signIn: 'Entrar',
   /** The first stop of the Tab key, past the bars (#1060). */
@@ -245,7 +244,7 @@ export function tabOf(path: string, self: string): Tab | undefined {
 export type CameFrom = {
   /** The page she came from. */
   readonly href: string
-  /** Its name, the `<title>` without " · filmes"; empty when it had none. */
+  /** Its name, the `<title>` without " · Finder"; empty when it had none. */
   readonly title: string
   /** The tab the bar marked there. */
   readonly tab: Tab | null
@@ -316,9 +315,9 @@ function markedTab(): Tab | null {
   return TABS.find((t) => t === tab) ?? null
 }
 
-/** The page's name from its `<title>` ("Galeria · filmes"). */
+/** The page's name from its `<title>` ("Galeria · Finder"). */
 const pageName = (title: string) =>
-  title === 'filmes' ? '' : title.replace(/ · filmes$/, '')
+  title === 'Finder' ? '' : title.replace(/ · Finder$/, '')
 
 type Location = {
   readonly href: string

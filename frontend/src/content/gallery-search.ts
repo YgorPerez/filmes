@@ -1727,14 +1727,14 @@ export function parseSeen(form: MarkSeenInput): SeenRequest | null {
 }
 
 // The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu posts to `GALLERY_WATCHLIST` the film
-// (`filme`) and whether it goes on her Lista do filmes (`lista`: `sim` or `nao`), and gets JSON back
+// (`filme`) and whether it goes on her Lista do Finder (`lista`: `sim` or `nao`), and gets JSON back
 // (`WatchlistAnswer`): the list the film is on now. Client-safe.
 
 export const GALLERY_WATCHLIST = '/galeria/quero-ver'
 
 export interface WatchlistRequest {
   readonly film: string
-  /** On her Lista do filmes, or off it. */
+  /** On her Lista do Finder, or off it. */
   readonly on: boolean
 }
 

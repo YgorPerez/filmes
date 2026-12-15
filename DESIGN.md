@@ -1,5 +1,5 @@
 ---
-name: filmes
+name: Finder
 description: Recomendação de filmes para ver junto, desenhada como a sala de cinema: as poltronas são os filtros, a luz do corredor é o que o app acha do filme, e a sala escurece quando uma folha sobe.
 colors:
   canvas: '#f6f3f4'
@@ -14,6 +14,9 @@ colors:
   on-brand: '#ffffff'
   brand-ink: '#a80f3a'
   brand-tint: '#f8e3e9'
+  logo-front: '#a80f3a'
+  logo-fold: '#d42855'
+  logo-shade: '#130c10'
   mark: '#f0a020'
   on-mark: '#1a1216'
   mark-ink: '#875000'
@@ -164,17 +167,17 @@ components:
 
 <!-- Mundo escolhido para o redesenho do mapa #985 no #986 (ADR 0013). O código está em frontend/src/ui/ds/ (tokens em ds/tokens.css) e as histórias na seção "Design system" do Storybook. As telas que ainda não mudaram seguem docs/design/locadora-de-bairro.md. Quando este arquivo e ds/tokens.css divergirem, acerte um pelo outro. -->
 
-# Design System: filmes
+# Design System: Finder
 
 ## Overview
 
 **Creative North Star: "Sala de cinema"**
 
-O filmes é a sala onde a turma vai ver o filme. Escolher é sentar: cada filtro é uma poltrona, livre, sua ou ocupada. O vermelho é o veludo da poltrona e marca o que você escolheu; o âmbar é a luz do corredor e marca o que o app acha do filme (a nota prevista, a Escolha do app). Quando uma folha sobe, as luzes da sala baixam atrás dela.
+O Finder é a sala onde a turma vai ver o filme. Escolher é sentar: cada filtro é uma poltrona, livre, sua ou ocupada. O vermelho é o veludo da poltrona e marca o que você escolheu; o âmbar é a luz do corredor e marca o que o app acha do filme (a nota prevista, a Escolha do app). Quando uma folha sobe, as luzes da sala baixam atrás dela.
 
 O claro é o saguão numa matinê; o escuro é a sala com as luzes apagadas, onde o app mais se usa (no sofá, à noite). Os mesmos papéis nos dois.
 
-Por baixo da sala, o filmes é uma ferramenta: abas embaixo, uma busca, chips, cards e folhas que qualquer um usa com uma mão, sem aprender nada. A sala fica nas bordas (a forma da poltrona, a cor do veludo, a luz que baixa), nunca no lugar da informação. O pôster continua sendo a imagem do produto.
+Por baixo da sala, o Finder é uma ferramenta: abas embaixo, uma busca, chips, cards e folhas que qualquer um usa com uma mão, sem aprender nada. A sala fica nas bordas (a forma da poltrona, a cor do veludo, a luz que baixa), nunca no lugar da informação. O pôster continua sendo a imagem do produto.
 
 Recusa o cinema de enfeite: rolo de filme, claquete, pipoca, letreiro de neon, grão de película, cortina de veludo desenhada. A sala aparece em três decisões (forma, cor, luz), não em ilustração.
 
@@ -196,6 +199,7 @@ Neutros quentes, puxados para o vinho, fazem a sala. Dois tons têm papel; o res
 ### Primary
 
 - **Veludo** (brand; dark-brand): a ação principal da tela (um botão por tela), o "Ver N filmes" da folha. Texto em on-brand (branco): 7,5:1 no claro, 5,0:1 no escuro. No escolhido (`chosen.ts`) e no chip incluído, só o contorno, em volta do veludo claro (#1350).
+- **Marca** (logo-front, logo-fold, logo-shade): só o F do Finder (`ds/logo.tsx`), igual no claro e no escuro; o nome ao lado dele vai em fg.
 - **Veludo como texto** (brand-ink; dark-brand-ink): link, "Limpar", a aba atual escrita, a contagem do botão Filtros. No escuro sobe para rosa claro para ler sobre a sala.
 - **Veludo claro** (brand-tint): o fundo do que está escolhido sem ser a ação: todo escolhido (`chosen.ts`), com o contorno de veludo e o texto em fg (15:1 no claro, 13:1 no escuro), o botão Filtros com filtros ligados, a aba atual no topo.
 
@@ -309,7 +313,7 @@ Sobre o `<dialog>` nativo: o foco fica dentro, Esc fecha, um toque na sala escur
 
 ### Barra de abas: `tab-bar.tsx`
 
-Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com "filmes" à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
+Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
 
 ### Lista de lugares: `link-list.tsx`
 

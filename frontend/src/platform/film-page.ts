@@ -158,7 +158,7 @@ export const appContentNotes = (
   })
 
 // The film page's actions (#473): a Nota, a Veto on the film or one taken out, a Declarado about it (or a change to
-// one, #1542), the film on her Lista do filmes or off it (#970). Each is a `pessoa` action the engine already has,
+// one, #1542), the film on her Lista do Finder or off it (#970). Each is a `pessoa` action the engine already has,
 // run through `People` as the logged-in Dono on herself, who signs the commit; then back to `/filme/<id>`, which
 // reads the change. Server only.
 

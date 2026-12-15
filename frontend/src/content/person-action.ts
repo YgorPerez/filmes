@@ -27,7 +27,7 @@ const FILM_ACTIONS = [
   'vez',
 ] as const
 
-/** A Nota, a Veto on the film or one taken out, a Declarado about the film, or the film put on her Lista do filmes or taken
+/** A Nota, a Veto on the film or one taken out, a Declarado about the film, or the film put on her Lista do Finder or taken
  * off it (#970). A Nota that `replaces` her current one edits it in place, when it is in her file; a Declarado that
  * `replaces` one of hers edits it (#1542). Já vi with no Nota and Já vi, mas reveria are only the swipe's (#1542). A
  * Declarado with no `reaction` is the misto: it weighs neither way, and only the Nota counts. */
@@ -164,7 +164,7 @@ const FILM_NOTICES = [
   'declarado',
   // The day, the text or "só eu" of her watch changed (#1742).
   'vez',
-  // On her Lista do filmes, or off it (#970).
+  // On her Lista do Finder, or off it (#970).
   'na-lista',
   'fora-da-lista',
   // It was there already: nothing changed.
@@ -477,7 +477,7 @@ export type PersonAction =
   | { kind: 'favorites'; films: string[] }
   | { kind: 'rename'; name: string }
   | { kind: 'birthYear'; birthYear: number | null }
-  // Her Lista do filmes (#564), from the film page (#970): no form of the Pessoa's page sends these.
+  // Her Lista do Finder (#564), from the film page (#970): no form of the Pessoa's page sends these.
   | { kind: 'want'; film: string }
   | { kind: 'unwant'; film: string }
 

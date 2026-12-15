@@ -141,7 +141,7 @@ export const QUICK_REACTION = {
   expiredLead:
     'Peça um novo pra quem te mandou, ou dê a nota pela Sessão no filmes.',
   /** The way out of an expired link (#1239): the home, or the login. */
-  expiredHome: 'Abrir o filmes',
+  expiredHome: 'Abrir o Finder',
   noFilm: 'Ainda não sabemos o que vocês viram',
   noFilmLead: 'Volte quando alguém contar como foi a Sessão.',
   /** The way back to the Link da Sessão, while it is open (#939). */
@@ -258,7 +258,7 @@ export const TAB_LANDINGS = {
     /** The sources' credits, here and not under every page (#1537). */
     credits: {
       label: 'Créditos das fontes',
-      hint: 'De onde vêm os dados do filmes',
+      hint: 'De onde vêm os dados do Finder',
     },
     pushFailing: 'envio falhando',
     logout: 'Sair',

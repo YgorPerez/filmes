@@ -220,13 +220,13 @@ export const removeImport = (
 // Restaurar de um pacote (#642, map #461): the ZIP of "Baixar meus dados" (#605) brought back into a Conta. It reads the
 // manifest's version and takes only the taste of the package's own Pessoa (`self` in `account.json`): her Vetos, elo weights
 // (#1300), Declarados, Já vistos with their Notas (her Diário's entries of an older package among them, as the Histórico's
-// watches they became, #1744), Escolhas de grupo, her Lista do filmes (#564), her imports, her Programas, her episode
+// watches they became, #1744), Escolhas de grupo, her Lista do Finder (#564), her imports, her Programas, her episode
 // history and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
 // she kept, the social documents, the Casas and the devices (push subscriptions, the Stremio add-on) stay out, counted in
 // `ignored`.
 //
 // Merge, never replace: an item she already has stays as it is. A Veto is the same by its target, an elo weight by
-// its elo, a Lista do filmes entry by its film (it comes in as hers), an import by its kind and hash, a Programa by
+// its elo, a Lista do Finder entry by its film (it comes in as hers), an import by its kind and hash, a Programa by
 // its name (folded), an episode by its tconst (the line comes as it was), a Favorito by its film while she has room
 // for one (`FAVORITES_MAX`); the other items by their fato_id as her file would give it. Everything is one change
 // (`dryRun` writes nothing and gives the same counts).
@@ -250,7 +250,7 @@ export interface RestoreCounts {
   /** Já vistos, with or without a Nota. */
   readonly seen: number
   readonly groupPicks: number
-  /** Films of her Lista do filmes (#564). */
+  /** Films of her Lista do Finder (#564). */
   readonly watchlist: number
   readonly imports: number
   readonly programs: number
@@ -331,7 +331,7 @@ const readPackage = (bytes: Uint8Array): Effect.Effect<Package, EngineError> =>
     if (manifest['version'] !== MY_DATA_VERSION)
       return yield* engineError(
         'invalid_usage',
-        `pacote de uma versão que o filmes não conhece: ${String(manifest['version'])}`,
+        `pacote de uma versão que o Finder não conhece: ${String(manifest['version'])}`,
         'unknown_version',
       )
     const access = Array.isArray(account['access']) ? account['access'] : []

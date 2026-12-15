@@ -215,13 +215,13 @@ export const CREDITS: ReadonlyArray<Credit> = [
     source: 'Rotten Tomatoes',
     url: 'https://www.rottentomatoes.com',
     notice:
-      'Rotten Tomatoes® e Tomatometer® são marcas da Fandango; o filmes não é endossado por ela.',
+      'Rotten Tomatoes® e Tomatometer® são marcas da Fandango; o Finder não é endossado por ela.',
   },
   {
     source: 'Metacritic',
     url: 'https://www.metacritic.com',
     notice:
-      'Metacritic e Metascore são marcas da Fandom; o filmes não é endossado por ela.',
+      'Metacritic e Metascore são marcas da Fandom; o Finder não é endossado por ela.',
   },
   {
     source: 'Does the Dog Die',

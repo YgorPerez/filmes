@@ -72,7 +72,7 @@ export const ERROR_CODES = [
   'maintenance',
   // A Programa pessoal the Dono has not saved (#634).
   'unknown_program',
-  // A film on no Lista do filmes of hers (#564).
+  // A film on no Lista do Finder of hers (#564).
   'unknown_watchlist',
 ] as const
 
@@ -146,7 +146,7 @@ const ERROR_REASONS = [
   // she sees has (folded), and one with neither Clima nor Restrição.
   'program_name_taken',
   'empty_program',
-  // Taking off the Lista do filmes a film an import's watchlist has
+  // Taking off the Lista do Finder a film an import's watchlist has
   // (#564, `invalid_usage`): it is removed at that service.
   'imported_watchlist',
   // A nomination (#506, `invalid_usage`) that a Veto, a Restrição or the

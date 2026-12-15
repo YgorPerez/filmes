@@ -199,7 +199,7 @@ export interface Person {
   /** The setup guide's steps she skipped (`skipped_setup:`), in the order
    * she skipped them. */
   readonly skippedSetup: readonly SetupStep[]
-  /** Her Lista do filmes (`watchlist:`, #564), in the order added. */
+  /** Her Lista do Finder (`watchlist:`, #564), in the order added. */
   readonly watchlist: readonly WatchlistEntry[]
   /** Her Perfil (#591): public unless she turned it off
    * (`profile: { public: false }`); only a Pessoa with her own Conta has

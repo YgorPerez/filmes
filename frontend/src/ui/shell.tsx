@@ -8,7 +8,7 @@ import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
 
 // The app shell (#987, map #985): the design system's four tabs (Hoje, Explorar, Amigos, Você; `ds/tab-bar.tsx`),
-// fixed at the bottom on the phone and a bar at the top from 900px, with "filmes" beside them. There is no other
+// fixed at the bottom on the phone and a bar at the top from 900px, with the Finder mark beside them. There is no other
 // menu: every screen is under one tab (`tab-of.ts`), at most two taps from it, and the tab's landing lists what lives
 // there; the Dono's name, Sair and Operações are under Você. A screen with its own action bar (the Cartaz's Enviar,
 // Contar, Dar notas, the Galeria's, Nova Sessão), marked `data-action-bar`, hides the bottom tabs on the phone while

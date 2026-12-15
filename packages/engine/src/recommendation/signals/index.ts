@@ -87,8 +87,8 @@ import { everyAttendee, explicitSwapsOf } from '../../sessions/facts.ts'
 // entity. A Já visto of the film wins (the `ja_vistos` view, the same as the Já visto signal): a film she has seen
 // is no longer one she wants to see.
 //
-// The Lista do filmes (#564), kept in her file, is one more source: "está na sua lista do filmes" when she added
-// the film, "está na lista do filmes" when someone else did, whose name goes in the Fonte.
+// The Lista do Finder (#564), kept in her file, is one more source: "está na sua lista do Finder" when she added
+// the film, "está na lista do Finder" when someone else did, whose name goes in the Fonte.
 
 const wording = (list: string, at = 'na '): PluralWording => ({
   one: `está ${at}${list}`,
@@ -108,9 +108,9 @@ const LINE: Readonly<Record<string, PluralWording>> = {
   csv: wording('numa lista importada', ''),
 }
 
-/** The Lista do filmes' lines: she added the film, or someone else did. */
-const OWN = wording(`sua lista do ${FILMES_SOURCE}`)
-const OTHERS = wording(`lista do ${FILMES_SOURCE}`)
+/** The Lista do Finder' lines: she added the film, or someone else did. */
+const OWN = wording('sua lista do Finder')
+const OTHERS = wording('lista do Finder')
 
 /** The plurals of the watchlist's lines. */
 export const WATCHLIST_PLURALS: ReadonlyArray<PluralWording> = [
@@ -134,7 +134,7 @@ export const WANTED = `
     WHERE NOT EXISTS (
         SELECT 1 FROM ja_vistos j WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id)`
 
-// Someone else's entry on the Lista do filmes names her in the Fonte.
+// Someone else's entry on the Lista do Finder names her in the Fonte.
 const LATEST = `
 SELECT filme_id, fato_id, data,
        CASE WHEN p.nome IS NULL THEN fonte ELSE '${FILMES_SOURCE}, por ' || p.nome END AS fonte

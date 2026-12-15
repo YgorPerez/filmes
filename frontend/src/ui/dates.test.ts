@@ -15,7 +15,7 @@ const at = (href: string, key: string, index: number) => ({
   state: { __TSR_key: key, __TSR_index: index },
 })
 
-const HERE = { title: 'Galeria · filmes', tab: 'explore' as const }
+const HERE = { title: 'Galeria · Finder', tab: 'explore' as const }
 
 it('a push records the page she left, by its name and its tab', () => {
   expect(
@@ -151,6 +151,14 @@ it('the first page has none', () => {
     })
   })
 
+  describe("the app's own Fonte (#1806)", () => {
+    it('says the app by its name, Finder', () => {
+      expect(sourceText('filmes')).toBe('Finder')
+      expect(sourceText('filmes, por vera')).toBe('Finder, por vera')
+      expect(sourceText('filmes de bolso')).toBe('filmes de bolso')
+    })
+  })
+
   describe('her own import as a Fonte (#1422)', () => {
     it('is hers, not her name', () => {
       expect(ownSourceText('Letterboxd de Ana Souza')).toBe('seu Letterboxd')
@@ -158,7 +166,7 @@ it('the first page has none', () => {
         'RSS do seu Letterboxd',
       )
       expect(ownSourceText('Netflix de Ana')).toBe('sua Netflix')
-      expect(ownSourceText('filmes, por vera')).toBe('filmes, por vera')
+      expect(ownSourceText('filmes, por vera')).toBe('Finder, por vera')
       expect(ownSourceText('cartaz 2026-11-25-lilise-2')).toBe(
         'Sessão de 25 nov',
       )
