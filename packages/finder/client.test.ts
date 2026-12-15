@@ -541,3 +541,20 @@ await test('a locked viewer submits the PIN only to unlock, never in group reque
     ['sessao', { attendees: ['iara', 'teo'] }],
   ])
 })
+
+await test('shared discovery excludes private lists and keeps individual filters out of group requests', async () => {
+  const { discoverySearch } = await import('./filter-query.ts')
+  const filters = {
+    genero: 'Drama',
+    ordem: 'prevista',
+    visto: 'sim',
+    lista: 'sim',
+    q: 'Farol',
+    ano: 'este',
+  }
+  const shared = { ...filters, lista_id: '0123456789' }
+  assert.deepEqual(discoverySearch(shared), filters)
+  assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
+    genero: 'Drama',
+  })
+})

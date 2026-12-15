@@ -1,3 +1,4 @@
+import { INDIVIDUAL_FILTERS } from './filter-fields.ts'
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import type { Film } from './screens'
 
@@ -85,7 +86,7 @@ function pick(filters: Filters, group: Group, value: string) {
   if (!next.servico && !next['sem-servico']) delete next.oferta
   if (!next.grupo && next.visto === 'todos') delete next.visto
   if (next.grupo) {
-    for (const field of ['q', 'ordem', 'lista', 'ano']) delete next[field]
+    for (const field of INDIVIDUAL_FILTERS) delete next[field]
     if (next.visto === 'sim') delete next.visto
     if (next.nota === '6') delete next.nota
   }

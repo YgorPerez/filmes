@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 // Finder TV's per-Pessoa audio and subtitle preferences (#1811): edit in
 // Meu gosto, save through the page, and read the same profile from engine.
 
@@ -102,6 +103,23 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await expect(page.getByLabel('Buscar um título')).toBeVisible()
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
   await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await checkGroupUnlock(page, submit)
+  const denied = await page.request.post('/api/casa/pin', {
+    headers: { origin: new URL(page.url()).origin },
+    form: { pessoa: 'iara', remover: 'sim' },
+  })
+  expect(denied.status()).toBe(403)
+  await context.clearCookies()
+  await loginAsBruno(page)
+  await page.goto(settings)
+  await page.getByRole('button', { name: 'Remover PIN' }).click()
+  await expect(page.getByText('PIN removido.')).toBeVisible()
+})
+
+async function checkGroupUnlock(
+  page: Page,
+  submit: (pin: string) => Promise<void>,
+) {
   const group = '/perfis?pessoa=bruno&explorar=grupo%3Diara'
   await page.goto(group)
   await expect(
@@ -116,14 +134,4 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await expect(page.getByLabel('PIN de Iara')).toBeVisible()
   await page.goto('/perfis?pessoa=iara')
   await expect(page.getByLabel('PIN de Iara')).toBeVisible()
-  const denied = await page.request.post('/api/casa/pin', {
-    headers: { origin: new URL(page.url()).origin },
-    form: { pessoa: 'iara', remover: 'sim' },
-  })
-  expect(denied.status()).toBe(403)
-  await context.clearCookies()
-  await loginAsBruno(page)
-  await page.goto(settings)
-  await page.getByRole('button', { name: 'Remover PIN' }).click()
-  await expect(page.getByText('PIN removido.')).toBeVisible()
-})
+}

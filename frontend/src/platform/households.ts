@@ -1,9 +1,6 @@
+import { discoverySearch } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-options'
-import {
-  type GallerySearch,
-  browseRequestOf,
-  gallerySearch,
-} from '#/content/gallery-search'
+import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
@@ -1769,9 +1766,7 @@ const PLAY: Readonly<Record<string, Play>> = {
       return response({ options: await discoveryOptions(engine, field, query) })
     if (!object(filters)) return invalid()
     const page = await discovery(engine, person, filters, access.output)
-    if (page === false) return invalid()
-    if (page && 'locked' in page) return forbidden()
-    return page ? response(page) : response({ error: 'unavailable' }, 503)
+    return discoveryResponse(page)
   },
   buscar: async (engine, token, { person, query }) =>
     typeof person === 'string' && validLookupQuery(query)
@@ -2214,27 +2209,44 @@ async function profileAction(
 ) {
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
-  const pin = form.get('pin')
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
   if (action === 'pin')
     return owner ? savePin(owner, person, form) : forbidden()
+  if (owner) return forbidden()
+  return unlockSharedProfile(request, form, person, previous)
+}
+
+async function unlockSharedProfile(
+  request: Request,
+  form: FormData,
+  person: string,
+  previous: string | null | undefined,
+) {
   const entry = currentSession(previous)
-  if (owner || !entry) return forbidden()
-  const engine = appLinkEngine()
-  const checked = await checkPin(engine, entry.access, person, pin, request)
+  if (!entry) return forbidden()
+  const checked = await checkPin(
+    appLinkEngine(),
+    entry.access,
+    person,
+    form.get('pin'),
+    request,
+  )
   const primary = form.get('principal') ?? person
   if (primary !== entry.primary) return forbidden()
-  const params = new URLSearchParams({ pessoa: primary })
-  const explore = form.get('explorar')
-  if (typeof explore === 'string')
-    params.set('explorar', explore.slice(0, 8000))
-  const path = '/perfis?' + params.toString()
+  const path = profilePath(primary, form.get('explorar'))
   if (typeof checked !== 'string') {
     const error = checked.status === 429 ? 'limite' : 'pin'
     return sharedRedirect(path + '&erro=' + error)
   }
   entry.proofs.set(person, checked)
   return sharedRedirect(path)
+}
+
+function profilePath(primary: string, explore: FormDataEntryValue | null) {
+  const params = new URLSearchParams({ pessoa: primary })
+  if (typeof explore === 'string')
+    params.set('explorar', explore.slice(0, 8000))
+  return '/perfis?' + params.toString()
 }
 
 async function savePin(owner: Owner, person: string, form: FormData) {
@@ -2285,9 +2297,10 @@ async function discovery(
   const others = casa.profiles.filter((p) => p.person !== person)
   const group = discoveryGroup(filters.grupo, others)
   if (!group) return false
-  const locked = others.find((p) => p.locked && group.includes(p.person))
+  const attendees = new Set(group)
+  const locked = others.find((p) => p.locked && attendees.has(p.person))
   if (locked) return { locked }
-  const search = gallerySearch({ ...filters, lista_id: undefined })
+  const search = discoverySearch(filters)
   const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
   const results = group.length
     ? await groupFilms(
@@ -2321,6 +2334,12 @@ async function discovery(
     next: results.next,
     groups: discoveryGroups(options, others),
   }
+}
+
+function discoveryResponse(page: Awaited<ReturnType<typeof discovery>>) {
+  if (page === false) return invalid()
+  if (!page) return response({ error: 'unavailable' }, 503)
+  return 'locked' in page ? forbidden() : response(page)
 }
 
 function discoveryTotal(search: GallerySearch, total: number) {
