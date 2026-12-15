@@ -36,6 +36,7 @@ import {
   pairTv,
   revokeTv,
   tvProfiles,
+  tvDebrid,
   tvSession,
   tvShelves,
   tvTonight,
@@ -1418,13 +1419,14 @@ function play(engine: Engine, action: string, token: string, body: unknown) {
   return object(body) ? handle(engine, token, body) : invalid()
 }
 
-/** The Casa's debrid service and key (#1812, built apart). Until it
- * lands, a paired TV reads `{debrid: null}`; #1812 reads the service and
- * key of `household` only, never another Casa's. */
+/** The service and key of the TV's own Casa (#1812), or `{debrid: null}`.
+ * A server without `FILMES_DEBRID_CHAVE` cannot open a stored key: that is
+ * the server's fault, not the TV's. The key never goes to a log. */
 async function debrid(engine: Engine, token: string) {
-  const profiles = await engine.run(tvProfiles(token))
-  if (profiles.exitCode !== 0) return result(profiles)
-  return response({ debrid: null })
+  const read = await engine.run(tvDebrid(token))
+  return read.exitCode !== 0 && read.output.error.code === 'invalid_usage'
+    ? response({ error: 'unavailable' }, 503)
+    : result(read)
 }
 
 export async function tvRequest(

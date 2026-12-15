@@ -1419,16 +1419,3 @@ export {
   flagQueue,
 } from './social/moderation.ts'
 export * from './social/people-search.ts'
-
-export {
-  type TvDevice,
-  type TvViewer,
-  householdTvs,
-  pairTv,
-  revokeTv,
-  tvProfiles,
-  tvShelves,
-  tvSession,
-  tvTonight,
-  tvWatched,
-} from './households/tv.ts'

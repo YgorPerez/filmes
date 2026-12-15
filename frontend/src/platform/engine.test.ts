@@ -16,6 +16,7 @@ import {
   type ErrorReason,
   type CsvPreview,
   stremioConnect,
+  setHouseholdDebrid,
   type Vars,
 } from '@filmes/engine'
 import {
@@ -2430,7 +2431,10 @@ const tvOwner = {
 }
 
 function tvPairingSetup(fixture: Fixture) {
-  const engine = makeEngine(fixture.vars)
+  const engine = makeEngine({
+    ...fixture.vars,
+    FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+  })
   onTestFinished(engine.dispose)
   let now = 0
   const pairing = tvPairing(() => now)
@@ -2472,6 +2476,7 @@ function tvPairingSetup(fixture: Fixture) {
       pairing,
     )
   return {
+    engine,
     api,
     start,
     act,
@@ -2482,7 +2487,8 @@ function tvPairingSetup(fixture: Fixture) {
 }
 
 test('Finder TV: only a same-origin Dono member approves a code, only the polling secret collects it, once', async () => {
-  const { api, start, act } = tvPairingSetup(useFixture())
+  const fixture = useFixture()
+  const { engine, api, start, act } = tvPairingSetup(fixture)
   const { code, pollToken, url, qrSvg } = await start()
   expect(url).toBe(tvOrigin + '/tv?codigo=' + code)
   expect(loginBack(new URL(url).pathname + new URL(url).search)).toBe(
@@ -2511,6 +2517,23 @@ test('Finder TV: only a same-origin Dono member approves a code, only the pollin
   expect(await (await api('debrid', deviceToken)).json()).toEqual({
     debrid: null,
   })
+  const key = 'fake-debrid-key-for-tests'
+  const saved = await engine.run(
+    setHouseholdDebrid({ household: tvCasa, service: 'torbox', key }),
+    { owner: 'bruno' },
+  )
+  expect(saved.exitCode).toBe(0)
+  expect(await (await api('debrid', deviceToken)).json()).toEqual({
+    debrid: { service: 'torbox', key },
+  })
+  const keyless = makeEngine(fixture.vars)
+  onTestFinished(keyless.dispose)
+  const request = new Request(tvOrigin + '/api/tv/debrid', {
+    headers: { Authorization: 'Bearer ' + deviceToken },
+  })
+  expect(
+    (await tvRequest(request, 'debrid', keyless, tvPairing(), tvOrigin)).status,
+  ).toBe(503)
   const profiles = await api('perfis', deviceToken)
   expect(profiles.headers.get('cache-control')).toContain('no-store')
   expect(await profiles.json()).toMatchObject({ household: tvCasa })

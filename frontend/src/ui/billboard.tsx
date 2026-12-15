@@ -51,8 +51,8 @@ import {
   storedMarks,
 } from './billboard-marks'
 import { chipMoods, InReplyForm } from './household-settings'
-import { FIELD, buttonClass } from './ds/button-class'
-import { Option, MarkText, PRESSED_PILL } from './ds/option'
+import { FIELD, buttonClass, PRESSED_PILL } from './ds/button-class'
+import { Option, MarkText } from './ds/option'
 import { AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
