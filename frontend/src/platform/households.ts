@@ -1761,10 +1761,6 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   }
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
     return new Response(null, { status: 403 })
-  const now = Date.now()
-  const client = clientIpHash(request)
-  if (attempts.waiting(client, now))
-    return sharedRedirect('/perfis?erro=limite')
   const form = await request.formData().catch(() => null)
   const identifier = form?.get('identificador')
   const password = form?.get('senha')
@@ -1783,9 +1779,16 @@ export async function serveHouseholdLogin(request: Request, action: string) {
         (saved.exitCode === 0 ? '?feito=acesso' : '?erro=acesso'),
     )
   }
-  attempts.wrong(client, now)
+  const now = Date.now()
+  const client = clientIpHash(request)
+  if (attempts.waiting(client, now))
+    return sharedRedirect('/perfis?erro=limite')
   const result = await appEngine().run(signInHousehold(identifier, password))
-  if (result.exitCode !== 0) return sharedRedirect('/perfis?erro=entrada')
+  if (result.exitCode !== 0) {
+    if (result.output.error.code === 'invalid_usage')
+      attempts.wrong(client, Date.now())
+    return sharedRedirect('/perfis?erro=entrada')
+  }
   if (previous) sessions.delete(previous)
   for (const [id, entry] of sessions)
     if (entry.expires <= now) sessions.delete(id)
