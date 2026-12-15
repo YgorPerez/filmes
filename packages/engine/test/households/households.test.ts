@@ -30,6 +30,7 @@ import {
   readHouseholdDebrid,
   removeHouseholdDebrid,
   setHouseholdDebrid,
+  type DebridService,
   listHouseholds,
   removeHouseholdMember,
   renameHousehold,
@@ -854,27 +855,27 @@ const DEBRID_AS_BRUNO = { owner: 'bruno' }
 const DEBRID_KEY = 'fake-debrid-key-for-tests'
 const DEBRID_ENV = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
 
+const credential = (service: DebridService, key = DEBRID_KEY) =>
+  setHouseholdDebrid({ household: DEBRID_CASA, service, key })
+
+const readCredential = (fixture: Fixture) =>
+  fixture.ok(
+    readHouseholdDebrid({ household: DEBRID_CASA }),
+    DEBRID_ENV,
+    DEBRID_AS_BRUNO,
+  )
+
 test('debrid: stores an encrypted write-only key and returns only its service and date', async () => {
   const fixture = useFixture()
 
   const saved = await fixture.ok(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'torbox',
-      key: DEBRID_KEY,
-    }),
+    credential('torbox'),
     DEBRID_ENV,
     DEBRID_AS_BRUNO,
   )
   expect(saved).toEqual({ service: 'torbox', configuredOn: '2026-11-20' })
   expect(JSON.stringify(saved)).not.toContain(DEBRID_KEY)
-  expect(
-    await fixture.ok(
-      readHouseholdDebrid({ household: DEBRID_CASA }),
-      DEBRID_ENV,
-      DEBRID_AS_BRUNO,
-    ),
-  ).toEqual(saved)
+  expect(await readCredential(fixture)).toEqual(saved)
   const tv = await fixture.ok(pairTv(DEBRID_CASA), {}, DEBRID_AS_BRUNO)
   expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
     debrid: { service: 'torbox', key: DEBRID_KEY },
@@ -883,21 +884,9 @@ test('debrid: stores an encrypted write-only key and returns only its service an
 
 test('debrid: replaces the credential, removes it, and refuses to return the key without the encryption key', async () => {
   const fixture = useFixture()
-  await fixture.ok(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'torbox',
-      key: DEBRID_KEY,
-    }),
-    DEBRID_ENV,
-    DEBRID_AS_BRUNO,
-  )
+  await fixture.ok(credential('torbox'), DEBRID_ENV, DEBRID_AS_BRUNO)
   const replacement = await fixture.ok(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'real-debrid',
-      key: 'another-fake-key',
-    }),
+    credential('real-debrid', 'another-fake-key'),
     DEBRID_ENV,
     DEBRID_AS_BRUNO,
   )
@@ -919,13 +908,7 @@ test('debrid: replaces the credential, removes it, and refuses to return the key
     DEBRID_ENV,
     DEBRID_AS_BRUNO,
   )
-  expect(
-    await fixture.ok(
-      readHouseholdDebrid({ household: DEBRID_CASA }),
-      DEBRID_ENV,
-      DEBRID_AS_BRUNO,
-    ),
-  ).toBeNull()
+  expect(await readCredential(fixture)).toBeNull()
   expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
     debrid: null,
   })
@@ -933,15 +916,9 @@ test('debrid: replaces the credential, removes it, and refuses to return the key
 
 test('debrid: only a Dono member can manage a credential', async () => {
   const fixture = useFixture()
-  const outcome = await fixture.run(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'premiumize',
-      key: DEBRID_KEY,
-    }),
-    DEBRID_ENV,
-    { owner: 'vera' },
-  )
+  const outcome = await fixture.run(credential('premiumize'), DEBRID_ENV, {
+    owner: 'vera',
+  })
   expect(outcome).toMatchObject({
     exitCode: 1,
     output: { error: { code: 'unknown_household' } },
@@ -951,26 +928,14 @@ test('debrid: only a Dono member can manage a credential', async () => {
 test('debrid: never puts the key in an error, and goes with the Casa when it is deleted', async () => {
   const fixture = useFixture()
   const refused = await fixture.run(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'not-a-service' as 'torbox',
-      key: DEBRID_KEY,
-    }),
+    credential('not-a-service' as 'torbox'),
     DEBRID_ENV,
     DEBRID_AS_BRUNO,
   )
   expect(refused.exitCode).toBe(2)
   expect(JSON.stringify(refused.output)).not.toContain(DEBRID_KEY)
 
-  await fixture.ok(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'alldebrid',
-      key: DEBRID_KEY,
-    }),
-    DEBRID_ENV,
-    DEBRID_AS_BRUNO,
-  )
+  await fixture.ok(credential('alldebrid'), DEBRID_ENV, DEBRID_AS_BRUNO)
   await fixture.ok(
     deleteHousehold({ household: DEBRID_CASA }),
     DEBRID_ENV,
@@ -982,13 +947,7 @@ test('debrid: never puts the key in an error, and goes with the Casa when it is 
     DEBRID_AS_BRUNO,
   )
   expect(again.household).toBe(DEBRID_CASA)
-  expect(
-    await fixture.ok(
-      readHouseholdDebrid({ household: DEBRID_CASA }),
-      DEBRID_ENV,
-      DEBRID_AS_BRUNO,
-    ),
-  ).toBeNull()
+  expect(await readCredential(fixture)).toBeNull()
 })
 
 describe('episodes', () => {
