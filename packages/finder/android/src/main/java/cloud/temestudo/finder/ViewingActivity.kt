@@ -42,9 +42,29 @@ class ViewingActivity : Activity() {
     private var connected = false
     private var episode: EpisodePlayback? = null
 
-    private fun playDownload(phone: PhoneVideo, person: String, film: String) {
-        val file = store.localFile(person, film) ?: return finish()
-        preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
+    private fun playDownload(phone: PhoneVideo, person: String, film: String, previous: Download? = null) {
+        fun startLocal() {
+            val library = store.libraryIfUnlocked(person) ?: return finish()
+            val current = if (previous == null) {
+                library.firstOrNull { it.id == film } ?: return finish()
+            } else {
+                library.firstOrNull {
+                    it.show == previous.show && it.season == previous.season && it.number == previous.number + 1
+                } ?: return
+            }
+            val file = store.localFile(person, current.id) ?: return finish()
+            if (current.show != null) phone.onCompleted = { playDownload(phone, person, film, current) }
+            preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
+        }
+        if (token == null) startLocal()
+        else worker.execute {
+            val refreshed = runCatching { requests.refreshDownloads() }.isSuccess
+            main.post {
+                if (!isFinishing && !isDestroyed) {
+                    if (refreshed) startLocal() else finish()
+                }
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,16 +97,7 @@ class ViewingActivity : Activity() {
             screen.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             setContentView(screen)
             if (offline) {
-                val person = session.getString("person")
-                if (token == null) playDownload(phone, person, film)
-                else worker.execute {
-                    val refreshed = runCatching { requests.refreshDownloads() }.isSuccess
-                    main.post {
-                        if (!isFinishing && !isDestroyed) {
-                            if (refreshed) playDownload(phone, person, film) else finish()
-                        }
-                    }
-                }
+                playDownload(phone, session.getString("person"), film)
             } else play(film, session.optJSONObject("resume")?.optInt("resolution"))
             return
         }

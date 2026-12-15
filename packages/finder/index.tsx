@@ -12,7 +12,7 @@ import {
   playbackButtons,
   type RemoteFrame,
 } from './live'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   AppRegistry,
@@ -29,10 +29,12 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
-import { Library, DownloadOptions } from './downloads'
+import { Library, DownloadOptions, EpisodeDownload } from './downloads'
 import { Choice, label, Login, Viewers, Ratings, PinPrompt } from './access'
 import {
   afterViewing,
+  updateLibrary,
+  type DownloadEvent,
   discoveryViewers,
   finderClient,
   type Episode,
@@ -223,11 +225,13 @@ function PhoneRemote({
 
 function ShowEpisodes({
   show,
+  download,
   initialAttendees,
   profiles,
   play,
 }: {
   show: string
+  download?: (title: string, items: readonly Episode[]) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
@@ -279,7 +283,7 @@ function ShowEpisodes({
         }}
       />
     )
-  const chosen = current ?? seasons[0].number
+  const chosen = seasons.find((row) => row.number === current) ?? seasons[0]
   return (
     <>
       <Text style={label}>Quem está assistindo?</Text>
@@ -322,13 +326,18 @@ function ShowEpisodes({
               <Text
                 style={{
                   ...label,
-                  color: chosen === number ? '#ffcb6b' : 'white',
+                  color: chosen.number === number ? '#ffcb6b' : 'white',
                 }}
               >
                 Temporada {number}
               </Text>
             </Choice>
-            {chosen === number && rows}
+            {chosen.number === number && (
+              <>
+                {download?.('Baixar temporada ' + number, chosen.episodes)}
+                {rows}
+              </>
+            )}
           </View>
         )}
         row={(item, selected, select) => (
@@ -338,6 +347,7 @@ function ShowEpisodes({
                 {item.code} · {item.title}
               </Text>
             </Choice>
+            {selected && download?.('Baixar ' + item.code, [item])}
             {selected && (
               <Choice onPress={() => play(item, attendees)}>
                 <Text style={label}>
@@ -356,6 +366,7 @@ function ShowEpisodes({
 }
 
 function Finder() {
+  const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -375,13 +386,23 @@ function Finder() {
     if (device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
-      (data: string) => setTransfer(JSON.parse(data)),
+      (data: string) => {
+        const entry: DownloadEvent = JSON.parse(data)
+        if ('id' in entry && !entry.show) return setTransfer(entry)
+        setScreen((current) =>
+          current.kind === 'library'
+            ? {
+                ...current,
+                films: updateLibrary(current.person, current.films, entry),
+              }
+            : current,
+        )
+      },
     )
     return () => listener.remove()
   }, [])
   const [household, setHousehold] = useState('')
   const [selected, setSelected] = useState<string>()
-  const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   useEffect(() => {
     if (!device.television) return
     const listener = DeviceEventEmitter.addListener(
@@ -473,6 +494,14 @@ function Finder() {
     })
     return () => subscription.remove()
   }, [screen, open])
+  async function library(person: string, name: string) {
+    await open(async () => ({
+      kind: 'library',
+      person,
+      name,
+      films: await client.library(person),
+    }))
+  }
   function downloads() {
     void open(client.downloads)
   }
@@ -535,14 +564,6 @@ function Finder() {
       </Choice>
     )
   }
-  function library(person: string, name: string) {
-    void open(async () => ({
-      kind: 'library',
-      name,
-      person,
-      films: await client.library(person),
-    }))
-  }
   function content() {
     switch (screen.kind) {
       case 'start':
@@ -593,7 +614,7 @@ function Finder() {
                 onPress={() =>
                   locked
                     ? setScreen({ kind: 'unlock', name, person })
-                    : library(person, name)
+                    : void library(person, name)
                 }
               >
                 <Text style={label}>
@@ -625,6 +646,10 @@ function Finder() {
             <Library
               name={screen.name}
               films={screen.films}
+              retry={async (id) => {
+                await client.retry(screen.person, id)
+                await library(screen.person, screen.name)
+              }}
               play={(film) =>
                 device.view(
                   JSON.stringify({
@@ -845,6 +870,26 @@ function Finder() {
               {film.kind === 'show' ? (
                 <ShowEpisodes
                   show={film.id}
+                  download={
+                    device.television
+                      ? undefined
+                      : (title, items) => (
+                          <EpisodeDownload
+                            title={title}
+                            save={async (quality, cellular) => {
+                              const { person, name } = viewers[0]
+                              await client.downloadEpisodes(
+                                viewers,
+                                { ...film, household },
+                                items,
+                                quality,
+                                cellular,
+                              )
+                              await library(person, name)
+                            }}
+                          />
+                        )
+                  }
                   profiles={profiles}
                   initialAttendees={attendees}
                   play={(episode, attendees) =>

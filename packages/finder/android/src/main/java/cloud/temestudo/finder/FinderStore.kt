@@ -65,10 +65,10 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     fun deviceToken() = preferences.read(0)
 
-    fun library(person: String): List<Download> {
-        check(!locked(person))
-        return downloads.library(person)
-    }
+    fun libraryIfUnlocked(person: String) =
+        if (locked(person)) null else downloads.library(person)
+
+    fun library(person: String) = checkNotNull(libraryIfUnlocked(person))
 
     fun localFile(person: String, film: String) =
         if (locked(person)) null else downloads.file(person, film)
@@ -80,6 +80,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         if (token == deviceToken()) {
             lockProfiles()
             preferences.write(0, null)
+            downloads.saveJobs(emptyList())
             check(downloads.discardInterrupted())
         }
     }
@@ -98,6 +99,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     fun pair(token: String) = synchronized(DownloadStore.lock) {
         check(deviceToken() == null && downloads.profiles().isEmpty()) { "Sign out before replacing this pairing" }
         check(downloads.discardInterrupted())
+        downloads.saveJobs(emptyList())
         preferences.write(0, token)
     }
 

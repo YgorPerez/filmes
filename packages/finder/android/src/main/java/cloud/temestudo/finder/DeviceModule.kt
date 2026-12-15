@@ -44,8 +44,13 @@ internal class ViewingLauncher(private val returned: (String) -> Unit) : BaseAct
 // Only these operations cross the bridge. Neither bearer is returned to JS.
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
-    private val downloads = PhoneDownloads(context, store)
+    private val downloads = PhoneDownloads(context, store, { event ->
+        context.emitDeviceEvent("FinderDownload", event.toString())
+    })
     private val worker = Executors.newSingleThreadExecutor()
+    init {
+        if (!context.isTelevision()) worker.execute { downloads.resume() }
+    }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private val requests = FinderRequests(client, store)
     private var pending: String? = null
@@ -118,7 +123,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 val token = store.deviceToken()
                 if (action == "download" && !reactApplicationContext.isTelevision()) {
-                    downloads.start(JSONObject(requireNotNull(body)), requireNotNull(token), promise)
+                    val data = JSONObject(requireNotNull(body))
+                    if (data.has("retry")) {
+                        requests.refreshDownloads()
+                        downloads.retry(data.getString("person"), data.getString("retry"), requireNotNull(token))
+                        promise.resolve("{}")
+                    } else if (data.has("episodes")) {
+                        downloads.enqueue(data, requireNotNull(token))
+                        promise.resolve("{}")
+                    } else downloads.start(data, requireNotNull(token), promise)
                     return@execute
                 }
                 if (action == "perfis" && token == null) {

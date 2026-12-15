@@ -79,6 +79,7 @@ class PhoneVideo(private val host: Activity) : VideoView(host) {
 
     private var prepared: JSONObject? = null
     private var previous: Playback? = null
+    var onCompleted: (() -> Unit)? = null
     private var completed = false
     private var playbackVersion = 0
     val switchTarget: Int? get() = playbackVersion.takeIf { canSwitch }
@@ -101,7 +102,7 @@ class PhoneVideo(private val host: Activity) : VideoView(host) {
         }
 
     fun prepare(source: JSONObject, resume: Int, failed: () -> Unit) {
-        previous = prepared?.let { Playback(it, currentPosition.coerceAtLeast(0), isPlaying) }
+        previous = prepared?.takeUnless { completed }?.let { Playback(it, currentPosition.coerceAtLeast(0), isPlaying) }
         prepared = null
         val last = previous
         load(Playback(source, last?.position ?: resume, last?.playing ?: true), failed, last)
@@ -132,6 +133,7 @@ class PhoneVideo(private val host: Activity) : VideoView(host) {
         setOnCompletionListener {
             completed = true
             refreshAction()
+            onCompleted?.invoke()
         }
         replaceSource(source.getString("url"), playback.position, playback.playing)
     }
