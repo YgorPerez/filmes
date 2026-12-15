@@ -16,6 +16,10 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
         film,
         url: process.env.GOOGLE_STUB_ORIGIN + '/fixture.webm',
       }
+      if (film === 'tt9050703') {
+        const episode = { ...source, season: 2, episode: 1 }
+        return [episode, episode]
+      }
       // The playback tests break the first source before or after playback starts.
       return film === 'tt9000101' || film === 'tt9000102'
         ? [source, source]
