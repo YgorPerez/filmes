@@ -90,3 +90,9 @@ A same-origin personal session can post `posicao` and `assistida` with the Casa 
 With `sources: true`, the resolver includes `sources`, the one-based numbers of eligible entries in the same Casa and title (including episode coordinates). These are the same numbers as `next`, so a skipped entry can leave a gap. The provider or local decoder may still fail to play an eligible file. Only the resolved entry carries a URL.
 
 A choice of N sends `from: N - 1`. A media error sends `from: next` and exhaustion leaves the choices available for retry. Resolution checks permissions again. The prepared TV player reports its actual number as `source` with the new generation, never a URL or a provider id. This number is independent of picture resolution and is local to that title on that receiver.
+
+## Shared Android access (#1846)
+
+Phones and TVs can post the Casa identifier and password to `/api/tv/entrar`. It shares the browser's failed-attempt limit. After verifying the password, the engine rechecks the credential revision inside the write transaction and issues a new device grant marked `shared`. Kotlin stores the bearer in the same protected slot as a QR grant. Neither the password nor a personal cookie is needed on subsequent requests.
+
+A Dono can remove one installation by its public id. Replacing Casa credentials removes all shared grants in that transaction and preserves QR pairings. Shared grants can request playback and record Assistidas and Notas for current members. They cannot fetch the legacy debrid key or host controls. A receiver still needs explicit approval through QR pairing.

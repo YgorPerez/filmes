@@ -178,8 +178,24 @@ export const householdTvs = Effect.fnUntraced(function* (household: string) {
   }))
 })
 
-/** Only the pairing exchange gets the token. Neither the code nor the
- * polling credential is a device grant. */
+const issueDevice = Effect.fnUntraced(function* (
+  h: Household,
+  today: string,
+  kind: 'shared' | 'receiver' | 'paired',
+) {
+  const deviceToken = h.slug + '.' + randomBytes(32).toString('base64url')
+  const id = randomBytes(8).toString('hex')
+  const grants = tvGrants(h)
+  grants.set(id, {
+    hash: digest(deviceToken),
+    pairedOn: today,
+    target: kind === 'receiver',
+    shared: kind === 'shared',
+  })
+  yield* writeHousehold(withTvGrants(h, grants))
+  return { deviceToken, id }
+})
+
 export const pairTv = Effect.fnUntraced(function* (
   household: string,
   target = false,
@@ -187,14 +203,7 @@ export const pairTv = Effect.fnUntraced(function* (
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
-    Effect.gen(function* () {
-      const deviceToken = h.slug + '.' + randomBytes(32).toString('base64url')
-      const id = randomBytes(8).toString('hex')
-      const grants = tvGrants(h)
-      grants.set(id, { hash: digest(deviceToken), pairedOn: today, target })
-      yield* writeHousehold(withTvGrants(h, grants))
-      return { deviceToken, id }
-    }),
+    issueDevice(h, today, target ? 'receiver' : 'paired'),
   )
 })
 
@@ -203,12 +212,14 @@ export const revokeTv = Effect.fnUntraced(function* (
   id: string,
 ) {
   yield* signedIn
-  yield* change(household, 'revoke TV', (h) => {
-    const grants = tvGrants(h)
-    grants.delete(id)
-    return writeHousehold(withTvGrants(h, grants))
-  })
+  yield* change(household, 'revoke TV', (h) => removeGrant(h, id))
 })
+
+function removeGrant(h: Household, id: string) {
+  const grants = tvGrants(h)
+  grants.delete(id)
+  return writeHousehold(withTvGrants(h, grants))
+}
 
 const denied = () => engineError('not_found', 'TV desconectada.')
 const invalid = () =>
@@ -226,6 +237,7 @@ const paired = Effect.fnUntraced(function* (token: string) {
     members: yield* currentMembers(h),
     id: grant[0],
     target: grant[1].target,
+    shared: grant[1].shared,
   }
 })
 
@@ -238,6 +250,19 @@ const includesAll = (members: readonly Person[], people: readonly string[]) =>
   people.length > 0 &&
   new Set(people).size === people.length &&
   people.every((slug) => members.some((p) => p.slug === slug))
+
+export const signOutDevice = Effect.fnUntraced(function* (token: string) {
+  const store = yield* DataStore
+  return yield* store.transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'sign out Casa device' },
+    () =>
+      Effect.gen(function* () {
+        const { h, id } = yield* paired(token)
+        yield* removeGrant(h, id)
+        return { signedOut: true }
+      }),
+  )
+})
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   const { h, members, id, target } = yield* paired(token)
@@ -297,7 +322,10 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
         return yield* loginDenied()
       const rest = new Map(h.rest)
       rest.set('household_login', [id, salt, hash.toString('hex')].join('.'))
-      yield* writeHousehold({ ...h, rest })
+      const grants = tvGrants(h)
+      for (const [device, grant] of grants)
+        if (grant.shared) grants.delete(device)
+      yield* writeHousehold(withTvGrants({ ...h, rest }, grants))
     }),
   )
 })
@@ -333,6 +361,23 @@ const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
   if (!h || !access.revision || login(h)?.salt !== access.revision)
     return yield* loginDenied()
   return h
+})
+
+export const signInDevice = Effect.fnUntraced(function* (
+  identifier: string,
+  password: string,
+) {
+  const access = yield* signInHousehold(identifier, password)
+  const store = yield* DataStore
+  const today = yield* requestToday
+  return yield* store.transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'sign in Casa device' },
+    () =>
+      Effect.gen(function* () {
+        const h = yield* sharedHousehold(access)
+        return yield* issueDevice(h, today, 'shared')
+      }),
+  )
 })
 
 export const sharedProfiles = Effect.fnUntraced(function* (
@@ -386,7 +431,8 @@ const card = ({
 
 /** The service and key of the TV's own Casa (#1812), never another's. */
 export const tvDebrid = Effect.fnUntraced(function* (token: string) {
-  const { h } = yield* paired(token)
+  const { h, shared } = yield* paired(token)
+  if (shared) return yield* denied()
   return { debrid: yield* debridCredentialOf(h.slug) }
 })
 

@@ -17,9 +17,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
 import java.util.concurrent.Executors
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /** A viewing owns the approvals. Replacing the prepared media keeps that viewing. */
@@ -28,8 +25,10 @@ open class ViewingActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
     private val films by lazy { session.getJSONArray("films") }
-    internal open val token: String? by lazy { FinderStore(this).deviceToken() }
-    private val socket = LiveSocket(::receive)
+    private val store by lazy { FinderStore(this) }
+    internal open val token: String? by lazy { store.deviceToken() }
+    private val requests by lazy { FinderRequests(LiveSocket.http, store) }
+    private val socket by lazy { LiveSocket(store, ::receive) }
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
     private lateinit var video: VideoView
@@ -142,12 +141,14 @@ open class ViewingActivity : Activity() {
                 play(films.getJSONObject(i).getString("id"))
             }.show()
         }
-        access = button("Controles") { disconnect() }
+        val receiver = session.optBoolean("target")
+        if (receiver) access = button("Controles") { disconnect() }
         button("Sair") { finish() }
         layout.addView(actions)
         setContentView(layout)
         if (session.has("film")) play(session.getString("film"))
         else status.text = "Escolha o filme no celular e peça para controlar esta TV."
+        if (!receiver) return
         connect()
         main.post(object : Runnable {
             override fun run() {
@@ -233,7 +234,7 @@ open class ViewingActivity : Activity() {
             return
         }
         // The position endpoint accepts only a paired TV receiver until #1858.
-        if (!isTelevision()) return
+        if (!isTelevision() || !session.optBoolean("target")) return
         val body = controls.player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
         if (completed) body.put("position", 0)
         save("posicao", body, "Não foi possível salvar a posição.")
@@ -251,10 +252,7 @@ open class ViewingActivity : Activity() {
             var report = body
             do {
                 val saved = runCatching {
-                    val request = Request.Builder().url("$ORIGIN/api/tv/$action")
-                        .header("Authorization", "Bearer $token")
-                        .post(report.toString().toRequestBody("application/json".toMediaType())).build()
-                    LiveSocket.http.newCall(request).execute().use { it.isSuccessful }
+                    requests.save(action, requireNotNull(token), report)
                 }.getOrDefault(false)
                 val retry = selection?.reportFinished(saved)
                 if (saved) return@execute
@@ -323,6 +321,13 @@ open class ViewingActivity : Activity() {
         Toast.makeText(this, "Fonte indisponível.", Toast.LENGTH_SHORT).show()
     }
 
+    private fun completePlayback() {
+        // A pending source choice belongs to this run, not to a later replay.
+        ++resolution
+        if (choices.size > 1) sourceButton.visibility = View.VISIBLE
+        controls.complete()
+    }
+
     private fun stopSource() {
         ++generation
         controls.prepared = null
@@ -382,8 +387,12 @@ open class ViewingActivity : Activity() {
             if (version != generation) return@setOnPreparedListener
             runCatching { plan?.applyTo(media) }
             ready(LivePlayer(media, id, version, next))
-            if (isTelevision()) status.text = (0 until films.length()).map { films.getJSONObject(it) }
-                .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
+            if (isTelevision()) {
+                status.text = (0 until films.length()).map { films.getJSONObject(it) }
+                    .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
+                (application as FinderApplication).reactNativeHost.reactInstanceManager
+                    .currentReactContext?.emitDeviceEvent("FinderPlaying", id)
+            }
             media.setOnSeekCompleteListener {
                 if (version != generation) return@setOnSeekCompleteListener
                 remember()
@@ -391,7 +400,7 @@ open class ViewingActivity : Activity() {
                 report()
             }
             video.setOnCompletionListener {
-                if (version == generation) controls.complete()
+                if (version == generation) completePlayback()
             }
             if (position == 0) report()
         }
@@ -401,12 +410,7 @@ open class ViewingActivity : Activity() {
     internal open fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
         worker.execute {
             val source = runCatching {
-                val request = Request.Builder().url("$ORIGIN/api/tv/resolver")
-                    .header("Authorization", "Bearer $token")
-                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-                LiveSocket.http.newCall(request).execute().use {
-                    if (it.isSuccessful) JSONObject(it.body!!.string()) else null
-                }
+                requests.resolve(requireNotNull(token), body)
             }.getOrNull()
             main.post { done(source) }
         }
@@ -443,7 +447,7 @@ open class ViewingActivity : Activity() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (episodeView !== view) return
                 if (state == Player.STATE_ENDED) {
-                    controls.complete()
+                    completePlayback()
                 } else if (state == Player.STATE_READY && controls.prepared == null) {
                     ready(LivePlayer(media, id, version, source.next))
                     recordEpisode()

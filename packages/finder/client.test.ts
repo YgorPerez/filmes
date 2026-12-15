@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { finderClient } from './client.ts'
+import { finderClient, afterViewing } from './client.ts'
 
 await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
@@ -100,7 +100,7 @@ await test('returning from Google keeps the code until approval and opens the ch
       }
     throw Object.assign(new Error('Pair this device'), { code: 'pair' })
   })
-  const start = await client.home()
+  const start = await client.challenge()
   assert.equal(start.kind, 'pair')
   assert.equal(
     start.url,
@@ -110,6 +110,7 @@ await test('returning from Google keeps the code until approval and opens the ch
   approved = true
   assert.deepEqual(await client.resume(start), {
     kind: 'profiles',
+    target: false,
     household: 'casa-do-bruno',
     profiles: [{ person: 'bruno', name: 'Bruno' }],
   })
@@ -159,14 +160,34 @@ await test('the selected resolution uses Wi-Fi unless the viewer explicitly allo
     assert.equal(action, 'download')
     return body
   })
-  const request = { ...film, ...profile, household: 'casa-do-bruno' }
-  assert.deepEqual(await client.download(request), {
+  const request = { ...film, household: 'casa-do-bruno' }
+  assert.deepEqual(await client.download(request, [profile]), {
     ...request,
+    ...profile,
     cellular: false,
   })
-  assert.deepEqual(await client.download(request, true), {
+  assert.deepEqual(await client.download(request, [profile], true), {
     ...request,
+    ...profile,
     cellular: true,
+  })
+})
+
+await test('a group download belongs only to the first selected profile', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', quality: 720 }
+  const viewers = [
+    { person: 'iara', name: 'Iara' },
+    { person: 'bruno', name: 'Bruno' },
+  ]
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    return body
+  })
+  const request = { ...film, household: 'casa-do-bruno' }
+  assert.deepEqual(await client.download(request, viewers), {
+    ...request,
+    ...viewers[0],
+    cellular: false,
   })
 })
 
@@ -206,6 +227,104 @@ await test('a controller shows only the prepared source reported by the TV', asy
     playbackStatus({ ...state, source: 3 }),
     'Em pausa · 0:12 / 1:00 · Fonte 3',
   )
+})
+
+await test('an unpaired installation can enter a Casa before requesting a QR challenge', async () => {
+  let installed = false
+  const client = finderClient(async (action, body) => {
+    if (action === 'downloads') return []
+    if (action === 'entrar') {
+      assert.deepEqual(body, {
+        identifier: 'sala-azul',
+        password: ' uma senha comprida ',
+      })
+      installed = true
+      return {}
+    }
+    assert.equal(action, 'perfis')
+    if (!installed) throw Object.assign(new Error(), { code: 'pair' })
+    return {
+      household: 'casa-do-bruno',
+      profiles: [{ person: 'iara', name: 'Iara' }],
+      id: '1234abcd',
+    }
+  })
+  assert.deepEqual(await client.home(), { kind: 'login' })
+  assert.deepEqual(await client.startPhone(), { kind: 'login' })
+  assert.deepEqual(await client.signIn('sala-azul', ' uma senha comprida '), {
+    kind: 'profiles',
+    target: false,
+    household: 'casa-do-bruno',
+    profiles: [{ person: 'iara', name: 'Iara' }],
+    id: '1234abcd',
+  })
+})
+
+await test('a group opens its own recommendations and records one rating per chosen viewer', async () => {
+  const attendees = ['iara', 'bruno']
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
+  const client = finderClient(async (action, body) => {
+    if (action === 'sessao') {
+      assert.deepEqual(body, { attendees })
+      return { session: 'fixture', films: [film] }
+    }
+    assert.equal(action, 'assistida')
+    assert.deepEqual(body, {
+      film: film.id,
+      viewers: [{ person: 'iara', rating: 9 }, { person: 'bruno' }],
+    })
+    return { watched: '2026-11-20' }
+  })
+  assert.deepEqual((await client.group(attendees)).films, [film])
+  await client.watched(film.id, attendees, { iara: 9 })
+})
+
+await test('only an approved receiver gets the TV controls', async () => {
+  for (const target of [false, true]) {
+    const client = finderClient(async () => ({
+      household: 'casa-do-bruno',
+      profiles: [],
+      target,
+    }))
+    const screen = await client.home()
+    assert.equal(screen.kind, 'profiles')
+    assert.equal(screen.target, target)
+  }
+})
+
+await test('a refused password stays on the Casa form without requesting a pairing code', async () => {
+  const client = finderClient(async (action) => {
+    assert.equal(action, 'entrar')
+    throw Object.assign(new Error(), { code: 'pair' })
+  })
+  assert.deepEqual(await client.signIn('sala', 'incorreta'), {
+    kind: 'login',
+    refused: true,
+  })
+})
+
+await test('a replacement on the TV changes the rated film and keeps the TV viewers', async () => {
+  const a = { id: 'tt9000102', title: 'A' }
+  const b = { id: 'tt9000103', title: 'B' }
+  const screen = {
+    film: a,
+    viewers: ['iara', 'bruno'],
+    shelf: { title: 'TV', films: [a, b] },
+  }
+  const next = afterViewing(screen, b.id)
+  assert.equal(next.film, b)
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'assistida')
+    assert.deepEqual(body, {
+      film: b.id,
+      viewers: [{ person: 'iara' }, { person: 'bruno', rating: 8 }],
+    })
+  })
+  await client.watched(next.film.id, next.viewers, { bruno: 8 })
+  assert.deepEqual(afterViewing(screen, 'tt9000104').film, {
+    id: 'tt9000104',
+    title: 'tt9000104',
+  })
 })
 
 await test('a viewer can open the series shelf and choose a season by its catalog number', async () => {

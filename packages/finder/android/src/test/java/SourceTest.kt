@@ -52,6 +52,16 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    @Test fun completingDuringASwitchDiscardsTheLateSource() {
+        start()
+        switch()
+        shadowOf(video).onCompletionListener.onCompletion(null)
+        phone.answer(source(2))
+        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
+        assertEquals("idle", phone.state().getString("type"))
+        assertEquals(View.VISIBLE, button.visibility)
+    }
+
     @Test fun unavailableOrMalformedResolutionKeepsThePreparedSource() {
         start()
         for (response in listOf(null, source(2).put("url", "invalid"), JSONObject())) {

@@ -18,6 +18,8 @@ import {
 import {
   setHouseholdLogin,
   signInHousehold,
+  signInDevice,
+  signOutDevice,
   sharedProfiles,
   sharedShelves,
   type HouseholdAccess,
@@ -1865,6 +1867,25 @@ async function personalWatch(
   return invalid()
 }
 
+async function deviceLogin(request: Request, engine: Engine) {
+  const client = clientIpHash(request)
+  if (attempts.waiting(client, Date.now()))
+    return response({ error: 'busy' }, 429)
+  const body: unknown = await request.json().catch(() => null)
+  if (
+    !object(body) ||
+    typeof body.identifier !== 'string' ||
+    typeof body.password !== 'string'
+  )
+    return invalid()
+  const login = await engine.run(signInDevice(body.identifier, body.password))
+  if (login.exitCode !== 0 && login.output.error.code === 'invalid_usage') {
+    attempts.wrong(client, Date.now())
+    return response({ error: 'unauthorized' }, 401)
+  }
+  return result(login)
+}
+
 export async function tvRequest(
   request: Request,
   action: string,
@@ -1876,6 +1897,7 @@ export async function tvRequest(
   const read = action === 'perfis' || action === 'debrid'
   if (request.method !== (read ? 'GET' : 'POST'))
     return response({ error: 'method' }, 405)
+  if (action === 'entrar') return deviceLogin(request, engine)
   if (action === 'codigo')
     return origin
       ? exchange.start(
@@ -1903,6 +1925,7 @@ export async function tvRequest(
   if (action === 'token') return exchange.poll(token)
   if (!/^[a-z0-9-]+\.[\w-]{43}$/.test(token))
     return response({ error: 'unauthorized' }, 401)
+  if (action === 'sair') return result(await engine.run(signOutDevice(token)))
   if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
   if (action === 'debrid' && process.env.FILMES_PLAYBACK_SOURCES !== undefined)
     return response({ error: 'retired' }, 410)

@@ -27,8 +27,20 @@ export type ShelfData = {
   films: readonly Film[]
 }
 
+export function afterViewing<
+  T extends { shelf: ShelfData; search?: { films?: readonly Film[] } },
+>(screen: T, id: string) {
+  const film = (screen.search?.films ?? screen.shelf.films).find(
+    (item) => item.id === id,
+  ) ?? { id, title: id }
+  return { ...screen, film }
+}
+
 type Request = (
   action:
+    | 'sessao'
+    | 'assistida'
+    | 'entrar'
     | 'episodios'
     | 'buscar'
     | 'perfis'
@@ -37,7 +49,7 @@ type Request = (
     | 'token'
     | 'downloads'
     | 'download',
-  body?: { person: string; query?: string; show?: string },
+  body?: Record<string, unknown>,
 ) => Promise<unknown>
 
 export type Downloads = {
@@ -47,8 +59,15 @@ export type Downloads = {
 }
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
+  | { kind: 'login'; refused?: boolean }
   | Pairing
-  | { kind: 'profiles'; profiles: Profile[]; household: string }
+  | {
+      kind: 'profiles'
+      target: boolean
+      id?: string
+      profiles: Profile[]
+      household: string
+    }
 
 function needsPairing(error: unknown) {
   return error instanceof Object && 'code' in error && error.code === 'pair'
@@ -61,43 +80,57 @@ export function finderClient(request: Request) {
       profiles: (await request('downloads')) as Downloads['profiles'],
     }
   }
-  async function connected(): Promise<Home> {
-    const { profiles, household } = (await request('perfis')) as {
-      profiles: Profile[]
-      household: string
-    }
-    return { kind: 'profiles', profiles, household }
-  }
-  async function pair(): Promise<Pairing> {
-    const { code, url, qr } = (await request('codigo')) as Pairing
-    return { kind: 'pair', code, url, qr }
+  async function onlinePhone(): Promise<Downloads | Home> {
+    const screen = await home()
+    if (screen.kind !== 'login') return screen
+    const local = await downloads()
+    return local.profiles.length ? { ...local, revoked: true } : screen
   }
   async function home(): Promise<Home> {
     try {
-      return await connected()
+      const { profiles, household, id, target } = (await request('perfis')) as {
+        profiles: Profile[]
+        household: string
+        target?: boolean
+        id?: string
+      }
+      return {
+        kind: 'profiles',
+        profiles,
+        household,
+        target: target === true,
+        ...(id && { id }),
+      }
     } catch (error) {
       if (!needsPairing(error)) throw error
-      return pair()
+      return { kind: 'login' }
     }
   }
-  async function onlinePhone(): Promise<Downloads | Home> {
-    try {
-      return await connected()
-    } catch (error) {
-      if (!needsPairing(error)) throw error
-      const local = await downloads()
-      return local.profiles.length ? { ...local, revoked: true } : pair()
-    }
+  async function challenge(): Promise<Pairing> {
+    const { code, url, qr } = (await request('codigo')) as Pairing
+    return { kind: 'pair', code, url, qr }
   }
   return {
     home,
+    challenge,
+    async signIn(identifier: string, password: string): Promise<Home> {
+      try {
+        await request('entrar', { identifier, password })
+      } catch (error) {
+        if (!needsPairing(error)) throw error
+        return { kind: 'login', refused: true }
+      }
+      return home()
+    },
     downloads,
     onlinePhone,
     download(
-      film: Download & { person: string; name: string; household: string },
+      film: Download & { household: string },
+      viewers: readonly Pick<Profile, 'person' | 'name'>[],
       cellular = false,
     ) {
-      const body = { ...film, cellular }
+      const { person, name } = viewers[0]
+      const body = { ...film, person, name, cellular }
       return request('download', body)
     },
     async library(person: string) {
@@ -113,6 +146,7 @@ export function finderClient(request: Request) {
         if (status === 'pending') return pair
       } catch (error) {
         if (!needsPairing(error)) throw error
+        return challenge()
       }
       return home()
     },
@@ -127,6 +161,20 @@ export function finderClient(request: Request) {
       })) as ShelfData
       if (!Array.isArray(films)) throw new Error('Invalid search response')
       return films
+    },
+    async group(attendees: string[]): Promise<ShelfData> {
+      const { films } = (await request('sessao', { attendees })) as ShelfData
+      return { title: 'Para o grupo', films }
+    },
+    async watched(
+      film: string,
+      attendees: string[],
+      ratings: Record<string, number>,
+    ) {
+      const viewers = attendees.map((person) =>
+        ratings[person] ? { person, rating: ratings[person] } : { person },
+      )
+      await request('assistida', { film, viewers })
     },
     async seasons(person: string, show: string): Promise<Season[]> {
       const result = (await request('episodios', { person, show })) as {
