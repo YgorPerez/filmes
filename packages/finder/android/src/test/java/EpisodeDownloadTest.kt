@@ -235,6 +235,9 @@ class EpisodeDownloadTest {
             phone().enqueue(season, token)
             tasks.removeFirst().run()
         }
+        shadowOf(video).onPreparedListener.onPrepared(android.media.MediaPlayer())
+        video.seekTo(13000)
+        video.pause()
         shadowOf(video).onCompletionListener?.onCompletion(null)
         assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
