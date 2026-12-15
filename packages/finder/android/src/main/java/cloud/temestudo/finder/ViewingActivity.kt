@@ -30,8 +30,6 @@ class ViewingActivity : Activity() {
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
     private lateinit var video: VideoView
-    private var resolution = 0
-    private var completed = false
     private lateinit var status: TextView
     private lateinit var access: Button
     private var generation = 0
@@ -53,7 +51,7 @@ class ViewingActivity : Activity() {
             video = phone
             val film = session.getString("film")
             val screen = phone.screen { choice ->
-                if (choice != resolution && player != null) play(film, choice)
+                if (choice != phone.resolution && phone.canSwitch) play(film, choice)
             }
             screen.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             setContentView(screen)
@@ -200,7 +198,7 @@ class ViewingActivity : Activity() {
 
     private fun play(id: String, choice: Int? = null) {
         val phone = video as? PhoneVideo
-        val switching = phone != null && player != null
+        val switching = phone?.canSwitch == true
         savePosition()
         val version = ++generation
         if (!switching) {
@@ -235,7 +233,14 @@ class ViewingActivity : Activity() {
                     status.text = "Filme indisponível. Escolha outro filme."
                     return@post
                 }
-                val url = source.getString("url")
+                if (phone != null) {
+                    status.visibility = View.GONE
+                    phone.prepare(source, session.optJSONObject("resume")?.optInt("position") ?: 0) {
+                        status.visibility = View.VISIBLE
+                        status.text = "Não foi possível reproduzir o filme."
+                    }
+                    return@post
+                }
                 video.setOnErrorListener { _, _, _ ->
                     player = null
                     status.visibility = View.VISIBLE
@@ -245,34 +250,21 @@ class ViewingActivity : Activity() {
                 }
                 video.setOnPreparedListener { media ->
                     player = LivePlayer(media, id, version)
-                    if (phone != null) {
-                        status.visibility = View.GONE
-                        resolution = source.optInt("resolution")
-                        val options = source.optJSONArray("qualities")?.let { values ->
-                            List(values.length()) { values.getInt(it) }
-                        }.orEmpty()
-                        phone.qualities(options, resolution)
-                    } else status.text = (0 until films.length()).map { films.getJSONObject(it) }
+                    status.text = (0 until films.length()).map { films.getJSONObject(it) }
                         .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
                     media.setOnSeekCompleteListener {
                         if (!video.isPlaying) savePosition()
                         report()
                     }
                     video.setOnCompletionListener {
-                        completed = true
                         savePosition(completed = true)
                         player = null
                         report()
                     }
-                    if (phone == null) video.start()
+                    video.start()
                     report()
                 }
-                if (phone == null) video.setVideoPath(url)
-                else {
-                    player = null
-                    if (switching) phone.replaceSource(url)
-                    else phone.replaceSource(url, session.optJSONObject("resume")?.optInt("position") ?: 0, true)
-                }
+                video.setVideoPath(source.getString("url"))
             }
         }
     }
@@ -283,11 +275,12 @@ class ViewingActivity : Activity() {
     }
 
     override fun finish() {
-        if (::video.isInitialized && video is PhoneVideo && (player != null || completed)) {
+        val phone = if (::video.isInitialized) video as? PhoneVideo else null
+        phone?.resultPosition?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", session.getJSONArray("attendees").getString(0))
-                .put("position", if (completed && !video.isPlaying) 0 else video.currentPosition.coerceAtLeast(0))
-            if (resolution > 0) state.put("resolution", resolution)
+                .put("position", position)
+            if (phone.resolution > 0) state.put("resolution", phone.resolution)
             setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))
         }
         super.finish()
