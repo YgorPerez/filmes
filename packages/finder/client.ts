@@ -1,3 +1,4 @@
+import { clockText } from './live.ts'
 import type { Film } from './screens'
 
 export type Profile = {
@@ -220,4 +221,27 @@ export function finderClient(request: Request) {
       }
     },
   }
+}
+
+export type PhonePlayback = {
+  film: string
+  person: string
+  position: number
+  resolution?: number
+}
+
+export function phoneAction(
+  state: PhonePlayback | undefined,
+  person: string,
+  film: string,
+  unfinished?: ShelfData['unfinished'],
+) {
+  const local =
+    state?.person === person && state.film === film ? state : undefined
+  const position = unfinished
+    ? unfinished.find((item) => item.id === film)?.position
+    : local?.position
+  if (!position) return 'Assistir neste celular'
+  const quality = local?.resolution ? ' · ' + local.resolution + 'p' : ''
+  return 'Continuar de ' + clockText(position) + quality
 }

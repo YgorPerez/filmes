@@ -1,16 +1,195 @@
 package cloud.temestudo.finder
 
-import android.app.Activity
-import android.widget.MediaController
-import android.widget.VideoView
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.view.Gravity
+import android.view.MotionEvent
+import android.widget.*
+import androidx.core.content.ContextCompat
+import java.util.UUID
+import org.json.JSONObject
 
-class PhoneVideo(activity: Activity, private val paused: (Int) -> Unit = {}) : VideoView(activity) {
-    override fun pause() {
-        super.pause()
-        if (!isPlaying) paused(currentPosition)
+class PhoneVideo(
+    private val host: Activity,
+    private val save: (Boolean) -> Unit = {}
+) : VideoView(host) {
+    private val transport = MediaController(host)
+    private val bar = LinearLayout(host)
+    private val quality = Button(host)
+    private val action = host.packageName + ".toggle." + UUID.randomUUID()
+    private var floating = false
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!floating || Build.VERSION.SDK_INT < 26) return
+            if (isPlaying) pause() else start()
+            refreshAction()
+        }
     }
 
-    init {
-        setMediaController(MediaController(activity))
+    init { setMediaController(transport) }
+
+    fun screen(select: (Int) -> Unit) = FrameLayout(host).apply {
+        setBackgroundColor(android.graphics.Color.BLACK)
+        addView(this@PhoneVideo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        quality.visibility = GONE
+        quality.isAllCaps = false
+        bar.addView(quality)
+        quality.setOnClickListener {
+            AlertDialog.Builder(host).setTitle("Qualidade")
+                .setItems(choices.map { "${it}p" }.toTypedArray()) { _, i -> select(choices[i]) }.show()
+        }
+        if (Build.VERSION.SDK_INT >= 26 &&
+            host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            bar.addView(Button(host).apply {
+                text = "Janela flutuante"
+                isAllCaps = false
+                setOnClickListener {
+                    transport.hide()
+                    if (!runCatching { host.enterPictureInPictureMode(params()) }.getOrDefault(false))
+                        Toast.makeText(host, "Janela flutuante indisponível.", Toast.LENGTH_SHORT).show()
+                }
+            })
+        }
+    }
+
+    private val hideBar = Runnable { if (isPlaying) bar.visibility = GONE }
+
+    private fun showBar() {
+        if (floating) return
+        bar.visibility = VISIBLE
+        bar.removeCallbacks(hideBar)
+        bar.postDelayed(hideBar, 4000)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN) showBar()
+        return super.onTouchEvent(event)
+    }
+
+    private var choices = emptyList<Int>()
+    fun qualities(options: List<Int>, resolution: Int) {
+        showBar()
+        choices = options
+        quality.text = if (resolution > 0) "Qualidade · ${resolution}p" else "Qualidade"
+        quality.visibility = if (options.any { it != resolution }) VISIBLE else GONE
+    }
+
+    private data class Playback(val source: JSONObject, val position: Int, val playing: Boolean)
+
+    private var prepared: JSONObject? = null
+    private var previous: Playback? = null
+    private var completed = false
+    private var restoring: Int? = null
+    private var playbackVersion = 0
+    val switchTarget: Int? get() = playbackVersion.takeIf { canSwitch }
+
+    override fun pause() {
+        super.pause()
+        if (!isPlaying && !completed) save(false)
+    }
+
+    override fun start() {
+        super.start()
+        if (completed) {
+            completed = false
+            playbackVersion++
+        }
+    }
+
+    val resolution: Int get() = (prepared ?: previous?.source)?.optInt("resolution") ?: 0
+    val canSwitch: Boolean get() = prepared != null && !completed
+    val resultPosition: Int?
+        get() = when {
+            prepared == null -> previous?.position
+            completed -> 0
+            else -> restoring ?: currentPosition.coerceAtLeast(0)
+        }
+
+    fun prepare(source: JSONObject, resume: Int, failed: () -> Unit) {
+        previous = prepared?.let { Playback(it, requireNotNull(resultPosition), isPlaying) }
+        prepared = null
+        val last = previous
+        load(Playback(source, last?.position ?: resume, last?.playing ?: true), failed, last)
+    }
+
+    private fun load(playback: Playback, failed: () -> Unit, fallback: Playback? = null) {
+        val source = playback.source
+        setOnErrorListener { _, _, _ ->
+            prepared = null
+            if (fallback != null && previous != null) {
+                Toast.makeText(host, "Qualidade indisponível.", Toast.LENGTH_SHORT).show()
+                load(fallback, failed)
+            } else failed()
+            true
+        }
+        setOnPreparedListener { media ->
+            restoring = playback.position.takeIf { it > 0 }
+            media.setOnSeekCompleteListener {
+                if (prepared !== source) return@setOnSeekCompleteListener
+                restoring = null
+                if (!isPlaying && !completed) save(false)
+            }
+            playbackVersion++
+            prepared = source
+            previous = null
+            completed = false
+            val options = source.optJSONArray("qualities")?.let { values ->
+                List(values.length()) { values.getInt(it) }
+            }.orEmpty()
+            qualities(options, resolution)
+            // VideoView applies its pending start after this listener returns.
+            post { refreshAction() }
+        }
+        setOnCompletionListener {
+            restoring = null
+            completed = true
+            save(true)
+            refreshAction()
+        }
+        replaceSource(source.getString("url"), playback.position, playback.playing)
+    }
+
+    private fun refreshAction() {
+        if (floating && Build.VERSION.SDK_INT >= 26) host.setPictureInPictureParams(params())
+    }
+
+    fun replaceSource(url: String, position: Int = currentPosition, playing: Boolean = isPlaying) {
+        stopPlayback()
+        setVideoPath(url)
+        if (position > 0) seekTo(position)
+        if (playing) start()
+    }
+
+    fun pictureMode(active: Boolean) {
+        if (floating == active) return
+        floating = active
+        bar.visibility = if (active) GONE else VISIBLE
+        setMediaController(if (active) null else transport)
+        if (active) ContextCompat.registerReceiver(host, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        else {
+            host.unregisterReceiver(receiver)
+            showBar()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        pictureMode(false)
+        bar.removeCallbacks(hideBar)
+        super.onDetachedFromWindow()
+    }
+
+    @androidx.annotation.RequiresApi(26)
+    private fun params(): PictureInPictureParams {
+        val icon = if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        val label = if (isPlaying) "Pausar" else "Reproduzir"
+        val toggle = PendingIntent.getBroadcast(host, 0, Intent(action).setPackage(host.packageName),
+            PendingIntent.FLAG_IMMUTABLE)
+        return PictureInPictureParams.Builder().setActions(listOf(
+            RemoteAction(Icon.createWithResource(host, icon), label, label, toggle)
+        )).build()
     }
 }

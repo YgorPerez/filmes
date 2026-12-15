@@ -44,6 +44,8 @@ The current profiles have no PIN. #1848 must check the server's unlock for each 
 Only the playing device receives `{"url":"https://media.example/fixture.mp4","next":1}`.
 It fetches bytes directly and can retry with `"from":1` after a player failure. Finder skips unsupported or failed candidates in order. Exhaustion returns 404, revoked access 401 and unavailable configuration 503. Treat the URL as a bearer capability. Keep it out of logs, controller events, history and persistent caches. Send the title and episode to the TV and let it resolve independently.
 
+An entry may declare `"resolution":720` (video height in pixels). With `"qualities":true` in the request, the response includes the selected resolution if known and a `qualities` array of distinct configured heights for this title and Casa. The list contains no media URLs. A new request with `"resolution":480` resolves only that height, with the same authorization and fallback rules. Unlabelled sources remain available for the default request. No transcoding is implied.
+
 ### Source and provider policy
 
 The operator supplies an ordered JSON array in `FILMES_PLAYBACK_SOURCES` for authorized media only. Each entry uses the request's household, film and optional season and episode, plus either:
