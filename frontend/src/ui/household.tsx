@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  useEffect,
   useId,
   useState,
   useRef,
@@ -921,6 +922,47 @@ function HouseholdServicesSection({
   )
 }
 
+function HouseholdDebridFields({ busy }: { busy: boolean }) {
+  const copy = HOUSEHOLDS.page
+  // The key is write-only: once a post ends, the field forgets it.
+  const key = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!busy && key.current) key.current.value = ''
+  }, [busy])
+  return (
+    <>
+      <label className="flex flex-col gap-xs text-meta text-ink-2">
+        <span>{copy.debridService}</span>
+        <select name="servico-debrid" required className={FIELD}>
+          {Object.entries(copy.debridServices).map(([service, label]) => (
+            <option key={service} value={service}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-xs text-meta text-ink-2">
+        <span>{copy.debridKey}</span>
+        <input
+          ref={key}
+          className={FIELD}
+          type="password"
+          name="chave"
+          required
+          maxLength={8192}
+          autoComplete="new-password"
+          placeholder={copy.debridKeyHint}
+        />
+      </label>
+      <Submit disabled={busy}>
+        {busy ? copy.debridSaving : copy.debridSave}
+      </Submit>
+    </>
+  )
+}
+
+// The Casa's debrid service and key (#1812): the key is write-only, so the
+// page only says which service and since when.
 function HouseholdDebridSection({
   household,
   debrid,
@@ -929,60 +971,28 @@ function HouseholdDebridSection({
   debrid: HouseholdPage['debrid']
 }) {
   const copy = HOUSEHOLDS.page
-  const status =
-    debrid === null
-      ? null
-      : copy.debridConfigured(
-          copy.debridServices[debrid.service],
-          shortDate(debrid.configuredOn),
-        )
   return (
     <Section id="debrid" title={copy.debrid}>
       <div className="flex flex-col gap-md">
         <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
           {copy.debridLead}
         </p>
-        {status && <p className="text-meta text-ink-2">{status}</p>}
+        {debrid !== null && (
+          <p className="text-meta text-ink-2">
+            {copy.debridConfigured(
+              copy.debridServices[debrid.service],
+              shortDate(debrid.configuredOn),
+            )}
+          </p>
+        )}
         <ActionForm
           slug={household}
           action="debrid"
           label={copy.debrid}
           className="flex flex-col gap-md"
-          values={{
-            'servico-debrid': debrid?.service ?? 'real-debrid',
-          }}
+          values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
         >
-          {(busy) => (
-            <>
-              <label className="flex flex-col gap-xs text-meta text-ink-2">
-                <span>{copy.debridService}</span>
-                <select name="servico-debrid" required className={FIELD}>
-                  {Object.entries(copy.debridServices).map(
-                    ([service, label]) => (
-                      <option key={service} value={service}>
-                        {label}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
-              <label className="flex flex-col gap-xs text-meta text-ink-2">
-                <span>{copy.debridKey}</span>
-                <input
-                  className={FIELD}
-                  type="password"
-                  name="chave"
-                  required
-                  maxLength={8192}
-                  autoComplete="new-password"
-                  placeholder={copy.debridKeyHint}
-                />
-              </label>
-              <Submit disabled={busy}>
-                {busy ? copy.debridSaving : copy.debridSave}
-              </Submit>
-            </>
-          )}
+          {(busy) => <HouseholdDebridFields busy={busy} />}
         </ActionForm>
         {debrid !== null && (
           <ActionForm

@@ -104,7 +104,9 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   await expect(section).toContainText(
     'Só um Dono da Casa pode trocar ou remover.',
   )
-  await section.getByLabel('Serviço').selectOption('torbox')
+  await section
+    .getByRole('combobox', { name: 'Serviço' })
+    .selectOption('torbox')
   await section.getByLabel('Chave do serviço').fill('fake-tv-debrid-token')
   await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
   await expect(notice(page)).toHaveText('Serviço de debrid salvo.')
