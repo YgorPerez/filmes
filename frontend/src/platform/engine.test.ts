@@ -2594,6 +2594,13 @@ test('Casa device credentials grant viewing and ratings without cookies or a leg
     viewers: [{ person: 'iara', rating: 8 }],
   }
   expect((await api('assistida', token, viewing)).status).toBe(200)
-  await act('', tvOwner, tvOrigin, grant.id)
+  const other = (await (
+    await api('entrar', undefined, credentials)
+  ).json()) as typeof grant
+  expect((await api('sair', token, { id: other.id })).status).toBe(200)
   expect((await api('assistida', token, viewing)).status).toBe(401)
+  expect((await api('sair', token)).status).toBe(401)
+  expect((await api('perfis', other.deviceToken)).status).toBe(200)
+  await act('', tvOwner, tvOrigin, other.id)
+  expect((await api('perfis', other.deviceToken)).status).toBe(401)
 })

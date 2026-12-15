@@ -240,6 +240,10 @@ class ViewingActivity : Activity() {
                         report()
                     }
                     video.start()
+                    if (isTelevision()) {
+                        (application as FinderApplication).reactNativeHost.reactInstanceManager
+                            .currentReactContext?.emitDeviceEvent("FinderPlaying", id)
+                    }
                     report()
                 }
                 video.setVideoPath(url)

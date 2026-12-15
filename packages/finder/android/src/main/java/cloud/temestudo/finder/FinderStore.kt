@@ -12,9 +12,26 @@ class FinderStore(context: Context, key: ((String) -> SecretKey)? = null) {
     private val settings = FinderQualitySettings(context)
 
     fun deviceToken() = preferences.read(0)
-    fun signOut() = preferences.write(0, null)
+    @Synchronized fun signOut() = preferences.write(0, null)
+
+    fun logout(post: (String) -> Unit) {
+        val token = try { deviceToken() } finally { signOut() }
+        if (token != null) try { post(token) } catch (_: java.io.IOException) {
+            // Offline sign-out still removes the local credential.
+        }
+    }
+
+    @Synchronized fun revoke(token: String) {
+        if (token == deviceToken()) signOut()
+    }
+
+    @Synchronized fun pair(token: String) {
+        check(deviceToken() == null) { "Sign out before replacing this pairing" }
+        preferences.write(0, token)
+    }
+
     fun acceptGrant(response: JSONObject): String {
-        preferences.write(0, response.getString("deviceToken"))
+        pair(response.getString("deviceToken"))
         return "{}"
     }
     fun quality() = settings.read()

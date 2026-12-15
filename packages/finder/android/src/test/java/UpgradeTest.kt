@@ -22,7 +22,17 @@ class UpgradeTest {
         val result = org.json.JSONObject("""{"deviceToken":"fixture.secret","id":"abcd"}""")
         assertEquals("{}", open().acceptGrant(result))
         assertEquals("fixture.secret", open().deviceToken())
-        open().signOut()
+        assertThrows(IllegalStateException::class.java) {
+            open().acceptGrant(result.put("deviceToken", "other.secret"))
+        }
+        val sent = mutableListOf<String>()
+        open().logout { sent.add(it); throw java.io.IOException("offline") }
+        assertEquals(listOf("fixture.secret"), sent)
+        assertNull(open().deviceToken())
+        open().pair("fixture.new")
+        open().revoke("fixture.secret")
+        assertEquals("fixture.new", open().deviceToken())
+        open().revoke("fixture.new")
         assertNull(open().deviceToken())
     }
 

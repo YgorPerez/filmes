@@ -14,6 +14,15 @@ export type Profile = {
 }
 export type ShelfData = { title: string; films: readonly Film[] }
 
+export function afterViewing<
+  T extends { shelf: ShelfData; search?: { films?: readonly Film[] } },
+>(screen: T, id: string) {
+  const film = (screen.search?.films ?? screen.shelf.films).find(
+    (item) => item.id === id,
+  ) ?? { id, title: id }
+  return { ...screen, film }
+}
+
 type Request = (
   action:
     | 'sessao'

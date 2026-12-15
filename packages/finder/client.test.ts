@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { finderClient } from './client.ts'
+import { finderClient, afterViewing } from './client.ts'
 
 await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
@@ -216,5 +216,29 @@ await test('a refused password stays on the Casa form without requesting a pairi
   assert.deepEqual(await client.signIn('sala', 'incorreta'), {
     kind: 'login',
     refused: true,
+  })
+})
+
+await test('a replacement on the TV changes the rated film and keeps the TV viewers', async () => {
+  const a = { id: 'tt9000102', title: 'A' }
+  const b = { id: 'tt9000103', title: 'B' }
+  const screen = {
+    film: a,
+    viewers: ['iara', 'bruno'],
+    shelf: { title: 'TV', films: [a, b] },
+  }
+  const next = afterViewing(screen, b.id)
+  assert.equal(next.film, b)
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'assistida')
+    assert.deepEqual(body, {
+      film: b.id,
+      viewers: [{ person: 'iara' }, { person: 'bruno', rating: 8 }],
+    })
+  })
+  await client.watched(next.film.id, next.viewers, { bruno: 8 })
+  assert.deepEqual(afterViewing(screen, 'tt9000104').film, {
+    id: 'tt9000104',
+    title: 'tt9000104',
   })
 })

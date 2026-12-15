@@ -56,6 +56,7 @@ import {
   billboardModel,
   pairTv,
   signInDevice,
+  signOutDevice,
   setHouseholdLogin,
   signInHousehold,
   sharedProfiles,
@@ -1427,7 +1428,8 @@ test('Casa installations are individually revocable, cannot read keys and expire
   const qr = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
   await refuses(f.run(tvDebrid(first.deviceToken)))
   expect((await f.ok(tvProfiles(first.deviceToken))).target).toBe(false)
-  await f.ok(revokeTv(CASA, first.id), {}, AS_BRUNO)
+  await f.ok(signOutDevice(first.deviceToken))
+  await refuses(f.run(signOutDevice(first.deviceToken)))
   await refuses(f.run(tvProfiles(first.deviceToken)))
   expect((await f.ok(tvProfiles(second.deviceToken))).id).toBe(second.id)
   await f.ok(reset, {}, AS_BRUNO)

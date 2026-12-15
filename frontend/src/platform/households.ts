@@ -19,6 +19,7 @@ import {
   setHouseholdLogin,
   signInHousehold,
   signInDevice,
+  signOutDevice,
   sharedProfiles,
   sharedShelves,
   type HouseholdAccess,
@@ -1780,6 +1781,7 @@ export async function tvRequest(
   if (action === 'token') return exchange.poll(token)
   if (!/^[a-z0-9-]+\.[\w-]{43}$/.test(token))
     return response({ error: 'unauthorized' }, 401)
+  if (action === 'sair') return result(await engine.run(signOutDevice(token)))
   if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
   if (action === 'debrid' && process.env.FILMES_PLAYBACK_SOURCES !== undefined)
     return response({ error: 'retired' }, 410)

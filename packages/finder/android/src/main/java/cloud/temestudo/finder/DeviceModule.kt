@@ -68,7 +68,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (action == "sair") {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     pending = null
-                    store.signOut()
+                    store.logout { request("sair", it) }
                     promise.resolve("{}")
                     return@execute
                 }
@@ -85,7 +85,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     else -> error("Unsupported device request")
                 }
                 if (status !in 200..299) {
-                    promise.reject(if (status == 401 || status == 410) "pair" else "offline", "Device request failed")
+                    val rejected = status == 401 || status == 410
+                    if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) {
+                        reactApplicationContext.runOnUiQueueThread { remote.close() }
+                        store.revoke(token)
+                    }
+                    promise.reject(if (rejected) "pair" else "offline", "Device request failed")
                     return@execute
                 }
                 val result = JSONObject(data)

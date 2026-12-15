@@ -22,7 +22,13 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { Choice, label, Login, Viewers, Ratings } from './access'
-import { finderClient, type Home, type Profile, type ShelfData } from './client'
+import {
+  afterViewing,
+  finderClient,
+  type Home,
+  type Profile,
+  type ShelfData,
+} from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
 import { Shelf, FilmIdentity, type Film } from './screens'
 
@@ -197,7 +203,21 @@ function PhoneRemote({
 
 function Finder() {
   const [household, setHousehold] = useState('')
+  const [selected, setSelected] = useState<string>()
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
+  useEffect(() => {
+    if (!device.television) return
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlaying',
+      (id: string) => {
+        setScreen((current) =>
+          current.kind === 'shelf' ? afterViewing(current, id) : current,
+        )
+        setSelected(id)
+      },
+    )
+    return () => listener.remove()
+  }, [])
   const scroll = useRef<ScrollView>(null)
   const offset = useRef(0)
   const page =
@@ -225,7 +245,6 @@ function Finder() {
   const cardWidth = Math.floor(
     (width - 2 * gutter - (columns - 1) * 12) / columns,
   )
-  const [selected, setSelected] = useState<string>()
   const open = useCallback(async (load: () => Promise<Screen>) => {
     setScreen({ kind: 'start' })
     try {
@@ -486,6 +505,7 @@ function Finder() {
               )}
               {film.kind !== 'show' && (
                 <Ratings
+                  key={film.id}
                   viewers={viewers}
                   save={(ratings) =>
                     client.watched(film.id, attendees, ratings)

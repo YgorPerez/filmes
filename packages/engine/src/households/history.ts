@@ -209,12 +209,14 @@ export const revokeTv = Effect.fnUntraced(function* (
   id: string,
 ) {
   yield* signedIn
-  yield* change(household, 'revoke TV', (h) => {
-    const grants = tvGrants(h)
-    grants.delete(id)
-    return writeHousehold(withTvGrants(h, grants))
-  })
+  yield* change(household, 'revoke TV', (h) => removeGrant(h, id))
 })
+
+function removeGrant(h: Household, id: string) {
+  const grants = tvGrants(h)
+  grants.delete(id)
+  return writeHousehold(withTvGrants(h, grants))
+}
 
 const denied = () => engineError('not_found', 'TV desconectada.')
 const invalid = () =>
@@ -245,6 +247,19 @@ const includesAll = (members: readonly Person[], people: readonly string[]) =>
   people.length > 0 &&
   new Set(people).size === people.length &&
   people.every((slug) => members.some((p) => p.slug === slug))
+
+export const signOutDevice = Effect.fnUntraced(function* (token: string) {
+  const store = yield* DataStore
+  return yield* store.transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'sign out Casa device' },
+    () =>
+      Effect.gen(function* () {
+        const { h, id } = yield* paired(token)
+        yield* removeGrant(h, id)
+        return { signedOut: true }
+      }),
+  )
+})
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   const { h, members, id, target } = yield* paired(token)
