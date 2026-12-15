@@ -1348,6 +1348,80 @@ test('only the receiving TV saves a film position for its fixed viewer', async (
   expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toBeNull()
 })
 
+async function browserGroup(f: Fixture) {
+  await f.ok(
+    addHouseholdMember({ household: CASA, person: 'vera' }),
+    {},
+    AS_BRUNO,
+  )
+  const password = 'uma senha comprida'
+  await f.ok(setHouseholdLogin(CASA, 'sala-azul', password), {}, AS_BRUNO)
+  const access = await f.ok(signInHousehold('sala-azul', password))
+  const browser = { ...access, browser: 'first' }
+  const attendees = ['bruno', 'vera']
+  const { session, films } = await f.ok(tvSession(browser, attendees))
+  const film = films[0]!.id
+  const viewers = attendees.map((person) => ({ person }))
+  return { browser, attendees, session, film, viewers }
+}
+
+test.each(['edited', 'removed', 'closed'])(
+  'Casa browser rejects the whole group after the session is %s',
+  async (change) => {
+    const f = useFixture()
+    const { browser, attendees, session, film, viewers } = await browserGroup(f)
+    await f.ok(tvTonight(browser, session, film, attendees))
+    if (change === 'edited')
+      await f.ok(editSessionAttendees(session, ['bruno', 'teo']), {}, AS_BRUNO)
+    else if (change === 'removed')
+      await f.ok(
+        removeHouseholdMember({ household: CASA, person: 'vera' }),
+        {},
+        AS_BRUNO,
+      )
+    else await f.ok(recordFeedback({ session, film: null }), {}, AS_BRUNO)
+    const tonight = await f.run(tvTonight(browser, session, film, attendees))
+    const watched = await f.run(
+      tvWatched(browser, film, viewers, undefined, session),
+    )
+    const saved = await f.run(
+      tvPosition(browser, attendees, film, 456, session),
+    )
+    expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toBeNull()
+    expect(
+      (await f.ok(personView('bruno'))).seen.filter(
+        (entry) => entry.source === 'Finder TV',
+      ),
+    ).toEqual([])
+    for (const result of [tonight, watched, saved])
+      expect(result.exitCode).not.toBe(0)
+  },
+)
+
+test('Casa browser binds the full group to its own session and saves every position', async () => {
+  const f = useFixture()
+  const { browser, attendees, session, film, viewers } = await browserGroup(f)
+  const other = { ...browser, browser: 'other' }
+  await refuses(f.run(tvTonight(browser, session, film)))
+  await refuses(f.run(tvWatched(other, film, viewers, undefined, session)))
+  await refuses(f.run(tvPosition(other, attendees, film, 123, session)))
+  await refuses(
+    f.run(tvWatched(browser, film, viewers.slice(0, 1), undefined, session)),
+  )
+  await refuses(f.run(tvPosition(browser, attendees, film, 123, '')))
+  await refuses(f.run(tvWatched(browser, film, viewers, undefined, '')))
+  await f.ok(tvTonight(browser, session, film, attendees))
+  await f.ok(tvWatched(browser, film, viewers, undefined, session))
+  await f.ok(tvPosition(browser, attendees.toReversed(), film, 123, session))
+  for (const owner of attendees)
+    expect(await f.ok(playbackPosition(film), {}, { owner })).toEqual({
+      household: CASA,
+      position: 123,
+    })
+  await f.ok(tvPosition(browser, ['bruno'], film, 0, ''))
+  expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toBeNull()
+})
+
 test('Casa login grants playback and shelves to current members until a Dono resets it', async () => {
   const f = useFixture()
   const password = 'uma senha comprida'
@@ -1370,10 +1444,10 @@ test('Casa login grants playback and shelves to current members until a Dono res
   const { session, films } = await f.ok(tvSession(browser, attendees))
   const film = films[0]!.id
   const other = { ...access, browser: 'other' }
-  await refuses(f.run(tvTonight(other, session, film)))
-  await f.ok(tvTonight(browser, session, film))
+  await refuses(f.run(tvTonight(other, session, film, attendees)))
+  await f.ok(tvTonight(browser, session, film, attendees))
   const play = playbackCredential(CASA, attendees, browser)
-  const report = tvWatched(browser, film, [{ person: 'iara' }])
+  const report = tvWatched(browser, film, [{ person: 'iara' }], undefined, '')
   await f.ok(play)
   await f.ok(report)
   await f.ok(
@@ -1390,7 +1464,9 @@ test('Casa login grants playback and shelves to current members until a Dono res
     AS_BRUNO,
   )
   await refuses(f.run(sharedProfiles(access)))
-  await refuses(f.run(tvWatched(browser, film, [{ person: 'teo' }])))
+  await refuses(
+    f.run(tvWatched(browser, film, [{ person: 'teo' }], undefined, '')),
+  )
   await refuses(f.run(sharedShelves(access, 'bruno')))
   await refuses(f.run(signInHousehold('sala-azul', password)))
   await f.ok(signInHousehold('sala-verde', 'nova senha comprida'))

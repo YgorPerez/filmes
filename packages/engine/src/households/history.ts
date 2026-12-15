@@ -501,24 +501,43 @@ export const tvSession = Effect.fnUntraced(function* (
   return { session: result.session.id, films: result.films.map(card) }
 })
 
+const openGroup = Effect.fnUntraced(function* (
+  group: { h: Household; members: readonly Person[]; id: string },
+  session: string,
+  expected?: readonly string[],
+) {
+  const open = yield* readOpenSession(session, 'A Sessão já terminou.')
+  const attendees = sessionAttendees(open.front)
+  if (
+    open.front.get('household') !== group.h.slug ||
+    open.front.get('tv_device') !== group.id ||
+    !includesAll(group.members, attendees) ||
+    (expected !== undefined &&
+      (expected.length < 2 ||
+        expected.length !== attendees.length ||
+        !attendees.every((person) => expected.includes(person))))
+  )
+    return yield* invalid()
+  return open
+})
+
 export const tvTonight = Effect.fnUntraced(function* (
   token: GroupAccess,
   session: string,
   film: string,
+  attendees?: readonly string[],
 ) {
   const store = yield* DataStore
   return yield* store.transaction(
     { author: ENGINE_AUTHOR, message: 'confirm tonight on TV' },
     () =>
       Effect.gen(function* () {
-        const { h, members, id } = yield* groupMembers(token)
-        const open = yield* readOpenSession(session, 'A Sessão já terminou.')
-        if (
-          open.front.get('household') !== h.slug ||
-          open.front.get('tv_device') !== id ||
-          !includesAll(members, sessionAttendees(open.front))
+        if (typeof token !== 'string' && !attendees) return yield* invalid()
+        const open = yield* openGroup(
+          yield* groupMembers(token),
+          session,
+          attendees,
         )
-          return yield* invalid()
         yield* confirmOpenTonight({ session, film }, open, 'tv')
         return { session, film }
       }),
@@ -579,9 +598,19 @@ const viewing = Effect.fnUntraced(function* (
 // its signed-in member. Recheck membership inside each write transaction.
 type PlaybackAccess = GroupAccess | { household: string }
 
-const playbackViewers = Effect.fnUntraced(function* (access: PlaybackAccess) {
-  if (typeof access === 'string' || 'browser' in access)
-    return yield* groupMembers(access)
+const playbackViewers = Effect.fnUntraced(function* (
+  access: PlaybackAccess,
+  attendees: readonly string[],
+  session: string | undefined,
+) {
+  if (typeof access === 'string') return yield* paired(access)
+  if ('browser' in access) {
+    const group = yield* groupMembers(access)
+    if (session === undefined) return yield* invalid()
+    if (session !== '') yield* openGroup(group, session, attendees)
+    else if (attendees.length !== 1) return yield* invalid()
+    return group
+  }
   yield* signedIn
   const owner = yield* requester
   const h = yield* visible(access.household, owner)
@@ -593,6 +622,7 @@ export const tvWatched = Effect.fnUntraced(function* (
   film: string,
   viewers: readonly TvViewer[],
   day?: string,
+  session?: string,
 ) {
   const store = yield* DataStore
   const today = yield* requestToday
@@ -600,7 +630,8 @@ export const tvWatched = Effect.fnUntraced(function* (
     { author: ENGINE_AUTHOR, message: 'record TV viewing' },
     (db) =>
       Effect.gen(function* () {
-        const { members } = yield* playbackViewers(access)
+        const attendees = viewers.map((v) => v.person)
+        const { members } = yield* playbackViewers(access, attendees, session)
         const watched = reportedDay(day, today)
         if (watched === null)
           return yield* engineError(
@@ -609,10 +640,7 @@ export const tvWatched = Effect.fnUntraced(function* (
           )
         if (
           !/^tt\d+$/.test(film) ||
-          !includesAll(
-            members,
-            viewers.map((v) => v.person),
-          ) ||
+          !includesAll(members, attendees) ||
           viewers.some(
             ({ rating }) =>
               rating !== undefined &&
@@ -640,18 +668,28 @@ export const tvWatched = Effect.fnUntraced(function* (
 
 export const tvPosition = Effect.fnUntraced(function* (
   access: PlaybackAccess,
-  person: string,
+  person: string | readonly string[],
   film: string,
   position: number,
+  session?: string,
 ) {
   const store = yield* DataStore
   return yield* store.transaction(
     { author: ENGINE_AUTHOR, message: 'save TV playback position' },
     (db) =>
       Effect.gen(function* () {
-        const { h, members, target } = yield* playbackViewers(access)
-        const viewer = members.find((member) => member.slug === person)
-        if (!target || !viewer) return yield* denied()
+        const attendees = typeof person === 'string' ? [person] : person
+        if (
+          typeof person !== 'string' &&
+          (typeof access === 'string' || !('browser' in access))
+        )
+          return yield* denied()
+        const { h, members, target } = yield* playbackViewers(
+          access,
+          attendees,
+          session,
+        )
+        if (!target || !includesAll(members, attendees)) return yield* denied()
         if (
           !/^tt\d{7,10}$/.test(film) ||
           !Number.isSafeInteger(position) ||
@@ -660,12 +698,15 @@ export const tvPosition = Effect.fnUntraced(function* (
         )
           return yield* invalid()
         yield* targetLabel(db, film)
-        const playbackPositions = (viewer.playbackPositions ?? []).filter(
-          (entry) => entry.film !== film,
-        )
-        if (position)
-          playbackPositions.push({ film, household: h.slug, position })
-        yield* savePerson({ ...viewer, playbackPositions })
+        for (const viewer of members) {
+          if (!attendees.includes(viewer.slug)) continue
+          const playbackPositions = (viewer.playbackPositions ?? []).filter(
+            (entry) => entry.film !== film,
+          )
+          if (position)
+            playbackPositions.push({ film, household: h.slug, position })
+          yield* savePerson({ ...viewer, playbackPositions })
+        }
         return { film, position }
       }),
   )
