@@ -42,6 +42,11 @@ class ViewingActivity : Activity() {
     private var connected = false
     private var episode: EpisodePlayback? = null
 
+    private fun playDownload(phone: PhoneVideo, person: String, film: String) {
+        val file = store.localFile(person, film) ?: return finish()
+        preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val offline = !isTelevision() && session.optBoolean("offline")
@@ -73,9 +78,15 @@ class ViewingActivity : Activity() {
             setContentView(screen)
             if (offline) {
                 val person = session.getString("person")
-                if (store.locked(person)) return finish()
-                val file = DownloadStore(this).file(person, film) ?: return finish()
-                preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
+                if (token == null) playDownload(phone, person, film)
+                else worker.execute {
+                    val refreshed = runCatching { requests.refreshDownloads() }.isSuccess
+                    main.post {
+                        if (!isFinishing && !isDestroyed) {
+                            if (refreshed) playDownload(phone, person, film) else finish()
+                        }
+                    }
+                }
             } else play(film, session.optJSONObject("resume")?.optInt("resolution"))
             return
         }

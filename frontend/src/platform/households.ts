@@ -1641,12 +1641,7 @@ async function resolvePlayback(
       owner ? { owner: owner.person } : undefined,
     )
   const access = await authorizePlayback()
-  if (access.exitCode !== 0 && access.output.error.reason === 'profile_locked')
-    return response({ error: 'locked' }, 403)
-  if (access.exitCode !== 0)
-    return ['not_found', 'unknown_household'].includes(access.output.error.code)
-      ? response({ error: 'unauthorized' }, 401)
-      : response({ error: 'unavailable' }, 503)
+  if (access.exitCode !== 0) return playbackDenied(access.output.error)
   const sources = playbackSources(request)
   if (!sources) return response({ error: 'unavailable' }, 503)
   const options = sourcesForQuality(sources, quality)
@@ -1664,9 +1659,19 @@ async function resolvePlayback(
     choices,
     async (key) => {
       const current = await authorizePlayback()
-      return current.exitCode === 0 && sameService(current.output, key)
+      if (current.exitCode !== 0) return playbackDenied(current.output.error)
+      return sameService(current.output, key)
+        ? null
+        : response({ error: 'unauthorized' }, 401)
     },
   )
+}
+
+function playbackDenied({ code, reason }: { code: string; reason?: string }) {
+  if (reason === 'profile_locked') return response({ error: 'locked' }, 403)
+  return ['not_found', 'unknown_household'].includes(code)
+    ? response({ error: 'unauthorized' }, 401)
+    : response({ error: 'unavailable' }, 503)
 }
 
 const validResolution = (value: unknown): value is number =>
@@ -1678,7 +1683,7 @@ async function nextSource(
   credential: PlaybackCredential,
   resolution: number | undefined,
   qualities: number[] | undefined,
-  stillAuthorized: (key: string) => Promise<boolean>,
+  revalidate: (key: string) => Promise<Response | null>,
 ) {
   const signal = AbortSignal.timeout(8000)
   for (const [offset, source] of options.slice(from).entries()) {
@@ -1690,8 +1695,8 @@ async function nextSource(
       if (signal.aborted) continue
       url = await premiumize(source, authorized.key, signal)
       // A provider round trip can outlive the grant or a service change.
-      if (!(await stillAuthorized(authorized.key)))
-        return response({ error: 'unauthorized' }, 401)
+      const denied = await revalidate(authorized.key)
+      if (denied) return denied
     }
     if (url) return playbackResponse(url, from + offset + 1, source, qualities)
   }
@@ -2034,12 +2039,7 @@ function sharedRedirect(location: string, token?: string, secure = false) {
   if (token !== undefined)
     headers.set(
       'set-cookie',
-      cookie +
-        '=' +
-        token +
-        '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
-        (token ? sharedLifetime : 0) +
-        (secure ? '; Secure' : ''),
+      `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`,
     )
   return new Response(null, { status: 303, headers })
 }
@@ -2051,7 +2051,7 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     request.headers.get('origin') !== origin ||
     request.headers.has('authorization')
   )
-    return new Response(null, { status: 403 })
+    return forbidden()
   const secure = origin.startsWith('https:')
   const previous = readCookie(request, cookie)
   if (action === 'sair') {
@@ -2061,7 +2061,7 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   if (action === 'pin' || action === 'desbloquear')
     return profileAction(request, action, owner, previous)
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
-    return new Response(null, { status: 403 })
+    return forbidden()
   const form = await request.formData().catch(() => null)
   const identifier = form?.get('identificador')
   const password = form?.get('senha')
@@ -2091,21 +2091,27 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     return sharedRedirect('/perfis?erro=entrada')
   }
   if (previous) sessions.delete(previous)
+  return sharedRedirect('/perfis', startSession(result.output, now), secure)
+}
+
+function startSession(access: HouseholdAccess, now: number) {
   for (const [id, entry] of sessions)
     if (entry.expires <= now) sessions.delete(id)
   const first = sessions.keys().next().value
   if (sessions.size >= 4096 && first) sessions.delete(first)
   const token = randomBytes(32).toString('base64url')
-  sessions.set(token, {
-    access: result.output,
-    expires: now + sharedLifetime * 1000,
-  })
-  return sharedRedirect('/perfis', token, secure)
+  sessions.set(token, { access, expires: now + sharedLifetime * 1000 })
+  return token
+}
+
+function currentSession(id?: string | null) {
+  const entry = sessions.get(id ?? '')
+  return entry && entry.expires > Date.now() ? entry : null
 }
 
 export async function householdView(request: Request, person: string) {
-  const entry = sessions.get(readCookie(request, cookie) ?? '')
-  if (!entry || entry.expires <= Date.now()) return null
+  const entry = currentSession(readCookie(request, cookie))
+  if (!entry) return null
   const engine = appEngine()
   const profiles = await engine.run(sharedProfiles(entry.access))
   if (profiles.exitCode !== 0) return null
@@ -2129,6 +2135,7 @@ export async function householdView(request: Request, person: string) {
   }
 }
 
+const forbidden = () => new Response(null, { status: 403 })
 const pinAttempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
 async function checkPin(
   engine: Engine,
@@ -2152,26 +2159,14 @@ async function profileAction(
   owner: Owner | null,
   previous: string | null | undefined,
 ) {
-  const form = await request.formData().catch(() => null)
-  const person = form?.get('pessoa')
-  const pin = form?.get('pin')
-  if (typeof person !== 'string' || !/^[a-z0-9-]+$/.test(person))
-    return invalid()
-  if (action === 'pin' && owner) {
-    const remove = form?.get('remover') === 'sim'
-    const value = remove ? null : (pin ?? '')
-    if (value !== null && typeof value !== 'string') return invalid()
-    const options = { owner: owner.person }
-    const saved = await appEngine().run(setProfilePin(person, value), options)
-    const done = remove ? 'feito=removido' : 'feito=pin'
-    const query = person === owner.person ? '' : 'pessoa=' + person + '&'
-    const status = saved.exitCode === 0 ? done : 'erro=pin'
-    return sharedRedirect('/meu-gosto/audio?' + query + status + '#pin')
-  }
-  const entry = sessions.get(previous ?? '')
-  const shared = action === 'desbloquear' && !owner
-  if (!shared || !entry || entry.expires <= Date.now())
-    return new Response(null, { status: 403 })
+  const form = await request.formData().catch(() => new FormData())
+  const person = form.get('pessoa')
+  const pin = form.get('pin')
+  if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
+  if (action === 'pin')
+    return owner ? savePin(owner, person, form) : forbidden()
+  const entry = currentSession(previous)
+  if (owner || !entry) return forbidden()
   const engine = appLinkEngine()
   const checked = await checkPin(engine, entry.access, person, pin, request)
   const path = '/perfis?pessoa=' + person
@@ -2181,4 +2176,16 @@ async function profileAction(
   }
   entry.unlock = checked
   return sharedRedirect(path)
+}
+
+async function savePin(owner: Owner, person: string, form: FormData) {
+  const remove = form.get('remover') === 'sim'
+  const value = remove ? null : (form.get('pin') ?? '')
+  if (value !== null && typeof value !== 'string') return invalid()
+  const options = { owner: owner.person }
+  const saved = await appEngine().run(setProfilePin(person, value), options)
+  const done = remove ? 'feito=removido' : 'feito=pin'
+  const query = person === owner.person ? '' : 'pessoa=' + person + '&'
+  const status = saved.exitCode === 0 ? done : 'erro=pin'
+  return sharedRedirect('/meu-gosto/audio?' + query + status + '#pin')
 }

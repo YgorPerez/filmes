@@ -21,8 +21,7 @@ class PhoneDownloads(private val context: ReactApplicationContext, private val d
             result.put(JSONObject().put("person", person).put("name", name).put("locked", device.locked(person)))
         } else {
             val person = JSONObject(body).getString("person")
-            check(!device.locked(person))
-            store.library(person).forEach { result.put(it.json()) }
+            device.library(person).forEach { result.put(it.json()) }
         }
         return result.toString()
     }

@@ -2644,6 +2644,16 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
   expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
     error: 'no_source',
   })
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const pin = (value: string | null) =>
+    engine.run(setProfilePin('iara', value), { owner: 'bruno' })
+  provider.mockImplementationOnce(async () => {
+    await pin('0042')
+    return new Response(null, { status: 503 })
+  })
+  expect((await api('resolver', deviceToken, playback)).status).toBe(403)
+  expect((await api('perfis', deviceToken)).ok).toBe(true)
+  await pin(null)
   provider.mockImplementationOnce(async () => {
     const removed = await engine.run(
       removeHouseholdMember({ household: tvCasa, person: 'iara' }),
@@ -2755,9 +2765,7 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
 
 test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolution or activity', async () => {
   const { engine, api, pair } = tvPairingSetup(useFixture())
-  await engine.run(
-    signIn({ sub: 'bruno', email: 'bruno@example.org', name: 'Bruno' }),
-  )
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
   expect(
     (await engine.run(setProfilePin('iara', '0042'), { owner: 'bruno' }))
       .exitCode,

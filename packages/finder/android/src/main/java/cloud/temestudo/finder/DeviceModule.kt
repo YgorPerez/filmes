@@ -112,6 +112,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 if (action == "downloads" && !reactApplicationContext.isTelevision()) {
                     if (body == null) store.lockProfiles()
+                    requests.refreshDownloads()
                     promise.resolve(downloads.list(body))
                     return@execute
                 }
@@ -160,7 +161,6 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         return@execute
                     }
                 }
-                if (action == "perfis") store.rememberLocks(result)
                 promise.resolve(result.toString())
                 if (action == "perfis") {
                     runCatching { requests.drain(requireNotNull(token)) }

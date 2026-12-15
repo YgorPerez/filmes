@@ -143,6 +143,13 @@ class DownloadTest {
         assertTrue(store.profiles().isEmpty())
     }
 
+    @org.robolectric.annotation.Implements(ProtectedProfilePreferences::class)
+    class UnprotectedProfile {
+        @org.robolectric.annotation.Implementation
+        fun read(slot: Int): String? = if (slot == 2) """{"bruno":false}""" else null
+    }
+
+    @Config(shadows = [UnprotectedProfile::class])
     @Test fun aYearLaterThePhoneStartsOnlyTheLocalFileWithNoGrant() {
         val store = DownloadStore(app)
         store.save(film, "clip".byteInputStream(), 4) {}

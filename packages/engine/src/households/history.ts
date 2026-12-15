@@ -723,6 +723,12 @@ export const tvWatched = Effect.fnUntraced(function* (
   )
 })
 
+const validPosition = (film: string, position: number) =>
+  /^tt\d{7,10}$/.test(film) &&
+  Number.isSafeInteger(position) &&
+  position >= 0 &&
+  position <= 2147483647
+
 export const tvPosition = Effect.fnUntraced(function* (
   access: PlaybackAccess,
   person: string,
@@ -738,13 +744,7 @@ export const tvPosition = Effect.fnUntraced(function* (
         if (locked.has(person)) return yield* invalidPin()
         const viewer = members.find((member) => member.slug === person)
         if (!target || !viewer) return yield* denied()
-        if (
-          !/^tt\d{7,10}$/.test(film) ||
-          !Number.isSafeInteger(position) ||
-          position < 0 ||
-          position > 2147483647
-        )
-          return yield* invalid()
+        if (!validPosition(film, position)) return yield* invalid()
         yield* targetLabel(db, film)
         const playbackPositions = (viewer.playbackPositions ?? []).filter(
           (entry) => entry.film !== film,
