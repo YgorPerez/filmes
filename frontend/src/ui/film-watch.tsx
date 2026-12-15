@@ -269,24 +269,11 @@ function useViewing(props: FilmPlayerProps) {
   }
 }
 
-function playbackFailure(
-  error: unknown,
-  props: FilmPlayerProps,
-  failed?: Source,
-) {
-  if (!(error instanceof NoSource)) return 'unavailable' as const
-  if (!failed) return 'exhausted' as const
-  return playbackLinks(
-    playbackTarget(props),
-    failed.url,
-    navigator.userAgent,
-    location.href,
-  )
-}
-
 function usePlayer(props: FilmPlayerProps) {
   const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<ReturnType<typeof playbackFailure>>()
+  const [failure, setFailure] = useState<
+    string | ReturnType<typeof playbackLinks>
+  >()
   const [pending, setPending] = useState(false)
   const position = useRef(props.position / 1000)
   const viewing = useViewing(props)
@@ -303,9 +290,18 @@ function usePlayer(props: FilmPlayerProps) {
       })
       setSource((await response.json()) as Source)
     } catch (error) {
-      setFailure(
-        playbackFailure(error, props, mediaFailed ? source : undefined),
-      )
+      if (!(error instanceof NoSource))
+        setFailure('Não foi possível buscar a fonte. Tente novamente.')
+      else if (mediaFailed && source)
+        setFailure(
+          playbackLinks(
+            playbackTarget(props),
+            source.url,
+            navigator.userAgent,
+            location.href,
+          ),
+        )
+      else setFailure('Nenhuma outra fonte disponível.')
     }
     setPending(false)
   }
@@ -323,32 +319,23 @@ function usePlayer(props: FilmPlayerProps) {
       video ? playbackTracks(video, profile) : undefined,
     [profile],
   )
-  return {
-    source,
-    pending,
-    failure,
-    play,
-    position,
-    track,
-    viewing,
-    save,
-    attach,
-  }
+  const actions = { source, pending, failure, play, film: props }
+  return { actions, position, track, viewing, save, attach }
 }
 
 export function FilmPlayer(props: FilmPlayerProps) {
-  const player = usePlayer(props)
+  const { actions, position, track, viewing, save, attach } = usePlayer(props)
+  const { source, play, failure } = actions
   const startEpisode = useEffectEvent(() => {
-    if (props.episode) void player.play(0)
+    if (props.episode) void play(0)
   })
   useEffect(() => {
     startEpisode()
   }, [])
-  const { source, play, position, track, viewing, save, attach } = player
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
-      {source && !Array.isArray(player.failure) && (
+      {source && !Array.isArray(failure) && (
         <video
           key={source.next}
           className="w-full rounded-md"
@@ -373,60 +360,32 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onError={() => void play(source.next, true)}
         />
       )}
-      <SourceActions
-        player={player}
-        start={props.position}
-        episode={props.episode?.code}
-      />
+      <SourceActions {...actions} />
       {viewing.prompt}
     </div>
   )
 }
 
-function SourceActions({
-  player,
-  start,
-  episode,
-}: {
-  episode?: string
-  player: ReturnType<typeof usePlayer>
-  start: number
-}) {
-  const { source, pending, failure, play } = player
+function SourceActions(actions: ReturnType<typeof usePlayer>['actions']) {
+  const { source, pending, failure, play, film } = actions
+  const start = film.position
+    ? 'Continuar de ' + clockText(film.position)
+    : 'Reproduzir ' + (film.episode?.code ?? 'filme')
+  const change = failure ? 'Tentar novamente' : 'Trocar fonte'
   return (
     <>
-      {!source ? (
-        <Button
-          variant="secondary"
-          disabled={pending}
-          onClick={() => void play(0)}
-        >
-          <InlineIcon name="play" className="size-[18px]" />
-          {start
-            ? 'Continuar de ' + clockText(start)
-            : episode
-              ? 'Reproduzir ' + episode
-              : 'Reproduzir filme'}
-        </Button>
-      ) : (
-        <Button
-          variant="quiet"
-          disabled={pending}
-          onClick={() => void play(failure ? 0 : source.next)}
-        >
-          {failure ? 'Tentar novamente' : 'Trocar fonte'}
-        </Button>
-      )}
+      <Button
+        variant={source ? 'quiet' : 'secondary'}
+        disabled={pending}
+        onClick={() => void play(source && !failure ? source.next : 0)}
+      >
+        {!source && <InlineIcon name="play" className="size-[18px]" />}
+        {source ? change : start}
+      </Button>
       {Array.isArray(failure) ? (
         <PlayerHandoff links={failure} />
       ) : (
-        failure && (
-          <p role="alert">
-            {failure === 'exhausted'
-              ? 'Nenhuma outra fonte disponível.'
-              : 'Não foi possível buscar a fonte. Tente novamente.'}
-          </p>
-        )
+        failure && <p role="alert">{failure}</p>
       )}
     </>
   )
