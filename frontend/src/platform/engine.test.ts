@@ -2431,8 +2431,8 @@ test('Finder playback: only the signed-in member can report their own viewing an
   })
 })
 
-test('Finder playback: retrying an episode marks only that episode for the signed-in viewer', async () => {
-  const { engine } = tvPairingSetup(useFixture())
+function episodeReport(fixture: ReturnType<typeof useFixture>) {
+  const { engine } = tvPairingSetup(fixture)
   const target = { household: tvCasa, film: 'tt9050703', season: 2, episode: 1 }
   sources({ ...direct, ...target })
   const report = (changes: object = {}, owner = tvOwner) =>
@@ -2452,6 +2452,25 @@ test('Finder playback: retrying an episode marks only that episode for the signe
       tvOrigin,
       owner,
     )
+  return { report, engine, target }
+}
+
+test('Finder playback: an ambiguous episode number cannot mark either episode', async () => {
+  const fixture = useFixture()
+  const db = new DatabaseSync(fixture.database)
+  try {
+    db.exec(
+      "INSERT INTO episodios VALUES ('tt9999876', 'tt9050703', 2, 1, 'Outra linha', 2017, 30)",
+    )
+  } finally {
+    db.close()
+  }
+  const { report } = episodeReport(fixture)
+  expect((await report()).ok).toBe(false)
+})
+
+test('Finder playback: retrying an episode marks only that episode for the signed-in viewer', async () => {
+  const { report, engine, target } = episodeReport(useFixture())
   expect((await report({ viewers: [{ person: 'iara' }] })).ok).toBe(false)
   expect((await report({ season: 1 })).ok).toBe(false)
   expect((await report({}, { ...tvOwner, person: 'vera' })).ok).toBe(false)

@@ -1697,11 +1697,7 @@ function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   )
 }
 
-async function watchEpisode(
-  engine: Engine,
-  body: Record<string, unknown>,
-  owner: Owner,
-) {
+function episodeTarget(body: Record<string, unknown>, owner: Owner) {
   const target = playbackTarget(body)
   const { season, episode, viewers } = body
   if (
@@ -1711,7 +1707,18 @@ async function watchEpisode(
     !soleViewer(viewers, owner) ||
     !playbackSources({ ...target, season, episode })?.length
   )
-    return invalid()
+    return null
+  return { ...target, season, episode }
+}
+
+async function watchEpisode(
+  engine: Engine,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
+  const target = episodeTarget(body, owner)
+  if (!target) return invalid()
+  const { season, episode } = target
   const person = owner.person
   const session = { owner: person }
   const access = await engine.run(
@@ -1722,10 +1729,11 @@ async function watchEpisode(
   const show = target.film
   const catalog = await engine.run(showEpisodes({ show }), session)
   if (catalog.exitCode !== 0) return result(catalog)
-  const selected = catalog.output.episodes.find(
+  const matches = catalog.output.episodes.filter(
     (e) => e.season === season && e.number === episode,
   )
-  if (!selected) return invalid()
+  if (matches.length !== 1) return invalid()
+  const [selected] = matches
   const today = await engine.run(requestToday)
   if (today.exitCode !== 0) return result(today)
   const saved = await engine.run(
@@ -1755,6 +1763,15 @@ async function personalPlayback(
     return action === 'assistida'
       ? watchEpisode(engine, body, owner)
       : invalid()
+  return personalFilmPlayback(engine, action, body, owner)
+}
+
+async function personalFilmPlayback(
+  engine: Engine,
+  action: string,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
   const target = playbackTarget(body)
   if (!target || !hasFilmSource(target.household, target.film)) return invalid()
   const { household, film } = target

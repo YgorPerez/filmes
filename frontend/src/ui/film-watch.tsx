@@ -198,6 +198,18 @@ function watched(video: HTMLVideoElement) {
   return video.duration > 0 && video.currentTime > video.duration * 0.9
 }
 
+async function reportViewing(
+  props: FilmPlayerProps,
+  day?: string,
+  rating?: number,
+): Promise<{ watched: string }> {
+  const response = await post(props, 'assistida', {
+    viewers: [{ person: props.person, rating }],
+    day,
+  })
+  return (await response.json()) as { watched: string }
+}
+
 function useViewing(props: FilmPlayerProps) {
   const reported = useRef(false)
   const [day, setDay] = useState<string>()
@@ -208,11 +220,7 @@ function useViewing(props: FilmPlayerProps) {
     setSaving(true)
     setRetry(false)
     try {
-      const response = await post(props, 'assistida', {
-        viewers: [{ person: props.person, rating }],
-        day,
-      })
-      const { watched } = (await response.json()) as { watched: string }
+      const { watched } = await reportViewing(props, day, rating)
       if (props.episode) setMessage('Episódio visto.')
       else {
         setDay(rating ? undefined : watched)

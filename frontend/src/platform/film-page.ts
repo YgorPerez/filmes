@@ -372,6 +372,20 @@ async function filmPageFor(
   return null
 }
 
+function excludeAmbiguousEpisodes(
+  page: FilmPage,
+  households: Record<string, string>,
+) {
+  const seen = new Set<string>()
+  for (const season of page.seasons) {
+    for (const episode of season.episodes) {
+      const key = `${episode.season}:${episode.number}`
+      if (seen.has(key)) delete households[key]
+      seen.add(key)
+    }
+  }
+}
+
 async function showPlayback(
   run: Engine['run'],
   page: FilmPage,
@@ -381,6 +395,7 @@ async function showPlayback(
   const houses = await run(listHouseholds({}), owner)
   if (!page.viewer || houses.exitCode !== 0) return page
   const households = episodeHouseholds(page.id, houses.output.households)
+  excludeAmbiguousEpisodes(page, households)
   if (!Object.keys(households).length) return page
   const audio = await run(audioProfile({ person: viewer }), owner)
   if (audio.exitCode !== 0) return page

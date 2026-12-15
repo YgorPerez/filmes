@@ -596,9 +596,6 @@ function EpisodeRow({
   mark: 'next' | 'later' | null
   page: FilmPage
 }) {
-  const playback = page.viewer?.episodePlayback
-  const { season, number, code } = episode
-  const household = playback?.households[`${season}:${number}`]
   return (
     <li className="border-b border-line py-2 last:border-b-0">
       <div className="flex min-h-11 items-center justify-between gap-3">
@@ -633,28 +630,46 @@ function EpisodeRow({
           </RowMenu>
         )}
       </div>
-      {household &&
-        page.viewer &&
-        playback &&
-        season &&
-        number &&
-        code &&
-        (playing ? (
-          <FilmPlayer
-            household={household}
-            film={page.id}
-            person={page.viewer.person}
-            position={0}
-            profile={playback.profile}
-            episode={{ season, episode: number, code }}
-          />
-        ) : (
-          <Button variant="secondary" onClick={select}>
-            <InlineIcon name="play" className="size-[18px]" />
-            {`Reproduzir ${code}`}
-          </Button>
-        ))}
+      <EpisodePlayback
+        episode={episode}
+        page={page}
+        playing={playing}
+        select={select}
+      />
     </li>
+  )
+}
+
+function EpisodePlayback({
+  episode,
+  page,
+  playing,
+  select,
+}: {
+  episode: PageEpisode
+  page: FilmPage
+  playing: boolean
+  select: () => void
+}) {
+  const playback = page.viewer?.episodePlayback
+  const { season, number, code } = episode
+  const household = playback?.households[`${season}:${number}`]
+  if (!household || !page.viewer || !playback || !season || !number || !code)
+    return null
+  return playing ? (
+    <FilmPlayer
+      household={household}
+      film={page.id}
+      person={page.viewer.person}
+      position={0}
+      profile={playback.profile}
+      episode={{ season, episode: number, code }}
+    />
+  ) : (
+    <Button variant="secondary" onClick={select}>
+      <InlineIcon name="play" className="size-[18px]" />
+      {`Reproduzir ${code}`}
+    </Button>
   )
 }
 
