@@ -95,6 +95,42 @@ async function expectManagementDenied(
   await expect(page).toHaveURL(/\/entrar/)
 }
 
+async function signInDevice(
+  page: Page,
+  { identifier, password, slug }: Awaited<ReturnType<typeof configureCasa>>,
+) {
+  const installation = await page.request.post('/api/tv/entrar', {
+    data: { identifier, password },
+  })
+  expect(installation.status()).toBe(200)
+  const { deviceToken } = (await installation.json()) as {
+    deviceToken: string
+  }
+  const headers = { authorization: 'Bearer ' + deviceToken }
+  const profiles = () => page.request.get('/api/tv/perfis', { headers })
+  expect((await profiles()).status()).toBe(200)
+  const admin = await page.request.post('/api/casa/salvar', {
+    headers: { ...headers, origin: new URL(page.url()).origin },
+    form: { casa: slug, identificador: identifier, senha: password },
+  })
+  expect(admin.status()).toBe(403)
+  return profiles
+}
+
+async function openCasaLogin(page: Page, info: TestInfo, identifier: string) {
+  await page.goto('/entrar')
+  await page.getByRole('link', { name: 'Entrar com uma Casa' }).click()
+  await snap(page, info, 'sign-in')
+  const enter = async (value: string) => {
+    await page.getByLabel('Identificador da Casa').fill(identifier)
+    await page.getByLabel('Senha da Casa').fill(value)
+    await page.getByRole('button', { name: 'Entrar na Casa' }).click()
+  }
+  await enter('outra senha da fixture')
+  await expect(page.getByRole('alert')).toContainText('Confira o identificador')
+  return enter
+}
+
 test(
   'a shared browser signs in without a personal Conta',
   { tag: '@layout' },
@@ -102,18 +138,8 @@ test(
     test.setTimeout(90000)
     const setup = await configureCasa(page, info)
     const { slug, identifier, password } = setup
-    await page.goto('/entrar')
-    await page.getByRole('link', { name: 'Entrar com uma Casa' }).click()
-    await snap(page, info, 'sign-in')
-    const enter = async (value: string) => {
-      await page.getByLabel('Identificador da Casa').fill(identifier)
-      await page.getByLabel('Senha da Casa').fill(value)
-      await page.getByRole('button', { name: 'Entrar na Casa' }).click()
-    }
-    await enter('outra senha da fixture')
-    await expect(page.getByRole('alert')).toContainText(
-      'Confira o identificador',
-    )
+    const profiles = await signInDevice(page, setup)
+    const enter = await openCasaLogin(page, info, identifier)
     await enter(password)
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
@@ -152,6 +178,7 @@ test(
         owner: 'bruno',
       }),
     )
+    expect((await profiles()).status()).toBe(401)
     await page.goto('/perfis?pessoa=iara')
     await expect(
       page.getByRole('button', { name: 'Entrar na Casa' }),

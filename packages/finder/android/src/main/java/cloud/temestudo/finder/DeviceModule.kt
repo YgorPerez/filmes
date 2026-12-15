@@ -18,9 +18,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val downloads = PhoneDownloads(context, store)
     private val worker = Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder().followRedirects(false).build()
+    private val requests = FinderRequests(client, store)
     private var pending: String? = null
     override fun getName() = "FinderDevice"
-    private val remote = LiveSocket { frame ->
+    private val remote = LiveSocket(store) { frame ->
         reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
     }
     override fun invalidate() {
@@ -55,13 +56,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     override fun getConstants() = mutableMapOf<String, Any>("television" to reactApplicationContext.isTelevision())
 
-    private fun request(action: String, token: String?, body: String? = null): Pair<Int, String> {
+    private fun login(action: String, body: String? = null): Pair<Int, String> {
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action")
         if (action == "codigo")
             builder.header("X-Finder-Device", if (reactApplicationContext.isTelevision()) "android-tv" else "android-phone")
-        token?.let { builder.header("Authorization", "Bearer $it") }
-        if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
-        return client.newCall(builder.build()).execute().use { it.code to it.body?.string().orEmpty() }
+        if (action == "token") builder.header("Authorization", "Bearer ${requireNotNull(pending)}")
+        builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
+        return client.newCall(builder.build()).execute().use {
+            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
+        }
     }
 
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {
@@ -69,8 +72,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             try {
                 if (action == "sair") {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
+                    pending = null
                     downloads.cancel()
-                    store.signOut()
+                    store.logout { requests.request("sair", it) }
                     promise.resolve("{}")
                     return@execute
                 }
@@ -88,16 +92,17 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 val (status, data) = when (action) {
-                    "codigo" -> request(action, null)
-                    "token" -> request(action, requireNotNull(pending))
-                    "perfis", "prateleiras", "buscar", "episodios" -> request(action, requireNotNull(token), body)
+                    "codigo", "token" -> login(action)
+                    "entrar" -> login(action, requireNotNull(body))
+                    "perfis", "prateleiras", "buscar", "episodios", "sessao", "assistida" ->
+                        requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
                 if (status !in 200..299) {
                     val rejected = status == 401 || status == 410
-                    if (rejected && action == "perfis" && token != null) {
+                    if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) {
+                        reactApplicationContext.runOnUiQueueThread { remote.close() }
                         downloads.cancel()
-                        store.revoke(token)
                     }
                     promise.reject(if (rejected) "pair" else "offline", "Device request failed")
                     return@execute
@@ -110,17 +115,21 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         promise.resolve(screen.toString())
                         return@execute
                     }
-                    "token" -> if (status == 200) {
-                        downloads.cancel()
-                        store.pair(result.getString("deviceToken"))
-                        pending = null
-                        promise.resolve("{}")
+                    "token", "entrar" -> {
+                        if (action == "token" && status == 202) {
+                            promise.resolve("""{"status":"pending"}""")
+                        } else {
+                            require(status == 200)
+                            downloads.cancel()
+                            pending = null
+                            promise.resolve(store.acceptGrant(result))
+                        }
                         return@execute
                     }
                 }
                 promise.resolve(result.toString())
                 if (action == "perfis") {
-                    runCatching { store.drain { request("assistida", token, it.toString()).first } }
+                    runCatching { requests.drain(requireNotNull(token)) }
                 }
             } catch (_: Exception) {
                 promise.reject("offline", "Unable to read device data")
