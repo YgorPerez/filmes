@@ -79,14 +79,14 @@ export function ProfilePicker<T extends { person: string; name: string }>({
 }: {
   profiles: readonly T[]
   choice: (profile: T) => ReactNode
-  submit: (label: string) => ReactNode
+  submit?: (label: string) => ReactNode
 }) {
   return (
     <>
       <Title as="h1">Quem está assistindo?</Title>
-      <Original>Escolha um ou mais perfis.</Original>
+      {submit && <Original>Escolha um ou mais perfis.</Original>}
       <ShelfFrame>{profiles.map(choice)}</ShelfFrame>
-      {submit('Ver sugestões')}
+      {submit?.('Ver sugestões')}
     </>
   )
 }
