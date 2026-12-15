@@ -23,5 +23,27 @@ class PlaybackTest {
         assertTrue(plan.subtitlesOnlyWhenAudioDiffers)
         assertEquals(130, plan.subtitleSizePercent)
         assertEquals(0xFFFFEB3B.toInt(), plan.subtitleTextColor)
+        assertEquals(1, plan.audioIndex(listOf("eng", "por")))
+        assertEquals(0, plan.audioIndex(listOf("eng", "fra")))
+        assertEquals(1, plan.subtitleIndex("eng", listOf("eng", "por"), emptySet()))
+        assertNull(plan.subtitleIndex("por", listOf("pt"), emptySet()))
+        assertEquals(0, plan.subtitleIndex("por", listOf("pt"), setOf(0)))
+    }
+
+    @Test fun fallbackKeepsTheEpisodeAndReportsItOnceToTheSelectedViewers() {
+        val session = JSONObject("""{"household":"casa-do-bruno","film":"tt9050701",
+            "attendees":["iara","bruno"],"episode":{"episode":"tt9050713","season":2,"number":1}}""")
+        val playback = EpisodePlayback(session)
+        val retry = playback.resolve(3)
+        assertEquals("tt9050701", retry.getString("film"))
+        assertEquals(2, retry.getInt("season"))
+        assertEquals(1, retry.getInt("episode"))
+        assertEquals(3, retry.getInt("from"))
+        assertNull(playback.watched(890, 1000))
+        val report = requireNotNull(playback.watched(920, 1000))
+        assertEquals("tt9050713", report.getString("episode"))
+        assertEquals("tt9050701", report.getString("show"))
+        assertEquals("""["iara","bruno"]""", report.getJSONArray("attendees").toString())
+        assertNull(playback.watched(1000, 1000))
     }
 }

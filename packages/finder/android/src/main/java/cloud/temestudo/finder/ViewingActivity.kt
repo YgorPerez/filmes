@@ -34,6 +34,7 @@ class ViewingActivity : Activity() {
     private val ready = ReadyPlayer()
     private var player: LivePlayer? = null
     private var connected = false
+    private var episode: EpisodePlayback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -175,69 +176,113 @@ class ViewingActivity : Activity() {
     }
 
     private fun savePosition(completed: Boolean = false) {
+        if (episode != null) {
+            if (player != null) recordEpisode(completed)
+            return
+        }
         // The position endpoint accepts only a paired TV receiver until #1858.
         if (!isTelevision()) return
         val body = player?.positionFor(session.getJSONArray("attendees").getString(0)) ?: return
         if (completed) body.put("position", 0)
+        save("posicao", body, "Não foi possível salvar a posição.")
+    }
+
+    private fun recordEpisode(completed: Boolean = false) {
+        val body = episode?.watched(video.currentPosition, video.duration, completed) ?: return
+        save("episodio-visto", body, "Não foi possível registrar o episódio.")
+    }
+
+    private fun save(action: String, body: JSONObject, failure: String) {
         worker.execute {
             val saved = runCatching {
-                val request = Request.Builder().url("$ORIGIN/api/tv/posicao")
+                val request = Request.Builder().url("$ORIGIN/api/tv/$action")
                     .header("Authorization", "Bearer $token")
                     .post(body.toString().toRequestBody("application/json".toMediaType())).build()
                 LiveSocket.http.newCall(request).execute().use { it.isSuccessful }
             }.getOrDefault(false)
             if (!saved) main.post {
-                if (!isDestroyed) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
+                if (!isDestroyed) Toast.makeText(this, failure, Toast.LENGTH_LONG).show()
             }
         }
     }
 
     private fun play(id: String) {
         savePosition()
+        episode = if (session.has("episode") && id == session.optString("film")) EpisodePlayback(session) else null
+        resolve(id, 0, 0)
+    }
+
+    private fun resolve(id: String, from: Int, resume: Int) {
+        val selection = episode
         val version = ++generation
         player = null
         video.stopPlayback()
         report()
-        status.text = "Preparando o filme…"
-        val body = JSONObject().put("film", id).put("household", session.getString("household"))
+        status.visibility = View.VISIBLE
+        status.text = selection?.title ?: "Preparando o filme…"
+        val body = selection?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
         worker.execute {
-            val url = runCatching {
+            val source = runCatching {
                 val request = Request.Builder().url("$ORIGIN/api/tv/resolver")
                     .header("Authorization", "Bearer $token")
                     .post(body.toString().toRequestBody("application/json".toMediaType())).build()
                 LiveSocket.http.newCall(request).execute().use {
-                    if (it.isSuccessful) JSONObject(it.body!!.string()).getString("url") else null
+                    if (it.isSuccessful) JSONObject(it.body!!.string()) else null
                 }
             }.getOrNull()
             main.post {
                 if (isDestroyed || version != generation) return@post
-                if (url == null) {
-                    status.text = "Filme indisponível. Escolha outro filme."
+                val url = source?.optString("url")
+                if (source == null || url.isNullOrBlank()) {
+                    status.text = if (selection != null) "Episódio indisponível. Escolha outro episódio."
+                        else "Filme indisponível. Escolha outro filme."
                     return@post
                 }
+                var position = resume
                 video.setOnErrorListener { _, _, _ ->
+                    if (version != generation) return@setOnErrorListener true
                     player = null
+                    val next = source.optInt("next")
+                    if (selection != null && next > from) {
+                        resolve(id, next, position)
+                        return@setOnErrorListener true
+                    }
                     status.visibility = View.VISIBLE
                     status.text = "Não foi possível reproduzir o filme."
                     report()
                     true
                 }
                 video.setOnPreparedListener { media ->
+                    if (version != generation) return@setOnPreparedListener
+                    if (selection != null) {
+                        // Some platform decoders cannot enumerate or select tracks.
+                        runCatching { selection.prepare(media) }
+                        if (resume > 0) video.seekTo(resume)
+                    }
                     player = LivePlayer(media, id, version)
                     if (!isTelevision()) status.visibility = View.GONE
-                    else status.text = (0 until films.length()).map { films.getJSONObject(it) }
+                    else status.text = selection?.title ?: (0 until films.length()).map { films.getJSONObject(it) }
                         .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
                     media.setOnSeekCompleteListener {
                         if (!video.isPlaying) savePosition()
                         report()
                     }
                     video.setOnCompletionListener {
+                        if (version != generation) return@setOnCompletionListener
                         savePosition(completed = true)
                         player = null
                         report()
                     }
                     video.start()
+                    if (selection != null) main.post(object : Runnable {
+                        override fun run() {
+                            if (version != generation || player == null) return
+                            position = video.currentPosition.coerceAtLeast(0)
+                            recordEpisode()
+                            main.postDelayed(this, 1000)
+                        }
+                    })
                     report()
                 }
                 video.setVideoPath(url)
