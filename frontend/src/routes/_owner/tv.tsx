@@ -21,8 +21,8 @@ export const Route = createFileRoute('/_owner/tv')({
         ? erro
         : undefined,
   }),
-  headers: () => sessionLinkHeaders,
   loader: () => readHouseholdsList(),
+  headers: () => sessionLinkHeaders,
   component: TvPage,
   pendingComponent: pendingShape('person'),
 })

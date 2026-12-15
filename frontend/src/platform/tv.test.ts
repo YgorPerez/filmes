@@ -120,6 +120,9 @@ test('the bearer opens shelves and a session, confirms the film and records the 
   const { deviceToken: token } = (await (
     await api('token', pollToken)
   ).json()) as { deviceToken: string }
+  expect((await api('nada', token, {})).status).toBe(404)
+  expect((await api('prateleiras', token)).status).toBe(400)
+  expect((await api('prateleiras', token, { person: 1 })).status).toBe(400)
   expect((await api('prateleiras', token, { person: 'vera' })).status).toBe(400)
   expect((await api('prateleiras', token, { person: 'iara' })).status).toBe(200)
   expect((await api('sessao', token, { attendees: [{}] })).status).toBe(400)
@@ -129,9 +132,14 @@ test('the bearer opens shelves and a session, confirms the film and records the 
     films: { id: string }[]
   }
   const film = films[0]!.id
+  expect((await api('hoje', token, { session })).status).toBe(400)
   expect((await api('hoje', token, { session, film })).status).toBe(200)
   expect(
     (await api('assistida', token, { film, viewers: [null] })).status,
+  ).toBe(400)
+  expect(
+    (await api('assistida', token, { film, viewers: [{ person: 'vera' }] }))
+      .status,
   ).toBe(400)
   expect(
     (

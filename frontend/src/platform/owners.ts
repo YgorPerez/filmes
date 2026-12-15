@@ -34,6 +34,7 @@ import {
   normalizeEmail,
   appEngine,
 } from './engine'
+import { clientIp } from './client-limits'
 import {
   serverEnv,
   tokenHash as hash,
@@ -198,56 +199,6 @@ export function accountsFromEngine(engine: Engine): AccountDirectory {
   }
 }
 
-// Wrong attempts per client, in memory: after `max` wrong ones within `windowMs`, the client waits `waitMs` from the
-// last of them. A restart forgets them, which is fine for a brute-force brake. Server only.
-
-export type AttemptLimit = {
-  /** Whether `client` must wait before trying again. */
-  readonly waiting: (client: string, now: number) => boolean
-  /** How long `client` still waits, in ms; 0 when she need not. */
-  readonly waitLeft: (client: string, now: number) => number
-  /** Counts a wrong attempt of `client`. */
-  readonly wrong: (client: string, now: number) => void
-}
-
-export function attemptLimit({
-  max,
-  windowMs,
-  waitMs,
-}: {
-  max: number
-  windowMs: number
-  waitMs: number
-}): AttemptLimit {
-  const misses = new Map<string, number[]>()
-  /** The client's wrong attempts still counting; forgets the stale ones. */
-  const recent = (client: string, now: number) => {
-    const kept = (misses.get(client) ?? []).filter(
-      (at) => now - at < windowMs + waitMs,
-    )
-    if (kept.length === 0) misses.delete(client)
-    else misses.set(client, kept)
-    return kept
-  }
-  const waitLeft = (client: string, now: number) => {
-    const kept = recent(client, now)
-    const last = kept.at(-1)
-    // `max` wrong ones within a window that ends at the last, and the
-    // wait since it has not run out.
-    return last !== undefined &&
-      now - last < waitMs &&
-      kept.filter((at) => last - at < windowMs).length >= max
-      ? waitMs - (now - last)
-      : 0
-  }
-  return {
-    waiting: (client, now) => waitLeft(client, now) > 0,
-    waitLeft,
-    wrong: (client, now) => {
-      misses.set(client, [...recent(client, now), now])
-    },
-  }
-}
 
 // The hand-written Google login, in the shape of pesquisa-relacionamentos' `accounts.ts`: authorization code with
 // PKCE, the state bound to the browser by a cookie and consumed once, and from Google only the verified email, its
@@ -1582,17 +1533,6 @@ export type AuthOptions = {
 const SESSION_SECONDS = 30 * 24 * 60 * 60
 const HOUR = 60 * 60 * 1000
 
-/** The hash of the client's IP: the last address of `X-Forwarded-For`, the
- * one Nginx appends (`nginx/filmes.conf`), since the client may write the
- * ones before it. Behind Cloudflare that address is the visitor's, which
- * Nginx takes from `CF-Connecting-IP` only on a connection from Cloudflare
- * (`nginx/cloudflare-ips.conf`, #893). Without the header (no Nginx in
- * front), one bucket. */
-export function clientIpHash(request: Request) {
-  const forwarded = request.headers.get('x-forwarded-for') ?? ''
-  const ip = forwarded.split(',').at(-1)?.trim() || 'local'
-  return hash(ip)
-}
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
 function redirect(location: string, cookies: string[] = []) {
@@ -1729,7 +1669,7 @@ export class Auth {
       return refused(result.reason === 'expired' ? 'expirou' : 'google', [
         clear,
       ])
-    const ip = clientIpHash(request)
+    const ip = hash(clientIp(request))
     const signIn = (identity: GoogleIdentity) => this.signIn(identity, ip)
     // The MCP connector's login (`auth.ts`) answers its client; it
     // makes the account too, as below, under the same limit.

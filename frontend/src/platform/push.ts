@@ -42,12 +42,11 @@ import {
 import {
   currentOwner,
   type Owner,
-  attemptLimit,
-  type AttemptLimit,
   claimAddress,
   signed,
   authFromEnvironment,
 } from './owners'
+import { attemptLimit, type AttemptLimit } from './client-limits'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
 import { serverEnv, fromThisSite, requestAccount } from './server-env'
 import type {

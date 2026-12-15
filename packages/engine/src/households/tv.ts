@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
-import { isMapping, type YamlValue } from '../data/yaml.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { personColors } from '../people/colors.ts'
 import { targetLabel } from '../people/facts.ts'
@@ -16,8 +15,9 @@ import { readOpenSession, sessionAttendees } from '../sessions/file.ts'
 import { recommendSession } from '../sessions/redo.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import {
-  type Household,
   readHouseholdFile,
+  tvGrants,
+  withTvGrants,
   writeHousehold,
 } from './Household.ts'
 import { change, requester, visible } from './households.ts'
@@ -30,20 +30,6 @@ export interface TvDevice {
 const digest = (token: string) =>
   createHash('sha256').update(token).digest('hex')
 
-/** The Casa owns the grants. Removing it also removes every device, even
- * when a new Casa later takes the same slug. */
-function devices(h: Household) {
-  const saved = h.rest.get('tv_devices')
-  return new Map(isMapping(saved) ? saved : [])
-}
-
-function save(h: Household, grants: Map<string, YamlValue>) {
-  const rest = new Map(h.rest)
-  if (grants.size) rest.set('tv_devices', grants)
-  else rest.delete('tv_devices')
-  return writeHousehold({ ...h, rest })
-}
-
 const signedIn = Effect.gen(function* () {
   if ((yield* Owner) === null)
     return yield* engineError('invalid_usage', 'Entre para cuidar da TV.')
@@ -52,12 +38,9 @@ const signedIn = Effect.gen(function* () {
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
   const h = yield* visible(household, yield* requester)
-  const list: TvDevice[] = []
-  for (const [id, item] of devices(h)) {
-    const pairedOn = isMapping(item) && item.get('paired_on')
-    if (typeof pairedOn === 'string') list.push({ id, pairedOn })
-  }
-  return list
+  return [...tvGrants(h)].map(
+    ([id, { pairedOn }]): TvDevice => ({ id, pairedOn }),
+  )
 })
 
 /** Only the pairing exchange gets the token. Neither the code nor the
@@ -69,15 +52,9 @@ export const pairTv = Effect.fnUntraced(function* (household: string) {
     Effect.gen(function* () {
       const deviceToken = h.slug + '.' + randomBytes(32).toString('base64url')
       const id = randomBytes(8).toString('hex')
-      const grants = devices(h)
-      grants.set(
-        id,
-        new Map([
-          ['hash', digest(deviceToken)],
-          ['paired_on', today],
-        ]),
-      )
-      yield* save(h, grants)
+      const grants = tvGrants(h)
+      grants.set(id, { hash: digest(deviceToken), pairedOn: today })
+      yield* writeHousehold(withTvGrants(h, grants))
       return { deviceToken, id }
     }),
   )
@@ -89,9 +66,9 @@ export const revokeTv = Effect.fnUntraced(function* (
 ) {
   yield* signedIn
   yield* change(household, 'revoke TV', (h) => {
-    const grants = devices(h)
+    const grants = tvGrants(h)
     grants.delete(id)
-    return save(h, grants)
+    return writeHousehold(withTvGrants(h, grants))
   })
 })
 
@@ -104,9 +81,7 @@ const paired = Effect.fnUntraced(function* (token: string) {
   const h = slug && (yield* readHouseholdFile(slug))
   if (!h) return yield* denied()
   const hash = digest(token)
-  const grant = [...devices(h)].find(
-    ([, item]) => isMapping(item) && item.get('hash') === hash,
-  )
+  const grant = [...tvGrants(h)].find(([, g]) => g.hash === hash)
   if (!grant) return yield* denied()
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
   const members = h.members.flatMap((slug) => people.get(slug) ?? [])

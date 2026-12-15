@@ -44,6 +44,8 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 //     - {show: tt9050701, episode: tt9050712, date: 2026-11-20, source: Sessão 2026-11-20-bruno}
 //     - {show: tt9050701, episode: tt9050713, date: 2026-11-21, source: pela Casa, by: iara}
 //     arrivals: {tt9000105: 2026-11-28}
+//     tv_devices:
+//       3f2a9c0d1e4b5a68: {hash: <sha-256 of the device token>, paired_on: 2026-11-20}
 //     ---
 //
 // `defaults` (#489) are the Programa fields of `presets.toml`, with its keys, the Painel's steps off the default
@@ -52,7 +54,8 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 // in the order they went in; it is written only when it has a film. `episodes` is where the Casa stopped in each
 // Série de TV (#526, `episodes.ts`): one entry per night watched with every member, or marked "pela Casa", in the
 // order they came; written only when it has one. `arrivals` (#657) are the films the Chegou already told the Casa
-// about, with the day: once per film and Casa, ever. The keys this version does not know are kept as they are and
+// about, with the day: once per film and Casa, ever. `tv_devices` (#1810, ADR 0014) are its paired Finder TVs by
+// public id: only the SHA-256 of each device token and the pairing day, kept with the other keys in `rest`. The keys this version does not know are kept as they are and
 // written back after these.
 
 const HOUSEHOLDS_FOLDER = 'households'
@@ -130,6 +133,49 @@ const text = (value: YamlValue | undefined): string | null =>
 
 const dateText = (value: YamlValue | undefined): string | null =>
   value !== undefined && isPyDate(value) ? pyStrValue(value) : text(value)
+
+/** A paired Finder TV (#1810): the SHA-256 of its device token and the
+ * pairing day. */
+export interface TvGrant {
+  readonly hash: string
+  readonly pairedOn: string
+}
+
+/** The Casa's paired TVs by public id. Removing the Casa removes them,
+ * even when a new Casa later takes the same slug. */
+export function tvGrants(h: Household): Map<string, TvGrant> {
+  const saved = h.rest.get('tv_devices')
+  const grants = new Map<string, TvGrant>()
+  for (const [id, item] of isMapping(saved) ? saved : []) {
+    const hash = isMapping(item) ? text(item.get('hash')) : null
+    const pairedOn = isMapping(item) ? dateText(item.get('paired_on')) : null
+    if (hash && pairedOn) grants.set(id, { hash, pairedOn })
+  }
+  return grants
+}
+
+/** The Casa with these TVs, for `writeHousehold`. */
+export function withTvGrants(
+  h: Household,
+  grants: ReadonlyMap<string, TvGrant>,
+): Household {
+  const rest = new Map(h.rest)
+  if (grants.size === 0) rest.delete('tv_devices')
+  else
+    rest.set(
+      'tv_devices',
+      new Map(
+        [...grants].map(([id, g]) => [
+          id,
+          new Map<string, YamlValue>([
+            ['hash', g.hash],
+            ['paired_on', pyDate(g.pairedOn)],
+          ]),
+        ]),
+      ),
+    )
+  return { ...h, rest }
+}
 
 /** An entry of `list`, or null when it is not one. */
 const listEntry = (value: YamlValue): HouseholdListEntry | null => {

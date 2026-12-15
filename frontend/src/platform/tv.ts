@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import {
   type Engine,
@@ -14,7 +14,7 @@ import {
 } from '@filmes/engine'
 import { type TvCommand } from '#/content/lists'
 import { householdPath } from '#/content/session-request'
-import { appEngine, appLinkEngine } from './engine'
+import { appEngine, appLinkEngine, type PersonIdentity } from './engine'
 import {
   authorize,
   destination,
@@ -22,7 +22,11 @@ import {
   isResult,
   type Result,
 } from './form-post'
-import { attemptLimit, clientIpHash, type Owner } from './owners'
+import {
+  attemptLimit,
+  type AttemptLimit,
+  clientIp,
+} from './client-limits'
 import { serverEnv } from './server-env'
 
 const response = (body: unknown, status = 200) =>
@@ -42,93 +46,119 @@ type Pending = {
   grant?: { deviceToken: string; id: string }
 }
 
+type Exchange = {
+  readonly now: () => number
+  readonly pending: Map<string, Pending>
+  readonly attempts: AttemptLimit
+}
+
+function prune({ now, pending }: Exchange) {
+  const time = now()
+  for (const [code, entry] of pending)
+    if (time >= entry.expires) pending.delete(code)
+}
+
+function newCode(pending: Map<string, Pending>) {
+  let code: string
+  do {
+    code = Array.from(
+      { length: 8 },
+      () => alphabet[randomInt(alphabet.length)],
+    ).join('')
+  } while (pending.has(code))
+  return code
+}
+
+function start(exchange: Exchange, origin: string, client: string) {
+  prune(exchange)
+  const { pending, now } = exchange
+  const mine = [...pending.values()].filter((e) => e.client === client)
+  if (pending.size >= 512 || mine.length >= 10)
+    return response({ error: 'busy' }, 429)
+  const code = newCode(pending)
+  const pollToken = randomBytes(32).toString('base64url')
+  pending.set(code, {
+    client,
+    expires: now() + lifetime * 1000,
+    pollToken,
+    confirming: false,
+  })
+  const url = origin + '/tv?codigo=' + code
+  return response({
+    code,
+    pollToken,
+    url,
+    qrSvg: renderSVG(url),
+    expiresIn: lifetime,
+    interval: 5,
+  })
+}
+
+function poll(exchange: Exchange, token: string) {
+  prune(exchange)
+  for (const [code, entry] of exchange.pending) {
+    if (entry.pollToken !== token) continue
+    if (!entry.grant) return response({ status: 'pending' }, 202)
+    exchange.pending.delete(code)
+    return response(entry.grant)
+  }
+  return expired()
+}
+
+async function confirm(
+  exchange: Exchange,
+  { code, household }: { code: string; household: string },
+  owner: PersonIdentity,
+  engine: Engine,
+) {
+  prune(exchange)
+  const { pending, attempts, now } = exchange
+  const entry = pending.get(code)
+  if (attempts.waiting(owner.person, now()))
+    return destination('/tv?erro=limite')
+  if (!entry || entry.confirming || entry.grant) {
+    attempts.wrong(owner.person, now())
+    return destination('/tv?erro=codigo')
+  }
+  // Reserve synchronously before yielding to the Casa write.
+  entry.confirming = true
+  try {
+    const paired = await engine.run(pairTv(household), {
+      owner: owner.person,
+    })
+    if (paired.exitCode !== 0) return destination('/tv?erro=casa')
+    entry.grant = paired.output
+    return destination(householdPath(household) + '?feito=tv')
+  } finally {
+    entry.confirming = false
+  }
+}
+
 /** One server process owns the short handshake. Only the Casa grant
  * survives a restart. Never put the poll token or device token in a URL. */
 export function tvPairing(now: () => number = Date.now) {
-  const pending = new Map<string, Pending>()
-  const attempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
-  function prune() {
-    const time = now()
-    for (const [code, entry] of pending)
-      if (time >= entry.expires) pending.delete(code)
+  const exchange: Exchange = {
+    now,
+    pending: new Map(),
+    attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
-  function start(origin: string, client: string) {
-    prune()
-    if (
-      pending.size >= 512 ||
-      [...pending.values()].filter((entry) => entry.client === client).length >=
-        10
-    )
-      return response({ error: 'busy' }, 429)
-    let code: string
-    do {
-      code = Array.from(
-        { length: 8 },
-        () => alphabet[randomInt(alphabet.length)],
-      ).join('')
-    } while (pending.has(code))
-    const pollToken = randomBytes(32).toString('base64url')
-    pending.set(code, {
-      client,
-      expires: now() + lifetime * 1000,
-      pollToken,
-      confirming: false,
-    })
-    const url = origin + '/tv?codigo=' + code
-    return response({
-      code,
-      pollToken,
-      url,
-      qrSvg: renderSVG(url),
-      expiresIn: lifetime,
-      interval: 5,
-    })
+  return {
+    start: (origin: string, client: string) => start(exchange, origin, client),
+    poll: (token: string) => poll(exchange, token),
+    confirm: (
+      code: string,
+      household: string,
+      owner: PersonIdentity,
+      engine: Engine,
+    ) => confirm(exchange, { code, household }, owner, engine),
   }
-  function poll(token: string) {
-    prune()
-    for (const [code, entry] of pending) {
-      if (entry.pollToken !== token) continue
-      if (!entry.grant) return response({ status: 'pending' }, 202)
-      pending.delete(code)
-      return response(entry.grant)
-    }
-    return expired()
-  }
-  async function confirm(
-    code: string,
-    household: string,
-    owner: Owner,
-    engine: Engine,
-  ) {
-    prune()
-    const entry = pending.get(code)
-    if (attempts.waiting(owner.person, now()))
-      return destination('/tv?erro=limite')
-    if (!entry || entry.confirming || entry.grant) {
-      attempts.wrong(owner.person, now())
-      return destination('/tv?erro=codigo')
-    }
-    // Reserve synchronously before yielding to the Casa write.
-    entry.confirming = true
-    try {
-      const paired = await engine.run(pairTv(household), {
-        owner: owner.person,
-      })
-      if (paired.exitCode !== 0) return destination('/tv?erro=casa')
-      entry.grant = paired.output
-      return destination(householdPath(household) + '?feito=tv')
-    } finally {
-      entry.confirming = false
-    }
-  }
-  return { start, poll, confirm }
 }
 
 const pairing = tvPairing()
 
 export async function tvAction(
   request: Pick<TvCommand, 'headers' | 'data'>,
-  owner: Owner | null,
+  owner: PersonIdentity | null,
   origin: string | undefined,
   engine: Engine,
   exchange: ReturnType<typeof tvPairing>,
@@ -181,38 +211,48 @@ const viewer = (v: unknown): v is TvViewer =>
   object(v) &&
   typeof v.person === 'string' &&
   (v.rating === undefined || typeof v.rating === 'number')
+const strings = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every((a) => typeof a === 'string')
 
-async function play(
+type Play = (
   engine: Engine,
-  action: string,
   token: string,
-  body: unknown,
-) {
-  if (!object(body)) return invalid()
-  const { person, attendees, session, film, viewers } = body
-  switch (action) {
-    case 'prateleiras':
-      return typeof person === 'string'
-        ? result(await engine.run(tvShelves(token, person)))
-        : invalid()
-    case 'sessao':
-      return Array.isArray(attendees) &&
-        attendees.every((a) => typeof a === 'string')
-        ? result(await engine.run(tvSession(token, attendees)))
-        : invalid()
-    case 'hoje':
-      return typeof session === 'string' && typeof film === 'string'
-        ? result(await engine.run(tvTonight(token, session, film)))
-        : invalid()
-    case 'assistida':
-      return typeof film === 'string' &&
-        Array.isArray(viewers) &&
-        viewers.every(viewer)
-        ? result(await engine.run(tvWatched(token, film, viewers)))
-        : invalid()
-    default:
-      return response({ error: 'not_found' }, 404)
-  }
+  body: Record<string, unknown>,
+) => Promise<Response>
+
+/** The POST operations of a paired TV, by the last segment of the path. */
+const PLAY: Readonly<Record<string, Play>> = {
+  prateleiras: async (engine, token, { person }) =>
+    typeof person === 'string'
+      ? result(await engine.run(tvShelves(token, person)))
+      : invalid(),
+  sessao: async (engine, token, { attendees }) =>
+    strings(attendees)
+      ? result(await engine.run(tvSession(token, attendees)))
+      : invalid(),
+  hoje: async (engine, token, { session, film }) =>
+    typeof session === 'string' && typeof film === 'string'
+      ? result(await engine.run(tvTonight(token, session, film)))
+      : invalid(),
+  assistida: async (engine, token, { film, viewers }) =>
+    typeof film === 'string' && Array.isArray(viewers) && viewers.every(viewer)
+      ? result(await engine.run(tvWatched(token, film, viewers)))
+      : invalid(),
+}
+
+function play(engine: Engine, action: string, token: string, body: unknown) {
+  const handle = Object.hasOwn(PLAY, action) ? PLAY[action] : undefined
+  if (!handle) return response({ error: 'not_found' }, 404)
+  return object(body) ? handle(engine, token, body) : invalid()
+}
+
+/** The Casa's debrid service and key (#1812, built apart). Until it
+ * lands, a paired TV reads `{debrid: null}`; #1812 reads the service and
+ * key of `household` only, never another Casa's. */
+async function debrid(engine: Engine, token: string) {
+  const profiles = await engine.run(tvProfiles(token))
+  if (profiles.exitCode !== 0) return result(profiles)
+  return response({ debrid: null })
 }
 
 export async function tvRequest(
@@ -227,7 +267,10 @@ export async function tvRequest(
     return response({ error: 'method' }, 405)
   if (action === 'codigo')
     return origin
-      ? exchange.start(origin, clientIpHash(request))
+      ? exchange.start(
+          origin,
+          createHash('sha256').update(clientIp(request)).digest('hex'),
+        )
       : response({ error: 'unavailable' }, 503)
   const token = /^Bearer ([\w.-]+)$/i.exec(
     request.headers.get('authorization') ?? '',
@@ -236,12 +279,8 @@ export async function tvRequest(
   if (action === 'token') return exchange.poll(token)
   if (!/^[a-z0-9-]+\.[\w-]{43}$/.test(token))
     return response({ error: 'unauthorized' }, 401)
-  if (read) {
-    const profiles = await engine.run(tvProfiles(token))
-    if (profiles.exitCode !== 0 || action === 'perfis') return result(profiles)
-    // #1812: read the service and key for profiles.output.household only.
-    return response({ debrid: null })
-  }
+  if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
+  if (action === 'debrid') return debrid(engine, token)
   const body: unknown = await request.json().catch(() => null)
   return play(engine, action, token, body)
 }
