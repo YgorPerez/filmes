@@ -13,10 +13,23 @@ export type Profile = {
   }
 }
 export type Download = Pick<Film, 'id' | 'title'> & { quality: number }
-export type ShelfData = { title: string; films: readonly Film[] }
+export type Episode = {
+  episode: string
+  season: number
+  number: number
+  code: string
+  title: string
+}
+export type Season = { number: number; episodes: readonly Episode[] }
+export type ShelfData = {
+  series?: readonly Film[]
+  title: string
+  films: readonly Film[]
+}
 
 type Request = (
   action:
+    | 'episodios'
     | 'buscar'
     | 'perfis'
     | 'prateleiras'
@@ -24,7 +37,7 @@ type Request = (
     | 'token'
     | 'downloads'
     | 'download',
-  body?: { person: string; query?: string },
+  body?: { person: string; query?: string; show?: string },
 ) => Promise<unknown>
 
 export type Downloads = {
@@ -115,11 +128,40 @@ export function finderClient(request: Request) {
       if (!Array.isArray(films)) throw new Error('Invalid search response')
       return films
     },
+    async seasons(person: string, show: string): Promise<Season[]> {
+      const result = (await request('episodios', { person, show })) as {
+        show: string
+        episodes: Episode[]
+      }
+      if (result.show !== show || !Array.isArray(result.episodes))
+        throw new Error('Invalid episode response')
+      // The resolver only receives season and number. Never guess between catalog IDs.
+      const ordinals = new Map<string, Episode | null>()
+      for (const item of result.episodes) {
+        const key = item.season + '/' + item.number
+        const previous = ordinals.get(key)
+        if (previous === undefined) ordinals.set(key, item)
+        else if (previous?.episode !== item.episode) ordinals.set(key, null)
+      }
+      const seasons = new Map<number, Episode[]>()
+      for (const item of ordinals.values()) {
+        if (!item) continue
+        const entries = seasons.get(item.season) ?? []
+        entries.push(item)
+        seasons.set(item.season, entries)
+      }
+      return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
+    },
     async shelf(person: string) {
       const { shelves } = (await request('prateleiras', { person })) as {
         shelves: ShelfData[]
       }
-      return shelves.find((row) => row.films.length > 0) ?? null
+      const first = shelves.find((row) => row.films.length > 0)
+      const series = shelves.find((row) => row.films[0]?.kind === 'show')
+      if (!first) return null
+      return series && first !== series
+        ? { ...first, series: series.films }
+        : first
     },
   }
 }

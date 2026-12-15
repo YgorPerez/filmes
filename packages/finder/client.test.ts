@@ -296,14 +296,16 @@ await test('only a unique catalog episode for the selected profile reaches the p
     throw new Error('Unexpected request')
   })
   const play = (episodes: (typeof entry)[]) =>
-    handoffViewing(target, 'casa', profile, {
-      ...client,
-      async seasons(person: string, show: string) {
-        assert.equal(person, profile.person)
-        assert.equal(show, target.film)
-        return [{ number: 2, episodes }]
-      },
-    })
+    handoffViewing(
+      target,
+      'casa',
+      profile,
+      finderClient(async (action, body) => {
+        assert.equal(action, 'episodios')
+        assert.deepEqual(body, { person: profile.person, show: target.film })
+        return { show: target.film, episodes }
+      }),
+    )
   const film = {
     film: target.film,
     household: 'casa',
@@ -328,9 +330,28 @@ await test('only a unique catalog episode for the selected profile reaches the p
     assert.equal(await play(entries), null)
 })
 
+await test('a normal launch keeps the phone startup path, even when Linking fails', async () => {
+  for (const getInitialURL of [
+    async () => null,
+    async () => 'finder://play/invalid',
+    async () => {
+      throw new Error('No intent')
+    },
+  ]) {
+    const targets: ReturnType<typeof readHandoff>[] = []
+    const stop = listenHandoff(
+      { getInitialURL, addEventListener: () => ({ remove() {} }) },
+      (target) => targets.push(target),
+    )
+    await Promise.resolve()
+    stop()
+    assert.deepEqual(targets, [null])
+  }
+})
+
 await test('warm links supersede cold links and survive pairing until profile selection', async () => {
   let warm: (event: { url: string }) => void = () => assert.fail()
-  const targets: NonNullable<ReturnType<typeof readHandoff>>[] = []
+  const targets: ReturnType<typeof readHandoff>[] = []
   const links = {
     addEventListener(_: string, handler: typeof warm) {
       warm = handler
@@ -344,27 +365,99 @@ await test('warm links supersede cold links and survive pairing until profile se
   await Promise.resolve()
   stop()
   const close = listenHandoff(links, (t) => targets.push(t))
-  warm({ url: 'finder://play/tt9000103' })
+  warm({ url: 'finder://play/tt9000103/2/7' })
   warm({ url: 'finder://play/invalid' })
-  const client = finderClient(async (action) =>
-    action === 'token'
-      ? { status: 'ok' }
-      : { profiles: [profile], household: 'casa' },
-  )
-  const home = await client.resume({
-    kind: 'pair',
-    url: 'https://finder.example',
-    code: 'ABCDEFGH',
+  const episode = {
+    episode: 'tt9000700',
+    season: 2,
+    number: 7,
+    code: 'T2E7',
+    title: 'Fim',
+  }
+  let paired = false
+  const client = finderClient(async (action, body) => {
+    if (action === 'codigo')
+      return { url: 'https://finder.example', code: 'ABCDEFGH' }
+    if (action === 'token') {
+      paired = true
+      return { status: 'ok' }
+    }
+    if (!paired) throw { code: 'pair' }
+    if (action === 'episodios') return { show: body?.show, episodes: [episode] }
+    return { profiles: [profile], household: 'casa' }
   })
+  const pairing = await client.home()
+  assert.equal(pairing.kind, 'pair')
+  const home = await client.resume(pairing)
   assert.equal(home.kind, 'profiles')
-  assert.deepEqual(targets, [{ film: 'tt9000102' }, { film: 'tt9000103' }])
+  assert.deepEqual(targets, [
+    { film: 'tt9000102' },
+    { film: 'tt9000103', season: 2, episode: 7 },
+  ])
+  const target = targets[1]
+  assert.ok(target)
   const viewing = await handoffViewing(
-    targets[1],
+    target,
     home.household,
     home.profiles[0],
     client,
   )
-  assert.equal(viewing?.film, 'tt9000103')
-  assert.equal(viewing?.playbackProfile, profile.playbackProfile)
+  assert.deepEqual(viewing, {
+    film: 'tt9000103',
+    household: 'casa',
+    attendees: [profile.person],
+    films: [],
+    playbackProfile: profile.playbackProfile,
+    episode,
+  })
   close()
+})
+
+await test('a viewer can open the series shelf and choose a season by its catalog number', async () => {
+  const show = { kind: 'show', id: 'tt9050701', title: 'Vila Serena' }
+  const episode = {
+    season: 2,
+    number: 1,
+    episode: 'tt9050713',
+    code: 'T2E1',
+    title: 'Inverno',
+  }
+  const client = finderClient(async (action, body) => {
+    if (body?.person !== 'iara') throw new Error('Wrong profile')
+    if (action === 'prateleiras')
+      return {
+        shelves: [
+          { title: 'Para você', films: [{ id: 'tt9000301' }] },
+          { title: 'Séries para você', films: [show] },
+        ],
+      }
+    if (action === 'episodios' && body.show === show.id)
+      return { show: show.id, episodes: [episode] }
+    throw new Error('Unexpected device request')
+  })
+  assert.deepEqual((await client.shelf('iara'))?.series, [show])
+  assert.deepEqual(await client.seasons('iara', show.id), [
+    { number: 2, episodes: [episode] },
+  ])
+})
+
+await test('only unambiguous episode numbers can reach the resolver', async () => {
+  const show = 'tt9050701'
+  const first = { episode: 'tt9050713', season: 2, number: 1 }
+  const adjacent = { episode: 'tt9050714', season: 2, number: 2 }
+  const previous = { episode: 'tt9050702', season: 1, number: 1 }
+  const client = finderClient(async () => ({
+    show,
+    episodes: [
+      previous,
+      first,
+      adjacent,
+      { ...first, episode: 'tt9050799' },
+      adjacent,
+    ],
+  }))
+  assert.deepEqual(await client.seasons('iara', show), [
+    { number: 1, episodes: [previous] },
+    { number: 2, episodes: [adjacent] },
+  ])
 })

@@ -79,45 +79,30 @@ export function listenHandoff(
       handler: (event: { url: string }) => void,
     ): { remove(): void }
   },
-  receive: (target: Target, warm: boolean) => void,
+  receive: (target: Target | null) => void,
 ) {
   let initial = true
   const subscription = links.addEventListener('url', ({ url }) => {
     const target = readHandoff(url)
     if (!target) return
     initial = false
-    receive(target, true)
+    receive(target)
   })
-  void links.getInitialURL().then((url) => {
-    const target = initial && url && readHandoff(url)
-    if (target) receive(target, false)
-  })
+  function ready(url: string | null) {
+    if (initial) receive(url ? readHandoff(url) : null)
+  }
+  void links.getInitialURL().then(ready, () => ready(null))
   return () => {
     initial = false
     subscription.remove()
   }
 }
 
-// The series client (#1895) returns catalog entries grouped by season.
-type CatalogEpisode = {
-  season: number
-  number: number
-  episode: string
-  code: string
-  title: string
-}
-type HandoffClient = ReturnType<typeof finderClient> & {
-  seasons?(
-    person: string,
-    show: string,
-  ): Promise<readonly { number: number; episodes: readonly CatalogEpisode[] }[]>
-}
-
 export async function handoffViewing(
   target: Target,
   household: string,
   { person, playbackProfile }: Profile,
-  client: HandoffClient,
+  client: ReturnType<typeof finderClient>,
 ) {
   const viewing = {
     film: target.film,
@@ -127,13 +112,10 @@ export async function handoffViewing(
     playbackProfile,
   }
   if (target.episode === undefined) return viewing
-  if (!client.seasons) return null
   const seasons = await client.seasons(person, target.film)
-  const matches = seasons
-    .filter((s) => s.number === target.season)
-    .flatMap((s) => s.episodes)
-    .filter((e) => e.season === target.season && e.number === target.episode)
-  if (matches.length !== 1 || !/^tt\d{7,10}$/.test(matches[0].episode))
-    return null
-  return { ...viewing, episode: matches[0] }
+  const episode = seasons
+    .find((season) => season.number === target.season)
+    ?.episodes.find((entry) => entry.number === target.episode)
+  if (!episode || !/^tt\d{7,10}$/.test(episode.episode)) return null
+  return { ...viewing, episode }
 }

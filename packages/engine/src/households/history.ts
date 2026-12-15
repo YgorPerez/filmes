@@ -1,3 +1,6 @@
+import { orderedEpisodes, showEpisodes } from '../episodes/actions.ts'
+import { mergeImportedEpisodes } from '../episodes/facts.ts'
+import { recommend } from '../recommendation/recommend.ts'
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { Effect } from 'effect'
 import { searchCatalog } from '../catalog/search.ts'
@@ -461,13 +464,29 @@ const memberShelves = Effect.fnUntraced(function* (
 ) {
   if (!includesAll(members, [person])) return yield* invalid()
   const result = yield* shelves({ person })
+  const shows = yield* recommend({
+    attendees: [person],
+    kind: 'show',
+    unseen: true,
+    count: 12,
+  })
   return {
     person,
-    shelves: result.shelves.map(({ slug, title, films }) => ({
-      slug,
-      title,
-      films: films.map(card),
-    })),
+    shelves: [
+      ...result.shelves.map(({ slug, title, films }) => ({
+        slug,
+        title,
+        films: films.map(card),
+      })),
+      {
+        slug: 'series',
+        title: 'Séries para você',
+        films: shows.films.map((film) => ({
+          ...card(film),
+          kind: 'show' as const,
+        })),
+      },
+    ],
   }
 })
 
@@ -666,4 +685,50 @@ export const playbackPosition = Effect.fnUntraced(function* (film: string) {
   return h?.members.includes(owner.slug)
     ? { household: h.slug, position: saved.position }
     : null
+})
+
+export const tvWatchedEpisode = Effect.fnUntraced(function* (
+  token: string,
+  show: string,
+  episode: string,
+  attendees: readonly string[],
+) {
+  const store = yield* DataStore
+  const date = yield* requestToday
+  return yield* store.transaction(
+    { author: ENGINE_AUTHOR, message: 'record TV episode' },
+    (db) =>
+      Effect.gen(function* () {
+        const { members } = yield* paired(token)
+        if (!includesAll(members, attendees)) return yield* invalid()
+        const item = (yield* orderedEpisodes(db, show)).find(
+          (e) => e.episode === episode,
+        )
+        if (!item) return yield* invalid()
+        const showLabel = yield* targetLabel(db, show)
+        for (const person of attendees) {
+          yield* mergeImportedEpisodes(db, person, source, [
+            {
+              date,
+              show,
+              showLabel,
+              episode,
+              episodeLabel: item.code + ' ' + item.title,
+              rating: null,
+            },
+          ])
+        }
+        return { show, episode }
+      }),
+  )
+})
+
+export const tvEpisodes = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+  show: string,
+) {
+  const { members } = yield* paired(token)
+  if (!includesAll(members, [person])) return yield* invalid()
+  return yield* showEpisodes({ show })
 })
