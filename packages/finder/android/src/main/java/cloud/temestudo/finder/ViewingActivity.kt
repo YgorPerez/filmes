@@ -384,13 +384,12 @@ class ViewingActivity : Activity() {
                 if (episodeView !== view) return
                 if (state == Player.STATE_ENDED) {
                     controls.complete()
-                } else if (state == Player.STATE_READY && controls.player == null) {
-                    val current = LivePlayer(media, id, version)
-                    controls.prepared = current
+                } else if (state == Player.STATE_READY) {
+                    val current = controls.episodeReady { LivePlayer(media, id, version) } ?: return
                     if (!isTelevision()) status.visibility = View.GONE
                     main.post(object : Runnable {
                         override fun run() {
-                            if (controls.player !== current) return
+                            if (controls.prepared !== current) return
                             recordEpisode()
                             main.postDelayed(this, 1000)
                         }
