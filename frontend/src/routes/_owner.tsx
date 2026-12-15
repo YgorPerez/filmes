@@ -32,7 +32,7 @@ export const Route = createFileRoute('/_owner')({
           voltar:
             location.pathname === '/tv'
               ? (loginBack(location.pathname + location.searchStr) ?? '/tv')
-              : undefined,
+              : loginBack(location.pathname + '#membros'),
         },
       })
     return { owner }

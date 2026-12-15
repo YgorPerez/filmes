@@ -60,6 +60,7 @@ import {
   setHouseholdLogin,
   signInHousehold,
   sharedProfiles,
+  sharedGroup,
   sharedShelves,
   revokeTv,
   tvDebrid,
@@ -1370,8 +1371,8 @@ test('completion fences delayed pauses, and stale completion and history retries
   }
 })
 
-test('Casa login grants current profiles and shelves only until a Dono resets it', async () => {
-  const f = useFixture()
+test('a shared group respects membership, preserves history and expires on reset', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
   const password = 'uma senha comprida'
   const set = setHouseholdLogin(CASA, 'sala-azul', password)
   await refuses(f.run(set, {}, AS_VERA))
@@ -1379,18 +1380,33 @@ test('Casa login grants current profiles and shelves only until a Dono resets it
   await f.ok(set, {}, AS_BRUNO)
   await refuses(f.run(signInHousehold('sala-azul', 'outra senha comprida')))
   const access = await f.ok(signInHousehold('Sala-Azul', password))
-  expect(
-    (await f.ok(sharedProfiles(access))).profiles.map((p) => p.person),
-  ).toEqual(['bruno', 'iara', 'teo'])
+  const roster = async () =>
+    (await f.ok(sharedProfiles(access))).profiles.map((p) => p.person)
+  const group = ['iara', 'teo']
+  const films = await f.ok(sharedGroup(access, group))
+  expect(films).toEqual((await f.ok(tvSession(token, group))).films)
+  expect(films[0]).not.toHaveProperty('evidence')
+  expect(await f.ok(sharedGroup(access, ['bruno', 'iara']))).not.toEqual(films)
+  expect(await roster()).toEqual(['bruno', 'iara', 'teo'])
+  await refuses(f.run(sharedGroup(access, ['bruno', 'bruno'])))
+  await refuses(f.run(sharedGroup(access, ['bruno'])))
   expect(
     (await f.ok(sharedShelves(access, 'iara'))).shelves[0]?.films[0],
   ).toHaveProperty('id')
   await refuses(f.run(sharedShelves(access, 'vera')))
+  await f.ok(tvWatched(token, film, [{ person: 'iara', rating: 8 }]))
   const member = { household: CASA, person: 'iara' }
   await f.ok(removeHouseholdMember(member), {}, AS_BRUNO)
+  expect(await roster()).toEqual(['bruno', 'teo'])
+  await refuses(f.run(sharedGroup(access, group)))
+  expect(await watched()).toMatchObject([{ film, rating: 4 }])
   await refuses(f.run(sharedShelves(access, 'iara')))
+  await f.ok(addHouseholdMember(member), {}, AS_BRUNO)
+  expect(await roster()).toContain('iara')
+  expect(await watched()).toMatchObject([{ film, rating: 4 }])
   const replacement = ['sala-verde', 'nova senha comprida'] as const
   await f.ok(setHouseholdLogin(CASA, ...replacement), {}, AS_BRUNO)
+  await refuses(f.run(sharedGroup(access, group)))
   await refuses(f.run(sharedProfiles(access)))
   await refuses(f.run(sharedShelves(access, 'bruno')))
   await refuses(f.run(signInHousehold('sala-azul', password)))

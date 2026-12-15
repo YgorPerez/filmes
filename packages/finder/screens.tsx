@@ -75,14 +75,44 @@ export function HouseholdSignIn({
 export function ProfilePicker<T extends { person: string; name: string }>({
   profiles,
   choice,
+  mode,
+  submit,
 }: {
   profiles: readonly T[]
-  choice: (profile: T) => ReactNode
+  choice: (
+    profile: T,
+    selected: boolean | undefined,
+    toggle: () => void,
+  ) => ReactNode
+  mode: (title: string, toggle: () => void) => ReactNode
+  submit: (title: string, group: T[]) => ReactNode
 }) {
+  const [ids, setIds] = useState<string[]>()
+  const group = ids?.flatMap(
+    (id) => profiles.find((p) => p.person === id) ?? [],
+  )
   return (
     <>
       <Title as="h1">Quem está assistindo?</Title>
-      <ShelfFrame>{profiles.map(choice)}</ShelfFrame>
+      <ShelfFrame>
+        {profiles.map((profile) => {
+          const id = profile.person
+          const selected = ids?.includes(id)
+          return choice(profile, selected, () => {
+            if (ids)
+              setIds(
+                selected ? ids.filter((item) => item !== id) : [...ids, id],
+              )
+          })
+        })}
+      </ShelfFrame>
+      {profiles.length > 1 &&
+        mode(ids ? 'Assistir sozinho' : 'Assistir em grupo', () =>
+          setIds(ids ? undefined : []),
+        )}
+      {group &&
+        group.length >= 2 &&
+        submit(`Continuar com ${group.length} pessoas`, group)}
     </>
   )
 }

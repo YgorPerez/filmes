@@ -28,7 +28,7 @@ import {
   recordedFeedback,
   type ToldReaction,
 } from '../sessions/participation.ts'
-import { recommendSession } from '../sessions/redo.ts'
+import { previewFilms, recommendSession } from '../sessions/redo.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import { textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -575,16 +575,37 @@ const memberShelves = Effect.fnUntraced(function* (
   }
 })
 
-export const tvSession = Effect.fnUntraced(function* (
-  token: string,
+const groupOwner = Effect.fnUntraced(function* (
+  members: readonly Person[],
   attendees: readonly string[],
 ) {
-  const { h, members, id } = yield* paired(token)
   const dono =
     members.find((p) => p.owner && attendees.includes(p.slug)) ??
     members.find((p) => p.owner)
   if (!dono || attendees.length < 2 || !includesAll(members, attendees))
     return yield* invalid()
+  return dono
+})
+
+// A browser may reload or preload the selection. Never open a Session on GET.
+export const sharedGroup = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+  attendees: readonly string[],
+) {
+  const h = yield* sharedHousehold(access)
+  const dono = yield* groupOwner(yield* currentMembers(h), attendees)
+  const films = yield* previewFilms({ household: h.slug, attendees }).pipe(
+    Effect.provideService(Owner, dono.slug),
+  )
+  return films.map(card)
+})
+
+export const tvSession = Effect.fnUntraced(function* (
+  token: string,
+  attendees: readonly string[],
+) {
+  const { h, members, id } = yield* paired(token)
+  const dono = yield* groupOwner(members, attendees)
   const result = yield* recommendSession({ household: h.slug, attendees }).pipe(
     Effect.provideService(Owner, dono.slug),
     Effect.provideService(OpeningTv, id),

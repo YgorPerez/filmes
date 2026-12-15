@@ -103,6 +103,7 @@ export type Home =
   | {
       kind: 'profiles'
       target: boolean
+      membershipUrl?: string
       id?: string
       profiles: Profile[]
       household: string
@@ -127,10 +128,13 @@ export function finderClient(request: Request) {
   }
   async function home(): Promise<Home> {
     try {
-      const { profiles, household, id, target } = (await request('perfis')) as {
+      const { profiles, household, id, target, membershipUrl } = (await request(
+        'perfis',
+      )) as {
         profiles: Profile[]
         household: string
         target?: boolean
+        membershipUrl?: string
         id?: string
       }
       return {
@@ -139,6 +143,7 @@ export function finderClient(request: Request) {
         household,
         target: target === true,
         ...(id && { id }),
+        ...(membershipUrl && { membershipUrl }),
       }
     } catch (error) {
       if (!needsPairing(error)) throw error
