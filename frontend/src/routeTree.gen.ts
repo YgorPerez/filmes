@@ -80,7 +80,6 @@ import { Route as ParticiparImportarIndexRouteImport } from './routes/participar
 import { Route as ParticiparIndicarIndexRouteImport } from './routes/participar/indicar/index'
 import { Route as ParticiparPerguntasIndexRouteImport } from './routes/participar/perguntas/index'
 import { Route as SerieIdListasRouteImport } from './routes/serie/$id_.listas'
-import { Route as StremioTokenSplatRouteImport } from './routes/stremio/$token/$'
 import { Route as UHandleIndexRouteImport } from './routes/u/$handle/index'
 import { Route as UHandleEstatisticasRouteImport } from './routes/u/$handle/estatisticas'
 import { Route as UHandleSeguidoresRouteImport } from './routes/u/$handle/seguidores'
@@ -467,11 +466,6 @@ const SerieIdListasRoute = SerieIdListasRouteImport.update({
   path: '/serie/$id/listas',
   getParentRoute: () => rootRouteImport,
 } as any)
-const StremioTokenSplatRoute = StremioTokenSplatRouteImport.update({
-  id: '/stremio/$token/$',
-  path: '/stremio/$token/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const UHandleIndexRoute = UHandleIndexRouteImport.update({
   id: '/u/$handle/',
   path: '/u/$handle/',
@@ -666,7 +660,6 @@ export interface FileRoutesByFullPath {
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
@@ -763,7 +756,6 @@ export interface FileRoutesByTo {
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
@@ -863,7 +855,6 @@ export interface FileRoutesById {
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id_/listas': typeof SerieIdListasRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
@@ -963,7 +954,6 @@ export interface FileRouteTypes {
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
@@ -1060,7 +1050,6 @@ export interface FileRouteTypes {
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
@@ -1159,7 +1148,6 @@ export interface FileRouteTypes {
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id_/listas'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
@@ -1230,7 +1218,6 @@ export interface RootRouteChildren {
   ApiTvActionRoute: typeof ApiTvActionRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
   SerieIdListasRoute: typeof SerieIdListasRoute
-  StremioTokenSplatRoute: typeof StremioTokenSplatRoute
   UHandleEstatisticasRoute: typeof UHandleEstatisticasRoute
   UHandleSeguidoresRoute: typeof UHandleSeguidoresRoute
   UHandleSeguindoRoute: typeof UHandleSeguindoRoute
@@ -1747,13 +1734,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SerieIdListasRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/stremio/$token/$': {
-      id: '/stremio/$token/$'
-      path: '/stremio/$token/$'
-      fullPath: '/stremio/$token/$'
-      preLoaderRoute: typeof StremioTokenSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/u/$handle/': {
       id: '/u/$handle/'
       path: '/u/$handle'
@@ -2090,7 +2070,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTvActionRoute: ApiTvActionRoute,
   FilmeIdListasRoute: FilmeIdListasRoute,
   SerieIdListasRoute: SerieIdListasRoute,
-  StremioTokenSplatRoute: StremioTokenSplatRoute,
   UHandleEstatisticasRoute: UHandleEstatisticasRoute,
   UHandleSeguidoresRoute: UHandleSeguidoresRoute,
   UHandleSeguindoRoute: UHandleSeguindoRoute,

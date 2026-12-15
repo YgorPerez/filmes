@@ -3,9 +3,7 @@ import { moved, MOVED_TO } from '#/content/paths'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readPersonPage, readShows } from '#/content/people'
 import { readShowDone, showSearch } from '#/content/person-action'
-import { readStremioPanel } from '#/content/operations'
 import { PersonScreen, UnknownPerson } from '#/ui/people'
-import { StremioSection } from '#/ui/my-data'
 import { pendingShape } from '#/ui/page-pending'
 
 // A Pessoa's page. The Dono's own is Meu gosto (`/meu-gosto`), with the
@@ -20,13 +18,12 @@ export const Route = createFileRoute('/_owner/pessoas/$pessoa/')({
       moved(MOVED_TO.myTaste, location.searchStr)
   },
   loader: async ({ params }) => {
-    const [page, shows, stremio] = await Promise.all([
+    const [page, shows] = await Promise.all([
       readPersonPage({ data: params.pessoa }),
       readShows({ data: params.pessoa }),
-      readStremioPanel({ data: params.pessoa }),
     ])
     if (page === 'unknown') throw notFound()
-    return { page, shows, stremio }
+    return { page, shows }
   },
   notFoundComponent: UnknownPerson,
   component: PersonRoute,
@@ -36,8 +33,8 @@ export const Route = createFileRoute('/_owner/pessoas/$pessoa/')({
 function PersonRoute() {
   const { pessoa } = Route.useParams()
   const search = Route.useSearch()
-  const { feito, erro, em, campo, editar, item, stremio: said } = search
-  const { page, shows, stremio } = Route.useLoaderData()
+  const { feito, erro, em, campo, editar, item } = search
+  const { page, shows } = Route.useLoaderData()
   return (
     <PersonScreen
       slug={pessoa}
@@ -50,15 +47,6 @@ function PersonRoute() {
       saved={item}
       shows={shows}
       showDone={readShowDone(search)}
-      stremio={
-        <StremioSection
-          slug={pessoa}
-          name={page?.name}
-          panel={stremio}
-          answer={said}
-          folded={page?.childAge != null}
-        />
-      }
     />
   )
 }

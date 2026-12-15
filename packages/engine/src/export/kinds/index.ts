@@ -171,10 +171,6 @@ const MY_DATA_KINDS: readonly MyDataKind[] = [
     'push',
     'os aparelhos que recebem os Avisos de cada Pessoa sua, com os tipos que cada um aceita.',
   ),
-  personal(
-    'stremio',
-    'o add-on do Stremio de cada Pessoa sua (só o hash do link, que não abre nada) e os filmes abertos nele.',
-  ),
   sessions,
   ...HOUSEHOLD_KINDS,
   ...SOCIAL_KINDS,

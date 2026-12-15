@@ -4,8 +4,8 @@ import { loadMyTaste } from '#/ui/my-taste-queries'
 import { myTasteSearch } from '#/content/owner'
 import { pendingShape } from '#/ui/page-pending'
 
-// Dados e apps (#1419): the connector and the setup guide's leftovers,
-// Stremio and her package, a page of its own reached from Você's Dados.
+// Dados e apps (#1419): the connector and the setup guide's leftovers
+// and her package, a page of its own reached from Você's Dados.
 // It was a tab of Meu gosto (`?aba=dados`), which redirects here.
 export const Route = createFileRoute('/_owner/meu-gosto/dados')({
   validateSearch: myTasteSearch,

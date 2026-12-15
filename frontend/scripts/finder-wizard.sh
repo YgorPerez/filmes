@@ -209,7 +209,7 @@ finish() {
 # (`../nginx/filmes.conf`) serves the Finder and redirects the old name, and
 # the deploy pins APP_ORIGIN=https://finder.temestudo.cloud in the VPS's
 # app.env (`deploy-plan.ts`), from which the Google, Trakt and MCP redirects,
-# the Link da Sessão, push and the Stremio add-on are built. That deploy
+# the Link da Sessão and push are built. That deploy
 # refuses to go live (nginx -t) until the certificate of stage 4 exists, and
 # Google refuses the login until stage 5 is done: hence the order.
 #
@@ -394,7 +394,6 @@ open_url "https://claude.ai/settings/connectors"
 step "Remove the filmes connector of cinema; Add custom connector: https://$HOST/mcp, and sign in."
 step "On each phone: open https://$HOST, install the app again from it, and in Meu gosto"
 step "turn Avisos neste aparelho on (a browser's push belongs to the address it was made on)."
-note "Stremio keeps working through the 301; a new link from the Stremio ficha points to $HOST."
 note "In a week or so, the cinema entries of stages 5 and 6 can go."
 pause
 

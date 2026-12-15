@@ -2,7 +2,6 @@ import { queryOptions, type QueryClient, useQuery } from '@tanstack/react-query'
 import {
   readRestorePreview,
   readPushSettings,
-  readStremioPanel,
   readTraktPage,
   LINK_PUSH_PATH,
   PUSH_KEY_PATH,
@@ -65,7 +64,7 @@ const myModerationQuery = () =>
 
 /** What a part of Meu gosto loads besides her page and her Moderação:
  * Gosto, her glance, Notas, taste and Programas; Dados e apps (#1419, its
- * own page), the connector's leftovers, Stremio and the restore; Conta
+ * own page), the connector's leftovers and the restore; Conta
  * (its own page), her Perfil's switch and her browsers' Avisos. O que
  * você disse reads only her page (#1300). */
 async function loadMyTastePart(
@@ -96,14 +95,13 @@ async function loadMyTastePart(
       }
     }
     case 'dados': {
-      const [start, stremio, restore] = await Promise.all([
+      const [start, restore] = await Promise.all([
         readMyStart(),
-        readStremioPanel({ data: person }),
         restaurar === undefined
           ? null
           : readRestorePreview({ data: restaurar }),
       ])
-      return { ...NONE, start, stremio, restore }
+      return { ...NONE, start, restore }
     }
     case 'disse':
       return NONE
@@ -124,7 +122,6 @@ const NONE = {
   taste: null,
   profile: null,
   programs: null,
-  stremio: null,
   restore: null,
   push: undefined,
 } as const

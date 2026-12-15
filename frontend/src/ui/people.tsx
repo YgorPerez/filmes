@@ -1325,8 +1325,6 @@ type PersonScreenProps = {
   showDone?: ShowDone
   /** On Meu gosto, her own Programas (#635). */
   programs?: ReactNode
-  /** Her Stremio ficha (#698). */
-  stremio?: ReactNode
   /** What other screens add on top of Meu gosto: the notice of her
    * hidden Perfil (#604). */
   banner?: ReactNode
@@ -1367,7 +1365,6 @@ export function PersonScreen({
   shows = null,
   showDone,
   programs,
-  stremio,
   banner,
   children,
   tab = 'gosto',
@@ -1418,7 +1415,6 @@ export function PersonScreen({
                   )
                 }
                 programs={programs}
-                stremio={stremio}
                 profile={profile}
                 myData={myData}
                 push={push}
@@ -1453,7 +1449,6 @@ type PersonColumnsProps = {
   /** Continuar assistindo (#520). */
   shows: ReactNode
   programs?: ReactNode
-  stremio?: ReactNode
   profile?: ReactNode
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
   myData?: ReactNode
@@ -1481,7 +1476,6 @@ function PersonColumns({
   taste,
   shows,
   programs,
-  stremio,
   profile,
   myData,
   push,
@@ -1521,7 +1515,6 @@ function PersonColumns({
         notes={notes}
         shows={shows}
         programs={programs}
-        stremio={stremio}
         profile={profile}
         myData={myData}
         push={push}
@@ -1554,7 +1547,6 @@ function PersonColumns({
             />
           )}
           <Taste slug={slug} page={page} />
-          {stremio}
         </div>
         <div className={column}>
           {shows}
@@ -1586,7 +1578,6 @@ type OwnTabProps = {
   notes: ReactNode
   shows: ReactNode
   programs?: ReactNode
-  stremio?: ReactNode
   profile?: ReactNode
   /** Meu gosto's "Seus dados" with what the page adds (#642). */
   myData?: ReactNode
@@ -1598,12 +1589,12 @@ type OwnTabProps = {
 /** Meu gosto's tab (#926), one column. Gosto: the glance, the contents,
  * her Favoritos, her Notas, the open questions and Já vistos,
  * then her Programas. O que você disse: her Vetos, Declarados and Relatos,
- * open, with the way to Como o app escolhe (#1300). Dados e apps: the connector and the steps she skipped, Stremio
+ * open, with the way to Como o app escolhe (#1300). Dados e apps: the connector and the steps she skipped
  * and her package. Conta: her name, her Perfil, her browsers' Avisos
  * (#1364), who keeps her, whom she blocks, and last, apart, Excluir minha
  * conta. */
 function OwnTab(props: OwnTabProps) {
-  const { tab, slug, page, start, stremio, myData } = props
+  const { tab, slug, page, start, myData } = props
   switch (tab) {
     case 'gosto':
       return <TasteTab {...props} />
@@ -1619,7 +1610,6 @@ function OwnTab(props: OwnTabProps) {
       return (
         <div className={column}>
           {start && <MyStartSections start={start} person={slug} />}
-          {stremio}
           {myData ?? <MyDataDownload />}
         </div>
       )

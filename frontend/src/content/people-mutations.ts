@@ -51,16 +51,6 @@ export const claimKeeperActionInput = input({ action: 'acao' })
 type ClaimKeeperActionInput = ReturnType<typeof claimKeeperActionInput.read>
 export type ClaimKeeperActionCommand = Command<ClaimKeeperActionInput>
 
-export const stremioFormInput = input({
-  action: 'acao',
-  film: 'filme',
-  unseen: 'nao-vi',
-  rating: 'nota',
-  back: 'voltar',
-})
-export type StremioFormInput = ReturnType<typeof stremioFormInput.read>
-export type StremioFormCommand = Command<StremioFormInput>
-
 const personCreateInput = input({
   aliases: 'apelidos',
   owner: 'dono',
@@ -110,20 +100,6 @@ export const claimKeeperActionSubmit = submit(
     input: claimKeeperActionInput.read(form),
   }),
 )
-
-const stremioFormMutation = createServerFn({ method: 'POST' })
-  .validator(routeInput('person', stremioFormInput))
-  .handler(async ({ data }) => {
-    const { serveStremioForm } = await import('#/platform/push')
-    return serveStremioForm(
-      { ...requestContext(), data: data.input },
-      parameter(data.id),
-    )
-  })
-export const stremioFormSubmit = submit(stremioFormMutation, (form, url) => ({
-  person: segment(url, 2),
-  input: stremioFormInput.read(form),
-}))
 
 const personCreateMutation = createServerFn({ method: 'POST' })
   .validator(personCreateInput.decode)

@@ -237,7 +237,7 @@ mv -f ${APP_ENV}.new ${APP_ENV}`
 }
 
 /** The app's own address: the Google, Trakt and MCP redirects, the Link
- * da Sessão, push and the Stremio add-on are built from it. */
+ * da Sessão and push are built from it. */
 const APP_ORIGIN = `https://${APP.host}`
 
 /** The volume, users.sqlite's place in it and the app's address, in

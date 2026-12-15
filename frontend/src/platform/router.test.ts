@@ -324,7 +324,6 @@ describe('operations-routes', () => {
       serie: 'tt1',
       resultado: 'marcado',
       marcados: 'tt11',
-      stremio: undefined,
     })
   })
 })

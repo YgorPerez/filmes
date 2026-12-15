@@ -891,12 +891,12 @@ export const tmdbFilmUrl = (tmdbId: number) =>
 // Meu gosto's parts (#926, map #919). Meu gosto holds only her taste, in two tabs, each a link (`?aba=`) that works
 // without the JavaScript (#1419, map #1209): Gosto is the page as it opens; O que você disse holds what she said of
 // her taste (the Vetos, the Declarados and the Relatos), where the Ajustes were until they went into Como o app
-// escolhe (#1300). Dados e apps (the connector, Stremio and her package) and Conta (her name, her Perfil, her
+// escolhe (#1300). Dados e apps (the connector and her package) and Conta (her name, her Perfil, her
 // browsers' Avisos, who keeps her, whom she blocks and, last, Excluir minha conta) are pages of their own, reached
 // from Você's rows: they were tabs here too, so the same places were a tap away from two menus.
 //
 // A form comes back to the page that posted it without naming it: the query it comes back with already says which
-// ficha it was (`em`) or what it did (`perfil`, `restauro`, `moderacao`, `stremio`...). One that comes back to Meu
+// ficha it was (`em`) or what it did (`perfil`, `restauro`, `moderacao`...). One that comes back to Meu
 // gosto with a ficha of Dados or Conta goes on to that page, as the old `?aba=dados` and `?aba=conta` links do.
 
 /** Meu gosto's tabs. */
@@ -951,7 +951,6 @@ const ANSWER_PARTS: ReadonlyArray<readonly [string, MyTastePart]> = [
   ['restaurar', 'dados'],
   ['restauro', 'dados'],
   ['restauro-erro', 'dados'],
-  ['stremio', 'dados'],
 ]
 
 /** The part the query opens: `aba` when it names one, else the one the last form posted from, else Gosto. */

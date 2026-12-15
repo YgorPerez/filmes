@@ -222,7 +222,8 @@ export const removeImport = (
 // (#1300), Declarados, Já vistos with their Notas (her Diário's entries of an older package among them, as the Histórico's
 // watches they became, #1744), Escolhas de grupo, her Lista do Finder (#564), her imports, her Programas, her episode
 // history and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
-// she kept, the social documents, the Casas and the devices (push subscriptions, the Stremio add-on) stay out, counted in
+// she kept, the social documents, the Casas and the devices (push subscriptions; the Stremio add-on of
+// a package made before #1818) stay out, counted in
 // `ignored`.
 //
 // Merge, never replace: an item she already has stays as it is. A Veto is the same by its target, an elo weight by
@@ -282,8 +283,9 @@ export interface RestoreReport {
     readonly social: number
     /** The Casas she is a member of, with their Coleções. */
     readonly households: number
-    /** Her push subscriptions and her Stremio add-on, one browser's or
-     * one link's: they are made again, not restored. */
+    /** Her push subscriptions, one browser's: they are made again, not
+     * restored. An older package's Stremio add-on (retired in #1818)
+     * counts here too. */
     readonly devices: number
   }
 }

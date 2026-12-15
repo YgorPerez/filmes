@@ -7,7 +7,7 @@ import {
   segment,
   upload,
 } from './form-fields'
-import { ownerMiddleware, requireOwner, requireAdmin, pathSlug } from './owner'
+import { ownerMiddleware, requireOwner, requireAdmin } from './owner'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import {
   requestContext,
@@ -119,19 +119,6 @@ export const readPushSettings = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appPushSettings } = await import('#/platform/push')
     return appPushSettings(context.owner.person)
-  })
-
-// The Stremio add-on's parts of the pages (#698), read on the server: her ficha on her page, and her questions on the
-// home. Apart from `stremio.ts`, which the server's add-on imports too.
-
-/** Her Stremio ficha (`appStremioPanel`), as the logged-in Dono sees it. */
-export const readStremioPanel = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(pathSlug)
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appStremioPanel } = await import('#/platform/push')
-    return appStremioPanel(data, context.owner.person)
   })
 
 export const readTraktPage = createServerFn({ method: 'GET' }).handler(

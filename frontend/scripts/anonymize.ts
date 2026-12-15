@@ -20,8 +20,8 @@
 //   words, so a Declarado still matches its Evidence in a Session. The few
 //   texts the engine reads as a mark ("nunca mais", "já vi, mas reveria")
 //   stay.
-// - What opens something: the push subscriptions and the Stremio add-on
-//   hashes go; `changes`, the claim links, the erasures and the Casas'
+// - What opens something: the push subscriptions and the hashes of the
+//   Stremio add-on (retired in #1818, its documents stay) go; `changes`, the claim links, the erasures and the Casas'
 //   debrid keys are not copied;
 //   auth.sqlite (logins, MCP grants, the Trakt tokens) is never pulled.
 //

@@ -926,25 +926,6 @@ export {
   type Minimums,
 } from './recommendation/choice-settings.ts'
 export {
-  stremioAnswer,
-  stremioConnect,
-  stremioDisconnect,
-  stremioOpened,
-  stremioOwner,
-  stremioQuestions,
-  stremioStatus,
-  type StremioAnswerInput,
-  type StremioConnected,
-  type StremioQuestion,
-  type StremioStatus,
-  isStremioCatalog,
-  stremioCatalog,
-  stremioCatalogs,
-  type StremioCatalogEntry,
-  type StremioCatalogKey,
-  type StremioFilm,
-} from './stremio/stremio.ts'
-export {
   DB_LINKS,
   DB_REACTIONS,
   DB_TAG_GROUPS,

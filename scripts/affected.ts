@@ -155,7 +155,6 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/recommendation|evidence|reading|sources/, ['billboard.e2e.ts']],
   [/show-page|show-seasons/, ['show-page.e2e.ts']],
   [/show-progress|shows|episodes|serie/, ['shows.e2e.ts']],
-  [/stremio/, ['stremio.e2e.ts']],
   [/tip|dica|nominate|indicar/, ['tip.e2e.ts']],
   [/year-in-review|retrospectiva/, ['year-in-review-image.e2e.ts']],
 ]

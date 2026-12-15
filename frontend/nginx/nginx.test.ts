@@ -95,16 +95,6 @@ describe('the access_log format', () => {
     expect(logPath('/?q=terror')).toBe('/')
     expect(logPath('/sessoes')).toBe('/sessoes')
   })
-
-  test('a Stremio add-on path leaves its token out (#698)', () => {
-    expect(logPath('/stremio/s3cr3tT0ken/manifest.json')).toBe(
-      '/stremio/-/manifest.json',
-    )
-    expect(logPath('/stremio/s3cr3tT0ken/subtitles/movie/tt1.json?x=1')).toBe(
-      '/stremio/-/subtitles/movie/tt1.json',
-    )
-    expect(logPath('/stremio/s3cr3tT0ken')).toBe('/stremio/-')
-  })
 })
 
 const HOST = APP.host
