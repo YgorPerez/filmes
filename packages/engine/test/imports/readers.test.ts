@@ -28,6 +28,7 @@ import {
   importImdb,
   importNetflix,
   exportMyData,
+  setHouseholdLogin,
   personVeto,
   presets,
   programRemove,
@@ -1687,38 +1688,47 @@ describe('my data', () => {
     return { members, manifest }
   }
 
+  const addExportData = async (
+    fixture: Fixture,
+    { person, as }: Awaited<ReturnType<typeof signUp>>,
+  ) => {
+    await fixture.ok(
+      markEpisodes({ person, show: VILA, upTo: 'tt9050712' }),
+      {},
+      as,
+    )
+    await fixture.ok(favoritesSet({ person, films: ['tt9000101'] }), {}, as)
+    await fixture.ok(
+      subscribePush(person, {
+        endpoint: `https://push.example/${person}`,
+        keys: { p256dh: `B${person}Key`, auth: `${person}Auth` },
+        device: 'Chrome no Android',
+      }),
+      {},
+      as,
+    )
+    const { household: slug } = await fixture.ok(
+      createHousehold({ name: `Casa de ${person}` }),
+      {},
+      as,
+    )
+    await fixture.ok(
+      addToCollection({ household: slug, film: 'tt9000101', format: 'disc' }),
+      {},
+      as,
+    )
+  }
+
   test('her episodes, Favoritos, devices and Casas are in her ZIP, not another Conta’s', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'sub-ana', 'Ana')
     const beto = await signUp(fixture, 'sub-beto', 'Beto')
-    for (const conta of [ana, beto]) {
-      const { person, as } = conta
-      await fixture.ok(
-        markEpisodes({ person, show: VILA, upTo: 'tt9050712' }),
-        {},
-        as,
-      )
-      await fixture.ok(favoritesSet({ person, films: ['tt9000101'] }), {}, as)
-      await fixture.ok(
-        subscribePush(person, {
-          endpoint: `https://push.example/${person}`,
-          keys: { p256dh: `B${person}Key`, auth: `${person}Auth` },
-          device: 'Chrome no Android',
-        }),
-        {},
-        as,
-      )
-      const { household: slug } = await fixture.ok(
-        createHousehold({ name: `Casa de ${person}` }),
-        {},
-        as,
-      )
-      await fixture.ok(
-        addToCollection({ household: slug, film: 'tt9000101', format: 'disc' }),
-        {},
-        as,
-      )
-    }
+    for (const conta of [ana, beto]) await addExportData(fixture, conta)
+    await fixture.ok(
+      setHouseholdLogin('casa-de-ana', 'casa-ana', 'uma senha privada'),
+      {},
+      ana.as,
+    )
     fixture.docs.write('household-offers/casa-de-ana.json', '{}\n')
 
     const { members, manifest } = await exported(fixture, ana.account)
@@ -1736,6 +1746,9 @@ describe('my data', () => {
       [...kinds.keys()].filter((path) => /beto|household-offers/.test(path)),
     ).toEqual([])
     expect(String(members.get('episodes/ana.md'))).toContain('tt9050712')
+    expect(String(members.get('households/casa-de-ana.md'))).not.toContain(
+      'household_login',
+    )
     const readme = String(members.get('LEIAME.txt'))
     for (const folder of ['episodes/', 'favorites/', 'push/', 'households/'])
       expect(readme).toContain(folder)

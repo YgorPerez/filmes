@@ -15,6 +15,7 @@ import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as ExemploRouteImport } from './routes/exemplo'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
 import { Route as ParticiparRouteImport } from './routes/participar'
+import { Route as PerfisRouteImport } from './routes/perfis'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
@@ -71,6 +72,7 @@ import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/i
 import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/prateleiras/$nome'
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
+import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FilmeIdIndexRouteImport } from './routes/filme/$id/index'
@@ -133,6 +135,11 @@ const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
 const ParticiparRoute = ParticiparRouteImport.update({
   id: '/participar',
   path: '/participar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PerfisRoute = PerfisRouteImport.update({
+  id: '/perfis',
+  path: '/perfis',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReivindicarRoute = ReivindicarRouteImport.update({
@@ -420,6 +427,11 @@ const OwnerSessoesNovaRoute = OwnerSessoesNovaRouteImport.update({
   path: '/sessoes/nova',
   getParentRoute: () => OwnerRoute,
 } as any)
+const ApiCasaActionRoute = ApiCasaActionRouteImport.update({
+  id: '/api/casa/$action',
+  path: '/api/casa/$action',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTvActionRoute = ApiTvActionRouteImport.update({
   id: '/api/tv/$action',
   path: '/api/tv/$action',
@@ -612,6 +624,7 @@ export interface FileRoutesByFullPath {
   '/exemplo': typeof ExemploRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
+  '/perfis': typeof PerfisRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
@@ -657,6 +670,7 @@ export interface FileRoutesByFullPath {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
@@ -707,6 +721,7 @@ export interface FileRoutesByTo {
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/perfis': typeof PerfisRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
@@ -753,6 +768,7 @@ export interface FileRoutesByTo {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
@@ -806,6 +822,7 @@ export interface FileRoutesById {
   '/exemplo': typeof ExemploRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
+  '/perfis': typeof PerfisRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
@@ -852,6 +869,7 @@ export interface FileRoutesById {
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
+  '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id_/listas': typeof SerieIdListasRoute
@@ -906,6 +924,7 @@ export interface FileRouteTypes {
     | '/exemplo'
     | '/meus-dados.zip'
     | '/participar'
+    | '/perfis'
     | '/reivindicar'
     | '/saude'
     | '/trakt'
@@ -951,6 +970,7 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
+    | '/api/casa/$action'
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
@@ -1001,6 +1021,7 @@ export interface FileRouteTypes {
     | '/entrar'
     | '/exemplo'
     | '/meus-dados.zip'
+    | '/perfis'
     | '/reivindicar'
     | '/saude'
     | '/trakt'
@@ -1047,6 +1068,7 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
+    | '/api/casa/$action'
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
@@ -1099,6 +1121,7 @@ export interface FileRouteTypes {
     | '/exemplo'
     | '/meus-dados.zip'
     | '/participar'
+    | '/perfis'
     | '/reivindicar'
     | '/saude'
     | '/trakt'
@@ -1145,6 +1168,7 @@ export interface FileRouteTypes {
     | '/_owner/meu-gosto/notas'
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
+    | '/api/casa/$action'
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id_/listas'
@@ -1198,6 +1222,7 @@ export interface RootRouteChildren {
   ExemploRoute: typeof ExemploRoute
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
+  PerfisRoute: typeof PerfisRoute
   ReivindicarRoute: typeof ReivindicarRoute
   SaudeRoute: typeof SaudeRoute
   TraktRoute: typeof TraktRoute
@@ -1215,6 +1240,7 @@ export interface RootRouteChildren {
   FilaIndexRoute: typeof FilaIndexRoute
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
+  ApiCasaActionRoute: typeof ApiCasaActionRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
   SerieIdListasRoute: typeof SerieIdListasRoute
@@ -1277,6 +1303,13 @@ declare module '@tanstack/react-router' {
       path: '/participar'
       fullPath: '/participar'
       preLoaderRoute: typeof ParticiparRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/perfis': {
+      id: '/perfis'
+      path: '/perfis'
+      fullPath: '/perfis'
+      preLoaderRoute: typeof PerfisRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reivindicar': {
@@ -1671,6 +1704,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSessoesNovaRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/api/casa/$action': {
+      id: '/api/casa/$action'
+      path: '/api/casa/$action'
+      fullPath: '/api/casa/$action'
+      preLoaderRoute: typeof ApiCasaActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tv/$action': {
       id: '/api/tv/$action'
       path: '/api/tv/$action'
@@ -2049,6 +2089,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExemploRoute: ExemploRoute,
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
+  PerfisRoute: PerfisRoute,
   ReivindicarRoute: ReivindicarRoute,
   SaudeRoute: SaudeRoute,
   TraktRoute: TraktRoute,
@@ -2067,6 +2108,7 @@ const rootRouteChildren: RootRouteChildren = {
   FilaIndexRoute: FilaIndexRoute,
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
+  ApiCasaActionRoute: ApiCasaActionRoute,
   ApiTvActionRoute: ApiTvActionRoute,
   FilmeIdListasRoute: FilmeIdListasRoute,
   SerieIdListasRoute: SerieIdListasRoute,

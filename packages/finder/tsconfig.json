@@ -11,5 +11,5 @@
     "strict": true,
     "types": ["node", "react"]
   },
-  "include": ["*.ts", "*.tsx"]
+  "include": ["*.ts", "*.tsx", "distribution/*.ts"]
 }

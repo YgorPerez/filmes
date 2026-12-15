@@ -724,3 +724,6 @@ _Evitar_: wrapped, resumo do ano, balanço
 **Puxou a escolha** [picked by, `pickedBy`]:
 O Presente que levou a Sessão ao Filme escolhido: o que pôs o filme em primeiro na Ordem dele; sem Ordens, o de maior utilidade no filme na versão em que ele saiu. Num empate, conta para cada um. Entra nas Estatísticas de grupo e de Casa, nunca nas públicas (mapa #586).
 _Evitar_: quem escolheu, vencedor, culpado
+
+**Acesso compartilhado** [household login, `HouseholdAccess`]:
+O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e vê suas Prateleiras. Trocar o acesso encerra as entradas anteriores.

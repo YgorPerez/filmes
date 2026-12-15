@@ -1219,7 +1219,13 @@ function GrowingRow({
   )
 }
 
-function FilmCard({ film, priority }: { film: ShelfFilm; priority: boolean }) {
+export function FilmCard({
+  film,
+  priority,
+}: {
+  film: ShelfFilm
+  priority: boolean
+}) {
   return (
     <PosterCard
       href={filmPath(film.id)}

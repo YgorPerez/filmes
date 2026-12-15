@@ -436,3 +436,19 @@ export const writeHousehold = (
       ),
     ),
   )
+
+/** Keep the original bytes for a Casa without shared credentials. */
+export const withoutHouseholdLogin = Effect.fnUntraced(function* (
+  path: string,
+  content: Uint8Array,
+) {
+  const { frontmatter, body } = yield* parseMarkdown(
+    path,
+    new TextDecoder().decode(content),
+  )
+  if (!isMapping(frontmatter) || !frontmatter.has('household_login'))
+    return content
+  const fields = new Map(frontmatter)
+  fields.delete('household_login')
+  return new TextEncoder().encode(formatMarkdown(fields, body))
+})
