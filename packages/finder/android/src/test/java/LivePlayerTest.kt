@@ -31,6 +31,19 @@ class LivePlayerTest {
         assertEquals(listOf(0, 0, 1, 0), sent)
     }
 
+    @Test fun retryingCompletionKeepsTheOriginalGroupRevisions() {
+        val observed = org.json.JSONObject("""{"position":12000,"revisions":[2,5]}""")
+        val checkpoint = PlaybackCheckpoint(observed)
+        val sent = mutableListOf<Pair<Int, String>>()
+        repeat(2) {
+            assertFalse(checkpoint.save(org.json.JSONObject(), true) { body ->
+                sent.add(body.getInt("position") to body.getJSONArray("revisions").toString())
+                throw java.io.IOException()
+            })
+        }
+        assertEquals(List(2) { 0 to "[2,5]" }, sent)
+    }
+
     @Test fun onlyTheLatestInvitationCanStartAFilmOnce() {
         var now = 0L
         val ready = ReadyPlayer { now }

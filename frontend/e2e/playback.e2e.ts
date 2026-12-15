@@ -33,7 +33,7 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   await snap(page, info, 'playing', video)
   await snap(page, info, 'player-page')
   // Completion must invalidate a delayed first pause even if history is offline.
-  await page.route('/api/tv/assistida', (route) => route.abort())
+  await page.route('/api/tv/assistida', (route) => route.abort(), { times: 1 })
   const completion = page.waitForResponse((response) =>
     response.url().endsWith('/api/tv/posicao'),
   )
@@ -44,6 +44,28 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
     position: 0,
     revisions: [1],
   })
+  const film = 'tt9000102'
+  const pause = await page.request.post('/api/tv/posicao', {
+    headers: { origin: new URL(page.url()).origin },
+    data: {
+      household: 'casa-do-bruno',
+      film,
+      person: 'bruno',
+      position: 18000,
+      revisions: [1],
+    },
+  })
+  expect(pause.ok()).toBe(true)
+  await page.getByRole('button', { name: 'Registrar de novo' }).click()
+  await expect(page.getByText('Assistida registrada.')).toBeVisible()
+  const { seen } = await engineRun((engine) => engine.run(personView('bruno')))
+  expect(
+    seen.filter((entry) => entry.film === film && entry.source === 'Finder TV'),
+  ).toHaveLength(1)
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: 'Continuar de 0:18' }),
+  ).toBeVisible()
 })
 
 test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({

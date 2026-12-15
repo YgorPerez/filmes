@@ -193,7 +193,10 @@ function watched(video: HTMLVideoElement) {
   return video.duration > 0 && video.currentTime > video.duration * 0.9
 }
 
-function useViewing(props: FilmPlayerProps) {
+function useViewing(
+  props: FilmPlayerProps,
+  save: (video: HTMLVideoElement) => void,
+) {
   const reported = useRef(false)
   const [day, setDay] = useState<string>()
   const [saving, setSaving] = useState(false)
@@ -223,6 +226,7 @@ function useViewing(props: FilmPlayerProps) {
   function progress(video: HTMLVideoElement) {
     if (!reported.current && watched(video)) {
       reported.current = true
+      save(video)
       void record()
     }
   }
@@ -297,7 +301,7 @@ function usePlayer(props: FilmPlayerProps) {
   const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
   const [pending, setPending] = useState(false)
   const { position, restore, save, track } = useCheckpoint(props)
-  const viewing = useViewing(props)
+  const viewing = useViewing(props, save)
   const { profile, person } = props
   async function play(from: number) {
     if (pending) return
