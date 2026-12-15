@@ -1,3 +1,8 @@
+import {
+  GALLERY_PARAMS,
+  LIST_GROUPS,
+  GALLERY_AGE_RATINGS,
+} from './filter-fields'
 type BrowseOption = { id: string; label: string }
 type ListOptions = {
   genres: readonly BrowseOption[]
@@ -159,4 +164,63 @@ export const SORT_LABELS = {
   curtos: 'Mais curtos',
   longos: 'Mais longos',
   titulo: 'Título (A–Z)',
+}
+
+export function discoveryGroups(
+  options: ListOptions & { topRated: { size: number } },
+  others: readonly { person: string; name: string }[],
+) {
+  const lists = offered(options)
+  const single = (
+    key: string,
+    title: string,
+    labels: Record<string, string>,
+  ) => ({
+    key,
+    title,
+    options: Object.entries(labels).map(([value, label]) => ({ value, label })),
+  })
+  const numbers = (values: readonly (number | string)[]) =>
+    Object.fromEntries(
+      values.map((n) => [n, n === 'L' ? 'Livre' : n.toLocaleString('pt-BR')]),
+    )
+  const groups = [
+    single('tipo', 'Tipo', { serie: 'Séries' }),
+    single('ordem', 'Ordem', SORT_LABELS),
+    ...LIST_GROUPS.map((group) => ({
+      key: GALLERY_PARAMS[group].include,
+      exclude: GALLERY_PARAMS[group].exclude,
+      title: LIST_FILTERS.groups[group],
+      options: lists[group],
+      lookup: ['tags', 'people', 'sagas', 'composers', 'studios'].includes(
+        group,
+      ),
+    })),
+    single(
+      'nota',
+      'Nota mínima no IMDb',
+      numbers([...GALLERY_RATINGS, 9, 9.5]),
+    ),
+    single('votos', 'Votos no IMDb', numbers([...GALLERY_VOTES, 50_000])),
+    single('classificacao', 'Classificação até', numbers(GALLERY_AGE_RATINGS)),
+    single('ano', 'Lançamento', { este: 'Este ano', passado: 'Ano passado' }),
+    single('visto', 'Já vi?', { sim: 'Já vi', nao: 'Não vi' }),
+    single('lista', 'Na minha lista', { sim: 'Sim' }),
+    single('maior_nota', 'Maior nota', {
+      sim: 'Os ' + options.topRated.size + ' de maior nota',
+    }),
+    single('oferta', 'Tipo de oferta', {
+      assinatura: 'Assinatura',
+      gratis: 'Grátis ou com anúncios',
+      aluguel: 'Aluguel',
+      compra: 'Compra',
+    }),
+  ]
+  if (others.length)
+    groups.unshift({
+      key: 'grupo',
+      title: 'Assistir com',
+      options: others.map((p) => ({ value: p.person, label: p.name })),
+    })
+  return groups
 }

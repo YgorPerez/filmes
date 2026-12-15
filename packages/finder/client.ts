@@ -1,4 +1,5 @@
 import type { Filters, Discovery, Option } from './discovery'
+import { clockText } from './live.ts'
 import type { Film } from './screens'
 
 export type Profile = {
@@ -242,4 +243,27 @@ export function finderClient(request: Request) {
         : first
     },
   }
+}
+
+export type PhonePlayback = {
+  film: string
+  person: string
+  position: number
+  resolution?: number
+}
+
+export function phoneAction(
+  state: PhonePlayback | undefined,
+  person: string,
+  film: string,
+) {
+  if (
+    !state ||
+    state.person !== person ||
+    state.film !== film ||
+    !state.position
+  )
+    return 'Assistir neste celular'
+  const quality = state.resolution ? ' · ' + state.resolution + 'p' : ''
+  return 'Continuar de ' + clockText(state.position) + quality
 }

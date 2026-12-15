@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./filter-fields": "./filter-fields.ts",
     "./filter-options": "./filter-options.ts",
     "./discovery": "./discovery.ts",
     "./title-search": "./title-search.ts",

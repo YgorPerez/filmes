@@ -2,6 +2,13 @@ package cloud.temestudo.finder
 
 import android.app.Activity
 import android.app.Application
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.os.Looper
+import android.media.MediaPlayer
+import org.json.JSONObject
+import android.view.View
+import android.widget.Button
 import android.widget.MediaController
 import org.junit.Assert.*
 import org.junit.Test
@@ -9,10 +16,147 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PhoneVideoTest {
+    private fun source(height: Int) = JSONObject("""{
+        "url":"file:///$height.mp4","resolution":$height,"qualities":[1080,480]
+    }""")
+
+    @Test fun delayedQualityResponsesExpireOnCompletionReplayAndSourceReplacement() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video.screen {})
+        val media = shadowOf(video)
+        video.prepare(source(1080), 0) { fail() }
+        media.onPreparedListener.onPrepared(MediaPlayer())
+        val target = requireNotNull(video.switchTarget)
+        video.pause()
+        assertEquals(target, video.switchTarget)
+        media.onCompletionListener.onCompletion(MediaPlayer())
+        assertNull(video.switchTarget)
+        assertEquals(0, video.resultPosition)
+        video.start()
+        val replay = requireNotNull(video.switchTarget)
+        assertNotEquals(target, replay)
+        video.prepare(source(480), 0) { fail() }
+        assertNull(video.switchTarget)
+        media.onPreparedListener.onPrepared(MediaPlayer())
+        assertNotEquals(replay, video.switchTarget)
+    }
+
+    @Test fun replayAfterCompletionSavesThePausedPositionAndUnlocksQuality() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video.screen {})
+        video.prepare(source(1080), 0) { fail() }
+        val media = shadowOf(video)
+        media.onPreparedListener.onPrepared(MediaPlayer())
+        video.pause()
+        media.onCompletionListener.onCompletion(MediaPlayer())
+        assertEquals(0, video.resultPosition)
+        assertFalse(video.canSwitch)
+        video.start()
+        video.seekTo(13000)
+        video.pause()
+        assertEquals(13000, video.resultPosition)
+        assertTrue(video.canSwitch)
+    }
+
+    @Test fun aFailedReplacementRestoresPausedAndPlayingSourcesAndAllowsRetry() {
+        for (playing in listOf(false, true)) {
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val video = PhoneVideo(activity)
+            activity.setContentView(video.screen {})
+            val media = shadowOf(video)
+            video.prepare(source(1080), 0) { fail("Unexpected terminal error") }
+            media.onPreparedListener.onPrepared(MediaPlayer())
+            video.seekTo(13000)
+            if (!playing) video.pause()
+            video.prepare(source(480), 0) { fail("The old source is still available") }
+            assertTrue(media.onErrorListener.onError(MediaPlayer(), 1, 0))
+            assertEquals("file:///1080.mp4", media.videoPath)
+            media.onPreparedListener.onPrepared(MediaPlayer())
+            assertEquals(playing, video.isPlaying)
+            assertEquals(13000, video.currentPosition)
+            assertEquals(1080, video.resolution)
+            assertTrue(video.canSwitch)
+            video.prepare(source(480), 0) { fail() }
+            media.onPreparedListener.onPrepared(MediaPlayer())
+            assertEquals(480, video.resolution)
+            assertEquals(13000, video.currentPosition)
+        }
+    }
+
+    @Test fun backDuringPreparationReturnsTheLastWorkingPositionAndQuality() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video.screen {})
+        video.prepare(source(1080), 0) { fail() }
+        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        video.seekTo(13000)
+        video.prepare(source(480), 0) { fail() }
+        video.seekTo(0)
+        assertEquals(13000, video.resultPosition)
+        assertEquals(1080, video.resolution)
+    }
+
+    @Test fun aFailedRestoreStopsAfterOneAttemptAndKeepsTheReturnPosition() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video.screen {})
+        val media = shadowOf(video)
+        video.prepare(source(1080), 13000) { fail() }
+        media.onPreparedListener.onPrepared(MediaPlayer())
+        var failures = 0
+        video.prepare(source(480), 0) { failures++ }
+        media.onErrorListener.onError(MediaPlayer(), 1, 0)
+        assertEquals(0, failures)
+        assertEquals(13000, video.resultPosition)
+        media.onErrorListener.onError(MediaPlayer(), 1, 0)
+        assertEquals(1, failures)
+        assertEquals(13000, video.resultPosition)
+    }
+
+    @Test fun floatingActionTracksPreparationAndCompletionWithoutATap() {
+        val activity = Robolectric.buildActivity(Phone::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video.screen {})
+        video.prepare(source(1080), 0) { fail() }
+        // Model VideoView deferring the requested start until after onPrepared.
+        video.pause()
+        video.pictureMode(true)
+        val media = shadowOf(video)
+        media.onPreparedListener.onPrepared(MediaPlayer())
+        video.start()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Pausar", activity.params.actions.single().title)
+        video.pause()
+        media.onCompletionListener.onCompletion(MediaPlayer())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Reproduzir", activity.params.actions.single().title)
+    }
+
+    @Test fun changingQualityKeepsTheCurrentPositionAndPauseState() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video)
+        video.setVideoPath("file:///fixture.mp4")
+        video.start()
+        video.seekTo(13000)
+        video.pause()
+        video.replaceSource("file:///480.mp4")
+        assertEquals(13000, video.currentPosition)
+        assertFalse(video.isPlaying)
+        video.start()
+        video.replaceSource("file:///1080.mp4")
+        assertTrue(video.isPlaying)
+        assertEquals(13000, video.currentPosition)
+    }
+
     @Test fun theAndroidTransportControlsPauseAtTheChosenPositionAndResume() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val video = PhoneVideo(activity)
@@ -26,5 +170,65 @@ class PhoneVideoTest {
         assertEquals(13000, controls.currentPosition)
         controls.start()
         assertTrue(controls.isPlaying)
+    }
+
+    @Test fun aPhoneWithoutPictureInPictureStillOffersTouchQualityAndTransport() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        shadowOf(activity.packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, false)
+        val video = PhoneVideo(activity)
+        var choice = 0
+        val screen = video.screen { choice = it }
+        activity.setContentView(screen)
+        video.replaceSource("file:///fixture.mp4", 13000, true)
+        video.qualities(listOf(1080, 480), 1080)
+        val views = ArrayList<View>()
+        screen.findViewsWithText(views, "Janela flutuante", View.FIND_VIEWS_WITH_TEXT)
+        assertTrue(views.isEmpty())
+        screen.findViewsWithText(views, "Qualidade", View.FIND_VIEWS_WITH_TEXT)
+        views.single().performClick()
+        val list = ShadowAlertDialog.getLatestAlertDialog().listView
+        list.performItemClick(null, 1, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(480, choice)
+        video.pause()
+        assertFalse(video.isPlaying)
+        assertEquals(13000, video.currentPosition)
+    }
+
+    class Phone : Activity() {
+        lateinit var params: PictureInPictureParams
+        override fun enterPictureInPictureMode(value: PictureInPictureParams): Boolean {
+            params = value
+            return true
+        }
+        override fun setPictureInPictureParams(value: PictureInPictureParams) { params = value }
+    }
+
+    @Test fun theFloatingWindowPausesAndResumesTheSameVideo() {
+        val host = Robolectric.buildActivity(Phone::class.java).setup()
+        val activity = host.get()
+        shadowOf(activity.packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
+        val video = PhoneVideo(activity)
+        activity.setContentView(video.screen {})
+        video.replaceSource("file:///fixture.mp4", 13000, true)
+        val views = ArrayList<View>()
+        activity.window.decorView.findViewsWithText(views, "Janela flutuante", View.FIND_VIEWS_WITH_TEXT)
+        val button = views.single() as Button
+        button.performClick()
+        host.pause()
+        video.pictureMode(true)
+        assertFalse(button.isShown)
+        fun toggle() {
+            activity.params.actions.single().actionIntent.send()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        toggle()
+        assertFalse(video.isPlaying)
+        toggle()
+        assertTrue(video.isPlaying)
+        video.pictureMode(false)
+        host.resume()
+        assertTrue(button.isShown)
+        assertEquals(13000, video.currentPosition)
     }
 }

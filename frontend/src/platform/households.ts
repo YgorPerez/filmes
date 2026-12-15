@@ -1,17 +1,8 @@
-import {
-  LIST_FILTERS,
-  SORT_LABELS,
-  offered,
-  GALLERY_RATINGS,
-  GALLERY_VOTES,
-} from '@filmes/finder/filter-options'
+import { discoveryGroups } from '@filmes/finder/filter-options'
 import {
   type GallerySearch,
   browseRequestOf,
   gallerySearch,
-  GALLERY_PARAMS,
-  LIST_GROUPS,
-  GALLERY_AGE_RATINGS,
 } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -140,7 +131,6 @@ import {
 import {
   firstPageOptions,
   galleryPage,
-  type GalleryOptions,
   serviceChoices,
   type OnlyOursChoice,
 } from './people'
@@ -1454,7 +1444,7 @@ const exposesKey = (value: string, key?: string) =>
 
 const fixtureClip = (value: string, url: URL) =>
   /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
-  /^http:\/\/localhost:\d+\/fixture\.webm$/.test(value) &&
+  /^http:\/\/localhost:\d+\/fixture(?:-96)?\.webm$/.test(value) &&
   url.origin === process.env.GOOGLE_STUB_ORIGIN
 
 function directLink(value: unknown, key?: string) {
@@ -1601,14 +1591,42 @@ export function episodeHouseholds(
 export const hasFilmSource = (household: string, film: string) =>
   Boolean(playbackSources({ household, film })?.length)
 
-const verifiedFile = (source: PlaybackSource, signal: AbortSignal) =>
-  source.service === 'premiumize' &&
-  source.verifiedCrossNetwork === true &&
-  !signal.aborted
-const sameService = (
-  credential: { service: string; key: string } | null,
-  key: string,
-) => credential?.service === 'premiumize' && credential.key === key
+type PlaybackCredential = { service: string; key: string } | null
+
+function authorizedSource(
+  source: PlaybackSource,
+  credential: PlaybackCredential,
+) {
+  if (source.service === undefined) {
+    const url = directLink(source.url, credential?.key)
+    return url ? { url } : null
+  }
+  if (
+    source.service === 'premiumize' &&
+    source.verifiedCrossNetwork === true &&
+    credential?.service === 'premiumize'
+  )
+    return { key: credential.key }
+  return null
+}
+
+function playbackQualities(
+  options: PlaybackSource[],
+  credential: PlaybackCredential,
+) {
+  const qualities = new Set<number>()
+  for (const source of options) {
+    if (
+      validResolution(source.resolution) &&
+      authorizedSource(source, credential)
+    )
+      qualities.add(source.resolution)
+  }
+  return [...qualities]
+}
+
+const sameService = (credential: PlaybackCredential, key: string) =>
+  credential?.service === 'premiumize' && credential.key === key
 
 const validDownloadQuality = (
   quality: unknown,
@@ -1643,35 +1661,65 @@ async function resolvePlayback(
   const sources = playbackSources(request)
   if (!sources) return response({ error: 'unavailable' }, 503)
   const options = sourcesForQuality(sources, quality)
-  return nextSource(options, from, access.output, async (key) => {
-    const current = await authorizePlayback()
-    return current.exitCode === 0 && sameService(current.output, key)
-  })
+  const { resolution } = body
+  if (resolution !== undefined && !validResolution(resolution)) return invalid()
+  const choices =
+    body.qualities === true
+      ? playbackQualities(options, access.output)
+      : undefined
+  return nextSource(
+    options,
+    from,
+    access.output,
+    resolution,
+    choices,
+    async (key) => {
+      const current = await authorizePlayback()
+      return current.exitCode === 0 && sameService(current.output, key)
+    },
+  )
 }
+
+const validResolution = (value: unknown): value is number =>
+  validOffset(value) && value > 0 && value <= 8640
 
 async function nextSource(
   options: PlaybackSource[],
   from: number,
-  credential: { service: string; key: string } | null,
+  credential: PlaybackCredential,
+  resolution: number | undefined,
+  qualities: number[] | undefined,
   stillAuthorized: (key: string) => Promise<boolean>,
 ) {
   const signal = AbortSignal.timeout(8000)
   for (const [offset, source] of options.slice(from).entries()) {
-    let url: string | null = null
-    if (source.service === undefined)
-      url = directLink(source.url, credential?.key)
-    else if (
-      verifiedFile(source, signal) &&
-      credential?.service === 'premiumize'
-    ) {
-      url = await premiumize(source, credential.key, signal)
+    if (resolution !== undefined && source.resolution !== resolution) continue
+    const authorized = authorizedSource(source, credential)
+    if (!authorized) continue
+    let url: string | null | undefined = authorized.url
+    if (authorized.key !== undefined) {
+      if (signal.aborted) continue
+      url = await premiumize(source, authorized.key, signal)
       // A provider round trip can outlive the grant or a service change.
-      if (!(await stillAuthorized(credential.key)))
+      if (!(await stillAuthorized(authorized.key)))
         return response({ error: 'unauthorized' }, 401)
     }
-    if (url) return response({ url, next: from + offset + 1 })
+    if (url) return playbackResponse(url, from + offset + 1, source, qualities)
   }
   return response({ error: 'no_source' }, 404)
+}
+
+function playbackResponse(
+  url: string,
+  next: number,
+  source: PlaybackSource,
+  qualities: number[] | undefined,
+) {
+  if (!qualities) return response({ url, next })
+  const resolution = validResolution(source.resolution)
+    ? source.resolution
+    : undefined
+  return response({ url, next, qualities, resolution })
 }
 
 type Play = (
@@ -2252,65 +2300,6 @@ async function discoveryOptions(engine: Engine, field: string, query: string) {
   return items.exitCode === 0
     ? items.output.map((item) => ({ value: item.id, label: item.label }))
     : []
-}
-
-function discoveryGroups(
-  options: GalleryOptions,
-  others: readonly { person: string; name: string }[],
-) {
-  const lists = offered(options)
-  const single = (
-    key: string,
-    title: string,
-    labels: Record<string, string>,
-  ) => ({
-    key,
-    title,
-    options: Object.entries(labels).map(([value, label]) => ({ value, label })),
-  })
-  const numbers = (values: readonly (number | string)[]) =>
-    Object.fromEntries(
-      values.map((n) => [n, n === 'L' ? 'Livre' : n.toLocaleString('pt-BR')]),
-    )
-  const groups = [
-    single('tipo', 'Tipo', { serie: 'Séries' }),
-    single('ordem', 'Ordem', SORT_LABELS),
-    ...LIST_GROUPS.map((group) => ({
-      key: GALLERY_PARAMS[group].include,
-      exclude: GALLERY_PARAMS[group].exclude,
-      title: LIST_FILTERS.groups[group],
-      options: lists[group],
-      lookup: ['tags', 'people', 'sagas', 'composers', 'studios'].includes(
-        group,
-      ),
-    })),
-    single(
-      'nota',
-      'Nota mínima no IMDb',
-      numbers([...GALLERY_RATINGS, 9, 9.5]),
-    ),
-    single('votos', 'Votos no IMDb', numbers([...GALLERY_VOTES, 50_000])),
-    single('classificacao', 'Classificação até', numbers(GALLERY_AGE_RATINGS)),
-    single('ano', 'Lançamento', { este: 'Este ano', passado: 'Ano passado' }),
-    single('visto', 'Já vi?', { sim: 'Já vi', nao: 'Não vi' }),
-    single('lista', 'Na minha lista', { sim: 'Sim' }),
-    single('maior_nota', 'Maior nota', {
-      sim: 'Os ' + options.topRated.size + ' de maior nota',
-    }),
-    single('oferta', 'Tipo de oferta', {
-      assinatura: 'Assinatura',
-      gratis: 'Grátis ou com anúncios',
-      aluguel: 'Aluguel',
-      compra: 'Compra',
-    }),
-  ]
-  if (others.length)
-    groups.unshift({
-      key: 'grupo',
-      title: 'Assistir com',
-      options: others.map((p) => ({ value: p.person, label: p.name })),
-    })
-  return groups
 }
 
 export async function sharedOptions(
