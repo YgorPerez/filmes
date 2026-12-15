@@ -61,11 +61,11 @@ class UpgradeTest {
         assertEquals(token, store.deviceToken())
         assertEquals(FinderQualityPreference(720, false, 2.5), store.quality())
         val sent = mutableListOf<Int>()
-        store.drain { _ ->
+        store.drain(token) { _ ->
             if (sent.isEmpty()) { sent.add(0); 200 } else 503
         }
         repeat(2) {
-            open().drain { entry ->
+            open().drain(token) { entry ->
                 assertEquals("2026-11-20", entry.getString("day"))
                 sent.add(entry.getJSONArray("viewers").getJSONObject(0).getInt("rating"))
                 200

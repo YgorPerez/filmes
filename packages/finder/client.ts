@@ -112,10 +112,12 @@ export function finderClient(request: Request) {
     downloads,
     onlinePhone,
     download(
-      film: Download & { person: string; name: string; household: string },
+      film: Download & { household: string },
+      viewers: readonly Pick<Profile, 'person' | 'name'>[],
       cellular = false,
     ) {
-      const body = { ...film, cellular }
+      const { person, name } = viewers[0]
+      const body = { ...film, person, name, cellular }
       return request('download', body)
     },
     async library(person: string) {

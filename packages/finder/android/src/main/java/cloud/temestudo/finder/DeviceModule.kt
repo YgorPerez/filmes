@@ -127,7 +127,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 promise.resolve(result.toString())
                 if (action == "perfis") {
-                    runCatching { store.drain { request("assistida", token, it.toString()).first } }
+                    runCatching { FinderRequests(client, store).drain(requireNotNull(token)) }
                 }
             } catch (_: Exception) {
                 promise.reject("offline", "Unable to read device data")

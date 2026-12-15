@@ -160,14 +160,34 @@ await test('the selected resolution uses Wi-Fi unless the viewer explicitly allo
     assert.equal(action, 'download')
     return body
   })
-  const request = { ...film, ...profile, household: 'casa-do-bruno' }
-  assert.deepEqual(await client.download(request), {
+  const request = { ...film, household: 'casa-do-bruno' }
+  assert.deepEqual(await client.download(request, [profile]), {
     ...request,
+    ...profile,
     cellular: false,
   })
-  assert.deepEqual(await client.download(request, true), {
+  assert.deepEqual(await client.download(request, [profile], true), {
     ...request,
+    ...profile,
     cellular: true,
+  })
+})
+
+await test('a group download belongs only to the first selected profile', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', quality: 720 }
+  const viewers = [
+    { person: 'iara', name: 'Iara' },
+    { person: 'bruno', name: 'Bruno' },
+  ]
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    return body
+  })
+  const request = { ...film, household: 'casa-do-bruno' }
+  assert.deepEqual(await client.download(request, viewers), {
+    ...request,
+    ...viewers[0],
+    cellular: false,
   })
 })
 

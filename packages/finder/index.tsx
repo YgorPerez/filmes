@@ -628,11 +628,10 @@ function Finder() {
                           {
                             quality,
                             household,
-                            person: viewers[0].person,
-                            name: viewers[0].name,
                             id: film.id,
                             title: film.title,
                           },
+                          viewers,
                           cellular,
                         )
                         .finally(() => setTransfer(undefined))

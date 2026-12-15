@@ -23,7 +23,8 @@ class ViewingActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
     private val films by lazy { session.getJSONArray("films") }
-    private val token by lazy { FinderStore(this).deviceToken() }
+    private val store by lazy { FinderStore(this) }
+    private val token by lazy { store.deviceToken() }
     private val socket = LiveSocket(::receive)
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
@@ -212,12 +213,7 @@ class ViewingActivity : Activity() {
             .put("attendees", session.getJSONArray("attendees"))
         worker.execute {
             val url = runCatching {
-                val request = Request.Builder().url("$ORIGIN/api/tv/resolver")
-                    .header("Authorization", "Bearer $token")
-                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-                LiveSocket.http.newCall(request).execute().use {
-                    if (it.isSuccessful) JSONObject(it.body!!.string()).getString("url") else null
-                }
+                FinderRequests(LiveSocket.http, store).resolve(requireNotNull(token), body)
             }.getOrNull()
             main.post {
                 if (isDestroyed || version != generation) return@post
