@@ -78,6 +78,31 @@ class ViewingControlsTest {
         }
     }
 
+    @Test fun media3ReplayKeepsTheSameSampleSequenceAndRejectsAnOldPause() {
+        val media = ExoPlayer.Builder(app).build()
+        try {
+            controls = ViewingControls({}, { reports.add(controls.state()) })
+            val ready = { controls.episodeReady { LivePlayer(media, "tt9050701", 1, 2) } }
+            media.play()
+            val first = requireNotNull(ready())
+            val stale = controls.state().put("type", "pause")
+            controls.complete()
+            assertNull(controls.player)
+            media.seekTo(0)
+            ready()
+            assertSame(first, controls.player)
+            val resumed = controls.state()
+            assertEquals(2, resumed.getInt("source"))
+            assertTrue(resumed.getLong("sample") > stale.getLong("sample"))
+            controls.receive(stale)
+            assertTrue(media.playWhenReady)
+            remotePause()
+            assertFalse(media.playWhenReady)
+        } finally {
+            media.release()
+        }
+    }
+
     @Test fun localEpisodeReplayRewindsEvenWithPlayIntentAndKeepsOneHistoryEntry() {
         val episode = EpisodePlayback(JSONObject("""{"film":"tt9050701",
             "attendees":["bruno"],"episode":{"episode":"tt9050713"}}"""))

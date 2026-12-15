@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -343,10 +344,12 @@ open class ViewingActivity : Activity() {
         val version = generation
         val next = source.next
         choices = source.choices
+        // Prepared media can still fail before rendering a single frame.
+        var rollback = previous
         fun failed() {
             if (version != generation) return
             ++resolution
-            val restore = if (prepared == null) previous else null
+            val restore = rollback
             controls.prepared = null
             main.post {
                 if (version != generation || isFinishing || isDestroyed) return@post
@@ -376,7 +379,7 @@ open class ViewingActivity : Activity() {
         }
         val selection = episode
         if (selection != null) {
-            playEpisode(selection, id, version, source, ::ready, ::failed)
+            playEpisode(selection, id, version, source, ::ready, ::failed) { rollback = null }
             return
         }
         video.setOnErrorListener { _, _, _ ->
@@ -386,6 +389,10 @@ open class ViewingActivity : Activity() {
         video.setOnPreparedListener { media ->
             if (version != generation) return@setOnPreparedListener
             runCatching { plan?.applyTo(media) }
+            media.setOnInfoListener { _, what, _ ->
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) rollback = null
+                false
+            }
             ready(LivePlayer(media, id, version, next))
             if (isTelevision()) {
                 status.text = (0 until films.length()).map { films.getJSONObject(it) }
@@ -427,13 +434,17 @@ open class ViewingActivity : Activity() {
 
     private fun playEpisode(
         selection: EpisodePlayback, id: String, version: Int, source: Source, ready: (LivePlayer) -> Unit,
-        fallback: () -> Unit
+        fallback: () -> Unit, rendered: () -> Unit
     ) {
         val view = selection.plan.episodeView(this)
         val media = view.createEpisodePlayer()
         episodeView = view
         (video.parent as FrameLayout).addView(view, 0, FrameLayout.LayoutParams(-1, -1))
         media.addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                if (episodeView === view) rendered()
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 if (episodeView === view) selection.plan.selectTracks(media, tracks)
             }
@@ -448,8 +459,9 @@ open class ViewingActivity : Activity() {
                 if (episodeView !== view) return
                 if (state == Player.STATE_ENDED) {
                     completePlayback()
-                } else if (state == Player.STATE_READY && controls.prepared == null) {
-                    ready(LivePlayer(media, id, version, source.next))
+                } else if (state == Player.STATE_READY) {
+                    val current = controls.episodeReady { LivePlayer(media, id, version, source.next) } ?: return
+                    ready(current)
                     recordEpisode()
                     report()
                 }

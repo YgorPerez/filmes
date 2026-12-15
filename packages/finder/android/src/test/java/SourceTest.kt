@@ -86,6 +86,35 @@ class SourceTest {
         assertEquals(17000, video.currentPosition)
     }
 
+    @Test fun replacementThatFailsBeforeItsFirstFrameRestoresThePausedSource() {
+        start()
+        switch()
+        video.seekTo(17000)
+        video.pause()
+        phone.answer(source(2))
+        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        error()
+        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
+        assertFalse(video.isPlaying)
+        assertEquals(17000, video.currentPosition)
+        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        assertEquals("Fonte 1 · Trocar", button.text)
+        assertEquals(View.VISIBLE, button.visibility)
+    }
+
+    @Test fun renderedReplacementUsesNormalFallbackInsteadOfReopeningTheOldSource() {
+        start()
+        switch()
+        phone.answer(source(2))
+        val media = MediaPlayer()
+        shadowOf(video).onPreparedListener.onPrepared(media)
+        shadowOf(media).invokeInfoListener(MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START, 0)
+        error()
+        phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")))
+        assertEquals("https://fixture.test/3", shadowOf(video).videoPath)
+        media.release()
+    }
+
     @Test fun failureImmediatelyAfterPauseKeepsThePauseDuringFallback() {
         start()
         video.pause()
