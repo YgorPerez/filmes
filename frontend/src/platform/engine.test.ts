@@ -2380,10 +2380,25 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     { ...direct, film: 'tt0000002' },
     { ...direct, url: 'http://unsafe.example' },
     direct,
-    { ...direct, url: 'https://media.example/backup.mp4' },
+    { ...direct, quality: 720, url: 'https://media.example/backup.mp4' },
   )
   const resolve = (changes: object = {}) =>
     api('resolver', deviceToken, { ...playback, ...changes })
+  for (const quality of [
+    null,
+    '720',
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
+    expect((await resolve({ quality })).status).toBe(400)
+  }
+  expect((await resolve({ quality: 1080 })).status).toBe(404)
+  expect(await (await resolve({ quality: 720 })).json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 1,
+  })
   const first = await resolve()
   expect(first.status).toBe(200)
   expect(first.headers.get('cache-control')).toContain('no-store')
@@ -2485,6 +2500,9 @@ test('Finder playback: only the signed-in member can report their own viewing an
   const position = { person: 'bruno', position: 15000, revisions: [0] }
   const other = 'tt9000301'
   expect(
+    (await post('posicao', { ...position, film: other, position: 0 })).ok,
+  ).toBe(true)
+  expect(
     (await post('assistida', { film: other, viewers: [{ person: 'bruno' }] }))
       .ok,
   ).toBe(true)
@@ -2524,6 +2542,10 @@ test('Finder playback: only the signed-in member can report their own viewing an
     film,
     watched: '2026-11-20',
   })
+  expect((await post('assistida', report)).ok).toBe(true)
+  expect(
+    await (await post('posicao', { person: 'bruno' })).json(),
+  ).toMatchObject({ position: 15000, revisions: [1] })
 })
 
 function premiumizeFixture(key: string, link: string) {

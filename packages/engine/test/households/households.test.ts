@@ -1338,10 +1338,8 @@ test('playback position follows the group and rejects replay after completion', 
   await f.ok(tvPosition(tv, ['bruno'], film, 0, [1]))
   expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toBeNull()
   await f.ok(tvPosition(tv, ['bruno'], film, 900, [2]))
-  expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toEqual({
-    household: CASA,
-    position: 900,
-  })
+  const paused = { household: CASA, position: 900 }
+  expect(await f.ok(playbackPosition(film), {}, AS_BRUNO)).toEqual(paused)
   expect(await f.ok(playbackPosition(film), {}, AS_VERA)).toBeNull()
   await f.ok(tvPosition(tv, ['bruno'], film, 0, [3]))
   await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 8 }]))
@@ -1351,34 +1349,23 @@ test('playback position follows the group and rejects replay after completion', 
   expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
 })
 
-test('a dated offline viewing adds history without replacing a newer or same-day pause', async () => {
+test('a stale completion preserves the newer pause while dated reports still record history', async () => {
   const { f, token, film, watched } = await viewingFixture(useFixture())
-  const viewers = ['iara']
-  await f.ok(tvPosition(token, viewers, film, 8000, [0]))
+  const progress = (position?: number, revisions?: readonly number[]) =>
+    tvPosition(token, ['iara'], film, position, revisions)
+  const { revisions } = await f.ok(progress())
+  await f.ok(progress(8000, revisions))
+  await refuses(f.run(progress(0, revisions)))
   for (const day of ['2026-11-19', FIXTURE_TODAY]) {
     await f.ok(tvWatched(token, film, [{ person: 'iara', rating: 8 }], day))
     expect(await watched()).toContainEqual(
       expect.objectContaining({ film, watched: day, rating: 4 }),
     )
-    expect(await f.ok(tvPosition(token, viewers, film))).toMatchObject({
+    expect(await f.ok(progress())).toMatchObject({
       position: 8000,
       revisions: [1],
     })
   }
-})
-
-test('a delayed completion still records history when a newer pause wins', async () => {
-  const { f, token, film, watched } = await viewingFixture(useFixture())
-  const viewers = ['iara']
-  const { revisions } = await f.ok(tvPosition(token, viewers, film))
-  await f.ok(tvPosition(token, viewers, film, 18000, revisions))
-  await refuses(f.run(tvPosition(token, viewers, film, 0, revisions)))
-  await f.ok(tvWatched(token, film, [{ person: 'iara' }]))
-  expect(await watched()).toMatchObject([{ film, watched: FIXTURE_TODAY }])
-  expect(await f.ok(tvPosition(token, viewers, film))).toMatchObject({
-    position: 18000,
-    revisions: [1],
-  })
 })
 
 test('first completion fences off a delayed first pause and a retry leaves the replay alone', async () => {
