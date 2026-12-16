@@ -420,8 +420,8 @@ export const redoneSince = (billboard: Billboard, since?: number): Redone => {
 }
 
 // The request on the Cartaz's shelf label: what the Dono asked for. The engine's reading (`request.parts`) also carries the
-// IMDb floor, which holds for every Recomendação (AGENTS.md, Nota mínima): it is no limit of this night, so the label and
-// the empty Cartaz leave it out (#277). A Nota mínima she asked is hers, and the label says it (#1092).
+// IMDb floor, which holds for every Recomendação (docs/decisions/recommendation.md, Nota mínima): it is no limit of this
+// night, so the label and the empty Cartaz leave it out (#277). A Nota mínima she asked is hers, and the label says it (#1092).
 
 /** A time as the engine writes it: "20min", "2h", "1h30". */
 const TIME = String.raw`\d+h(?:\d{2})?|\d+min`
