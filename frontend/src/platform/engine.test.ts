@@ -2989,7 +2989,7 @@ test('Finder TV: the resolver offers only the next authorized episode across sea
 /** Torrentio lists one torrent; the other addons are down, and the list
  * still comes. */
 const addonTracker = 'udp://tracker.opentrackr.org:1337/announce'
-function addonReply(url: URL) {
+function addonReply(url: URL, filename?: string) {
   return url.host === 'torrentio.strem.fun'
     ? Response.json({
         streams: [
@@ -2998,6 +2998,7 @@ function addonReply(url: URL) {
             infoHash: 'a'.repeat(40),
             fileIdx: 1,
             sources: ['tracker:' + addonTracker, 'dht:' + 'a'.repeat(40)],
+            behaviorHints: filename ? { filename } : undefined,
           },
         ],
       })
@@ -3013,7 +3014,7 @@ function accountReply(url: URL, valid: boolean) {
       : new Response(null, { status: 401 })
 }
 
-function stubRealDebrid(key: string) {
+function stubRealDebrid(key: string, filename?: string) {
   const calls: string[] = []
   const account = { valid: false }
   let ready = false
@@ -3025,7 +3026,7 @@ function stubRealDebrid(key: string) {
     expect(url.href).not.toContain(key)
     if (url.host !== 'api.real-debrid.com') {
       addonHeaders ??= init.headers
-      return addonReply(url)
+      return addonReply(url, filename)
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     const about = accountReply(url, account.valid)
@@ -3061,6 +3062,27 @@ function stubRealDebrid(key: string) {
     addonHeaders: () => addonHeaders,
   }
 }
+
+test('A browser learns when a Real-Debrid file needs the remux on its computer (#1940)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'remux-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.DTS.mkv')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const browser = await post('resolver', { ...request, browser: true })
+  expect(await browser.json()).toEqual({
+    url: 'https://cdn.example/movie.mp4',
+    manualFallback: true,
+    remux: true,
+    next: 1,
+  })
+  // A device that plays the file as it is is not told.
+  const device = await post('resolver', request)
+  expect(await device.json()).not.toHaveProperty('remux')
+})
 
 test('Finder validates the Casa key before enabling Torrentio and keeps the bearer off the addon and the player', async () => {
   const { post, engine } = personalPlayback(useFixture())
