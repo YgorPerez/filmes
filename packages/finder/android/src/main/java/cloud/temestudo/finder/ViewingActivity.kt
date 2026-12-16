@@ -31,7 +31,7 @@ open class ViewingActivity : Activity() {
     private val store by lazy { FinderStore(this) }
     internal open val token: String? by lazy { store.deviceToken() }
     private val requests by lazy { FinderRequests(LiveSocket.http, store) }
-    private val socket by lazy { LiveSocket(store, ::receive) }
+    private val socket by lazy { LiveSocket(store, receive = ::receive) }
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
     private lateinit var video: VideoView

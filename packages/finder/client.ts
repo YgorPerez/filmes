@@ -157,6 +157,9 @@ export function finderClient(request: Request) {
   return {
     home,
     challenge,
+    async unlockDownloads(this: void, person: string, pin: string) {
+      await request('downloads', { person, pin })
+    },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
     },

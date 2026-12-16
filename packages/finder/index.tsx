@@ -600,7 +600,7 @@ function Finder() {
         return (
           <PinPrompt
             profile={screen}
-            unlock={client.unlock}
+            unlock={client.unlockDownloads}
             television={false}
             done={() => library(screen.person, screen.name)}
             cancel={downloads}

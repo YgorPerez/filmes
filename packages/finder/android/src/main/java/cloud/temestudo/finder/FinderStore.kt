@@ -1,8 +1,12 @@
 package cloud.temestudo.finder
 
 import android.content.Context
+import android.util.Base64
 import java.security.MessageDigest
+import java.security.SecureRandom
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import org.json.JSONObject
 
 const val ORIGIN = BuildConfig.ORIGIN
@@ -16,20 +20,53 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     private companion object {
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
+        var localProfile: String? = null
+        val operations = mutableSetOf<OnlineOperation>()
     }
 
-    fun lockProfiles() = synchronized(proofs) {
+    fun lockProfiles() = synchronized(DownloadStore.lock) {
+        localProfile = null
         proofs.clear()
         pairing = null
     }
 
-    fun unlock(token: String, person: String, proof: String) = synchronized(proofs) {
-        check(token == deviceToken())
-        if (pairing != token) lockProfiles()
-        val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
-        preferences.write(2, flags.put(person, true).toString())
-        pairing = token
-        proofs[person] = proof
+    fun unlock(token: String, person: String, proof: String, pin: String? = null) {
+        val verifier = pin?.let {
+            require(it.matches(Regex("[0-9]{4}")))
+            val salt = ByteArray(16).also { bytes -> SecureRandom().nextBytes(bytes) }
+            JSONObject().put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+                .put("hash", Base64.encodeToString(derive(it, salt), Base64.NO_WRAP))
+        }
+        synchronized(DownloadStore.lock) {
+            check(token == deviceToken() && member(person))
+            if (pairing != token) lockProfiles()
+            val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
+            preferences.write(2, flags.put(person, verifier ?: true).toString())
+            pairing = token
+            proofs[person] = proof
+        }
+    }
+
+    // PBKDF2WithHmacSHA1 is available on minSdk 24. The verifier itself is Keystore protected.
+    private fun derive(pin: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 120000, 160)
+        return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded }
+        finally { spec.clearPassword() }
+    }
+
+    fun unlockLocal(person: String, pin: String): Boolean = synchronized(DownloadStore.lock) {
+        localProfile = null
+        val flags = preferences.read(2)?.let(::JSONObject) ?: return false
+        val verifier = flags.optJSONObject(person) ?: return false
+        if (verifier.optLong("until") > now() || !pin.matches(Regex("[0-9]{4}"))) return false
+        val expected = Base64.decode(verifier.getString("hash"), Base64.NO_WRAP)
+        val actual = derive(pin, Base64.decode(verifier.getString("salt"), Base64.NO_WRAP))
+        val ok = MessageDigest.isEqual(expected, actual)
+        val failures = if (ok) 0 else verifier.optInt("failures") + 1
+        verifier.put("failures", failures % 5).put("until", if (failures == 5) now() + 60000 else 0L)
+        preferences.write(2, flags.toString())
+        if (ok) localProfile = person
+        ok
     }
 
     private fun expireProofs() {
@@ -37,30 +74,37 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         proofs.entries.removeAll { (_, proof) -> (proof.take(13).toLongOrNull() ?: 0) <= time }
     }
 
-    fun bearer(token: String) = synchronized(proofs) {
+    fun bearer(token: String) = synchronized(DownloadStore.lock) {
         expireProofs()
         if (token == pairing) token + proofs.values.joinToString("") { ".$it" } else token
     }
 
     // A profile returned without a lock may have been opened by the supplied proof.
     // Never turn that temporary access into a persistent offline permission.
-    fun rememberLocks(token: String, sent: String, response: JSONObject) = synchronized(proofs) {
+    fun rememberLocks(token: String, sent: String, response: JSONObject) = synchronized(DownloadStore.lock) {
         check(deviceToken() == token && bearer(token) == sent)
         val profiles = response.getJSONArray("profiles")
-        val flags = JSONObject()
+        val members = JSONObject()
+        val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
         for (i in 0 until profiles.length()) {
             val profile = profiles.getJSONObject(i)
             val person = profile.getString("person")
+            members.put(person, true)
             if (profile.optBoolean("locked")) proofs.remove(person)
-            flags.put(person, profile.optBoolean("locked") || person in proofs)
+            if (!profile.optBoolean("locked") && person !in proofs) flags.put(person, false)
+            else if (flags.optJSONObject(person) == null) flags.put(person, true)
         }
-        proofs.keys.retainAll(flags.keys().asSequence().toSet())
+        proofs.keys.removeAll { !members.has(it) }
+        preferences.write(3, members.toString())
+        stopRevoked()
+        val jobs = downloads.jobs()
+        if (jobs.removeAll { !members.has(it.getString("person")) }) downloads.saveJobs(jobs)
         preferences.write(2, flags.toString())
     }
 
-    fun locked(person: String) = synchronized(proofs) {
+    fun locked(person: String) = synchronized(DownloadStore.lock) {
         expireProofs()
-        person !in proofs && preferences.read(2)?.let { JSONObject(it).optBoolean(person, true) } != false
+        person != localProfile && person !in proofs && preferences.read(2)?.let { JSONObject(it).optBoolean(person, true) } != false
     }
 
     fun deviceToken() = preferences.read(0)
@@ -73,13 +117,47 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     fun localFile(person: String, film: String) =
         if (locked(person)) null else downloads.file(person, film)
 
+    // Before the first roster (including upgrades), the server still checks every request.
+    fun member(person: String) = preferences.read(3)?.let { JSONObject(it).has(person) } ?: true
+
+    fun authorized(token: String, body: JSONObject?): Boolean {
+        if (token != deviceToken()) return false
+        if (body == null) return true
+        val members = preferences.read(3)?.let(::JSONObject) ?: return true
+        if (body.has("person") && !members.has(body.getString("person"))) return false
+        body.optJSONArray("attendees")?.let { attendees ->
+            for (i in 0 until attendees.length()) if (!members.has(attendees.getString(i))) return false
+        }
+        body.optJSONArray("viewers")?.let { viewers ->
+            for (i in 0 until viewers.length()) if (!members.has(viewers.getJSONObject(i).getString("person"))) return false
+        }
+        return true
+    }
+
+    private class OnlineOperation(val allowed: () -> Boolean, val cancel: () -> Unit)
+
+    fun monitor(token: String, body: JSONObject, cancel: () -> Unit): AutoCloseable? = synchronized(DownloadStore.lock) {
+        if (!authorized(token, body)) return null
+        val operation = OnlineOperation({ authorized(token, body) }, cancel)
+        operations.add(operation)
+        AutoCloseable { synchronized(DownloadStore.lock) { operations.remove(operation) } }
+    }
+
+    private fun stopRevoked() {
+        for (operation in operations.toList()) {
+            if (!operation.allowed() && operations.remove(operation)) operation.cancel()
+        }
+    }
+
     fun beginDownload(token: String, film: Download) =
-        downloads.Pending(film) { token == deviceToken() }
+        downloads.Pending(film) { token == deviceToken() && member(film.person) }
 
     fun revoke(token: String) = synchronized(DownloadStore.lock) {
         if (token == deviceToken()) {
-            lockProfiles()
+            proofs.clear()
+            pairing = null
             preferences.write(0, null)
+            stopRevoked()
             downloads.saveJobs(emptyList())
             check(downloads.discardInterrupted())
         }
@@ -92,14 +170,19 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     fun signOut() = synchronized(DownloadStore.lock) {
         lockProfiles()
         preferences.write(2, null)
-        downloads.clear()
+        preferences.write(3, null)
         preferences.write(0, null)
+        stopRevoked()
+        downloads.clear()
     }
 
     fun pair(token: String) = synchronized(DownloadStore.lock) {
         check(deviceToken() == null && downloads.profiles().isEmpty()) { "Sign out before replacing this pairing" }
         check(downloads.discardInterrupted())
         downloads.saveJobs(emptyList())
+        lockProfiles()
+        preferences.write(2, null)
+        preferences.write(3, null)
         preferences.write(0, token)
     }
 
@@ -138,7 +221,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                 if (deviceToken() != token) return
                 val viewer = viewers.getJSONObject(i)
                 val person = viewer.getString("person")
-                if (person in blocked) {
+                if (person in blocked || !member(person)) {
                     i++
                     continue
                 }

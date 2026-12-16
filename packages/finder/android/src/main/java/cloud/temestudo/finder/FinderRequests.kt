@@ -15,7 +15,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (status !in 200..299) return response
         if (action == "perfis") store.rememberLocks(token, bearer, JSONObject(data))
         if (action != "desbloquear") return response
-        store.unlock(token, JSONObject(requireNotNull(body)).getString("person"), JSONObject(data).getString("unlock"))
+        val input = JSONObject(requireNotNull(body))
+        store.unlock(token, input.getString("person"), JSONObject(data).getString("unlock"), input.getString("pin"))
         runCatching { drain(token) }
         return status to "{}"
     }
@@ -29,14 +30,16 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             return
         }
         if (status in 200..299) store.rememberLocks(token, bearer, JSONObject(data))
-        else check(status == 401 || status == 410)
     }
 
     private fun send(action: String, token: String, bearer: String, body: String?): Pair<Int, String> {
+        val input = body?.let(::JSONObject)
+        if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
         return client.newCall(builder.build()).execute().use {
             store.revokeIfRejected(token, it.code)
+            if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
         }
     }
@@ -62,11 +65,14 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (film.quality != 0) body.put("quality", film.quality)
         val url = resolve(token, body).getString("url")
         val request = Request.Builder().url(url).build()
-        client.newCall(request).execute().use {
-            check(it.code == 200)
-            val media = requireNotNull(it.body)
-            val length = media.contentLength()
-            pending.copy(media.byteStream(), length) { size -> progress(size * 100 / length) }
+        val call = client.newCall(request)
+        checkNotNull(store.monitor(token, body, call::cancel)).use {
+            call.execute().use {
+                check(it.code == 200)
+                val media = requireNotNull(it.body)
+                val length = media.contentLength()
+                pending.copy(media.byteStream(), length) { size -> progress(size * 100 / length) }
+            }
         }
     }
 }
