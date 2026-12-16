@@ -1,0 +1,109 @@
+name: PC service
+# The Motor do filmes (#1938): its tests on Linux and Windows, the Windows
+# installer installed, run and removed, and, on a `motor-v<x.y.z>` tag, the
+# release whose installers the site links to (packages/finder/local-service.ts).
+'on':
+  pull_request:
+    paths:
+      - 'packages/pc-service/**'
+      - 'packages/finder/android/engine/pin.env'
+      - '.github/workflows/pc-service.yml'
+  push:
+    tags:
+      - 'motor-v*'
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: packages/pc-service/go.sum
+      - working-directory: packages/pc-service
+        run: |
+          go vet ./...
+          GOOS=windows go vet ./...
+          go test ./...
+      - name: Build
+        run: FILMES_MOTOR_VERSION=$(v=${GITHUB_REF_NAME#motor-v}; [[ $GITHUB_REF == refs/tags/motor-v* ]] && echo "$v" || echo 0.0.1) packages/pc-service/build.sh dist linux/amd64 linux/arm64
+      - name: Install, answer the site's origin only, uninstall
+        run: |
+          home=$(mktemp -d)
+          mkdir "$home/x" && tar -C "$home/x" -xzf dist/filmes-motor-linux-amd64.tar.gz
+          HOME=$home "$home/x/filmes-motor" install --no-start
+          test -f "$home/.config/autostart/filmes-motor.desktop"
+          HOME=$home "$home/.local/lib/filmes-motor/filmes-motor" run --no-tray &
+          for _ in $(seq 50); do [[ $(curl -sf http://127.0.0.1:11471/filmes) == *'"ready":true'* ]] && break; sleep 0.2; done
+          curl -sf -H 'Origin: https://finder.temestudo.cloud' http://127.0.0.1:11471/filmes
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:11471/filmes)" = 403
+          HOME=$home "$home/.local/lib/filmes-motor/filmes-motor" uninstall
+          wait
+          test ! -e "$home/.local/lib/filmes-motor"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motor-linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: packages/pc-service/go.sum
+      - working-directory: packages/pc-service
+        run: go test ./...
+      - run: dotnet tool install --global wix --version 5.0.2
+      - name: Build the MSI
+        run: FILMES_MOTOR_VERSION=$(v=${GITHUB_REF_NAME#motor-v}; [[ $GITHUB_REF == refs/tags/motor-v* ]] && echo "$v" || echo 0.0.1) packages/pc-service/build.sh dist windows/amd64
+      - name: Install, start, answer, uninstall
+        shell: pwsh
+        run: |
+          $msi = Resolve-Path dist/filmes-motor-windows-amd64.msi
+          Start-Process msiexec -Wait -ArgumentList "/i `"$msi`" /qn LAUNCH=0"
+          $dir = "$env:LOCALAPPDATA\Programs\filmes-motor"
+          if (-not (Test-Path "$dir\rivulet-engine.exe")) { throw 'not installed' }
+          $run = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).FilmesMotor
+          if ($run -ne "`"$dir\filmes-motor.exe`" run") { throw "Run key: $run" }
+          Start-Process "$dir\filmes-motor.exe" -ArgumentList 'run','--no-tray'
+          $status = $null
+          foreach ($i in 1..50) {
+            try { $status = Invoke-RestMethod http://127.0.0.1:11471/filmes; if ($status.ready) { break } } catch {}
+            Start-Sleep -Milliseconds 200
+          }
+          if (-not $status.ready) { throw 'service did not answer' }
+          try {
+            Invoke-WebRequest http://127.0.0.1:11471/filmes -Headers @{ Origin = 'https://evil.example' } | Out-Null
+            throw 'answered another origin'
+          } catch { if ($_.Exception.Response.StatusCode.value__ -ne 403) { throw } }
+          Start-Process msiexec -Wait -ArgumentList "/x `"$msi`" /qn"
+          if (Test-Path $dir) { throw 'not removed' }
+          if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).FilmesMotor) { throw 'Run key left' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motor-windows
+          path: dist/*.msi
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/motor-v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Motor do filmes ${GITHUB_REF_NAME#motor-v}" --notes 'O Motor do filmes para Windows e Linux (#1938).'
+        env:
+          GH_TOKEN: ${{ github.token }}
