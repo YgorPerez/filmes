@@ -150,7 +150,7 @@ async function expectManagementDenied(
   await services.getByRole('checkbox', { name: 'Netflix' }).first().check()
   await services.getByRole('button', { name: 'Salvar serviços' }).click()
   await expect(services).toHaveURL(/\/entrar/)
-  await devices.getByRole('button', { name: 'Desconectar TV' }).click()
+  await devices.getByRole('button', { name: 'Desconectar aparelho' }).click()
   await expect(devices).toHaveURL(/\/entrar/)
   await page.goto(casa)
   await expect(page).toHaveURL(/\/entrar/)
@@ -444,6 +444,9 @@ test(
       })
     }).toPass({ timeout: 10000 })
     await snap(page, info, 'approve', panel)
+    await panel.getByLabel('Código de administração').fill('ADM-INVALID')
+    await panel.getByRole('button', { name: 'Autorizar administração' }).click()
+    await expect(panel.getByRole('alert')).toContainText('Código inválido')
     await panel.getByLabel('Código de administração').fill(code)
     await panel.getByRole('button', { name: 'Autorizar administração' }).click()
     await expect(notice(page)).toHaveText(

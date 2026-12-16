@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 export function ApprovalForm({
   id,
@@ -13,6 +13,8 @@ export function ApprovalForm({
   field: string
   submit: (label: string) => ReactNode
 }) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const label = personal
     ? 'Autorizar minha Conta no aparelho'
     : 'Administrar no aparelho'
@@ -22,7 +24,35 @@ export function ApprovalForm({
         {label} {id.slice(-4).toUpperCase()}
       </summary>
       <form
+        onSubmit={async (event) => {
+          event.preventDefault()
+          if (busy) return
+          setBusy(true)
+          setError('')
+          const form = event.currentTarget
+          try {
+            const result = await fetch(form.action, {
+              method: 'POST',
+              body: new FormData(form),
+            })
+            if (
+              result.ok &&
+              result.redirected &&
+              new URL(result.url).origin === location.origin
+            ) {
+              location.assign(result.url)
+              return
+            }
+            setError(
+              'Código inválido ou expirado. Confira o aparelho e solicite outro código no Finder.',
+            )
+          } catch {
+            setError('Não foi possível enviar o código. Tente novamente.')
+          }
+          setBusy(false)
+        }}
         action="/api/tv/aprovar"
+
         method="post"
         className="flex flex-col gap-md"
       >
@@ -56,10 +86,15 @@ export function ApprovalForm({
             autoComplete="off"
           />
         </label>
-        {submit(
-          personal
-            ? 'Autorizar meu Perfil e Histórico'
-            : 'Autorizar administração',
+        {error && <p role="alert">{error}</p>}
+        {busy ? (
+          <p role="status">Autorizando…</p>
+        ) : (
+          submit(
+            personal
+              ? 'Autorizar meu Perfil e Histórico'
+              : 'Autorizar administração',
+          )
         )}
       </form>
     </details>

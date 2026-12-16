@@ -166,7 +166,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "administrar", "desbloquear", "perfis", "prateleiras", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida" ->
+                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
@@ -208,6 +208,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                 }
                 if (action == "perfis") {
+                    if (!result.has("deviceName")) runCatching {
+                        val name = android.provider.Settings.Global.getString(reactApplicationContext.contentResolver, "device_name")
+                            ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
+                        val input = JSONObject().put("name", name.take(48)).put("initial", true)
+                        val (code, reply) = requests.request("nome", requireNotNull(token), input.toString())
+                        if (code == 200) result.put("deviceName", JSONObject(reply).getString("deviceName"))
+                    }
                     result.put("membershipUrl", membershipUrl(result.getString("household"), reactApplicationContext.isTelevision()))
                 }
                 promise.resolve(result.toString())

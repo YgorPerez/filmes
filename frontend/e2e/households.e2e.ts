@@ -310,7 +310,7 @@ test('the TV QR survives Google login and the Casa can disconnect the TV', async
     })
   expect((await profiles()).status()).toBe(200)
   await snap(page, info, 'tv-connected')
-  await page.getByRole('button', { name: 'Desconectar TV' }).click()
+  await page.getByRole('button', { name: 'Desconectar aparelho' }).click()
   await expect(notice(page)).toHaveText('TV desconectada.')
   expect((await profiles()).status()).toBe(401)
 })

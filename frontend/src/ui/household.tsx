@@ -2114,7 +2114,7 @@ function householdTvs(household: HouseholdPage, self: string) {
       ) : (
         <DeviceList
           devices={household.tvs}
-          row={({ id, pairedOn, target }, suffix, command) => (
+          row={({ id, pairedOn, target, name }, suffix, command) => (
             <div key={id} className="flex flex-col gap-sm">
               <ValidatedForm
                 action="/tv"
@@ -2125,10 +2125,11 @@ function householdTvs(household: HouseholdPage, self: string) {
                 {(busy) => (
                   <>
                     <p>
-                      TV {suffix} · conectada em {shortDate(pairedOn)}
+                      {name ?? (target ? 'TV' : 'Aparelho')} · {suffix} ·
+                      conectado em {shortDate(pairedOn)}
                     </p>
                     <Button type="submit" variant="secondary" disabled={busy}>
-                      Desconectar TV
+                      {target ? 'Desconectar TV' : 'Desconectar aparelho'}
                     </Button>
                     {target && (
                       <BrowserCasting
