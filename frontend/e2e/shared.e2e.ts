@@ -206,6 +206,15 @@ test(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
     ).toBeVisible()
     await snap(page, info, 'profiles')
+    // The Finder is the room with the lights down on a light device too, as
+    // on the phone and the TV (#1949); the sign-in page before it is not.
+    await expect(
+      page.getByRole('heading', { name: 'Quem está assistindo?' }),
+    ).toHaveCSS('color', 'rgb(246, 239, 242)')
+    await expect(page.locator('[data-theme="dark"]').first()).toHaveCSS(
+      'background-color',
+      'rgb(19, 12, 16)',
+    )
     await checkProfileShelves(page, info)
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),

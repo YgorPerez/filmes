@@ -61,6 +61,14 @@
   --color-on-swipe-like: #ffffff;
   --color-swipe-dislike: #b85c00;
   --color-on-swipe-dislike: #ffffff;
+  /* The viewer's subtitle colours (DESIGN.md): the same over the video in
+   * both themes, on the web and in the Finder app. */
+  --color-subtitle-white: #ffffff;
+  --color-subtitle-yellow: #ffeb3b;
+  --color-subtitle-cyan: #4dd0e1;
+  --color-subtitle-green: #8bc34a;
+  /* What edges a subtitle over a bright frame. */
+  --color-subtitle-edge: #000000;
 
   /* One family (Archivo, variable in weight and width): the width axis
    * carries the hierarchy, condensed for titles, normal for reading. */

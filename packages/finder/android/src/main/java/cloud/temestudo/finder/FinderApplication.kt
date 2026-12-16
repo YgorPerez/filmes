@@ -33,7 +33,7 @@ class MainActivity : ReactActivity() {
         val density = resources.displayMetrics.density
         val outline = GradientDrawable().apply {
             cornerRadius = 10 * density
-            setStroke((3 * density).toInt(), 0xfff6eff2.toInt())
+            setStroke((3 * density).toInt(), token(R.color.finder_fg))
         }
         // React can give a view focus before its first layout or before it becomes clickable.
         var outlined: View? = null

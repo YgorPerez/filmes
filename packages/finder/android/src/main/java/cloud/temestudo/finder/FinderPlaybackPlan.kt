@@ -15,7 +15,8 @@ data class FinderPlaybackPlan(
     val subtitleLanguage: String,
     val subtitlesOnlyWhenAudioDiffers: Boolean,
     val subtitleSizePercent: Int,
-    val subtitleTextColor: Int
+    /** A `finder_subtitle_*` colour resource (DESIGN.md: the same over the video in any theme). */
+    val subtitleColor: Int
 ) {
     /** The player's second audio choice; none when it repeats the first. */
     val secondaryAudioLanguage: String?
@@ -33,12 +34,12 @@ data class FinderPlaybackPlan(
                     "large" -> 130
                     else -> 100
                 },
-                subtitleTextColor = when (chooser.getString("subtitleStyle")) {
-                    "yellow" -> 0xFFFFEB3B
-                    "cyan" -> 0xFF4DD0E1
-                    "green" -> 0xFF8BC34A
-                    else -> 0xFFFFFFFF
-                }.toInt()
+                subtitleColor = when (chooser.getString("subtitleStyle")) {
+                    "yellow" -> R.color.finder_subtitle_yellow
+                    "cyan" -> R.color.finder_subtitle_cyan
+                    "green" -> R.color.finder_subtitle_green
+                    else -> R.color.finder_subtitle_white
+                }
             )
         }
 

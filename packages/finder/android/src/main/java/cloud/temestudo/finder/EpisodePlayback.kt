@@ -118,8 +118,8 @@ fun FinderPlaybackPlan.episodeView(context: Context) = PlayerView(context).apply
     val view = requireNotNull(subtitleView)
     view.setApplyEmbeddedStyles(false)
     view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizePercent / 100f)
-    view.setStyle(CaptionStyleCompat(subtitleTextColor, Color.TRANSPARENT, Color.TRANSPARENT,
-        CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null))
+    view.setStyle(CaptionStyleCompat(context.token(subtitleColor), Color.TRANSPARENT, Color.TRANSPARENT,
+        CaptionStyleCompat.EDGE_TYPE_OUTLINE, context.token(R.color.finder_subtitle_edge), null))
 }
 
 internal data class Track(val group: Tracks.Group, val index: Int) {

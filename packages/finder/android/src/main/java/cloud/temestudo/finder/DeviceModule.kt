@@ -190,7 +190,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 when (action) {
                     "codigo" -> {
-                        val screen = pairingScreen(result, reactApplicationContext.isTelevision())
+                        val screen = pairingScreen(result, reactApplicationContext.isTelevision(), reactApplicationContext)
                         pending = result.getString("pollToken")
                         promise.resolve(screen.toString())
                         return@execute

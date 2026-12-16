@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { theme } from './theme'
 import { Text, View, Switch } from 'react-native'
 import type { Download } from './client'
 
@@ -71,7 +72,10 @@ export function Library({
             <Text style={label}>{title}</Text>
             <Text
               accessibilityLiveRegion="polite"
-              style={{ ...body, color: '#ffcb6b' }}
+              style={{
+                ...body,
+                color: failed ? theme.color.error : theme.color.markInk,
+              }}
             >
               {progress === 'wifi'
                 ? 'Conecte-se ao Wi-Fi.'
@@ -189,7 +193,10 @@ export function DownloadOptions({
         run={() => void start()}
       />
       {!!error && (
-        <Text accessibilityRole="alert" style={{ ...label, color: '#ffcb6b' }}>
+        <Text
+          accessibilityRole="alert"
+          style={{ ...label, color: theme.color.error }}
+        >
           {error}
         </Text>
       )}
