@@ -92,11 +92,11 @@ await test('a ready TV accepts one film selection and disconnect clears permissi
   const sent: object[] = []
   const remote = liveController((frame) => sent.push(frame))
   remote.receive({ type: 'ready', nonce: 'first' })
-  remote.start('tt9000102')
-  remote.start('tt9000103')
+  remote.cast({ film: 'tt9000102' })
+  remote.cast({ film: 'tt9000103' })
   remote.receive({ type: 'ready', nonce: 'second' })
   remote.receive({ type: 'closed' })
-  remote.start('tt9000103')
+  remote.cast({ film: 'tt9000103' })
   assert.deepEqual(sent, [{ type: 'start', film: 'tt9000102', nonce: 'first' }])
 })
 
@@ -1108,7 +1108,7 @@ await test('an episode replacement can be confirmed during the next offer', asyn
     duration: 60000,
   }
   remote.receive(first)
-  const confirm = remote.cast({ film: 'tt9000102', title: 'Filme' })
+  const confirm = remote.cast({ film: 'tt9000102' })
   remote.receive({ ...first, playing: false, countdown: true, nonce: 'b' })
   confirm?.()
   assert.deepEqual(sent, [{ type: 'replace', film: 'tt9000102', nonce: 'b' }])

@@ -58,7 +58,7 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       ready = frame.type === 'ready' ? frame.nonce : undefined
       received = now()
     },
-    cast({ film, item }: CastTitle) {
+    cast({ film, item }: Pick<CastTitle, 'film' | 'item'>) {
       const target = item
         ? {
             film,
@@ -79,11 +79,6 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
         if (!current) return
         send({ type: 'replace', ...target, nonce: current.nonce })
       }
-    },
-    start(film: string) {
-      if (!ready || now() - received >= 10000) return
-      send({ type: 'start', film, nonce: ready })
-      ready = undefined
     },
     command(
       basis: Playback | undefined,
@@ -136,19 +131,17 @@ export function playbackButtons(
   state: Playback,
   remote: ReturnType<typeof liveController>,
 ) {
-  const next = {
-    label: 'Próximo episódio',
-    run: () => remote.command(state, 'next'),
+  function action(
+    label: string,
+    type: Parameters<typeof remote.command>[1],
+    value?: number,
+  ) {
+    return { label, run: () => remote.command(state, type, value) }
   }
+  const next = action('Próximo episódio', 'next')
   if (state.countdown !== undefined)
     return state.countdown
-      ? [
-          {
-            label: 'Cancelar contagem',
-            run: () => remote.command(state, 'cancel'),
-          },
-          next,
-        ]
+      ? [action('Cancelar contagem', 'cancel'), next]
       : [next]
   function choices(
     type: 'source' | 'audio' | 'subtitles',
@@ -156,32 +149,23 @@ export function playbackButtons(
     values: number[] = [],
     selected?: number,
   ) {
-    return values.map((n) => ({
-      label:
+    return values.map((n) =>
+      action(
         (n ? label + ' ' + n : 'Sem legendas') +
-        (n === selected ? ' · atual' : ''),
-      run: () => remote.command(state, type, n),
-    }))
+          (n === selected ? ' · atual' : ''),
+        type,
+        n,
+      ),
+    )
   }
   return [
-    {
-      label: 'Voltar 10 s',
-      run: () =>
-        remote.command(state, 'seek', Math.max(0, state.position - 10000)),
-    },
-    {
-      label: state.playing ? 'Pausar' : 'Reproduzir',
-      run: () => remote.command(state, state.playing ? 'pause' : 'play'),
-    },
-    {
-      label: 'Avançar 10 s',
-      run: () =>
-        remote.command(
-          state,
-          'seek',
-          Math.min(state.duration, state.position + 10000),
-        ),
-    },
+    action('Voltar 10 s', 'seek', Math.max(0, state.position - 10000)),
+    state.playing ? action('Pausar', 'pause') : action('Reproduzir', 'play'),
+    action(
+      'Avançar 10 s',
+      'seek',
+      Math.min(state.duration, state.position + 10000),
+    ),
     ...choices('source', 'Fonte', state.sources, state.source),
     ...choices('audio', 'Áudio', state.audio, state.selectedAudio),
     ...choices(

@@ -211,7 +211,9 @@ function PhoneRemote({
       )}
       {frame.type === 'ready' &&
         (film ? (
-          action('Assistir na TV · ' + film.title, () => remote.start(film.id))
+          action('Assistir na TV · ' + film.title, () =>
+            remote.cast({ film: film.id }),
+          )
         ) : (
           <Text style={label}>Escolha um filme para assistir na TV.</Text>
         ))}

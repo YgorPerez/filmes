@@ -26,8 +26,9 @@ type Picker = {
   failed?: boolean
 }
 
+const emptyPicker: Picker = {}
 export function Casting(props: CastProps) {
-  const [picker, setPicker] = useState<Picker>({})
+  const [picker, setPicker] = useState(emptyPicker)
   return castPanel(props, picker, setPicker)
 }
 
@@ -37,7 +38,7 @@ function castPanel(
   setPicker: (next: Picker) => void,
 ) {
   const { pending, titles, query = '', failed, limit = 12 } = picker
-  const close = () => setPicker({})
+  const close = () => setPicker(emptyPicker)
   function browse() {
     void load().then(
       (titles) => setPicker({ titles }),
@@ -184,9 +185,7 @@ function browserSession(setControl: (control: BrowserControl) => void) {
   let socket: WebSocket | undefined
   const disconnect = () => socket?.close()
   function connect(household: string, person: string, id: string) {
-    const ws = new WebSocket(
-      location.origin.replace(/^http/, 'ws') + '/api/tv/ao-vivo',
-    )
+    const ws = new WebSocket('/api/tv/ao-vivo')
     disconnect()
     socket = ws
     const remote = liveController((message) => {

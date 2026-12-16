@@ -208,9 +208,9 @@ test('Casa controls ask this TV and follow its actual position', async ({
     expect(await tv.next()).toEqual({ type: 'next', generation: 2, sample: 5 })
     tv.send({ ...episode, generation: 3, sample: 1 })
     await panel.getByRole('button', { name: 'Escolher título' }).click()
-    await panel.getByRole('searchbox').fill('Sal e Ferrugem')
+    await panel.getByRole('searchbox').fill('Maré Baixa')
     await panel
-      .getByRole('button', { name: /Assistir na TV · Sal e Ferrugem/ })
+      .getByRole('button', { name: /Assistir na TV · Maré Baixa/ })
       .click()
     await expect(
       panel.getByRole('button', { name: 'Substituir na TV' }),
@@ -449,7 +449,7 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     tv.send({ type: 'approve', controller })
     tv.send({ type: 'ready', generation: 0, sample: 1 })
     remote.receive((await phone.next()) as RemoteFrame)
-    remote.start(film)
+    remote.cast({ film })
     const start = await tv.next()
     expect(start).toMatchObject({ type: 'start', film })
     const source = await page.request.post('/api/tv/resolver', {
@@ -737,7 +737,7 @@ test('the approved phone starts a film without replacing the TV viewer', async (
     tv.send({ type: 'approve', controller })
     tv.send({ type: 'ready', generation: 0, sample: 1 })
     remote.receive((await phone.next()) as RemoteFrame)
-    remote.start('tt9000102')
+    remote.cast({ film: 'tt9000102' })
     expect(await tv.next()).toEqual({
       type: 'start',
       film: 'tt9000102',
