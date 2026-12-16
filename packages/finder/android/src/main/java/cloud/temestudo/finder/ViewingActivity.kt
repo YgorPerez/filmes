@@ -704,7 +704,7 @@ open class ViewingActivity : Activity() {
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
-        body.put("qualities", true)
+        body.put("qualities", true).put("maxResolution", store.quality().maxResolution)
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true)
         fun accept(response: JSONObject?) {
@@ -728,6 +728,7 @@ open class ViewingActivity : Activity() {
                         "addon_unavailable" -> "As fontes de torrent não responderam. Tente novamente."
                         "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
                         "no_source" -> "Nenhuma fonte disponível para este título."
+                        "age_rating" -> "Este título passa da classificação do perfil infantil."
                         else -> if (episode == null) "Não foi possível reproduzir o filme." else "Não foi possível reproduzir o episódio."
                     }
                     sourceLabel(failed = true)

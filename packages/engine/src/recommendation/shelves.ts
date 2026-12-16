@@ -317,6 +317,33 @@ export const shelves = (
     return first
   })
 
+/** Her shelves with only the films `allowed` keeps, each first page
+ * filled from the rest of the shelf; a shelf left empty goes (#1957). */
+export const allowedShelves = <E, R>(
+  request: ShelvesRequest,
+  allowed: (
+    ids: ReadonlyArray<string>,
+  ) => Effect.Effect<ReadonlySet<string>, E, R>,
+): Effect.Effect<
+  Shelves,
+  EngineError | SqliteError | E,
+  EngineServices | Run | R
+> =>
+  Effect.gen(function* () {
+    const out = yield* fullShelves(request)
+    const ids = out.shelves.flatMap((shelf) => shelf.films.map((f) => f.id))
+    const kept = yield* allowed([...new Set(ids)])
+    return {
+      ...out,
+      shelves: out.shelves.flatMap((shelf) => {
+        const films = shelf.films.filter((film) => kept.has(film.id))
+        if (!films.length) return []
+        const page = films.slice(0, firstPage(shelf.key))
+        return [{ ...shelf, films: page, total: films.length }]
+      }),
+    }
+  })
+
 /** A page of one of her shelves (#1479), from `cursor` on, in the order
  * of `shelves`: its first page with `cursor` 0 and `size` 12 is the row
  * the home opens on. A shelf she has none of today is `not_found`. */
