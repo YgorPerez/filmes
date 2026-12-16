@@ -33,6 +33,11 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await iara.click()
   await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
   await iara.click()
+  await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
+  await iara.click()
+  await iara.click()
+  await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Quem escolhe · Bruno' }).click()
   await snap(page, info, 'picker-group')
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await expect(
@@ -261,6 +266,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   await page.getByRole('button', { name: 'Iara', exact: true }).click()
   await page.getByRole('button', { name: 'Teo', exact: true }).click()
+  await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),

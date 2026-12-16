@@ -129,6 +129,7 @@ async function checkGroupUnlock(
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   for (const name of [/Bruno.*PIN/, /Iara.*PIN/])
     await page.getByRole('button', { name }).click()
+  await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await page.getByLabel('PIN de Bruno').fill('1357')
   await page.getByRole('button', { name: 'Desbloquear' }).click()

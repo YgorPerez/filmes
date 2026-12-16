@@ -798,8 +798,7 @@ function currentPositionUpdate(
   )
 }
 
-// The first selected viewer supplies the starting point. A stale report
-// for any attendee rejects the whole write, including after completion.
+// Revisions always follow attendee order, independent of the starting point.
 export const tvPosition = Effect.fnUntraced(function* (
   access: PlaybackAccess,
   attendees: readonly string[],
@@ -807,27 +806,27 @@ export const tvPosition = Effect.fnUntraced(function* (
   position?: number,
   expected?: readonly number[],
   session?: string,
+  chooser = attendees[0],
 ) {
   return yield* (yield* DataStore).transaction(
     { author: ENGINE_AUTHOR, message: 'TV playback position' },
     (db) =>
       Effect.gen(function* () {
         const { h, members } = yield* playbackGroup(access, attendees, session)
-        if (!/^tt\d{7,10}$/.test(film)) return yield* invalid()
+        const index = attendees.indexOf(chooser)
+        if (index < 0 || !/^tt\d{7,10}$/.test(film)) return yield* invalid()
         yield* targetLabel(db, film)
-        const viewers = attendees.map((slug) =>
-          members.find((p) => p.slug === slug)!,
-        )
+        const byId = new Map(members.map((p) => [p.slug, p]))
+        const viewers = attendees.map((id) => byId.get(id)!)
         const saved = viewers.map((p) =>
           p.playbackPositions?.find((entry) => entry.film === film),
         )
+        const start = saved[index]
         const revisions = saved.map((entry) => entry?.revision ?? 0)
-        if (position === undefined)
-          return {
-            film,
-            position: saved[0]?.household === h.slug ? saved[0].position : 0,
-            revisions,
-          }
+        if (position === undefined) {
+          const ms = start?.household === h.slug ? start.position : 0
+          return { film, position: ms, revisions }
+        }
         if (!currentPositionUpdate(position, expected, revisions))
           return yield* invalid()
         const next = revisions.map((value) => value + 1)

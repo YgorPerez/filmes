@@ -365,7 +365,7 @@ async function startGroupFilm(
     engine.run(pairTv(household), { owner: 'bruno' }),
   )
   await engineRun((engine) =>
-    engine.run(tvPosition(deviceToken, ['iara'], film, 12000, [0])),
+    engine.run(tvPosition(deviceToken, ['teo'], film, 12000, [0])),
   )
   const group = { household, film, session, attendees: ['iara', 'teo'] }
   const unresolved = await page.request.post('/api/casa/posicao', {
@@ -378,7 +378,7 @@ async function startGroupFilm(
   await play.click()
   expect((await resolver).postDataJSON()).toMatchObject(group)
   expect((await read).request().postDataJSON()).toEqual(group)
-  const revisions = [1, 0]
+  const revisions = [0, 1]
   expect(await (await read).json()).toEqual({
     film,
     position: 12000,
@@ -474,6 +474,7 @@ async function selectGroup(page: Page, names: string[], explore: boolean) {
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   for (const name of names)
     await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'Quem escolhe · Teo' }).click()
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   if (explore) {
     await page.getByRole('link', { name: 'Explorar' }).click()

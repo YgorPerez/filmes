@@ -383,12 +383,12 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     await report()
   }
   try {
-    const attendees = ['bruno', 'iara']
+    const attendees = ['iara', 'bruno']
     tv.send({ type: 'host', household, attendees })
     const { id } = await tv.next()
-    phone.send({ type: 'list', household, person: 'bruno' })
+    phone.send({ type: 'list', household, person: 'teo' })
     expect(await phone.next()).toMatchObject({ ids: [id] })
-    phone.send({ type: 'request', household, id, person: 'bruno' })
+    phone.send({ type: 'request', household, id, person: 'teo' })
     const { controller } = await tv.next()
     await phone.next()
     tv.send({ type: 'approve', controller })
@@ -418,10 +418,10 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
       return Math.round(video.currentTime * 1000)
     }, url)
     const paused = {
-      attendees,
+      attendees: ['bruno'],
       film,
       position: phonePosition,
-      revisions: [0, 0],
+      revisions: [0],
     }
     expect(
       (
@@ -433,13 +433,19 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     ).toBe(true)
     const checkpoint = await page.request.post('/api/tv/posicao', {
       headers: tv.headers,
-      data: { attendees, film },
+      data: { attendees, film, chooser: 'bruno' },
     })
     const { position, revisions } = (await checkpoint.json()) as {
       position: number
       revisions: number[]
     }
     expect(position).toBe(7000)
+    expect(revisions).toEqual([0, 1])
+    const absent = await page.request.post('/api/tv/posicao', {
+      headers: tv.headers,
+      data: { attendees, film, chooser: 'teo' },
+    })
+    expect(absent.status()).toBe(400)
     await receiver.setContent('<video muted></video>')
     await receiver.locator('video').evaluate(
       async (video: HTMLVideoElement, { url, position }) => {
@@ -499,6 +505,11 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
         })
       ).ok(),
     ).toBe(false)
+    const sender = await page.request.post('/api/tv/posicao', {
+      headers: phone.headers,
+      data: { attendees: ['teo'], film },
+    })
+    expect(await sender.json()).toMatchObject({ position: 0, revisions: [0] })
     expect((await client.shelf('iara'))?.unfinished).toMatchObject([
       { id: film, position: 15000 },
     ])

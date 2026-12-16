@@ -1857,6 +1857,16 @@ function positionRevisions(value: unknown) {
   return Array.isArray(value) && value.every(validOffset) ? value : undefined
 }
 
+function positionViewers({
+  person,
+  attendees = [person],
+  chooser,
+}: Record<string, unknown>) {
+  if (!strings(attendees)) return null
+  if (chooser !== undefined && typeof chooser !== 'string') return null
+  return { attendees, chooser }
+}
+
 async function reportPosition(
   engine: Engine,
   access: string | BrowserAccess | { household: string },
@@ -1865,14 +1875,16 @@ async function reportPosition(
   session?: string,
 ) {
   if (body.season !== undefined || body.episode !== undefined) return invalid()
-  const { film, position, revisions, person, attendees = [person] } = body
+  const { film, position, revisions } = body
   const expected = positionRevisions(revisions)
-  if (typeof film !== 'string' || !strings(attendees)) return invalid()
+  const viewers = positionViewers(body)
+  if (typeof film !== 'string' || !viewers) return invalid()
+  const { attendees, chooser } = viewers
   if (position !== undefined && !(validOffset(position) && expected))
     return invalid()
   return result(
     await engine.run(
-      tvPosition(access, attendees, film, position, expected, session),
+      tvPosition(access, attendees, film, position, expected, session, chooser),
       owner ? { owner: owner.person } : undefined,
     ),
   )
@@ -2131,10 +2143,13 @@ const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
-type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>>
+type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
+  chooser: string
+}
 type SharedSession = {
   access: BrowserAccess & { proofs: Map<string, string> }
   primary?: string
+  pendingChooser?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
   playing: Map<string, string>
@@ -2149,8 +2164,9 @@ function sharedSession(request: Request) {
 async function openGroup(
   access: BrowserAccess,
   attendees: string[],
-  explore?: string,
+  query: string | null,
 ) {
+  const explore = query ?? undefined
   const filters = Object.fromEntries(new URLSearchParams(explore))
   if (
     explore !== undefined &&
@@ -2184,16 +2200,21 @@ async function chooseGroup(entry: SharedSession, form: FormData) {
     return sharedRedirect('/perfis?erro=perfis')
   if (people.length === 1)
     return sharedRedirect('/perfis?pessoa=' + encodeURIComponent(people[0]!))
-  return filteredGroup(entry, people, form.get('explorar') ?? undefined)
+  const chooser = form.get('escolha')
+  if (typeof chooser !== 'string' || !people.includes(chooser))
+    return sharedRedirect('/perfis?erro=perfis')
+  return filteredGroup(entry, people, form, chooser)
 }
 
 async function filteredGroup(
   entry: SharedSession,
   people: string[],
-  explore: FormDataEntryValue | undefined,
+  form: FormData,
+  chooser: string,
 ) {
+  const explore = form.get('explorar')
   if (
-    explore !== undefined &&
+    explore !== null &&
     (typeof explore !== 'string' || explore.length > 8000)
   )
     return sharedRedirect('/perfis?erro=perfis')
@@ -2204,11 +2225,13 @@ async function filteredGroup(
     profiles.exitCode === 0 &&
     selectedProfiles(people, profiles.output.profiles)
   if (!viewers) return sharedRedirect('/perfis?erro=perfis')
-  if (viewers.some((p) => p.locked))
-    return sharedRedirect(profilePath(primary, explore ?? null))
+  if (viewers.some((p) => p.locked)) {
+    entry.pendingChooser = chooser
+    return sharedRedirect(profilePath(primary, explore))
+  }
   const group = await openGroup(entry.access, people, explore)
   if (!group) return sharedRedirect('/perfis?erro=perfis')
-  return storeGroup(entry, group)
+  return storeGroup(entry, { ...group, chooser })
 }
 
 function storeGroup(entry: SharedSession, group: StoredGroup) {
@@ -2344,14 +2367,16 @@ function selectProfiles(entry: SharedSession, primary: string) {
   if (entry.primary !== primary) {
     entry.access.proofs.clear()
     entry.primary = primary
+    entry.pendingChooser = undefined
   }
 }
 
-function groupSelection<T>(group: StoredGroup, viewers: T[]) {
-  const shelves = [
-    { slug: 'grupo', title: 'Para ver juntos', films: group.films },
-  ]
-  return { viewers, session: group.session, page: undefined, shelves }
+function discoveryAttendees(
+  group: StoredGroup | undefined,
+  person: string,
+  others?: string,
+) {
+  return group?.attendees ?? [person, ...(others?.split(',') ?? [])]
 }
 
 export async function householdView(
@@ -2376,6 +2401,8 @@ export async function householdView(
   const locked = viewers.find((p) => p.locked)
   if (locked) return { ...picker, locked }
   if (!group && attendees.length > 1) return picker
+  const chooser = group?.chooser ?? person
+  const selection = { viewers, session, chooser, page: undefined }
   if (group) {
     if (!matchesExplore(group, viewers, person, explore)) return picker
     const current = await engine.run(
@@ -2383,8 +2410,9 @@ export async function householdView(
     )
     if (current.exitCode !== 0) return picker
     if (explore === undefined) {
-      const selected = groupSelection(group, viewers)
-      return { ...casa, selected }
+      const { films } = group
+      const row = { slug: 'grupo', title: 'Para ver juntos', films }
+      return { ...casa, selected: { ...selection, shelves: [row] } }
     }
   }
   if (explore !== undefined) {
@@ -2394,15 +2422,12 @@ export async function householdView(
     const page = await discovery(engine, person, filters, casa, group)
     if (page === false) return picker
     if (page && 'locked' in page) return { ...picker, locked: page.locked }
-    const ids = group?.attendees ?? [
-      person,
-      ...(filters.grupo?.split(',') ?? []),
-    ]
+    const ids = discoveryAttendees(group, person, filters.grupo)
     entry.discovery = { attendees: ids, session }
     const groupShelf = group !== undefined && group.explore === undefined
     return {
       ...casa,
-      selected: { viewers, session, shelves: [], page, groupShelf },
+      selected: { ...selection, shelves: [], page, groupShelf },
     }
   }
   const result = await engine.run(
@@ -2410,7 +2435,7 @@ export async function householdView(
   )
   if (result.exitCode !== 0) return null
   const shelves = result.output.shelves.filter((row) => row.slug !== 'series')
-  return { ...casa, selected: { viewers, session, shelves, page: undefined } }
+  return { ...casa, selected: { ...selection, shelves } }
 }
 
 // A shelf can enter Explore without another POST. A filtered Session
@@ -2477,7 +2502,7 @@ async function sharedPlayback(request: Request, action: string) {
     return reportPosition(
       appEngine(),
       entry.access,
-      body,
+      { ...body, chooser: entry.groups.get(selection.session)?.chooser },
       undefined,
       selection.session,
     )
@@ -2582,12 +2607,8 @@ async function unlockSharedProfile(
     return sharedRedirect(path + '&erro=' + error)
   }
   entry.access.proofs.set(person, checked)
-  if (!session && primary.includes(','))
-    return filteredGroup(
-      entry,
-      primary.split(','),
-      form.get('explorar') ?? undefined,
-    )
+  if (!session && primary.includes(',') && entry.pendingChooser)
+    return filteredGroup(entry, primary.split(','), form, entry.pendingChooser)
   return sharedRedirect(path)
 }
 

@@ -1258,22 +1258,20 @@ test('Casa browser binds the full group to its own session and saves every posit
   await refuses(f.run(tvPosition(browser, attendees, film, 123, [0, 0], '')))
   await refuses(f.run(tvWatched(browser, film, viewers, undefined, '')))
   await f.ok(tvTonight(browser, session, film, attendees))
-  const group = (position?: number, expected?: number[]) =>
-    tvPosition(
-      browser,
-      attendees.toReversed(),
-      film,
-      position,
-      expected,
-      session,
-    )
+  const order = attendees.toReversed()
+  const group = (ms?: number, rev?: number[], who = 'vera') =>
+    tvPosition(browser, order, film, ms, rev, session, who)
+  const resume = (who: string) => group(undefined, undefined, who)
   await f.ok(tvPosition(browser, ['vera'], film, 123, [0], ''))
+  expect((await f.ok(resume('bruno'))).position).toBe(0)
+  await refuses(f.run(resume('iara')))
   expect(await f.ok(group())).toEqual({
     film,
     position: 123,
     revisions: [1, 0],
   })
   await f.ok(tvPosition(browser, ['bruno'], film, 456, [0], ''))
+  expect((await f.ok(resume('bruno'))).position).toBe(456)
   await refuses(f.run(group(0, [1, 0])))
   expect(await f.ok(group())).toEqual({
     film,

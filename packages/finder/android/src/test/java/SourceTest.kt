@@ -93,6 +93,17 @@ class SourceTest {
         assertNull(shadowOf(phone).resultIntent)
     }
 
+    @Test fun castKeepsTheTelevisionChooserAndViewers() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        intent.putExtra("viewing", """{"films":[],"household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
+        phone.receive(phone.state().put("type", "start").put("film", "tt9000102")
+            .put("chooser", "teo").put("attendees", org.json.JSONArray().put("teo")))
+        assertEquals("tt9000102", phone.request.getString("film"))
+        assertEquals("iara", phone.request.getString("chooser"))
+        assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
+    }
+
     @Test fun revokedTelevisionStopsAndIgnoresThePendingFallback() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
@@ -134,6 +145,8 @@ class SourceTest {
     }
 
     @Test fun qualityAndSourceShareTheCursorAndReturnTheLastPausedFilm() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
+        assertEquals("iara", phone.request.getString("chooser"))
         fun clip(n: Int, height: Int) = source(n).put("resolution", height)
             .put("qualities", org.json.JSONArray("[1080,480]"))
         assertTrue(phone.request.getBoolean("sources"))
@@ -161,7 +174,7 @@ class SourceTest {
         assertFalse(video.isPlaying)
         phone.finish()
         val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
-        assertEquals("bruno", result.getString("person"))
+        assertEquals("iara", result.getString("person"))
         assertEquals(17000, result.getInt("position"))
         assertEquals(1080, result.getInt("resolution"))
     }
