@@ -6,20 +6,16 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.view.Gravity
-import android.view.MotionEvent
 import android.widget.*
 import androidx.core.content.ContextCompat
 import java.util.UUID
 import org.json.JSONObject
 
+/** The phone's stage: it holds the title's Media3 view and the phone controls over it. */
 class PhoneVideo(
     private val host: Activity,
-    private val episode: () -> androidx.media3.ui.PlayerView? = { null },
-    private val allowed: () -> Boolean = { true },
-    private val changed: (PhoneVideo) -> Unit = {},
-    private val save: (Boolean) -> Unit = {}
-) : VideoView(host) {
-    private val transport = MediaController(host)
+    private val allowed: () -> Boolean = { true }
+) : FrameLayout(host) {
     val title = TextView(host).apply {
         typeface = cinemaFont("archivo-condensed-latin-800")
         textToken(R.dimen.finder_text_title_m)
@@ -38,14 +34,31 @@ class PhoneVideo(
         override fun onReceive(context: Context, intent: Intent) {
             if (!floating || Build.VERSION.SDK_INT < 26) return
             if (!allowed()) return
-            val media = episode()?.player
-            if (media != null) media.playWhenReady = !media.playWhenReady
-            else if (isPlaying) pause() else start()
+            val media = view?.player ?: return
+            media.playWhenReady = !media.playWhenReady
             refreshAction()
         }
     }
 
-    init { setMediaController(transport) }
+    /** The Media3 view of the title now on this stage. */
+    var view: androidx.media3.ui.PlayerView? = null
+        private set
+
+    fun show(next: androidx.media3.ui.PlayerView) {
+        view?.let { removeView(it) }
+        view = next
+        next.useController = !floating
+        next.setControllerVisibilityListener(androidx.media3.ui.PlayerView.ControllerVisibilityListener {
+            if (it == VISIBLE) showBar()
+        })
+        addView(next, 0, LayoutParams(-1, -1))
+    }
+
+    fun clear() {
+        view?.let { removeView(it) }
+        view = null
+        qualities(emptyList(), 0)
+    }
 
     fun screen(online: Boolean = true, select: (Int) -> Unit) = FrameLayout(host).apply {
         setBackgroundColor(token(R.color.finder_canvas))
@@ -98,7 +111,7 @@ class PhoneVideo(
                 text = "Janela flutuante"
                 isAllCaps = false
                 setOnClickListener {
-                    transport.hide()
+                    view?.hideController()
                     if (!runCatching { host.enterPictureInPictureMode(params()) }.getOrDefault(false))
                         Toast.makeText(host, "Janela flutuante indisponível.", Toast.LENGTH_SHORT).show()
                 }
@@ -110,7 +123,7 @@ class PhoneVideo(
         settings.addView(button, 0)
     }
 
-    private val playingNow get() = episode()?.player?.playWhenReady ?: isPlaying
+    private val playingNow get() = view?.player?.playWhenReady == true
     private val hideBar = Runnable { if (playingNow) bar.visibility = GONE }
 
     fun showBar() {
@@ -120,108 +133,12 @@ class PhoneVideo(
         bar.postDelayed(hideBar, 4000)
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_DOWN) showBar()
-        return super.onTouchEvent(event)
-    }
-
     private var choices = emptyList<Int>()
     fun qualities(options: List<Int>, resolution: Int) {
         showBar()
         choices = options
         quality.text = if (resolution > 0) "Qualidade · ${resolution}p" else "Qualidade"
         quality.visibility = if (options.any { it != resolution }) VISIBLE else GONE
-    }
-
-    private data class Playback(val source: JSONObject, val position: Int, val playing: Boolean)
-
-    private var prepared: JSONObject? = null
-    private var previous: Playback? = null
-    private var restoringPosition: Int? = null
-    private var completed = false
-    private var playbackVersion = 0
-    val switchTarget: Int? get() = playbackVersion.takeIf { canSwitch }
-
-    override fun pause() {
-        if (!allowed()) return
-        super.pause()
-        if (!isPlaying && !completed) save(false)
-        changed(this)
-    }
-
-    override fun start() {
-        if (!allowed()) return
-        super.start()
-        changed(this)
-        if (completed) {
-            completed = false
-            playbackVersion++
-        }
-    }
-
-    val resolution: Int get() = (prepared ?: previous?.source)?.optInt("resolution") ?: 0
-    val canSwitch: Boolean get() = prepared != null && !completed
-    val resultPosition: Int?
-        get() = when {
-            prepared == null -> previous?.position
-            completed -> 0
-            else -> restoringPosition ?: currentPosition.coerceAtLeast(0)
-        }
-
-    fun prepare(
-        source: JSONObject, resume: Int, playing: Boolean = true,
-        ready: (JSONObject, android.media.MediaPlayer) -> Unit = { _, _ -> },
-        complete: () -> Unit = { save(true) }, restoring: () -> Unit = {}, failed: () -> Unit
-    ) {
-        previous = prepared?.takeUnless { completed }?.let { Playback(it, requireNotNull(resultPosition), isPlaying) }
-        prepared = null
-        val last = previous
-        fun load(playback: Playback, fallback: Playback? = null) {
-            val source = playback.source
-            setOnErrorListener { _, _, _ ->
-                if (!allowed()) return@setOnErrorListener true
-                prepared = null
-                if (fallback != null && previous != null) {
-                    restoring()
-                    Toast.makeText(host, "Fonte indisponível.", Toast.LENGTH_SHORT).show()
-                    load(fallback)
-                } else {
-                    showBar()
-                    failed()
-                }
-                true
-            }
-            setOnPreparedListener {
-                if (!allowed()) return@setOnPreparedListener
-                playbackVersion++
-                prepared = source
-                restoringPosition = playback.position.takeIf { it > 0 }
-                it.setOnSeekCompleteListener {
-                    if (!allowed() || prepared !== source) return@setOnSeekCompleteListener
-                    restoringPosition = null
-                    if (!isPlaying && !completed) save(false)
-                }
-                it.setOnInfoListener { _, what, _ ->
-                    if (allowed() && what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) previous = null
-                    false
-                }
-                ready(source, it)
-                completed = false
-                qualities(source)
-                // VideoView applies its pending start after this listener returns.
-                post { refreshAction() }
-            }
-            setOnCompletionListener {
-                if (!allowed()) return@setOnCompletionListener
-                restoringPosition = null
-                completed = true
-                showBar()
-                complete()
-                refreshAction()
-            }
-            replaceSource(source.getString("url"), playback.position, playback.playing)
-        }
-        load(Playback(source, last?.position ?: resume, last?.playing ?: playing), last)
     }
 
     fun qualities(source: JSONObject) {
@@ -235,19 +152,11 @@ class PhoneVideo(
         if (allowed() && floating && Build.VERSION.SDK_INT >= 26) host.setPictureInPictureParams(params())
     }
 
-    fun replaceSource(url: String, position: Int = currentPosition, playing: Boolean = isPlaying) {
-        stopPlayback()
-        setVideoPath(url)
-        if (position > 0) seekTo(position)
-        if (playing) start()
-    }
-
     fun pictureMode(active: Boolean) {
         if (floating == active) return
         floating = active
-        episode()?.useController = !active
+        view?.useController = !active
         bar.visibility = if (active) GONE else VISIBLE
-        setMediaController(if (active) null else transport)
         if (active) ContextCompat.registerReceiver(host, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
         else {
             host.unregisterReceiver(receiver)

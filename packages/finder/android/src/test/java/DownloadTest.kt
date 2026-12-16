@@ -155,7 +155,7 @@ class DownloadTest {
         fun read(slot: Int): String? = if (slot == 2) """{"bruno":false}""" else null
     }
 
-    @Config(shadows = [UnprotectedProfile::class])
+    @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])
     @Test fun aYearLaterThePhoneStartsOnlyTheLocalFileWithNoGrant() {
         val store = DownloadStore(app)
         store.save(film, "clip".byteInputStream(), 4) {}
@@ -166,19 +166,23 @@ class DownloadTest {
         assertFalse(activity.isFinishing)
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
-        assertEquals(store.file("bruno", film.id)!!.absolutePath, shadowOf(video).videoPath)
-        assertTrue(video.isPlaying)
+        assertTrue(content.allViews.none { it is android.widget.VideoView })
+        val player = video.view!!.player!!
+        val path = store.file("bruno", film.id)!!.absolutePath
+        assertEquals(path, player.url)
+        assertTrue(player.playWhenReady)
         assertEquals(film.title, video.title.text)
         assertTrue(content.allViews.none { it is android.widget.Button && it.text.contains("Fonte") })
-        shadowOf(video).onPreparedListener.onPrepared(android.media.MediaPlayer())
-        video.seekTo(13000)
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        player.seekTo(13000)
         activity.finish()
         assertNull(shadowOf(activity).resultIntent)
-        assertTrue(shadowOf(video).onErrorListener.onError(android.media.MediaPlayer(), 1, 0))
+        PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("unplayable", null,
+            androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND))
         shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertEquals(store.file("bruno", film.id)!!.absolutePath, shadowOf(video).videoPath)
-        assertEquals("Não foi possível reproduzir o filme baixado.",
-            content.allViews.filterIsInstance<android.widget.TextView>().single { it !is android.widget.Button && it !== video.title }.text)
+        assertEquals(path, player.url)
+        assertTrue(content.allViews.filterIsInstance<android.widget.TextView>()
+            .any { it.visibility == android.view.View.VISIBLE && it.text == "Não foi possível reproduzir o filme baixado." })
     }
 
     @Test fun onlyCompleteFilmsSurviveRestartForTheirProfile() {

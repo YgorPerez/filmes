@@ -1,7 +1,6 @@
 package cloud.temestudo.finder
 
 import android.app.Application
-import android.media.MediaPlayer
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import org.json.JSONObject
@@ -10,10 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowMediaPlayer
-import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -58,21 +54,16 @@ class ViewingControlsTest {
     }
 
     @Test fun localFilmReplayRestoresRemotePauseAndProgress() {
-        val source = "file:///fixture.mp4"
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(source), ShadowMediaPlayer.MediaInfo(60000, 0))
-        val media = MediaPlayer()
+        val media = ExoPlayer.Builder(app).build()
         try {
-            media.setDataSource(source)
-            media.prepare()
-            media.start()
-            shadowOf(media).invokeCompletionListener()
+            media.setMediaSource(SilenceMediaSource(60_000_000))
+            media.seekTo(60000)
+            media.play()
             replay(LivePlayer(media, "tt9000102", 1))
-            shadowOf(media).invokeSeekCompleteListener()
-            assertEquals(0, media.currentPosition)
+            assertEquals(0L, media.currentPosition)
             media.seekTo(12000)
-            shadowOf(media).invokeSeekCompleteListener()
             remotePause()
-            assertFalse(media.isPlaying)
+            assertFalse(media.playWhenReady)
             assertEquals(listOf(0, 12000), positions)
         } finally {
             media.release()
@@ -83,7 +74,7 @@ class ViewingControlsTest {
         val media = ExoPlayer.Builder(app).build()
         try {
             controls = ViewingControls({}, { reports.add(controls.state()) })
-            val ready = { controls.episodeReady { LivePlayer(media, "tt9050701", 1, 2) } }
+            val ready = { controls.titleReady { LivePlayer(media, "tt9050701", 1, 2) } }
             media.play()
             val first = requireNotNull(ready())
             val stale = controls.state().put("type", "pause")
