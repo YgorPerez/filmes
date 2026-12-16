@@ -56,17 +56,16 @@ async function discover(
   signal: AbortSignal,
   from: readonly Addon[],
 ) {
+  // Every addon is asked at once; their streams keep the order of the list.
+  const answers = await Promise.allSettled(
+    from.map((addon) => addon.streams(media, signal)),
+  )
   const found: Stream[] = []
-  let answered = false
-  for (const addon of from) {
-    try {
-      found.push(...(await addon.streams(media, signal)))
-      answered = true
-    } catch (error) {
-      if (!(error instanceof AddonFailure)) throw error
-    }
+  for (const answer of answers) {
+    if (answer.status === 'fulfilled') found.push(...answer.value)
+    else if (!(answer.reason instanceof AddonFailure)) throw answer.reason
   }
-  if (!answered) fail('addon_unavailable')
+  if (!answers.some((a) => a.status === 'fulfilled')) fail('addon_unavailable')
   return found
 }
 function chooseFile(files: FileRow[], source: Link) {
