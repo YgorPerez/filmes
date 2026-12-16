@@ -166,7 +166,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "administrar", "desbloquear", "perfis", "prateleiras", "buscar", "explorar", "episodios", "sessao", "assistida" ->
+                    "administrar", "desbloquear", "perfis", "prateleiras", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
@@ -177,6 +177,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         downloads.cancel()
                     }
                     promise.reject(if (rejected) "pair" else "offline", "Device request failed")
+                    return@execute
+                }
+                if (action == "transmitir") {
+                    promise.resolve(data)
                     return@execute
                 }
                 val result = JSONObject(data)

@@ -1,10 +1,29 @@
+export type CastTitle = {
+  film: string
+  title: string
+  item?: {
+    episode: string
+    season: number
+    number: number
+    code: string
+    title: string
+  }
+}
 export type Playback = {
+  audio?: number[]
+  subtitles?: number[]
+  sources?: number[]
+  selectedAudio?: number
+  selectedSubtitles?: number
+  hasNext?: boolean
+  countdown?: boolean
+  generation?: number
+  episodeId?: string
   type: 'state'
   film: string
   playing: boolean
   position: number
   duration: number
-  countdown?: boolean
   source?: number
   nonce: string
 }
@@ -15,34 +34,71 @@ export type RemoteFrame =
   | { type: 'idle' | 'closed' }
   | { type: 'list'; ids: string[] }
 export function liveController(send: (frame: object) => void, now = Date.now) {
-  let last: Playback | undefined
-  let ready: string | undefined
+  let last: RemoteFrame | undefined
   let received = 0
-  const state = () => (now() - received < 10000 ? last : undefined)
+  const fresh = () => now() - received < 10000
+  const state = () => (fresh() && last?.type === 'state' ? last : undefined)
+  function consume(basis: Playback | undefined, type: string, fields?: object) {
+    const current = state()
+    if (
+      !basis ||
+      !current ||
+      current.generation !== basis.generation ||
+      current.film !== basis.film ||
+      current.episodeId !== basis.episodeId ||
+      (type !== 'replace' && current.countdown !== basis.countdown)
+    )
+      return
+    last = undefined
+    send({ type, nonce: current.nonce, ...fields })
+  }
   return {
     state,
     receive(frame: RemoteFrame) {
-      last = frame.type === 'state' ? frame : undefined
-      ready = frame.type === 'ready' ? frame.nonce : undefined
+      last = frame
       received = now()
     },
-    start(film: string) {
-      if (!ready || now() - received >= 10000) return
-      send({ type: 'start', film, nonce: ready })
-      ready = undefined
+    cast({ film, item }: Pick<CastTitle, 'film' | 'item'>) {
+      const target = item
+        ? {
+            film,
+            season: item.season,
+            episode: item.number,
+            episodeId: item.episode,
+          }
+        : { film }
+      if (last?.type === 'ready' && fresh()) {
+        const { nonce } = last
+        last = undefined
+        send({ type: 'start', ...target, nonce })
+        return
+      }
+      const basis = state()
+      if (!basis) return
+      return () => consume(basis, 'replace', target)
     },
     command(
-      type: 'play' | 'pause' | 'seek' | 'cancel' | 'next',
+      basis: Playback | undefined,
+      type:
+        | 'play'
+        | 'pause'
+        | 'seek'
+        | 'source'
+        | 'audio'
+        | 'subtitles'
+        | 'cancel'
+        | 'next',
       position?: number,
     ) {
-      const current = state()
-      if (!current) return
-      last = undefined
-      send({
+      consume(
+        basis,
         type,
-        nonce: current.nonce,
-        ...(type === 'seek' ? { position } : {}),
-      })
+        position === undefined
+          ? undefined
+          : type === 'seek'
+            ? { position }
+            : { value: position },
+      )
     },
   }
 }
@@ -70,47 +126,59 @@ export function playbackButtons(
   state: Playback,
   remote: ReturnType<typeof liveController>,
 ) {
-  if (state.countdown !== undefined) {
-    const next = {
-      label: 'Próximo episódio',
-      run: () => remote.command('next'),
-    }
+  function action(
+    label: string,
+    type: Parameters<typeof remote.command>[1],
+    value?: number,
+  ) {
+    return { label, run: () => remote.command(state, type, value) }
+  }
+  const next = action('Próximo episódio', 'next')
+  if (state.countdown !== undefined)
     return state.countdown
-      ? [{ label: 'Cancelar', run: () => remote.command('cancel') }, next]
+      ? [action('Cancelar contagem', 'cancel'), next]
       : [next]
+  function choices(
+    type: 'source' | 'audio' | 'subtitles',
+    label: string,
+    values: number[] = [],
+    selected?: number,
+  ) {
+    return values.map((n) =>
+      action(
+        (n ? label + ' ' + n : 'Sem legendas') +
+          (n === selected ? ' · atual' : ''),
+        type,
+        n,
+      ),
+    )
   }
   return [
-    {
-      label: 'Voltar 10 s',
-      run: () => remote.command('seek', Math.max(0, state.position - 10000)),
-    },
-    {
-      label: state.playing ? 'Pausar' : 'Reproduzir',
-      run: () => remote.command(state.playing ? 'pause' : 'play'),
-    },
-    {
-      label: 'Avançar 10 s',
-      run: () =>
-        remote.command(
-          'seek',
-          Math.min(state.duration, state.position + 10000),
-        ),
-    },
+    action('Voltar 10 s', 'seek', Math.max(0, state.position - 10000)),
+    state.playing ? action('Pausar', 'pause') : action('Reproduzir', 'play'),
+    action(
+      'Avançar 10 s',
+      'seek',
+      Math.min(state.duration, state.position + 10000),
+    ),
+    ...choices('source', 'Fonte', state.sources, state.source),
+    ...choices('audio', 'Áudio', state.audio, state.selectedAudio),
+    ...choices(
+      'subtitles',
+      'Legenda',
+      state.subtitles?.length ? [0, ...state.subtitles] : [],
+      state.selectedSubtitles,
+    ),
+    ...(state.hasNext ? [next] : []),
   ]
 }
 
 export function playbackStatus({
-  countdown,
   playing,
   position,
   duration,
   source,
-}: Pick<
-  Playback,
-  'countdown' | 'playing' | 'position' | 'duration' | 'source'
->) {
-  if (countdown !== undefined)
-    return countdown ? 'Próximo episódio em instantes' : 'Episódio encerrado'
+}: Pick<Playback, 'playing' | 'position' | 'duration' | 'source'>) {
   return (
     (playing ? 'Em reprodução' : 'Em pausa') +
     ' · ' +

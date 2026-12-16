@@ -59,7 +59,7 @@ await test('a controller waits for the player, never retries and forgets stale s
     (frame) => sent.push(frame),
     () => now,
   )
-  remote.command('pause')
+  remote.command(remote.state(), 'pause')
   assert.deepEqual(sent, [])
   remote.receive({
     type: 'state',
@@ -69,8 +69,8 @@ await test('a controller waits for the player, never retries and forgets stale s
     film: 'tt9000102',
     playing: true,
   })
-  remote.command('seek', 3000)
-  remote.command('pause')
+  remote.command(remote.state(), 'seek', 3000)
+  remote.command(remote.state(), 'pause')
   assert.deepEqual(sent, [{ type: 'seek', nonce: 'first', position: 3000 }])
   remote.receive({
     type: 'state',
@@ -82,7 +82,7 @@ await test('a controller waits for the player, never retries and forgets stale s
   })
   assert.equal(remote.state()?.position, 2880)
   now += 11000
-  remote.command('play')
+  remote.command(remote.state(), 'play')
   assert.equal(remote.state(), undefined)
   assert.equal(sent.length, 1)
 })
@@ -92,11 +92,11 @@ await test('a ready TV accepts one film selection and disconnect clears permissi
   const sent: object[] = []
   const remote = liveController((frame) => sent.push(frame))
   remote.receive({ type: 'ready', nonce: 'first' })
-  remote.start('tt9000102')
-  remote.start('tt9000103')
+  remote.cast({ film: 'tt9000102' })
+  remote.cast({ film: 'tt9000103' })
   remote.receive({ type: 'ready', nonce: 'second' })
   remote.receive({ type: 'closed' })
-  remote.start('tt9000103')
+  remote.cast({ film: 'tt9000103' })
   assert.deepEqual(sent, [{ type: 'start', film: 'tt9000102', nonce: 'first' }])
 })
 
@@ -1024,6 +1024,96 @@ await test('a delayed Conta confirmation cannot use a new grant after leaving th
   }
 })
 
+await test('confirmation survives a new sample but cannot replace a different generation', async () => {
+  const { liveController } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((m) => sent.push(m))
+  const state = {
+    type: 'state' as const,
+    film: 'tt9000102',
+    playing: true,
+    position: 5000,
+    duration: 60000,
+    generation: 2,
+    nonce: 'a',
+  }
+  const target = {
+    film: 'tt9050703',
+    item: {
+      season: 2,
+      number: 1,
+      episode: 'tt9050733',
+      code: 'T2E1',
+      title: 'Linha Nova',
+    },
+    title: 'Estação Norte',
+  }
+  remote.receive(state)
+  const confirm = remote.cast(target)
+  assert.deepEqual(sent, [])
+  remote.receive({ ...state, generation: 3, nonce: 'b' })
+  confirm?.()
+  assert.deepEqual(sent, [])
+  const replace = remote.cast(target)
+  remote.receive({ ...state, generation: 3, nonce: 'c' })
+  replace?.()
+  replace?.()
+  assert.deepEqual(sent, [
+    {
+      type: 'replace',
+      nonce: 'c',
+      film: target.film,
+      season: 2,
+      episode: 1,
+      episodeId: 'tt9050733',
+    },
+  ])
+})
+
+await test('buttons from the previous title cannot spend the new nonce', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const first = {
+    type: 'state' as const,
+    film: 'tt9000102',
+    generation: 1,
+    nonce: 'a',
+    playing: true,
+    position: 2000,
+    duration: 60000,
+  }
+  remote.receive(first)
+  const advance = playbackButtons(first, remote)[2]!
+  const second = { ...first, film: 'tt9000101', generation: 2, nonce: 'b' }
+  remote.receive(second)
+  advance.run()
+  assert.deepEqual(sent, [])
+  playbackButtons(second, remote)[2]!.run()
+  assert.deepEqual(sent, [{ type: 'seek', position: 12000, nonce: 'b' }])
+})
+
+await test('an episode replacement can be confirmed during the next offer', async () => {
+  const { liveController } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const first = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    episodeId: 'tt9050713',
+    generation: 1,
+    nonce: 'a',
+    playing: true,
+    position: 2000,
+    duration: 60000,
+  }
+  remote.receive(first)
+  const confirm = remote.cast({ film: 'tt9000102' })
+  remote.receive({ ...first, playing: false, countdown: true, nonce: 'b' })
+  confirm?.()
+  assert.deepEqual(sent, [{ type: 'replace', film: 'tt9000102', nonce: 'b' }])
+})
+
 await test('remote offers cancellation only during countdown and spends the next command once', async () => {
   const { liveController, playbackButtons } = await import('./live.ts')
   const sent: object[] = []
@@ -1041,7 +1131,7 @@ await test('remote offers cancellation only during countdown and spends the next
   const buttons = playbackButtons(state, remote)
   assert.deepEqual(
     buttons.map((b) => b.label),
-    ['Cancelar', 'Próximo episódio'],
+    ['Cancelar contagem', 'Próximo episódio'],
   )
   buttons[0].run()
   remote.receive({ ...state, nonce: 'manual', countdown: false })
@@ -1056,4 +1146,42 @@ await test('remote offers cancellation only during countdown and spends the next
     { type: 'cancel', nonce: 'end' },
     { type: 'next', nonce: 'manual' },
   ])
+})
+
+await test('stale buttons leave the same episode’s new controls usable', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const playing = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    episodeId: 'tt9050713',
+    generation: 1,
+    playing: true,
+    position: 2000,
+    duration: 60000,
+    nonce: 'playback',
+  }
+  const offer = { ...playing, playing: false, countdown: true, nonce: 'offer' }
+  const manual = { ...offer, countdown: false, nonce: 'manual' }
+  remote.receive(playing)
+  const buttons = playbackButtons(playing, remote)
+  remote.receive(offer)
+  const [cancel, next] = playbackButtons(offer, remote)
+  buttons[1]!.run()
+  buttons[2]!.run()
+  assert.deepEqual(sent, [])
+  cancel!.run()
+  assert.deepEqual(sent, [{ type: 'cancel', nonce: 'offer' }])
+
+  remote.receive(manual)
+  cancel!.run()
+  playbackButtons(manual, remote)[0]!.run()
+  assert.deepEqual(sent.slice(1), [{ type: 'next', nonce: 'manual' }])
+
+  remote.receive({ ...playing, nonce: 'resumed' })
+  cancel!.run()
+  next!.run()
+  buttons[1]!.run()
+  assert.deepEqual(sent.slice(2), [{ type: 'pause', nonce: 'resumed' }])
 })

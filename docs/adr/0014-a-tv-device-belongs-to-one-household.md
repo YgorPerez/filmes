@@ -162,6 +162,14 @@ Send one authenticated `POST /api/tv/sincronizar` per event. Use `{id, person, m
 
 The server saves the receipt in the viewer's `playback_events` alongside the position and history through the DataStore. Keep receipts across restarts because the phone may miss an acknowledgement indefinitely. Check receipts after authorization and before looking up a possibly removed episode. The phone removes only the acknowledged or permanently invalid (HTTP 400) event. Keep locked profiles queued until online unlock and retry transport and server failures. Ordinary online writes retain their revision checks and record server time. Offline events advance the viewer's revision only when the viewing time is strictly newer. A missing time, future time, time inconsistent with the viewing day, tie or legacy position with unknown time preserves existing progress. Authorized history still applies on the viewing day. Keep the last reliable rating time in `playback_ratings` per film and day, or per episode, independently of progress. A later pause cannot suppress a rating. Once a reliable rating exists, only a strictly later reliable rating replaces it. The phone clock is an estimate and cannot establish ordering between devices with undetected clock skew.
 
+## Casting and replacement (#1878)
+
+An approved phone or browser browses the Casa's eligible titles through `POST /api/tv/transmitir` with `household` and its own `attendees`. The response contains only catalog titles and unambiguous episode metadata. This request cannot select the people on the TV.
+
+A ready TV accepts `start`. During playback the sender asks for confirmation before sending `replace`. Both carry the film id and, for an episode, the series id in `film` plus `episodeId`, `season` and `episode`. A confirmation stays bound to the displayed media generation. The first accepted command spends the sample across all controllers. Track and source choices are one-based numbers from the prepared player. Subtitle zero disables captions. The receiver determines the successor for `next`. A next-episode offer allows replacement as well as advancing.
+
+The same viewing retains the TV's chooser, group and controller approvals. Pause the outgoing player and wait for the revision-checked checkpoint before opening the replacement. A failed pause write keeps the old player. Before reading the next position, the serial worker retries a failed completion with the original revisions. After that point it retries only the missing history, so the new episode keeps its revisions.
+
 ## Next episode (#1861)
 
 The designated chooser's playback profile supplies `autoplay`, enabled by default. A personal Conta or keeper changes it under Meu gosto → Áudio e legendas. The device retains the last setting per profile for local playback, separate from PIN proofs. Offline advancement checks the unlocked library again before opening the file.

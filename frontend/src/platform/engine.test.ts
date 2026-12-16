@@ -2855,6 +2855,49 @@ test('Casa administration returns only to the personal Conta and PIN destination
   expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
 })
 
+test('Finder casting offers the same safe episodes on phone and web and skips another Casa for Next', async () => {
+  const f = useFixture()
+  const { api, deviceToken } = await pairedDevice(f)
+  const { post } = personalPlayback(f)
+  const film = 'tt9050703'
+  const first = { film, season: 1, episode: 1 }
+  const target = { household: tvCasa, attendees: ['bruno'] }
+  sources(
+    { ...direct, ...first },
+    { ...direct, ...first, episode: 2, household: 'other' },
+    { ...direct, ...first, season: 2 },
+  )
+  const phone = (attendees: string[]) =>
+    api('transmitir', deviceToken, { ...target, attendees })
+  const nextEpisode = {
+    episode: 'tt9050733',
+    season: 2,
+    number: 1,
+    code: 'T2E1',
+    title: 'Linha Nova',
+  }
+  for (const response of [
+    await phone(['bruno']),
+    await post('transmitir', target),
+  ]) {
+    const titles = (await response.json()) as unknown[]
+    expect(titles).toHaveLength(2)
+    expect(titles[1]).toEqual({
+      film,
+      title: 'Estação Norte',
+      item: nextEpisode,
+    })
+  }
+  expect((await phone(['vera'])).ok).toBe(false)
+  const body = { ...target, ...first, episodeId: 'tt9050731', successor: true }
+  const resolved = await api('resolver', deviceToken, body)
+  expect(await resolved.json()).toEqual({
+    url: direct.url,
+    next: 1,
+    nextEpisode,
+  })
+})
+
 test('offline playback requires a current device and membership and validates the viewing', async () => {
   const { send, read, signOut } = await offlinePlayback(useFixture())
   expect((await send({})).status).toBe(200)

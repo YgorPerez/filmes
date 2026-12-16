@@ -644,19 +644,250 @@ class FinderRequestsTest {
     }
 
     class QueuedPlayer : ViewingActivity() {
+        val reports = mutableListOf<JSONObject>()
+        override fun report() { reports.add(state()) }
         override lateinit var store: FinderStore
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val paths = mutableListOf<String>()
+        val bodies = mutableListOf<JSONObject>()
+        var completionFailures = 0
+        var offlineHistory = false
+        val positions = mutableMapOf<String, Pair<String, Int>>()
+        val acceptedHistory = mutableListOf<JSONObject>()
+        private val revisions = mutableListOf(2,5)
         override val requests by lazy {
             FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
                 paths.add(request.url.encodedPath)
-                val body = if (paths.size == 1) """{"url":"https://fixture.test/movie","next":1}"""
-                    else """{"position":0,"revisions":[2,5]}"""
+                val buffer = okio.Buffer()
+                request.body!!.writeTo(buffer)
+                bodies.add(JSONObject(buffer.readUtf8()))
+                if (bodies.last().optBoolean("completed") && completionFailures > 0) {
+                    completionFailures--
+                    throw java.io.IOException("Offline")
+                }
+                val input = bodies.last()
+                if (paths.last().endsWith("episodio-visto")) {
+                    if (offlineHistory) throw java.io.IOException("Offline")
+                    acceptedHistory.add(input)
+                }
+                val write = paths.last().endsWith("posicao") && input.has("revisions") && input.has("episodeId")
+                val stale = write && input.getJSONArray("revisions").toString() != org.json.JSONArray(revisions).toString()
+                if (write && !stale) {
+                    revisions.indices.forEach { i ->
+                        positions[input.getJSONArray("attendees").getString(i)] = input.getString("episodeId") to input.getInt("position")
+                        revisions[i]++
+                    }
+                }
+                val body = if (request.url.encodedPath.endsWith("resolver")) """{"url":"https://fixture.test/movie","next":1,
+                    "nextEpisode":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}}"""
+                    else """{"position":${input.optInt("position")},"revisions":$revisions}"""
                 okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(200).message("OK").body(body.toResponseBody()).build()
+                    .code(if (stale) 400 else 200).message("OK").body(body.toResponseBody()).build()
             }.build(), store)
         }
+    }
+
+    private fun episodeTv(autoplay: Boolean = false, check: QueuedPlayer.() -> Unit) {
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        store.pair(token)
+        val intent = android.content.Intent().putExtra("viewing", """{"film":"tt9050701","films":[{"id":"tt9000101","title":"Outro"}],"household":"home",
+            "chooser":"iara","attendees":["bruno","iara"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "autoplay":$autoplay,"subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        try {
+            activity.drain()
+            activity.settledMedia()
+            activity.check()
+        } finally {
+            controller.pause().stop().destroy()
+            store.signOut()
+        }
+    }
+
+    private fun QueuedPlayer.drain() {
+        worker.runAll()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun QueuedPlayer.settledMedia(): androidx.media3.exoplayer.ExoPlayer {
+        val view = window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
+        val media = view.player as androidx.media3.exoplayer.ExoPlayer
+        repeat(6) {
+            val done = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(media.playbackLooper).post { done.countDown() }
+            assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+
+        return media
+    }
+
+    private fun QueuedPlayer.endEpisode() {
+        val media = settledMedia()
+        assertEquals(androidx.media3.common.Player.STATE_READY,media.playbackState)
+        media.removeMediaItem(0)
+        settledMedia()
+        assertEquals(androidx.media3.common.Player.STATE_ENDED,media.playbackState)
+        drain()
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun completedEpisodeRetriesForTheOriginalViewersBeforeOneAdvance() = episodeTv {
+        val stale = state().put("type","next")
+        completionFailures = 1
+        endEpisode()
+        receive(stale)
+        val offer = state()
+        assertEquals("tt9050713",offer.getString("episodeId"))
+        assertFalse(offer.getBoolean("countdown"))
+        val next = offer.put("type","next")
+        receive(next)
+        receive(next)
+        drain()
+        drain()
+        val attempts = bodies.filter { it.optBoolean("completed") }
+        assertEquals(2,attempts.size)
+        for (body in attempts) {
+            assertEquals("tt9050713",body.getString("episodeId"))
+            assertEquals("[2,5]",body.getJSONArray("revisions").toString())
+            assertEquals("""["bruno","iara"]""",body.getJSONArray("attendees").toString())
+        }
+        val resolved = paths.zip(bodies).filter { it.first.endsWith("resolver") }
+        assertEquals(listOf("tt9050713","tt9050714"), resolved.map { it.second.getString("episodeId") })
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun reconnectAfterAdvanceOnlyRepairsHistoryBeforeTheNewPause() = episodeTv {
+        completionFailures = 2
+        offlineHistory = true
+        endEpisode()
+        receive(state().put("type","next"))
+        drain()
+        val media = settledMedia()
+        assertTrue(paths.any { it.endsWith("episodio-visto") })
+        assertTrue(acceptedHistory.isEmpty())
+        offlineHistory = false
+        val manager = getSystemService(android.net.ConnectivityManager::class.java)!!
+        org.robolectric.Shadows.shadowOf(manager).networkCallbacks.single().onAvailable(manager.activeNetwork!!)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        drain()
+        val history = acceptedHistory.single()
+        media.seekTo(17000)
+        receive(state().put("type","pause"))
+        drain()
+        val pause = "tt9050714" to 17000
+        assertEquals(mapOf("bruno" to pause, "iara" to pause), positions)
+        assertEquals(2,bodies.count { it.optBoolean("completed") })
+        assertEquals("tt9050713",history.getString("episode"))
+        assertEquals("""["bruno","iara"]""",history.getJSONArray("attendees").toString())
+    }
+
+    private fun QueuedPlayer.advanceClock(ms: Long) {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        drain()
+    }
+
+    private fun QueuedPlayer.resolutions() = paths.zip(bodies).filter { it.first.endsWith("resolver") }.map { it.second }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun localNextBeatsExpiryAndTheSendersNextOnce() = episodeTv(true) {
+        endEpisode()
+        advanceClock(9999)
+        val remote = state().put("type","next")
+        assertTrue(remote.getBoolean("countdown"))
+        dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+        receive(remote)
+        advanceClock(1)
+        assertEquals(listOf("tt9050713","tt9050714"), resolutions().map { it.getString("episodeId") })
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun expiryBeatsLateNextAndStaleSeek() = episodeTv(true) {
+        val stale = state().put("type","seek").put("position",12000)
+        endEpisode()
+        val next = state().put("type","next")
+        advanceClock(10000)
+        val media = settledMedia()
+        receive(next)
+        receive(stale)
+        drain()
+        assertEquals(0L,media.currentPosition)
+        assertEquals(listOf("tt9050713","tt9050714"), resolutions().map { it.getString("episodeId") })
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun confirmedReplacementWinsDuringCountdownWithTheTvChooser() = episodeTv(true) {
+        val before = state()
+        reports.clear()
+        endEpisode()
+        val offer = state()
+        assertFalse(reports.any { it.getString("type") == "idle" })
+        assertTrue(offer.getBoolean("countdown"))
+        for (key in listOf("film","generation","episodeId")) assertEquals(before.get(key),offer.get(key))
+        val replace = JSONObject().put("type","replace").put("film","tt9000101").put("chooser","teo")
+            .put("generation",offer.getInt("generation")).put("sample",offer.getLong("sample"))
+        receive(replace)
+        receive(offer.put("type","next"))
+        advanceClock(11000)
+        assertEquals(listOf("tt9050701","tt9000101"), resolutions().map { it.getString("film") })
+        assertEquals("iara",resolutions().last().getString("chooser"))
+        assertEquals("""["bruno","iara"]""",resolutions().last().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun senderCancelsThenTvSelectsAnotherFilm() = episodeTv(true) {
+        endEpisode()
+        receive(state().put("type","cancel"))
+        advanceClock(11000)
+        assertFalse(state().getBoolean("countdown"))
+        assertEquals(1,resolutions().size)
+        window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.text == "Trocar filme" }.performClick()
+        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null,0,0)
+        drain()
+        assertEquals(listOf("tt9050701","tt9000101"), resolutions().map { it.getString("film") })
+    }
+
+    @Test fun replacementSavesTheOutgoingPlayerBeforeResolvingOnceForTheSameViewers() {
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        store.pair(token)
+        val intent = android.content.Intent().putExtra("viewing",
+            """{"film":"tt9000102","films":[],"household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        fun drain() {
+            activity.worker.runAll()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        drain()
+        val video = activity.window.decorView.allViews.filterIsInstance<android.widget.VideoView>().single()
+        val path = "https://fixture.test/movie"
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(60000, 0))
+        val media = android.media.MediaPlayer().apply { setDataSource(path); prepare(); start() }
+        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        media.seekTo(17000)
+        org.robolectric.Shadows.shadowOf(media).invokeSeekCompleteListener()
+        val replace = activity.state().put("type","replace").put("film","tt9000101").put("chooser","teo")
+        activity.receive(replace)
+        activity.receive(replace)
+        drain()
+        drain()
+        assertEquals(listOf("resolver","posicao","posicao","resolver","posicao"), activity.paths.map { it.substringAfterLast('/') })
+        assertEquals(17000, activity.bodies[2].getInt("position"))
+        assertEquals("tt9000102", activity.bodies[2].getString("film"))
+        assertEquals("tt9000101", activity.bodies[3].getString("film"))
+        for (body in activity.bodies) {
+            assertEquals("iara", body.getString("chooser"))
+            assertEquals("""["bruno","iara"]""", body.getJSONArray("attendees").toString())
+        }
+        media.release()
+        controller.pause().stop().destroy()
+        store.signOut()
     }
 
     @Test fun groupRemovalBeforeQueuedCheckpointStopsPlaybackAndDropsTheWrite() {

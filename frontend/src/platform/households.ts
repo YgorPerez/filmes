@@ -56,6 +56,7 @@ import {
   tvSync,
   tvDebrid,
   playbackCredential,
+  castTitles,
   showEpisodes,
   unambiguousEpisodes,
   markEpisodes,
@@ -1828,6 +1829,7 @@ function syncDetails(body: Record<string, unknown>) {
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
+  transmitir: casting,
   episodios: async (engine, token, { person, show }) =>
     typeof person === 'string' && typeof show === 'string'
       ? result(await engine.run(tvEpisodes(token, person, show)))
@@ -2045,6 +2047,7 @@ async function personalPlayback(
   body: Record<string, unknown>,
   owner: Owner,
 ) {
+  if (action === 'transmitir') return casting(engine, null, body, owner)
   if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
   const target = playbackTarget(body)
   const { season, episode, viewers, day } = body
@@ -2122,7 +2125,7 @@ export async function tvRequest(
         )
       : response({ error: 'unavailable' }, 503)
   if (
-    personalAction(action) &&
+    (action === 'transmitir' || personalAction(action)) &&
     owner &&
     !request.headers.has('authorization')
   ) {
@@ -2205,7 +2208,9 @@ export async function serveTv(request: Request, action: string) {
     )
   }
   if (
-    (action === 'aprovar' || personalAction(action)) &&
+    (action === 'aprovar' ||
+      action === 'transmitir' ||
+      personalAction(action)) &&
     !request.headers.has('authorization')
   ) {
     const { owner, origin } = await identity(request)
@@ -2929,4 +2934,41 @@ export async function sharedOptions(
   }
   if (!viewers || viewers.some((p) => p.locked)) return []
   return discoveryOptions(engine, field, query)
+}
+
+function castCode({ season, episode }: PlaybackSource) {
+  if (positive(season) && positive(episode)) return `T${season}E${episode}`
+  if (season === undefined && episode === undefined) return ''
+}
+function availableTitles(household: string) {
+  return (credential: PlaybackCredential) => {
+    const titles = new Map<string, Set<string>>()
+    for (const source of configuredSources() ?? []) {
+      const { film } = source
+      if (source.household !== household || typeof film !== 'string') continue
+      const code = castCode(source)
+      if (code === undefined || !authorizedSource(source, credential)) continue
+      const codes = titles.get(film) ?? new Set<string>()
+      codes.add(code)
+      titles.set(film, codes)
+    }
+    return titles
+  }
+}
+async function casting(
+  engine: Engine,
+  token: string | null,
+  { household, attendees }: Record<string, unknown>,
+  owner?: Owner,
+) {
+  if (typeof household !== 'string' || !strings(attendees)) return invalid()
+  const read = castTitles(
+    household,
+    attendees,
+    token,
+    availableTitles(household),
+  )
+  return result(
+    await engine.run(read, owner ? { owner: owner.person } : undefined),
+  )
 }

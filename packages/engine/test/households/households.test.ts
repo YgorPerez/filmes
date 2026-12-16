@@ -68,6 +68,7 @@ import {
   setProfilePin,
   unlockProfile,
   tvPosition,
+  castTitles,
   playbackCredential,
   restoreGroup,
   playbackPosition,
@@ -90,6 +91,7 @@ const AS_VERA = { owner: 'vera' }
 const CASA = 'casa-do-bruno'
 const VILA = 'tt9050701'
 const casa = { household: CASA }
+const both = ['bruno', 'iara']
 const asBruno = <A, E>(
   fixture: Fixture,
   action: Effect.Effect<A, E, EngineServices | Run>,
@@ -894,9 +896,8 @@ const refuses = async (outcome: Promise<{ exitCode: number }>) =>
 
 test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa with the same slug inherits no TV', async () => {
   const f = useFixture()
-  for (const owner of ['vera', 'iara']) {
+  for (const owner of ['vera', 'iara'])
     await refuses(f.run(pairTv(CASA), {}, { owner }))
-  }
   const { deviceToken, id } = await asBruno(f, pairTv(CASA))
   expect(f.docs.read('households/' + CASA + '.md')).not.toContain(
     deviceToken.split('.')[1],
@@ -1030,7 +1031,6 @@ test('playback position follows the group and rejects replay after completion', 
   const { f, token, film, watched } = await viewingFixture(useFixture())
   const { deviceToken: tv } = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
   const position = () => f.ok(playbackPosition(film), {}, AS_BRUNO)
-  const both = ['bruno', 'iara']
   await refuses(f.run(tvPosition(tv, ['vera'], film, 1000, [0])))
   await f.ok(tvPosition(token, both, film, 1000, [0, 0]))
   expect((await f.ok(tvPosition(tv, both, film))).position).toBe(1000)
@@ -1311,10 +1311,11 @@ test('profile PIN requires a personal account with access and binds an unlock to
 const target = { episode: 'tt9050712', season: 1, number: 2 }
 test('episode position follows each viewer across devices and seasons', async () => {
   const { f, token } = await viewingFixture(useFixture())
-  const both = ['bruno', 'iara']
-  const browser = { household: CASA }
   const bruno = ['bruno']
   const next = { episode: 'tt9050713', season: 2, number: 1 }
+  const titles = new Map([[VILA, new Set(['T2E1', 'T1E2', 'T8E1'])]])
+  const cast = await f.ok(castTitles(CASA, ['teo'], token, () => titles))
+  expect(cast.map((t) => t.item)).toMatchObject([target, next])
   const group = (ms?: number, rev?: number[]) =>
     tvPosition(token, both, VILA, ms, rev, target, 'iara')
   await f.ok(tvPosition(token, bruno, VILA, 12000, [0], target))
@@ -1324,10 +1325,10 @@ test('episode position follows each viewer across devices and seasons', async ()
   await f.ok(tvPosition(token, ['iara'], VILA, 56000, [1], next))
   expect(await f.ok(group())).toMatchObject({ position: 0, revisions: [1, 2] })
   await refuses(f.run(group(41234, [2, 1])))
-  const read = tvPosition(browser, bruno, VILA, undefined, undefined, target)
+  const read = tvPosition(casa, bruno, VILA, undefined, undefined, target)
   await f.ok(group(41234, [1, 2]))
   const point = { position: 41234, revisions: [2] }
-  expect(await f.ok(read, {}, AS_BRUNO)).toMatchObject(point)
+  expect(await asBruno(f, read)).toMatchObject(point)
   const shelf = async (person: string) =>
     (await f.ok(tvShelves(token, person))).unfinished
   const paused = [{ id: VILA, episode: target, position: 41234 }]

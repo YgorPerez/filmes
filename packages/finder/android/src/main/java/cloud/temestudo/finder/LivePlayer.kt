@@ -11,6 +11,7 @@ class LivePlayer private constructor(
     private val film: String,
     private val generation: Int,
     private val source: Int,
+    private val tracks: LiveTracks,
     private val now: () -> Long,
     private val playing: () -> Boolean,
     private val position: () -> Int,
@@ -20,11 +21,11 @@ class LivePlayer private constructor(
     private val seek: (Int) -> Unit
 ) {
     constructor(media: MediaPlayer, film: String, generation: Int, source: Int = 1, now: () -> Long = SystemClock::elapsedRealtime) :
-        this(film, generation, source, now, media::isPlaying, media::getCurrentPosition, media::getDuration,
+        this(film, generation, source, LiveTracks(media), now, media::isPlaying, media::getCurrentPosition, media::getDuration,
             media::start, media::pause, media::seekTo)
 
     constructor(media: Player, film: String, generation: Int, source: Int = 1) :
-        this(film, generation, source, SystemClock::elapsedRealtime, media::getPlayWhenReady,
+        this(film, generation, source, LiveTracks(media), SystemClock::elapsedRealtime, media::getPlayWhenReady,
             { media.currentPosition.toInt() }, { media.duration.coerceAtLeast(0).toInt() },
             media::play, media::pause, { media.seekTo(it.toLong()) })
 
@@ -43,14 +44,26 @@ class LivePlayer private constructor(
         return JSONObject().put("type", "state").put("film", film).put("source", source)
             .put("generation", generation).put("sample", ++sample)
             .put("playing", isPlaying).put("position", currentPosition)
-            .put("duration", duration)
+            .put("duration", duration).also(tracks::report)
     }
 
     fun positionFor(attendees: JSONArray): JSONObject = JSONObject()
         .put("attendees", attendees).put("film", film)
         .put("position", currentPosition)
 
-    fun invalidateSample() { spent = true }
+    fun trackOptions(options: MutableList<Pair<String, () -> Unit>>, report: () -> Unit) {
+        val frame = JSONObject().also(tracks::report)
+        for (audio in listOf(true, false)) {
+            val choices = frame.optJSONArray(if (audio) "audio" else "subtitles") ?: continue
+            val label = if (audio) "Áudio" else "Legenda"
+            for (n in (if (audio) 1 else 0)..choices.length()) {
+                val name = if (n == 0) "Sem legendas" else "$label $n"
+                options.add(name to { tracks.choose(audio, n); report() })
+            }
+        }
+    }
+
+    fun invalidate() { spent = true }
 
     fun consume(message: JSONObject): Boolean {
         if (spent || message.optInt("generation") != generation ||
@@ -59,29 +72,31 @@ class LivePlayer private constructor(
         return true
     }
 
-    fun applyCommand(message: JSONObject) {
-        if (!consume(message)) return
+    fun applyCommand(message: JSONObject): Boolean {
+        if (!consume(message)) return false
         when (message.optString("type")) {
             "pause" -> if (isPlaying) pause()
             "play" -> if (!isPlaying) start()
+            "audio", "subtitles" -> tracks.choose(message.getString("type") == "audio", message.optInt("value"))
             "seek" -> seekTo(message.getInt("position"))
         }
+        return true
     }
 }
 
-/** No title is prepared yet. Only a fresh invitation may start the first film. */
+/** A fresh invitation belongs to one idle generation, including after source exhaustion. */
 class ReadyPlayer(private val now: () -> Long = SystemClock::elapsedRealtime) {
     private var sample = 0L
     private var reported: Long? = null
 
-    fun state(): JSONObject {
+    fun state(generation: Int = 0): JSONObject {
         reported = now()
-        return JSONObject().put("type", "ready").put("generation", 0).put("sample", ++sample)
+        return JSONObject().put("type", "ready").put("generation", generation).put("sample", ++sample)
     }
 
-    fun accept(message: JSONObject): String? {
+    fun accept(message: JSONObject, generation: Int = 0): String? {
         val sent = reported ?: return null
-        if (message.optString("type") != "start" || message.optInt("generation", -1) != 0 ||
+        if (message.optString("type") != "start" || message.optInt("generation", -1) != generation ||
             message.optLong("sample") != sample || now() - sent >= 10000) return null
         reported = null
         return message.getString("film")

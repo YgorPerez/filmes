@@ -161,11 +161,37 @@ function playback(m: Frame) {
 const sourceNumber = (value: unknown) =>
   integer(value) && value > 0 ? value : undefined
 
-const countdownState = (value: unknown) =>
-  typeof value === 'boolean' ? value : undefined
-
+const optionKeys = {
+  source: 'sources',
+  audio: 'audio',
+  subtitles: 'subtitles',
+} as const
+function options(value: unknown) {
+  return Array.isArray(value)
+    ? value.filter((v) => sourceNumber(v)).slice(0, 64)
+    : undefined
+}
+function episodeFields(m: Frame) {
+  if ([m.episodeId, m.season, m.episode].every((v) => v === undefined))
+    return {}
+  if (filmId(m.episodeId) && [m.season, m.episode].every(sourceNumber))
+    return { episodeId: m.episodeId, season: m.season, episode: m.episode }
+}
+function playbackOptions(m: Frame) {
+  return {
+    ...episodeFields(m),
+    countdown: typeof m.countdown === 'boolean' ? m.countdown : undefined,
+    sources: options(m.sources),
+    audio: options(m.audio),
+    subtitles: options(m.subtitles),
+    selectedAudio: sourceNumber(m.selectedAudio),
+    selectedSubtitles: integer(m.selectedSubtitles)
+      ? m.selectedSubtitles
+      : undefined,
+    hasNext: m.hasNext === true ? true : undefined,
+  }
+}
 function playingState({
-  countdown,
   source,
   film,
   playing,
@@ -173,14 +199,15 @@ function playingState({
   duration,
   generation,
   sample,
+  ...details
 }: Frame) {
   if (!filmId(film)) return
   if (typeof playing !== 'boolean') return
   if (![position, duration].every(integer)) return
   return {
     type: 'state',
-    countdown: countdownState(countdown),
     source: sourceNumber(source),
+    ...playbackOptions(details),
     film,
     playing,
     position,
@@ -223,30 +250,41 @@ async function publish(tv: Viewing, m: Frame) {
 const transport = new Set<unknown>(['play', 'pause'])
 const validSeek = ({ type, position }: Frame, state: Frame) =>
   type === 'seek' && integer(position) && position <= Number(state.duration)
-function startFilm({ type, film }: Frame, { generation, sample }: Frame) {
-  if (type === 'start' && filmId(film))
-    return { type, film, generation, sample }
+const castType = (state: Frame) =>
+  state.type === 'ready' ? 'start' : 'replace'
+function cast(m: Frame, state: Frame) {
+  const type = castType(state)
+  if (m.type !== type) return
+  const target = episodeFields(m)
+  if (target && filmId(m.film)) return { type, film: m.film, ...target }
 }
-function episodeCommand(
-  type: unknown,
-  { generation, sample, countdown }: Frame,
-) {
-  if (type === 'next' || (type === 'cancel' && countdown))
-    return { type, generation, sample }
+const choiceType = (type: unknown): type is keyof typeof optionKeys =>
+  typeof type === 'string' && Object.hasOwn(optionKeys, type)
+function choice({ type, value }: Frame, state: Frame) {
+  if (!choiceType(type) || !integer(value)) return
+  const available = state[optionKeys[type]]
+  if (isAvailable(available, type, value)) return { type, value }
 }
-function instruction(message: Frame, state: Frame) {
-  if (state.type === 'ready') return startFilm(message, state)
-  if (state.countdown !== undefined) return episodeCommand(message.type, state)
-  return transportCommand(message, state)
+function isAvailable(list: unknown, type: string, value: number) {
+  if (!Array.isArray(list)) return false
+  return list.includes(value) || (type === 'subtitles' && value === 0)
 }
-function transportCommand(
-  message: Frame,
-  { generation, sample, duration }: Frame,
-) {
-  const { type, position } = message
-  if (transport.has(type)) return { type, generation, sample }
-  if (validSeek(message, { duration }))
-    return { type, generation, sample, position }
+function offer(type: unknown, state: Frame) {
+  if (type === 'next' || (type === 'cancel' && state.countdown)) return { type }
+}
+const nextCommand = (state: Frame) =>
+  state.hasNext ? { type: 'next' } : undefined
+function playbackCommand(m: Frame, state: Frame) {
+  const { type, position } = m
+  if (transport.has(type)) return { type }
+  if (validSeek(m, state)) return { type, position }
+  if (type === 'next') return nextCommand(state)
+  return choice(m, state)
+}
+function instruction(m: Frame, state: Frame) {
+  if (state.type === 'ready' || m.type === 'replace') return cast(m, state)
+  if (state.countdown !== undefined) return offer(m.type, state)
+  return playbackCommand(m, state)
 }
 
 async function deliver(c: Controller, m: Frame, basis: Frame) {
@@ -261,7 +299,12 @@ function apply(c: Controller, m: Frame, basis: Frame) {
   const action = instruction(m, basis)
   if (!action) return reject(peer)
   c.active = Date.now()
-  send(tv.peer, action)
+  tv.state = undefined
+  send(tv.peer, {
+    ...action,
+    generation: basis.generation,
+    sample: basis.sample,
+  })
 }
 
 const matches = (c: Controller, m: Frame) =>

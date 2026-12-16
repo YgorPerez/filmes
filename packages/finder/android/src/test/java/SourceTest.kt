@@ -20,6 +20,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.ShadowPausedLooper
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
@@ -129,6 +132,34 @@ class SourceTest {
         assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
     }
 
+    @Test fun castStartsAnEpisodeWithOnlyTheTelevisionGroup() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        intent.putExtra("viewing", """{"films":[],"household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
+        val command = phone.state().put("type", "start").put("film", "tt9050703")
+            .put("episodeId", "tt9050733").put("season", 2).put("episode", 1)
+        phone.receive(command)
+        assertEquals("tt9050733", phone.request.getString("episodeId"))
+        assertEquals(2, phone.request.getInt("season"))
+        assertEquals("iara", phone.request.getString("chooser"))
+        assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
+    }
+
+    @Test fun exhaustedCastAcceptsAnotherTitleButNeverTheOriginalInvitation() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        intent.putExtra("viewing", """{"films":[],"household":"home","attendees":["iara"]}""")
+        val first = phone.state().put("type", "start").put("film", "tt9000102")
+        phone.receive(first)
+        phone.answer(null)
+        val fresh = phone.state()
+        assertEquals("ready", fresh.getString("type"))
+        phone.receive(first.put("film", "tt9000103"))
+        assertEquals("tt9000102", phone.request.getString("film"))
+        phone.receive(fresh.put("type", "start").put("film", "tt9000101"))
+        assertEquals("tt9000101", phone.request.getString("film"))
+    }
+
     @Test fun revokedTelevisionStopsAndIgnoresThePendingFallback() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
@@ -144,13 +175,57 @@ class SourceTest {
     }
 
     @org.robolectric.annotation.Implements(EpisodePlayback::class)
-    class SilentEpisode {
+    class PausedEpisode {
         @org.robolectric.annotation.Implementation
         fun open(media: androidx.media3.common.Player, url: String) {
             (media as androidx.media3.exoplayer.ExoPlayer).setMediaSource(
                 androidx.media3.exoplayer.source.SilenceMediaSource(60_000_000))
+        }
+    }
+
+    @org.robolectric.annotation.Implements(EpisodePlayback::class)
+    class SilentEpisode {
+        @org.robolectric.annotation.Implementation
+        fun open(media: Player, url: String) {
+            PausedEpisode().open(media, url)
             media.play()
         }
+    }
+
+    @Config(shadows = [PausedEpisode::class])
+    @Test fun remoteSourceAndTrackReportsFollowPreparedMedia() {
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        phone.answer(source(1).put("nextEpisode", JSONObject("""{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}""")))
+        val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
+        val media = view.player as androidx.media3.exoplayer.ExoPlayer
+        // Drain real Media3 callbacks without playing through to the next-episode countdown.
+        val main = shadowOf(Looper.getMainLooper()) as ShadowPausedLooper
+        val deadline = TimeSource.Monotonic.markNow() + 5.seconds
+        while (media.playbackState != Player.STATE_READY || media.currentTracks.groups.isEmpty()) {
+            val remaining = -deadline.elapsedNow()
+            assertTrue("Media3 did not prepare the silent track", remaining.isPositive())
+            main.poll(remaining.inWholeMilliseconds.coerceAtLeast(1))
+            main.idle()
+        }
+        assertFalse(media.playWhenReady)
+        val actual = phone.state()
+        assertEquals("state", actual.getString("type"))
+        assertEquals("tt9050713", actual.getString("episodeId"))
+        assertTrue(actual.getBoolean("hasNext"))
+        assertEquals("[1,2]", actual.getJSONArray("sources").toString())
+        assertEquals(1, actual.getInt("selectedAudio"))
+        phone.receive(actual.put("type","audio").put("value",1))
+        assertTrue(media.trackSelectionParameters.overrides.isNotEmpty())
+        phone.receive(phone.state().put("type","source").put("value",2))
+        assertEquals(1, phone.request.getInt("from"))
+        assertEquals(1, phone.state().getInt("source"))
+        phone.answer(null)
+        assertSame(media,view.player)
+        assertEquals(1,phone.state().getInt("source"))
+        phone.finish()
     }
 
     // Drive the Media3 listener without waiting for a decoder or a wall clock.
@@ -237,7 +312,7 @@ class SourceTest {
         assertEquals("tt9050701", history.getString("show"))
         assertEquals("tt9050713", history.getString("episode"))
         assertEquals("""["bruno","iara"]""", history.getJSONArray("attendees").toString())
-        assertEquals(1, phone.posts.count { it.first == "posicao" && it.second.has("position") })
+        assertEquals(2, phone.posts.count { it.first == "posicao" && it.second.has("position") })
     }
 
     @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
