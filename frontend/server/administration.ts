@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import {
+  accountLogin,
+  accountIdByEmail,
   householdTvs,
   revokeTv,
   setHouseholdLogin,
@@ -13,7 +15,7 @@ import type {
   HouseholdPerson,
 } from '#/platform/households'
 import type { Owner } from '#/platform/owners'
-import { requestAccount } from '#/platform/server-env'
+import { serviceGroups, type AdminPage } from '@filmes/finder/administration'
 import { parseHouseholdAction, householdPath } from '#/content/session-request'
 
 const response = (body: unknown, status = 200) =>
@@ -121,6 +123,7 @@ export function administration(
       return null
     const h = found.output
     const options = serviceOptions(h, services)
+    const { offered, unlisted } = serviceGroups(options)
     const label = ({ person, name, owner }: HouseholdPerson) => ({
       person,
       name,
@@ -134,9 +137,12 @@ export function administration(
         .map(label),
       devices: tvs.output.map((tv) => tv.id),
       chosen: options.chosen.map((s) => s.id),
-      offered: options.offered?.map(({ id, name }) => ({ id, name })) ?? [],
+      offered: [...unlisted, ...(offered ?? [])].map(({ id, name }) => ({
+        id,
+        name: name ?? 'Serviço ' + id,
+      })),
       service: debrid.exitCode === 0 ? debrid.output?.service : undefined,
-    }
+    } satisfies Omit<AdminPage, 'saved'>
   }
 
   function start(id: string, household: string) {
@@ -166,6 +172,11 @@ export function administration(
       code.trim().toUpperCase() !== entry.code
     )
       return forbidden()
+    const account = await engine.run(accountIdByEmail(owner.email))
+    if (account.exitCode !== 0 || !account.output) return forbidden()
+    const login = await engine.run(accountLogin(account.output))
+    if (login.exitCode !== 0 || login.output?.person !== owner.person)
+      return forbidden()
     const devices = await engine.run(householdTvs(entry.household), {
       owner: owner.person,
     })
@@ -178,7 +189,7 @@ export function administration(
     )
       return forbidden()
     entry.owner = owner
-    entry.account = requestAccount()
+    entry.account = account.output
     entry.expires = now() + adminIdle
     return new Response(null, {
       status: 303,
@@ -209,18 +220,25 @@ export function administration(
       sessions.delete(id)
       return response({})
     }
-    const { owner } = entry
-    if (!owner || !profiles.some((p) => p.person === owner.person))
+    const { owner, account } = entry
+    if (!account || !owner || !profiles.some((p) => p.person === owner.person))
       return forbidden()
     const authorized: Engine = {
       ...engine,
-      run: (effect, options) =>
-        engine.run(effect, { ...options, account: entry.account ?? null }),
+      run: (effect, options) => engine.run(effect, { ...options, account }),
     }
     const change = adminChange(authorized, household, owner, body)
     if (!change) return forbidden()
     entry.proof = newProof()
     entry.expires = now() + adminIdle
+    const login = await engine.run(accountLogin(account))
+    if (
+      login.exitCode !== 0 ||
+      login.output?.person !== owner.person ||
+      sessions.get(id) !== entry ||
+      entry.expires <= now()
+    )
+      return forbidden()
     const saved = await change()
     const page = await adminPage(authorized, entry, owner, id)
     if (!page || sessions.get(id) !== entry || entry.expires <= now())

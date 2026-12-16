@@ -1,4 +1,8 @@
-import { CasaAdministration, MemberList } from '@filmes/finder/administration'
+import {
+  CasaAdministration,
+  MemberList,
+  serviceGroups,
+} from '@filmes/finder/administration'
 import { HouseholdLoginForm } from './login'
 import {
   playbackStatus,
@@ -33,7 +37,7 @@ import {
   NEW_HOUSEHOLD_POST,
   householdPath,
 } from '#/content/session-request'
-import { WATCH, asHeld } from './service-ids'
+import { WATCH } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
@@ -714,9 +718,6 @@ function HouseholdListPanel({
 // them. Folded by default (#938): a Casa sets them once, and its summary names
 // the ones it has; it opens when its form came back.
 
-/** How many of the list are toggles; the rest are found by name. */
-const COMMON_SERVICES = 12
-
 /** At most this many search results show at once. */
 const MATCHES = 8
 
@@ -1019,19 +1020,6 @@ function HouseholdDebridSection({
       </div>
     </Section>
   )
-}
-
-function serviceGroups(services: HouseholdServices) {
-  // A service TMDB lists under another id shows under the Casa's (#938).
-  const held = new Set(services.chosen.map((s) => s.id))
-  const offered =
-    services.offered === null ? null : asHeld(services.offered, held)
-  const common = offered?.slice(0, COMMON_SERVICES) ?? []
-  const rest = offered?.slice(COMMON_SERVICES) ?? []
-  // The Casa's that the list does not give (or all, without it).
-  const listed = new Set(offered?.map((s) => s.id))
-  const unlisted = services.chosen.filter((s) => !listed.has(s.id))
-  return { offered, common, rest, unlisted }
 }
 
 function ServiceChoices({

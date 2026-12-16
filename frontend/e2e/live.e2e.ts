@@ -288,6 +288,7 @@ async function expectFreshApproval(
 
 test('direct requests cannot cross Casas or change viewers while approved', async ({
   baseURL,
+  request,
 }) => {
   const tv = await device(baseURL!, true)
   const phone = await device(baseURL!, false)
@@ -307,10 +308,15 @@ test('direct requests cannot cross Casas or change viewers while approved', asyn
     await phone.next()
     tv.send({ type: 'ready', generation: 1, sample: 1 })
     tv.send({ type: 'approve', controller })
-    expect(await phone.next()).toMatchObject({
-      type: 'ready',
-      nonce: expect.any(String),
-    })
+    const ready = await phone.next()
+    expect(ready).toMatchObject({ type: 'ready', nonce: expect.any(String) })
+    for (const { headers } of [phone, tv]) {
+      const denied = await request.post(baseURL! + '/api/tv/administrar', {
+        headers,
+        data: { action: 'tirar', person: 'iara', proof: ready.nonce },
+      })
+      expect(denied.status()).toBe(403)
+    }
     await expectFreshApproval(tv, phone, id)
   } finally {
     tv.socket.close()

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
 import {
   CasaAdministration,
@@ -30,9 +30,10 @@ function button(title: string, press: () => void, preferred = false) {
 export function Manage({ id, code, send, exit, television }: Props) {
   const [data, setData] = useState<AdminPage>()
   const [message, setMessage] = useState('')
-  const busy = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [deadline, setDeadline] = useState(() => Date.now() + 300_000)
   useEffect(() => {
-    const timer = setTimeout(exit, 300000)
+    const timer = setTimeout(exit, Math.max(0, deadline - Date.now()))
     const listener = AppState.addEventListener('change', (state) => {
       if (state !== 'active') exit()
     })
@@ -40,10 +41,10 @@ export function Manage({ id, code, send, exit, television }: Props) {
       clearTimeout(timer)
       listener.remove()
     }
-  }, [exit, data])
+  }, [exit, deadline])
   async function change(command: Command) {
-    if (busy.current) return
-    busy.current = true
+    if (busy) return
+    setBusy(true)
     try {
       const next = await send(command)
       setMessage(
@@ -53,6 +54,7 @@ export function Manage({ id, code, send, exit, television }: Props) {
             ? ''
             : 'Alteração salva.',
       )
+      setDeadline(() => Date.now() + 300_000)
       setData(next)
     } catch {
       if (data) exit()
@@ -60,9 +62,8 @@ export function Manage({ id, code, send, exit, television }: Props) {
         setMessage(
           'Confira a autorização. Se o código expirou, saia e peça outro.',
         )
-    } finally {
-      busy.current = false
     }
+    setBusy(false)
   }
   return (
     <>
@@ -147,6 +148,13 @@ function Settings({
     return (
       <Credential
         key={title}
+        limit={
+          title === page.debridKey
+            ? 8192
+            : title === page.renameField
+              ? 60
+              : undefined
+        }
         title={title}
         value={value}
         change={change}

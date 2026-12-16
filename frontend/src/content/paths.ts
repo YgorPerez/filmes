@@ -646,7 +646,11 @@ const TV_PAGE = /^\/tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?$/
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>
   typeof value === 'string' &&
-  (TITLE_PAGE.test(value) || TV_PAGE.test(value) || MEMBERS_PAGE.test(value))
+  (value === ACCOUNT_PAGE ||
+    value === AUDIO_PROFILE_PATH + '#pin' ||
+    TITLE_PAGE.test(value) ||
+    TV_PAGE.test(value) ||
+    MEMBERS_PAGE.test(value))
     ? value
     : undefined
 

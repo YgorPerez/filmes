@@ -1,3 +1,4 @@
+import { AccountAdministration } from './administration'
 import { Manage } from './manage'
 import {
   DiscoveryFilters,
@@ -807,22 +808,22 @@ function Finder() {
                 <Text style={label}>Administrar a Casa neste aparelho</Text>
               </Choice>
             )}
-            {!device.television &&
-              ['/meu-gosto/conta', '/meu-gosto/audio#pin'].map((path) => (
-                <Choice
-                  key={path}
-                  onPress={() =>
-                    void Linking.openURL(device.origin + path).catch(() =>
-                      Alert.alert('Não foi possível abrir o navegador.'),
-                    )
-                  }
-                >
-                  <Text style={label}>
-                    {path.endsWith('conta') ? 'Minha Conta' : 'PIN do perfil'} ·
-                    abrir no navegador
-                  </Text>
-                </Choice>
-              ))}
+            {!device.television && (
+              <AccountAdministration
+                personalLink={(title, path) => (
+                  <Choice
+                    key={path}
+                    onPress={() =>
+                      void Linking.openURL(device.origin + path).catch(() =>
+                        Alert.alert('Não foi possível abrir o navegador.'),
+                      )
+                    }
+                  >
+                    <Text style={label}>{title} · abrir no navegador</Text>
+                  </Choice>
+                )}
+              />
+            )}
             {url && !device.television && (
               <Choice
                 onPress={() =>

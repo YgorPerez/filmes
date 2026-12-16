@@ -2131,8 +2131,6 @@ function tvEngine(
     {
       ...fixture.vars,
       FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
-      FILMES_GRAVACOES: RECORDINGS,
-      FILMES_TMDB_CHAVE: 'chave-de-teste',
     },
     options,
   )
@@ -3019,8 +3017,14 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
   expect((await api('perfis', both)).status).toBe(200)
 })
 
+test('Casa administration returns only to the personal Conta and PIN destinations', () => {
+  expect(loginBack('/meu-gosto/conta')).toBe('/meu-gosto/conta')
+  expect(loginBack('/meu-gosto/audio#pin')).toBe('/meu-gosto/audio#pin')
+  expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
+})
+
 test('Casa administration requires a separate personal approval for this device and consumes each proof once', async () => {
-  const { api, pair, approve, expire } = tvPairingSetup(useFixture())
+  const { engine, api, pair, approve, expire } = tvPairingSetup(useFixture())
   const tv = await pair()
   const other = await pair()
   const send = (proof: string, action = 'open', token = tv.deviceToken) =>
@@ -3041,6 +3045,8 @@ test('Casa administration requires a separate personal approval for this device 
   expect(
     (await approve(first.code, tv.id, tvOwner, tv.deviceToken)).status,
   ).toBe(403)
+  expect((await approve(first.code, tv.id)).status).toBe(403)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
   expect((await approve(first.code, tv.id)).status).toBe(303)
   expect((await approve(first.code, tv.id)).status).toBe(403)
   expect((await send(first.proof, 'open', other.deviceToken)).status).toBe(403)
@@ -3057,7 +3063,15 @@ test('Casa administration requires a separate personal approval for this device 
 })
 
 test('Casa administration writes as the approving member, with no profile or account authority', async () => {
-  const { api, pair, approve, expire } = tvPairingSetup(useFixture())
+  const fixture = useFixture()
+  const { engine, api, pair, approve, expire } = tvPairingSetup({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      FILMES_GRAVACOES: RECORDINGS,
+      FILMES_TMDB_CHAVE: 'chave-de-teste',
+    },
+  })
   const tv = await pair()
   const other = await pair()
   const post = (body: object) => api('administrar', tv.deviceToken, body)
@@ -3067,6 +3081,7 @@ test('Casa administration writes as the approving member, with no profile or acc
   }
   const remove = { action: 'tirar', person: 'iara' }
   expect((await post({ ...remove, proof: start.proof })).status).toBe(403)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
   await approve(start.code, tv.id)
   let proof = start.proof
   async function change(body: object) {
