@@ -3,7 +3,6 @@ import { useOwnerSagas } from '#/ui/my-taste-queries'
 import { useState } from 'react'
 import { GalleryRatingScreen } from '#/ui/ratings'
 import { useListPages } from '#/ui/social-queries'
-import { useLeaveQuestion } from '#/ui/mutation-submit'
 import { useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
@@ -18,7 +17,6 @@ import { arrivalsTab } from '#/ui/social-queries'
 import { GalleryScreen } from '#/ui/gallery'
 import {
   ratingModeQuery,
-  GALLERY_RATING,
   galleryQuery,
   galleryViewOf,
   nominationSessionsQuery,
@@ -129,12 +127,6 @@ function RatingModeRoute() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const list = useListPages(ratingModeQuery(search))
-  // Leaving by one of the app's links with a draft asks first (#968); a
-  // filter stays on this page and keeps the draft.
-  const onUnsaved = useLeaveQuestion(
-    GALLERY_RATING.leave,
-    (next) => String(next.avaliar) !== '1' || next.pessoa !== search.pessoa,
-  )
   const first = list.pages[0] ?? { kind: 'unavailable' as const }
   // The opened saga's films, counted in the Pronto bar (#1513).
   const [sagaPending, setSagaPending] = useState(0)
@@ -153,7 +145,6 @@ function RatingModeRoute() {
       onSearch={(next, replace) =>
         navigate({ search: { ...next, avaliar: 1 }, replace })
       }
-      onUnsaved={onUnsaved}
       sagas={
         first.kind === 'page' && (
           <SagaPicker

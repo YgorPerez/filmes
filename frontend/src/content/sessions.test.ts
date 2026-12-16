@@ -15,6 +15,9 @@ import {
   ratingModeHref,
   ratingModeSearch,
   exploreModeHref,
+  exploreSearch,
+  ratingChange,
+  ratingFilters,
   rateModeHref,
   parseSeen,
   parseProgramAction,
@@ -197,6 +200,29 @@ describe('sessions', () => {
       expect(exploreModeHref(search)).toBe(
         '/explorar?q=cais&genero=Drama&ordem=nota',
       )
+    })
+
+    it('reads Já vi? Não as Dar notas’ default, never into Explorar (#1977)', () => {
+      const implied = exploreSearch({ avaliar: '1', genero: 'Drama' })
+      expect(implied).toEqual({ avaliar: 1, genero: 'Drama' })
+      expect(ratingFilters(implied).visto).toBe('nao')
+      expect(exploreModeHref(implied)).toBe('/explorar?genero=Drama')
+      // Another filter keeps the default out of the address.
+      expect(
+        ratingChange({ genero: 'Drama', visto: 'nao', ordem: 'nota' }, implied),
+      ).toEqual({ genero: 'Drama', ordem: 'nota', pessoa: undefined })
+      // Taking it away is todos=1, and the films she saw count again.
+      const cleared = ratingChange({ genero: 'Drama' }, implied)
+      expect(cleared).toEqual({ genero: 'Drama', todos: 1, pessoa: undefined })
+      expect(ratingFilters(cleared).visto).toBeUndefined()
+      // A Já vi? she picked herself goes both ways.
+      const picked = exploreSearch({ avaliar: '1', visto: 'nao' })
+      expect(ratingFilters(picked).visto).toBe('nao')
+      expect(exploreModeHref(picked)).toBe('/explorar?visto=nao')
+      expect(ratingChange({ visto: 'sim' }, implied)).toEqual({
+        visto: 'sim',
+        pessoa: undefined,
+      })
     })
   })
 

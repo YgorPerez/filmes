@@ -1032,18 +1032,43 @@ export function ratingModeSearch(
   ) as RatingModeSearch
 }
 
-/** Only entering rating mode supplies the default. A cleared filter
- * travels as todos=1 through history, refresh and Pronto. */
+/** Explorar's query, and with `avaliar=1` Dar notas'. Dar notas' "Já vi?
+ * Não" is implied, never written into the address (#1977): back in
+ * Explorar it is gone, while a Já vi? she picked stays. Taking it away
+ * travels as `todos=1` through history, a reload and Pronto. */
 export function exploreSearch(
   search: Record<string, unknown>,
 ): RatingModeSearch {
   if (String(search.avaliar) !== '1') return gallerySearch(search)
-  const rating = ratingModeSearch(search)
-  return { avaliar: 1, ...(!rating.todos && { visto: 'nao' }), ...rating }
+  return { avaliar: 1, ...ratingModeSearch(search) }
 }
 
+/** Whether Dar notas' "Já vi? Não" holds only by default. */
+const impliedUnseen = (search: RatingModeSearch) =>
+  !search.visto && !search.todos
+
+/** The filters Dar notas reads: the address's, with the implied "Já vi?
+ * Não" while she has not taken it away. */
 export function ratingFilters(search: RatingModeSearch): GallerySearch {
-  return gallerySearch(search)
+  const filters = gallerySearch(search)
+  return impliedUnseen(search) ? { ...filters, visto: 'nao' } : filters
+}
+
+/** Dar notas' query after a change to its filters `next`, from `current`:
+ * the implied "Já vi? Não" stays out of the address, and taking it away
+ * is `todos=1`. */
+export function ratingChange(
+  next: GallerySearch,
+  current: RatingModeSearch,
+): RatingModeSearch {
+  const { visto, ...rest } = next
+  const kept =
+    visto === undefined
+      ? { todos: 1 as const }
+      : visto === 'nao' && impliedUnseen(current)
+        ? {}
+        : { visto }
+  return { ...rest, ...kept, pessoa: current.pessoa }
 }
 
 export function ratingModeHref(
@@ -1068,7 +1093,8 @@ export function ratingModeHref(
 }
 
 export const rateModeHref = (search: GallerySearch) => ratingModeHref(search)
-export const exploreModeHref = (search: RatingModeSearch) => galleryHref(search)
+export const exploreModeHref = (search: RatingModeSearch) =>
+  galleryHref(gallerySearch(search))
 
 export const isRatingAddress = (url: URL) =>
   url.pathname === '/galeria/avaliar' ||

@@ -260,7 +260,7 @@ test('Dar notas starts at Já vi? Não, and taking it away sticks', async ({
 }) => {
   await loginAsBruno(page)
   await page.goto('/galeria/avaliar?q=farol')
-  await expect(page).toHaveURL(/\/explorar\?avaliar=1&q=farol&visto=nao$/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&q=farol$/)
   const grid = page.getByRole('list', { name: 'Filmes' })
   const farol = grid.getByRole('button', { name: /O Farol de Areia/ })
   const count = page.locator('main p[aria-live="polite"]').first()
@@ -281,6 +281,30 @@ test('Dar notas starts at Já vi? Não, and taking it away sticks', async ({
   await expect(page).toHaveURL(/[?&]todos=1(&|$)/)
   await expect(chip).toHaveCount(0)
   await expect(farol).toBeVisible()
+})
+
+// The default is Dar notas' only (#1977): back in Explorar, "Já vi? Não"
+// is gone, and a Já vi? she picked herself stays both ways.
+test('Dar notas leaves its Já vi? Não behind', async ({ page }) => {
+  await loginAsBruno(page)
+  const modes = page.getByRole('navigation', { name: 'Explorar ou dar notas' })
+  await page.goto('/explorar?genero=Drama')
+  await modes.getByRole('link', { name: 'Dar notas' }).click()
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&genero=Drama$/)
+  await expect(
+    page.getByRole('button', { name: 'Tirar Já vi? Não' }),
+  ).toBeVisible()
+  await modes.getByRole('link', { name: 'Explorar' }).click()
+  await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
+  await expect(
+    page.getByRole('button', { name: 'Tirar Já vi? Não' }),
+  ).toHaveCount(0)
+
+  await page.goto('/explorar?visto=nao')
+  await modes.getByRole('link', { name: 'Dar notas' }).click()
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&visto=nao$/)
+  await modes.getByRole('link', { name: 'Explorar' }).click()
+  await expect(page).toHaveURL(/\/explorar\?visto=nao$/)
 })
 
 // The service logos, now in the "Onde assistir" chip's menu (#1478), the
@@ -446,7 +470,7 @@ test('the rating mode keeps the Pessoa after a filter, and Classificação até 
   await reactHydrated(rate)
   await rate.click()
   await expect(page).toHaveURL(
-    new RegExp(`/explorar\\?avaliar=1&pessoa=${slug}&visto=nao$`),
+    new RegExp(`/explorar\\?avaliar=1&pessoa=${slug}$`),
   )
   const back = page.locator('a[data-back]')
   await expect(back).toHaveText(name)

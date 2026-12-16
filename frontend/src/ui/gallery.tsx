@@ -1129,7 +1129,7 @@ const needsFilterBand = (
   onSearch !== undefined &&
   filtersOn(search) > (search.visto === undefined ? 0 : 1)
 
-export function GalleryFilterBar(props: GalleryFilterBarProps): ReactNode {
+function GalleryFilterBar(props: GalleryFilterBarProps): ReactNode {
   const { options, search, onSearch, noun, hrefOf, sort } = props
   const { flags, groupsOf, namedOf, learn, count } = useGalleryFilters(props)
   const { quick, marks } = flags
@@ -1768,7 +1768,7 @@ type GalleryShelvesProps = {
   lead?: LeadShelf
 }
 
-export function GalleryShelves({
+function GalleryShelves({
   search,
   topRated,
   go,
@@ -1862,7 +1862,7 @@ type GalleryTitleSearchProps = {
   hrefOf?: (next: GallerySearch) => string
 }
 
-export function GalleryTitleSearch({
+function GalleryTitleSearch({
   search,
   go,
   hrefOf = galleryHref,
@@ -2529,13 +2529,7 @@ function CatalogTabs({
   )
 }
 
-export function CatalogFilters({
-  rating,
-  gallery,
-  search,
-  onSearch,
-  arrivals,
-}: {
+type CatalogFiltersProps = {
   rating?: {
     person: string
     keep: Record<string, string>
@@ -2546,7 +2540,42 @@ export function CatalogFilters({
   search: GallerySearch
   onSearch: ((next: GallerySearch, replace?: boolean) => void) | undefined
   arrivals: boolean
-}) {
+}
+
+/** The quick filters, stuck to the top while she scrolls the grid. */
+function StickyFilterBar({
+  rating,
+  gallery,
+  search,
+  onSearch,
+}: Omit<CatalogFiltersProps, 'arrivals'>) {
+  return (
+    <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
+      <GalleryFilterBar
+        options={gallery.options}
+        search={search}
+        keep={{
+          ...(searchOnly(search) as Record<string, string>),
+          ...rating?.keep,
+        }}
+        person={rating?.person}
+        hrefOf={rating?.hrefOf}
+        onSearch={onSearch}
+        shelves={search.tipo !== 'serie'}
+        quick
+        noun={
+          search.tipo === 'serie'
+            ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+            : undefined
+        }
+      />
+    </div>
+  )
+}
+
+/** Explorar's search, kind, Destaques and filters, Dar notas' too. */
+export function CatalogFilters(props: CatalogFiltersProps) {
+  const { rating, gallery, search, onSearch, arrivals } = props
   return (
     <>
       {!rating && <CatalogTabs search={search} arrivals={arrivals} />}
@@ -2575,28 +2604,7 @@ export function CatalogFilters({
           go={onSearch}
         />
       )}
-      {!rating?.lead.current && (
-        <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
-          <GalleryFilterBar
-            options={gallery.options}
-            search={search}
-            keep={{
-              ...(searchOnly(search) as Record<string, string>),
-              ...rating?.keep,
-            }}
-            person={rating?.person}
-            hrefOf={rating?.hrefOf}
-            onSearch={onSearch}
-            shelves={search.tipo !== 'serie'}
-            quick
-            noun={
-              search.tipo === 'serie'
-                ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-                : undefined
-            }
-          />
-        </div>
-      )}
+      {!rating?.lead.current && <StickyFilterBar {...props} />}
     </>
   )
 }
