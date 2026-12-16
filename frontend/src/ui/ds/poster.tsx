@@ -78,6 +78,8 @@ export function Poster({
 
 export type PosterCardFilm = {
   title: string
+  /** The original title, when it differs from `title` (#1971): small, under it. */
+  originalTitle?: string | null
   year?: number | null
   /** "2h 22" */
   runtime?: string | null
@@ -140,6 +142,11 @@ export function PosterCard({
       <h3 className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
         {film.title}
       </h3>
+      {film.originalTitle && (
+        <p className="mt-0.5 line-clamp-2 text-caption text-fg-2">
+          {film.originalTitle}
+        </p>
+      )}
       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-fg-2 tabular-nums">
         {facts && <span>{facts}</span>}
         {film.predicted != null && (
