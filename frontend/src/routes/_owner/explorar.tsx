@@ -1,8 +1,4 @@
-import { SagaPicker } from '#/ui/film-lookup'
-import { useOwnerSagas } from '#/ui/my-taste-queries'
-import { useState } from 'react'
-import { GalleryRatingScreen } from '#/ui/ratings'
-import { useListPages } from '#/ui/social-queries'
+import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
@@ -27,6 +23,14 @@ import {
 import { useKeptListPages } from '#/ui/social-queries'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { pendingShape } from '#/ui/page-pending'
+
+// Dar notas loads only in the rating mode (#1977): Explorar's own
+// navigation stays within its network budget.
+const RatingMode = import.meta.env.SSR
+  ? (await import('#/ui/ratings')).RatingMode
+  : lazy(async () => ({
+      default: (await import('#/ui/ratings')).RatingMode,
+    }))
 
 // Explorar is the Galeria (#556, #1478): the grid of the whole Catálogo,
 // with the title search on top and the filters in the address. A change
@@ -82,7 +86,9 @@ declare module '@tanstack/react-router' {
 function ExploreRoute() {
   const search = Route.useSearch()
   return search.avaliar ? (
-    <RatingModeRoute key={search.pessoa} />
+    <Suspense fallback={<PageSkeleton shape="grid" />}>
+      <RatingModeRoute key={search.pessoa} />
+    </Suspense>
   ) : (
     <CatalogRoute />
   )
@@ -126,37 +132,13 @@ function CatalogRoute() {
 function RatingModeRoute() {
   const search = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
-  const list = useListPages(ratingModeQuery(search))
-  const first = list.pages[0] ?? { kind: 'unavailable' as const }
-  // The opened saga's films, counted in the Pronto bar (#1513).
-  const [sagaPending, setSagaPending] = useState(0)
-  const sagas = useOwnerSagas(
-    first.kind === 'page' && !first.self ? first.person : undefined,
-  )
   return (
-    <GalleryRatingScreen
-      arrivals={Route.useLoaderData().arrivals}
-      view={first}
-      gallery={galleryViewOf(
-        list.pages.map((page) => (page?.kind === 'page' ? page.gallery : null)),
-      )}
-      more={list}
+    <RatingMode
       search={search}
+      arrivals={Route.useLoaderData().arrivals}
       onSearch={(next, replace) =>
         navigate({ search: { ...next, avaliar: 1 }, replace })
       }
-      sagas={
-        first.kind === 'page' && (
-          <SagaPicker
-            key={first.person}
-            {...sagas}
-            name={first.self ? undefined : first.name}
-            stayOnPage
-            onPending={setSagaPending}
-          />
-        )
-      }
-      sagaPending={sagaPending}
     />
   )
 }

@@ -13,7 +13,14 @@ import {
   type RatingModeSearch,
   type GallerySearch,
 } from '#/content/gallery-search'
-import { GALLERY_RATING, GALLERY } from './gallery-query'
+import {
+  GALLERY_RATING,
+  GALLERY,
+  galleryViewOf,
+  ratingModeQuery,
+} from './gallery-query'
+import { useListPages } from './social-queries'
+import { useOwnerSagas } from './my-taste-queries'
 import { Button, AppLink } from './ds/button'
 import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
 import {
@@ -40,7 +47,7 @@ import {
   foundTitle,
   searchFilms,
 } from './film-search'
-import { CatalogSearch } from './film-lookup'
+import { CatalogSearch, SagaPicker } from './film-lookup'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
 import {
   useHydrated,
@@ -2034,6 +2041,50 @@ export function GalleryRatingScreen({
       search={search}
       onSearch={onSearch}
       sagas={sagas}
+      sagaPending={sagaPending}
+    />
+  )
+}
+
+/** Dar notas in Explorar (#1977): its pages, the Sagas shelf and the
+ * screen, loaded with this module only in the rating mode. */
+export function RatingMode({
+  search,
+  arrivals,
+  onSearch,
+}: {
+  search: RatingModeSearch
+  arrivals: boolean
+  onSearch: (next: RatingModeSearch, replace?: boolean) => void
+}) {
+  const list = useListPages(ratingModeQuery(search))
+  const first = list.pages[0] ?? { kind: 'unavailable' as const }
+  // The opened saga's films, counted in the Pronto bar (#1513).
+  const [sagaPending, setSagaPending] = useState(0)
+  const sagas = useOwnerSagas(
+    first.kind === 'page' && !first.self ? first.person : undefined,
+  )
+  return (
+    <GalleryRatingScreen
+      arrivals={arrivals}
+      view={first}
+      gallery={galleryViewOf(
+        list.pages.map((page) => (page?.kind === 'page' ? page.gallery : null)),
+      )}
+      more={list}
+      search={search}
+      onSearch={onSearch}
+      sagas={
+        first.kind === 'page' && (
+          <SagaPicker
+            key={first.person}
+            {...sagas}
+            name={first.self ? undefined : first.name}
+            stayOnPage
+            onPending={setSagaPending}
+          />
+        )
+      }
       sagaPending={sagaPending}
     />
   )
