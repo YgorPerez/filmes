@@ -3,5 +3,5 @@
 # torch 2.9 is the first with wheels for Python 3.14; the one PyPI serves
 # for Linux carries CUDA 12.8. Installed and run there on 2026-12-11.
 torch==2.9.1
-transformers==4.53.2
+transformers==5.10.1
 sentence-transformers==5.0.0
