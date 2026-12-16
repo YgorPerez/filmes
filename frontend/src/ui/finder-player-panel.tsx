@@ -118,7 +118,7 @@ export function PauseScreen({
 }) {
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-center bg-scrim p-6 text-fg sm:p-12">
-      <div className="flex max-w-xl flex-col gap-2">
+      <div className="flex max-w-[36rem] flex-col gap-2">
         <p className="text-caption text-fg-2">Você está assistindo</p>
         <p className="text-title-l sm:text-display">{title}</p>
         {episode && <p className="text-title-s">{episode}</p>}

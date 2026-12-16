@@ -136,7 +136,8 @@ const languages = new Intl.DisplayNames(['pt-BR'], { type: 'language' })
 function trackLabel(track: { label?: string; language: string }) {
   if (track.label) return track.label
   try {
-    return languages.of(track.language) ?? track.language
+    const name = languages.of(track.language) ?? track.language
+    return name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
   } catch {
     return track.language
   }
@@ -589,7 +590,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
             />
           )}
           <GoogleCast />
-          <Pause details={details} episode={episode} />
+          {!panel && <Pause details={details} episode={episode} />}
           <BufferingIndicator className="pointer-events-none absolute inset-0 z-10 hidden place-items-center data-visible:grid">
             <SpinnerIcon className="size-12 animate-spin text-fg" />
           </BufferingIndicator>
@@ -600,7 +601,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
             panelButton={panelButton}
           />
           {overlay && (
-            <div className="absolute right-4 bottom-24 z-10 max-w-sm">
+            <div className="absolute right-4 bottom-24 z-10 w-[22rem] max-w-[calc(100%-2rem)]">
               {overlay}
             </div>
           )}

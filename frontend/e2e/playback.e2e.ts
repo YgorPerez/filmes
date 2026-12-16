@@ -182,8 +182,9 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
     v.textTracks[0]!.mode = 'showing'
   })
   await snap(page, info, 'before-choice', video.locator('..'))
-  await switchSource(page)
-  await snap(page, info, 'choices', video.locator('..'))
+  await switchSource(page, () =>
+    snap(page, info, 'choices', video.locator('..')),
+  )
   await choosePlaying(page)
   await expect
     .poll(() =>
@@ -353,10 +354,11 @@ test('an unplayable last source offers an external player and a fresh attempt', 
 })
 
 /** The player's side panel offers the other sources (#1939). */
-async function switchSource(page: Page) {
+async function switchSource(page: Page, shown?: () => Promise<void>) {
   await page.getByRole('button', { name: 'Áudio, legendas e fonte' }).click()
   const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
   await expect(panel.getByRole('radio', { name: /Fonte 1/ })).toBeChecked()
+  await shown?.()
   await panel.getByRole('radio', { name: /Fonte 2/ }).click()
 }
 
@@ -364,9 +366,13 @@ async function switchSource(page: Page) {
 async function choosePlaying(page: Page) {
   const button = page.getByRole('button', { name: 'Áudio, legendas e fonte' })
   const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
-  await expect(panel).toHaveCount(0)
-  await button.click()
-  await expect(page.getByRole('radio', { name: /Fonte 2/ })).toBeChecked()
+  // A fallback after a media error swaps the player on its own time.
+  await expect(async () => {
+    if (!(await panel.count())) await button.click()
+    await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toBeChecked({
+      timeout: 1000,
+    })
+  }).toPass()
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
 }
