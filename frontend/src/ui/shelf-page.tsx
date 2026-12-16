@@ -7,7 +7,6 @@ import {
   RELEASE_MINIMUMS,
   releasesHref,
   type ReleasesSearch,
-  RELEASES_PATH,
   tmdbFilmUrl,
 } from '#/content/paths'
 import type { ShelfFilm } from '#/platform/sessions'
@@ -153,6 +152,7 @@ const RELEASES = {
   sort: {
     label: 'Ordenar',
     by: (order: string) => `Ordenar: ${order}`,
+    popularidade: 'Popularidade',
     data: 'Data',
     nota: 'Nota prevista',
   },
@@ -289,7 +289,7 @@ function ReleasesFilters({
     current: search.visto === value,
     next: withValue(search, 'visto', value),
   }))
-  const order = search.ordem === 'nota' ? 'nota' : 'data'
+  const order = search.ordem ?? 'popularidade'
   return (
     <div className="relative flex flex-wrap items-start gap-2 py-2">
       <QuickMenu
@@ -356,14 +356,14 @@ function ReleasesFilters({
         name={RELEASES.sort.label}
         single
         words={RELEASES.sort.by(RELEASES.sort[order])}
-        choices={(['data', 'nota'] as const).map((value) => ({
+        choices={(['popularidade', 'data', 'nota'] as const).map((value) => ({
           key: value,
           label: RELEASES.sort[value],
           on: value === order,
           next: withValue(
             search,
             'ordem',
-            value === 'nota' ? ('nota' as const) : undefined,
+            value === 'popularidade' ? undefined : value,
           ),
         }))}
         go={go}
@@ -374,9 +374,11 @@ function ReleasesFilters({
 }
 
 // The Lançamentos page (#641): what is in Brazil's cinemas (released on Today or before) and what is coming, each one
-// grid of posters in the order of the dates, the oldest first (#931: the cinemas' weeks ran backwards while the
-// coming ones ran forwards, and a week of one film was a row of one poster in the wide column). Each card says its
-// date where the year goes. By Nota prevista (`?ordem=nota`), each section keeps the engine's order. A film the
+// grid of posters in the engine's order: TMDB's popularity, the most popular first (#1971; before, the oldest date
+// first, and a film opening today was the last of 132 posters). `?ordem=data` is the dates' order (#931) and
+// `?ordem=nota` the Nota prevista's. Each card says its date where the year goes, the Brazilian one for the most
+// popular, and the original title under the title when it differs, so the browser's find on the page matches
+// either. A film the
 // Catálogo has leads to its page (#472) and carries the Dono's Nota prevista in the aisle light; one it does not is a
 // card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
 // sections, the filter row of #1543 with the order in its Ordenar button; a line says how many films outside the
@@ -401,6 +403,7 @@ function ReleaseItem({
     <PosterCard
       film={{
         title: item.title,
+        originalTitle: item.originalTitle,
         posterUrl: item.poster,
         predicted: item.predicted,
         confidence: item.confidence,
@@ -523,11 +526,9 @@ function FilteredEmpty({
       title={RELEASES.filteredEmpty}
       action={
         <AppLink
-          href={
-            search.ordem === undefined
-              ? RELEASES_PATH
-              : `${RELEASES_PATH}?ordem=nota`
-          }
+          href={releasesHref(
+            search.ordem === undefined ? {} : { ordem: search.ordem },
+          )}
           onClick={
             go &&
             ((event) => {
