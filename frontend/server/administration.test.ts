@@ -310,3 +310,71 @@ test('readmission cannot revive a personal grant or change the stored visibility
   expect((await send({ ...change, proof: first.proof })).status).toBe(403)
   expect((await open()).public).toBe(first.public)
 })
+
+test('Perfil on the device saves her playback preferences and PIN, and only hers (#1952)', async () => {
+  const { start, confirm, send } = await administrationDevices(useFixture())
+  const { code, proof } = await start('bruno')
+  expect((await confirm(code)).status).toBe(303)
+  const opened = (await (await send({ action: 'open', proof })).json()) as {
+    proof: string
+    pin: boolean
+    playback: Record<string, unknown>
+  }
+  // Bruno's profile already asks for a PIN in this fixture.
+  expect(opened).toMatchObject({ pin: true, playback: { autoplay: true } })
+  const profile = { ...opened.playback, subtitleStyle: 'yellow' }
+  expect(
+    (await send({ action: 'playback', person: 'iara', profile, proof })).status,
+  ).toBe(403)
+  const saved = (await (
+    await send({
+      action: 'playback',
+      person: 'bruno',
+      profile,
+      proof: opened.proof,
+    })
+  ).json()) as { proof: string }
+  expect(saved).toMatchObject({
+    saved: true,
+    playback: { subtitleStyle: 'yellow' },
+  })
+  const refused = (await (
+    await send({
+      action: 'pin',
+      person: 'bruno',
+      pin: '12',
+      proof: saved.proof,
+    })
+  ).json()) as { proof: string }
+  expect(refused).toMatchObject({ saved: false, pin: true })
+  const removed = (await (
+    await send({
+      action: 'pin',
+      person: 'bruno',
+      pin: null,
+      proof: refused.proof,
+    })
+  ).json()) as { proof: string }
+  expect(removed).toMatchObject({ saved: true, pin: false })
+  const locked = await send({
+    action: 'pin',
+    person: 'bruno',
+    pin: '1234',
+    proof: removed.proof,
+  })
+  expect(await locked.json()).toMatchObject({ saved: true, pin: true })
+})
+
+test('Casa administration never changes a playback profile or PIN (#1952)', async () => {
+  const { start, approve, send, tv } = await administrationDevices(useFixture())
+  const casa = await start()
+  expect((await approve(casa.code, tv.id)).status).toBe(303)
+  const opened = (await (
+    await send({ action: 'open', proof: casa.proof })
+  ).json()) as { proof: string }
+  for (const action of [
+    { action: 'playback', person: 'bruno', profile: {} },
+    { action: 'pin', person: 'bruno', pin: '1234' },
+  ])
+    expect((await send({ ...action, proof: opened.proof })).status).toBe(403)
+})

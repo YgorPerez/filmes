@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { profileApproval } from './profile-approval.ts'
 import { requestToday, Run, Owner } from '../runtime/Run.ts'
 import {
   childAgeOn,
@@ -427,7 +428,11 @@ export const audioProfileSet = (
     yield* writePerson(
       input,
       `pessoa perfil de reprodução ${person.slug}`,
-      (db) => savePersonAndSync(db, { ...person, audioProfile: checked }),
+      (db) =>
+        Effect.gen(function* () {
+          yield* yield* profileApproval
+          yield* savePersonAndSync(db, { ...person, audioProfile: checked })
+        }),
     )
     return { ...result, new: true }
   })

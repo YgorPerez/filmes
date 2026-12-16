@@ -2,6 +2,7 @@ import type { AccountPage, AdminPage } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
+import type { PlaybackPreferences } from './settings'
 import {
   readLastViewers,
   rememberedViewers,
@@ -18,15 +19,7 @@ export type Profile = {
   /** A child today (#1957): "Infantil" on the picker, and the badge
    * ("Classificação até") the Finder keeps her to. */
   child?: { age: number; maxRating: string }
-  playbackProfile: {
-    preferredAudioLanguage: string
-    fallbackAudioLanguage: string
-    subtitleLanguage: string
-    autoplay: boolean
-    subtitlesOnlyWhenAudioDiffers: boolean
-    subtitleSize: string
-    subtitleStyle: string
-  }
+  playbackProfile: PlaybackPreferences
 }
 /** The badge a child profile carries on the picker (#1957). */
 export const CHILD_BADGE = 'Infantil'
