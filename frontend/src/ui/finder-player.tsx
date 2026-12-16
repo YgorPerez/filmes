@@ -309,6 +309,7 @@ function episodeLine({ details, episode }: Pick<Props, 'details' | 'episode'>) {
   )
 }
 
+/** Once the controls fade on a paused film, as on Android: what is playing. */
 function Pause(props: Pick<Props, 'details' | 'episode'>) {
   const paused = useMediaStore(
     (s) => s.paused && s.started && !s.ended && !s.seeking,
@@ -335,7 +336,7 @@ function TopBar(props: Pick<Props, 'details' | 'episode'>) {
   return (
     <div
       data-dpad
-      className="pointer-events-auto flex items-center gap-1 px-2 pt-2 sm:px-4 sm:pt-3"
+      className="pointer-events-auto flex items-center gap-1 px-2 pt-2 @lg:px-4 @lg:pt-3"
     >
       <button
         type="button"
@@ -357,17 +358,21 @@ function TopBar(props: Pick<Props, 'details' | 'episode'>) {
 
 /** In the middle, play or pause between the two 10-second jumps. */
 function Center() {
-  const seek = tap + ' size-14 bg-scrim/40 [&_svg]:size-8'
+  const seek =
+    tap + ' size-11 bg-scrim/40 [&_svg]:size-6 @lg:size-14 @lg:[&_svg]:size-8'
   return (
     <div
       data-dpad
-      className="pointer-events-auto m-auto flex items-center gap-8 sm:gap-14"
+      className="pointer-events-auto m-auto flex items-center gap-6 @lg:gap-14"
     >
       <SeekButton seconds={-10} className={seek}>
         <SeekIcon className="-scale-x-100" />
       </SeekButton>
       <PlayButton
-        className={tap + ' size-18 bg-scrim/40 [&_svg]:size-10'}
+        className={
+          tap +
+          ' size-14 bg-scrim/40 [&_svg]:size-8 @lg:size-18 @lg:[&_svg]:size-10'
+        }
         render={(attrs, state) => (
           <button {...attrs}>
             {state.paused ? <PlayIcon /> : <PauseIcon />}
@@ -400,7 +405,7 @@ function Progress() {
 
 function Volume() {
   return (
-    <div className="group/volume hidden items-center sm:flex">
+    <div className="group/volume hidden items-center @lg:flex">
       <MuteButton
         className={control}
         render={(attrs, state) => (
@@ -421,13 +426,13 @@ function Volume() {
 
 /** An icon over its short name, one item of the bottom row. */
 const item =
-  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm px-1 py-1 text-center text-avatar leading-tight text-fg-2 transition-colors hover:text-fg focus-visible:text-fg focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden sm:flex-none sm:px-3 sm:text-caption [&_svg]:size-6 [&_svg]:shrink-0'
+  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm px-1 py-1 text-center text-avatar leading-tight text-fg-2 transition-colors hover:text-fg focus-visible:text-fg focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden @lg:flex-none @lg:px-3 @lg:text-caption [&_svg]:size-6 [&_svg]:shrink-0'
 
 function Labelled({ icon, label }: { icon: ReactNode; label: string }) {
   return (
     <>
       {icon}
-      <span className="line-clamp-2">{label}</span>
+      <span className="sr-only line-clamp-2 @lg:not-sr-only">{label}</span>
     </>
   )
 }
@@ -462,7 +467,7 @@ function Row({
     <Controls.Group
       aria-label="Controles"
       data-dpad
-      className="flex items-stretch gap-0.5 sm:gap-1"
+      className="flex items-stretch gap-0.5 @lg:gap-1"
     >
       {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
       {hasDetails &&
@@ -484,7 +489,7 @@ function Row({
           <Labelled icon={nextIcon} label="Próximo episódio" />
         </button>
       )}
-      <div className="hidden flex-1 sm:block" />
+      <div className="hidden flex-1 @lg:block" />
       <Volume />
       <CastButton
         className={item}
@@ -526,11 +531,13 @@ function Row({
 
 const IDLE_MS = 3000
 
-/** The controls fade 3 s after the last mouse move, tap or key, and come back
- * on the next one (Video.js alone waits 2 s). A tap away from a control hides
- * them at once, as a phone player does. */
+/** The controls fade 3 s after the last mouse move, tap or key, playing or
+ * paused, and come back on the next one (Video.js alone waits 2 s and never
+ * fades a paused film). A tap away from a control hides them at once, as a
+ * phone player does. True while they are faded. */
 function useFade(frame: HTMLElement | null) {
   const store = useMediaStore()
+  const [idle, setIdle] = useState(false)
   useEffect(() => {
     if (!frame) return
     let release: (() => void) | undefined
@@ -541,8 +548,10 @@ function useFade(frame: HTMLElement | null) {
       release()
       release = undefined
       store.toggleControls(false)
+      setIdle(true)
     }
     const wake = () => {
+      setIdle(false)
       if (!release) release = store.requestControlsLock()
       clearTimeout(timer)
       timer = setTimeout(hide, IDLE_MS)
@@ -550,13 +559,22 @@ function useFade(frame: HTMLElement | null) {
     const point = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') wake()
     }
+    // A tap on a faded control only brings the controls back, as on a phone.
+    let swallow = false
     const tapped = (event: PointerEvent) => {
       if (event.pointerType !== 'touch') return
       const control = (event.target as Element).closest(
         'button,[role=slider],dialog',
       )
+      swallow = !release && Boolean(control?.closest('[data-idle]'))
       if (release && !control) hide()
       else wake()
+    }
+    const clicked = (event: MouseEvent) => {
+      if (!swallow) return
+      swallow = false
+      event.preventDefault()
+      event.stopPropagation()
     }
     const on = [
       ['pointermove', point],
@@ -564,15 +582,19 @@ function useFade(frame: HTMLElement | null) {
       ['pointerup', tapped],
       ['keydown', wake],
     ] as const
+    frame.addEventListener('click', clicked, true)
     for (const [name, listener] of on)
       frame.addEventListener(name, listener as EventListener)
+    wake()
     return () => {
       for (const [name, listener] of on)
         frame.removeEventListener(name, listener as EventListener)
+      frame.removeEventListener('click', clicked, true)
       clearTimeout(timer)
       release?.()
     }
   }, [frame, store])
+  return idle
 }
 
 const shown = (element: HTMLElement) =>
@@ -617,26 +639,38 @@ function Chrome({
   frame,
   details,
   episode,
+  panel,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
   Omit<Parameters<typeof Row>[0], 'hasDetails'> & {
     frame: HTMLElement | null
+    /** A side panel is open: it takes the place of the pause screen. */
+    panel: boolean
   }) {
-  useFade(frame)
+  const idle = useFade(frame)
+  const fade =
+    'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   const keys = useCallback((element: HTMLElement | null) => {
     element?.addEventListener('keydown', dpad)
     return () => element?.removeEventListener('keydown', dpad)
   }, [])
   return (
     <Controls.Root>
-      <Controls.Backdrop className="pointer-events-none absolute inset-0 bg-scrim/50 transition-opacity duration-300 not-data-visible:opacity-0" />
+      {idle && !panel && <Pause details={details} episode={episode} />}
+      <Controls.Backdrop
+        data-idle={idle || undefined}
+        className={'pointer-events-none absolute inset-0 bg-scrim/50 ' + fade}
+      />
       <Controls.Content
         ref={keys}
-        className="pointer-events-none absolute inset-0 z-10 flex flex-col transition-opacity duration-300 not-data-visible:opacity-0"
+        data-idle={idle || undefined}
+        className={
+          'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
+        }
       >
         <TopBar details={details} episode={episode} />
         <Center />
-        <div className="pointer-events-auto flex flex-col gap-1 px-3 pb-2 sm:px-5 sm:pb-3">
+        <div className="pointer-events-auto flex flex-col gap-1 px-3 pb-2 @lg:px-5 @lg:pb-3">
           <Progress />
           <Row {...row} hasDetails={Boolean(details)} />
         </div>
@@ -775,17 +809,22 @@ function useVideo(player: PlayerControls, source: Source) {
 const START_SECONDS = 10
 
 /** The real step of a source that is starting: the browser is reaching the
- * file, or it has the file's header and is loading the first seconds. */
-function loadingStep(video: HTMLVideoElement) {
+ * file, or it has the file's header and is loading the first seconds. Null
+ * once the first frame is there, or once the first seconds are: a paused
+ * source (a switch, a resume) may wait for its first frame until Play. */
+function loadingStep(video: HTMLVideoElement, settled: boolean) {
   if (video.error || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
     return null
   if (video.readyState < HTMLMediaElement.HAVE_METADATA) return 'Conectando'
-  const { buffered, currentTime } = video
+  if (settled) return null
+  const { buffered, currentTime, duration } = video
   for (let i = 0; i < buffered.length; i++) {
     if (buffered.start(i) > currentTime || buffered.end(i) < currentTime)
       continue
-    const ahead = (buffered.end(i) - currentTime) / START_SECONDS
-    return `Carregando ${Math.min(99, Math.round(ahead * 100))}%`
+    const end = Math.min(duration || Infinity, currentTime + START_SECONDS)
+    const ahead = (buffered.end(i) - currentTime) / (end - currentTime)
+    if (ahead >= 1) return null
+    return `Carregando ${Math.round(ahead * 100)}%`
   }
   return 'Carregando'
 }
@@ -796,12 +835,22 @@ function useLoading(video: HTMLVideoElement | null) {
   const [step, setStep] = useState<string | null>('Conectando')
   useEffect(() => {
     if (!video) return
-    const events = ['loadedmetadata', 'progress', 'loadeddata', 'error']
+    const events = [
+      'loadedmetadata',
+      'progress',
+      'loadeddata',
+      'canplay',
+      'seeked',
+      'suspend',
+      'error',
+    ]
     const stop = () => {
       for (const name of events) video.removeEventListener(name, read)
     }
-    function read() {
-      const next = loadingStep(video!)
+    // The browser stopped fetching, or landed a seek: it has what it wants.
+    function read(event?: Event) {
+      const settled = event?.type === 'suspend' || event?.type === 'seeked'
+      const next = loadingStep(video!, settled)
       setStep(next)
       if (!next) stop()
     }
@@ -813,7 +862,7 @@ function useLoading(video: HTMLVideoElement | null) {
 }
 
 const frameClass =
-  'group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
+  '@container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
 
 function Skin(props: Props) {
   const { source, player, details, episode, overlay, next } = props
@@ -837,7 +886,6 @@ function Skin(props: Props) {
             />
           )}
           <GoogleCast />
-          {!panel && <Pause details={details} episode={episode} />}
           {step ? (
             <LoadingScreen
               title={details?.title}
@@ -851,6 +899,7 @@ function Skin(props: Props) {
           )}
           <Chrome
             frame={frame}
+            panel={Boolean(panel)}
             details={details}
             episode={episode}
             next={source.nextEpisode && next}
@@ -860,7 +909,7 @@ function Skin(props: Props) {
             }}
           />
           {overlay && (
-            <div className="absolute right-4 bottom-32 z-10 w-[22rem] max-w-[calc(100%-2rem)]">
+            <div className="absolute right-4 bottom-32 z-30 w-[22rem] max-w-[calc(100%-2rem)]">
               {overlay}
             </div>
           )}

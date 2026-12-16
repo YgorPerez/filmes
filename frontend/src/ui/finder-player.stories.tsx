@@ -77,13 +77,7 @@ export const Loading: StoryObj<typeof meta> = {
       </div>
     ),
   ],
-  render: () => (
-    <LoadingScreen
-      title="Vila Serena"
-
-      step="Carregando 42%"
-    />
-  ),
+  render: () => <LoadingScreen title="Vila Serena" step="Carregando 42%" />,
 }
 
 const choose = () => undefined

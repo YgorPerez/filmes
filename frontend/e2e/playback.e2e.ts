@@ -252,12 +252,21 @@ test('the player says the real step while loading, fades its controls after 3 s 
   await expect.poll(shown).toBe('1')
   await page.clock.runFor(3500)
   await expect.poll(shown).toBe('0')
+  await snap(page, info, 'faded', video.locator('..'))
   const box = (await video.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2)
   await expect.poll(shown).toBe('1')
   await page.clock.runFor(2500)
   await expect.poll(shown).toBe('1')
+  // Paused, they fade too, into what is playing, as on Android.
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const watching = page.getByText('Você está assistindo')
+  await expect(watching).toHaveCount(0)
+  await page.clock.runFor(3500)
+  await expect.poll(shown).toBe('0')
+  await expect(watching).toBeVisible()
+  await snap(page, info, 'paused', video.locator('..'))
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
