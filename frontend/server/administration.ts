@@ -1,7 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import {
   accountLogin,
+  audioProfile,
+  audioProfileSet,
   publicProfile,
+  setProfilePin,
   setProfilePublic,
   setShowHistory,
   accountIdByEmail,
@@ -18,7 +21,7 @@ import type {
   HouseholdPerson,
 } from '#/platform/households'
 import type { Owner } from '#/platform/owners'
-import type { AdminPage } from '@filmes/finder/administration'
+import type { AccountPage, AdminPage } from '@filmes/finder/administration'
 import { serviceGroups } from '@filmes/finder/service-ids'
 import { parseHouseholdAction, householdPath } from '#/content/session-request'
 
@@ -384,13 +387,25 @@ function profileChange(
   body: Record<string, unknown>,
 ) {
   if (body.action === 'open') return async () => true
-  if (body.person !== owner.person || typeof body.value !== 'boolean')
-    return null
+  if (body.person !== owner.person) return null
   const by = {
     person: owner.person,
     author: { name: owner.name, email: owner.email },
   }
   const as = { owner: owner.person }
+  // Her playback preferences and PIN (#1952), checked again in the write.
+  if (body.action === 'playback') {
+    const effect = profile(audioProfileSet({ ...by, profile: body.profile }))
+    return async () => (await authorized.run(effect, as)).exitCode === 0
+  }
+  if (
+    body.action === 'pin' &&
+    (body.pin === null || typeof body.pin === 'string')
+  ) {
+    const effect = profile(setProfilePin(owner.person, body.pin))
+    return async () => (await authorized.run(effect, as)).exitCode === 0
+  }
+  if (typeof body.value !== 'boolean') return null
   if (body.action === 'public') {
     const effect = profile(setProfilePublic({ ...by, public: body.value }))
     return async () => (await authorized.run(effect, as)).exitCode === 0
@@ -416,13 +431,17 @@ async function personalChange(
   const as = { owner: person, account }
   if (!(await signedIn(authorized, account, owner)) || !active())
     return forbidden()
-  if (!(await change())) return forbidden()
-  const result = await authorized.run(
-    publicProfile({ handle: person, viewer: person }),
-    as,
-  )
+  const saved = await change()
+  // A refused playback profile or PIN keeps the grant: she fixes it and saves.
+  if (!saved && body.action !== 'playback' && body.action !== 'pin')
+    return forbidden()
+  const [result, playback] = await Promise.all([
+    authorized.run(publicProfile({ handle: person, viewer: person }), as),
+    authorized.run(audioProfile({ person }), as),
+  ])
   if (
     result.exitCode !== 0 ||
+    playback.exitCode !== 0 ||
     (await authorized.run(verify, as)).exitCode !== 0 ||
     !active()
   )
@@ -434,7 +453,9 @@ async function personalChange(
     name,
     public: open,
     showHistory: showHistory ?? true,
-    saved: true,
+    playback: playback.output.profile,
+    pin: playback.output.protected === true,
+    saved,
     proof: entry.proof,
-  })
+  } satisfies AccountPage & { proof: string })
 }

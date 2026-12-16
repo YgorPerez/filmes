@@ -1,4 +1,5 @@
-import { Context, Effect } from 'effect'
+import { Effect } from 'effect'
+import { profileApproval } from '../people/profile-approval.ts'
 import { isIsoDate } from '../compat/text.ts'
 import {
   existingUsers,
@@ -843,11 +844,6 @@ export const publicProfile = (
       ),
     }
   })
-
-// A temporary installation must still be authorized inside the write transaction.
-export const profileApproval = Context.Reference<
-  Effect.Effect<void, EngineError, DataStore | Environment>
->('finder/profileApproval', { defaultValue: () => Effect.void })
 
 const changeVisibility = (
   input: SetProfilePublicInput | SetShowHistoryInput,

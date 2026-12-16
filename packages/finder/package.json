@@ -18,10 +18,11 @@
     "./casting": "./casting.tsx",
     "./handoff": "./handoff.ts",
     "./web-player": "./web-player.ts",
-    "./client": "./client.ts"
+    "./client": "./client.ts",
+    "./settings": "./settings.ts"
   },
   "scripts": {
-    "test": "node --test client.test.ts theme.test.ts",
+    "test": "node --test client.test.ts theme.test.ts settings.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
   },

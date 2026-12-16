@@ -1,0 +1,197 @@
+import { useState } from 'react'
+import {
+  MAX_QUALITIES,
+  PLAYBACK_CHOICES,
+  PLAYBACK_SWITCHES,
+  SETTINGS,
+  optionLabel,
+  browserStorage,
+  readMaxQuality,
+  saveMaxQuality,
+  type PlaybackPreferences,
+} from '@filmes/finder/settings'
+import { householdPath } from '#/content/session-request'
+import { AppLink } from '#/ui/outside-shell'
+import { buttonClass } from '#/ui/ds/button-class'
+import { useHydrated } from '#/ui/post-form'
+
+export type SettingsArea = 'perfil' | 'aparelho'
+
+const panel = 'flex flex-col gap-4 rounded-lg border border-line bg-raised p-6'
+const quiet = buttonClass({ variant: 'quiet' })
+const secondary = buttonClass({ variant: 'secondary', className: 'self-start' })
+
+/** The web's avatar menu (#1952): the same two areas as the app, each a
+ * link that keeps the rest of the page. */
+export function SettingsMenu({
+  href,
+  current,
+}: {
+  href: (area: SettingsArea | undefined) => string
+  current: SettingsArea | undefined
+}) {
+  return (
+    <nav aria-label={SETTINGS.menu} className="flex flex-wrap gap-2">
+      {(
+        [
+          ['perfil', SETTINGS.profile.title],
+          ['aparelho', SETTINGS.device.title],
+        ] as const
+      ).map(([area, title]) => (
+        <AppLink
+          key={area}
+          href={href(current === area ? undefined : area)}
+          aria-current={current === area ? 'page' : undefined}
+          className={buttonClass({
+            variant: 'secondary',
+            className: 'aria-[current=page]:border-brand',
+          })}
+        >
+          {title}
+        </AppLink>
+      ))}
+    </nav>
+  )
+}
+
+/** Her preferences as the players read them. A shared Casa access does not
+ * change them: she signs in with her Conta, in this same browser. */
+export function ProfileSettings({
+  name,
+  playback,
+}: {
+  name?: string
+  playback?: PlaybackPreferences
+}) {
+  return (
+    <section className={panel} aria-labelledby="ajustes-perfil">
+      <h2 id="ajustes-perfil" className="text-title-m">
+        {SETTINGS.profile.title}
+        {name ? ` · ${name}` : ''}
+      </h2>
+      {playback ? (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+          {PLAYBACK_CHOICES.map(([field, title, options]) => (
+            <Row
+              key={field}
+              title={title}
+              value={optionLabel(options, playback[field])}
+            />
+          ))}
+          {PLAYBACK_SWITCHES.map(([field, title]) => (
+            <Row
+              key={field}
+              title={title}
+              value={playback[field] ? 'Ligado' : 'Desligado'}
+            />
+          ))}
+        </dl>
+      ) : (
+        <p>Escolha um perfil para ver o áudio, as legendas e o PIN dele.</p>
+      )}
+      <p className="text-body-m text-ink-2">
+        Para mudar áudio, legendas, próximo episódio e PIN, entre com a sua
+        Conta. O acesso da Casa não muda o perfil de ninguém.
+      </p>
+      <AppLink href="/meu-gosto/audio" data-reload className={secondary}>
+        Mudar com a minha Conta
+      </AppLink>
+    </section>
+  )
+}
+
+function Row({ title, value }: { title: string; value: string }) {
+  return (
+    <>
+      <dt className="text-ink-2">{title}</dt>
+      <dd>{value}</dd>
+    </>
+  )
+}
+
+/** This browser and its Casa: the maximum quality stays in this browser,
+ * like each Android device keeps its own. */
+export function DeviceSettings({
+  name,
+  household,
+}: {
+  name: string
+  household: string
+}) {
+  return (
+    <section className={panel} aria-labelledby="ajustes-aparelho">
+      <h2 id="ajustes-aparelho" className="text-title-m">
+        {SETTINGS.device.title}
+      </h2>
+      <BrowserQuality />
+      <div className="flex flex-col gap-2">
+        <h3 className="text-title-s">Downloads</h3>
+        <p className="text-body-m text-ink-2">
+          No navegador, os filmes tocam pela internet. Para baixar, use o app
+          Finder no celular.
+        </p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <h3 className="text-title-s">Casa · {name}</h3>
+        <p className="text-body-m text-ink-2">
+          Pessoas, serviços, aparelhos e o serviço de debrid. Só um Dono da Casa
+          muda, com a Conta dele.
+        </p>
+        <AppLink
+          href={householdPath(household)}
+          data-reload
+          className={secondary}
+        >
+          Administrar a Casa
+        </AppLink>
+      </div>
+      <form method="post" action="/api/casa/sair">
+        <button type="submit" className={quiet}>
+          Sair da Casa neste navegador
+        </button>
+      </form>
+    </section>
+  )
+}
+
+function BrowserQuality() {
+  // The server never knows this browser's choice: read it after hydration.
+  const hydrated = useHydrated()
+  const [chosen, setValue] = useState<number>()
+  const [saved, setSaved] = useState<boolean>()
+  const value = hydrated
+    ? (chosen ?? readMaxQuality(browserStorage()))
+    : undefined
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-title-s">Qualidade máxima neste navegador</legend>
+      <p className="text-body-m text-ink-2">
+        As fontes acima dela ficam por último. Vale só para este navegador.
+      </p>
+      {MAX_QUALITIES.map(([quality, title]) => (
+        <label key={quality} className="flex min-h-touch items-center gap-3">
+          <input
+            type="radio"
+            name="qualidade-maxima"
+            value={quality}
+            checked={value === quality}
+            disabled={value === undefined}
+            onChange={() => {
+              setValue(quality)
+              setSaved(saveMaxQuality(browserStorage(), quality))
+            }}
+            className="size-5 accent-ink"
+          />
+          {title}
+        </label>
+      ))}
+      {saved === false && (
+        <p role="alert">
+          Este navegador não guarda a escolha. Confira se ele permite salvar
+          dados do site.
+        </p>
+      )}
+      {saved && <p aria-live="polite">Qualidade salva neste navegador.</p>}
+    </fieldset>
+  )
+}

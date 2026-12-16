@@ -15,6 +15,12 @@ import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { useCount } from '#/ui/list-filters'
 import { TriChip } from '#/ui/ds/chip'
 import { Alert } from '#/ui/ds/notice'
+import {
+  DeviceSettings,
+  ProfileSettings,
+  SettingsMenu,
+  type SettingsArea,
+} from '#/ui/finder-settings'
 
 const readProfiles = createServerFn({ method: 'GET' })
   .validator(
@@ -56,6 +62,9 @@ export const Route = createFileRoute('/perfis')({
     erro: ['perfis', 'limite', 'pin', 'entrada'].find(
       (error) => error === search.erro,
     ),
+    ajustes: (['perfil', 'aparelho'] as const).find(
+      (area) => area === search.ajustes,
+    ),
   }),
   loaderDeps: ({ search }) => ({
     person: search.pessoa,
@@ -75,7 +84,9 @@ function Profiles() {
   const router = useRouter()
   const data = Route.useLoaderData()
   const selected = data?.selected
-  const { pessoa, explorar, filme } = Route.useSearch()
+  const search = Route.useSearch()
+  const { pessoa, explorar, filme, ajustes } = search
+  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
   return (
     <OutsideShell dark>
       <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
@@ -83,14 +94,22 @@ function Profiles() {
           <SharedLogin />
         ) : (
           <>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-title-m">{data.name}</p>
-              <form method="post" action="/api/casa/sair">
-                <button type="submit" className={quiet}>
-                  Sair da Casa
-                </button>
-              </form>
+              <SettingsMenu
+                current={ajustes}
+                href={(area) => settingsPath(search, area)}
+              />
             </div>
+            {ajustes === 'perfil' && (
+              <ProfileSettings
+                name={chooser?.name}
+                playback={chooser?.playbackProfile}
+              />
+            )}
+            {ajustes === 'aparelho' && (
+              <DeviceSettings name={data.name} household={data.household} />
+            )}
             {selected ? (
               <Browser
                 selected={selected}
@@ -177,6 +196,18 @@ function CasaPlayer({
       )}
     />
   )
+}
+
+/** This page with the settings area opened or closed, the rest kept. */
+function settingsPath(
+  search: Record<string, string | undefined>,
+  area: SettingsArea | undefined,
+) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries({ ...search, ajustes: area }))
+    if (value) params.set(key, value)
+  const query = params.toString()
+  return '/perfis' + (query ? '?' + query : '')
 }
 
 const panel =

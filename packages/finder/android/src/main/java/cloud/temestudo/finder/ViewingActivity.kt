@@ -624,7 +624,7 @@ open class ViewingActivity : Activity() {
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
-        body.put("qualities", true)
+        body.put("qualities", true).put("maxResolution", store.quality().maxResolution)
         if (choice != null) body.put("resolution", choice)
         requestSource(body) { response ->
             if (ended || request != resolution) return@requestSource
