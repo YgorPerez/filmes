@@ -88,6 +88,7 @@ O gancho de push (`node scripts/install-hooks.ts`, uma vez por clone) confere as
 
 - Rode a menor prova do que você mudou antes da suíte inteira: o teste do arquivo que você mexeu, depois o `check`.
 - **Teto de tempo por arquivo.** Um arquivo de teste fora de `.github/test-ceiling.json` tem 20 s, e um listado tem o tempo dele; todo teto tem 10% de folga, e o verificador roda de novo, sozinhos, só os arquivos acima dele: reprova apenas o que estourar nas duas vezes. Decisão do Dono de 2026-12-09 (#1190, mapa #1189; teto padrão elevado para 20 s em #1780).
+- **Orçamento de código.** O `scripts/code-budget.ts` conta só as linhas do código que vai para a produção (sem teste, história, fixture nem pasta de apoio de teste) contra os tetos de `.github/code-budget.json`, tirados do tamanho de hoje: reprova acima de 2% e pede para baixar o teto 10% abaixo dele. O PR para um `spec/*` não o roda; o do spec para o `master` roda, e é ali que se recalibra.
 - Teste o comportamento, não a fiação. Um teste que precisa de timer ou sleep para passar está errado.
 - Uma regra do motor se prova no teste do motor. O teste de `frontend/src/platform/` prova o que a plataforma faz (cookie, cabeçalho, redirect, limite, cache, a recusa de cada erro) e leva um teste por caminho até o motor: a operação certa, com o Dono certo. Decisão do Dono de 2026-12-09 (#1195, mapa #1189).
 - Uma supressão nova (`oxlint-disable`, `@ts-expect-error`) leva o motivo no mesmo comentário e cabe no teto, que é zero.
