@@ -2,7 +2,7 @@
 // "Pular resumo" or "Pular abertura" while one passes, and the next
 // episode's countdown once the credits start. Both players follow these
 // rules; the Android app has its own copy (`SkipMarkers.kt`).
-import type { EpisodeMarkers } from '@filmes/finder/web-player'
+import type { EpisodeMarkers } from './web-player.ts'
 
 /** The button goes away this close to the segment's end: a jump there
  * would skip nothing. */

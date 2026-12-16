@@ -5,7 +5,7 @@
 // or, without a credits marker, at the end.
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
 import type { EpisodeMarkers } from '@filmes/finder/web-player'
-import { inCredits, skipAt } from './skip-markers'
+import { inCredits, skipAt } from '@filmes/finder/skip-markers'
 
 /** The video's time, as it plays and as it seeks. */
 function useMediaTime(video: HTMLVideoElement | null) {
