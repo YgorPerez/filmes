@@ -483,7 +483,7 @@ export async function removeIara(engine: Engine) {
 
 export async function saveDebrid(
   engine: Engine,
-  service: 'torbox' | 'premiumize',
+  service: 'torbox' | 'premiumize' | 'real-debrid',
   key: string,
 ) {
   const saved = await engine.run(

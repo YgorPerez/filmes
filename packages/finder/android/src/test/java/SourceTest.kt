@@ -94,6 +94,14 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    @Test fun anUnsupportedProviderFileNeedsAnotherExplicitChoice() {
+        phone.answer(source(1).put("manualFallback", true))
+        error()
+        assertEquals(1, phone.resolutions)
+        assertTrue(screen.allViews.filterIsInstance<Button>().any { it.text == "Trocar fonte" })
+        controller.destroy()
+    }
+
     @Test fun revocationStopsPlaybackAndInvalidatesPendingSourcesAndPhoneRollback() {
         start()
         phone.store.revokeIfRejected("fixture", 403)

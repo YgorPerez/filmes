@@ -131,6 +131,21 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   await expect(notice(page)).toHaveText('Chave do serviço removida.')
   await expect(section).not.toContainText('TorBox configurado em')
   await snap(page, info, 'casa-debrid-removido')
+  await section
+    .getByRole('combobox', { name: 'Serviço' })
+    .selectOption('real-debrid')
+  await section.getByLabel('Chave do serviço').fill('fixture-token')
+  await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
+  await expect(section).toContainText('Falta verificar')
+  await page.route('**/api/tv/verificar', (route) =>
+    route.fulfill({ json: { status: 'valid' } }),
+  )
+  await section
+    .getByRole('button', { name: 'Verificar chave e ativar Torrentio Lite' })
+    .click()
+  await expect(section).toContainText('Conta Premium confirmada')
+  await expect(section).not.toContainText('fixture-token')
+  await snap(page, info, 'real-debrid', section)
 })
 
 test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa', async ({

@@ -640,8 +640,16 @@ open class ViewingActivity : Activity() {
                     active = 0
                     exhausted = true
                     report()
-                    status.text = if (episode == null) "Não foi possível reproduzir o filme."
-                        else "Não foi possível reproduzir o episódio."
+                    status.text = when (response?.optString("error")) {
+                        "setup_required" -> "Verifique a chave e ative o Torrentio Lite na sua Casa pelo navegador."
+                        "preparing" -> "O Real-Debrid está preparando o arquivo. Tente novamente em instantes."
+                        "invalid_key" -> "A chave do Real-Debrid foi recusada. Atualize a chave na Casa."
+                        "provider_denied" -> "O Real-Debrid recusou o acesso da conta ou da rede."
+                        "provider_unavailable" -> "O Real-Debrid não respondeu. Tente novamente."
+                        "addon_unavailable" -> "O Torrentio Lite não respondeu. Tente novamente."
+                        "no_source" -> "Nenhuma fonte disponível para este título."
+                        else -> if (episode == null) "Não foi possível reproduzir o filme." else "Não foi possível reproduzir o episódio."
+                    }
                     sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
                 } else unavailable()
                 sourceButton.visibility = if (controls.prepared == null || choices.size > 1) View.VISIBLE else View.GONE
@@ -711,7 +719,15 @@ open class ViewingActivity : Activity() {
             report()
             main.post {
                 if (version != generation || ended) return@post
-                if (restore == null) resolve(id, next)
+                if (restore == null && source.data.optBoolean("manualFallback")) {
+                    stopSource()
+                    active = next
+                    status.visibility = View.VISIBLE
+                    status.text = "Não foi possível abrir este arquivo. Escolha outra fonte ou tente novamente."
+                    sourceButton.visibility = View.VISIBLE
+                    sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
+                    showTransport()
+                } else if (restore == null) resolve(id, next)
                 else {
                     unavailable()
                     stopSource()
@@ -807,7 +823,7 @@ open class ViewingActivity : Activity() {
                 if (restore) retryPositions()
                 if (restore && !revoked) saved = requests.position(requireNotNull(token), body)
                 resolved
-            }.getOrNull()
+            }.getOrElse { if (it is PlaybackFailure) JSONObject().put("error", it.reason) else null }
             main.post {
                 if (ended || request != resolution) return@post
                 saved?.let {

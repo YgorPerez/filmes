@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import {
   progress,
   tvPosition,
+  pairTv,
   readPeople,
   makeEngine,
   type Engine,
@@ -2944,4 +2945,113 @@ test('Finder TV: the resolver offers only the next authorized episode across sea
     nextEpisode: { episode: 'tt9050714', code: 'T2E2' },
   })
   expect(await resolve(last)).not.toHaveProperty('nextEpisode')
+})
+
+function stubRealDebrid(key: string) {
+  const calls: string[] = []
+  const account = { valid: false }
+  let ready = false
+  let selected = ''
+  let addonHeaders: HeadersInit | undefined
+  const provider = async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    calls.push(url.pathname)
+    expect(url.href).not.toContain(key)
+    if (url.host === 'torrentio.strem.fun') {
+      addonHeaders = init.headers
+      return Response.json({
+        streams: [
+          { name: 'Torrentio 1080p', infoHash: 'a'.repeat(40), fileIdx: 1 },
+        ],
+      })
+    }
+    expect(url.host).toBe('api.real-debrid.com')
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
+    if (url.pathname.endsWith('/user'))
+      return account.valid
+        ? Response.json({ type: 'premium' })
+        : new Response(null, { status: 401 })
+    if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
+    if (url.pathname.endsWith('/info/ABC'))
+      return Response.json({
+        status: ready ? 'downloaded' : 'waiting_files_selection',
+        files: [
+          { id: 3, path: '/sample.mp4', selected: 0 },
+          { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
+        ],
+        links: ['https://real-debrid.com/d/FILE'],
+      })
+    if (url.pathname.endsWith('/selectFiles/ABC')) {
+      selected = (init.body as URLSearchParams).toString()
+      ready = true
+      return new Response(null, { status: 204 })
+    }
+    expect(url.pathname).toContain('unrestrict/link')
+    expect((init.body as URLSearchParams).get('remote')).toBe('0')
+    return Response.json({ download: 'https://cdn.example/movie.mp4' })
+  }
+  vi.stubGlobal('fetch', provider)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return {
+    calls,
+    account,
+    selected: () => selected,
+    addonHeaders: () => addonHeaders,
+  }
+}
+
+test('Finder validates the Casa key before enabling Torrentio and keeps the bearer off the addon and the player', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'private-real-debrid-fixture'
+  const { household } = playback
+  const film = 'tt9000102'
+  await saveDebrid(engine, 'real-debrid', key)
+  const request = { household, film, attendees: ['bruno'] }
+  const verify = () => post('verificar', { household, enabled: true })
+  const resolve = () => post('resolver', request)
+  const { calls, account, selected, addonHeaders } = stubRealDebrid(key)
+  expect((await resolve()).status).toBe(422)
+  expect(await (await verify()).json()).toEqual({ status: 'invalid_key' })
+  account.valid = true
+  expect(await (await verify()).json()).toEqual({ status: 'valid' })
+  expect(await (await resolve()).json()).toEqual({
+    url: 'https://cdn.example/movie.mp4',
+    manualFallback: true,
+    next: 1,
+  })
+  expect(selected()).toBe('files=7')
+  expect(addonHeaders()).toBeUndefined()
+  expect(calls).toContain('/lite/stream/movie/' + film + '.json')
+  expect((await resolve()).status).toBe(200)
+  expect(calls.filter((path) => path.endsWith('/addMagnet'))).toHaveLength(1)
+  const linked = await engine.run(pairTv(household), { owner: 'bruno' })
+  if (linked.exitCode !== 0) throw new Error('pairing')
+  const bearer = linked.output.deviceToken
+  const deviceRequest = (action: string) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/' + action, {
+        method: action === 'resolver' ? 'POST' : 'GET',
+        headers: { authorization: 'Bearer ' + bearer },
+        body: action === 'resolver' ? JSON.stringify(request) : undefined,
+      }),
+      action,
+      engine,
+      tvPairing(),
+      tvOrigin,
+    )
+  expect((await deviceRequest('debrid')).status).toBe(403)
+  expect((await deviceRequest('resolver')).status).toBe(200)
+  const episode = { ...request, film: 'tt9050701', season: 1, episode: 2 }
+  expect((await post('resolver', { ...episode, episode: 999 })).status).toBe(
+    400,
+  )
+  expect((await post('resolver', episode)).status).toBe(200)
+  expect(calls).toContain('/lite/stream/series/tt9050701:1:2.json')
+  expect((await post('verificar', { household, enabled: false })).ok).toBe(true)
+  expect((await deviceRequest('resolver')).status).toBe(422)
+  expect((await verify()).ok).toBe(true)
+  await saveDebrid(engine, 'real-debrid', 'another-fixture')
+  expect((await resolve()).status).toBe(422)
 })

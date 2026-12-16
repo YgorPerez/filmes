@@ -6,6 +6,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
+internal class PlaybackFailure(val reason: String?) : IllegalStateException("Playback unavailable")
+
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore) {
     // A cold recommendation query can outlast OkHttp's default ten-second read.
     private val recommendations by lazy {
@@ -105,11 +107,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
-        val transport = if (action == "prateleiras" || action == "sessao") recommendations else client
+        val transport = if (action == "resolver" || action == "prateleiras" || action == "sessao") recommendations else client
         return transport.newCall(builder.build()).execute().use {
             store.revokeIfRejected(token, it.code)
             if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
-            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
+            it.code to if (it.isSuccessful || action == "resolver") it.body?.string().orEmpty() else ""
         }
     }
 
@@ -119,6 +121,10 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     private fun post(action: String, token: String, body: JSONObject): JSONObject {
         val (status, source) = request(action, token, body.toString())
+        if (action == "resolver" && status !in 200..299) {
+            val reason = runCatching { JSONObject(source).optString("error") }.getOrNull()
+            throw PlaybackFailure(reason)
+        }
         check(status in 200..299)
         return JSONObject(source)
     }

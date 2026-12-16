@@ -606,6 +606,7 @@ export {
   type DebridService,
   type HouseholdDebridStatus,
   readHouseholdDebrid,
+  enableTorrentio,
   setHouseholdDebrid,
   removeHouseholdDebrid,
   tvAdministration,
