@@ -136,8 +136,11 @@ jobs:
           TARGET: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/suppressions.ts --base "$BASE" --target "$TARGET"
 
-      # The file-count and LOC ratchet (`.github/code-budget.json`).
+      # The LOC ratchet over the shipped code (`.github/code-budget.json`).
+      # A PR into a `spec/*` (and the nightly run of one) skips it; the PR of
+      # the spec into `master` runs it.
       - name: Code budget
+        if: needs.plan.outputs.mode == 'full' && !startsWith(inputs.ref, 'spec/')
         run: node scripts/code-budget.ts
 
       # Diff-based fallow + React Doctor gate on `spec/*` PRs: fails only when
