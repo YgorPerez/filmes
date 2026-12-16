@@ -57,6 +57,7 @@ import {
   tvDebrid,
   playbackCredential,
   castTitles,
+  filmTileMeta,
   showEpisodes,
   unambiguousEpisodes,
   markEpisodes,
@@ -1931,11 +1932,10 @@ function positionSelection(body: Record<string, unknown>, session?: string) {
   const { season, episode, episodeId, completed } = body
   if ([season, episode, episodeId, completed].every((v) => v === undefined))
     return session
-  if (session !== undefined) return null
   if (!positive(season) || !positive(episode) || typeof episodeId !== 'string')
     return null
   if (completed !== undefined && typeof completed !== 'boolean') return null
-  return { season, number: episode, episode: episodeId, completed }
+  return { season, number: episode, episode: episodeId, completed, session }
 }
 
 function positionRevisions(value: unknown) {
@@ -2472,11 +2472,62 @@ function discoveryAttendees(
   return group?.attendees ?? [person, ...(others?.split(',') ?? [])]
 }
 
+async function browserSeries(
+  engine: Engine,
+  access: BrowserAccess,
+  attendees: string[],
+  session: string,
+  film?: string,
+) {
+  const household = access.household
+  const sources = configuredSources()?.filter(
+    (s) => positive(s.season) && positive(s.episode),
+  )
+  const catalog = await engine.run(
+    castTitles(
+      household,
+      attendees,
+      access,
+      availableTitles(household, sources),
+      session,
+    ),
+  )
+  const entries = catalog.exitCode === 0 ? catalog.output : []
+  const ids = [...new Set(entries.map((e) => e.film))]
+  const tiles = await engine.run(filmTileMeta(ids))
+  const films = (tiles.exitCode === 0 ? tiles.output : []).map((tile) => ({
+    ...tile,
+    kind: 'show' as const,
+  }))
+  const episodes = entries.flatMap(({ film: id, item }) =>
+    id === film && item?.season && item.number && item.code
+      ? [
+          {
+            episode: item.episode,
+            season: item.season,
+            number: item.number,
+            code: item.code,
+            title: item.title,
+          },
+        ]
+      : [],
+  )
+  const seasons = Array.from(
+    Map.groupBy(episodes, (e) => e.season),
+    ([number, episodes]) => ({ number, episodes }),
+  )
+  const rows = films.length
+    ? [{ slug: 'series', title: 'Séries disponíveis', films }]
+    : []
+  return { rows, seasons }
+}
+
 export async function householdView(
   request: Request,
   person: string,
   session: string,
   explore?: string,
+  film?: string,
 ) {
   const entry = sharedSession(request)
   if (!entry) return null
@@ -2494,19 +2545,20 @@ export async function householdView(
   const locked = viewers.find((p) => p.locked)
   if (locked) return { ...picker, locked }
   if (!group && attendees.length > 1) return picker
+  if (group && !(await validGroup(entry, group, viewers, person, explore)))
+    return picker
   const chooser = group?.chooser ?? person
-  const selection = { viewers, session, chooser, page: undefined }
-  if (group) {
-    if (!matchesExplore(group, viewers, person, explore)) return picker
-    const current = await engine.run(
-      restoreGroup(entry.access, session, attendees),
-    )
-    if (current.exitCode !== 0) return picker
-    if (explore === undefined) {
-      const { films } = group
-      const row = { slug: 'grupo', title: 'Para ver juntos', films }
-      return { ...casa, selected: { ...selection, shelves: [row] } }
-    }
+  const { rows, seasons } = await browserSeries(
+    engine,
+    entry.access,
+    attendees,
+    session,
+    film,
+  )
+  const selection = { viewers, session, chooser, page: undefined, seasons }
+  if (group && explore === undefined) {
+    const row = { slug: 'grupo', title: 'Para ver juntos', films: group.films }
+    return { ...casa, selected: { ...selection, shelves: [row, ...rows] } }
   }
   if (explore !== undefined) {
     const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -2523,12 +2575,32 @@ export async function householdView(
       selected: { ...selection, shelves: [], page, groupShelf },
     }
   }
-  const result = await engine.run(
-    sharedShelves(entry.access, person, entry.access.proofs.get(person)),
+  const shelves = await personalRows(entry.access, person)
+  if (!shelves) return null
+  return { ...casa, selected: { ...selection, shelves: [...shelves, ...rows] } }
+}
+
+async function personalRows(access: SharedSession['access'], person: string) {
+  const result = await appEngine().run(
+    sharedShelves(access, person, access.proofs.get(person)),
   )
-  if (result.exitCode !== 0) return null
-  const shelves = result.output.shelves.filter((row) => row.slug !== 'series')
-  return { ...casa, selected: { ...selection, shelves } }
+  return result.exitCode === 0
+    ? result.output.shelves.filter((row) => row.slug !== 'series')
+    : null
+}
+
+async function validGroup(
+  entry: SharedSession,
+  group: StoredGroup,
+  viewers: readonly { person: string }[],
+  person: string,
+  explore?: string,
+) {
+  if (!matchesExplore(group, viewers, person, explore)) return false
+  const current = await appEngine().run(
+    restoreGroup(entry.access, group.session, group.attendees),
+  )
+  return current.exitCode === 0
 }
 
 // A shelf can enter Explore without another POST. A filtered Session
@@ -2561,7 +2633,7 @@ function matchesGroup(
   )
 }
 
-function sharedSelection(entry: SharedSession, body: Record<string, unknown>) {
+function sharedAudience(entry: SharedSession, body: Record<string, unknown>) {
   const target = playbackTarget(body)
   const { session, attendees } = body
   if (
@@ -2578,7 +2650,21 @@ function sharedSelection(entry: SharedSession, body: Record<string, unknown>) {
   return { key, session, film: target.film, attendees, people }
 }
 
-// Bind reports to the film resolved by this browser for this selection.
+function sharedSelection(entry: SharedSession, body: Record<string, unknown>) {
+  const audience = sharedAudience(entry, body)
+  if (!audience) return null
+  const episode = positionSelection(body, audience.session)
+  if (episode === null) return null
+  const binding = JSON.stringify([
+    audience.film,
+    body.episodeId,
+    body.season,
+    body.episode,
+  ])
+  return { ...audience, binding, episode }
+}
+
+// Bind reports to the film or episode resolved by this browser for this selection.
 // The Casa cookie never authenticates the personal or device endpoints.
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
@@ -2587,10 +2673,10 @@ async function sharedPlayback(request: Request, action: string) {
   if (!object(body)) return invalid()
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
-  const { key, film } = selection
+  const { key, binding } = selection
   if (action === 'resolver')
     return resolveShared(request, entry, body, selection)
-  if (entry.playing.get(key) !== film) return invalid()
+  if (entry.playing.get(key) !== binding) return invalid()
   if (action === 'posicao')
     return reportPosition(
       appEngine(),
@@ -2599,6 +2685,7 @@ async function sharedPlayback(request: Request, action: string) {
       undefined,
       selection.session,
     )
+  if (typeof selection.episode === 'object') return invalid()
   return sharedWatch(entry.access, selection, body)
 }
 
@@ -2629,17 +2716,30 @@ async function resolveShared(
 ) {
   const { key, film, session } = selection
   const engine = appEngine()
-  if (body.season !== undefined || body.episode !== undefined) return invalid()
+  const episode = selection.episode
+  if (typeof episode === 'object') {
+    const check = await engine.run(
+      tvPosition(
+        entry.access,
+        selection.attendees,
+        film,
+        undefined,
+        undefined,
+        { ...episode, completed: false },
+      ),
+    )
+    if (check.exitCode !== 0) return result(check)
+  }
   const source = await resolvePlayback(engine, entry.access, body)
   if (!source.ok || sharedSession(request) !== entry)
     return source.ok ? invalid() : source
-  if (session) {
+  if (session && typeof episode !== 'object') {
     const confirmed = await engine.run(
       tvTonight(entry.access, session, film, selection.attendees),
     )
     if (confirmed.exitCode !== 0) return result(confirmed)
   }
-  entry.playing.set(key, film)
+  entry.playing.set(key, selection.binding)
   return source
 }
 

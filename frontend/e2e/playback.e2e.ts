@@ -410,6 +410,91 @@ async function startGroupFilm(
   return video
 }
 
+test('Casa series playback resumes for each viewer and binds progress to the resolved episode', async ({
+  page,
+}, info) => {
+  const { origin, household } = await enterCasa(page)
+  await selectGroup(page, ['Bruno', 'Teo'], false)
+  await expect(
+    page.getByRole('heading', { name: /Sugestões para/ }),
+  ).toBeVisible()
+  const session = new URL(page.url()).searchParams.get('sessao')!
+  const shelf = page.getByRole('heading', { name: 'Séries disponíveis' })
+  await snap(page, info, 'casa-shelf')
+  await expect(shelf).toBeVisible()
+  await shelf
+    .locator('..')
+    .getByRole('link', { name: /Estação Norte/ })
+    .click()
+  const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await snap(page, info, 'casa-episodes')
+  const read = page.waitForResponse('**/api/casa/posicao')
+  await start.click()
+  const request = await read
+  expect(request.ok()).toBe(true)
+  const body = request.request().postDataJSON()
+  expect(body).toMatchObject({
+    household,
+    session,
+    attendees: ['bruno', 'teo'],
+    film: 'tt9050703',
+    episodeId: 'tt9050733',
+  })
+  const video = page.getByLabel('Reprodução de T2E1')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await pauseSharedEpisode(page, video)
+  await snap(page, info, 'casa-player')
+  const wrong = await page.request.post('/api/casa/posicao', {
+    headers: { origin },
+    data: { ...body, episodeId: 'tt9050732', season: 1, episode: 2 },
+  })
+  expect(wrong.status()).toBe(400)
+  await engineRun((engine) =>
+    engine.run(editSessionAttendees(session, ['iara', 'bruno']), {
+      owner: 'bruno',
+    }),
+  )
+  const stale = await page.request.post('/api/casa/posicao', {
+    headers: { origin },
+    data: body,
+  })
+  expect(stale.status()).toBe(400)
+  await resumeForEachViewer(page, start, video)
+})
+
+async function pauseSharedEpisode(page: Page, video: Locator) {
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/casa/posicao') &&
+      r.request().postDataJSON().position === 17000,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 17
+  })
+  expect((await saved).ok()).toBe(true)
+  expect(
+    await video.evaluate((v) => v.clientWidth / v.closest('li')!.clientWidth),
+  ).toBeGreaterThan(0.95)
+}
+
+async function resumeForEachViewer(page: Page, start: Locator, video: Locator) {
+  for (const person of ['bruno', 'teo']) {
+    await page.goto('/perfis?pessoa=' + person + '&filme=tt9050703')
+    await reactHydrated(start)
+    const resume = page.waitForResponse('**/api/casa/posicao')
+    await start.click()
+    expect(await (await resume).json()).toMatchObject({ position: 17000 })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThanOrEqual(17)
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+  }
+}
+
 test('a Casa browser confirms the film and records only the selected viewers, each with an optional Nota', async ({
   page,
 }, info) => {
@@ -484,7 +569,7 @@ async function selectGroup(page: Page, names: string[], explore: boolean) {
   }
 }
 
-async function chooseGroupFilm(page: Page) {
+async function enterCasa(page: Page) {
   const household = 'casa-do-bruno'
   const password = 'uma senha da fixture'
   await engineRun((engine) =>
@@ -499,6 +584,11 @@ async function chooseGroupFilm(page: Page) {
     form: { identificador: 'sala-azul', senha: password },
   })
   await page.reload()
+  return { origin, household }
+}
+
+async function chooseGroupFilm(page: Page) {
+  const { origin, household } = await enterCasa(page)
   await selectGroup(page, ['Iara', 'Teo'], true)
   await expect(
     page.getByRole('button', { name: 'Assistir com · Teo' }),

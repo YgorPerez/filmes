@@ -9,7 +9,8 @@ import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { FilmPlayer } from '#/ui/film-watch'
+import { EpisodePicker, type Film } from '@filmes/finder/screens'
+import { EpisodeAction, FilmPlayer } from '#/ui/film-watch'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { useCount } from '#/ui/list-filters'
 import { TriChip } from '#/ui/ds/chip'
@@ -17,7 +18,13 @@ import { Alert } from '#/ui/ds/notice'
 
 const readProfiles = createServerFn({ method: 'GET' })
   .validator(
-    (value: { person: string; session: string; explore?: string }) => ({
+    (value: {
+      person: string
+      session: string
+      explore?: string
+      film?: string
+    }) => ({
+      film: searchText(value?.film),
       person: searchText(value?.person) ?? '',
       explore: searchText(value?.explore)?.slice(0, 8000),
       session: searchText(value?.session) ?? '',
@@ -26,7 +33,13 @@ const readProfiles = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { householdView } = await import('#/platform/households')
-    return householdView(getRequest(), data.person, data.session, data.explore)
+    return householdView(
+      getRequest(),
+      data.person,
+      data.session,
+      data.explore,
+      data.film,
+    )
   })
 
 function searchText(value: unknown) {
@@ -46,6 +59,7 @@ export const Route = createFileRoute('/perfis')({
   }),
   loaderDeps: ({ search }) => ({
     person: search.pessoa,
+    film: search.filme,
     session: search.sessao,
     explore: search.explorar,
   }),
@@ -61,7 +75,6 @@ function Profiles() {
   const router = useRouter()
   const data = Route.useLoaderData()
   const selected = data?.selected
-  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
   const { pessoa, explorar, filme } = Route.useSearch()
   return (
     <OutsideShell>
@@ -78,22 +91,19 @@ function Profiles() {
                 </button>
               </form>
             </div>
-            {selected && chooser ? (
+            {selected ? (
               <Browser
                 selected={selected}
                 query={explorar}
                 person={pessoa}
                 film={filme}
                 refresh={() => router.invalidate()}
-                play={(film) => (
-                  <FilmPlayer
-                    key={selected.session + chooser.person + film}
+                play={(item) => (
+                  <CasaPlayer
+                    key={selected.session + selected.chooser + item.id}
                     household={data.household}
-                    shared={selected}
-                    person={chooser.person}
-                    film={film}
-                    position={0}
-                    profile={chooser.playbackProfile}
+                    selected={selected}
+                    item={item}
                   />
                 )}
               />
@@ -110,6 +120,62 @@ function Profiles() {
 }
 
 type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
+
+function CasaPlayer({
+  household,
+  selected,
+  item,
+}: {
+  household: string
+  selected: NonNullable<View['selected']>
+  item: Film
+}) {
+  const chooser = selected.viewers.find((p) => p.person === selected.chooser)
+  if (!chooser) return null
+  const playback = {
+    household,
+    shared: selected,
+    person: chooser.person,
+    film: item.id,
+    position: 0,
+    profile: chooser.playbackProfile,
+  }
+  if (item.kind !== 'show') return <FilmPlayer {...playback} />
+  if (!selected.seasons.length)
+    return <p>Nenhum episódio disponível nesta Casa.</p>
+  return (
+    <EpisodePicker
+      seasons={selected.seasons}
+      season={(number, children) => (
+        <section key={number} className="flex flex-col gap-3">
+          <h2 className="text-title-m">Temporada {number}</h2>
+          <ul className="flex flex-col gap-3">{children}</ul>
+        </section>
+      )}
+      row={(episode, playing, select, advance) => (
+        <li key={episode.episode} className="flex flex-col gap-2">
+          <h3 className="text-title-s">
+            {episode.code} · {episode.title}
+          </h3>
+          <div>
+            <EpisodeAction
+              {...playback}
+              playing={playing}
+              select={select}
+              episode={{
+                episodeId: episode.episode,
+                season: episode.season,
+                episode: episode.number,
+                code: episode.code,
+              }}
+              advance={(id) => advance(id, household)}
+            />
+          </div>
+        </li>
+      )}
+    />
+  )
+}
 
 const panel =
   'mx-auto flex w-full max-w-[464px] flex-col gap-4 rounded-lg border border-line bg-raised p-6'

@@ -140,7 +140,7 @@ type BrowserProps = {
   person: string
   query?: string
   film?: string
-  play: (film: string) => React.ReactNode
+  play: (film: Film) => React.ReactNode
   refresh: () => Promise<void>
 }
 
@@ -208,8 +208,8 @@ export function createWebDiscovery({
         <>
           {back(path, page ? 'Voltar a Explorar' : 'Voltar às sugestões')}
           <Detail item={item} />
-          {item.kind !== 'show' && <p>Quem está assistindo? {names}</p>}
-          {item.kind !== 'show' && play(item.id)}
+          <p>Quem está assistindo? {names}</p>
+          {play(item)}
         </>
       )
     if (query !== undefined)

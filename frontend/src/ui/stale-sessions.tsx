@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
-import { FilmPlayer } from './film-watch'
-import { AppLink, Button, BusyLabel } from './ds/button'
+import { EpisodeAction } from './film-watch'
+import { AppLink, BusyLabel } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
 import type {
   StaleSession,
@@ -651,8 +651,10 @@ function EpisodePlayback(props: EpisodePlaybackProps) {
   const household =
     props.currentHousehold ?? playback.households[`${season}:${number}`]
   if (!household || !season || !number || !code) return null
-  return playing ? (
-    <FilmPlayer
+  return (
+    <EpisodeAction
+      playing={playing}
+      select={select}
       advance={(id) => advance(id, household)}
       household={household}
       film={page.id}
@@ -661,11 +663,6 @@ function EpisodePlayback(props: EpisodePlaybackProps) {
       profile={playback.profile}
       episode={{ season, episode: number, code, episodeId: episode.episode }}
     />
-  ) : (
-    <Button variant="secondary" onClick={select}>
-      <InlineIcon name="play" className="size-[18px]" />
-      {`Reproduzir ${code}`}
-    </Button>
   )
 }
 
