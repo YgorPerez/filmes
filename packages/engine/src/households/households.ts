@@ -29,7 +29,8 @@ import {
   Today,
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import { claimedSet, followAcross, profileApproval } from '../social/profile.ts'
+import { claimedSet, followAcross } from '../social/profile.ts'
+import { profileApproval } from '../people/profile-approval.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import {
   householdOffersFile,

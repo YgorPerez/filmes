@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
-import type { Profile } from './client'
+import { CHILD_BADGE, childDescription, type Profile } from './client'
 import type { LastViewers } from './last-viewers'
 
 /** The person's picture where she chose one (#1951), else her initial on a
@@ -46,6 +46,27 @@ function ProfileAvatar({
       }}
     >
       {profile.avatar?.initial ?? profile.name.slice(0, 1).toUpperCase()}
+    </Text>
+  )
+}
+
+/** "Infantil" under a child's name on the picker (#1957). */
+function ChildBadge() {
+  return (
+    <Text
+      accessible={false}
+      style={{
+        ...theme.text.overline,
+        alignSelf: 'center',
+        paddingHorizontal: theme.radius.sm,
+        paddingVertical: 2,
+        borderRadius: theme.radius.sm,
+        overflow: 'hidden',
+        color: theme.color.onMark,
+        backgroundColor: theme.color.mark,
+      }}
+    >
+      {CHILD_BADGE}
     </Text>
   )
 }
@@ -340,7 +361,9 @@ export function Viewers({
           }
           selected={selected ?? preferred}
           accessibilityLabel={
-            profile.name + (profile.locked ? ', protegido por PIN' : '')
+            profile.name +
+            childDescription(profile) +
+            (profile.locked ? ', protegido por PIN' : '')
           }
           preferred={preferred}
           onPress={
@@ -352,6 +375,7 @@ export function Viewers({
             {profile.name}
             {profile.locked ? ' · PIN' : ''}
           </Text>
+          {profile.child && <ChildBadge />}
           {selected !== undefined && (
             <Text
               style={{
