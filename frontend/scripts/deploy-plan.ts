@@ -741,11 +741,13 @@ for name in sys.argv[1:]:
  * having nothing for a week. Nothing here prints the key or the containers'
  * logs, which go to the deploy's public log. */
 function addonsStep(paths: VpsPaths) {
-  const { comet, prowlarr, network, indexers, cpuShares, indexerNames } = ADDONS
-  const folder = `${paths.folder}/${ADDONS.folder}`
-  const common = `--restart unless-stopped --cpu-shares ${cpuShares} --security-opt no-new-privileges --log-opt max-size=10m --log-opt max-file=3`
-  return String.raw`${LOCK}
-ADDONS=${folder}
+  return `${LOCK}\n${addonsSetup(paths)}${addonsStart()}`
+}
+
+/** The folders, the key, the env files, the networks and the images. */
+function addonsSetup(paths: VpsPaths) {
+  const { comet, prowlarr, network, indexers } = ADDONS
+  return String.raw`ADDONS=${paths.folder}/${ADDONS.folder}
 install -d -m 700 "$ADDONS"
 install -d -m 750 "$ADDONS/comet" "$ADDONS/prowlarr"
 chown ${NODE_USER} "$ADDONS/comet" "$ADDONS/prowlarr"
@@ -767,7 +769,14 @@ for IMAGE in ${comet.image} ${prowlarr.image}; do
   docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull -q "$IMAGE" >/dev/null \
     || { echo "Could not pull $IMAGE; the app is live without the change to its addons." >&2; exit 1; }
 done
-# Starts the container with the flags given, unless it runs with those
+`
+}
+
+/** Prowlarr, its indexers, then Comet. */
+function addonsStart() {
+  const { comet, prowlarr, network, indexers, cpuShares, indexerNames } = ADDONS
+  const common = `--restart unless-stopped --cpu-shares ${cpuShares} --security-opt no-new-privileges --log-opt max-size=10m --log-opt max-file=3`
+  return String.raw`# Starts the container with the flags given, unless it runs with those
 # already: 0 when it started it, 1 when it was left alone.
 start_addon() {
   local NAME=$1 ENV_FILE=$2; shift 2

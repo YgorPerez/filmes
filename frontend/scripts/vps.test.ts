@@ -160,7 +160,9 @@ describe.skipIf(NO_BASH)('Comet and Prowlarr on the VPS (#1933)', () => {
     expect(calls.join('\n')).not.toContain(key)
     expect(vps.log.join('\n')).not.toContain(key)
   })
+})
 
+describe.skipIf(NO_BASH)('Comet and Prowlarr across deploys (#1933)', () => {
   it('the next deploy leaves them running, with the same key', () => {
     const vps = aVps()
     vps.publish(SHA_1)
