@@ -55,6 +55,7 @@ import {
   tvPosition,
   tvDebrid,
   playbackCredential,
+  castTitles,
   showEpisodes,
   markEpisodes,
   requestToday,
@@ -1692,6 +1693,7 @@ async function resolvePlayback(
     choices,
     from,
     playbackSelection(choices, body, resolution),
+    await nextForTv(engine, token, request, body),
     async (key) => {
       const current = await authorizePlayback()
       if (current.exitCode !== 0) return playbackDenied(current.output.error)
@@ -1747,6 +1749,7 @@ async function nextSource(
   choices: PlaybackChoices,
   from: number,
   { resolution, sources, qualities }: ReturnType<typeof playbackSelection>,
+  nextEpisode: Awaited<ReturnType<typeof nextForTv>>,
   revalidate: (key: string) => Promise<Response | null>,
 ) {
   const signal = AbortSignal.timeout(8000)
@@ -1769,6 +1772,7 @@ async function nextSource(
       return response({
         url,
         next: source.next,
+        nextEpisode,
         sources,
         qualities,
         resolution:
@@ -1789,6 +1793,7 @@ type Play = (
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
+  transmitir: casting,
   episodios: async (engine, token, { person, show }) =>
     typeof person === 'string' && typeof show === 'string'
       ? result(await engine.run(tvEpisodes(token, person, show)))
@@ -1988,6 +1993,7 @@ async function personalPlayback(
   body: Record<string, unknown>,
   owner: Owner,
 ) {
+  if (action === 'transmitir') return casting(engine, null, body, owner)
   if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
   const target = playbackTarget(body)
   const { season, episode, viewers, day } = body
@@ -2065,7 +2071,7 @@ export async function tvRequest(
         )
       : response({ error: 'unavailable' }, 503)
   if (
-    personalAction(action) &&
+    (action === 'transmitir' || personalAction(action)) &&
     owner &&
     !request.headers.has('authorization')
   ) {
@@ -2148,7 +2154,9 @@ export async function serveTv(request: Request, action: string) {
     )
   }
   if (
-    (action === 'aprovar' || personalAction(action)) &&
+    (action === 'aprovar' ||
+      action === 'transmitir' ||
+      personalAction(action)) &&
     !request.headers.has('authorization')
   ) {
     const { owner, origin } = await identity(request)
@@ -2872,4 +2880,70 @@ export async function sharedOptions(
   }
   if (!viewers || viewers.some((p) => p.locked)) return []
   return discoveryOptions(engine, field, query)
+}
+
+const inCasa = (s: PlaybackSource, household: string, only?: string) =>
+  s.household === household && (!only || s.film === only)
+function castCode({ season, episode }: PlaybackSource) {
+  if (positive(season) && positive(episode)) return `T${season}E${episode}`
+  if (season === undefined && episode === undefined) return ''
+}
+function availableTitles(household: string, only?: string) {
+  return (credential: PlaybackCredential) => {
+    const titles = new Map<string, Set<string>>()
+    for (const source of configuredSources() ?? []) {
+      const { film } = source
+      if (!inCasa(source, household, only) || typeof film !== 'string') continue
+      const code = castCode(source)
+      if (code === undefined || !authorizedSource(source, credential)) continue
+      const codes = titles.get(film) ?? new Set<string>()
+      codes.add(code)
+      titles.set(film, codes)
+    }
+    return titles
+  }
+}
+async function casting(
+  engine: Engine,
+  token: string | null,
+  { household, attendees }: Record<string, unknown>,
+  owner?: Owner,
+) {
+  if (typeof household !== 'string' || !strings(attendees)) return invalid()
+  const read = castTitles(
+    household,
+    attendees,
+    token,
+    availableTitles(household),
+  )
+  return result(
+    await engine.run(read, owner ? { owner: owner.person } : undefined),
+  )
+}
+async function nextForTv(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  {
+    household,
+    attendees,
+    film,
+  }: NonNullable<ReturnType<typeof playbackRequest>>,
+  body: Record<string, unknown>,
+) {
+  if (
+    body.successor !== true ||
+    typeof token !== 'string' ||
+    typeof body.episodeId !== 'string'
+  )
+    return
+  const read = castTitles(
+    household,
+    attendees,
+    token,
+    availableTitles(household, film),
+  )
+  const list = await engine.run(read)
+  if (list.exitCode !== 0) return
+  const index = list.output.findIndex((t) => t.item?.episode === body.episodeId)
+  if (index >= 0) return list.output[index + 1]?.item
 }

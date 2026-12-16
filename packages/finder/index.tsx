@@ -1,3 +1,4 @@
+import { Casting } from './casting'
 import { Manage } from './manage'
 import {
   DiscoveryFilters,
@@ -169,9 +170,9 @@ function PhoneRemote({
       device.control('close', '')
     }
   }, [remote])
-  function action(title: string, run: () => void) {
+  function action(title: string, run: () => void, key = title) {
     return (
-      <Choice key={title} onPress={run}>
+      <Choice key={key} onPress={run}>
         <Text style={label}>{title}</Text>
       </Choice>
     )
@@ -224,6 +225,24 @@ function PhoneRemote({
             action(title, run),
           )}
         </>
+      )}
+      {(frame.type === 'ready' || frame.type === 'state') && (
+        <Casting
+          key={frame.type === 'ready' ? 'ready' : frame.generation}
+          remote={remote}
+          load={() => request('transmitir', { household, attendees: [person] })}
+          button={action}
+          message={(text) => <Text style={label}>{text}</Text>}
+          search={(query, update) => (
+            <TextInput
+              style={label}
+              placeholderTextColor="#ccc"
+              placeholder="Buscar filme ou episódio"
+              value={query}
+              onChangeText={update}
+            />
+          )}
+        />
       )}
       {action('Sair do controle', () => {
         device.control('close', '')

@@ -33,14 +33,16 @@ internal class ViewingControls(private val save: (Boolean) -> Unit, private val 
     fun complete() {
         if (player == null) return
         save(true)
+        prepared?.invalidate()
         completed = true
         report()
     }
 
-    fun playPauseButton(context: Context) = Button(context).apply {
+    fun playPauseButton(context: Context, enabled: () -> Boolean = { true }) = Button(context).apply {
         text = "Reproduzir / pausar"
         isAllCaps = false
         setOnClickListener {
+            if (!enabled()) return@setOnClickListener
             val current = prepared ?: return@setOnClickListener
             if (completed) {
                 completed = false
@@ -55,7 +57,7 @@ internal class ViewingControls(private val save: (Boolean) -> Unit, private val 
     }
 
     fun receive(frame: JSONObject) {
-        player?.applyCommand(frame)
+        if (player?.applyCommand(frame) != true) return report()
         if (frame.optString("type") == "pause" && player?.isPlaying == false) save(false)
         report()
     }

@@ -104,6 +104,34 @@ class SourceTest {
         assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
     }
 
+    @Test fun castStartsAnEpisodeWithOnlyTheTelevisionGroup() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        intent.putExtra("viewing", """{"films":[],"household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
+        val command = phone.state().put("type", "start").put("film", "tt9050703")
+            .put("episodeId", "tt9050733").put("season", 2).put("episode", 1)
+        phone.receive(command)
+        assertEquals("tt9050733", phone.request.getString("episodeId"))
+        assertEquals(2, phone.request.getInt("season"))
+        assertEquals("iara", phone.request.getString("chooser"))
+        assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
+    }
+
+    @Test fun exhaustedCastAcceptsAnotherTitleButNeverTheOriginalInvitation() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        intent.putExtra("viewing", """{"films":[],"household":"home","attendees":["iara"]}""")
+        val first = phone.state().put("type", "start").put("film", "tt9000102")
+        phone.receive(first)
+        phone.answer(null)
+        val fresh = phone.state()
+        assertEquals("ready", fresh.getString("type"))
+        phone.receive(first.put("film", "tt9000103"))
+        assertEquals("tt9000102", phone.request.getString("film"))
+        phone.receive(fresh.put("type", "start").put("film", "tt9000101"))
+        assertEquals("tt9000101", phone.request.getString("film"))
+    }
+
     @Test fun revokedTelevisionStopsAndIgnoresThePendingFallback() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
@@ -126,6 +154,38 @@ class SourceTest {
                 androidx.media3.exoplayer.source.SilenceMediaSource(60_000_000))
             media.play()
         }
+    }
+
+    @Config(shadows = [SilentEpisode::class])
+    @Test fun remoteSourceAndTrackReportsFollowPreparedMedia() {
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        phone.answer(source(1).put("nextEpisode", JSONObject("""{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}""")))
+        val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
+        val media = view.player as androidx.media3.exoplayer.ExoPlayer
+        repeat(6) {
+            val done = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(media.playbackLooper).post { done.countDown() }
+            assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val actual = phone.state()
+        assertEquals("state", actual.getString("type"))
+        assertEquals("tt9050713", actual.getString("episodeId"))
+        assertTrue(actual.getBoolean("hasNext"))
+        assertEquals("[1,2]", actual.getJSONArray("sources").toString())
+        assertEquals(1, actual.getInt("selectedAudio"))
+        phone.receive(actual.put("type","audio").put("value",1))
+        assertTrue(media.trackSelectionParameters.overrides.isNotEmpty())
+        phone.receive(phone.state().put("type","source").put("value",2))
+        assertEquals(1, phone.request.getInt("from"))
+        assertEquals(1, phone.state().getInt("source"))
+        phone.answer(null)
+        assertSame(media,view.player)
+        assertEquals(1,phone.state().getInt("source"))
+        phone.finish()
     }
 
     @Config(shadows = [SilentEpisode::class])

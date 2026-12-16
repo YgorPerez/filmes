@@ -14,6 +14,7 @@
     "./screens": "./screens.tsx",
     "./web-discovery": "./web-discovery.tsx",
     "./live": "./live.ts",
+    "./casting": "./casting.tsx",
     "./handoff": "./handoff.ts",
     "./web-player": "./web-player.ts",
     "./client": "./client.ts"

@@ -1,3 +1,4 @@
+import { BrowserCasting } from '@filmes/finder/casting'
 import { ApprovalForm } from '@filmes/finder/approval'
 import { serviceGroups } from '@filmes/finder/service-ids'
 import {
@@ -6,12 +7,6 @@ import {
   MemberList,
 } from '@filmes/finder/administration'
 import { HouseholdLoginForm } from './login'
-import {
-  playbackStatus,
-  liveController,
-  playbackButtons,
-  type RemoteFrame,
-} from '@filmes/finder/live'
 import {
   type ReactNode,
   useEffect,
@@ -2095,105 +2090,21 @@ export function ProgramList({
   )
 }
 
-type BrowserControl = {
-  frame: RemoteFrame
-  remote: ReturnType<typeof liveController>
-}
-function BrowserRemote({
-  household,
-  person,
-  id,
-}: {
+function BrowserRemote(props: {
   household: string
   person: string
   id: string
 }) {
-  const [control, setControl] = useState<BrowserControl>()
-  const socket = useRef<WebSocket | null>(null)
-  useEffect(
-    () => () => {
-      socket.current?.close()
-    },
-    [],
-  )
-  function connect() {
-    const ws = new WebSocket(
-      location.origin.replace(/^http/, 'ws') + '/api/tv/ao-vivo',
-    )
-    socket.current?.close()
-    socket.current = ws
-    const remote = liveController((message) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message))
-    })
-    ws.onopen = () =>
-      ws.send(JSON.stringify({ type: 'request', household, person, id }))
-    const update = (next: RemoteFrame) => {
-      if (socket.current !== ws) return
-      remote.receive(next)
-      setControl({ frame: next, remote })
-    }
-    ws.onmessage = (event) => update(JSON.parse(event.data) as RemoteFrame)
-    ws.onclose = () => update({ type: 'closed' })
-  }
   return (
-    <ControlPanel
-      control={control}
-      id={id}
-      connect={connect}
-      disconnect={() => socket.current?.close()}
-    />
-  )
-}
-function ControlPanel({
-  control,
-  id,
-  connect,
-  disconnect,
-}: {
-  control?: BrowserControl
-  id: string
-  connect: () => void
-  disconnect: () => void
-}) {
-  const frame = control?.frame
-  const title = 'Controlar TV ' + id.slice(-4).toUpperCase()
-  if (!frame || frame.type === 'closed')
-    return (
-      <div>
-        {frame && (
-          <p role="status">
-            Controle desconectado. Confira se a TV está reproduzindo.
-          </p>
-        )}
-        <Button variant="secondary" onClick={connect}>
+    <BrowserCasting
+      {...props}
+      field={FIELD}
+      button={(title, run, key) => (
+        <Button key={key ?? title} variant="secondary" onClick={run}>
           {title}
         </Button>
-      </div>
-    )
-  return (
-    <div className="flex w-full flex-col gap-sm">
-      {frame.type === 'waiting' && (
-        <p role="status">
-          Confirme o controle {frame.controller.slice(-4).toUpperCase()} na TV.
-        </p>
       )}
-      {frame.type === 'idle' && <p>Sem reprodução na TV.</p>}
-      {frame.type === 'state' && (
-        <>
-          <p className="tabular-nums">{playbackStatus(frame)}</p>
-          <div className="flex flex-wrap gap-sm">
-            {playbackButtons(frame, control.remote).map(({ label, run }) => (
-              <Button key={label} variant="secondary" onClick={run}>
-                {label}
-              </Button>
-            ))}
-          </div>
-        </>
-      )}
-      <Button variant="quiet" className="self-start" onClick={disconnect}>
-        Sair do controle
-      </Button>
-    </div>
+    />
   )
 }
 

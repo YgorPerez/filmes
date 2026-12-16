@@ -1,4 +1,9 @@
-import type { APIRequestContext } from '@playwright/test'
+import type {
+  APIRequestContext,
+  Page,
+  TestInfo,
+  Locator,
+} from '@playwright/test'
 import { finderClient } from '@filmes/finder/client'
 import { writeFileSync, rmSync } from 'node:fs'
 import {
@@ -148,6 +153,18 @@ test('Casa controls ask this TV and follow its actual position', async ({
     )
     await snap(page, info, 'request', panel)
     tv.send({ type: 'approve', controller: request.controller })
+    tv.send({ type: 'ready', generation: 0, sample: 1 })
+    await panel.getByRole('button', { name: 'Escolher título' }).click()
+    await panel.getByRole('searchbox').fill('Maré Baixa')
+    await panel
+      .getByRole('button', { name: 'Assistir na TV · Maré Baixa', exact: true })
+      .click()
+    expect(await tv.next()).toEqual({
+      type: 'start',
+      generation: 0,
+      sample: 1,
+      film: 'tt9000102',
+    })
     const state = {
       type: 'state',
       film: 'tt9000102',
@@ -169,6 +186,8 @@ test('Casa controls ask this TV and follow its actual position', async ({
     await expect(panel).toContainText('Fonte 3')
     await panel.getByRole('button', { name: 'Reproduzir' }).click()
     expect(await tv.next()).toMatchObject({ type: 'play' })
+    await replaceFromBrowser(tv, panel, page, info, state)
+    await episodeControls(tv, panel, state)
     await page.request.post('/auth/logout', { headers: { origin: baseURL! } })
     tv.send({ ...state, sample: 4 })
     expect(await tv.next()).toMatchObject({ type: 'left' })
@@ -800,3 +819,141 @@ test('a PIN blocks both hosting and controlling a viewing with a paired bearer',
     await protect(null)
   }
 })
+
+test('two approved senders share one decision per TV sample including the next episode offer', async ({
+  baseURL,
+}) => {
+  const tv = await device(baseURL!, true)
+  const phones = [await device(baseURL!, false), await device(baseURL!, false)]
+  try {
+    tv.send({ type: 'host', household, attendees: ['iara'] })
+    const { id } = await tv.next()
+    for (const phone of phones) {
+      phone.send({ type: 'request', household, id, person: 'bruno' })
+      const { controller } = await tv.next()
+      await phone.next()
+      tv.send({ type: 'approve', controller })
+    }
+    const state = {
+      type: 'state',
+      film: 'tt9050703',
+      episodeId: 'tt9050732',
+      season: 1,
+      episode: 2,
+      position: 60000,
+      duration: 60000,
+      generation: 3,
+      playing: false,
+      countdown: true,
+    }
+    tv.send({ ...state, sample: 1 })
+    const first = await phones[0].next()
+    const second = await phones[1].next()
+    expect(first).toMatchObject({ ...state, sample: 1 })
+    phones[0].send({ type: 'next', nonce: first.nonce })
+    expect(await tv.next()).toEqual({ type: 'next', sample: 1, generation: 3 })
+    phones[1].send({ type: 'next', nonce: second.nonce })
+    tv.send({
+      ...state,
+      generation: 4,
+      sample: 1,
+      episodeId: 'tt9050733',
+      season: 2,
+      episode: 1,
+    })
+    const newer = await phones[1].next()
+    phones[1].send({
+      type: 'replace',
+      film: 'tt9000102',
+      nonce: newer.nonce,
+      attendees: ['teo'],
+      chooser: 'teo',
+    })
+    expect(await tv.next()).toEqual({
+      type: 'replace',
+      film: 'tt9000102',
+      sample: 1,
+      generation: 4,
+    })
+  } finally {
+    tv.socket.close()
+    for (const phone of phones) phone.socket.close()
+  }
+})
+
+type Receiver = Awaited<ReturnType<typeof device>>
+async function replaceFromBrowser(
+  tv: Receiver,
+  panel: Locator,
+  page: Page,
+  info: TestInfo,
+  state: object,
+) {
+  tv.send({
+    ...state,
+    sample: 4,
+    sources: [1, 2],
+    source: 1,
+    audio: [1, 2],
+    selectedAudio: 1,
+    subtitles: [1],
+    selectedSubtitles: 0,
+  })
+  await panel.getByRole('button', { name: 'Escolher título' }).click()
+  await panel.getByRole('searchbox').fill('Linha Nova')
+  const cast = panel.getByRole('button', { name: /Estação Norte · T2E1/ })
+  await snap(page, info, 'browse', panel)
+  await cast.click()
+  await snap(page, info, 'confirm', panel)
+  await panel.getByRole('button', { name: 'Cancelar' }).click()
+  await panel.getByRole('button', { name: 'Áudio 2' }).click()
+  expect(await tv.next()).toEqual({
+    type: 'audio',
+    value: 2,
+    generation: 1,
+    sample: 4,
+  })
+  tv.send({ ...state, sample: 5, audio: [1, 2], selectedAudio: 2 })
+  await cast.click()
+  await panel.getByRole('button', { name: 'Substituir na TV' }).click()
+  expect(await tv.next()).toEqual({
+    type: 'replace',
+    film: 'tt9050703',
+    season: 2,
+    episode: 1,
+    episodeId: 'tt9050733',
+    generation: 1,
+    sample: 5,
+  })
+}
+async function episodeControls(tv: Receiver, panel: Locator, state: object) {
+  const episode = {
+    ...state,
+    film: 'tt9050703',
+    generation: 2,
+    season: 2,
+    episode: 1,
+    episodeId: 'tt9050733',
+    source: 1,
+    sources: [1, 2],
+    subtitles: [1],
+    selectedSubtitles: 0,
+  }
+  tv.send(episode)
+  await panel.getByRole('button', { name: 'Legenda 1' }).click()
+  expect(await tv.next()).toEqual({
+    type: 'subtitles',
+    generation: 2,
+    sample: 1,
+    value: 1,
+  })
+  tv.send({ ...episode, sample: 2, selectedSubtitles: 1 })
+  await expect(panel).toContainText('Legenda 1 · atual')
+  await panel.getByRole('button', { name: 'Fonte 2' }).click()
+  expect(await tv.next()).toEqual({
+    type: 'source',
+    generation: 2,
+    sample: 2,
+    value: 2,
+  })
+}

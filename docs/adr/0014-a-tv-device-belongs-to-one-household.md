@@ -151,3 +151,11 @@ Keep the latest Casa roster separate from the last known protection of each libr
 Use the film position endpoint and add `season`, `episode` (positive ordinal) and `episodeId` (IMDb id), with the series IMDb id in `film`. All three must identify the same unambiguous catalog entry. One revision per viewer and series prevents a delayed pause in the previous episode from replacing the next one. The first viewer supplies the position only for the requested episode and Casa.
 
 Send `completed: true` with position zero when the player reaches the viewing threshold. A seek back to zero leaves the episode open. The same transaction records the episode once for each viewer. The shelf finds the next numbered episode with a configured source in that Casa, skipping ambiguous ordinals. With no successor the series leaves the shelf. A reconnect retries player-confirmed state against the last acknowledged revisions. A conflict requires reopening playback. Downloaded files retain their separate offline queue.
+
+## Casting and replacement (#1878)
+
+An approved phone or browser browses the Casa's eligible titles through `POST /api/tv/transmitir` with `household` and its own `attendees`. The response contains only catalog titles and unambiguous episode metadata. This request cannot select the people on the TV.
+
+A ready TV accepts `start`. During playback the sender asks for confirmation before sending `replace`. Both carry the film id and, for an episode, the series id in `film` plus `episodeId`, `season` and `episode`. A confirmation stays bound to the displayed media generation. The first accepted command spends the sample across all controllers. Track and source choices are one-based numbers from the prepared player. Subtitle zero disables captions. The receiver determines the successor for `next`. A next-episode offer allows replacement as well as advancing.
+
+The same viewing retains the TV's chooser, group and controller approvals. Pause the outgoing player and wait for the revision-checked checkpoint before opening the replacement. A failed pause write keeps the old player. The serial worker retains failed episode completions across media changes and retries on reconnection with the original revisions. On conflict it can report the viewing through the history-only operation without changing the newer position.

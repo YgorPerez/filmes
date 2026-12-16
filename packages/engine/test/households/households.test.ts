@@ -65,6 +65,7 @@ import {
   setProfilePin,
   unlockProfile,
   tvPosition,
+  castTitles,
   playbackCredential,
   restoreGroup,
   playbackPosition,
@@ -984,9 +985,8 @@ const refuses = async (outcome: Promise<{ exitCode: number }>) =>
 
 test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa with the same slug inherits no TV', async () => {
   const f = useFixture()
-  for (const owner of ['vera', 'iara']) {
+  for (const owner of ['vera', 'iara'])
     await refuses(f.run(pairTv(CASA), {}, { owner }))
-  }
   const { deviceToken, id } = await asBruno(f, pairTv(CASA))
   expect(f.docs.read('households/' + CASA + '.md')).not.toContain(
     deviceToken.split('.')[1],
@@ -1009,8 +1009,7 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
 })
 
 test('Finder TV: each profile carries the member’s audio and subtitle profile, the default when she set none', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const { f, token } = await viewingFixture(useFixture())
   const iara = {
     ...DEFAULT_AUDIO_PROFILE,
     preferredAudioLanguage: 'en',
@@ -1025,8 +1024,7 @@ test('Finder TV: each profile carries the member’s audio and subtitle profile,
 })
 
 test('Finder TV: profiles and shelves use current members only and reveal no personal evidence', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const { f, token } = await viewingFixture(useFixture())
   const { profiles } = await f.ok(tvProfiles(token))
   expect(profiles.map((p) => p.person)).toEqual(['bruno', 'iara', 'teo'])
   const avatar = { initial: 'I', color: expect.any(Number) }
@@ -1040,8 +1038,7 @@ test('Finder TV: profiles and shelves use current members only and reveal no per
 })
 
 test('Finder TV: even two guests can watch together, and only this TV can confirm its own list', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const { f, token } = await viewingFixture(useFixture())
   const { deviceToken: other } = await asBruno(f, pairTv(CASA))
   const attendees = ['iara', 'teo']
   const { session, films } = await f.ok(tvSession(token, attendees))
@@ -1409,6 +1406,9 @@ test('episode position follows each viewer across devices and seasons', async ()
   const browser = { household: CASA }
   const bruno = ['bruno']
   const next = { episode: 'tt9050713', season: 2, number: 1 }
+  const titles = new Map([[show, new Set(['T2E1', 'T1E2', 'T8E1'])]])
+  const cast = await f.ok(castTitles(CASA, ['teo'], token, () => titles))
+  expect(cast.map((t) => t.item)).toMatchObject([episode, next])
   const group = (ms?: number, rev?: number[]) =>
     tvPosition(token, both, show, ms, rev, episode, 'iara')
   await f.ok(tvPosition(token, bruno, show, 12000, [0], episode))

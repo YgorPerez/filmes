@@ -46,6 +46,11 @@ class EpisodePlayback(private val session: JSONObject) {
         .put("episode", episode.getInt("number"))
         .put("from", from)
 
+    fun report(frame: JSONObject) {
+        frame.put("episodeId", episode.getString("episode")).put("season", episode.getInt("season"))
+            .put("episode", episode.getInt("number"))
+    }
+
     fun sample(position: Int) = resolve(0).put("position", position)
 
     val plan by lazy { FinderPlaybackPlan.of(session.getJSONObject("playbackProfile")) }
@@ -76,18 +81,19 @@ fun FinderPlaybackPlan.episodeView(context: Context) = PlayerView(context).apply
         CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null))
 }
 
-private data class Track(val group: Tracks.Group, val index: Int) {
+internal data class Track(val group: Tracks.Group, val index: Int) {
     val format get() = group.getTrackFormat(index)
     val language get() = format.language.orEmpty()
     fun override() = TrackSelectionOverride(group.mediaTrackGroup, index)
 }
 
+internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.flatMap { group ->
+    (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
+}
+
 fun FinderPlaybackPlan.selectTracks(player: Player, tracks: Tracks) {
-    fun available(type: Int) = tracks.groups.filter { it.type == type }.flatMap { group ->
-        (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
-    }
-    val audio = available(C.TRACK_TYPE_AUDIO)
-    val captions = available(C.TRACK_TYPE_TEXT)
+    val audio = tracks.available(C.TRACK_TYPE_AUDIO)
+    val captions = tracks.available(C.TRACK_TYPE_TEXT)
     val preferred = audioIndex(audio.map { it.language })?.let { audio[it] }
     val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
     val forced = captions.indices.filter {
