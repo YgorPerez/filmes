@@ -1,14 +1,14 @@
 import type { FilmPageWatch } from '@filmes/engine'
+import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import {
   usePlayer,
-  reportViewing,
-  watched,
+  useViewing,
   type FilmPlayerProps,
   type Source,
 } from '@filmes/finder/web-player'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { brDay } from '#/content/form-fields'
@@ -87,6 +87,41 @@ export function FilmWatchForm({
   )
 }
 
+function ViewingPrompt({
+  viewing,
+}: {
+  viewing: ReturnType<typeof useViewing>
+}) {
+  return (
+    <>
+      {viewing.message && <p role="status">{viewing.message}</p>}
+      {viewing.retry && (
+        <Button variant="quiet" onClick={() => void viewing.record()}>
+          Registrar de novo
+        </Button>
+      )}
+      {viewing.viewer && (
+        <div className="w-full" inert={viewing.saving}>
+          <ViewerRating
+            viewer={viewing.viewer}
+            scale={(label) => (
+              <RatingScale
+                label={label}
+                onRate={(rating) => void viewing.record(rating)}
+              />
+            )}
+            skip={(label) => (
+              <Button variant="quiet" onClick={viewing.skip}>
+                {label}
+              </Button>
+            )}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
 function WatchDate({ watch }: { watch: FilmPageWatch }) {
   return (
     <>
@@ -114,64 +149,6 @@ function WatchDate({ watch }: { watch: FilmPageWatch }) {
       </div>
     </>
   )
-}
-
-function useViewing(props: FilmPlayerProps) {
-  const reported = useRef(false)
-  const [day, setDay] = useState<string>()
-  const [saving, setSaving] = useState(false)
-  const [retry, setRetry] = useState(false)
-  const [message, setMessage] = useState('')
-  async function record(rating?: number) {
-    setSaving(true)
-    setRetry(false)
-    try {
-      const { watched } = await reportViewing(props, day, rating)
-      if (props.episode) setMessage('Episódio visto.')
-      else {
-        setDay(rating ? undefined : watched)
-        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
-      }
-    } catch {
-      setRetry(!rating)
-      setMessage(
-        rating
-          ? 'Não foi possível salvar a nota.'
-          : 'Não foi possível registrar a assistida.',
-      )
-    }
-    setSaving(false)
-  }
-  function progress(video: HTMLVideoElement) {
-    if (!reported.current && watched(video)) {
-      reported.current = true
-      void record()
-    }
-  }
-  return {
-    progress,
-    prompt: (
-      <>
-        {message && <p role="status">{message}</p>}
-        {retry && (
-          <Button variant="quiet" onClick={() => void record()}>
-            Registrar de novo
-          </Button>
-        )}
-        {day && (
-          <div className="w-full" inert={saving}>
-            <RatingScale
-              label="Sua nota para o filme"
-              onRate={(rating) => void record(rating)}
-            />
-            <Button variant="quiet" onClick={() => setDay(undefined)}>
-              Pular nota
-            </Button>
-          </div>
-        )}
-      </>
-    ),
-  }
 }
 
 export function FilmPlayer(props: FilmPlayerProps) {
@@ -223,7 +200,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
         start={props.position}
         episode={props.episode?.code}
       />
-      {viewing.prompt}
+      <ViewingPrompt viewing={viewing} />
     </div>
   )
 }

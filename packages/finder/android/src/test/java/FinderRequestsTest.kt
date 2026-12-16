@@ -449,6 +449,31 @@ class FinderRequestsTest {
         }
     }
 
+    @Test fun staleGroupBeforeRosterRefreshKeepsTheRemainingViewersDownload() {
+        store.pair(token)
+        val roster = JSONObject("""{"profiles":[{"person":"iara"},{"person":"teo"}]}""")
+        store.rememberLocks(token, token, roster)
+        val group = JSONObject("""{"household":"casa","film":"tt9000102","attendees":["teo","iara"]}""")
+        val other = film.copy(person = "teo", name = "Teo")
+        store.beginDownload(token, other).use { pending ->
+            pending.copy("clip".byteInputStream(), 4) {}
+            fixture(400, "/api/tv/resolver") { api ->
+                assertThrows(IllegalStateException::class.java) { api.resolve(token, group) }
+            }
+            fixture(400, "/api/tv/posicao") { api ->
+                assertThrows(IllegalStateException::class.java) { api.position(token, group) }
+            }
+            group.put("position", 900).put("revisions", org.json.JSONArray("[1,1]"))
+            fixture(400, "/api/tv/posicao") { assertFalse(it.save("posicao", token, group)) }
+            assertEquals(token, store.deviceToken())
+            roster.getJSONArray("profiles").remove(0)
+            store.rememberLocks(token, token, roster)
+            pending.publish()
+        }
+        assertEquals("clip", store.localFile("teo", other.id)!!.readText())
+        store.signOut()
+    }
+
     @Test fun positionRejectsStaleRevisionsWithoutRevokingTheGrant() {
         for (status in listOf(400, 401, 403, 410, 503)) {
             store.pair(token)

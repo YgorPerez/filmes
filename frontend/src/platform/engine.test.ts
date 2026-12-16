@@ -2470,7 +2470,7 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
   expect((await resolve({ from: 3 })).status).toBe(404)
   expect(
     (await resolve({ attendees: ['bruno', 'vera'], unlocked: true })).status,
-  ).toBe(401)
+  ).toBe(400)
   expect((await resolve({ household: 'other' })).status).toBe(401)
   await act('', tvOwner, tvOrigin, id)
   expect((await resolve({ from: 2 })).status).toBe(401)
@@ -2687,7 +2687,54 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
       content: [{ id: 'unsafe', type: 'file', link }],
     })
   })
-  expect((await api('resolver', deviceToken, playback)).status).toBe(401)
+  const stale = await api('resolver', deviceToken, playback)
+  expect(stale.status).toBe(400)
+  expect(await stale.json()).toEqual({ error: 'invalid_request' })
+})
+
+test('a stale group cannot play or report before the paired device refreshes profiles', async () => {
+  const { engine, api, deviceToken, act, id } = await pairedDevice(useFixture())
+  const group = { ...playback, film: 'tt9000102' }
+  sources({ ...direct, film: group.film })
+  const position = (body: object) => api('posicao', deviceToken, body)
+  const saved = await position({ ...group, position: 500, revisions: [0, 0] })
+  expect(await saved.json()).toMatchObject({ position: 500, revisions: [1, 1] })
+  expect(
+    (
+      await engine.run(
+        removeHouseholdMember({ household: tvCasa, person: 'iara' }),
+        { owner: 'bruno' },
+      )
+    ).exitCode,
+  ).toBe(0)
+  const update = { ...group, position: 900, revisions: [1, 1] }
+  const viewers = group.attendees.map((person) => ({ person }))
+  for (const reply of [
+    await position(group),
+    await position(update),
+    await api('resolver', deviceToken, group),
+    await api('assistida', deviceToken, { film: group.film, viewers }),
+  ]) {
+    expect(reply.status).toBe(400)
+    expect(await reply.json()).toEqual({ error: 'invalid_request' })
+  }
+  const solo = { ...group, attendees: ['bruno'] }
+  expect(await (await position(solo)).json()).toMatchObject({
+    position: 500,
+    revisions: [1],
+  })
+  const resume = { ...solo, position: 900, revisions: [1] }
+  expect(await (await position(resume)).json()).toMatchObject({
+    position: 900,
+    revisions: [2],
+  })
+  expect(await (await api('resolver', deviceToken, solo)).json()).toMatchObject(
+    { url: direct.url },
+  )
+  await act('', tvOwner, tvOrigin, id)
+  expect((await position(group)).status).toBe(401)
+  expect((await position(update)).status).toBe(401)
+  expect((await api('resolver', deviceToken, solo)).status).toBe(401)
 })
 
 test('Casa device credentials grant viewing and ratings without cookies or a legacy service key', async () => {

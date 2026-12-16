@@ -1,5 +1,10 @@
 import type { Page, TestInfo } from '@playwright/test'
-import { createHousehold, pairTv, setHouseholdLogin } from '@filmes/engine'
+import {
+  sessionRequestEditDraft,
+  createHousehold,
+  pairTv,
+  setHouseholdLogin,
+} from '@filmes/engine'
 import { engineRun, expect, notice, snap, test, loginAsBruno } from './support'
 
 async function checkMembershipChanges(page: Page, info: TestInfo) {
@@ -29,7 +34,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
   await iara.click()
   await snap(page, info, 'picker-group')
-  await page.getByRole('link', { name: 'Continuar com 2 pessoas' }).click()
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
@@ -43,7 +48,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
-  await page.getByRole('link', { name: 'Trocar quem vai assistir' }).click()
+  await page.getByRole('link', { name: 'Trocar perfis' }).click()
   await expect(
     page.getByRole('link', { name: 'Iara', exact: true }),
   ).toBeVisible()
@@ -123,6 +128,7 @@ async function expectManagementDenied(
         film: 'tt9000102',
         person: 'bruno',
         position: 15000,
+        revisions: [0],
         viewers: [{ person: 'bruno' }],
       },
     })
@@ -195,15 +201,17 @@ test(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
     ).toBeVisible()
     await snap(page, info, 'profiles')
-    await openProfile(page, info)
-    await exploreTitles(page, info)
-    await exploreServicesAndGroup(page, info)
-    await page.getByRole('link', { name: 'Trocar quem vai assistir' }).click()
+    await checkProfileShelves(page, info)
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
     ).toBeVisible()
     await checkGroupSelection(page, info)
-    for (const selection of ['vera', 'bruno,vera', 'bruno,bruno']) {
+    for (const selection of [
+      'vera',
+      'bruno,iara',
+      'bruno,vera',
+      'bruno,bruno',
+    ]) {
       await page.goto('/perfis?pessoa=' + selection)
       await expect(
         page.getByRole('heading', { name: 'Quem está assistindo?' }),
@@ -236,18 +244,45 @@ test(
   },
 )
 
-async function openProfile(page: Page, info: TestInfo) {
+async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'Iara', exact: true }).click()
   await expect(
     page.getByRole('heading', { name: 'Prateleiras de Iara' }),
   ).toBeVisible()
   await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Séries para você' }),
+  ).toHaveCount(0)
   await snap(page, info, 'shelves')
   await page.goBack()
   await expect(
     page.getByRole('heading', { name: 'Quem está assistindo?' }),
   ).toBeVisible()
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  await page.getByRole('button', { name: 'Iara', exact: true }).click()
+  await page.getByRole('button', { name: 'Teo', exact: true }).click()
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),
+  ).toBeVisible()
+  await snap(page, info, 'group')
+  const session = new URL(page.url()).searchParams.get('sessao')!
+  const draft = await engineRun((engine) =>
+    engine.run(sessionRequestEditDraft(session)),
+  )
+  expect(draft.attendees).toEqual(['iara', 'teo'])
+  await page.locator('ol a').first().click()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toBeVisible()
+  await snap(page, info, 'film')
+  await page.goBack()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+  await page.getByRole('link', { name: 'Trocar perfis' }).click()
   await page.getByRole('link', { name: 'Iara', exact: true }).click()
+  await exploreTitles(page, info)
+  await exploreServicesAndGroup(page, info)
+  await page.getByRole('link', { name: 'Trocar perfis' }).click()
 }
 
 async function exploreTitles(page: Page, info: TestInfo) {
@@ -271,7 +306,10 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'O Farol de Areia' }),
   ).toBeVisible()
-  await snap(page, info, 'film')
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toBeVisible()
+  await snap(page, info, 'filtered-film')
   await page.goBack()
   await expect(title).toBeVisible()
   await expect(
@@ -321,12 +359,28 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('button', { name: '50.000', exact: true }),
   ).toBeVisible()
+  await choose('1.000')
   await choose('Aplicar filtros')
   await expect(
     page.getByRole('button', { name: 'Assistir com · Bruno' }),
   ).toBeVisible()
   await expect(covers.first()).toBeVisible()
-  await snap(page, info, 'group')
+  await snap(page, info, 'filtered-group')
+  const session = new URL(page.url()).searchParams.get('sessao')!
+  const draft = await engineRun((engine) =>
+    engine.run(sessionRequestEditDraft(session)),
+  )
+  expect(draft.minVotes).toBe(1000)
+  expect(draft.attendees.toSorted()).toEqual(['bruno', 'iara'])
+  await covers.first().click()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toBeVisible()
+  await page.goBack()
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Bruno' }),
+  ).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
 }
 

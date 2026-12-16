@@ -12,6 +12,7 @@
     "./approval": "./approval.tsx",
     "./administration": "./administration.tsx",
     "./screens": "./screens.tsx",
+    "./web-discovery": "./web-discovery.tsx",
     "./live": "./live.ts",
     "./handoff": "./handoff.ts",
     "./web-player": "./web-player.ts",

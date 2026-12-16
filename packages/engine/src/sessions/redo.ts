@@ -1051,22 +1051,18 @@ const recommendInSession = (
 export const recommendSession = (request: RecommendSessionRequest) =>
   Effect.andThen(seeAttendeeOptions, recommendInSession(request))
 
-export const previewFilms = (request: RecommendSessionRequest) =>
-  Effect.andThen(
-    seeAttendeeOptions,
-    Effect.map(
-      rankInSession(request, undefined, true),
-      ({ ranked }) => ranked.films,
-    ),
-  )
-
 /** The Recomendação `recommendSession` would open for `request`, computed
  * now and written nowhere (#1583): no Session file, no Convite, no Trakt
  * read. The open that follows with the same request on the same data takes
  * this list (or waits for it, if it is still being computed) instead of
  * computing another. Only a new Session is prepared. */
 export const prepareSession = (request: RecommendSessionRequest) =>
-  Effect.map(previewFilms(request), (films) => ({ films: films.length }))
+  Effect.andThen(
+    seeAttendeeOptions,
+    Effect.map(rankInSession(request, undefined, true), ({ ranked }) => ({
+      films: ranked.films.length,
+    })),
+  )
 
 /** The number of the Session's current version. */
 const versionNumber = (front: YamlMapping): number =>
