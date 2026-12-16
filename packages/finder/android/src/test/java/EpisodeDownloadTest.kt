@@ -82,6 +82,26 @@ class EpisodeDownloadTest {
         assertEquals("[]", phone().list(null))
     }
 
+    @Test fun singleResumeContinuesWithTheNextProfileAfterRemovalDuringTransfer() {
+        pair(token)
+        val first = phone()
+        first.enqueue(season, token)
+        first.enqueue(JSONObject(season.toString()).put("person", "iara").put("name", "Iara"), token)
+        first.close()
+        tasks.clear()
+        val restarted = PhoneDownloads(app, device, { event ->
+            if (event.getString("person") == "bruno") {
+                device.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+            }
+        }, { client }, { tasks.add(it) })
+        restarted.resume()
+        tasks.single().run()
+        assertTrue(device.library("bruno").isEmpty())
+        assertEquals(2, device.library("iara").size)
+        assertTrue(DownloadStore(app).jobs().isEmpty())
+        device.signOut()
+    }
+
     @Test fun unauthorizedResolverStopsTheSeason() = rejectedSeason(401)
     @Test fun expiredResolverStopsTheSeason() = rejectedSeason(410)
 
@@ -246,6 +266,9 @@ class EpisodeDownloadTest {
     }
 
     @Config(shadows = [OfflinePreferences::class])
+    @Test fun pairedOfflineEpisodesNeverScheduleNetworkWork() = playSeason(paired = true)
+
+    @Config(shadows = [OfflinePreferences::class])
     @Test fun offlinePlaybackAdvancesWithinTheDownloadedSeasonWithoutAGrant() = playSeason()
 
     @Config(shadows = [OfflinePreferences::class])
@@ -254,18 +277,31 @@ class EpisodeDownloadTest {
     @Config(shadows = [OfflinePreferences::class])
     @Test fun offlinePlaybackChecksTheLockAgainBeforeAdvancing() = playSeason(lockDuringPlayback = true)
 
-    private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false) {
+    @Config(shadows = [OfflinePreferences::class])
+    @Test fun protectedSeasonRequiresItsOwnPinAfterRemovalAndRestart() = playSeason(protectedSeason = true)
+
+    private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
+                           protectedSeason: Boolean = false, paired: Boolean = false) {
         OfflinePreferences.slots.clear()
         pair(token)
+        if (protectedSeason) device.unlock(token, "bruno", "9999999999999" + "a".repeat(43), "0802")
         val first = JSONObject(season.toString())
         if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
         phone().enqueue(first, token)
         tasks.removeFirst().run()
-        device.revoke(token)
+        if (!paired) device.revoke(token)
         val store = DownloadStore(app)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
-        val activity = org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get()
+        if (protectedSeason) {
+            val restarted = FinderStore(app)
+            assertFalse(restarted.unlockLocal("bruno", "0803"))
+            assertTrue(org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get().isFinishing)
+            assertTrue(restarted.unlockLocal("bruno", "0802"))
+        }
+        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
+        controller.get().store = FinderStore(app)
+        val activity = controller.setup().get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
         assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
@@ -289,6 +325,9 @@ class EpisodeDownloadTest {
         }
         assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
+        controller.pause().stop().destroy()
+        assertFalse(activity.worker.hasQueuedTasks())
+        assertTrue(activity.paths.isEmpty())
     }
 
     @Test fun signingOutClearsPendingAndCompletedEpisodesAcrossProfiles() {

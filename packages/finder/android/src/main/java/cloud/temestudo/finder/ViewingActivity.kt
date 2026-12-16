@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.widget.*
 import android.view.View
+import android.view.ViewGroup
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -25,13 +26,13 @@ import org.json.JSONObject
 /** A viewing owns the approvals. Replacing the prepared media keeps that viewing. */
 open class ViewingActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    internal open val worker = Executors.newSingleThreadExecutor()
     private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
     private val films by lazy { session.getJSONArray("films") }
-    private val store by lazy { FinderStore(this) }
-    internal open val token: String? by lazy { store.deviceToken() }
-    private val requests by lazy { FinderRequests(LiveSocket.http, store) }
-    private val socket by lazy { LiveSocket(store, ::receive) }
+    internal open val store by lazy { FinderStore(this) }
+    private val token: String? by lazy { store.deviceToken() }
+    internal open val requests by lazy { FinderRequests(LiveSocket.http, store) }
+    private val socket by lazy { LiveSocket(store, receive = ::receive) }
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
     private lateinit var video: VideoView
@@ -40,6 +41,9 @@ open class ViewingActivity : Activity() {
     private lateinit var access: Button
     private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>)
     private var prepared: Source? = null
+    private var monitoring: AutoCloseable? = null
+    @Volatile private var revoked = false
+    private val ended get() = revoked || isFinishing || isDestroyed
     private var resolution = 0
     private var generation = 0
     private val ready = ReadyPlayer()
@@ -77,39 +81,34 @@ open class ViewingActivity : Activity() {
     }
 
     private fun playDownload(phone: PhoneVideo, person: String, film: String, previous: Download? = null) {
-        fun startLocal() {
-            val library = store.libraryIfUnlocked(person) ?: return finish()
-            val current = if (previous == null) {
-                library.firstOrNull { it.id == film } ?: return finish()
-            } else {
-                library.firstOrNull {
-                    it.show == previous.show && it.season == previous.season && it.number == previous.number + 1
-                } ?: return
-            }
-            val file = store.localFile(person, current.id) ?: return finish()
-            status.visibility = View.GONE
-            phone.prepare(JSONObject().put("url", file.absolutePath), 0, complete = {
-                if (current.show != null) playDownload(phone, person, film, current)
-            }) {
-                status.text = "Não foi possível reproduzir o filme baixado."
-                status.visibility = View.VISIBLE
-            }
+        val library = store.libraryIfUnlocked(person) ?: return finish()
+        val current = if (previous == null) {
+            library.firstOrNull { it.id == film } ?: return finish()
+        } else {
+            library.firstOrNull {
+                it.show == previous.show && it.season == previous.season && it.number == previous.number + 1
+            } ?: return
         }
-        if (token == null) startLocal()
-        else worker.execute {
-            val refreshed = runCatching { requests.refreshDownloads() }.isSuccess
-            main.post {
-                if (!isFinishing && !isDestroyed) {
-                    if (refreshed) startLocal() else finish()
-                }
-            }
+        val file = store.localFile(person, current.id) ?: return finish()
+        status.visibility = View.GONE
+        phone.prepare(JSONObject().put("url", file.absolutePath), 0, complete = {
+            if (!ended && current.show != null) playDownload(phone, person, film, current)
+        }) {
+            status.text = "Não foi possível reproduzir o filme baixado."
+            status.visibility = View.VISIBLE
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val offline = !isTelevision() && session.optBoolean("offline")
-        if (!offline && token == null) return finish()
+        if (!offline) {
+            // Source replacements share the same viewers and grant for the entire activity.
+            monitoring = store.monitor(token ?: return finish(), session) {
+                revoked = true
+                runOnUiThread { if (!isDestroyed && !isFinishing) finish() }
+            } ?: return finish()
+        }
         status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
         if (!isTelevision()) {
             if (!session.has("film")) return finish()
@@ -118,7 +117,7 @@ open class ViewingActivity : Activity() {
                 hide(WindowInsetsCompat.Type.systemBars())
             }
             val film = session.getString("film")
-            val phone = if (!offline && session.has("episode")) null else PhoneVideo(this, changed = { phone ->
+            val phone = if (!offline && session.has("episode")) null else PhoneVideo(this, allowed = { offline || !ended }, changed = { phone ->
                 if (controls.prepared != null) {
                     if (phone.isPlaying) controls.replay()
                     position = phone.resultPosition ?: position
@@ -198,7 +197,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun connect() {
-        if (isFinishing || isDestroyed) return
+        if (ended) return
         val hello = JSONObject().put("type", "host").put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
         socket.connect(requireNotNull(token), hello.toString())
@@ -208,7 +207,7 @@ open class ViewingActivity : Activity() {
         if (generation == 0) ready.state() else controls.state()
 
     private fun report() {
-        if (connected) socket.send(state().toString())
+        if (!ended && connected) socket.send(state().toString())
     }
 
     private fun decision(id: String, approve: Boolean) {
@@ -234,6 +233,7 @@ open class ViewingActivity : Activity() {
     }
 
     internal fun receive(frame: JSONObject) {
+        if (ended) return
         val id = frame.optString("controller")
         when (frame.getString("type")) {
             "hosting" -> {
@@ -267,7 +267,7 @@ open class ViewingActivity : Activity() {
     private var restoring = false
 
     private fun savePosition(completed: Boolean = false) {
-        if (!::video.isInitialized || session.optBoolean("offline")) return
+        if (revoked || monitoring == null || !::video.isInitialized || session.optBoolean("offline")) return
         if (episode != null) {
             recordEpisode(completed)
             return
@@ -281,8 +281,9 @@ open class ViewingActivity : Activity() {
         } else controls.player?.positionFor(attendees) ?: return
         val current = checkpoint ?: return
         worker.execute {
+            if (revoked) return@execute
             if (!current.save(body, completed) { requests.position(requireNotNull(token), it) }) main.post {
-                if (!isDestroyed) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
+                if (!ended) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -296,6 +297,7 @@ open class ViewingActivity : Activity() {
             var report = body
             do {
                 val saved = runCatching {
+                    if (revoked) return@execute
                     requests.save("episodio-visto", requireNotNull(token), report)
                 }.getOrDefault(false)
                 val retry = selection.reportFinished(saved)
@@ -304,12 +306,13 @@ open class ViewingActivity : Activity() {
                 report = retry
             } while (true)
             main.post {
-                if (!isDestroyed) Toast.makeText(this, "Não foi possível registrar o episódio.", Toast.LENGTH_LONG).show()
+                if (!ended) Toast.makeText(this, "Não foi possível registrar o episódio.", Toast.LENGTH_LONG).show()
             }
         }
     }
 
     private fun play(id: String) {
+        if (ended) return
         savePosition()
         titleId = id
         controls.prepared = null
@@ -323,6 +326,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun resolve(id: String, from: Int, choice: Int? = null) {
+        if (ended) return
         val request = ++resolution
         val phone = video as? PhoneVideo
         val target = phone?.switchTarget
@@ -341,7 +345,7 @@ open class ViewingActivity : Activity() {
             if (choice != null) body.put("resolution", choice)
         }
         requestSource(body) { response ->
-            if (isFinishing || isDestroyed || request != resolution) return@requestSource
+            if (ended || request != resolution) return@requestSource
             if (target != null && phone.switchTarget != target) return@requestSource
             val source = response?.let { runCatching { parseSource(it) }.getOrNull() }
                 ?.takeIf { it.next > from }
@@ -409,12 +413,12 @@ open class ViewingActivity : Activity() {
         // Prepared media can still fail before rendering a single frame.
         var rollback = previous.takeIf { phone == null }
         fun failed() {
-            if (version != generation) return
+            if (ended || version != generation) return
             ++resolution
             val restore = rollback
             controls.prepared = null
             main.post {
-                if (version != generation || isFinishing || isDestroyed) return@post
+                if (version != generation || ended) return@post
                 if (restore == null) resolve(id, next)
                 else {
                     unavailable()
@@ -432,7 +436,7 @@ open class ViewingActivity : Activity() {
             if (!isTelevision()) status.visibility = View.GONE
             main.postDelayed(object : Runnable {
                 override fun run() {
-                    if (controls.prepared !== current) return
+                    if (ended || controls.prepared !== current) return
                     remember()
                     recordEpisode()
                     main.postDelayed(this, 1000)
@@ -446,7 +450,7 @@ open class ViewingActivity : Activity() {
         }
         if (phone != null) {
             phone.prepare(source.data, position, playing, { data, media ->
-                if (version != generation) return@prepare
+                if (ended || version != generation) return@prepare
                 val actual = parseSource(data)
                 choices = actual.choices
                 runCatching { plan?.applyTo(media) }
@@ -463,10 +467,10 @@ open class ViewingActivity : Activity() {
             true
         }
         video.setOnPreparedListener { media ->
-            if (version != generation) return@setOnPreparedListener
+            if (ended || version != generation) return@setOnPreparedListener
             runCatching { plan?.applyTo(media) }
             media.setOnInfoListener { _, what, _ ->
-                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) rollback = null
+                if (!ended && version == generation && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) rollback = null
                 false
             }
             ready(LivePlayer(media, id, version, next))
@@ -476,14 +480,14 @@ open class ViewingActivity : Activity() {
                 .currentReactContext?.emitDeviceEvent("FinderPlaying", id)
             restoring = position > 0
             media.setOnSeekCompleteListener {
-                if (version != generation) return@setOnSeekCompleteListener
+                if (ended || version != generation) return@setOnSeekCompleteListener
                 restoring = false
                 remember()
                 if (controls.player?.isPlaying == false) savePosition()
                 report()
             }
             video.setOnCompletionListener {
-                if (version == generation) completePlayback()
+                if (!ended && version == generation) completePlayback()
             }
             if (position == 0) report()
         }
@@ -496,14 +500,15 @@ open class ViewingActivity : Activity() {
         val request = resolution
         val restore = episode == null && checkpoint == null
         worker.execute {
+            if (revoked) return@execute
             var saved: JSONObject? = null
             val source = runCatching {
                 val resolved = requests.resolve(requireNotNull(token), body)
-                if (restore) saved = requests.position(requireNotNull(token), body)
+                if (restore && !revoked) saved = requests.position(requireNotNull(token), body)
                 resolved
             }.getOrNull()
             main.post {
-                if (request != resolution) return@post
+                if (ended || request != resolution) return@post
                 saved?.let {
                     position = it.getInt("position")
                     checkpoint = PlaybackCheckpoint(it)
@@ -519,13 +524,24 @@ open class ViewingActivity : Activity() {
     }
 
     override fun finish() {
+        if (isFinishing) return
         val phone = if (::video.isInitialized) video as? PhoneVideo else null
-        phone?.takeUnless { session.optBoolean("offline") }?.resultPosition?.let { position ->
+        phone?.takeUnless { revoked || session.optBoolean("offline") }?.resultPosition?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", session.getJSONArray("attendees").getString(0))
                 .put("position", position)
             if (phone.resolution > 0) state.put("resolution", phone.resolution)
             setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))
+        }
+        if (monitoring != null) {
+            if (!paused) savePosition()
+            monitoring?.close()
+            monitoring = null
+            ++resolution
+            if (::video.isInitialized) {
+                stopSource()
+                (video.parent as? ViewGroup)?.removeView(video)
+            }
         }
         super.finish()
     }
@@ -549,21 +565,21 @@ open class ViewingActivity : Activity() {
         (video.parent as FrameLayout).addView(view, 0, FrameLayout.LayoutParams(-1, -1))
         media.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
-                if (episodeView === view) rendered()
+                if (!ended && episodeView === view) rendered()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                if (episodeView === view) selection.plan.selectTracks(media, tracks)
+                if (!ended && episodeView === view) selection.plan.selectTracks(media, tracks)
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (episodeView !== view) return
+                if (ended || episodeView !== view) return
                 remember()
                 fallback()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (episodeView !== view) return
+                if (ended || episodeView !== view) return
                 if (state == Player.STATE_ENDED) {
                     completePlayback()
                 } else if (state == Player.STATE_READY) {
@@ -578,7 +594,15 @@ open class ViewingActivity : Activity() {
         media.prepare()
     }
 
+    private var paused = false
+
+    override fun onResume() {
+        super.onResume()
+        paused = false
+    }
+
     override fun onPause() {
+        paused = true
         savePosition()
         super.onPause()
     }
@@ -591,6 +615,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        monitoring?.close()
         ++generation
         main.removeCallbacksAndMessages(null)
         socket.close()

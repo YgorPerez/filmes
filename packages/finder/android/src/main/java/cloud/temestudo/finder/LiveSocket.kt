@@ -15,15 +15,27 @@ fun Context.isTelevision() =
         packageManager.hasSystemFeature("amazon.hardware.fire_tv")
 
 /** One connection at a time. Never replay a buffered command on a replacement socket. */
-class LiveSocket(private val store: FinderStore, private val receive: (JSONObject) -> Unit) {
+class LiveSocket(
+    private val store: FinderStore,
+    private val factory: WebSocket.Factory = http,
+    private val receive: (JSONObject) -> Unit
+) {
     private val main = Handler(Looper.getMainLooper())
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
+    private var registration: AutoCloseable? = null
 
-    fun connect(token: String, hello: String) {
+    fun connect(token: String, hello: String): Unit = synchronized(DownloadStore.lock) {
         close()
+        registration = store.monitor(token, JSONObject(hello)) {
+            // Invalidate queued main-thread frames before posting the disconnect notification.
+            close()
+            main.post {
+                if (socket == null) receive(JSONObject().put("type", "closed").put("revoked", true))
+            }
+        } ?: return
         val request = Request.Builder().url("$ORIGIN/api/tv/ao-vivo")
             .header("Authorization", "Bearer ${store.bearer(token)}").build()
-        socket = http.newWebSocket(request, object : WebSocketListener() {
+        socket = factory.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 main.post { if (socket === webSocket) webSocket.send(hello) }
             }
@@ -51,7 +63,9 @@ class LiveSocket(private val store: FinderStore, private val receive: (JSONObjec
     }
 
     fun send(message: String) { socket?.send(message) }
-    fun close() {
+    fun close() = synchronized(DownloadStore.lock) {
+        registration?.close()
+        registration = null
         socket?.cancel()
         socket = null
     }

@@ -919,6 +919,15 @@ await test('an open library drops pending episodes on revocation and accepts ret
   await client.retry('bruno', visible[1].id)
 })
 
+await test('the Downloads PIN opens only the local library', async () => {
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'downloads')
+    assert.deepEqual(body, { person: 'iara', pin: '0042' })
+    return {}
+  })
+  await client.unlockDownloads('iara', '0042')
+})
+
 await test('late download completion cannot replace a newer playback handoff', async () => {
   const navigation = screenNavigation()
   const shown: string[] = []
