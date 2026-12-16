@@ -17,6 +17,9 @@ export type Stream = {
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
   audio: string[]
+  /** The announce URLs the addon listed, which spare the device the wait
+   * for peers through the DHT alone. */
+  trackers?: string[]
 }
 export type Addon = {
   name: string
@@ -91,6 +94,53 @@ function torrentOf(value: unknown) {
   if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash)) return
   return { value, hash, index: value.fileIdx as number | undefined }
 }
+/** At most 30 trackers a torrent; a device announces to each one. */
+export const MAX_TRACKERS = 30
+/** A public tracker's announce URL; anything else (a local address, a
+ * credential, a stray `dht:` entry) is not one. */
+function trackerUrl(value: unknown) {
+  if (typeof value !== 'string' || value.length > 200) return
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return
+  }
+  if (!['udp:', 'http:', 'https:'].includes(url.protocol)) return
+  const host = url.hostname
+  if (url.username || url.password || !host.includes('.')) return
+  if (host.startsWith('[') || host.endsWith('.localhost') || privateIp(host))
+    return
+  return url.href
+}
+/** A literal IPv4 address a public tracker never has: loopback, private,
+ * link-local, carrier-grade NAT or unspecified. */
+function privateIp(host: string) {
+  const parts = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host)
+  if (!parts) return false
+  const [a, b] = [Number(parts[1]), Number(parts[2])]
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  )
+}
+/** The trackers of a Stremio stream's `sources` (`tracker:<announce URL>`). */
+function trackersOf(sources: unknown) {
+  if (!Array.isArray(sources)) return
+  const found = new Set<string>()
+  for (const source of sources) {
+    if (typeof source !== 'string' || !source.startsWith('tracker:')) continue
+    const url = trackerUrl(source.slice('tracker:'.length))
+    if (url) found.add(url)
+    if (found.size === MAX_TRACKERS) break
+  }
+  return found.size ? [...found] : undefined
+}
 function parse(stream: unknown): Stream[] {
   const torrent = torrentOf(stream)
   if (!torrent) return []
@@ -107,6 +157,7 @@ function parse(stream: unknown): Stream[] {
       resolution: height(label) ?? height(all),
       seeds: seedsOf(all),
       audio: audioOf(all),
+      trackers: trackersOf(value.sources),
     },
   ]
 }

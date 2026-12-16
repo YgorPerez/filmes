@@ -15,7 +15,7 @@ android {
         versionCode 1088
         versionName '1.2.0-beta.9'
         buildConfigField 'String', 'ORIGIN', '"https://finder.temestudo.cloud"'
-        manifestPlaceholders = [cleartext: 'false']
+        manifestPlaceholders = [networkSecurity: '@xml/network_security']
     }
     signingConfigs {
         release {
@@ -36,7 +36,7 @@ android {
             if (project.hasProperty('finderFixture')) {
                 applicationIdSuffix '.fixture'
                 buildConfigField 'String', 'ORIGIN', '"http://localhost:5182"'
-                manifestPlaceholders = [cleartext: 'true']
+                manifestPlaceholders = [networkSecurity: '@xml/network_security_fixture']
             }
         }
         release {
@@ -84,6 +84,22 @@ def bundle = tasks.register('bundleFinder', Exec) {
 }
 android.sourceSets.main.assets.srcDir('build/generated/finder')
 tasks.named('preBuild').configure { dependsOn bundle }
+
+// The torrent engine (#1937), built from its pinned source for the ABIs the
+// APK carries. `-PfinderNoEngine` builds without it: that app does not play
+// torrents (no Go or NDK needed).
+if (!project.hasProperty('finderNoEngine')) {
+    def engineAbis = project.hasProperty('finderEmulator') ? ['x86_64'] : ['armeabi-v7a', 'arm64-v8a']
+    def engineOut = file('build/generated/engine')
+    def engine = tasks.register('torrentEngine', Exec) {
+        inputs.files('engine/build.sh', 'engine/engine_jni.c')
+        inputs.property('abis', engineAbis)
+        outputs.dir(engineOut)
+        commandLine(['engine/build.sh', engineOut.absolutePath] + engineAbis)
+    }
+    android.sourceSets.main.jniLibs.srcDir(new File(engineOut, 'jniLibs'))
+    tasks.named('preBuild').configure { dependsOn engine }
+}
 
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
     doFirst {
