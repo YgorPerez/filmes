@@ -2,9 +2,9 @@
 // (`fake-docker.ts` there): the plan's scripts run in a real bash, in a
 // temporary folder that plays `/`, and the `docker`, `curl`, `nginx`,
 // `systemctl`, `pgrep`, `chown`, `sleep` and `uname` on the `PATH` are fake.
-// The `docker` remembers, in files, the images and the containers (the
-// image, the port, the volume, whether they stopped, their `--env-file` and
-// their `-e`). It pulls from a fake registry, a folder per pushed image
+// The `docker` remembers, in files, the images, the networks and the
+// containers (the image, the port, the volume, whether they stopped, their
+// `--env-file`, their `-e` and their networks). It pulls from a fake registry, a folder per pushed image
 // with its `/app/public`, which `push` fills as `deploy.yml` would. `df` reports the free bytes the test sets, and `send` copies the
 // file where rsync would put it. Each call goes to `calls`, in order.
 //
@@ -27,7 +27,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { APP, HOST_CONFIG, vpsPaths, prologue } from './deploy-plan.ts'
+import { ADDONS, APP, HOST_CONFIG, vpsPaths, prologue } from './deploy-plan.ts'
 import type { Vps } from './vps.ts'
 
 const DOCKER = String.raw`#!/usr/bin/env bash
@@ -45,6 +45,8 @@ case "$1" in
     grep -vxF "$2" "$E/images" > "$E/images.new" || true
     mv "$E/images.new" "$E/images" ;;
   pull)
+    # Docker Hub and lscr.io down: only the app's own registry answers.
+    [ ! -f "$E/addon-registries-down" ] || [[ "$LAST" == ghcr.io/* ]] || { echo "Error response from daemon: timeout" >&2; exit 1; }
     [ -d "$E/registry/$LAST" ] || { echo "Error response from daemon: denied" >&2; exit 1; }
     echo "$LAST" >> "$E/images" ;;
   # The tag keeps the registry's folder under the new name too.
@@ -62,7 +64,7 @@ case "$1" in
     FROM=${'$'}{2%%:*}; IN=${'$'}{2#*:}
     cp -a "$E/registry/$(cat "$C/$FROM")$IN" "$3" ;;
   run)
-    shift; NAME=; PORT=; IMAGE=; ENV_FILE=; VOLUME=; VARS=; RM=
+    shift; NAME=; PORT=; IMAGE=; ENV_FILE=; VOLUME=; VARS=; RM=; NETWORK=; ENTRY=
     while [ $# -gt 0 ]; do
       case "$1" in
         --rm) RM=1; shift ;;
@@ -72,7 +74,9 @@ case "$1" in
         -p) PORT=$(echo "$2" | cut -d: -f2); shift 2 ;;
         --env-file) ENV_FILE=$2; shift 2 ;;
         -v) VOLUME=$2; shift 2 ;;
-        --restart|--tmpfs|--cap-drop|--security-opt|--log-opt|--memory|--memory-swap) shift 2 ;;
+        --network) NETWORK=$2; shift 2 ;;
+        --entrypoint) ENTRY=$2; shift 2 ;;
+        --restart|--tmpfs|--cap-drop|--cap-add|--security-opt|--log-opt|--memory|--memory-swap|--cpus|--cpu-shares|--user) shift 2 ;;
         -*) shift ;;
         *) IMAGE=$1; break ;;
       esac
@@ -85,21 +89,32 @@ case "$1" in
       echo "$IMAGE" >> "$E/throwaway"
       HOST_VOLUME=${'$'}{VOLUME%%:*}
       exec env -i PATH="$PATH" STATE="$E" HOME="$E" IMAGE="$IMAGE" GIT_CONFIG_NOSYSTEM=1 \
-        $( [ -z "$ENV_FILE" ] || grep -v '^#' "$ENV_FILE" ) VOLUME="$HOST_VOLUME" "$@"
+        $( [ -z "$ENV_FILE" ] || grep -v '^#' "$ENV_FILE" ) VOLUME="$HOST_VOLUME" $ENTRY "$@"
     fi
     [ ! -f "$C/$NAME" ] || { echo "Conflict: $NAME already exists" >&2; exit 125; }
     echo "$IMAGE" > "$C/$NAME"; echo "$PORT" > "$C/$NAME.port"; echo "$VOLUME" > "$C/$NAME.volume"
     if [ -n "$ENV_FILE" ]; then cp "$ENV_FILE" "$C/$NAME.env"; fi
-    printf '%s' "$VARS" > "$C/$NAME.vars" ;;
+    printf '%s' "$VARS" > "$C/$NAME.vars"
+    if [ -n "$NETWORK" ]; then echo "$NETWORK" > "$C/$NAME.networks"; fi ;;
   rm)
     [ -f "$C/$LAST" ] || { echo "No such container: $LAST" >&2; exit 1; }
-    rm -f "$C/$LAST" "$C/$LAST.port" "$C/$LAST.volume" "$C/$LAST.stopped" "$C/$LAST.env" "$C/$LAST.vars" ;;
+    rm -f "$C/$LAST" "$C/$LAST.port" "$C/$LAST.volume" "$C/$LAST.stopped" "$C/$LAST.env" "$C/$LAST.vars" "$C/$LAST.networks" ;;
   stop) [ -f "$C/$LAST" ] && touch "$C/$LAST.stopped" ;;
   rename)
-    for EXT in "" .port .volume .stopped .env .vars; do
+    for EXT in "" .port .volume .stopped .env .vars .networks; do
       if [ -f "$C/$2$EXT" ]; then mv "$C/$2$EXT" "$C/$3$EXT"; fi
     done ;;
   logs) echo "the log of $LAST" ;;
+  # A network is a file; connecting a container adds the network to its list.
+  network)
+    mkdir -p "$E/networks"
+    case "$2" in
+      inspect) [ -f "$E/networks/$3" ] ;;
+      create) touch "$E/networks/$3" ;;
+      connect)
+        [ -f "$E/networks/$3" ] && [ -f "$C/$4" ] || { echo "No such network or container" >&2; exit 1; }
+        echo "$3" >> "$C/$4.networks" ;;
+    esac ;;
   inspect) [ -f "$C/$LAST" ] ;;
 esac
 `
@@ -261,6 +276,8 @@ type Fault =
   | 'nginx-refuses'
   | 'schema-does-not-match'
   | 'app-warming'
+  // The registries of Comet's and Prowlarr's images (`docker pull`).
+  | 'addon-registries-down'
   // The cutover's ops script (`NODE`).
   | 'import-short'
   | 'nightly-differs'
@@ -323,6 +340,9 @@ export function fakeVps() {
   }
   writeFileSync(join(state, 'calls'), '')
   writeFileSync(paths.nginxPid, '1\n')
+  // The addons' images, public on their registries.
+  for (const image of [ADDONS.comet.image, ADDONS.prowlarr.image])
+    mkdirSync(join(state, 'registry', image), { recursive: true })
   const programs = {
     docker: DOCKER,
     curl: CURL,
@@ -335,6 +355,8 @@ export function fakeVps() {
     df: DF,
     rsync: RECORD,
     node: NODE,
+    // Comet's Python in the throwaway container that adds Prowlarr's indexers.
+    python: RECORD,
     uname: String.raw`#!/usr/bin/env bash
 cat "$STATE/arch" 2>/dev/null || echo x86_64
 `,
@@ -392,6 +414,12 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
       running: !existsSync(`${base}.stopped`),
     }
   }
+  /** The networks a container is on, in the order it joined them. */
+  const networks = (name: string) =>
+    (read(join(state, 'c', `${name}.networks`)) ?? '')
+      .split('\n')
+      .filter(Boolean)
+
   /** The `-e` variables a container was started with. */
   const variables = (name: string) =>
     (read(join(state, 'c', `${name}.vars`)) ?? '').split('\n').filter(Boolean)
@@ -406,6 +434,7 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
     container,
     variables,
     envFile,
+    networks,
     seedLiveImage() {
       writeFileSync(join(paths.folder, 'live'), 'fixture')
       writeFileSync(join(state, 'images'), 'filmes-app:sha-fixture\n', {

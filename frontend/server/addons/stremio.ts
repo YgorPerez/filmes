@@ -124,8 +124,13 @@ export function resource(media: Media) {
 }
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
  * It sees only the catalog id: no key ever reaches it. Any failure, a slow
- * answer or a throttle included, is an `AddonFailure` of this addon alone. */
-export function stremioAddon(name: string, base: string): Addon {
+ * answer or a throttle included, is an `AddonFailure` of this addon alone.
+ * An answer slower than `timeout` milliseconds (8 s unless given) is slow. */
+export function stremioAddon(
+  name: string,
+  base: string,
+  { timeout = 8000 }: { timeout?: number } = {},
+): Addon {
   return {
     name,
     async streams(media, signal) {
@@ -134,7 +139,7 @@ export function stremioAddon(name: string, base: string): Addon {
           base + 'stream/' + resource(media) + '.json',
           {
             redirect: 'error',
-            signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
           },
         )
         if (reply.status === 429) throw new AddonFailure('addon_throttled')
