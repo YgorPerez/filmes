@@ -135,6 +135,80 @@ export function closeLocal(
   )
 }
 
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
+
+const MOTOR_KEY = 'finder-motor'
+
+/** This browser found the Motor once: playing a Real-Debrid link, the site
+ * may ask it for thumbnails (#1948) without Chrome asking the person first. */
+export function rememberLocalService(
+  storage: Storage | undefined,
+  service: LocalService,
+) {
+  if (service.kind !== 'motor') return
+  try {
+    storage?.setItem(MOTOR_KEY, '1')
+  } catch {
+    // No storage: the Motor is asked again only for a torrent.
+  }
+}
+
+/** The Motor, when this browser found it before and it answers now; else
+ * null, without touching the loopback. */
+export async function knownLocalService(
+  storage: Storage | undefined,
+  fetcher: Fetch = fetch,
+): Promise<LocalService | null> {
+  let known = false
+  try {
+    known = storage?.getItem(MOTOR_KEY) === '1'
+  } catch {
+    known = false
+  }
+  if (!known) return null
+  const found = await findLocalService(fetcher)
+  return found?.kind === 'motor' ? found : null
+}
+
+/** A seek-bar thumbnail: the frame from `startTime` (s) on. */
+export type SeekThumbnail = { url: string; startTime: number }
+
+/** The frames the Motor has made so far of the file at `src` (what the
+ * player reads: the engine's torrent URL or a Real-Debrid link), in time
+ * order; `done` once no more are coming. Null where it makes none: Stremio's
+ * service, a Motor without ffmpeg, or one that stopped answering. */
+export async function seekThumbnails(
+  service: LocalService,
+  src: string,
+  duration: number,
+  fetcher: Fetch = fetch,
+): Promise<{ frames: SeekThumbnail[]; done: boolean } | null> {
+  if (service.kind !== 'motor') return null
+  const root = service.base + 'filmes/thumbnails'
+  const query = new URLSearchParams({ src, duration: String(duration) })
+  try {
+    const response = await fetcher(root + '?' + query.toString(), {
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    const sheet = (await response.json()) as {
+      key: string
+      interval: number
+      ready: number[]
+      done: boolean
+    }
+    const frames = [...sheet.ready]
+      .sort((a, b) => a - b)
+      .map((i) => ({
+        url: `${root}/${sheet.key}/${i}.jpg`,
+        startTime: i * sheet.interval,
+      }))
+    return { frames, done: sheet.done }
+  } catch {
+    return null
+  }
+}
+
 export type Installer = { label: string; href: string }
 
 const download = (file: string) =>

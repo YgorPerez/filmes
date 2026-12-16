@@ -2,6 +2,10 @@ package cloud.temestudo.finder
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.view.KeyEvent
+import android.widget.ImageView
+import android.widget.SeekBar
 import android.os.Looper
 import android.view.View
 import android.widget.Button
@@ -147,5 +151,40 @@ class PlayerControlsTest {
         assertTrue(sections.none { it.key == "delay" })
         assertEquals(View.GONE, PlayerPanel(activity) {}.visibility)
         media.release()
+    }
+
+    private fun PlayerControls.scrub(key: Int) {
+        val bar = allViews.filterIsInstance<SeekBar>().single()
+        bar.requestFocus()
+        bar.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+    }
+
+    private fun PlayerControls.frame() = allViews.filterIsInstance<ImageView>().single { it.tag == "seek-thumbnail" }
+
+    @Test fun scrubbingShowsTheFrameThereOverItsTimeUntilTheKeysStop() {
+        val controls = controls(true)
+        controls.update(20_000, 600_000, playing = true, active = true)
+        val frame = Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888)
+        val asked = mutableListOf<Long>()
+        controls.thumbnail = { at -> asked += at; frame }
+        controls.scrub(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf(30_000L), asked)
+        assertTrue(controls.frame().isShown)
+        assertSame(frame, (controls.frame().drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        assertTrue(controls.texts().contains("0:30"))
+        // The centre row steps aside, so the frame never covers it.
+        assertEquals(0f, (controls.toggle.parent as View).alpha)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertFalse(controls.frame().isShown)
+        assertEquals(1f, (controls.toggle.parent as View).alpha)
+        assertFalse(controls.texts().contains("0:30"))
+    }
+
+    @Test fun withoutAFrameScrubbingShowsOnlyTheTime() {
+        val controls = controls(false)
+        controls.update(20_000, 600_000, playing = true, active = true)
+        controls.scrub(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertFalse(controls.frame().isShown)
+        assertTrue(controls.texts().contains("0:10"))
     }
 }

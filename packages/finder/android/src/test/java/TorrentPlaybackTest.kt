@@ -34,6 +34,9 @@ class TorrentPlaybackTest {
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         override val torrentEngine by lazy { TorrentEngine(fake, OkHttpClient()) }
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        internal val frames = FakeFrames()
+        override val frameReaders: FrameReaders get() = frames
+        override val thumbnailWorker = java.util.concurrent.Executor { it.run() }
         val asked = mutableListOf<JSONObject>()
         lateinit var answer: (JSONObject?) -> Unit
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
@@ -97,6 +100,43 @@ class TorrentPlaybackTest {
         idle()
         assertEquals(2, phone.asked.size)
         assertEquals(1, phone.asked.last().getInt("from"))
+        controller.pause().stop().destroy()
+    }
+
+    private fun ready() {
+        idle()
+        video.view!!.player!!.settle()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        idle()
+    }
+
+    /** A D-pad step along the bar, towards the side with room (a saved position may resume at the end). */
+    private fun scrubbed(): Boolean {
+        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().single()
+        bar.requestFocus()
+        val key = if (bar.progress < bar.max) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        bar.onKeyDown(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))
+        return screen.allViews.filterIsInstance<android.widget.ImageView>().single { it.tag == "seek-thumbnail" }.isShown
+    }
+
+    @Test fun aTorrentsThumbnailsAreReadFromTheEngineAfterAWarmUp() {
+        phone.answer(torrent('d', 1))
+        ready()
+        assertTrue(phone.frames.opened.isEmpty())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        assertEquals(listOf(fake.http.url("/" + "d".repeat(40) + "/2").toString()), phone.frames.opened)
+        assertEquals(6, phone.frames.times.size)
+        assertTrue(scrubbed())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun aRealDebridLinksThumbnailsAreReadOnThisDevice() {
+        val link = "https://28.download.real-debrid.com/d/ABCDEF/Film.2026.mkv"
+        phone.answer(JSONObject().put("url", link).put("next", 1).put("sources", JSONArray().put(1)))
+        ready()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        assertEquals(listOf(link), phone.frames.opened)
+        assertTrue(scrubbed())
         controller.pause().stop().destroy()
     }
 }
