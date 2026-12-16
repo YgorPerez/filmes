@@ -86,6 +86,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * not her own, a Lista too long, a Seguir, a Curtida, a Comentário público
  * and Moderação have them. */
 const ERROR_REASONS = [
+  'profile_locked',
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
   // The slug, the name or an alias already finds another Pessoa

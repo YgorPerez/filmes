@@ -59,3 +59,5 @@ export function viewerFilters(
   const others = viewers.slice(1).map((viewer) => viewer.person)
   return others.length ? { grupo: others.join(',') } : {}
 }
+/** These fields apply only to individual discovery. */
+export const INDIVIDUAL_FILTERS = ['q', 'ordem', 'lista', 'ano'] as const

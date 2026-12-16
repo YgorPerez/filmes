@@ -8,7 +8,32 @@ import org.json.JSONObject
 
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore) {
     fun request(action: String, token: String, body: String? = null): Pair<Int, String> {
-        val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $token")
+        if (action == "perfis") store.lockProfiles()
+        val bearer = store.bearer(token)
+        val response = send(action, token, bearer, body)
+        val (status, data) = response
+        if (status !in 200..299) return response
+        if (action == "perfis") store.rememberLocks(token, bearer, JSONObject(data))
+        if (action != "desbloquear") return response
+        store.unlock(token, JSONObject(requireNotNull(body)).getString("person"), JSONObject(data).getString("unlock"))
+        runCatching { drain(token) }
+        return status to "{}"
+    }
+
+    fun refreshDownloads() {
+        val token = store.deviceToken() ?: return
+        val bearer = store.bearer(token)
+        val (status, data) = try {
+            send("perfis", token, bearer, null)
+        } catch (_: java.io.IOException) {
+            return
+        }
+        if (status in 200..299) store.rememberLocks(token, bearer, JSONObject(data))
+        else check(status == 401 || status == 410)
+    }
+
+    private fun send(action: String, token: String, bearer: String, body: String?): Pair<Int, String> {
+        val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
         return client.newCall(builder.build()).execute().use {
             store.revokeIfRejected(token, it.code)

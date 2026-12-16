@@ -60,7 +60,7 @@ export function createWebDiscovery({
   primary: string
   chip: string
   backClass: string
-  lookup: (field: string, query: string) => Promise<Option[]>
+  lookup: (person: string, field: string, query: string) => Promise<Option[]>
 }) {
   const viewerNames = new Intl.ListFormat('pt-BR')
   function Browser({
@@ -169,7 +169,9 @@ export function createWebDiscovery({
     session: string
     refresh: () => Promise<void>
   }) {
-    const state = useDiscovery(applied, page, lookup)
+    const state = useDiscovery(applied, page, (field, query) =>
+      lookup(person, field, query),
+    )
     const retry = useCallback(async () => {
       if (!applied.cursor) return refresh()
       const { cursor: _, ...first } = applied
