@@ -147,7 +147,7 @@ test('the Dono reads and changes a Pessoa’s taste', async ({ page }, info) => 
   const name = slug === 'rosa' ? 'Rosa' : 'Teo'
   await loginAsBruno(page)
 
-  await openVia(page, 'Amigos', 'Pessoas')
+  await openVia(page, 'Você', 'Pessoas')
   await expect(page).toHaveURL(/\/pessoas$/)
   await expect(page.getByRole('heading', { name: 'Pessoas' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Bruno.*Dono/ })).toBeVisible()

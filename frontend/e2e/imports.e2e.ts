@@ -113,7 +113,7 @@ async function removeImport(page: Page, original: string) {
 
 async function openOlgaImports(page: Page, info: TestInfo) {
   // A Pessoa's imports are on her page, under Pessoas.
-  await openVia(page, 'Amigos', 'Pessoas')
+  await openVia(page, 'Você', 'Pessoas')
   await page.getByRole('link', { name: /Olga/ }).click()
   await expect(page).toHaveURL(/\/pessoas\/olga$/)
   await section(page, 'Notas')
