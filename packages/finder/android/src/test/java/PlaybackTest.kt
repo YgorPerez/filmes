@@ -40,6 +40,8 @@ class PlaybackTest {
         val view = PlayerView(RuntimeEnvironment.getApplication())
         val media = view.createEpisodePlayer()
         try {
+            // Keep the synthetic stream active until the test explicitly pauses or stops it.
+            media.repeatMode = Player.REPEAT_MODE_ONE
             media.setMediaSource(SilenceMediaSource(60_000_000))
             media.play()
             media.prepare()
@@ -50,7 +52,7 @@ class PlaybackTest {
         }
     }
 
-    fun ExoPlayer.drainPlayback() {
+    private fun ExoPlayer.drainPlayback() {
         val done = CountDownLatch(1)
         Handler(playbackLooper).post { done.countDown() }
         assertTrue(done.await(5, TimeUnit.SECONDS))
