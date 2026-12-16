@@ -22,10 +22,29 @@ async function checkMembershipChanges(page: Page, info: TestInfo) {
   await expect(roster.getByRole('list')).toContainText('Iara')
 }
 
+/** The group chosen last in this browser comes back marked, with who
+ * chose, so one click goes on (#1950). */
+async function expectGroupRestored(
+  page: Page,
+  names: string[],
+  chooser: string,
+) {
+  await expect(
+    page.getByRole('button', { name: 'Continuar com 2 pessoas' }),
+  ).toBeFocused()
+  for (const name of names)
+    await expect(
+      page.getByRole('button', { name, exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    page.getByRole('button', { name: 'Quem escolhe · ' + chooser }),
+  ).toHaveAttribute('aria-pressed', 'true')
+}
+
 async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(
-    page.getByRole('button', { name: 'Assistir em grupo' }),
-  ).toBeVisible()
+    page.getByRole('link', { name: 'Iara', exact: true }),
+  ).toBeFocused()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   const iara = page.getByRole('button', { name: 'Iara', exact: true })
   await iara.click()
@@ -54,9 +73,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
-  await expect(
-    page.getByRole('link', { name: 'Iara', exact: true }),
-  ).toBeVisible()
+  await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
 
 async function configureCasa(page: Page, info: TestInfo) {
@@ -238,6 +255,7 @@ test(
     await expectManagementDenied(page, setup)
     await page.goto('/perfis')
     const shared = await context.cookies()
+    await page.getByText('Gerenciar perfis').click()
     await page.getByRole('button', { name: 'Sair da Casa' }).click()
     await expect(page).toHaveURL(/\/entrar$/)
     await context.addCookies(shared)
@@ -272,9 +290,13 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: 'Séries para você' }),
   ).toHaveCount(0)
   await snap(page, info, 'shelves')
-  await page.goBack()
+  await page.goto('/perfis')
+  const iara = page.getByRole('link', { name: 'Iara', exact: true })
+  await expect(iara).toBeFocused()
+  await expect(iara).toHaveAttribute('data-last', '')
+  await snap(page, info, 'picker-last')
   await expect(
-    page.getByRole('heading', { name: 'Quem está assistindo?' }),
+    page.getByRole('button', { name: 'Assistir em grupo' }),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   await page.getByRole('button', { name: 'Iara', exact: true }).click()
@@ -298,6 +320,9 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
+  await expectGroupRestored(page, ['Iara', 'Teo'], 'Iara')
+  await snap(page, info, 'picker-restored')
+  await page.getByRole('button', { name: 'Assistir sozinho' }).click()
   await page.getByRole('link', { name: 'Iara', exact: true }).click()
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)

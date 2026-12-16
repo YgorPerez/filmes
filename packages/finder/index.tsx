@@ -64,6 +64,7 @@ import {
   type Episode,
   type Season,
   type Download,
+  type Home,
   phoneAction,
   type PhonePlayback,
   type Profile,
@@ -160,6 +161,7 @@ type Search = {
   films?: readonly Film[]
   status?: 'pending' | 'failed' | 'short'
 }
+type Picker = Extract<Home, { kind: 'profiles' }>
 type Screen =
   | { kind: 'start'; shelves?: boolean }
   | { kind: 'accounts'; id: string; profiles: Profile[] }
@@ -167,6 +169,7 @@ type Screen =
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean }
   | Awaited<ReturnType<typeof client.startPhone>>
   | { kind: 'unlock'; person: string; name: string }
+  | { kind: 'settings'; picker: Picker }
   | { kind: 'library'; person: string; name: string; films: Download[] }
   | {
       kind: 'shelf'
@@ -723,6 +726,10 @@ function Finder() {
       void open(home)
       return true
     }
+    if (screen.kind === 'settings') {
+      setScreen(screen.picker)
+      return true
+    }
     if (screen.kind === 'pair') {
       setScreen({ kind: 'login' })
       return true
@@ -1071,7 +1078,6 @@ function Finder() {
           />
         )
       case 'profiles': {
-        const url = screen.membershipUrl
         return (
           <>
             {target && (
@@ -1088,8 +1094,12 @@ function Finder() {
               unlock={client.unlock}
               television={device.television}
               profiles={screen.profiles}
+              last={screen.last}
               choose={(viewers, chooser) =>
                 void open(async (isCurrent) => {
+                  void client
+                    .remember(screen.household, viewers, chooser)
+                    .catch(() => undefined)
                   setHousehold(screen.household)
                   setSelected(undefined)
                   if (target) {
@@ -1125,7 +1135,24 @@ function Finder() {
                 }, !target)
               }
             />
-            {screen.id && (
+            <Choice
+              quiet
+              onPress={() => setScreen({ kind: 'settings', picker: screen })}
+            >
+              <Text style={label}>Gerenciar perfis</Text>
+            </Choice>
+          </>
+        )
+      }
+      case 'settings': {
+        const picker = screen.picker
+        const url = picker.membershipUrl
+        return (
+          <>
+            <Text accessibilityRole="header" style={heading}>
+              Gerenciar perfis
+            </Text>
+            {picker.id && (
               <Text
                 accessibilityRole="header"
                 style={{ ...label, marginTop: 12 }}
@@ -1133,12 +1160,12 @@ function Finder() {
                 Conta e Casa
               </Text>
             )}
-            {screen.id && (
+            {picker.id && (
               <Choice
                 onPress={() =>
                   void open(async () => ({
                     kind: 'administration',
-                    id: screen.id ?? '',
+                    id: picker.id ?? '',
                     code: (await request('administrar', { action: 'start' }))
                       .code,
                   }))
@@ -1147,13 +1174,13 @@ function Finder() {
                 <Text style={label}>Administrar a Casa neste aparelho</Text>
               </Choice>
             )}
-            {screen.id && (
+            {picker.id && (
               <Choice
                 onPress={() =>
                   setScreen({
                     kind: 'accounts',
-                    profiles: screen.profiles,
-                    id: screen.id ?? '',
+                    profiles: picker.profiles,
+                    id: picker.id ?? '',
                   })
                 }
               >
@@ -1194,16 +1221,19 @@ function Finder() {
                 </Text>
               </Choice>
             )}
-            {screen.id && (
+            {picker.id && (
               <DeviceName
-                key={screen.id}
-                id={screen.id}
-                name={screen.deviceName}
+                key={picker.id}
+                id={picker.id}
+                name={picker.deviceName}
                 refresh={() => void open(home)}
               />
             )}
             {!device.television && button('Downloads', downloads)}
             {signOut()}
+            <Choice quiet onPress={back}>
+              <Text style={label}>Voltar aos perfis</Text>
+            </Choice>
           </>
         )
       }
@@ -1687,6 +1717,7 @@ function Finder() {
             justifyContent:
               compact &&
               page !== 'profiles' &&
+              page !== 'settings' &&
               page !== 'library' &&
               page !== 'administration'
                 ? 'center'
@@ -1698,7 +1729,7 @@ function Finder() {
           {!phone && <Brand />}
           <View key={page} style={{ gap: 16 }}>
             {content()}
-            {['profiles', 'login', 'pair', 'error'].includes(screen.kind) && (
+            {['settings', 'login', 'pair', 'error'].includes(screen.kind) && (
               <Choice quiet onPress={() => device.updates(true)}>
                 <Text style={body}>Versões e atualizações</Text>
               </Choice>
