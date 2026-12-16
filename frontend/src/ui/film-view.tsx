@@ -1967,7 +1967,22 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
 
 function FilmPlayback({ page }: { page: FilmPage }) {
   const { viewer } = page
-  if (!viewer?.playbackPosition) return null
+  if (!viewer?.playbackPosition)
+    return page.kind === 'film' ? (
+      <details>
+        <summary className="cursor-pointer font-semibold text-brand">
+          Assistir
+        </summary>
+        <p className="mt-sm">
+          {viewer
+            ? 'Nenhuma fonte de reprodução ativa. Verifique o serviço de debrid na sua Casa.'
+            : 'Entre para assistir pelo Finder.'}
+        </p>
+        <AppLink href={viewer ? '/casas' : '/entrar'}>
+          {viewer ? 'Abrir Casas' : 'Entrar'}
+        </AppLink>
+      </details>
+    ) : null
   return (
     <FilmPlayer
       key={page.id}

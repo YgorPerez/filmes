@@ -972,8 +972,87 @@ function HouseholdDebridFields({ busy }: { busy: boolean }) {
   )
 }
 
+async function verifyDebrid(household: string, enabled: boolean) {
+  const response = await fetch('/api/tv/verificar', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ household, enabled: enabled }),
+  })
+  if (!response.ok) throw new Error('Verification failed')
+  const { status } = (await response.json()) as { status: string }
+  const messages: Record<string, string> = {
+    valid: 'Chave válida. Conta Premium confirmada. Torrentio Lite ativo.',
+    invalid_key: 'O Real-Debrid recusou a chave. Salve uma chave válida.',
+    not_premium: 'A chave é válida, mas a conta não tem Premium ativo.',
+    provider_denied: 'O Real-Debrid bloqueou o acesso desta rede ou conta.',
+    disabled: enabled
+      ? 'O servidor está usando um catálogo fixo.'
+      : 'Torrentio Lite desativado.',
+  }
+  return { status, messages }
+}
 // The Casa's debrid service and key (#1812): the key is write-only, so the
 // page only says which service and since when.
+function RealDebrid({
+  household,
+  enabled,
+}: {
+  household: string
+  enabled: boolean
+}) {
+  const [activation, setActive] = useState<boolean>()
+  const active = activation ?? enabled
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  function verify(turnOn: boolean) {
+    setBusy(true)
+    return checkKey(turnOn).finally(() => setBusy(false))
+  }
+  async function checkKey(turnOn: boolean) {
+    try {
+      const { status, messages } = await verifyDebrid(household, turnOn)
+      if (status === 'valid' || status === 'disabled')
+        setActive(status === 'valid')
+      setMessage(
+        messages[status] ?? 'Não foi possível consultar o Real-Debrid agora.',
+      )
+    } catch {
+      setMessage(
+        'Não foi possível verificar a chave. Atualize a página e tente novamente.',
+      )
+    }
+  }
+  return (
+    <div className="flex flex-col items-start gap-sm">
+      <p role="status">
+        {busy
+          ? 'Consultando o Real-Debrid…'
+          : message ||
+            (active
+              ? 'Torrentio Lite ativo para esta chave.'
+              : 'Chave salva. Falta verificar e ativar a reprodução.')}
+      </p>
+      <p className="text-meta text-ink-2">
+        Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar
+        arquivos à sua conta e consumir sua cota. Use apenas conteúdo
+        autorizado. A chave não é enviada ao Torrentio.
+      </p>
+      <Button disabled={busy} onClick={() => void verify(true)}>
+        {active ? 'Verificar chave' : 'Verificar chave e ativar Torrentio Lite'}
+      </Button>
+      {active && (
+        <Button
+          variant="quiet"
+          disabled={busy}
+          onClick={() => void verify(false)}
+        >
+          Desativar Torrentio Lite
+        </Button>
+      )}
+    </div>
+  )
+}
+
 function HouseholdDebridSection({
   household,
   debrid,
@@ -995,6 +1074,13 @@ function HouseholdDebridSection({
               shortDate(debrid.configuredOn),
             )}
           </p>
+        )}
+        {debrid?.service === 'real-debrid' && (
+          <RealDebrid
+            key={household + debrid.configuredOn + String(debrid.torrentio)}
+            household={household}
+            enabled={!!debrid.torrentio}
+          />
         )}
         <ActionForm
           slug={household}

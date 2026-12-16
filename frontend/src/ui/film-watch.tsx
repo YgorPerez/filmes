@@ -384,17 +384,15 @@ function SourceActions({
   return (
     <>
       {!source ? (
-        <Button
-          variant="secondary"
-          disabled={pending}
-          onClick={() => void play(0)}
-        >
+        <Button disabled={pending} onClick={() => void play(0)}>
           <InlineIcon name="play" className="size-[18px]" />
-          {start
-            ? 'Continuar de ' + clockText(start)
-            : episode
-              ? 'Reproduzir ' + episode
-              : 'Reproduzir filme'}
+          {pending
+            ? 'Preparando vídeo…'
+            : start
+              ? 'Continuar de ' + clockText(start)
+              : episode
+                ? 'Reproduzir ' + episode
+                : 'Assistir filme'}
         </Button>
       ) : (
         <SourceChoices player={player} source={source} />

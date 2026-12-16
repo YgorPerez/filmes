@@ -476,7 +476,7 @@ export const playbackCredential = Effect.fnUntraced(function* (
   const mismatch = typeof token === 'string' ? invalid : denied
   const { h } = yield* playbackGroup(access, attendees, session, mismatch)
   if (h.slug !== household) return yield* denied()
-  return yield* debridCredentialOf(h.slug)
+  return yield* debridCredentialOf(h.slug, h.rest.get('torrentio') ?? null)
 })
 
 export const tvSearch = Effect.fnUntraced(function* (
@@ -524,8 +524,13 @@ const unfinished = Effect.fnUntraced(function* (
   const credentials = new Map<string, Credential>()
   if (available)
     for (const p of positions)
-      if (p.episode && !credentials.has(p.household))
-        credentials.set(p.household, yield* debridCredentialOf(p.household))
+      if (p.episode && !credentials.has(p.household)) {
+        const h = yield* readHouseholdFile(p.household)
+        credentials.set(
+          p.household,
+          yield* debridCredentialOf(p.household, h?.rest.get('torrentio')),
+        )
+      }
   return yield* (yield* Sqlite).read((db) =>
     Effect.gen(function* () {
       const ids = positions.map((p) => p.film)

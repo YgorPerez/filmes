@@ -204,6 +204,7 @@ export type FilmPlayerProps = {
   profile: PlaybackProfile
 }
 export type Source = {
+  manualFallback?: boolean
   nextEpisode?: { episode: string; code: string; title: string }
   url: string
   next: number
@@ -211,6 +212,16 @@ export type Source = {
 }
 
 class NoSource extends Error {}
+class PlaybackProblem extends Error {}
+const problems: Record<string, string> = {
+  preparing:
+    'O Real-Debrid está preparando o arquivo. Tente novamente em instantes.',
+  setup_required: 'Verifique a chave e ative o Torrentio Lite na sua Casa.',
+  provider_denied: 'O Real-Debrid recusou o acesso da conta ou da rede.',
+  provider_unavailable: 'O Real-Debrid não respondeu. Tente novamente.',
+  invalid_key: 'A chave do Real-Debrid foi recusada. Atualize a chave na Casa.',
+  addon_unavailable: 'O Torrentio Lite não respondeu. Tente novamente.',
+}
 
 async function post(
   { household, film, shared, episode, person }: FilmPlayerProps,
@@ -237,6 +248,13 @@ async function post(
     keepalive: action === 'posicao',
   })
   if (action === 'resolver' && response.status === 404) throw new NoSource()
+  if (!response.ok && action === 'resolver') {
+    const data = (await response.json().catch(() => null)) as {
+      error: string
+    } | null
+    if (data && Object.hasOwn(problems, data.error))
+      throw new PlaybackProblem(problems[data.error])
+  }
   if (!response.ok) throw new Error('Playback request failed')
   return response
 }
@@ -369,6 +387,14 @@ function useSource(
   const [pending, setPending] = useState(false)
   async function play(from: number, mediaFailed = false) {
     if (pending) return
+    if (mediaFailed && source?.manualFallback) {
+      setFailure({
+        mediaFailed,
+        message:
+          'O navegador não conseguiu abrir este arquivo. Escolha outra fonte.',
+      })
+      return
+    }
     setPending(true)
     setFailure(undefined)
     if (failure?.mediaFailed) setSource(undefined)
@@ -392,9 +418,13 @@ function useSource(
         setFailure({
           mediaFailed,
           message:
-            error instanceof NoSource
-              ? 'Nenhuma outra fonte disponível.'
-              : 'Não foi possível buscar a fonte. Tente novamente.',
+            error instanceof PlaybackProblem
+              ? error.message
+              : error instanceof NoSource
+                ? from
+                  ? 'Nenhuma outra fonte disponível.'
+                  : 'Nenhuma fonte disponível para este título.'
+                : 'Não foi possível buscar a fonte. Tente novamente.',
         })
     }
     setPending(false)

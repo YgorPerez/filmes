@@ -279,7 +279,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   expect(draft.attendees).toEqual(['iara', 'teo'])
   await page.locator('ol a').first().click()
   await expect(
-    page.getByRole('button', { name: 'Reproduzir filme' }),
+    page.getByRole('button', { name: 'Assistir filme' }),
   ).toBeVisible()
   await snap(page, info, 'film')
   await page.goBack()
@@ -325,7 +325,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
     page.getByRole('heading', { name: 'O Farol de Areia' }),
   ).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Reproduzir filme' }),
+    page.getByRole('button', { name: 'Assistir filme' }),
   ).toBeVisible()
   await snap(page, info, 'filtered-film')
   await page.goBack()
@@ -392,7 +392,7 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   expect(draft.attendees.toSorted()).toEqual(['bruno', 'iara'])
   await covers.first().click()
   await expect(
-    page.getByRole('button', { name: 'Reproduzir filme' }),
+    page.getByRole('button', { name: 'Assistir filme' }),
   ).toBeVisible()
   await page.goBack()
   await expect(

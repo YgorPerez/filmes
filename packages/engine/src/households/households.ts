@@ -279,6 +279,7 @@ export const DEBRID_SERVICES = [
 export type DebridService = (typeof DEBRID_SERVICES)[number]
 
 export interface HouseholdDebridStatus {
+  readonly torrentio?: boolean
   readonly service: DebridService
   readonly configuredOn: string
 }
@@ -324,14 +325,34 @@ export const readHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
 }) {
   const dono = yield* requester
-  yield* visible(input.household, dono)
+  const h = yield* visible(input.household, dono)
   return yield* readAccounts((db) => {
     const row = debridRow(db, input.household)
     return row === null
       ? null
-      : { service: row.service, configuredOn: row.configuredOn }
+      : {
+          service: row.service,
+          configuredOn: row.configuredOn,
+          ...(row.service === 'real-debrid' &&
+            h.rest.get('torrentio') === row.nonce && { torrentio: true }),
+        }
   })
 })
+
+export const enableTorrentio = (
+  household: string,
+  expected: string,
+  enabled: boolean,
+) =>
+  change(household, 'configure Torrentio', (h) =>
+    Effect.gen(function* () {
+      const rest = new Map(h.rest)
+      if (enabled) rest.set('torrentio', expected)
+      else rest.delete('torrentio')
+      yield* writeHousehold({ ...h, rest })
+      return { enabled }
+    }),
+  )
 
 export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
@@ -382,6 +403,7 @@ export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
  * only `tvDebrid`, after the device token of a TV paired with it. */
 export const debridCredentialOf = Effect.fnUntraced(function* (
   household: string,
+  installation?: unknown,
 ) {
   const row = yield* readAccounts((db) => debridRow(db, household))
   if (row === null) return null
@@ -406,7 +428,14 @@ export const debridCredentialOf = Effect.fnUntraced(function* (
         'não foi possível abrir a chave do serviço de debrid',
       ),
   })
-  return { service: row.service, key: clear }
+  return {
+    service: row.service,
+    key: clear,
+    ...(row.service === 'real-debrid' &&
+      installation !== undefined && { version: row.nonce }),
+    ...(row.service === 'real-debrid' &&
+      installation === row.nonce && { torrentio: true }),
+  }
 })
 
 export const removeHouseholdDebrid = Effect.fnUntraced(function* (input: {

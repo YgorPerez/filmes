@@ -1,3 +1,4 @@
+import { resolveAddon, validateAccount } from '../../server/real-debrid'
 import { administration } from '../../server/administration'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import { discoverySearch } from '@filmes/finder/filter-query'
@@ -77,6 +78,7 @@ import {
   listHouseholds,
   readHousehold,
   readHouseholdDebrid,
+  enableTorrentio,
   removeHouseholdDebrid,
   readPeople,
   readVisiblePeople,
@@ -1621,6 +1623,7 @@ export function episodeAvailability() {
     episode: number,
     credential: PlaybackCredential,
   ) => {
+    if (dynamicSources() && credential?.torrentio) return true
     const options = sources.get(key(household, film, season, episode)) ?? []
     return options.some((source) => authorizedSource(source, credential))
   }
@@ -1629,7 +1632,135 @@ export function episodeAvailability() {
 export const hasFilmSource = (household: string, film: string) =>
   Boolean(playbackSources({ household, film })?.length)
 
-type PlaybackCredential = { service: string; key: string } | null
+type PlaybackCredential = {
+  service: string
+  key: string
+  torrentio?: boolean
+} | null
+const dynamicSources = () => process.env.FILMES_PLAYBACK_SOURCES === undefined
+export async function addonHousehold(
+  run: Engine['run'],
+  viewer: string,
+  members: readonly { household: string }[],
+  preferred?: string,
+) {
+  if (!dynamicSources()) return
+  const active = await Promise.all(
+    members.map(async ({ household }) => {
+      const status = await run(readHouseholdDebrid({ household }), {
+        owner: viewer,
+      })
+      return status.exitCode === 0 && status.output?.torrentio
+        ? household
+        : undefined
+    }),
+  )
+  return active.find((h) => h && h === preferred) ?? active.find(Boolean)
+}
+async function accountStatus(
+  engine: Engine,
+  owner: Owner,
+  body: Record<string, unknown>,
+) {
+  const house = body.household
+  if (typeof house !== 'string' || typeof body.enabled !== 'boolean')
+    return invalid()
+  const as = { owner: owner.person }
+  const access = await engine.run(
+    playbackCredential(house, [owner.person], null),
+    as,
+  )
+  if (access.exitCode !== 0 || access.output?.service !== 'real-debrid')
+    return forbidden()
+  const key = access.output.key
+  const version = access.output.version
+  if (!version || !dynamicSources()) return invalid()
+  return activate(engine, as, house, version, key, body.enabled)
+}
+async function activate(
+  engine: Engine,
+  as: { owner: string },
+  house: string,
+  version: string,
+  key: string,
+  enabled: boolean,
+) {
+  const status = enabled ? await validateAccount(key) : 'disabled'
+  if (status === 'valid' || !enabled) {
+    const saved = await engine.run(enableTorrentio(house, version, enabled), as)
+    if (saved.exitCode !== 0) return invalid()
+  }
+  return response({ status })
+}
+
+async function validEpisode(engine: Engine, request: PlaybackRequest) {
+  if (request.season === undefined) return true
+  const show = await engine.run(showEpisodes({ show: request.film }))
+  return (
+    show.exitCode === 0 &&
+    unambiguousEpisodes(show.output.episodes).some(
+      (e) => e.season === request.season && e.number === request.episode,
+    )
+  )
+}
+function addonFailure(error: string) {
+  return response(
+    { error },
+    error === 'no_source' ? 404 : error === 'preparing' ? 409 : 502,
+  )
+}
+async function addonTitle(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+) {
+  if (body.resolution !== undefined && !validResolution(body.resolution))
+    return null
+  const title = await engine.run(filmTileMeta([request.film]))
+  if (title.exitCode !== 0 || !title.output.length) return null
+  if (!(await validEpisode(engine, request))) return null
+  return title.output[0].title
+}
+async function addonPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  key: string,
+  authorize: () => Promise<Outcome<PlaybackCredential>>,
+) {
+  const title = await addonTitle(engine, request, body)
+  if (!title) return invalid()
+  async function check() {
+    const current = await authorize()
+    if (current.exitCode !== 0) return playbackDenied(current.output.error)
+    return current.output?.torrentio && current.output.key === key
+      ? null
+      : forbidden()
+  }
+  const resolved = await resolveAddon(request, key, body.resolution, check)
+  if (resolved instanceof Response) return resolved
+  if (resolved.error !== undefined) return addonFailure(resolved.error)
+  const url = directLink(resolved.url, key)
+  if (!url) return response({ error: 'no_source' }, 404)
+  const nextEpisode =
+    body.successor === true
+      ? await successor(engine, request, {
+          service: 'real-debrid',
+          key,
+          torrentio: true,
+        })
+      : undefined
+  const denied = await check()
+  if (denied) return denied
+  return response({
+    url,
+    manualFallback: true,
+    next: resolved.next,
+    title: body.title === true ? title : undefined,
+    nextEpisode,
+    ...playbackOptions(resolved.choices, body, resolved.resolution),
+  })
+}
 
 function authorizedSource(
   source: PlaybackSource,
@@ -1702,7 +1833,7 @@ async function resolvePlayback(
   const request = playbackRequest(body)
   if (!request) return invalid()
   const session = typeof body.session === 'string' ? body.session : undefined
-  const { household, attendees, from } = request
+  const { household, attendees } = request
   const authorizePlayback = () =>
     engine.run(
       playbackCredential(household, attendees, token, session),
@@ -1711,11 +1842,40 @@ async function resolvePlayback(
   const access = await authorizePlayback()
   if (access.exitCode !== 0) return playbackDenied(access.output.error)
   const options = playbackSources(request, request.quality)
+  if (dynamicSources() && access.output?.torrentio)
+    return addonPlayback(
+      engine,
+      request,
+      body,
+      access.output.key,
+      authorizePlayback,
+    )
+  if (dynamicSources()) return response({ error: 'setup_required' }, 422)
   if (!options) return response({ error: 'unavailable' }, 503)
-  const choices = playbackChoices(options, access.output)
+  return curatedPlayback(
+    engine,
+    token,
+    body,
+    request,
+    options,
+    access.output,
+    authorizePlayback,
+  )
+}
+async function curatedPlayback(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  request: PlaybackRequest,
+  options: PlaybackSource[],
+  credential: PlaybackCredential,
+  authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
+) {
+  const { from } = request
+  const choices = playbackChoices(options, credential)
   const nextEpisode =
     body.successor === true
-      ? await successor(engine, request, access.output)
+      ? await successor(engine, request, credential)
       : undefined
   const selected = await nextSource(
     choices,
@@ -1744,7 +1904,7 @@ const validDownloadQuality = (value: unknown): value is number | undefined =>
   value === undefined || positive(value)
 
 function playbackOptions(
-  choices: ReturnType<typeof playbackChoices>,
+  choices: { next: number; resolution?: unknown }[],
   body: Record<string, unknown>,
   resolution: unknown,
 ) {
@@ -1912,13 +2072,18 @@ async function debrid(engine: Engine, token: string) {
   if (process.env.FILMES_PLAYBACK_SOURCES !== undefined)
     return response({ error: 'retired' }, 410)
   const read = await engine.run(tvDebrid(token))
+  if (read.exitCode === 0 && read.output.debrid?.service === 'real-debrid')
+    return forbidden()
   return read.exitCode !== 0 && read.output.error.code === 'invalid_usage'
     ? response({ error: 'unavailable' }, 503)
     : result(read)
 }
 
 const personalAction = (action: string) =>
-  action === 'resolver' || action === 'posicao' || action === 'assistida'
+  action === 'verificar' ||
+  action === 'resolver' ||
+  action === 'posicao' ||
+  action === 'assistida'
 
 function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   return (
@@ -2038,18 +2203,33 @@ async function watchEpisode(
     : result(saved)
 }
 
+async function personalSource(
+  engine: Engine,
+  owner: Owner,
+  target: { household: string; film: string },
+  body: Record<string, unknown>,
+) {
+  if (dynamicSources())
+    return addonHousehold(engine.run, owner.person, [target])
+  return playbackSources({
+    ...target,
+    season: body.season,
+    episode: body.episode,
+  })?.length
+}
 async function personalPlayback(
   engine: Engine,
   action: string,
   body: Record<string, unknown>,
   owner: Owner,
 ) {
+  if (action === 'verificar') return accountStatus(engine, owner, body)
   if (action === 'transmitir') return casting(engine, null, body, owner)
   if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
   const target = playbackTarget(body)
-  const { season, episode, viewers, day } = body
-  if (!target || !playbackSources({ ...target, season, episode })?.length)
+  if (!target || !(await personalSource(engine, owner, target, body)))
     return invalid()
+  const { season, episode, viewers, day } = body
   const { household, film } = target
   if (action === 'assistida')
     return season !== undefined || episode !== undefined
@@ -2477,6 +2657,45 @@ function discoveryAttendees(
   return group?.attendees ?? [person, ...(others?.split(',') ?? [])]
 }
 
+async function addonSeries(
+  engine: Engine,
+  access: BrowserAccess,
+  attendees: string[],
+  session: string,
+  film?: string,
+) {
+  const household = access.household
+  const grant = await engine.run(
+    playbackCredential(household, attendees, access, session),
+  )
+  const enabled = grant.exitCode === 0 && !!grant.output?.torrentio
+  const show =
+    enabled && film ? await engine.run(showEpisodes({ show: film })) : null
+  const items =
+    show?.exitCode === 0 ? unambiguousEpisodes(show.output.episodes) : []
+  const episodes = items.flatMap((e) =>
+    e.season && e.number && e.code
+      ? [
+          {
+            episode: e.episode,
+            season: e.season,
+            number: e.number,
+            code: e.code,
+            title: e.title,
+          },
+        ]
+      : [],
+  )
+  return {
+    rows: [],
+    enabled,
+    seasons: Array.from(
+      Map.groupBy(episodes, (e) => e.season),
+      ([number, episodes]) => ({ number, episodes }),
+    ),
+  }
+}
+
 async function browserSeries(
   engine: Engine,
   access: BrowserAccess,
@@ -2485,6 +2704,8 @@ async function browserSeries(
   film?: string,
 ) {
   const household = access.household
+  if (dynamicSources())
+    return addonSeries(engine, access, attendees, session, film)
   const sources = configuredSources()?.filter(
     (s) => positive(s.season) && positive(s.episode),
   )
@@ -2524,7 +2745,7 @@ async function browserSeries(
   const rows = films.length
     ? [{ slug: 'series', title: 'Séries disponíveis', films }]
     : []
-  return { rows, seasons }
+  return { rows, seasons, enabled: false }
 }
 
 export async function householdView(
@@ -2553,7 +2774,7 @@ export async function householdView(
   if (group && !(await validGroup(entry, group, viewers, person, explore)))
     return picker
   const chooser = group?.chooser ?? person
-  const { rows, seasons } = await browserSeries(
+  const { rows, seasons, enabled } = await browserSeries(
     engine,
     entry.access,
     attendees,
@@ -2580,17 +2801,21 @@ export async function householdView(
       selected: { ...selection, shelves: [], page, groupShelf },
     }
   }
-  const shelves = await personalRows(entry.access, person)
+  const shelves = await personalRows(entry.access, person, enabled)
   if (!shelves) return null
   return { ...casa, selected: { ...selection, shelves: [...shelves, ...rows] } }
 }
 
-async function personalRows(access: SharedSession['access'], person: string) {
+async function personalRows(
+  access: SharedSession['access'],
+  person: string,
+  enabled: boolean,
+) {
   const result = await appEngine().run(
     sharedShelves(access, person, access.proofs.get(person)),
   )
   return result.exitCode === 0
-    ? result.output.shelves.filter((row) => row.slug !== 'series')
+    ? result.output.shelves.filter((row) => enabled || row.slug !== 'series')
     : null
 }
 

@@ -1,5 +1,6 @@
 import {
   episodeAvailability,
+  addonHousehold,
   episodeHouseholds,
   hasFilmSource,
 } from './households'
@@ -361,7 +362,7 @@ async function filmPageFor(
       : await run(filmPage({ id, viewer }), { owner: viewer })
   if (outcome.exitCode === 0) {
     const page = outcome.output
-    if (viewer && page.viewer && process.env.FILMES_PLAYBACK_SOURCES) {
+    if (viewer && page.viewer) {
       if (page.kind === 'show') return showPlayback(run, page, viewer)
       const playback = await filmPlayback(run, id, viewer)
       if (playback)
@@ -415,13 +416,14 @@ async function showPlayback(
   const context = await playbackContext(run, page.id, viewer)
   if (!page.viewer || !context) return page
   const { members, saved, profile } = context
-  const households = await episodeHouseholds(
-    run,
-    viewer,
-    page.id,
-    members,
-    saved?.household,
-  )
+  const [households, addon] = await Promise.all([
+    episodeHouseholds(run, viewer, page.id, members, saved?.household),
+    addonHousehold(run, viewer, members, saved?.household),
+  ])
+  if (addon)
+    for (const season of page.seasons)
+      for (const e of season.episodes)
+        households[e.season + ':' + e.number] = addon
   excludeAmbiguousEpisodes(page, households)
   if (!Object.keys(households).length) return page
   const episodePlayback = { households, profile }
@@ -432,13 +434,15 @@ async function filmPlayback(run: Engine['run'], id: string, viewer: string) {
   const context = await playbackContext(run, id, viewer)
   if (!context) return
   const { members, saved, profile } = context
+  const addon = await addonHousehold(run, viewer, members, saved?.household)
   const available = members.filter((h) => hasFilmSource(h.household, id))
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
-  if (house)
+  const household = house?.household ?? addon
+  if (household)
     return {
-      household: house.household,
-      position: saved?.position ?? 0,
+      household,
+      position: saved?.household === household ? saved.position : 0,
       profile,
     }
 }
@@ -1302,12 +1306,16 @@ const appShelf = () => showShelfFromEngine(appEngine())
 
 /** Her shows for the app. */
 export async function appUnfinishedFilms(owner: string) {
-  if (!process.env.FILMES_PLAYBACK_SOURCES) return []
   const result = await appEngine().run(unfinishedFilms(episodeAvailability()), {
     owner,
   })
   return result.exitCode === 0
-    ? result.output.filter((f) => f.episode || hasFilmSource(f.household, f.id))
+    ? result.output.filter(
+        (f) =>
+          f.episode ||
+          hasFilmSource(f.household, f.id) ||
+          process.env.FILMES_PLAYBACK_SOURCES === undefined,
+      )
     : []
 }
 

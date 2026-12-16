@@ -64,7 +64,7 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   const response = await page.goto('/filme/tt9000102')
   await snap(page, info, 'ficha')
   const html = await response!.text()
-  const label = /Reproduzir filme|Continuar de \d+:\d{2}/
+  const label = /Assistir filme|Continuar de \d+:\d{2}/
   expect(html).toMatch(label)
   expect(html).not.toContain('fixture.webm')
   const start = page.getByRole('button', { name: label })
@@ -128,7 +128,7 @@ test('a search link opens the ficha and a failed source advances to the next aut
   await reactHydrated(film)
   await film.click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  const start = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(start)
   await page.route(
     '**/fixture.webm',
@@ -158,7 +158,7 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
   await loginAsBruno(page)
   await page.goto('/filme/tt9000101')
   const start = page.getByRole('button', {
-    name: /Reproduzir filme|Continuar de/,
+    name: /Assistir filme|Continuar de/,
   })
   await reactHydrated(start)
   const reports: string[] = []
@@ -240,7 +240,7 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   await expect(link).toHaveAttribute('href', /^\/filme\/tt\d+$/)
   const href = await link.getAttribute('href')
   await link.click()
-  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  const start = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(start)
   const reports = playbackRequests(page, 'assistida')
   const video = await startFilm(page, start)
@@ -282,7 +282,7 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
 }) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000601')
-  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  const start = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(start)
   const video = await startFilm(page, start)
   await video.evaluate((v: HTMLVideoElement) => {
@@ -318,7 +318,7 @@ test('an unplayable last source offers an external player and a fresh attempt', 
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000301')
-  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  const start = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(start)
   await page.route(
     '**/fixture.webm',
@@ -542,7 +542,7 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
 })
 
 async function replayGroup(page: Page, film: string) {
-  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  const play = page.getByRole('button', { name: 'Assistir filme' })
   const video = page.getByLabel('Reprodução do filme')
   const prompt = page.getByRole('group', { name: 'Nota de Iara' })
   const second = page.getByRole('group', { name: 'Nota de Teo' })
@@ -600,7 +600,7 @@ async function chooseGroupFilm(page: Page) {
     page.getByRole('button', { name: 'Assistir com · Teo' }),
   ).toBeVisible()
   await page.locator('ol a').first().click()
-  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  const play = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(play)
   const params = new URL(page.url()).searchParams
   const film = params.get('filme')!
@@ -704,7 +704,7 @@ async function rejectStaleGroup(
     page.getByRole('heading', { name: 'Quem está assistindo?' }),
   ).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Reproduzir filme' }),
+    page.getByRole('button', { name: 'Assistir filme' }),
   ).toHaveCount(0)
 }
 
@@ -730,7 +730,7 @@ test('a failed manual switch keeps the working source without handoff', async ({
   await loginAsBruno(page)
   await page.goto('/filme/tt9000102')
   const start = page.getByRole('button', {
-    name: /^(Reproduzir filme|Continuar de )/u,
+    name: /^(Assistir filme|Continuar de )/u,
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
@@ -771,7 +771,7 @@ test.describe('Android fallback', () => {
     await loginAsBruno(page)
     await page.goto('/filme/tt9000101')
     const start = page.getByRole('button', {
-      name: /^(Reproduzir filme|Continuar de )/u,
+      name: /^(Assistir filme|Continuar de )/u,
     })
     await reactHydrated(start)
     const attempts = await failBothSources(page)
@@ -853,7 +853,7 @@ test('a media error after playback keeps the pause and manual subtitles', async 
   await loginAsBruno(page)
   await page.goto('/filme/tt9000102')
   const start = page.getByRole('button', {
-    name: /Reproduzir filme|Continuar de/,
+    name: /Assistir filme|Continuar de/,
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
@@ -989,7 +989,7 @@ test('automatic subtitles follow audio across sources until manually enabled or 
   await loginAsBruno(page)
   await page.goto('/filme/tt9000102')
   const start = page.getByRole('button', {
-    name: /Reproduzir filme|Continuar de/,
+    name: /Assistir filme|Continuar de/,
   })
   await reactHydrated(start)
   await start.click()
@@ -1263,7 +1263,7 @@ async function closeGroupFilm(
 ) {
   const tab = await page.context().newPage()
   await tab.goto(page.url())
-  const play = tab.getByRole('button', { name: 'Reproduzir filme' })
+  const play = tab.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(play)
   await play.click()
   const video = tab.getByLabel('Reprodução do filme')
