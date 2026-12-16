@@ -20,6 +20,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.ShadowPausedLooper
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
@@ -172,16 +175,24 @@ class SourceTest {
     }
 
     @org.robolectric.annotation.Implements(EpisodePlayback::class)
-    class SilentEpisode {
+    class PausedEpisode {
         @org.robolectric.annotation.Implementation
         fun open(media: androidx.media3.common.Player, url: String) {
             (media as androidx.media3.exoplayer.ExoPlayer).setMediaSource(
                 androidx.media3.exoplayer.source.SilenceMediaSource(60_000_000))
+        }
+    }
+
+    @org.robolectric.annotation.Implements(EpisodePlayback::class)
+    class SilentEpisode {
+        @org.robolectric.annotation.Implementation
+        fun open(media: Player, url: String) {
+            PausedEpisode().open(media, url)
             media.play()
         }
     }
 
-    @Config(shadows = [SilentEpisode::class])
+    @Config(shadows = [PausedEpisode::class])
     @Test fun remoteSourceAndTrackReportsFollowPreparedMedia() {
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
@@ -190,12 +201,16 @@ class SourceTest {
         phone.answer(source(1).put("nextEpisode", JSONObject("""{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}""")))
         val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
         val media = view.player as androidx.media3.exoplayer.ExoPlayer
-        repeat(6) {
-            val done = java.util.concurrent.CountDownLatch(1)
-            android.os.Handler(media.playbackLooper).post { done.countDown() }
-            assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
-            shadowOf(Looper.getMainLooper()).idle()
+        // Drain real Media3 callbacks without playing through to the next-episode countdown.
+        val main = shadowOf(Looper.getMainLooper()) as ShadowPausedLooper
+        val deadline = TimeSource.Monotonic.markNow() + 5.seconds
+        while (media.playbackState != Player.STATE_READY || media.currentTracks.groups.isEmpty()) {
+            val remaining = -deadline.elapsedNow()
+            assertTrue("Media3 did not prepare the silent track", remaining.isPositive())
+            main.poll(remaining.inWholeMilliseconds.coerceAtLeast(1))
+            main.idle()
         }
+        assertFalse(media.playWhenReady)
         val actual = phone.state()
         assertEquals("state", actual.getString("type"))
         assertEquals("tt9050713", actual.getString("episodeId"))
