@@ -20,6 +20,13 @@ class PhoneVideo(
     private val save: (Boolean) -> Unit = {}
 ) : VideoView(host) {
     private val transport = MediaController(host)
+    val title = TextView(host).apply {
+        typeface = cinemaFont("archivo-condensed-latin-800")
+        textSize = 22f
+        setTextColor(-1)
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
     private val bar = LinearLayout(host)
     private val settings = LinearLayout(host)
     private val quality = Button(host)
@@ -42,7 +49,11 @@ class PhoneVideo(
     fun screen(online: Boolean = true, select: (Int) -> Unit) = FrameLayout(host).apply {
         setBackgroundColor(android.graphics.Color.BLACK)
         addView(this@PhoneVideo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.setPadding(dp(18), dp(12), dp(12), dp(32))
+        bar.background = shade(false)
+        bar.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         quality.visibility = GONE
         quality.isAllCaps = false
         bar.addView(Button(host).apply {
@@ -57,7 +68,7 @@ class PhoneVideo(
                 }
                 if (options.isEmpty()) Toast.makeText(host, "Sem outras opções nesta fonte.", Toast.LENGTH_SHORT).show()
                 else AlertDialog.Builder(host).setTitle("Opções de reprodução")
-                    .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }.show()
+                    .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }.show().styleOptions()
             }
         })
         settings.visibility = GONE
