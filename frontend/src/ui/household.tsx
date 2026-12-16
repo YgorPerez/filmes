@@ -1,3 +1,4 @@
+import { CasaAdministration, MemberList } from '@filmes/finder/administration'
 import { HouseholdLoginForm } from './login'
 import {
   playbackStatus,
@@ -1315,7 +1316,6 @@ type MembersProps = {
 
 /** Who is in the Casa, and the form that puts one more in. */
 function Members({ household, self }: MembersProps) {
-  const owners = household.members.filter((m) => m.owner).length
   const colors = personColors(household.members.map((m) => m.person))
   return (
     <Section id="membros" title={page.members}>
@@ -1324,16 +1324,19 @@ function Members({ household, self }: MembersProps) {
         o perfil e o histórico.
       </p>
       <ul className="flex flex-col">
-        {household.members.map((member) => (
-          <MemberRow
-            key={member.person}
-            slug={household.household}
-            member={member}
-            color={colors.get(member.person) ?? 1}
-            self={member.person === self}
-            last={member.owner && owners === 1}
-          />
-        ))}
+        <MemberList
+          members={household.members}
+          row={(member, last) => (
+            <MemberRow
+              key={member.person}
+              slug={household.household}
+              member={member}
+              color={colors.get(member.person) ?? 1}
+              self={member.person === self}
+              last={last}
+            />
+          )}
+        />
       </ul>
       {household.others.length === 0 ? (
         <p className="text-meta text-ink-2">{page.everyone}</p>
@@ -1594,31 +1597,42 @@ function HouseholdSections({
   return (
     <>
       <HouseholdHead notice={notice} refusal={refusal} />
-      <Members household={household} self={self} />
-      <Section id="acesso" title="Acesso compartilhado">
-        <p>
-          Para escolher um perfil e ver as Prateleiras, use um identificador de
-          4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
-          12 caracteres. Salvar encerra os acessos compartilhados anteriores.
-        </p>
-        <HouseholdLoginForm household={household.household} />
-      </Section>
-      <HouseholdTvs household={household} self={self} />
-      {defaults && (
-        <HouseholdDefaultsSection
-          slug={household.household}
-          defaults={household.defaults}
-          hasServices={household.services.chosen.length > 0}
-          {...defaults}
-        />
-      )}
-      <HouseholdServicesSection
-        household={household.household}
-        services={household.services}
-      />
-      <HouseholdDebridSection
-        household={household.household}
-        debrid={household.debrid}
+      <CasaAdministration
+        members={<Members household={household} self={self} />}
+        login={
+          <Section id="acesso" title="Acesso compartilhado">
+            <p>
+              Para escolher um perfil e ver as Prateleiras, use um identificador
+              de 4 a 48 letras sem acentos, números ou hífens e uma senha de
+              pelo menos 12 caracteres. Salvar encerra os acessos compartilhados
+              anteriores.
+            </p>
+            <HouseholdLoginForm household={household.household} />
+          </Section>
+        }
+        devices={<HouseholdTvs household={household} self={self} />}
+        defaults={
+          defaults && (
+            <HouseholdDefaultsSection
+              slug={household.household}
+              defaults={household.defaults}
+              hasServices={household.services.chosen.length > 0}
+              {...defaults}
+            />
+          )
+        }
+        services={
+          <HouseholdServicesSection
+            household={household.household}
+            services={household.services}
+          />
+        }
+        debrid={
+          <HouseholdDebridSection
+            household={household.household}
+            debrid={household.debrid}
+          />
+        }
       />
       {collection && (
         <HouseholdCollectionSection
@@ -2195,32 +2209,69 @@ function HouseholdTvs({
         <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
       ) : (
         household.tvs.map(({ id, pairedOn, target }) => (
-          <ValidatedForm
-            key={id}
-            action="/tv"
-            submit={tvSubmit}
-            values={{ casa: household.household, tv: id }}
-            className="flex flex-wrap items-center justify-between gap-md"
-          >
-            {(busy) => (
-              <>
+          <div key={id} className="flex flex-col gap-sm">
+            <ValidatedForm
+              action="/tv"
+              submit={tvSubmit}
+              values={{ casa: household.household, tv: id }}
+              className="flex flex-wrap items-center justify-between gap-md"
+            >
+              {(busy) => (
+                <>
+                  <p>
+                    TV {id.slice(-4).toUpperCase()} · conectada em{' '}
+                    {shortDate(pairedOn)}
+                  </p>
+                  <Button type="submit" variant="secondary" disabled={busy}>
+                    Desconectar TV
+                  </Button>
+                  {target && (
+                    <BrowserRemote
+                      household={household.household}
+                      person={self}
+                      id={id}
+                    />
+                  )}
+                </>
+              )}
+            </ValidatedForm>
+            <details>
+              <summary className="cursor-pointer py-sm underline">
+                Administrar no aparelho {id.slice(-4).toUpperCase()}
+              </summary>
+              <form
+                action="/api/tv/aprovar"
+                method="post"
+                className="flex flex-col gap-md"
+              >
                 <p>
-                  TV {id.slice(-4).toUpperCase()} · conectada em{' '}
-                  {shortDate(pairedOn)}
+                  Quem estiver com o aparelho poderá mudar o nome, os membros,
+                  os aparelhos, o acesso e os serviços desta Casa. A autorização
+                  termina ao sair ou após 5 minutos sem atividade.
                 </p>
-                <Button type="submit" variant="secondary" disabled={busy}>
-                  Desconectar TV
-                </Button>
-                {target && (
-                  <BrowserRemote
-                    household={household.household}
-                    person={self}
-                    id={id}
+                <input type="hidden" name="device" value={id} />
+                <input
+                  type="hidden"
+                  name="household"
+                  value={household.household}
+                />
+                <label className="flex flex-col gap-xs">
+                  Código de administração
+                  <input
+                    name="code"
+                    className={FIELD}
+                    placeholder="ADM-…"
+                    required
+                    maxLength={14}
+                    autoComplete="off"
                   />
-                )}
-              </>
-            )}
-          </ValidatedForm>
+                </label>
+                <Button type="submit" variant="secondary">
+                  Autorizar administração
+                </Button>
+              </form>
+            </details>
+          </div>
         ))
       )}
       <AppLink

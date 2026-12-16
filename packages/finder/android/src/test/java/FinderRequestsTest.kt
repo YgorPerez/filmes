@@ -25,6 +25,28 @@ class FinderRequestsTest {
     private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
     private val store get() = FinderStore(app) { key }
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+    @Test fun administrationKeepsRotatingProofsOffTheBridgeAndDropsThemOnExit() {
+        store.pair(token)
+        val proofs = mutableListOf<String>()
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            assertEquals("/api/tv/administrar", req.url.encodedPath)
+            assertEquals("Bearer $token", req.header("Authorization"))
+            val buffer = okio.Buffer()
+            req.body!!.writeTo(buffer)
+            proofs.add(JSONObject(buffer.readUtf8()).optString("proof"))
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"proof":"secret${proofs.size}","code":"ADM-ABCDEFGH"}""".toResponseBody()).build()
+        }.build(), store)
+        fun send(action: String) = api.request("administrar",token,"""{"action":"$action"}""").second
+        assertFalse(send("start").contains("secret"))
+        assertFalse(send("open").contains("secret"))
+        send("exit")
+        send("start")
+        assertEquals(listOf("", "secret1", "secret2", ""), proofs)
+        assertEquals(token,store.deviceToken())
+        store.signOut()
+    }
 
     @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
         store.pair(token)

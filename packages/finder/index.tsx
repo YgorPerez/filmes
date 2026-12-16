@@ -1,3 +1,4 @@
+import { Manage } from './manage'
 import {
   DiscoveryFilters,
   discoveryStatus,
@@ -49,6 +50,7 @@ import { TitleSearch, type TitleSearchField } from './title-search'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
+  origin: string
   television: boolean
   updates(manual: boolean): void
   view(body: string): void
@@ -71,6 +73,7 @@ type Search = {
 }
 type Screen =
   | { kind: 'start' }
+  | { kind: 'administration'; id: string; code: string }
   | { kind: 'error' }
   | Awaited<ReturnType<typeof client.startPhone>>
   | { kind: 'unlock'; person: string; name: string }
@@ -507,7 +510,15 @@ function Finder() {
   function downloads() {
     void open(client.downloads)
   }
+  const leaveAdministration = useCallback(() => {
+    void request('administrar', { action: 'exit' }).catch(() => {})
+    void open(home)
+  }, [open])
   function back() {
+    if (screen.kind === 'administration') {
+      leaveAdministration()
+      return true
+    }
     if (screen.kind === 'pair') {
       setScreen({ kind: 'login' })
       return true
@@ -707,6 +718,16 @@ function Finder() {
             </Choice>
           </>
         )
+      case 'administration':
+        return (
+          <Manage
+            id={screen.id}
+            code={screen.code}
+            television={device.television}
+            send={(body) => request('administrar', body)}
+            exit={leaveAdministration}
+          />
+        )
       case 'profiles': {
         const url = screen.membershipUrl
         return (
@@ -736,6 +757,36 @@ function Finder() {
                 })
               }
             />
+            {screen.id && (
+              <Choice
+                onPress={() =>
+                  void open(async () => ({
+                    kind: 'administration',
+                    id: screen.id ?? '',
+                    code: (await request('administrar', { action: 'start' }))
+                      .code,
+                  }))
+                }
+              >
+                <Text style={label}>Administrar a Casa neste aparelho</Text>
+              </Choice>
+            )}
+            {!device.television &&
+              ['/meu-gosto/conta', '/meu-gosto/audio#pin'].map((path) => (
+                <Choice
+                  key={path}
+                  onPress={() =>
+                    void Linking.openURL(device.origin + path).catch(() =>
+                      Alert.alert('Não foi possível abrir o navegador.'),
+                    )
+                  }
+                >
+                  <Text style={label}>
+                    {path.endsWith('conta') ? 'Minha Conta' : 'PIN do perfil'} ·
+                    abrir no navegador
+                  </Text>
+                </Choice>
+              ))}
             {url && !device.television && (
               <Choice
                 onPress={() =>
@@ -744,7 +795,7 @@ function Finder() {
                   )
                 }
               >
-                <Text style={label}>Gerenciar membros com minha Conta</Text>
+                <Text style={label}>Gerenciar a Casa com minha Conta</Text>
                 <Text style={{ color: '#d8ccd0' }}>
                   Abre no navegador. Só um Dono pode alterar a Casa.
                 </Text>

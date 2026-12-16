@@ -7,8 +7,29 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore) {
+    // DeviceModule serializes requests. A pending approval never goes into
+    // preferences, the JS bridge, profile unlocks or the live socket.
+    private var proof: String? = null
+
+    private fun administer(token: String, body: JSONObject): Pair<Int, String> {
+        val action = body.getString("action")
+        if (action == "start") proof = null
+        body.put("proof", proof)
+        if (action == "exit") proof = null
+        val (status, data) = send("administrar", token, token, body.toString())
+        if (status !in 200..299) return status to ""
+        val result = JSONObject(data)
+        val next = result.remove("proof")
+        if (action != "exit") proof = next as? String
+        return status to result.toString()
+    }
+
     fun request(action: String, token: String, body: String? = null): Pair<Int, String> {
-        if (action == "perfis") store.lockProfiles()
+        if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
+        if (action == "perfis") {
+            proof = null
+            store.lockProfiles()
+        }
         val bearer = store.bearer(token)
         val response = send(action, token, bearer, body)
         val (status, data) = response

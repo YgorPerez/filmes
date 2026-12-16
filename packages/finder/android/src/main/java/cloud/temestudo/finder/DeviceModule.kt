@@ -91,7 +91,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
-    override fun getConstants() = mutableMapOf<String, Any>("television" to reactApplicationContext.isTelevision())
+    override fun getConstants() = mutableMapOf<String, Any>(
+        "television" to reactApplicationContext.isTelevision(),
+        "origin" to ORIGIN
+    )
 
     private fun login(action: String, body: String? = null): Pair<Int, String> {
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action")
@@ -141,7 +144,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "desbloquear", "perfis", "prateleiras", "buscar", "explorar", "episodios", "sessao", "assistida" ->
+                    "administrar", "desbloquear", "perfis", "prateleiras", "buscar", "explorar", "episodios", "sessao", "assistida" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }

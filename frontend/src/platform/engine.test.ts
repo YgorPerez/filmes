@@ -998,12 +998,10 @@ describe('people', () => {
   })
 })
 
-describe('setup-guide', () => {
-  const RECORDINGS = new URL(
-    '../../../tests/fixture/gravacoes',
-    import.meta.url,
-  ).pathname
+const RECORDINGS = new URL('../../../tests/fixture/gravacoes', import.meta.url)
+  .pathname
 
+describe('setup-guide', () => {
   async function withEngine<A>(
     vars: Record<string, string | undefined>,
     task: (engine: Engine) => Promise<A>,
@@ -2133,6 +2131,8 @@ function tvEngine(
     {
       ...fixture.vars,
       FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+      FILMES_GRAVACOES: RECORDINGS,
+      FILMES_TMDB_CHAVE: 'chave-de-teste',
     },
     options,
   )
@@ -2189,6 +2189,27 @@ function tvPairingSetup(
     api,
     start,
     act,
+    approve: (
+      code: string,
+      device: string,
+      owner: typeof tvOwner | null = tvOwner,
+      bearer?: string,
+    ) =>
+      tvRequest(
+        new Request(tvOrigin + '/api/tv/aprovar', {
+          method: 'POST',
+          headers: {
+            origin: tvOrigin,
+            ...(bearer && { authorization: 'Bearer ' + bearer }),
+          },
+          body: new URLSearchParams({ code, device, household: tvCasa }),
+        }),
+        'aprovar',
+        engine,
+        pairing,
+        tvOrigin,
+        owner,
+      ),
     async pair(this: void) {
       const { code, pollToken } = await start()
       await act(code)
@@ -2995,4 +3016,106 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
   for (const body of [group, individual, lookup])
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
+})
+
+test('Casa administration requires a separate personal approval for this device and consumes each proof once', async () => {
+  const { api, pair, approve, expire } = tvPairingSetup(useFixture())
+  const tv = await pair()
+  const other = await pair()
+  const send = (proof: string, action = 'open', token = tv.deviceToken) =>
+    api('administrar', token, { proof, action })
+  expect((await send(tv.deviceToken)).status).toBe(403)
+  const start = async () => {
+    const result = await api('administrar', tv.deviceToken, { action: 'start' })
+    expect(result.status).toBe(200)
+    return (await result.json()) as { code: string; proof: string }
+  }
+  const first = await start()
+  expect((await send(first.proof)).status).toBe(403)
+  expect((await approve(first.code, other.id)).status).toBe(403)
+  expect((await approve(first.code, tv.id, null)).status).toBe(403)
+  expect(
+    (await approve(first.code, tv.id, { ...tvOwner, person: 'vera' })).status,
+  ).toBe(403)
+  expect(
+    (await approve(first.code, tv.id, tvOwner, tv.deviceToken)).status,
+  ).toBe(403)
+  expect((await approve(first.code, tv.id)).status).toBe(303)
+  expect((await approve(first.code, tv.id)).status).toBe(403)
+  expect((await send(first.proof, 'open', other.deviceToken)).status).toBe(403)
+  const opened = await send(first.proof)
+  expect(opened.status).toBe(200)
+  const { proof } = (await opened.json()) as { proof: string }
+  expect((await send(first.proof)).status).toBe(403)
+  expect((await send(proof, 'exit')).status).toBe(200)
+  expect((await send(proof)).status).toBe(403)
+  const second = await start()
+  await approve(second.code, tv.id)
+  expire()
+  expect((await send(second.proof)).status).toBe(403)
+})
+
+test('Casa administration writes as the approving member, with no profile or account authority', async () => {
+  const { api, pair, approve, expire } = tvPairingSetup(useFixture())
+  const tv = await pair()
+  const other = await pair()
+  const post = (body: object) => api('administrar', tv.deviceToken, body)
+  const start = (await (await post({ action: 'start' })).json()) as {
+    code: string
+    proof: string
+  }
+  const remove = { action: 'tirar', person: 'iara' }
+  expect((await post({ ...remove, proof: start.proof })).status).toBe(403)
+  await approve(start.code, tv.id)
+  let proof = start.proof
+  async function change(body: object) {
+    const result = await post({ ...body, proof })
+    expect(result.status).toBe(200)
+    const data = (await result.json()) as { proof: string; saved: boolean }
+    proof = data.proof
+    expect(data.saved).toBe(true)
+    return data
+  }
+  const page = await change({ action: 'open' })
+  expect(page).toMatchObject({
+    name: 'Casa do Bruno',
+    members: expect.arrayContaining([
+      expect.objectContaining({ person: 'iara' }),
+    ]),
+  })
+  expect(
+    (await post({ action: 'pin', proof, person: 'iara', pin: '1234' })).status,
+  ).toBe(403)
+  expect((await post({ action: 'excluir', proof })).status).toBe(403)
+  const previous = proof
+  await change(remove)
+  expect((await post({ ...remove, proof: previous })).status).toBe(403)
+  expect(await (await api('perfis', tv.deviceToken)).json()).not.toMatchObject({
+    profiles: expect.arrayContaining([
+      expect.objectContaining({ person: 'iara' }),
+    ]),
+  })
+  await change({ action: 'por', person: 'iara' })
+  await change({ action: 'disconnect', device: other.id })
+  expect((await api('perfis', other.deviceToken)).status).toBe(401)
+  await change({ action: 'servicos', services: ['8'] })
+  const debrid = await change({
+    action: 'debrid',
+    service: 'premiumize',
+    key: 'fixture-only-key',
+  })
+  expect(JSON.stringify(debrid)).not.toContain('fixture-only-key')
+  const credentials = {
+    identifier: 'sala-tv',
+    password: 'uma senha da fixture',
+  }
+  await change({ action: 'login', ...credentials })
+  const shared = (await (
+    await api('entrar', undefined, credentials)
+  ).json()) as { deviceToken: string }
+  expect(
+    (await api('administrar', shared.deviceToken, { ...remove, proof })).status,
+  ).toBe(403)
+  expire()
+  expect((await post({ ...remove, proof })).status).toBe(403)
 })
