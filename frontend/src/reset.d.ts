@@ -1,3 +1,8 @@
 // ts-reset: `JSON.parse` and `.json()` give `unknown`, `.filter(Boolean)`
 // drops `undefined`, `includes` accepts any value of the list.
 import '@total-typescript/ts-reset'
+
+interface ImportMetaEnv {
+  /** The browser bar's colour, the token `case` (`vite.config.ts`). */
+  readonly FINDER_THEME_COLOR: string
+}

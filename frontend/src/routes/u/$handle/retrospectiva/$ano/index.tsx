@@ -39,6 +39,12 @@ export const Route = createFileRoute('/u/$handle/retrospectiva/$ano/')({
             },
             { property: 'og:image:width', content: '1200' },
             { property: 'og:image:height', content: '630' },
+            // Over the root's default card (#1994): this image is a PNG.
+            { property: 'og:image:type', content: 'image/png' },
+            {
+              property: 'og:image:alt',
+              content: yearInReviewTitle(review.name, review.year),
+            },
             { name: 'twitter:card', content: 'summary_large_image' },
           ]
         : []
