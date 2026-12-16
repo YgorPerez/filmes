@@ -3,7 +3,6 @@ package cloud.temestudo.finder
 import android.app.Application
 import android.content.Intent
 import android.os.Looper
-import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
@@ -23,7 +22,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowPausedLooper
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -78,7 +76,6 @@ class SourceTest {
     private val controller by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup() }
     private val phone by lazy { controller.get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
-    private val button by lazy { screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Fonte") } }
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
@@ -90,10 +87,39 @@ class SourceTest {
         player.seekTo(13000)
     }
 
+    /** The side panel lists the sources; the first source not on screen is picked. */
     private fun switch() {
-        button.performClick()
-        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 0, 0)
+        panelRow("Fechar")
+        screen.allViews.filterIsInstance<Button>().first { it.isShown && it.text.matches(Regex("Fonte \\d+")) }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** A row of the side panel, which "Áudio e legendas" opens when it is closed. */
+    private fun panelRow(label: String): Button {
+        if (screen.allViews.none { it is Button && it.isShown && it.text == "Fechar" })
+            screen.allViews.filterIsInstance<Button>().single { it.text == "Áudio e legendas" }.performClick()
+        return screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label") }
+    }
+
+    private fun pickQuality(height: Int) {
+        panelRow("${height}p").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** The quality the panel marks as on screen; the panel is closed again after. */
+    private fun qualityOnScreen(): String {
+        panelRow("Fechar")
+        val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.matches(Regex("✓  \\d+p")) }
+        panelRow("Fechar").performClick()
+        return row.text.removePrefix("✓  ").toString()
+    }
+
+    /** The source the panel marks as on screen; the panel is closed again after. */
+    private fun sourceOnScreen(): String {
+        panelRow("Fechar")
+        val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.matches(Regex("✓  Fonte \\d+")) }
+        panelRow("Fechar").performClick()
+        return row.text.removePrefix("✓  ").toString()
     }
 
     private fun error(events: Player.Listener = PlayerEvents.listener) {
@@ -172,19 +198,17 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun phoneDetailsAndTracksAreSeparateAndKeepTheMovie() {
+    @Test fun thePauseScreenAndTheSidePanelKeepTheMovie() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","synopsis":"Uma noite no mar."}}""")
         start()
-        fun click(label: String) = screen.allViews.filterIsInstance<Button>().single { it.text == label }.performClick()
-        click("Detalhes")
-        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
-        val labels = dialog.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().map { it.text.toString() }.toList()
-        assertTrue(labels.containsAll(listOf("Farol", "Uma noite no mar.")))
-        dialog.dismiss()
-        click("Áudio e legendas")
-        val audio = org.robolectric.shadows.ShadowDialog.getLatestDialog()
-        assertTrue(audio !== dialog && audio.isShowing)
-        audio.dismiss()
+        fun shown() = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        player.playWhenReady = false
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        // The pause screen shows once the controls fade.
+        screen.allViews.filterIsInstance<PlayerControls>().single().hide()
+        assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
+        screen.allViews.filterIsInstance<Button>().single { it.text == "Áudio e legendas" }.performClick()
+        assertTrue(shown().contains("Fechar"))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }
@@ -262,9 +286,8 @@ class SourceTest {
             main.idle()
         }
         assertFalse(media.playWhenReady)
-        val quality = screen.allViews.filterIsInstance<Button>().single { it.text == "Qualidade · 720p" }
-        quality.performClick()
-        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1)
+        assertEquals("720p", qualityOnScreen())
+        pickQuality(480)
         assertEquals(480, phone.request.getInt("resolution"))
         assertEquals("tt9050713", phone.request.getString("episodeId"))
         phone.answer(null)
@@ -306,8 +329,7 @@ class SourceTest {
             return screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         }
         val first = prepare(1, 720)
-        screen.allViews.filterIsInstance<Button>().single { it.text == "Qualidade · 720p" }.performClick()
-        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1)
+        pickQuality(480)
         val current = prepare(2, 480)
         assertNotSame(first, current)
         assertFalse(current.playWhenReady)
@@ -391,7 +413,8 @@ class SourceTest {
         assertEquals("tt9050701", history.getString("show"))
         assertEquals("tt9050713", history.getString("episode"))
         assertEquals("""["bruno","iara"]""", history.getJSONArray("attendees").toString())
-        assertEquals(2, phone.posts.count { it.first == "posicao" && it.second.has("position") })
+        // The finished episode's completion is sent once and retried once; the next one saves at each reconnect.
+        assertEquals(2, phone.posts.count { it.first == "posicao" && it.second.has("position") && it.second.getString("episodeId") == "tt9050713" })
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -454,10 +477,7 @@ class SourceTest {
         assertTrue(phone.request.getBoolean("qualities"))
         phone.answer(clip(1, 1080))
         ready()
-        val quality = screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Qualidade") }
-        quality.performClick()
-        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 1, 1)
-        shadowOf(Looper.getMainLooper()).idle()
+        pickQuality(480)
         assertEquals(480, phone.request.getInt("resolution"))
         assertTrue(player.playWhenReady)
         player.seekTo(17000)
@@ -465,14 +485,14 @@ class SourceTest {
         phone.answer(clip(2, 480))
         assertEquals(17000L, player.currentPosition)
         ready()
-        assertEquals("Fonte 2 · Trocar", button.text)
-        assertEquals("Qualidade · 480p", quality.text)
+        assertEquals("Fonte 2", sourceOnScreen())
+        assertEquals("480p", qualityOnScreen())
         switch()
         assertEquals(0, phone.request.getInt("from"))
         assertFalse(phone.request.has("resolution"))
         phone.answer(clip(1, 1080))
         ready()
-        assertEquals("Qualidade · 1080p", quality.text)
+        assertEquals("1080p", qualityOnScreen())
         assertFalse(player.playWhenReady)
         phone.finish()
         val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
@@ -489,9 +509,7 @@ class SourceTest {
         ready()
         player.seekTo(13000)
         player.pause()
-        screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Qualidade") }.performClick()
-        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 1, 1)
-        shadowOf(Looper.getMainLooper()).idle()
+        pickQuality(480)
         phone.answer(clip(2, 480))
         // The replacement can still report zero before it is ready.
         player.seekTo(0)
@@ -509,7 +527,6 @@ class SourceTest {
         phone.answer(source(2))
         assertEquals("https://fixture.test/1", player.url)
         assertEquals("idle", phone.state().getString("type"))
-        assertEquals(View.VISIBLE, button.visibility)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -522,8 +539,7 @@ class SourceTest {
             assertSame(playing, player)
             assertTrue(player.playWhenReady)
             assertEquals("https://fixture.test/1", player.url)
-            assertEquals("Fonte 1 · Trocar", button.text)
-            assertEquals(View.VISIBLE, button.visibility)
+            assertEquals("Fonte 1", sourceOnScreen())
         }
     }
 
@@ -553,8 +569,7 @@ class SourceTest {
         assertFalse(player.playWhenReady)
         assertEquals(17000L, player.currentPosition)
         ready()
-        assertEquals("Fonte 1 · Trocar", button.text)
-        assertEquals(View.VISIBLE, button.visibility)
+        assertEquals("Fonte 1", sourceOnScreen())
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

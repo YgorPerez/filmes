@@ -171,8 +171,8 @@ class DownloadTest {
         val path = store.file("bruno", film.id)!!.absolutePath
         assertEquals(path, player.url)
         assertTrue(player.playWhenReady)
-        assertEquals(film.title, video.title.text)
-        assertTrue(content.allViews.none { it is android.widget.Button && it.text.contains("Fonte") })
+        assertTrue(content.allViews.filterIsInstance<android.widget.TextView>().any { it.text == film.title })
+        assertTrue(content.allViews.none { it is android.widget.Button && it.isShown && it.text.contains("Fonte") })
         PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
         player.seekTo(13000)
         activity.finish()
