@@ -28,6 +28,68 @@ class FinderRequestsTest {
     private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
     private val store get() = FinderStore(app) { key }
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+    @Test fun administrationKeepsRotatingProofsOffTheBridgeAndDropsThemOnExit() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        val proofs = mutableListOf<String>()
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            assertEquals("/api/tv/administrar", req.url.encodedPath)
+            assertEquals("Bearer $token", req.header("Authorization"))
+            val buffer = okio.Buffer()
+            req.body!!.writeTo(buffer)
+            proofs.add(JSONObject(buffer.readUtf8()).optString("proof"))
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"proof":"secret${proofs.size}","code":"ADM-ABCDEFGH"}""".toResponseBody()).build()
+        }.build(), store)
+        fun send(action: String) = api.request("administrar",token,"""{"action":"$action"}""").second
+        assertFalse(send("start").contains("secret"))
+        assertFalse(send("open").contains("secret"))
+        for (action in listOf("por", "tirar")) {
+            val result = api.request("administrar", token, """{"action":"$action","person":"teo"}""")
+            assertEquals(200, result.first)
+            assertEquals(403, api.request("resolver", token, """{"attendees":["teo"]}""").first)
+        }
+        send("exit")
+        send("start")
+        assertEquals(listOf("", "secret1", "secret2", "secret3", "secret4", ""), proofs)
+        assertEquals(token,store.deviceToken())
+        store.signOut()
+    }
+
+    @Test fun administrationCanInviteSomeoneOutsideTheCachedRoster() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        fixture(403, "/api/tv/administrar") {
+            it.request("administrar", token, """{"action":"por","person":"teo"}""")
+        }
+        store.signOut()
+    }
+
+    @Test fun terminalAdministrationSuccessForgetsTheInstallation() {
+        for (action in listOf("disconnect", "login")) {
+            store.pair(token)
+            fixtureUnlock()
+            store.beginDownload(token, film).use {
+                it.copy("clip".byteInputStream(), 4) {}
+                it.publish()
+            }
+            store.lockProfiles()
+            val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+                okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("""{"saved":true,"signedOut":true}""".toResponseBody()).build()
+            }.build(), store)
+            val response = api.request("administrar", token, """{"action":"$action"}""")
+            assertTrue(JSONObject(response.second).getBoolean("signedOut"))
+            assertNull(store.deviceToken())
+            assertNull(store.localFile("iara", film.id))
+            assertTrue(store.unlockLocal("iara", "0042"))
+            assertEquals("clip", store.localFile("iara", film.id)!!.readText())
+            store.logout { fail("Already revoked") }
+            assertFalse(store.unlockLocal("iara", "0042"))
+            assertTrue(DownloadStore(app).profiles().isEmpty())
+        }
+    }
 
     class LocalPlayer : ViewingActivity() {
         override lateinit var store: FinderStore

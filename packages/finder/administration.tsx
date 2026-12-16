@@ -1,0 +1,239 @@
+import { VisibilitySwitch } from './visibility'
+import type { ReactNode } from 'react'
+/** "Bruno, Iara e Teo". */
+const names = (list: readonly string[]) =>
+  list.length < 2
+    ? list.join('')
+    : `${list.slice(0, -1).join(', ')} e ${list.at(-1)}`
+
+const people = (n: number) => (n === 1 ? '1 pessoa' : `${n} pessoas`)
+
+export const HOUSEHOLDS = {
+  title: 'Casas',
+  lead: 'Quem sempre assiste junto, como a família ou o pessoal do vôlei. Você só vê as Casas em que está.',
+  empty: 'Você ainda não está em nenhuma Casa.',
+  members: names,
+  people,
+  unavailable:
+    'Não deu para abrir as Casas agora. Tente de novo daqui a pouco.',
+  deleted: 'Casa excluída. As Sessões dela continuam em Sessões.',
+  gone: 'Essa Casa não existe mais, ou você não está mais nela.',
+  create: 'Nova Casa',
+  new: {
+    back: 'Casas',
+    title: 'Nova Casa',
+    lead: 'Dê um nome e escolha quem está nela. Você entra na Casa.',
+    name: 'Nome da Casa',
+    nameHint: 'ex.: Casa da praia, Vôlei de domingo',
+    who: 'Quem mais está na Casa',
+    nobody:
+      'Ainda não há outras Pessoas. Crie em Pessoas e ponha na Casa depois.',
+    submit: 'Criar Casa',
+    submitting: 'Salvando…',
+  },
+  page: {
+    back: 'Casas',
+    meta: (members: number, by: string, on: string) =>
+      `${people(members)} · criada por ${by} em ${on}`,
+    members: 'Quem está',
+    you: 'você',
+    lastOwner: 'último Dono',
+    remove: 'Tirar',
+    removeLabel: (name: string) => `Tirar ${name} da Casa`,
+    removing: 'Salvando…',
+    /** Herself (#1044): leaving, not removing, and asked first. */
+    leave: 'Sair da Casa',
+    leaveLead:
+      'Você deixa de ver a Casa, as Sessões dela e a lista. Para voltar, outro Dono da Casa põe você de novo.',
+    leaveConfirm: 'Sair',
+    add: 'Pôr na Casa',
+    addLabel: 'Pessoa',
+    /** The select's first option: nobody is picked for her (#924). */
+    choose: 'Escolha uma Pessoa',
+    adding: 'Salvando…',
+    everyone: 'Todas as Pessoas já estão nesta Casa.',
+    /** The ⋯ of the head, for a screen reader (#1461). */
+    menu: 'Renomear ou excluir a Casa',
+    rename: 'Renomear',
+    renameField: 'Nome da Casa',
+    renameSubmit: 'Salvar nome',
+    renaming: 'Salvando…',
+    delete: 'Excluir Casa',
+    deleteLead:
+      'A Casa sai para todos que estão nela. As Sessões feitas com ela ficam em Sessões, e o gosto de cada um fica como está.',
+    deleteConfirm: (name: string) => `Excluir “${name}” de vez`,
+    deleting: 'Salvando…',
+    debrid: 'Serviço de debrid',
+    debridLead:
+      'A chave fica criptografada nesta Casa e não aparece depois de salva. Só um Dono da Casa pode trocar ou remover.',
+    debridService: 'Serviço',
+    debridKey: 'Chave do serviço',
+    debridKeyHint: 'A chave não será mostrada depois de salvar.',
+    debridSave: 'Salvar serviço e chave',
+    debridSaving: 'Salvando…',
+    debridRemove: 'Remover chave',
+    debridRemoving: 'Removendo…',
+    debridConfigured: (service: string, date: string) =>
+      `${service} configurado em ${date}`,
+    debridServices: {
+      'real-debrid': 'Real-Debrid',
+      torbox: 'TorBox',
+      alldebrid: 'AllDebrid',
+      premiumize: 'Premiumize',
+    },
+  },
+  notices: {
+    criada: 'Casa criada.',
+    tv: 'TV conectada.',
+    celular: 'Celular conectado. Volte ao app Finder.',
+    administracao: 'Administração autorizada. Volte ao aparelho.',
+    desconectada: 'TV desconectada.',
+    acesso: 'Acesso compartilhado salvo.',
+    renomeada: 'Nome salvo.',
+    posta: 'Pessoa posta na Casa.',
+    tirada: 'Pessoa tirada da Casa.',
+    servicos: 'Serviços salvos.',
+    debrid: 'Serviço de debrid salvo.',
+    'debrid-removido': 'Chave do serviço removida.',
+  },
+  refusals: {
+    nome: 'A Casa precisa de um nome.',
+    'nome-longo': 'O nome da Casa vai até 60 letras.',
+    pessoa: 'Essa Pessoa não existe mais.',
+    quem: 'Escolha quem pôr na Casa.',
+    fora: 'Essa Pessoa já não estava na Casa.',
+    'ultimo-dono':
+      'É o último Dono da Casa. Ponha outro Dono antes de tirar este.',
+    servico: 'Esse serviço não está na lista do Brasil.',
+    'servicos-fora':
+      'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
+    'chave-debrid': 'Digite a chave do serviço.',
+    acesso:
+      'Não foi possível salvar o acesso. Confira a senha ou tente outro identificador.',
+    acao: 'O formulário veio incompleto. Tente de novo.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
+  },
+} as const
+
+export type Member = { person: string; name: string; owner: boolean }
+export type AdminPage = {
+  name: string
+  members: Member[]
+  others: Member[]
+  devices: string[]
+  chosen: number[]
+  offered: { id: number; name: string }[]
+  service?: string
+  saved: boolean
+}
+
+export function MemberList<T extends Member>({
+  members,
+  row,
+}: {
+  members: readonly T[]
+  row: (member: T, lastOwner: boolean) => ReactNode
+}) {
+  const owners = members.filter((m) => m.owner).length
+  return (
+    <>{members.map((member) => row(member, member.owner && owners === 1))}</>
+  )
+}
+
+export type AccountPage = {
+  person: string
+  name: string
+  public: boolean
+  showHistory: boolean
+  saved: boolean
+}
+
+export type VisibilityChange = {
+  action: 'public' | 'history'
+  person: string
+  value: boolean
+}
+
+type Controls = {
+  web?: {
+    className: string
+    busy: Record<VisibilityChange['action'], boolean>
+    form: (command: VisibilityChange, button: ReactNode) => ReactNode
+  }
+  save?: (command: VisibilityChange) => void
+}
+export type SwitchProps = Controls & {
+  person: string
+  action: VisibilityChange['action']
+  title: string
+  on: boolean
+  description: string
+}
+
+export function AccountAdministration({
+  open,
+  showHistory,
+  ...controls
+}: Controls & { person: string; open: boolean; showHistory: boolean }) {
+  return (
+    <>
+      <VisibilitySwitch
+        {...controls}
+        action="public"
+        title="Perfil público"
+        on={open}
+        description="Qualquer pessoa com o link pode ver seu Perfil público."
+      />
+      <VisibilitySwitch
+        {...controls}
+        action="history"
+        title="Mostrar meu Histórico no Perfil"
+        on={showHistory}
+        description="Quando você ativa esta opção, seu Perfil e o Feed de quem segue você mostram os filmes que viu e suas notas, inclusive os importados. O que você marcou como “só eu” continua privado. Se desativar, só você vê seu Histórico. A visibilidade das Listas não muda."
+      />
+    </>
+  )
+}
+
+export function DeviceList<T extends { id: string }>({
+  devices,
+  row,
+}: {
+  devices: readonly T[]
+  row: (
+    device: T,
+    suffix: string,
+    command: { action: 'disconnect'; device: string },
+  ) => ReactNode
+}) {
+  return (
+    <>
+      {devices.map((device) =>
+        row(device, device.id.slice(-4).toUpperCase(), {
+          action: 'disconnect',
+          device: device.id,
+        }),
+      )}
+    </>
+  )
+}
+
+export function DebridFields({
+  select,
+  secret,
+  submit,
+}: {
+  select: (title: string, options: [string, string][]) => ReactNode
+  secret: (label: string, limit: number, hint: string) => ReactNode
+  submit: (title: string) => ReactNode
+}) {
+  const page = HOUSEHOLDS.page
+  return (
+    <>
+      {select(page.debridService, Object.entries(page.debridServices))}
+      {secret(page.debridKey, 8192, page.debridKeyHint)}
+      {submit(page.debridSave)}
+    </>
+  )
+}

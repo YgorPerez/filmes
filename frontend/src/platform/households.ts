@@ -1,3 +1,4 @@
+import { administration } from '../../server/administration'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import { discoverySearch } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-options'
@@ -910,7 +911,7 @@ const shown = mapped((people: readonly Person[]) =>
   people.map(({ slug, name, owner }) => ({ person: slug, name, owner })),
 )
 
-function householdsFromEngine(engine: Engine): Households {
+export function householdsFromEngine(engine: Engine): Households {
   return {
     people: () => engine.run(readPeople).then(shown),
     pickable: (owner) =>
@@ -970,7 +971,7 @@ function householdsFromEngine(engine: Engine): Households {
 }
 
 /** The members by name; one whose file is gone keeps her slug. */
-const membersOf = (
+export const householdMembers = (
   household: HouseholdJson,
   people: readonly HouseholdPerson[],
 ): HouseholdPerson[] =>
@@ -989,7 +990,7 @@ const entryOf = (
 ): HouseholdEntry => ({
   household: household.household,
   name: household.name,
-  members: membersOf(household, people),
+  members: householdMembers(household, people),
 })
 
 /** `/casas`: the Casas the Dono is in, by name; null when the engine
@@ -1097,7 +1098,7 @@ function historyOf(
 
 /** The Casa's Serviços by name, and the list to pick from; without the
  * list (the log says why when it failed), each keeps its id. */
-function servicesOf(
+export function servicesOf(
   household: HouseholdJson,
   services: Outcome<StreamingServicesJson>,
 ): HouseholdServices {
@@ -1362,6 +1363,12 @@ export function tvPairing(now: () => number = Date.now) {
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
+    admin: administration(
+      now,
+      householdsFromEngine,
+      servicesOf,
+      householdMembers,
+    ),
     start: (origin: string, client: string, device: string | null = null) =>
       start(exchange, origin, client, device),
     poll: (token: string) => poll(exchange, token),
@@ -1826,6 +1833,8 @@ function play(engine: Engine, action: string, token: string, body: unknown) {
  * A server without `FILMES_DEBRID_CHAVE` cannot open a stored key: that is
  * the server's fault, not the TV's. The key never goes to a log. */
 async function debrid(engine: Engine, token: string) {
+  if (process.env.FILMES_PLAYBACK_SOURCES !== undefined)
+    return response({ error: 'retired' }, 410)
   const read = await engine.run(tvDebrid(token))
   return read.exitCode !== 0 && read.output.error.code === 'invalid_usage'
     ? response({ error: 'unavailable' }, 503)
@@ -2009,6 +2018,10 @@ export async function tvRequest(
   const read = action === 'perfis' || action === 'debrid'
   if (request.method !== (read ? 'GET' : 'POST'))
     return response({ error: 'method' }, 405)
+  if (action === 'aprovar')
+    return origin && request.headers.get('origin') === origin
+      ? exchange.admin.approve(request, engine, owner)
+      : forbidden()
   if (action === 'entrar') return deviceLogin(request, engine)
   if (action === 'codigo')
     return origin
@@ -2030,6 +2043,15 @@ export async function tvRequest(
       ? personalPlayback(engine, action, body, owner)
       : invalid()
   }
+  return deviceRequest(request, action, engine, exchange)
+}
+
+async function deviceRequest(
+  request: Request,
+  action: string,
+  engine: Engine,
+  exchange: ReturnType<typeof tvPairing>,
+) {
   const token = /^Bearer ([\w.-]+)$/i.exec(
     request.headers.get('authorization') ?? '',
   )?.[1]
@@ -2039,10 +2061,20 @@ export async function tvRequest(
     return response({ error: 'unauthorized' }, 401)
   if (action === 'sair') return result(await engine.run(signOutDevice(token)))
   if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
-  if (action === 'debrid' && process.env.FILMES_PLAYBACK_SOURCES !== undefined)
-    return response({ error: 'retired' }, 410)
   if (action === 'debrid') return debrid(engine, token)
+  return deviceCommand(request, action, engine, exchange.admin, token)
+}
+
+async function deviceCommand(
+  request: Request,
+  action: string,
+  engine: Engine,
+  admin: ReturnType<typeof tvPairing>['admin'],
+  token: string,
+) {
   const body: unknown = await request.json().catch(() => null)
+  if (action === 'administrar' && object(body))
+    return admin.run(engine, token, body)
   if (action === 'desbloquear' && object(body))
     return checkPin(engine, token, body.person, body.pin, request).then(
       (value) =>
@@ -2052,6 +2084,8 @@ export async function tvRequest(
 }
 
 export async function serveTv(request: Request, action: string) {
+  if (action === 'administrar')
+    return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {
     const { owner, origin } = await identity(request)
     if (
@@ -2080,7 +2114,10 @@ export async function serveTv(request: Request, action: string) {
         : 403,
     )
   }
-  if (personalAction(action) && !request.headers.has('authorization')) {
+  if (
+    (action === 'aprovar' || personalAction(action)) &&
+    !request.headers.has('authorization')
+  ) {
     const { owner, origin } = await identity(request)
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }

@@ -314,7 +314,6 @@ export const PROFILE_SWITCH = {
   lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Histórico e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
   on: 'Aberto',
   off: 'Fechado',
-  switchLabel: 'Perfil público',
   see: 'Ver meu Perfil',
   lists: 'Suas Listas',
   notices: {
@@ -367,8 +366,6 @@ export const WRITEUPS = {
 /** "Mostrar meu Histórico no Perfil" (#1743; the "Já viu" switch of #1681): off, no one else sees her Histórico, imports and
  * Sessões included; the Perfil stays open with her Listas. */
 export const SHOW_HISTORY = {
-  label: 'Mostrar meu Histórico no Perfil',
-  lead: 'Ligado, seu Perfil e o Feed de quem segue você mostram cada filme que você viu, com a sua nota: as notas daqui, as Sessões e o que você importou (menos o que você marcar como "só eu"). Desligado, só você vê seu Histórico; o Perfil continua aberto, com as Listas.',
   notices: {
     mostra: 'Seu Histórico aparece no seu Perfil.',
     esconde: 'Só você vê seu Histórico. O Perfil continua aberto.',

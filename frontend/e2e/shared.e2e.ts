@@ -5,7 +5,7 @@ import {
   pairTv,
   setHouseholdLogin,
 } from '@filmes/engine'
-import { engineRun, expect, notice, snap, test } from './support'
+import { engineRun, expect, notice, snap, test, loginAsBruno } from './support'
 
 async function checkMembershipChanges(page: Page, info: TestInfo) {
   const roster = page.getByRole('region', { name: 'Quem está' })
@@ -383,3 +383,134 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
 }
+
+test(
+  'a personal Conta approves Casa administration separately for the displayed device',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const { household: slug } = await engineRun((engine) =>
+      engine.run(
+        createHousehold({
+          name: 'Casa de teste ' + info.project.name,
+          members: ['iara'],
+        }),
+        { owner: 'bruno' },
+      ),
+    )
+    const tv = await engineRun((engine) =>
+      engine.run(pairTv(slug, true), { owner: 'bruno' }),
+    )
+    const post = (action: string, proof?: string, fields?: object) =>
+      page.request.post('/api/tv/administrar', {
+        headers: { authorization: 'Bearer ' + tv.deviceToken },
+        data: { action, proof, ...fields },
+      })
+    const started = await post('start')
+    expect(started.status()).toBe(200)
+    const { code, proof } = (await started.json()) as {
+      code: string
+      proof: string
+    }
+    expect((await post('open', proof)).status()).toBe(403)
+    await loginAsBruno(page)
+    await page.goto('/casas/' + slug + '#tvs')
+    const panel = page.locator('details').filter({
+      hasText: 'Administrar no aparelho ' + tv.id.slice(-4).toUpperCase(),
+    })
+    await expect(page).toHaveURL('/casas/' + slug + '#tvs')
+    await expect(async () => {
+      if (!(await panel.getByLabel('Código de administração').isVisible()))
+        await panel.locator('summary').click()
+      await expect(panel.getByLabel('Código de administração')).toBeVisible({
+        timeout: 1000,
+      })
+    }).toPass({ timeout: 10000 })
+    await snap(page, info, 'approve', panel)
+    await panel.getByLabel('Código de administração').fill(code)
+    await panel.getByRole('button', { name: 'Autorizar administração' }).click()
+    await expect(notice(page)).toHaveText(
+      'Administração autorizada. Volte ao aparelho.',
+    )
+    const opened = await post('open', proof)
+    expect(opened.status()).toBe(200)
+    expect((await post('open', proof)).status()).toBe(403)
+    const current = (await opened.json()) as { proof: string }
+    expect((await post('exit', current.proof)).status()).toBe(200)
+    expect((await post('open', current.proof)).status()).toBe(403)
+    await checkPersonalApproval(page, info, tv.id, post)
+  },
+)
+
+async function checkPersonalApproval(
+  page: Page,
+  info: TestInfo,
+  id: string,
+  post: (
+    action: string,
+    proof?: string,
+    fields?: object,
+  ) => Promise<import('@playwright/test').APIResponse>,
+) {
+  const account = (await (
+    await post('start', undefined, { personal: 'bruno' })
+  ).json()) as { proof: string; code: string }
+  const personal = page.locator('details').filter({
+    hasText: 'Autorizar minha Conta no aparelho ' + id.slice(-4).toUpperCase(),
+  })
+  await personal.locator('summary').click()
+  await snap(page, info, 'account-approval', personal)
+  await personal.getByLabel('Código da Conta').fill(account.code)
+  await personal
+    .getByRole('button', { name: 'Autorizar meu Perfil e Histórico' })
+    .click()
+  await page.waitForLoadState('domcontentloaded')
+  await expect(personal.getByLabel('Código da Conta')).toBeHidden()
+  const visibility = (await (await post('open', account.proof)).json()) as {
+    person: string
+    proof: string
+    showHistory: boolean
+  }
+  expect(visibility.person).toBe('bruno')
+  const saved = (await (
+    await post('history', visibility.proof, {
+      person: 'bruno',
+      value: !visibility.showHistory,
+    })
+  ).json()) as { proof: string; showHistory: boolean }
+  expect(saved.showHistory).toBe(!visibility.showHistory)
+  await page.goto('/meu-gosto/conta')
+  const toggle = page.getByRole('switch', {
+    name: 'Mostrar meu Histórico no Perfil',
+  })
+  await expect(toggle).toHaveAttribute(
+    'aria-checked',
+    String(saved.showHistory),
+  )
+  await toggle.click()
+  await expect(toggle).toHaveAttribute(
+    'aria-checked',
+    String(visibility.showHistory),
+  )
+  await expect(toggle).not.toHaveAttribute('aria-busy', 'true')
+  const refreshed = (await (await post('open', saved.proof)).json()) as {
+    proof: string
+    showHistory: boolean
+  }
+  expect(refreshed.showHistory).toBe(visibility.showHistory)
+  expect((await post('exit', refreshed.proof)).status()).toBe(200)
+}
+
+test('phone Conta and PIN links resume on their personal pages after login', async ({
+  page,
+  context,
+}, info) => {
+  for (const path of ['/meu-gosto/conta', '/meu-gosto/audio#pin']) {
+    await context.clearCookies()
+    await page.goto('/entrar?voltar=' + encodeURIComponent(path))
+    await page.getByRole('link', { name: 'Entrar com Google' }).click()
+    await page.getByLabel('E-mail').fill('bruno@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await expect(page).toHaveURL(path)
+    await snap(page, info, path.endsWith('conta') ? 'account' : 'pin')
+  }
+})

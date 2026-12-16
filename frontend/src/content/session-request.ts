@@ -1267,6 +1267,7 @@ const HOUSEHOLD_NOTICES = [
   'tv',
   'celular',
   'desconectada',
+  'administracao',
   'acesso',
   'criada',
   'renomeada',

@@ -1010,12 +1010,10 @@ describe('people', () => {
   })
 })
 
-describe('setup-guide', () => {
-  const RECORDINGS = new URL(
-    '../../../tests/fixture/gravacoes',
-    import.meta.url,
-  ).pathname
+const RECORDINGS = new URL('../../../tests/fixture/gravacoes', import.meta.url)
+  .pathname
 
+describe('setup-guide', () => {
   async function withEngine<A>(
     vars: Record<string, string | undefined>,
     task: (engine: Engine) => Promise<A>,
@@ -2937,4 +2935,10 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
   for (const body of [group, individual, lookup])
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
+})
+
+test('Casa administration returns only to the personal Conta and PIN destinations', () => {
+  expect(loginBack('/meu-gosto/conta')).toBe('/meu-gosto/conta')
+  expect(loginBack('/meu-gosto/audio#pin')).toBe('/meu-gosto/audio#pin')
+  expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
 })

@@ -1,0 +1,310 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Alert, AppState, BackHandler, Text, View } from 'react-native'
+import {
+  DebridFields,
+  DeviceList,
+  AccountAdministration,
+  type AccountPage,
+  MemberList,
+  HOUSEHOLDS,
+  type AdminPage,
+} from './administration'
+import { administrationExit } from './client'
+import { HouseholdSignIn } from './screens'
+import { Choice, Credential, label } from './access'
+
+type Command = Record<string, unknown>
+type Props = {
+  television: boolean
+  id: string
+  code: string
+  personal?: string
+  send: (
+    command: Command,
+  ) => Promise<AdminPage | AccountPage | { kind: 'login' }>
+  signedOut: (screen: { kind: 'login' }) => void
+  exit: () => void
+}
+
+const page = HOUSEHOLDS.page
+function button(title: string, press: () => void, preferred = false) {
+  return (
+    <Choice key={title} onPress={press} preferred={preferred}>
+      <Text style={label}>{title}</Text>
+    </Choice>
+  )
+}
+
+export function Manage({
+  id,
+  code,
+  personal,
+  send,
+  exit,
+  signedOut,
+  television,
+}: Props) {
+  const [data, setData] = useState<AdminPage | AccountPage>()
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [deadline, setDeadline] = useState(() => Date.now() + 300_000)
+  const [hooks] = useState(() => administrationExit(exit))
+  useEffect(() => {
+    if (AppState.currentState) hooks.state(AppState.currentState)
+    const timer = setTimeout(hooks.timeout, Math.max(0, deadline - Date.now()))
+    const listener = AppState.addEventListener('change', hooks.state)
+    const back = BackHandler.addEventListener('hardwareBackPress', hooks.back)
+    return () => {
+      clearTimeout(timer)
+      back.remove()
+      listener.remove()
+    }
+  }, [hooks, deadline])
+  async function change(command: Command) {
+    if (busy || !hooks.active()) return
+    setBusy(true)
+    try {
+      const next = await send(command)
+      if (!hooks.active()) return
+      if ('kind' in next) return signedOut(next)
+      setMessage(
+        !next.saved
+          ? 'Não foi possível salvar. Confira os dados.'
+          : command.action === 'open'
+            ? ''
+            : 'Alteração salva.',
+      )
+      setDeadline(() => Date.now() + 300_000)
+      setData(next)
+    } catch {
+      if (!hooks.active()) return
+      if (data) hooks.exit()
+      else
+        setMessage(
+          'Confira a autorização. Se o código expirou, saia e peça outro.',
+        )
+    }
+    setBusy(false)
+  }
+  return (
+    <>
+      <Text accessibilityRole="header" style={{ ...label, fontSize: 26 }}>
+        {personal
+          ? 'Minha Conta · @' + personal
+          : (data?.name ?? 'Administrar a Casa')}
+      </Text>
+      {message !== '' && (
+        <Text accessibilityRole="alert" style={label}>
+          {message}
+        </Text>
+      )}
+      {!data ? (
+        <>
+          <Text style={label}>
+            Na sua Conta pessoal, abra Casas, escolha esta Casa e procure o
+            aparelho {id.slice(-4).toUpperCase()} em Finder TV. Em “
+            {personal
+              ? 'Autorizar minha Conta no aparelho'
+              : 'Administrar no aparelho'}
+            ”, digite o código em até 5 minutos.
+          </Text>
+          <Text selectable style={{ color: '#ffcb6b', fontSize: 30 }}>
+            {code}
+          </Text>
+          {button('Já autorizei', () => void change({ action: 'open' }), true)}
+        </>
+      ) : (
+        <Text style={label}>
+          Acesso temporário · até 5 minutos sem salvar. Para mudar o PIN, use
+          seu aparelho pessoal.
+        </Text>
+      )}
+      {button('Sair da administração', hooks.exit, !!data)}
+      {data &&
+        ('person' in data ? (
+          <AccountAdministration
+            person={data.person}
+            open={data.public}
+            showHistory={data.showHistory}
+            save={(command) => void change(command)}
+          />
+        ) : (
+          <Settings
+            data={data}
+            television={television}
+            save={(cmd) => void change(cmd)}
+          />
+        ))}
+    </>
+  )
+}
+
+function Settings({
+  data,
+  television,
+  save,
+}: {
+  data: AdminPage
+  television: boolean
+  save: (cmd: Command) => void
+}) {
+  const [section, setSection] = useState('')
+  const [name, setName] = useState(data.name)
+  const [identifier, setIdentifier] = useState('')
+  const [password, setPassword] = useState('')
+  const [key, setKey] = useState('')
+  const [service, setService] = useState(data.service ?? 'premiumize')
+  const [chosen, setChosen] = useState(data.chosen)
+  function fold(title: string, children: ReactNode) {
+    return (
+      <View style={{ gap: 10 }}>
+        {button((section === title ? '− ' : '+ ') + title, () =>
+          setSection(section === title ? '' : title),
+        )}
+        {section === title && children}
+      </View>
+    )
+  }
+  function confirm(title: string, command: Command) {
+    return button(title, () =>
+      Alert.alert(title + '?', 'A mudança vale para toda a Casa.', [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Confirmar', onPress: () => save(command) },
+      ]),
+    )
+  }
+  function field(
+    title: string,
+    value: string,
+    change: (value: string) => void,
+    secret = false,
+    limit?: number,
+  ) {
+    return (
+      <Credential
+        key={title}
+        limit={limit ?? (title === page.renameField ? 60 : undefined)}
+        title={title}
+        value={value}
+        change={change}
+        secret={secret}
+        television={television}
+      />
+    )
+  }
+  return (
+    <>
+      {fold(
+        page.rename,
+        <>
+          {field(page.renameField, name, setName)}
+          {button(page.renameSubmit, () => save({ action: 'renomear', name }))}
+        </>,
+      )}
+      {fold(
+        page.members,
+        <>
+          <Text style={label}>Tirar alguém mantém o perfil e o histórico.</Text>
+          <MemberList
+            members={data.members}
+            row={(member, last) =>
+              last ? (
+                <Text style={label} key={member.person}>
+                  {member.name} · {page.lastOwner}
+                </Text>
+              ) : (
+                <View key={member.person}>
+                  {confirm(page.removeLabel(member.name), {
+                    action: 'tirar',
+                    person: member.person,
+                  })}
+                </View>
+              )
+            }
+          />
+          {data.others.map((member) => (
+            <View key={member.person}>
+              {button(page.add + ' · ' + member.name, () =>
+                save({ action: 'por', person: member.person }),
+              )}
+            </View>
+          ))}
+        </>,
+      )}
+      {fold(
+        'Acesso compartilhado',
+        <>
+          <Text style={label}>
+            Use de 4 a 48 letras sem acentos, números ou hífens e senha de pelo
+            menos 12 caracteres. Salvar encerra os acessos por senha.
+          </Text>
+          <HouseholdSignIn
+            setting
+            field={(item, title) =>
+              item === 'senha'
+                ? field(title, password, setPassword, true)
+                : field(title, identifier, setIdentifier)
+            }
+            submit={(title) =>
+              button(title, () => {
+                save({ action: 'login', identifier, password })
+                setPassword('')
+                setIdentifier('')
+              })
+            }
+          />
+        </>,
+      )}
+      {fold(
+        'Aparelhos',
+        <DeviceList
+          devices={data.devices.map((id) => ({ id }))}
+          row={(_, suffix, command) => (
+            <View key={command.device}>
+              {confirm('Desconectar ' + suffix, command)}
+            </View>
+          )}
+        />,
+      )}
+      {fold(
+        'Serviços',
+        <>
+          {button('Salvar serviços', () =>
+            save({ action: 'servicos', services: chosen.map(String) }),
+          )}
+          {data.offered.map(({ id, name }) => {
+            const selected = chosen.includes(id)
+            return button((selected ? '✓ ' : '') + name, () =>
+              setChosen(
+                selected ? chosen.filter((v) => v !== id) : [...chosen, id],
+              ),
+            )
+          })}
+        </>,
+      )}
+      {fold(
+        page.debrid,
+        <>
+          <DebridFields
+            select={(_, options) =>
+              options.map(([id, title]) =>
+                button((id === service ? '✓ ' : '') + title, () =>
+                  setService(id),
+                ),
+              )
+            }
+            secret={(title, limit) => field(title, key, setKey, true, limit)}
+            submit={(title) =>
+              button(title, () => {
+                save({ action: 'debrid', service, key })
+                setKey('')
+              })
+            }
+          />
+          {data.service &&
+            confirm(page.debridRemove, { action: 'debrid-remover' })}
+        </>,
+      )}
+    </>
+  )
+}

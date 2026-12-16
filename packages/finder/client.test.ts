@@ -950,3 +950,50 @@ await test('late download completion cannot replace a newer playback handoff', a
   await navigation.afterDownload(async () => {}, library)
   assert.deepEqual(shown, ['library'])
 })
+
+await test('Back, background and inactivity each leave administration once, while foreground keeps it open', async () => {
+  const { administrationExit } = await import('./client.ts')
+  for (const reason of ['back', 'background', 'timeout'] as const) {
+    let exits = 0
+    const hooks = administrationExit(() => exits++)
+    hooks.state('active')
+    assert.equal(exits, 0)
+    if (reason === 'back') assert.equal(hooks.back(), true)
+    if (reason === 'background') hooks.state('background')
+    if (reason === 'timeout') hooks.timeout()
+    assert.equal(exits, 1)
+    hooks.state('inactive')
+    hooks.timeout()
+    assert.equal(exits, 1)
+  }
+})
+
+await test('disconnecting this device and rotating its shared password return straight to login', async () => {
+  const client = finderClient(async (path) => {
+    assert.equal(path, 'administrar')
+    return { saved: true, signedOut: true }
+  })
+  for (const action of ['login', 'disconnect']) {
+    assert.deepEqual(await client.administer({ action }), { kind: 'login' })
+  }
+})
+
+await test('a delayed Conta confirmation cannot use a new grant after leaving the device screen', async () => {
+  const { administrationExit } = await import('./client.ts')
+  for (const event of ['back', 'background', 'timeout', 'exit'] as const) {
+    let exits = 0
+    const session = administrationExit(() => exits++)
+    const commands: string[] = []
+    const confirm = () => {
+      if (session.active()) commands.push('history')
+    }
+    confirm()
+    if (event === 'background') session.state('background')
+    else session[event]()
+    session.state('active')
+    confirm()
+    session.exit()
+    assert.deepEqual(commands, ['history'])
+    assert.equal(exits, 1)
+  }
+})

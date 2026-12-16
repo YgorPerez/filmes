@@ -608,6 +608,7 @@ export {
   readHouseholdDebrid,
   setHouseholdDebrid,
   removeHouseholdDebrid,
+  tvAdministration,
   type CollectionFilmJson,
   type CollectionJson,
   householdCollection,

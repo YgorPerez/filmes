@@ -1,3 +1,4 @@
+import { Manage } from './manage'
 import {
   DiscoveryFilters,
   discoveryStatus,
@@ -52,6 +53,7 @@ import { handoffViewing, listenHandoff, type readHandoff } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
+  origin: string
   television: boolean
   updates(manual: boolean): void
   view(body: string): void
@@ -74,6 +76,8 @@ type Search = {
 }
 type Screen =
   | { kind: 'start' }
+  | { kind: 'accounts'; id: string; profiles: Profile[] }
+  | { kind: 'administration'; id: string; code: string; personal?: string }
   | { kind: 'error' }
   | Awaited<ReturnType<typeof client.startPhone>>
   | { kind: 'unlock'; person: string; name: string }
@@ -533,7 +537,15 @@ function Finder() {
   function downloads() {
     void open(client.downloads)
   }
+  const leaveAdministration = useCallback(() => {
+    void request('administrar', { action: 'exit' }).catch(() => {})
+    void open(home)
+  }, [open])
   function back() {
+    if (screen.kind === 'accounts') {
+      void open(home)
+      return true
+    }
     if (screen.kind === 'pair') {
       setScreen({ kind: 'login' })
       return true
@@ -606,14 +618,21 @@ function Finder() {
         )
       case 'login':
         return (
-          <Login
-            television={device.television}
-            signIn={(identifier, password) =>
-              void open(() => client.signIn(identifier, password))
-            }
-            refused={screen.refused}
-            pair={() => void open(client.challenge)}
-          />
+          <>
+            <Login
+              television={device.television}
+              signIn={(identifier, password) =>
+                void open(() => client.signIn(identifier, password))
+              }
+              refused={screen.refused}
+              pair={() => void open(client.challenge)}
+            />
+            {!device.television && (
+              <Choice onPress={downloads}>
+                <Text style={label}>Downloads neste celular</Text>
+              </Choice>
+            )}
+          </>
         )
       case 'error':
         return (
@@ -735,6 +754,57 @@ function Finder() {
             </Choice>
           </>
         )
+      case 'accounts':
+        return (
+          <>
+            <Text style={{ ...label, fontSize: 26 }}>Minha Conta</Text>
+            <Text style={label}>
+              Escolha seu Perfil. Só a própria Pessoa pode autorizar mudanças de
+              visibilidade.
+            </Text>
+            {screen.profiles.map(({ person, name }, index) => (
+              <Choice
+                key={person}
+                preferred={index === 0}
+                onPress={() =>
+                  void open(async () => ({
+                    kind: 'administration',
+                    id: screen.id,
+                    personal: person,
+                    code: (
+                      await request('administrar', {
+                        action: 'start',
+                        personal: person,
+                      })
+                    ).code,
+                  }))
+                }
+              >
+                <Text style={label}>
+                  {name} · @{person}
+                </Text>
+              </Choice>
+            ))}
+            <Choice onPress={back}>
+              <Text style={label}>Voltar</Text>
+            </Choice>
+          </>
+        )
+      case 'administration':
+        return (
+          <Manage
+            id={screen.id}
+            code={screen.code}
+            personal={screen.personal}
+            television={device.television}
+            send={client.administer}
+            exit={leaveAdministration}
+            signedOut={(login) => {
+              setPlayback(undefined)
+              void open(async () => login)
+            }}
+          />
+        )
       case 'profiles': {
         const url = screen.membershipUrl
         return (
@@ -788,6 +858,53 @@ function Finder() {
                 })
               }
             />
+            {screen.id && (
+              <Choice
+                onPress={() =>
+                  void open(async () => ({
+                    kind: 'administration',
+                    id: screen.id ?? '',
+                    code: (await request('administrar', { action: 'start' }))
+                      .code,
+                  }))
+                }
+              >
+                <Text style={label}>Administrar a Casa neste aparelho</Text>
+              </Choice>
+            )}
+            {screen.id && (
+              <Choice
+                onPress={() =>
+                  setScreen({
+                    kind: 'accounts',
+                    profiles: screen.profiles,
+                    id: screen.id ?? '',
+                  })
+                }
+              >
+                <Text style={label}>Minha Conta · Perfil e Histórico</Text>
+              </Choice>
+            )}
+            {!device.television &&
+              [
+                ['Mais opções da Conta', '/meu-gosto/conta'],
+                ['PIN do perfil', '/meu-gosto/audio#pin'],
+              ].map(([title, path]) => (
+                <Choice
+                  key={path}
+                  onPress={() =>
+                    void Linking.openURL(
+                      device.origin +
+                        '/entrar?voltar=' +
+                        encodeURIComponent(path),
+                    ).catch(() =>
+                      Alert.alert('Não foi possível abrir o navegador.'),
+                    )
+                  }
+                >
+                  <Text style={label}>{title} · abrir no navegador</Text>
+                </Choice>
+              ))}
             {url && !device.television && (
               <Choice
                 onPress={() =>
@@ -796,7 +913,7 @@ function Finder() {
                   )
                 }
               >
-                <Text style={label}>Gerenciar membros com minha Conta</Text>
+                <Text style={label}>Gerenciar a Casa com minha Conta</Text>
                 <Text style={{ color: '#d8ccd0' }}>
                   Abre no navegador. Só um Dono pode alterar a Casa.
                 </Text>
