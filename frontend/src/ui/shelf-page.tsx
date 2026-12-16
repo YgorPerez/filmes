@@ -15,7 +15,8 @@ import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
-import { FinderCard, finderCardLabel } from './ds/finder-home'
+import { cardLabel } from '@filmes/finder/home'
+import { FinderCard } from './ds/finder-home'
 import { PosterCard, PosterCardSkeleton } from './ds/poster'
 import { SkeletonText } from './ds/skeleton'
 import { type MorePages, SocialPage } from './feed'
@@ -673,7 +674,7 @@ export function ProfileShelf({
       )}
       card={(f, priority) =>
         href ? (
-          <a data-reload href={href(f.id)} aria-label={finderCardLabel(f)}>
+          <a data-reload href={href(f.id)} aria-label={cardLabel(f)}>
             <FinderCard film={f} priority={priority} />
           </a>
         ) : (

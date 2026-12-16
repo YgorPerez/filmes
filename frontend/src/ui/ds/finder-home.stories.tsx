@@ -74,7 +74,7 @@ export const Home: Story = {
     await userEvent.keyboard('{ArrowRight}')
     await expect(
       page.getAllByRole('link', {
-        name: /^Central do Brasil, 1998, visto 38%$/,
+        name: /^Central do Brasil \(1998\), visto 38%$/,
       })[0],
     ).toHaveFocus()
   },

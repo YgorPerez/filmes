@@ -57,29 +57,16 @@ async function startPersonalFilm(page: Page, start: Locator) {
   return { personal, revisions, completion }
 }
 
-test('a personal Conta can start a film from the server-rendered ficha', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
-  const response = await page.goto('/filme/tt9000102')
-  await snap(page, info, 'ficha')
-  const html = await response!.text()
-  const label = /Assistir filme|Continuar de \d+:\d{2}/
-  expect(html).toMatch(label)
-  expect(html).not.toContain('fixture.webm')
-  const start = page.getByRole('button', { name: label })
-  await reactHydrated(start)
-  const { personal, revisions, completion } = await startPersonalFilm(
-    page,
-    start,
-  )
-  const video = page.getByLabel('Reprodução do filme')
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(0)
-  await snap(page, info, 'playing', video)
-  await snap(page, info, 'player-page')
-  // Completion must invalidate a delayed first pause even if history is offline.
+/** Completion must invalidate a delayed first pause even if history is
+ * offline. */
+async function finishFilm(
+  video: Locator,
+  {
+    personal,
+    revisions,
+    completion,
+  }: Awaited<ReturnType<typeof startPersonalFilm>>,
+) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.currentTime = v.duration
   })
@@ -96,6 +83,29 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
     position: 0,
     revisions: [revisions[0] + 1],
   })
+  return completed
+}
+
+test('a personal Conta can start a film from the server-rendered ficha', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const response = await page.goto('/filme/tt9000102')
+  await snap(page, info, 'ficha')
+  const html = await response!.text()
+  const label = /Assistir filme|Continuar de \d+:\d{2}/
+  expect(html).toMatch(label)
+  expect(html).not.toContain('fixture.webm')
+  const start = page.getByRole('button', { name: label })
+  await reactHydrated(start)
+  const started = await startPersonalFilm(page, start)
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await snap(page, info, 'playing', video)
+  await snap(page, info, 'player-page')
+  const completed = await finishFilm(video, started)
   const film = 'tt9000102'
   const pause = await page.request.post('/api/tv/posicao', {
     headers: { origin: new URL(page.url()).origin },

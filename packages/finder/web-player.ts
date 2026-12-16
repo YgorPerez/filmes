@@ -371,16 +371,6 @@ function useSource(
     torrents?: Torrent[]
   }>()
   const [pending, setPending] = useState(false)
-  const startOnce = useEffectEvent(() => {
-    void play(0)
-  })
-  const started = useRef(false)
-  useEffect(() => {
-    if (props.resumeNow && !started.current) {
-      started.current = true
-      startOnce()
-    }
-  }, [props.resumeNow])
   async function play(from: number, mediaFailed = false) {
     if (pending) return
     if (mediaFailed && source?.manualFallback) {
@@ -436,6 +426,16 @@ function useSource(
     }
     setPending(false)
   }
+  const startOnce = useEffectEvent(() => {
+    void play(0)
+  })
+  const started = useRef(false)
+  useEffect(() => {
+    if (props.resumeNow && !started.current) {
+      started.current = true
+      startOnce()
+    }
+  }, [props.resumeNow])
   return { source, pending, failure, play }
 }
 

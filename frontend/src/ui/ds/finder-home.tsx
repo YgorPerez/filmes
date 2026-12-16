@@ -5,7 +5,7 @@ import {
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { cardInfo, type CardProgress } from '@filmes/finder/home'
+import { cardInfo, cardLabel, type CardProgress } from '@filmes/finder/home'
 import {
   useEffect,
   useRef,
@@ -248,24 +248,10 @@ function FinderHero({
   )
 }
 
-/** What a title card says to a screen reader: the title, the year, the
- * episode to watch and how much of it she saw. */
-export function finderCardLabel(film: HomeFilm) {
-  const { percent } = cardInfo(film)
-  return [
-    film.title,
-    film.year,
-    film.episode?.code,
-    percent > 0 && 'visto ' + Math.round(percent) + '%',
-  ]
-    .filter(Boolean)
-    .join(', ')
-}
-
 /** The Finder's one title card (#1973): the poster with a thin bar along its
  * bottom edge for what she saw and the episode tag of a series, then the
  * title and the year with the previsto. The link around it carries the
- * words (`finderCardLabel`). A page whose heading already names the title
+ * words (`cardLabel`). A page whose heading already names the title
  * draws it without the caption. */
 export function FinderCard({
   film,
@@ -311,6 +297,26 @@ export function FinderCard({
   )
 }
 
+/** The ⋯ of a Continuar assistindo card, on a 44px target: the title's
+ * page, where Remover lives. */
+function MoreButton({ href, title }: { href: string; title: string }) {
+  return (
+    <a
+      data-reload
+      className={cx(
+        'group/more absolute top-0 right-0 grid size-11 place-items-center rounded-round text-fg no-underline',
+        FOCUS,
+      )}
+      href={href}
+      aria-label={'Detalhes e remover: ' + title}
+    >
+      <span className="grid size-8 place-items-center rounded-round bg-canvas/90 group-hover/more:bg-raised">
+        <Icon name="more" size={20} />
+      </span>
+    </a>
+  )
+}
+
 function FinderRow({
   row,
   index,
@@ -341,7 +347,7 @@ function FinderRow({
               data-home-row={index}
               data-home-col={column}
               aria-label={
-                finderCardLabel(film) +
+                cardLabel(film) +
                 (row.key === 'continuar' ? ', continuar assistindo' : '')
               }
               className={cx(
@@ -352,19 +358,7 @@ function FinderRow({
               <FinderCard film={film} priority={index < 2 && column < 6} />
             </a>
             {row.key === 'continuar' && (
-              <a
-                data-reload
-                className={cx(
-                  'group/more absolute top-0 right-0 grid size-11 place-items-center rounded-round text-fg no-underline',
-                  FOCUS,
-                )}
-                href={href(film.id)}
-                aria-label={'Detalhes e remover: ' + film.title}
-              >
-                <span className="grid size-8 place-items-center rounded-round bg-canvas/90 group-hover/more:bg-raised">
-                  <Icon name="more" size={20} />
-                </span>
-              </a>
+              <MoreButton href={href(film.id)} title={film.title} />
             )}
           </li>
         ))}

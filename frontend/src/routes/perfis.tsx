@@ -16,7 +16,7 @@ import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { useState } from 'react'
+import { type ComponentProps, useState } from 'react'
 import { cardInfo } from '@filmes/finder/home'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import { EpisodeAction, FilmPlayer } from '#/ui/film-watch'
@@ -219,47 +219,12 @@ function CasaPlayer({
   item: Film
 }) {
   const { continuar } = Route.useSearch()
-  const [failed, fail] = useState(false)
   const chooser = selected.viewers.find((p) => p.person === selected.chooser)
   if (!chooser) return null
   const continuing = cardInfo(item).continuing
   const resumeNow = continuar === 'sim' && continuing
-  async function dismiss() {
-    try {
-      const response = await fetch('/api/casa/posicao', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          household,
-          film: item.id,
-          session: selected.session,
-          attendees: selected.viewers.map((v) => v.person),
-          dismiss: true,
-        }),
-      })
-      if (!response.ok) throw new Error()
-      // Back to the home, whose Continuar assistindo no longer has it.
-      const home = new URL(window.location.href)
-      home.searchParams.delete('filme')
-      home.searchParams.delete('continuar')
-      window.location.assign(home)
-    } catch {
-      fail(true)
-    }
-  }
   const remove = continuing && (
-    <>
-      <button
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'self-start',
-        })}
-        onClick={() => void dismiss()}
-      >
-        Remover de Continuar assistindo
-      </button>
-      {failed && <p role="alert">Não foi possível remover. Tente novamente.</p>}
-    </>
+    <RemoveFromContinue household={household} selected={selected} item={item} />
   )
   const playback = {
     resumeNow,
@@ -288,39 +253,112 @@ function CasaPlayer({
   return (
     <>
       {remove}
-      <EpisodePicker
-        resume={resumeNow ? item.episode?.episode : undefined}
+      <CasaEpisodes
+        playback={playback}
         seasons={selected.seasons}
-        season={(number, children) => (
-          <section key={number} className="flex flex-col gap-3">
-            <h2 className="text-title-m">Temporada {number}</h2>
-            <ul className="flex flex-col gap-3">{children}</ul>
-          </section>
-        )}
-        row={(episode, playing, select, advance) => (
-          <li key={episode.episode} className="flex flex-col gap-2">
-            <h3 className="text-title-s">
-              {episode.code} · {episode.title}
-            </h3>
-            <div>
-              <EpisodeAction
-                {...playback}
-                details={{ ...item, episodeTitle: episode.title }}
-                playing={playing}
-                select={select}
-                episode={{
-                  episodeId: episode.episode,
-                  season: episode.season,
-                  episode: episode.number,
-                  code: episode.code,
-                }}
-                advance={(id) => advance(id, household)}
-              />
-            </div>
-          </li>
-        )}
+        resume={resumeNow ? item.episode?.episode : undefined}
       />
     </>
+  )
+}
+
+/** Takes the title out of Continuar assistindo and goes back to the home,
+ * whose row no longer has it (#1973). */
+function RemoveFromContinue({
+  household,
+  selected,
+  item,
+}: {
+  household: string
+  selected: NonNullable<View['selected']>
+  item: Film
+}) {
+  const [failed, fail] = useState(false)
+  async function dismiss() {
+    const response = await fetch('/api/casa/posicao', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        household,
+        film: item.id,
+        session: selected.session,
+        attendees: selected.viewers.map((v) => v.person),
+        dismiss: true,
+      }),
+    }).catch(() => null)
+    if (!response?.ok) {
+      fail(true)
+      return
+    }
+    const home = new URL(window.location.href)
+    home.searchParams.delete('filme')
+    home.searchParams.delete('continuar')
+    window.location.assign(home)
+  }
+  return (
+    <>
+      <button
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
+        onClick={() => void dismiss()}
+      >
+        Remover de Continuar assistindo
+      </button>
+      {failed && <p role="alert">Não foi possível remover. Tente novamente.</p>}
+    </>
+  )
+}
+
+/** A series' seasons, each episode with its play button. */
+function CasaEpisodes({
+  playback,
+  seasons,
+  resume,
+}: {
+  playback: Omit<
+    ComponentProps<typeof EpisodeAction>,
+    'playing' | 'select' | 'episode' | 'advance'
+  > & {
+    details: Film
+  }
+  seasons: NonNullable<View['selected']>['seasons']
+  resume: string | undefined
+}) {
+  return (
+    <EpisodePicker
+      resume={resume}
+      seasons={seasons}
+      season={(number, children) => (
+        <section key={number} className="flex flex-col gap-3">
+          <h2 className="text-title-m">Temporada {number}</h2>
+          <ul className="flex flex-col gap-3">{children}</ul>
+        </section>
+      )}
+      row={(episode, playing, select, advance) => (
+        <li key={episode.episode} className="flex flex-col gap-2">
+          <h3 className="text-title-s">
+            {episode.code} · {episode.title}
+          </h3>
+          <div>
+            <EpisodeAction
+              {...playback}
+              details={{ ...playback.details, episodeTitle: episode.title }}
+              playing={playing}
+              select={select}
+              episode={{
+                episodeId: episode.episode,
+                season: episode.season,
+                episode: episode.number,
+                code: episode.code,
+              }}
+              advance={(id) => advance(id, playback.household)}
+            />
+          </div>
+        </li>
+      )}
+    />
   )
 }
 

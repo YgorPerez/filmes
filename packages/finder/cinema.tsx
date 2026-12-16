@@ -263,6 +263,30 @@ function More() {
   )
 }
 
+/** What she saw of a title, along the bottom edge of its poster. */
+function ProgressBar({ percent }: { percent: number }) {
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 4,
+        backgroundColor: color.canvas,
+      }}
+    >
+      <View
+        style={{
+          width: (percent + '%') as `${number}%`,
+          height: 4,
+          backgroundColor: color.brand,
+        }}
+      />
+    </View>
+  )
+}
+
 /** The Finder's one title card (#1973): the poster, a thin progress bar
  * along its bottom edge when she started it, the episode tag of a series,
  * the title and the year with the previsto. */
@@ -296,26 +320,7 @@ export function TitleCard({
             {film.episode.code}
           </Text>
         )}
-        {(percent > 0 || film.episode) && (
-          <View
-            style={{
-              position: 'absolute',
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 4,
-              backgroundColor: color.canvas,
-            }}
-          >
-            <View
-              style={{
-                width: (percent + '%') as `${number}%`,
-                height: 4,
-                backgroundColor: color.brand,
-              }}
-            />
-          </View>
-        )}
+        {(percent > 0 || film.episode) && <ProgressBar percent={percent} />}
       </Artwork>
       {caption && (
         <Text numberOfLines={2} style={{ ...ink, fontSize: tv ? 17 : 15 }}>

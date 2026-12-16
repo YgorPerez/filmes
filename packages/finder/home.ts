@@ -70,6 +70,20 @@ export function cardInfo(film: CardProgress) {
   return { detail, percent, continuing }
 }
 
+/** What a title card says to a screen reader: "Título (ano)", as the rest
+ * of the app names a film, then the episode to watch and how much of it
+ * she saw. */
+export function cardLabel(film: CardProgress & { title: string }) {
+  const { percent } = cardInfo(film)
+  return [
+    film.year ? `${film.title} (${film.year})` : film.title,
+    film.episode?.code,
+    percent > 0 && 'visto ' + Math.round(percent) + '%',
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
 export function withProgress<F extends { id: string }>(
   film: F,
   points: readonly (CardProgress & { id: string })[],
