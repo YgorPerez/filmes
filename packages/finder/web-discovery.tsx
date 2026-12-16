@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { ProfilePicker, type Film } from './screens'
+import { homeRows, type HomeRow } from './home'
 import { readLastViewers, rememberedViewers } from './last-viewers'
 import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
 import {
@@ -220,6 +221,8 @@ export function WebProfilePicker<
   )
 }
 
+type HomeFilm = Film & { position?: number; trailer?: string | null }
+
 /** "Infantil" by a child's name (#1957); on the picker the reader also
  * hears her limit. */
 function ChildBadge({ rating }: { rating?: string }) {
@@ -238,8 +241,28 @@ type Selection = {
   session: string
   viewers: readonly Pick<Profile, 'person' | 'name' | 'child'>[]
   shelves: readonly { slug: string; title: string; films: readonly Film[] }[]
+  /** The home's progress and, in a group, its recommendation (#1953). */
+  home?: { unfinished?: readonly HomeFilm[]; group?: readonly HomeFilm[] }
   groupShelf?: boolean
   page?: Discovery | null
+}
+
+/** Where the home's bar leads: Explorar, with the viewers already in its
+ * filters, and back to "Quem está assistindo?". */
+export function homeLinks(selected: Selection) {
+  const { viewers, session } = selected
+  const first = viewers[0]!.person
+  return {
+    explore: address(first, viewerFilters(viewers), undefined, session),
+    profiles: '/perfis',
+  }
+}
+
+export type HomeProps = {
+  rows: readonly HomeRow<HomeFilm>[]
+  href: (id: string) => string
+  heading: string
+  empty: React.ReactNode
 }
 
 /** The line that says what a child among who watches keeps the Finder to
@@ -268,6 +291,7 @@ type BrowserProps = {
 // Bind the host's design system once, keeping navigation and the POST protocol
 // together for both shelf and filtered playback.
 export function createWebDiscovery({
+  Home,
   Shelf,
   Detail,
   Alert,
@@ -278,6 +302,7 @@ export function createWebDiscovery({
   backClass,
   lookup,
 }: {
+  Home: ComponentType<HomeProps>
   Shelf: ComponentType<{ films: readonly Film[]; href: (id: string) => string }>
   Detail: ComponentType<{ item: Film }>
   Alert: ComponentType<{ children: string }>
@@ -321,9 +346,14 @@ export function createWebDiscovery({
         : session
           ? '/perfis?sessao=' + encodeURIComponent(session)
           : address(first)
-    const item = (page?.films ?? shelves.flatMap((row) => row.films)).find(
-      (f) => f.id === film,
-    )
+    const { unfinished = [], group } = selected.home ?? {}
+    const item = (
+      page?.films ?? [
+        ...(group ?? []),
+        ...shelves.flatMap((row) => row.films),
+        ...unfinished,
+      ]
+    ).find((f) => f.id === film)
     if (item)
       return (
         <>
@@ -361,28 +391,25 @@ export function createWebDiscovery({
       )
     return (
       <>
-        {back('/perfis', 'Trocar perfis')}
-        <h1 className="text-display font-stretch-condensed">
-          {session ? 'Sugestões para ' + names : 'Prateleiras de ' + names}
-        </h1>
-        <ChildLimit viewers={viewers} />
-        <a
-          data-reload
-          href={address(first, viewerFilters(viewers), undefined, session)}
-          className={primary}
-        >
-          Explorar
-        </a>
-        {!shelves.length && <p>Ainda não há Prateleiras para este perfil.</p>}
-        {shelves.map((row) => (
-          <section key={row.slug} className="flex flex-col gap-3">
-            <h2 className="text-title-m">{row.title}</h2>
-            {session && !row.films.length && (
-              <p>Não encontramos filmes para este grupo.</p>
-            )}
-            <Shelf films={row.films} href={(id) => path + '&filme=' + id} />
-          </section>
-        ))}
+        {childRating(viewers) && (
+          <div className="px-4 pb-4 sm:px-8 lg:px-12">
+            <ChildLimit viewers={viewers} />
+          </div>
+        )}
+        <Home
+          rows={homeRows({ shelves, unfinished, group })}
+          href={(id) => path + '&filme=' + id}
+          heading={
+            session ? 'Sugestões para ' + names : 'Prateleiras de ' + names
+          }
+          empty={
+            <p>
+              {session
+                ? 'Não encontramos filmes para este grupo.'
+                : 'Ainda não há Prateleiras para este perfil.'}
+            </p>
+          }
+        />
       </>
     )
   }

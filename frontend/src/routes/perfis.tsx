@@ -1,8 +1,14 @@
 import {
   createWebDiscovery,
   forgetLastViewers,
+  homeLinks,
   WebProfilePicker,
 } from '@filmes/finder/web-discovery'
+import {
+  FINDER_MENU_ITEM,
+  FinderBarActions,
+  FinderHome,
+} from '#/ui/ds/finder-home'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
@@ -82,76 +88,121 @@ export const Route = createFileRoute('/perfis')({
 })
 
 function Profiles() {
-  const router = useRouter()
   const data = Route.useLoaderData()
+  const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
-  const { pessoa, explorar, filme } = Route.useSearch()
+  // After the picker, the home spans the screen under its hero (#1953).
+  const home = selected && explorar === undefined && !filme ? selected : null
+  const frame = home ? FRAME.home : FRAME.page
   return (
-    <OutsideShell dark>
-      <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
-        {!data ? (
-          <SharedLogin />
+    <OutsideShell
+      dark
+      wide={!!home}
+      aside={data && <Bar data={data} home={!!home} />}
+    >
+      <div className={frame.page}>
+        {data ? (
+          <Casa data={data} settings={frame.settings} />
         ) : (
-          <>
-            <Settings data={data} />
-            {selected ? (
-              <Browser
-                selected={selected}
-                query={explorar}
-                person={pessoa}
-                film={filme}
-                refresh={() => router.invalidate()}
-                play={(item) => (
-                  <CasaPlayer
-                    key={selected.session + selected.chooser + item.id}
-                    household={data.household}
-                    selected={selected}
-                    item={item}
-                  />
-                )}
-              />
-            ) : data.locked ? (
-              <Unlock person={data.locked.person} name={data.locked.name} />
-            ) : (
-              <Picker household={data.household} profiles={data.profiles} />
-            )}
-          </>
+          <SharedLogin />
         )}
       </div>
     </OutsideShell>
   )
 }
 
-type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
-
-/** The Casa's name and the avatar menu's two areas (#1952). */
-function Settings({ data }: { data: View }) {
-  const search = Route.useSearch()
+/** The signed-in Casa: its settings, then the picker or what was picked. */
+function Casa({ data, settings }: { data: View; settings: string }) {
+  const router = useRouter()
+  const { pessoa, explorar, filme } = Route.useSearch()
   const { selected } = data
-  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-title-m">{data.name}</p>
-        <SettingsMenu
-          current={search.ajustes}
-          href={(area) => settingsPath(search, area)}
+      <Settings data={data} className={settings} />
+      {selected ? (
+        <Browser
+          selected={selected}
+          query={explorar}
+          person={pessoa}
+          film={filme}
+          refresh={() => router.invalidate()}
+          play={(item) => (
+            <CasaPlayer
+              key={selected.session + selected.chooser + item.id}
+              household={data.household}
+              selected={selected}
+              item={item}
+            />
+          )}
         />
-      </div>
-      {search.ajustes === 'perfil' && (
+      ) : data.locked ? (
+        <Unlock person={data.locked.person} name={data.locked.name} />
+      ) : (
+        <Picker household={data.household} profiles={data.profiles} />
+      )}
+    </>
+  )
+}
+
+const FRAME = {
+  page: {
+    page: 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8',
+    settings: 'contents',
+  },
+  home: {
+    page: 'flex w-full flex-col',
+    settings: 'flex flex-col gap-4 px-4 pb-4 sm:px-8 lg:px-12',
+  },
+}
+
+/** The bar on every screen of the Casa (#1953): Explorar on the home, and
+ * the avatars, whose menu has the Casa, Trocar perfis and the settings. */
+function Bar({ data, home }: { data: View; home: boolean }) {
+  const search = Route.useSearch()
+  const { selected } = data
+  return (
+    <FinderBarActions
+      explore={home && selected ? homeLinks(selected).explore : undefined}
+      viewers={selected?.viewers ?? []}
+      label="Menu do perfil"
+    >
+      <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
+      {selected && (
+        <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
+          Trocar perfis
+        </AppLink>
+      )}
+      <SettingsMenu
+        current={search.ajustes}
+        href={(area) => settingsPath(search, area)}
+      />
+    </FinderBarActions>
+  )
+}
+
+type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
+
+/** The settings area the avatar menu opened (#1952), if any. */
+function Settings({ data, className }: { data: View; className: string }) {
+  const { ajustes } = Route.useSearch()
+  const { selected } = data
+  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  if (!ajustes) return null
+  return (
+    <div className={className}>
+      {ajustes === 'perfil' ? (
         <ProfileSettings
           name={chooser?.name}
           playback={chooser?.playbackProfile}
         />
-      )}
-      {search.ajustes === 'aparelho' && (
+      ) : (
         <DeviceSettings
           name={data.name}
           household={data.household}
           signOut={forgetLastViewers}
         />
       )}
-    </>
+    </div>
   )
 }
 
@@ -369,6 +420,7 @@ const count = createServerFn({ method: 'GET' })
 const countDraft = (data: Parameters<typeof count>[0]['data']) =>
   count({ data })
 const Browser = createWebDiscovery({
+  Home: FinderHome,
   TriChip,
   useTotal: (person, filters) =>
     useCount(

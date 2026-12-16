@@ -111,6 +111,7 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(page.getByLabel('Buscar um título')).toBeVisible()
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await page.getByLabel('Menu do perfil').click()
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
   await checkGroupUnlock(page, submit)
   await resetGroupPin(page, personal, settings, submit)

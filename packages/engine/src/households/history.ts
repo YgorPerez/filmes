@@ -36,6 +36,8 @@ import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
 import { allowedShelves, shelves } from '../recommendation/shelves.ts'
+import { releases } from '../catalog/availability.ts'
+import { Tmdb } from '../sources/Tmdb.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
 import { AccountAccess, Owner, requestToday, Run } from '../runtime/Run.ts'
 import {
@@ -69,6 +71,7 @@ import {
   visible,
 } from './households.ts'
 import { displayTitlesOf, displayTitleSql } from '../catalog/title.ts'
+import type { ClassIndRating } from '../catalog/credits.ts'
 import {
   allowedTitles,
   forChildren,
@@ -454,6 +457,55 @@ function profileList(
   }
 }
 
+/** The home's Lançamentos (#1953): the ones the Catálogo has, so each
+ * opens and plays like any other card. A source that fails leaves the row
+ * empty, never the home. */
+const homeReleases = releases({}).pipe(
+  Effect.map(({ items }) =>
+    items.flatMap((item) =>
+      item.filmId === null
+        ? []
+        : [
+            {
+              id: item.filmId,
+              title: item.title,
+              originalTitle: null,
+              year: Number(item.date.slice(0, 4)),
+              poster: item.poster,
+              synopsis: null,
+              runtimeMinutes: null,
+              genres: item.genres,
+              imdbRating: null,
+            },
+          ],
+    ),
+  ),
+  Effect.orElseSucceed((): ReturnType<typeof card>[] => []),
+)
+
+/** Each card with the TMDB still the Catálogo keeps, for the hero and the
+ * Continuar assistindo row. */
+const backdrops = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
+  return <T extends { id: string }>(item: T) => {
+    const backdrop = images.get(item.id)?.backdrop
+    return backdrop ? { ...item, backdrop } : item
+  }
+})
+
+/** The hero's trailer (#1953): the first film of a row carries its
+ * official YouTube trailer, when TMDB has one. */
+const withTrailer = Effect.fnUntraced(function* <T extends { id: string }>(
+  films: readonly T[],
+) {
+  const [first, ...rest] = films
+  if (!first) return films
+  const trailer = yield* (yield* Tmdb)
+    .trailer(first.id)
+    .pipe(Effect.orElseSucceed(() => null))
+  return trailer ? [{ ...first, trailer }, ...rest] : films
+})
+
 function childOf(member: Person, today: string) {
   const child = profileLimit(member, today)
   return child ? { child } : {}
@@ -619,6 +671,32 @@ export const sharedShelves = Effect.fnUntraced(function* (
   return yield* memberShelves(h, members, person)
 })
 
+/** The home's rows after her shelves (#1953): Para você with its
+ * trailer, the Lançamentos her age allows (#1957) and the Séries. */
+type Card = ReturnType<typeof card>
+
+const homeSections = Effect.fnUntraced(function* (
+  rows: readonly { slug: string; title: string; films: readonly Card[] }[],
+  shows: readonly (Card & { kind: 'show' })[],
+  maxRating: ClassIndRating | undefined,
+) {
+  const releasing = yield* homeReleases
+  const kept =
+    maxRating &&
+    (yield* allowedTitles(
+      releasing.map((f) => f.id),
+      maxRating,
+    ))
+  const launches = kept ? releasing.filter((f) => kept.has(f.id)) : releasing
+  const lead = rows.find((row) => row.slug === 'para-voce')
+  const trailed = lead && { ...lead, films: yield* withTrailer(lead.films) }
+  return [
+    ...rows.map((row) => (row === lead && trailed ? trailed : row)),
+    { slug: 'lancamentos', title: 'Lançamentos', films: launches },
+    { slug: 'series', title: 'Séries para você', films: shows },
+  ]
+})
+
 const memberShelves = Effect.fnUntraced(function* (
   h: Household,
   members: readonly Person[],
@@ -647,10 +725,7 @@ const memberShelves = Effect.fnUntraced(function* (
   }
   const shows = yield* recommend({ ...options, kind: 'show' })
   const films = shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
-  const sections = [
-    ...rows,
-    { slug: 'series', title: 'Séries para você', films },
-  ]
+  const sections = yield* homeSections(rows, films, limit?.maxRating)
   const progress = yield* forChildren(
     [person],
     yield* unfinished(viewer, new Set([h.slug]), available),
@@ -658,11 +733,7 @@ const memberShelves = Effect.fnUntraced(function* (
   const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
     (item) => item.id,
   )
-  const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
-  function illustrated<T extends { id: string }>(item: T) {
-    const backdrop = images.get(item.id)?.backdrop
-    return backdrop ? { ...item, backdrop } : item
-  }
+  const illustrated = yield* backdrops(ids)
   return {
     person,
     unfinished: progress.map(illustrated),
@@ -734,7 +805,9 @@ export const tvSession = Effect.fnUntraced(function* (
   )
   return {
     session: result.session.id,
-    films: result.films.map(card),
+    films: (yield* withTrailer(result.films.map(card))).map(
+      yield* backdrops(result.films.map((film) => film.id)),
+    ),
     warnings: result.warnings,
   }
 })
