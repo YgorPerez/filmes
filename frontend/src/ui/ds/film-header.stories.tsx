@@ -525,6 +525,12 @@ export const AvatarOne: AvatarStory = {
   args: avatarMeta.args,
 }
 
+/** The 80px face of "Quem está assistindo?" (#1950). */
+export const AvatarLarge: AvatarStory = {
+  args: { ...avatarMeta.args, large: true },
+  render: (args) => <avatarMeta.component {...args} />,
+}
+
 export const AvatarColors: AvatarStory = {
   args: avatarMeta.args,
   render: () => (

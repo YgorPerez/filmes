@@ -3,9 +3,9 @@
  * the TV), so two devices of the same Casa start on different profiles. */
 export type LastViewers = { people: readonly string[]; chooser: string }
 
-/** Where "Quem está assistindo?" starts: the group already marked, or the
- * profile that OK or a tap confirms. */
-export type PickerStart = { ids?: string[]; who?: string; focus?: string }
+/** Where "Quem está assistindo?" starts: the group already marked, who
+ * chooses first, or the profile that OK or a tap confirms. */
+export type PickerStart = { ids?: string[]; focus?: string }
 
 export function pickerStart(
   profiles: readonly { person: string }[],
@@ -16,10 +16,11 @@ export function pickerStart(
       all.indexOf(id) === index && profiles.some((p) => p.person === id),
   )
   if (present.length >= 2) {
-    const chooser = last?.chooser ?? ''
+    const chooser = present.find((id) => id === last?.chooser)
     return {
-      ids: present,
-      who: present.includes(chooser) ? chooser : present[0],
+      ids: chooser
+        ? [chooser, ...present.filter((id) => id !== chooser)]
+        : present,
     }
   }
   return { focus: present[0] ?? profiles[0]?.person }

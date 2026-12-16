@@ -442,7 +442,7 @@ async function startGroupFilm(
   await engineRun((engine) =>
     engine.run(tvPosition(deviceToken, ['teo'], film, 12000, [0])),
   )
-  const group = { household, film, session, attendees: ['iara', 'teo'] }
+  const group = { household, film, session, attendees: ['teo', 'iara'] }
   const unresolved = await page.request.post('/api/casa/posicao', {
     headers: { origin },
     data: group,
@@ -453,7 +453,7 @@ async function startGroupFilm(
   await play.click()
   expect((await resolver).postDataJSON()).toMatchObject(group)
   expect((await read).request().postDataJSON()).toEqual(group)
-  const revisions = [0, 1]
+  const revisions = [1, 0]
   expect(await (await read).json()).toEqual({
     film,
     position: 12000,
@@ -473,7 +473,7 @@ async function startGroupFilm(
     v.pause()
     v.currentTime = 56
   })
-  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
+  const prompt = page.getByRole('group', { name: 'Nota de Teo' })
   await expect(prompt).toBeVisible()
   expect((await write).request().postDataJSON()).toEqual({
     ...group,
@@ -512,7 +512,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
   expect(body).toMatchObject({
     household,
     session,
-    attendees: ['bruno', 'teo'],
+    attendees: ['teo', 'bruno'],
     film: 'tt9050703',
     episodeId: 'tt9050733',
   })
@@ -586,7 +586,7 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   })
   const video = await startGroupFilm(page, selection)
   await snap(page, info, 'group-rating')
-  const second = page.getByRole('group', { name: 'Nota de Teo' })
+  const second = page.getByRole('group', { name: 'Nota de Iara' })
   await page.getByRole('button', { name: 'Pular nota' }).click()
   await switchSource(page)
   await choosePlaying(page)
@@ -605,7 +605,7 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await closeGroupFilm(page, selection)
   await page.goBack()
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Teo' }),
+    page.getByRole('button', { name: 'Assistir com · Iara' }),
   ).toBeVisible()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
 
@@ -616,8 +616,8 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
 async function replayGroup(page: Page, film: string) {
   const play = page.getByRole('button', { name: 'Assistir filme' })
   const video = page.getByLabel('Reprodução do filme')
-  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
-  const second = page.getByRole('group', { name: 'Nota de Teo' })
+  const prompt = page.getByRole('group', { name: 'Nota de Teo' })
+  const second = page.getByRole('group', { name: 'Nota de Iara' })
   // Replay on the same day. The first rating must leave the second intact.
   await page.reload()
   await reactHydrated(play)
@@ -649,9 +649,9 @@ async function selectGroup(
     await page.getByRole('button', { name: 'Assistir sozinho' }).click()
   }
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
-  for (const name of names)
+  // Teo chooses: the first one tapped (#1950).
+  for (const name of ['Teo', ...names.filter((name) => name !== 'Teo')])
     await page.getByRole('button', { name, exact: true }).click()
-  await page.getByRole('button', { name: 'Quem escolhe · Teo' }).click()
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   if (explore) {
     await page.getByRole('link', { name: 'Explorar' }).click()
@@ -681,7 +681,7 @@ async function chooseGroupFilm(page: Page) {
   const { origin, household } = await enterCasa(page)
   await selectGroup(page, ['Iara', 'Teo'], true)
   await expect(
-    page.getByRole('button', { name: 'Assistir com · Teo' }),
+    page.getByRole('button', { name: 'Assistir com · Iara' }),
   ).toBeVisible()
   await page.locator('ol a').first().click()
   const play = page.getByRole('button', { name: 'Assistir filme' })
@@ -706,7 +706,7 @@ async function rejectForgedViewers(
         household,
         film,
         session,
-        attendees: ['iara', 'teo'],
+        attendees: ['teo', 'iara'],
         viewers: [{ person, rating: 10 }, { person: 'teo' }],
       },
     })
@@ -723,13 +723,19 @@ async function resolveGroupBeforeChange(
   // Only an attending Dono can change the session in a second tab.
   await page.goto('/perfis')
   await selectGroup(page, ['Bruno', 'Teo'], explore, true)
-  await page.locator('ol a').first().click()
+  // The home leads with the group's first film; Continuar assistindo, the
+  // first row, holds Bruno's own (#1953).
+  await (
+    explore
+      ? page.locator('ol a').first()
+      : page.getByRole('link', { name: 'Assistir', exact: true })
+  ).click()
   const current = new URL(page.url()).searchParams
   const stale = {
     household,
     film: current.get('filme')!,
     session: current.get('sessao')!,
-    attendees: ['bruno', 'teo'],
+    attendees: ['teo', 'bruno'],
   }
   const resolved = await page.request.post('/api/casa/resolver', {
     headers: { origin },
@@ -794,8 +800,8 @@ async function rejectStaleGroup(
 
 async function expectGroupRatings(
   film: string,
-  iara: number | null,
-  teo: number,
+  teo: number | null,
+  iara: number,
 ) {
   for (const person of ['iara', 'teo', 'bruno', 'vera']) {
     const { seen } = await engineRun((engine) => engine.run(personView(person)))
