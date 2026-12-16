@@ -328,3 +328,20 @@ export function phoneAction(
   const quality = state.resolution ? ' · ' + state.resolution + 'p' : ''
   return 'Continuar de ' + clockText(state.position) + quality
 }
+
+export function screenNavigation() {
+  let generation = 0
+  function begin() {
+    const current = ++generation
+    return () => current === generation
+  }
+  async function afterDownload(
+    request: () => Promise<unknown>,
+    show: () => Promise<void>,
+  ) {
+    const current = generation
+    await request()
+    if (current === generation) await show()
+  }
+  return { begin, afterDownload }
+}
