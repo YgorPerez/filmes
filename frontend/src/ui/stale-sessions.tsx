@@ -590,6 +590,7 @@ function EpisodeRow({
   seen: boolean
   playing: boolean
   select: () => void
+  advance: (id: string) => void
   /** The next episode's "Marcar até aqui" in sight, a later one's in the
    * ⋯, or none (one she watched, or no viewer). */
   mark: 'next' | 'later' | null
@@ -643,11 +644,13 @@ function EpisodePlayback({
   page,
   playing,
   select,
+  advance,
 }: {
   episode: PageEpisode
   page: FilmPage
   playing: boolean
   select: () => void
+  advance: (id: string) => void
 }) {
   const playback = page.viewer?.episodePlayback
   const { season, number, code } = episode
@@ -656,6 +659,7 @@ function EpisodePlayback({
     return null
   return playing ? (
     <FilmPlayer
+      advance={advance}
       household={household}
       film={page.id}
       person={page.viewer.person}
@@ -721,12 +725,13 @@ export function ShowSeasons({
             <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
           </div>
         )}
-        row={(episode, playing, select) => (
+        row={(episode, playing, select, advance) => (
           <EpisodeRow
             key={episode.episode}
             episode={episode}
             playing={playing}
             select={select}
+            advance={advance}
             seen={watched.has(episode.episode)}
             mark={markOf(order.indexOf(episode.episode), after)}
             page={page}

@@ -62,6 +62,7 @@ import {
   episodeReport,
   recordedEpisode,
   unavailableEpisodes,
+  episodeResolver,
   seriesWithTwoHouses,
   premiumizePlayback,
   phoneResolutions,
@@ -2901,4 +2902,12 @@ test('Casa administration returns only to the personal Conta and PIN destination
   expect(loginBack('/meu-gosto/conta')).toBe('/meu-gosto/conta')
   expect(loginBack('/meu-gosto/audio#pin')).toBe('/meu-gosto/audio#pin')
   expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
+})
+
+test('Finder TV: the resolver offers only the next authorized episode across seasons', async () => {
+  const { resolve, first, last } = await episodeResolver(useFixture())
+  expect(await resolve(first)).toMatchObject({
+    nextEpisode: { episode: 'tt9050714', code: 'T2E2' },
+  })
+  expect(await resolve(last)).not.toHaveProperty('nextEpisode')
 })

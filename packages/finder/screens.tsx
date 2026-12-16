@@ -164,7 +164,12 @@ export function EpisodePicker<T extends { episode: string }>({
   resume?: string
   seasons: readonly { number: number; episodes: readonly T[] }[]
   season: (number: number, children: ReactNode) => ReactNode
-  row: (item: T, playing: boolean, select: () => void) => ReactNode
+  row: (
+    item: T,
+    playing: boolean,
+    select: () => void,
+    advance: (id: string) => void,
+  ) => ReactNode
 }) {
   const [selected, select] = useState<string>()
 
@@ -172,8 +177,11 @@ export function EpisodePicker<T extends { episode: string }>({
     season(
       number,
       episodes.map((item) =>
-        row(item, (selected ?? resume) === item.episode, () =>
-          select(item.episode),
+        row(
+          item,
+          (selected ?? resume) === item.episode,
+          () => select(item.episode),
+          select,
         ),
       ),
     ),

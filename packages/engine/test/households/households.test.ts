@@ -1008,20 +1008,20 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
   await refuses(f.run(tvProfiles(second.deviceToken)))
 })
 
-test('Finder TV: each profile carries the member’s audio and subtitle profile, the default when she set none', async () => {
+test('Finder TV: only Iara turns off autoplay and changes her audio and subtitles', async () => {
   const f = useFixture()
   const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const defaults = DEFAULT_AUDIO_PROFILE
   const iara = {
-    ...DEFAULT_AUDIO_PROFILE,
+    ...defaults,
     preferredAudioLanguage: 'en',
+    autoplay: false,
     subtitleStyle: 'yellow',
   } as const
   await asBruno(f, audioProfileSet({ person: 'iara', profile: iara }))
   const { profiles } = await f.ok(tvProfiles(token))
-  const audio = profiles.map((p) => [p.person, p.playbackProfile])
-  const defaults = DEFAULT_AUDIO_PROFILE
-  const expected = { bruno: defaults, iara, teo: defaults }
-  expect(Object.fromEntries(audio)).toEqual(expected)
+  const audio = profiles.map((p) => p.playbackProfile)
+  expect(audio).toEqual([defaults, iara, defaults])
 })
 
 test('Finder TV: profiles and shelves use current members only and reveal no personal evidence', async () => {

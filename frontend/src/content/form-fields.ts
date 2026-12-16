@@ -1,4 +1,3 @@
-import type { PlaybackProfile } from '@filmes/engine'
 /** Text mutations carry repeated values. Only file uploads need multipart data. */
 export type MutationFields = URLSearchParams | FormData
 
@@ -309,26 +308,12 @@ export const audioProfileInput = input({
   preferredAudioLanguage: 'audio-preferido',
   fallbackAudioLanguage: 'audio-alternativo',
   subtitleLanguage: 'legenda-idioma',
+  autoplay: 'reproducao-automatica',
   subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
   subtitleSize: 'legenda-tamanho',
   subtitleStyle: 'legenda-estilo',
 })
 export type AudioProfileInput = ReturnType<typeof audioProfileInput.read>
-
-/** Convert the screen's complete form into the engine's playback shape. */
-export const parseAudioProfileForm = (
-  form: AudioProfileInput,
-): PlaybackProfile => ({
-  preferredAudioLanguage:
-    form.preferredAudioLanguage as PlaybackProfile['preferredAudioLanguage'],
-  fallbackAudioLanguage:
-    form.fallbackAudioLanguage as PlaybackProfile['fallbackAudioLanguage'],
-  subtitleLanguage:
-    form.subtitleLanguage as PlaybackProfile['subtitleLanguage'],
-  subtitlesOnlyWhenAudioDiffers: form.subtitlesOnlyWhenAudioDiffers === 'sim',
-  subtitleSize: form.subtitleSize as PlaybackProfile['subtitleSize'],
-  subtitleStyle: form.subtitleStyle as PlaybackProfile['subtitleStyle'],
-})
 
 // The day of a watch as its forms write it (#923): dd/mm/aaaa, whatever the browser's language, not the browser's own date
 // field. Shared by the pages and the server, so nothing here imports the engine.

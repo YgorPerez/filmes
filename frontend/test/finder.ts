@@ -603,3 +603,23 @@ export async function administrationDevices(fixture: Fixture) {
     approve(code, tv.id, tvOwner, undefined, person)
   return { tv, phone, api, send, start, confirm, approve, expire, engine }
 }
+
+export async function episodeResolver(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const film = 'tt9050701'
+  const first = { ...direct, film, season: 1, episode: 2 }
+  const last = { ...direct, film, season: 2, episode: 2 }
+  sources(first, ...unavailableEpisodes(film), last)
+  const resolve = async (target: typeof first) =>
+    (
+      await api('resolver', deviceToken, {
+        household: tvCasa,
+        film,
+        season: target.season,
+        episode: target.episode,
+        attendees: ['bruno'],
+        successor: true,
+      })
+    ).json()
+  return { resolve, first, last }
+}

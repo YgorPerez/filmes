@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.media3.common.Player
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -29,8 +30,10 @@ class SourceTest {
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
         lateinit var answer: (JSONObject?) -> Unit
+        var resolutions = 0
         lateinit var request: JSONObject
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            resolutions++
             request = body
             answer = done
         }
@@ -128,13 +131,62 @@ class SourceTest {
         }
     }
 
-    @Config(shadows = [SilentEpisode::class])
-    @Test fun removingAnEpisodeViewerReleasesMedia3() {
+    // Drive the Media3 listener without waiting for a decoder or a wall clock.
+    @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class PlayerEvents {
+        companion object { lateinit var listener: Player.Listener }
+        @org.robolectric.annotation.Implementation
+        fun addListener(value: Player.Listener) { listener = value }
+    }
+
+    private fun openEpisode() {
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
         assertEquals("iara", phone.request.getString("chooser"))
+    }
+
+    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Test fun remoteCancellationThenManualNextUsesTheOriginalGroupOnce() = advance(cancel = true)
+
+    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Test fun remoteNextAndExpiryCannotSkipTheSuccessor() = advance(cancel = false)
+
+    private fun advance(cancel: Boolean) {
+        openEpisode()
+        assertTrue(phone.request.getBoolean("successor"))
+        val next = JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")
+        phone.answer(source(1).put("nextEpisode", next))
+        val events = PlayerEvents.listener
+        events.onPlaybackStateChanged(Player.STATE_READY)
+        val stale = phone.state().put("type", "next")
+        events.onPlaybackStateChanged(Player.STATE_ENDED)
+        phone.receive(stale)
+        val offer = phone.state()
+        assertTrue(offer.getBoolean("countdown"))
+        val main = shadowOf(Looper.getMainLooper())
+        if (cancel) {
+            phone.receive(offer.put("type", "cancel"))
+            main.idleFor(java.time.Duration.ofSeconds(11))
+            assertFalse(phone.state().getBoolean("countdown"))
+            assertEquals(1, phone.resolutions)
+        } else main.idleFor(java.time.Duration.ofMillis(9999))
+        val command = phone.state().put("type", "next")
+        phone.receive(command)
+        main.idleFor(java.time.Duration.ofSeconds(1))
+        phone.receive(command)
+        events.onPlaybackStateChanged(Player.STATE_ENDED)
+        assertEquals(2, phone.resolutions)
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        assertEquals("iara", phone.request.getString("chooser"))
+        assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentEpisode::class])
+    @Test fun removingAnEpisodeViewerReleasesMedia3() {
+        openEpisode()
         phone.answer(source(1))
         val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
         assertTrue(view.player!!.playWhenReady)

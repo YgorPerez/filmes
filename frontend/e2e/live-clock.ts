@@ -10,13 +10,20 @@ Date.now = () =>
 process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
   readFileSync('../tests/fixture/catalogo/filmes.csv', 'utf8')
     .match(/^tt\d+/gm)
-    ?.flatMap((film) =>
+    ?.flatMap((id) =>
+      id === 'tt9050703'
+        ? [
+            { film: id, season: 1, episode: 2 },
+            { film: id, season: 2, episode: 1 },
+          ]
+        : [{ film: id }],
+    )
+    .flatMap((target) =>
       // Keep one title with a single source for browser fallback to VLC.
-      (film === 'tt9000301' ? [48] : [48, 96]).map((resolution) => ({
+      (target.film === 'tt9000301' ? [48] : [48, 96]).map((resolution) => ({
         resolution,
         household: 'casa-do-bruno',
-        film,
-        ...(film === 'tt9050703' ? { season: 2, episode: 1 } : {}),
+        ...target,
         url:
           process.env.GOOGLE_STUB_ORIGIN +
           (resolution === 48 ? '/fixture.webm' : '/fixture-96.webm'),

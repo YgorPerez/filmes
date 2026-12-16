@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
 
@@ -115,6 +115,7 @@ function playbackTracks(
 }
 
 export type FilmPlayerProps = {
+  advance?: (id: string) => void
   shared?: {
     session: string
     viewers: readonly { person: string; name: string }[]
@@ -126,7 +127,12 @@ export type FilmPlayerProps = {
   position: number
   profile: PlaybackProfile
 }
-export type Source = { url: string; next: number; sources: number[] }
+export type Source = {
+  nextEpisode?: { episode: string; code: string; title: string }
+  url: string
+  next: number
+  sources: number[]
+}
 
 class NoSource extends Error {}
 
@@ -287,6 +293,7 @@ function useSource(
       const response = await post(props, 'resolver', {
         from,
         sources: true,
+        successor: props.episode ? true : undefined,
       })
       const next = (await response.json()) as Source
       await restore()
@@ -318,6 +325,7 @@ export function usePlayer(
 ) {
   const { position, restore, save, rememberPosition, finished } =
     useCheckpoint(props)
+  const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
   const selection = useRef<Selection>({})
   const resume = useRef(true)
@@ -330,6 +338,12 @@ export function usePlayer(
       rememberTracks(video, selection.current)
     }
   })
+  const startEpisode = useEffectEvent(() => {
+    if (props.episode) void controls.play(0)
+  })
+  useEffect(() => {
+    startEpisode()
+  }, [])
   function pause(video: HTMLVideoElement) {
     if (!video.readyState || video.error) return
     resume.current = !video.paused
@@ -365,9 +379,19 @@ export function usePlayer(
   return {
     ...controls,
     finished,
-    position,
-    resume,
+    loaded(video: HTMLVideoElement) {
+      video.currentTime = position.current
+      if (resume.current) void video.play().catch(() => video.focus())
+    },
+    ended,
+    end(video: HTMLVideoElement) {
+      pause(video)
+      setEnded(true)
+      if (document.fullscreenElement === video) void document.exitFullscreen()
+    },
+    seeking: () => setEnded(false),
     started: () => {
+      setEnded(false)
       resume.current = true
     },
     track,
@@ -420,4 +444,45 @@ export function useViewing(props: FilmPlayerProps) {
     viewer: day ? viewers[index] : undefined,
     skip: () => setIndex(index + 1),
   }
+}
+
+const COUNTDOWN = 10
+export function useCountdown(
+  next: NonNullable<Source['nextEpisode']>,
+  autoplay: boolean,
+  advance: (id: string) => void,
+) {
+  const [seconds, setSeconds] = useState(autoplay ? COUNTDOWN : 0)
+  const consumed = useRef(false)
+  const timer = useRef<number | undefined>(undefined)
+  const cancel = useCallback(() => {
+    window.clearInterval(timer.current)
+    setSeconds(0)
+  }, [])
+  function start() {
+    if (consumed.current) return
+    consumed.current = true
+    window.clearInterval(timer.current)
+    advance(next.episode)
+    document.getElementById(next.episode)?.scrollIntoView({ block: 'center' })
+  }
+  const expire = useEffectEvent(start)
+  const running = seconds > 0
+  useEffect(() => {
+    if (!running) return
+    let left = COUNTDOWN
+    timer.current = window.setInterval(() => {
+      if (--left === 0) expire()
+      else setSeconds(left)
+    }, 1000)
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') cancel()
+    }
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.clearInterval(timer.current)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [running, cancel])
+  return { seconds, cancel, start }
 }

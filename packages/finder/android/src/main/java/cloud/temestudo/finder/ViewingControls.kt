@@ -31,7 +31,8 @@ internal class ViewingControls(private val save: (Boolean) -> Unit, private val 
     }
 
     fun complete() {
-        if (player == null) return
+        val current = player ?: return
+        current.invalidateSample()
         save(true)
         completed = true
         report()

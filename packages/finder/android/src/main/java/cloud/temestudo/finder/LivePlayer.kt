@@ -50,10 +50,17 @@ class LivePlayer private constructor(
         .put("attendees", attendees).put("film", film)
         .put("position", currentPosition)
 
-    fun applyCommand(message: JSONObject) {
+    fun invalidateSample() { spent = true }
+
+    fun consume(message: JSONObject): Boolean {
         if (spent || message.optInt("generation") != generation ||
-            message.optLong("sample") != sample || now() - reported >= 10000) return
+            message.optLong("sample") != sample || now() - reported >= 10000) return false
         spent = true
+        return true
+    }
+
+    fun applyCommand(message: JSONObject) {
+        if (!consume(message)) return
         when (message.optString("type")) {
             "pause" -> if (isPlaying) pause()
             "play" -> if (!isPlaying) start()
