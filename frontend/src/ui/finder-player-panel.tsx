@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react'
+import { SpinnerIcon } from '@videojs/react/icons'
 import { InlineIcon } from './ds/icons'
 import './finder-player.css'
 
@@ -177,14 +178,11 @@ export function LoadingScreen({
           className="absolute inset-0 size-full object-cover opacity-30"
         />
       )}
-      <div className="relative flex max-w-full flex-col items-center gap-4 px-6 text-center">
+      <div className="relative flex max-w-full flex-col items-center gap-3 px-3 text-center">
         {title && (
-          <p className="line-clamp-2 text-title-m @lg:text-display">{title}</p>
+          <p className="line-clamp-4 text-title-m @lg:text-display">{title}</p>
         )}
-        <span
-          aria-hidden="true"
-          className="size-10 animate-spin rounded-full border-4 border-brand/25 border-t-brand @lg:size-12"
-        />
+        <SpinnerIcon className="size-12 animate-spin text-brand" />
         <p role="status" className="text-body-m text-fg-2 tabular-nums">
           {step}
         </p>

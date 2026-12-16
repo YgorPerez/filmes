@@ -1,3 +1,4 @@
+import { loadingStep } from './player-loading'
 import {
   lazy,
   Suspense,
@@ -336,7 +337,7 @@ function TopBar(props: Pick<Props, 'details' | 'episode'>) {
   return (
     <div
       data-dpad
-      className="pointer-events-auto flex items-center gap-1 px-2 pt-2 @lg:px-4 @lg:pt-3"
+      className="pointer-events-auto flex items-center gap-1 px-3 pt-3 @lg:px-5"
     >
       <button
         type="button"
@@ -359,7 +360,7 @@ function TopBar(props: Pick<Props, 'details' | 'episode'>) {
 /** In the middle, play or pause between the two 10-second jumps. */
 function Center() {
   const seek =
-    tap + ' size-11 bg-scrim/40 [&_svg]:size-6 @lg:size-14 @lg:[&_svg]:size-8'
+    tap + ' size-11 bg-scrim/50 [&_svg]:size-6 @lg:size-14 @lg:[&_svg]:size-8'
   return (
     <div
       data-dpad
@@ -371,7 +372,7 @@ function Center() {
       <PlayButton
         className={
           tap +
-          ' size-14 bg-scrim/40 [&_svg]:size-8 @lg:size-18 @lg:[&_svg]:size-10'
+          ' size-14 bg-scrim/50 [&_svg]:size-8 @lg:size-18 @lg:[&_svg]:size-10'
         }
         render={(attrs, state) => (
           <button {...attrs}>
@@ -424,15 +425,16 @@ function Volume() {
   )
 }
 
-/** An icon over its short name, one item of the bottom row. */
+/** An icon over its short name, one item of the bottom row. In a narrow
+ * frame only the icon shows, and the button's label names it. */
 const item =
-  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm px-1 py-1 text-center text-avatar leading-tight text-fg-2 transition-colors hover:text-fg focus-visible:text-fg focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden @lg:flex-none @lg:px-3 @lg:text-caption [&_svg]:size-6 [&_svg]:shrink-0'
+  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm p-1 text-center text-caption text-fg-2 hover:text-fg focus-visible:text-fg focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden @lg:flex-none @lg:px-3 [&_svg]:size-6 [&_svg]:shrink-0'
 
 function Labelled({ icon, label }: { icon: ReactNode; label: string }) {
   return (
     <>
       {icon}
-      <span className="sr-only line-clamp-2 @lg:not-sr-only">{label}</span>
+      <span className="hidden @lg:block">{label}</span>
     </>
   )
 }
@@ -457,6 +459,7 @@ function Row({
     <button
       type="button"
       aria-haspopup="dialog"
+      aria-label={label}
       onClick={() => open(panel)}
       className={item}
     >
@@ -467,65 +470,88 @@ function Row({
     <Controls.Group
       aria-label="Controles"
       data-dpad
-      className="flex items-stretch gap-0.5 @lg:gap-1"
+      className="flex items-stretch gap-1"
     >
       {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
       {hasDetails &&
         panelButton('details', 'Detalhes', <InlineIcon name="info" />)}
       {panelButton('options', 'Opções', <GearIcon />)}
-      <PiPButton
-        className={item}
-        render={(attrs, state) => (
-          <button {...attrs} aria-label="Janela flutuante">
-            <Labelled
-              icon={state.pip ? <PipExitIcon /> : <PipEnterIcon />}
-              label="Janela flutuante"
-            />
-          </button>
-        )}
-      />
+      <PiP />
       {next && (
-        <button type="button" onClick={next} className={item}>
+        <button
+          type="button"
+          aria-label="Próximo episódio"
+          onClick={next}
+          className={item}
+        >
           <Labelled icon={nextIcon} label="Próximo episódio" />
         </button>
       )}
       <div className="hidden flex-1 @lg:block" />
       <Volume />
-      <CastButton
-        className={item}
-        render={(attrs, state) => (
-          <button {...attrs} aria-label="Transmitir">
-            <Labelled
-              icon={
-                state.connection === 'connected' ? (
-                  <CastExitIcon />
-                ) : (
-                  <CastEnterIcon />
-                )
-              }
-              label="Transmitir"
-            />
-          </button>
-        )}
-      />
-      <FullscreenButton
-        className={item}
-        render={(attrs, state) => (
-          <button {...attrs} aria-label="Tela cheia">
-            <Labelled
-              icon={
-                state.fullscreen ? (
-                  <FullscreenExitIcon />
-                ) : (
-                  <FullscreenEnterIcon />
-                )
-              }
-              label="Tela cheia"
-            />
-          </button>
-        )}
-      />
+      <Cast />
+      <Fullscreen />
     </Controls.Group>
+  )
+}
+
+function PiP() {
+  return (
+    <PiPButton
+      className={item}
+      render={(attrs, state) => (
+        <button {...attrs} aria-label="Janela flutuante">
+          <Labelled
+            icon={state.pip ? <PipExitIcon /> : <PipEnterIcon />}
+            label="Janela flutuante"
+          />
+        </button>
+      )}
+    />
+  )
+}
+
+function Cast() {
+  return (
+    <CastButton
+      className={item}
+      render={(attrs, state) => (
+        <button {...attrs} aria-label="Transmitir">
+          <Labelled
+            icon={
+              state.connection === 'connected' ? (
+                <CastExitIcon />
+              ) : (
+                <CastEnterIcon />
+              )
+            }
+            label="Transmitir"
+          />
+        </button>
+      )}
+    />
+  )
+}
+
+function Fullscreen() {
+  return (
+    <FullscreenButton
+      className={item}
+      render={(attrs, state) => (
+        <button {...attrs} aria-label="Tela cheia">
+          <Labelled
+            icon={
+              state.fullscreen ? (
+                <FullscreenExitIcon />
+              ) : (
+                <FullscreenEnterIcon />
+              )
+            }
+            label="Tela cheia"
+          />
+        </button>
+      )}
+    />
   )
 }
 
@@ -538,63 +564,75 @@ const IDLE_MS = 3000
 function useFade(frame: HTMLElement | null) {
   const store = useMediaStore()
   const [idle, setIdle] = useState(false)
-  useEffect(() => {
-    if (!frame) return
-    let release: (() => void) | undefined
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const hide = () => {
-      clearTimeout(timer)
-      if (!release) return
-      release()
-      release = undefined
-      store.toggleControls(false)
-      setIdle(true)
-    }
-    const wake = () => {
-      setIdle(false)
-      if (!release) release = store.requestControlsLock()
-      clearTimeout(timer)
-      timer = setTimeout(hide, IDLE_MS)
-    }
-    const point = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') wake()
-    }
-    // A tap on a faded control only brings the controls back, as on a phone.
-    let swallow = false
-    const tapped = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') return
-      const control = (event.target as Element).closest(
-        'button,[role=slider],dialog',
-      )
-      swallow = !release && Boolean(control?.closest('[data-idle]'))
-      if (release && !control) hide()
-      else wake()
-    }
-    const clicked = (event: MouseEvent) => {
-      if (!swallow) return
-      swallow = false
-      event.preventDefault()
-      event.stopPropagation()
-    }
-    const on = [
-      ['pointermove', point],
-      ['pointerdown', point],
-      ['pointerup', tapped],
-      ['keydown', wake],
-    ] as const
-    frame.addEventListener('click', clicked, true)
-    for (const [name, listener] of on)
-      frame.addEventListener(name, listener as EventListener)
-    wake()
-    return () => {
-      for (const [name, listener] of on)
-        frame.removeEventListener(name, listener as EventListener)
-      frame.removeEventListener('click', clicked, true)
-      clearTimeout(timer)
-      release?.()
-    }
-  }, [frame, store])
+  useEffect(
+    () => (frame ? fadeControls(frame, store, setIdle) : undefined),
+    [frame, store],
+  )
   return idle
+}
+
+/** The listeners and the timer behind useFade; returns their cleanup. */
+function fadeControls(
+  frame: HTMLElement,
+  store: {
+    toggleControls: (visible: boolean) => void
+    requestControlsLock: () => () => void
+  },
+  setIdle: (idle: boolean) => void,
+) {
+  let release: (() => void) | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const hide = () => {
+    clearTimeout(timer)
+    if (!release) return
+    release()
+    release = undefined
+    store.toggleControls(false)
+    setIdle(true)
+  }
+  const wake = () => {
+    setIdle(false)
+    if (!release) release = store.requestControlsLock()
+    clearTimeout(timer)
+    timer = setTimeout(hide, IDLE_MS)
+  }
+  const point = (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') wake()
+  }
+  // A tap on a faded control only brings the controls back, as on a phone.
+  let swallow = false
+  const tapped = (event: PointerEvent) => {
+    if (event.pointerType !== 'touch') return
+    const control = (event.target as Element).closest(
+      'button,[role=slider],dialog',
+    )
+    swallow = !release && Boolean(control?.closest('[data-idle]'))
+    if (release && !control) hide()
+    else wake()
+  }
+  const clicked = (event: MouseEvent) => {
+    if (!swallow) return
+    swallow = false
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const on = [
+    ['pointermove', point],
+    ['pointerdown', point],
+    ['pointerup', tapped],
+    ['keydown', wake],
+  ] as const
+  frame.addEventListener('click', clicked, true)
+  for (const [name, listener] of on)
+    frame.addEventListener(name, listener as EventListener)
+  wake()
+  return () => {
+    for (const [name, listener] of on)
+      frame.removeEventListener(name, listener as EventListener)
+    frame.removeEventListener('click', clicked, true)
+    clearTimeout(timer)
+    release?.()
+  }
 }
 
 const shown = (element: HTMLElement) =>
@@ -670,7 +708,7 @@ function Chrome({
       >
         <TopBar details={details} episode={episode} />
         <Center />
-        <div className="pointer-events-auto flex flex-col gap-1 px-3 pb-2 @lg:px-5 @lg:pb-3">
+        <div className="pointer-events-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5">
           <Progress />
           <Row {...row} hasDetails={Boolean(details)} />
         </div>
@@ -805,64 +843,78 @@ function useVideo(player: PlayerControls, source: Source) {
   return { video, ref }
 }
 
-/** How much of the first seconds must arrive before "Carregando" reads 100%. */
-const START_SECONDS = 10
-
-/** The real step of a source that is starting: the browser is reaching the
- * file, or it has the file's header and is loading the first seconds. Null
- * once the first frame is there, or once the first seconds are: a paused
- * source (a switch, a resume) may wait for its first frame until Play. */
-function loadingStep(video: HTMLVideoElement, settled: boolean) {
-  if (video.error || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
-    return null
-  if (video.readyState < HTMLMediaElement.HAVE_METADATA) return 'Conectando'
-  if (settled) return null
-  const { buffered, currentTime, duration } = video
-  for (let i = 0; i < buffered.length; i++) {
-    if (buffered.start(i) > currentTime || buffered.end(i) < currentTime)
-      continue
-    const end = Math.min(duration || Infinity, currentTime + START_SECONDS)
-    const ahead = (buffered.end(i) - currentTime) / (end - currentTime)
-    if (ahead >= 1) return null
-    return `Carregando ${Math.round(ahead * 100)}%`
-  }
-  return 'Carregando'
-}
-
 /** The loading step until the first frame; after it, a stall is the
  * buffering spinner's. */
 function useLoading(video: HTMLVideoElement | null) {
   const [step, setStep] = useState<string | null>('Conectando')
-  useEffect(() => {
-    if (!video) return
-    const events = [
-      'loadedmetadata',
-      'progress',
-      'loadeddata',
-      'canplay',
-      'seeked',
-      'suspend',
-      'error',
-    ]
-    const stop = () => {
-      for (const name of events) video.removeEventListener(name, read)
-    }
-    // The browser stopped fetching, or landed a seek: it has what it wants.
-    function read(event?: Event) {
-      const settled = event?.type === 'suspend' || event?.type === 'seeked'
-      const next = loadingStep(video!, settled)
-      setStep(next)
-      if (!next) stop()
-    }
-    for (const name of events) video.addEventListener(name, read)
-    read()
-    return stop
-  }, [video])
+  useEffect(() => (video ? watchLoading(video, setStep) : undefined), [video])
   return step
+}
+
+/** The media events behind useLoading; returns their cleanup. */
+function watchLoading(
+  video: HTMLVideoElement,
+  setStep: (step: string | null) => void,
+) {
+  const events = [
+    'loadedmetadata',
+    'progress',
+    'loadeddata',
+    'canplay',
+    'seeked',
+    'suspend',
+    'error',
+  ]
+  const stop = () => {
+    for (const name of events) video.removeEventListener(name, read)
+  }
+  // The browser stopped fetching, or landed a seek: it has what it wants.
+  function read(event?: Event) {
+    const settled = event?.type === 'suspend' || event?.type === 'seeked'
+    const next = loadingStep(video, settled)
+    setStep(next)
+    if (!next) stop()
+  }
+  for (const name of events) video.addEventListener(name, read)
+  read()
+  return stop
 }
 
 const frameClass =
   '@container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
+
+/** What the page puts over the picture, as the next episode's countdown. */
+function Overlay({ children }: { children: ReactNode }) {
+  if (!children) return null
+  return (
+    <div className="absolute right-4 bottom-32 z-30 w-[22rem] max-w-[calc(100%-2rem)]">
+      {children}
+    </div>
+  )
+}
+
+/** The loading screen until the first frame, then the buffering spinner. */
+function Loading({
+  step,
+  details,
+}: {
+  step: string | null
+  details: Props['details']
+}) {
+  if (step)
+    return (
+      <LoadingScreen
+        title={details?.title}
+        backdrop={details?.backdrop ?? details?.poster}
+        step={step}
+      />
+    )
+  return (
+    <BufferingIndicator className="pointer-events-none absolute inset-0 z-10 hidden place-items-center data-visible:grid">
+      <SpinnerIcon className="size-12 animate-spin text-brand" />
+    </BufferingIndicator>
+  )
+}
 
 function Skin(props: Props) {
   const { source, player, details, episode, overlay, next } = props
@@ -886,17 +938,7 @@ function Skin(props: Props) {
             />
           )}
           <GoogleCast />
-          {step ? (
-            <LoadingScreen
-              title={details?.title}
-              backdrop={details?.backdrop ?? details?.poster}
-              step={step}
-            />
-          ) : (
-            <BufferingIndicator className="pointer-events-none absolute inset-0 z-10 hidden place-items-center data-visible:grid">
-              <SpinnerIcon className="size-12 animate-spin text-brand" />
-            </BufferingIndicator>
-          )}
+          <Loading step={step} details={details} />
           <Chrome
             frame={frame}
             panel={Boolean(panel)}
@@ -908,11 +950,7 @@ function Skin(props: Props) {
               setPanel(kind)
             }}
           />
-          {overlay && (
-            <div className="absolute right-4 bottom-32 z-30 w-[22rem] max-w-[calc(100%-2rem)]">
-              {overlay}
-            </div>
-          )}
+          <Overlay>{overlay}</Overlay>
           {panel && (
             <Panel
               kind={panel}

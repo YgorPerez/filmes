@@ -206,16 +206,8 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
   await snap(page, info, 'switched', video.locator('..'))
 })
 
-test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
-  page,
-}, info) => {
-  await page.clock.install()
-  await loginAsBruno(page)
-  await page.goto('/filme/tt9000101')
-  const start = page.getByRole('button', {
-    name: /Assistir filme|Continuar de/,
-  })
-  await reactHydrated(start)
+/** Holds the next source lookup until the returned function lets it go. */
+async function holdResolver(page: Page) {
   let answer = () => {}
   const held = new Promise<void>((resolve) => (answer = resolve))
   await page.route(
@@ -226,6 +218,20 @@ test('the player says the real step while loading, fades its controls after 3 s 
     },
     { times: 1 },
   )
+  return answer
+}
+
+test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
+  page,
+}, info) => {
+  await page.clock.install()
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const answer = await holdResolver(page)
   await start.click()
   const step = page.getByRole('status').filter({ hasText: 'Procurando fonte' })
   await expect(step).toBeVisible()
