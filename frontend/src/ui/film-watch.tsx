@@ -4,11 +4,11 @@ import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import {
   usePlayer,
+  useCountdown,
   useViewing,
   type FilmPlayerProps,
   type Source,
 } from '@filmes/finder/web-player'
-import { useEffect, useEffectEvent } from 'react'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { brDay } from '#/content/form-fields'
@@ -154,13 +154,7 @@ function WatchDate({ watch }: { watch: FilmPageWatch }) {
 export function FilmPlayer(props: FilmPlayerProps) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
-  const startEpisode = useEffectEvent(() => {
-    if (props.episode) void player.play(0)
-  })
-  useEffect(() => {
-    startEpisode()
-  }, [])
-  const { source, play, position, track, save, attach } = player
+  const { source, play, track, save, attach } = player
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
@@ -179,20 +173,23 @@ export function FilmPlayer(props: FilmPlayerProps) {
           playsInline
           src={source.url}
           ref={attach}
-          onLoadedMetadata={(event) => {
-            const video = event.currentTarget
-            video.currentTime = position.current
-            if (player.resume.current)
-              void video.play().catch(() => video.focus())
-          }}
+          onLoadedMetadata={(event) => player.loaded(event.currentTarget)}
           onTimeUpdate={(event) => track(event.currentTarget)}
           onPlay={player.started}
           onPause={(event) => save(event.currentTarget)}
           onSeeked={(event) => {
             if (event.currentTarget.paused) save(event.currentTarget)
           }}
-          onEnded={(event) => save(event.currentTarget)}
+          onEnded={(event) => player.end(event.currentTarget)}
+          onSeeking={player.seeking}
           onError={() => void play(source.next, true)}
+        />
+      )}
+      {player.ended && source?.nextEpisode && props.advance && (
+        <NextEpisode
+          next={source.nextEpisode}
+          autoplay={profile.autoplay}
+          advance={props.advance}
         />
       )}
       <SourceActions
@@ -306,6 +303,35 @@ function SourceChoices({
           Tentar novamente
         </Button>
       )}
+    </div>
+  )
+}
+
+function NextEpisode({
+  next,
+  autoplay,
+  advance,
+}: {
+  next: NonNullable<Source['nextEpisode']>
+  autoplay: boolean
+  advance: (id: string) => void
+}) {
+  const { seconds, cancel, start } = useCountdown(next, autoplay, advance)
+  const running = seconds > 0
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p role="status">
+        Próximo episódio{running ? ' em ' + seconds + ' s' : ''} · {next.code} ·{' '}
+        {next.title}
+      </p>
+      {running && (
+        <Button variant="secondary" onClick={cancel}>
+          Cancelar
+        </Button>
+      )}
+      <Button variant="quiet" onClick={start}>
+        Reproduzir agora {next.code}
+      </Button>
     </div>
   )
 }

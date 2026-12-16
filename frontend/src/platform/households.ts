@@ -56,6 +56,7 @@ import {
   tvDebrid,
   playbackCredential,
   showEpisodes,
+  unambiguousEpisodes,
   markEpisodes,
   requestToday,
   tvSession,
@@ -1660,6 +1661,29 @@ function sourcesForQuality(sources: PlaybackSource[], quality?: number) {
     : sources.filter((source) => source.quality === quality)
 }
 
+async function successor(
+  engine: Engine,
+  request: NonNullable<ReturnType<typeof playbackRequest>>,
+  credential: PlaybackCredential,
+) {
+  const { film, household, season, episode } = request
+  if (!season || !episode) return
+  const result = await engine.run(showEpisodes({ show: film }))
+  if (result.exitCode !== 0) return
+  const list = unambiguousEpisodes(result.output.episodes)
+  const at = list.findIndex((e) => e.season === season && e.number === episode)
+  if (at < 0) return
+  const available = episodeAvailability()
+  return list
+    .slice(at + 1)
+    .find(
+      (e) =>
+        e.season &&
+        e.number &&
+        available(household, film, e.season, e.number, credential),
+    )
+}
+
 async function resolvePlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -1692,6 +1716,9 @@ async function resolvePlayback(
     choices,
     from,
     playbackSelection(choices, body, resolution),
+    body.successor === true
+      ? await successor(engine, request, access.output)
+      : undefined,
     async (key) => {
       const current = await authorizePlayback()
       if (current.exitCode !== 0) return playbackDenied(current.output.error)
@@ -1747,6 +1774,7 @@ async function nextSource(
   choices: PlaybackChoices,
   from: number,
   { resolution, sources, qualities }: ReturnType<typeof playbackSelection>,
+  nextEpisode: Awaited<ReturnType<typeof successor>>,
   revalidate: (key: string) => Promise<Response | null>,
 ) {
   const signal = AbortSignal.timeout(8000)
@@ -1769,6 +1797,7 @@ async function nextSource(
       return response({
         url,
         next: source.next,
+        nextEpisode,
         sources,
         qualities,
         resolution:

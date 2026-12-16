@@ -603,3 +603,35 @@ export async function administrationDevices(fixture: Fixture) {
     approve(code, tv.id, tvOwner, undefined, person)
   return { tv, phone, api, send, start, confirm, approve, expire, engine }
 }
+
+export async function episodeResolver(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const film = 'tt9050701'
+  const first = { ...direct, film, season: 1, episode: 2 }
+  const last = { ...direct, film, season: 2, episode: 2 }
+  sources(first, ...unavailableEpisodes(film), last)
+  const resolve = async (target: typeof first) =>
+    (
+      await api('resolver', deviceToken, {
+        household: tvCasa,
+        film,
+        season: target.season,
+        episode: target.episode,
+        attendees: ['bruno'],
+        successor: true,
+      })
+    ).json()
+  return { resolve, first, last }
+}
+
+export async function saveNextPosition(
+  f: Fixture,
+  token: string,
+  show: string,
+) {
+  const both = ['iara', 'bruno']
+  const next = { episode: 'tt9050714', season: 2, number: 2 }
+  const saved = await f.ok(tvPosition(token, both, show, 23000, [0, 0], next))
+  const read = tvPosition(token, both, show, undefined, undefined, next)
+  return async () => expect(await f.ok(read)).toEqual(saved)
+}

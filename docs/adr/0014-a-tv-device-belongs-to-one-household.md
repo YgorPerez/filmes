@@ -148,6 +148,14 @@ Keep the latest Casa roster separate from the last known protection of each libr
 
 ## Episode playback position (#1860)
 
-Use the film position endpoint and add `season`, `episode` (positive ordinal) and `episodeId` (IMDb id), with the series IMDb id in `film`. All three must identify the same unambiguous catalog entry. One revision per viewer and series prevents a delayed pause in the previous episode from replacing the next one. The first viewer supplies the position only for the requested episode and Casa.
+Use the film position endpoint and add `season`, `episode` (positive ordinal) and `episodeId` (IMDb id), with the series IMDb id in `film`. All three must identify the same unambiguous catalog entry. One revision per viewer and series prevents a delayed pause in the previous episode from replacing the next one. The designated chooser supplies the position only for the requested episode and Casa.
 
 Send `completed: true` with position zero when the player reaches the viewing threshold. A seek back to zero leaves the episode open. The same transaction records the episode once for each viewer. The shelf finds the next numbered episode with a configured source in that Casa, skipping ambiguous ordinals. With no successor the series leaves the shelf. A reconnect retries player-confirmed state against the last acknowledged revisions. A conflict requires reopening playback. Downloaded files retain their separate offline queue.
+
+## Next episode (#1861)
+
+The designated chooser's playback profile supplies `autoplay`, enabled by default. A personal Conta or keeper changes it under Meu gosto → Áudio e legendas. The device retains the last setting per profile for local playback, separate from PIN proofs. Offline advancement checks the unlocked library again before opening the file.
+
+With `successor: true`, an episode resolution includes `nextEpisode` only for an unambiguous later episode with an authorized source in this Casa. The field carries catalog metadata. Starting that episode still requires a fresh resolution and position read. Completion at the watch threshold only updates history. Actual playback end offers ten seconds to cancel, or just a manual action when disabled.
+
+A TV with an offer reports `countdown: true` while counting and `false` for manual next. Only an approved controller with a fresh sample can send `cancel` while counting or `next` for either offer. Expiry and manual commands consume the same offer on the Android main thread. Normal transport controls resume with the next prepared player or a replay.

@@ -4,6 +4,7 @@ export type Playback = {
   playing: boolean
   position: number
   duration: number
+  countdown?: boolean
   source?: number
   nonce: string
 }
@@ -30,7 +31,10 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       send({ type: 'start', film, nonce: ready })
       ready = undefined
     },
-    command(type: 'play' | 'pause' | 'seek', position?: number) {
+    command(
+      type: 'play' | 'pause' | 'seek' | 'cancel' | 'next',
+      position?: number,
+    ) {
       const current = state()
       if (!current) return
       last = undefined
@@ -66,6 +70,15 @@ export function playbackButtons(
   state: Playback,
   remote: ReturnType<typeof liveController>,
 ) {
+  if (state.countdown !== undefined) {
+    const next = {
+      label: 'Próximo episódio',
+      run: () => remote.command('next'),
+    }
+    return state.countdown
+      ? [{ label: 'Cancelar', run: () => remote.command('cancel') }, next]
+      : [next]
+  }
   return [
     {
       label: 'Voltar 10 s',
@@ -87,11 +100,17 @@ export function playbackButtons(
 }
 
 export function playbackStatus({
+  countdown,
   playing,
   position,
   duration,
   source,
-}: Pick<Playback, 'playing' | 'position' | 'duration' | 'source'>) {
+}: Pick<
+  Playback,
+  'countdown' | 'playing' | 'position' | 'duration' | 'source'
+>) {
+  if (countdown !== undefined)
+    return countdown ? 'Próximo episódio em instantes' : 'Episódio encerrado'
   return (
     (playing ? 'Em reprodução' : 'Em pausa') +
     ' · ' +

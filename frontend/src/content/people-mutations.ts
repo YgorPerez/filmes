@@ -155,18 +155,7 @@ const audioProfileMutation = createServerFn({ method: 'POST' })
   .validator(audioProfileInput.decode)
   .handler(async ({ data }) => {
     const { serveAudioProfile } = await import('#/platform/people')
-    return serveAudioProfile({
-      ...requestContext(),
-      data: {
-        person: data.person ?? '',
-        preferredAudioLanguage: data.preferredAudioLanguage ?? '',
-        fallbackAudioLanguage: data.fallbackAudioLanguage ?? '',
-        subtitleLanguage: data.subtitleLanguage ?? '',
-        subtitlesOnlyWhenAudioDiffers: data.subtitlesOnlyWhenAudioDiffers ?? '',
-        subtitleSize: data.subtitleSize ?? '',
-        subtitleStyle: data.subtitleStyle ?? '',
-      },
-    })
+    return serveAudioProfile({ ...requestContext(), data })
   })
 export const audioProfileSubmit = submit(
   audioProfileMutation,

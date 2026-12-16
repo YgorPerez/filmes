@@ -101,7 +101,7 @@ function AudioProfilePage({
   return (
     <Screen
       title={title}
-      lead="O Finder TV usa estas preferências quando escolhe o áudio e as legendas para você."
+      lead="Suas preferências valem no navegador, no celular e na TV."
       back={back}
     >
       {done && <PlainNotice>Preferências salvas.</PlainNotice>}
@@ -118,6 +118,7 @@ function AudioProfilePage({
       >
         {(busy) => (
           <>
+            <EpisodeSection values={values} />
             <AudioSection values={values} />
             <SubtitleSection values={values} />
             <Submit variant="primary" disabled={busy}>
@@ -128,6 +129,27 @@ function AudioProfilePage({
       </ValidatedForm>
       <PinSettings profile={profile} />
     </Screen>
+  )
+}
+
+function EpisodeSection({ values }: { values: PlaybackProfile }) {
+  return (
+    <Section
+      id="episodios"
+      title="Episódios"
+      lead="Você tem 10 segundos para cancelar antes de começar o próximo episódio."
+    >
+      <label className="flex items-start gap-3 text-body text-ink">
+        <input
+          type="checkbox"
+          name="reproducao-automatica"
+          value="sim"
+          defaultChecked={values.autoplay}
+          className="mt-1 size-5 shrink-0 accent-ink"
+        />
+        Reproduzir o próximo episódio automaticamente
+      </label>
+    </Section>
   )
 }
 

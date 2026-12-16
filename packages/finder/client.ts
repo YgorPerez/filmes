@@ -11,6 +11,7 @@ export type Profile = {
     preferredAudioLanguage: string
     fallbackAudioLanguage: string
     subtitleLanguage: string
+    autoplay: boolean
     subtitlesOnlyWhenAudioDiffers: boolean
     subtitleSize: string
     subtitleStyle: string

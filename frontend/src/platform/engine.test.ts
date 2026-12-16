@@ -54,6 +54,7 @@ import {
   householdRequests,
   tvPairingSetup,
   pairedDevice,
+  saveNextPosition,
   protectedPair,
   playback,
   direct,
@@ -62,6 +63,7 @@ import {
   episodeReport,
   recordedEpisode,
   unavailableEpisodes,
+  episodeResolver,
   seriesWithTwoHouses,
   premiumizePlayback,
   phoneResolutions,
@@ -2695,8 +2697,10 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
   const wrong = await report(['iara'], deviceToken, 'tt9000301')
   expect(wrong.status).toBe(400)
   expect(await series('iara')).toBeUndefined()
-  expect((await report(['iara', 'bruno'])).status).toBe(200)
-  expect((await report(['iara', 'bruno'])).status).toBe(200)
+  const checkPosition = await saveNextPosition(fixture, deviceToken, show)
+  for (let i = 0; i < 2; i++)
+    expect((await report(['iara', 'bruno'])).status).toBe(200)
+  await checkPosition()
   for (const person of ['iara', 'bruno'])
     expect(await series(person)).toMatchObject({
       watched: 1,
@@ -2901,4 +2905,12 @@ test('Casa administration returns only to the personal Conta and PIN destination
   expect(loginBack('/meu-gosto/conta')).toBe('/meu-gosto/conta')
   expect(loginBack('/meu-gosto/audio#pin')).toBe('/meu-gosto/audio#pin')
   expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
+})
+
+test('Finder TV: the resolver offers only the next authorized episode across seasons', async () => {
+  const { resolve, first, last } = await episodeResolver(useFixture())
+  expect(await resolve(first)).toMatchObject({
+    nextEpisode: { episode: 'tt9050714', code: 'T2E2' },
+  })
+  expect(await resolve(last)).not.toHaveProperty('nextEpisode')
 })

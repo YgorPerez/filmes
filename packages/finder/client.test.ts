@@ -23,6 +23,7 @@ const profile = {
     preferredAudioLanguage: 'pt-BR',
     fallbackAudioLanguage: 'en',
     subtitleLanguage: 'pt-BR',
+    autoplay: true,
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'small',
     subtitleStyle: 'yellow',
@@ -1021,4 +1022,38 @@ await test('a delayed Conta confirmation cannot use a new grant after leaving th
     assert.deepEqual(commands, ['history'])
     assert.equal(exits, 1)
   }
+})
+
+await test('remote offers cancellation only during countdown and spends the next command once', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const state = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    playing: false,
+    position: 60000,
+    duration: 60000,
+    nonce: 'end',
+    countdown: true,
+  }
+  remote.receive(state)
+  const buttons = playbackButtons(state, remote)
+  assert.deepEqual(
+    buttons.map((b) => b.label),
+    ['Cancelar', 'Próximo episódio'],
+  )
+  buttons[0].run()
+  remote.receive({ ...state, nonce: 'manual', countdown: false })
+  const manual = playbackButtons({ ...state, countdown: false }, remote)
+  assert.deepEqual(
+    manual.map((b) => b.label),
+    ['Próximo episódio'],
+  )
+  manual[0].run()
+  manual[0].run()
+  assert.deepEqual(sent, [
+    { type: 'cancel', nonce: 'end' },
+    { type: 'next', nonce: 'manual' },
+  ])
 })
