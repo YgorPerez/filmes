@@ -1,13 +1,10 @@
-import { useEffect, useState, useId } from 'react'
-import { Sheet } from './ds/sheet'
-import { TmdbImage } from './ds/tmdb-image'
+import { lazy, Suspense } from 'react'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import {
   usePlayer,
-  mediaTracks,
   useCountdown,
   useViewing,
   torrentLabel,
@@ -178,186 +175,42 @@ export function EpisodeAction({
   )
 }
 
-function TrackPanel({ video }: { video: HTMLVideoElement }) {
-  const id = useId()
-  function refresh() {
-    setTracks(mediaTracks(video, refresh))
-  }
-  const [tracks, setTracks] = useState(() => mediaTracks(video, refresh))
-  useEffect(() => tracks.subscribe(), [tracks])
-  return (
-    <div className="flex flex-col gap-6">
-      {(['audio', 'subtitles'] as const).map((kind) => (
-        <fieldset key={kind}>
-          <legend className="mb-2 text-title-s">
-            {kind === 'audio' ? 'Áudio' : 'Legendas'}
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {tracks[kind].map((item, index) => (
-              <Option
-                key={item.id}
-                type="radio"
-                name={id + kind}
-                value={String(index)}
-                checked={item.selected}
-                onChange={() => item.choose()}
-              >
-                {item.label}
-              </Option>
-            ))}
-            {!tracks[kind].length && (
-              <p className="text-body-m text-fg-2">
-                {kind === 'audio'
-                  ? 'O navegador não oferece outras faixas de áudio nesta fonte.'
-                  : 'Nenhuma legenda disponível nesta fonte.'}
-              </p>
-            )}
-          </div>
-        </fieldset>
-      ))}
-    </div>
-  )
-}
-
-function PlaybackDetails({
-  details,
-  episode,
-}: {
-  details: NonNullable<FilmPlayerProps['details']>
-  episode: FilmPlayerProps['episode']
-}) {
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-end gap-4">
-        {details.poster && (
-          <TmdbImage
-            src={details.poster}
-            alt=""
-            kind="poster"
-            sizes="150px"
-            className="w-1/3 rounded-md object-cover"
-          />
-        )}
-        <div>
-          <h2 className="text-title-m">{details.title}</h2>
-          <p className="text-body-m text-fg-2">
-            {[
-              details.year,
-              details.duration,
-              details.imdbRating && 'IMDb ' + details.imdbRating,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        </div>
-      </div>
-      {episode && (
-        <p className="text-title-s">
-          {[episode.code, details.episodeTitle].filter(Boolean).join(' · ')}
-        </p>
-      )}
-      {details.genres?.length ? (
-        <p className="text-caption text-fg-2">{details.genres.join(' · ')}</p>
-      ) : null}
-      {details.synopsis && <p className="text-body-m">{details.synopsis}</p>}
-    </div>
-  )
-}
-
-function PlaybackTools({
-  player,
-  details,
-  episode,
-}: {
-  player: ReturnType<typeof usePlayer>
-  details: FilmPlayerProps['details']
-  episode: FilmPlayerProps['episode']
-}) {
-  const [panel, show] = useState<'tracks' | 'details'>()
-  const video = panel && player.video()
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Button variant="secondary" onClick={() => show('tracks')}>
-        <InlineIcon name="sliders" className="size-[18px]" />
-        Áudio e legendas
-      </Button>
-      {details && (
-        <Button variant="secondary" onClick={() => show('details')}>
-          <InlineIcon name="info" className="size-[18px]" />
-          Detalhes
-        </Button>
-      )}
-      <Sheet
-        open={panel === 'tracks'}
-        title="Áudio e legendas"
-        onClose={() => show(undefined)}
-      >
-        {video && panel === 'tracks' && <TrackPanel video={video} />}
-      </Sheet>
-      {details && (
-        <Sheet
-          size="tall"
-          open={panel === 'details'}
-          title={episode ? 'Detalhes da série' : 'Detalhes do filme'}
-          onClose={() => show(undefined)}
-        >
-          {panel === 'details' && (
-            <PlaybackDetails details={details} episode={episode} />
-          )}
-        </Sheet>
-      )}
-    </div>
-  )
-}
+// The skin (#1939) and its engines load only when a source arrives to play.
+const FinderPlayer = lazy(() => import('./finder-player'))
 
 export function FilmPlayer(props: FilmPlayerProps) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
-  const { source, play, track, save, attach } = player
+  const { source } = player
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
       {source && !player.failure?.mediaFailed && (
-        <video
-          key={source.next}
-          className="w-full rounded-md"
-          aria-label={
-            props.episode
-              ? 'Reprodução de ' + props.episode.code
-              : 'Reprodução do filme'
+        <Suspense
+          fallback={
+            <div className="aspect-video w-full rounded-md bg-sunken" />
           }
-          data-subtitle-style={profile.subtitleStyle}
-          data-subtitle-size={profile.subtitleSize}
-          controls
-          playsInline
-          src={source.url}
-          ref={attach}
-          onLoadedMetadata={(event) => player.loaded(event.currentTarget)}
-          onTimeUpdate={(event) => track(event.currentTarget)}
-          onPlay={player.started}
-          onPause={(event) => save(event.currentTarget)}
-          onSeeked={(event) => {
-            if (event.currentTarget.paused) save(event.currentTarget)
-          }}
-          onEnded={(event) => player.end(event.currentTarget)}
-          onSeeking={player.seeking}
-          onError={() => void play(source.next, true)}
-        />
-      )}
-      {source && !player.failure?.mediaFailed && (
-        <PlaybackTools
-          key={'tools' + source.next}
-          player={player}
-          details={props.details}
-          episode={props.episode}
-        />
-      )}
-      {player.ended && source?.nextEpisode && props.advance && (
-        <NextEpisode
-          next={source.nextEpisode}
-          autoplay={profile.autoplay}
-          advance={props.advance}
-        />
+        >
+          <FinderPlayer
+            key={source.next}
+            source={source}
+            player={player}
+            profile={profile}
+            details={props.details}
+            episode={props.episode}
+            overlay={
+              player.ended &&
+              source.nextEpisode &&
+              props.advance && (
+                <NextEpisode
+                  next={source.nextEpisode}
+                  autoplay={profile.autoplay}
+                  advance={props.advance}
+                />
+              )
+            }
+          />
+        </Suspense>
       )}
       <SourceActions
         player={player}
@@ -397,7 +250,9 @@ function SourceActions({
                 : 'Assistir filme'}
         </Button>
       ) : (
-        <SourceChoices player={player} source={source} />
+        failure?.mediaFailed && (
+          <SourceChoices player={player} source={source} />
+        )
       )}
       {failure && <SourceFailure failure={failure} />}
     </>
@@ -495,6 +350,8 @@ function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
   )
 }
 
+/** The browser could not open the file: the player is gone, so the other
+ * sources wait here. While it plays, they are in the player's side panel. */
 function SourceChoices({
   player,
   source,
@@ -502,38 +359,23 @@ function SourceChoices({
   player: ReturnType<typeof usePlayer>
   source: Source
 }) {
-  const { pending, failure, play } = player
+  const { pending, play } = player
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      {!failure?.mediaFailed && (
-        <span className="text-caption text-fg-2">Fonte {source.next}</span>
-      )}
-      {source.sources.length > 1 && (
-        <details key={source.next}>
-          <summary className={buttonClass({ variant: 'quiet' })}>
-            Trocar fonte
-          </summary>
-          <div className="flex flex-wrap gap-2">
-            {source.sources
-              .filter((n) => failure?.mediaFailed || n !== source.next)
-              .map((n) => (
-                <Button
-                  key={n}
-                  variant="secondary"
-                  disabled={pending}
-                  onClick={() => void play(n - 1)}
-                >
-                  Fonte {n}
-                </Button>
-              ))}
-          </div>
-        </details>
-      )}
-      {failure?.mediaFailed && (
-        <Button variant="quiet" disabled={pending} onClick={() => void play(0)}>
-          Tentar novamente
-        </Button>
-      )}
+    <div className="flex flex-wrap items-center gap-2">
+      {source.sources.length > 1 &&
+        source.sources.map((n) => (
+          <Button
+            key={n}
+            variant="secondary"
+            disabled={pending}
+            onClick={() => void play(n - 1)}
+          >
+            Fonte {n}
+          </Button>
+        ))}
+      <Button variant="quiet" disabled={pending} onClick={() => void play(0)}>
+        Tentar novamente
+      </Button>
     </div>
   )
 }
@@ -550,19 +392,27 @@ function NextEpisode({
   const { seconds, cancel, start } = useCountdown(next, autoplay, advance)
   const running = seconds > 0
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <p role="status">
-        Próximo episódio{running ? ' em ' + seconds + ' s' : ''} · {next.code} ·{' '}
-        {next.title}
+    <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
+      <p role="status" className="flex flex-col">
+        <span className="text-caption text-fg-2">
+          Próximo episódio{running ? ' em ' + seconds + ' s' : ''}
+        </span>
+        <span className="text-title-s">
+          {next.code} · {next.title}
+        </span>
       </p>
-      {running && (
-        <Button variant="secondary" onClick={cancel}>
-          Cancelar
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={start}>
+          <InlineIcon name="play" className="size-[18px]" />
+          Reproduzir agora
+          <span className="sr-only"> {next.code}</span>
         </Button>
-      )}
-      <Button variant="quiet" onClick={start}>
-        Reproduzir agora {next.code}
-      </Button>
+        {running && (
+          <Button variant="secondary" onClick={cancel}>
+            Cancelar
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

@@ -38,6 +38,9 @@ catalog:
 # list and fails the install.
 allowBuilds:
   esbuild: true
+  # JASSUB's font list (#1939): its postinstall only refreshes from Google
+  # Fonts the fonts.json the package already ships.
+  lfa-ponyfill: false
 
 # A single Vite and a single Vitest in the workspace, the Vite+ ones, so the
 # app, the plugins and `vp test` see the same copy. Two Vites break TanStack

@@ -182,13 +182,10 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
     v.textTracks[0]!.mode = 'showing'
   })
   await snap(page, info, 'before-choice', video.locator('..'))
-  await page.getByText('Trocar fonte', { exact: true }).click()
-  const choice = page.getByRole('button', { name: 'Fonte 2' })
-  await expect(choice).toBeVisible()
-  await snap(page, info, 'choices', video.locator('..'))
-  await choice.click()
-  await expect(choice).toHaveCount(0)
-  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await switchSource(page, () =>
+    snap(page, info, 'choices', video.locator('..')),
+  )
+  await choosePlaying(page)
   await expect
     .poll(() =>
       video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
@@ -356,6 +353,30 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   ).toBeVisible()
 })
 
+/** The player's side panel offers the other sources (#1939). */
+async function switchSource(page: Page, shown?: () => Promise<void>) {
+  await page.getByRole('button', { name: 'Áudio, legendas e fonte' }).click()
+  const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+  await expect(panel.getByRole('radio', { name: /Fonte 1/ })).toBeChecked()
+  await shown?.()
+  await panel.getByRole('radio', { name: /Fonte 2/ }).click()
+}
+
+/** The new source plays in a new player, whose panel has it checked. */
+async function choosePlaying(page: Page) {
+  const button = page.getByRole('button', { name: 'Áudio, legendas e fonte' })
+  const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+  // A fallback after a media error swaps the player on its own time.
+  await expect(async () => {
+    if (!(await panel.count())) await button.click()
+    await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toBeChecked({
+      timeout: 1000,
+    })
+  }).toPass()
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+}
+
 async function startGroupFilm(
   page: Page,
   selection: Awaited<ReturnType<typeof chooseGroupFilm>>,
@@ -447,11 +468,9 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     .toBeGreaterThan(0)
   await pauseSharedEpisode(page, video)
   await snap(page, info, 'casa-player')
-  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
-  const details = page.getByRole('dialog', { name: 'Detalhes da série' })
-  await expect(details.getByText('T2E1 · Linha Nova')).toBeVisible()
-  await snap(page, info, 'series-info')
-  await page.keyboard.press('Escape')
+  // The pause screen says what is playing, over the picture.
+  await expect(playerText(page, 'T2E1 · Linha Nova')).toBeVisible()
+  await snap(page, info, 'series-info', video.locator('..'))
   await expect(video).toHaveJSProperty('currentTime', 17)
   const wrong = await page.request.post('/api/casa/posicao', {
     headers: { origin },
@@ -515,9 +534,8 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await snap(page, info, 'group-rating')
   const second = page.getByRole('group', { name: 'Nota de Teo' })
   await page.getByRole('button', { name: 'Pular nota' }).click()
-  await page.getByText('Trocar fonte', { exact: true }).click()
-  await page.getByRole('button', { name: 'Fonte 2' }).click()
-  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await switchSource(page)
+  await choosePlaying(page)
   await expect
     .poll(() =>
       video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
@@ -757,13 +775,16 @@ test('a failed manual switch keeps the working source without handoff', async ({
     (route) => route.fulfill({ status: 404 }),
     { times: 1 },
   )
-  await page.getByText('Trocar fonte', { exact: true }).click()
-  const choice = page.getByRole('button', { name: 'Fonte 2' })
+  await page.getByRole('button', { name: 'Áudio, legendas e fonte' }).click()
+  const choice = page
+    .getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+    .getByRole('radio', { name: /Fonte 2/ })
   await choice.click()
   await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
   await expect(video).toHaveJSProperty('paused', false)
   await expect(video).toHaveJSProperty('videoHeight', 48)
+  await expect(choice).not.toBeChecked()
   await choice.click()
   await expect(video).toHaveJSProperty('videoHeight', 96)
 })
@@ -893,7 +914,7 @@ test('a media error after playback keeps the pause and manual subtitles', async 
     await changed
     v.src = 'data:video/webm,broken'
   })
-  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await choosePlaying(page)
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('subtitles', 'English', 'en')
     v.addTextTrack('subtitles', 'Português', 'pt-BR')
@@ -909,15 +930,64 @@ test('a media error after playback keeps the pause and manual subtitles', async 
     .toEqual([true, 13, 'showing'])
 })
 
+/** Two audio tracks, English on, as a remuxed source has: the browser's own
+ * list is empty for the fixture. */
+function stubAudioTracks(page: Page) {
+  return page.addInitScript(() => {
+    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
+    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
+      get(this: HTMLVideoElement) {
+        if (!lists.has(this))
+          lists.set(
+            this,
+            Object.assign(new EventTarget(), {
+              length: 2,
+              0: {
+                id: 'en',
+                kind: 'main',
+                label: '',
+                language: 'en',
+                enabled: true,
+              },
+              1: {
+                id: 'pt',
+                kind: 'translation',
+                label: '',
+                language: 'pt',
+                enabled: false,
+              },
+              [Symbol.iterator]: Array.prototype[Symbol.iterator],
+              getTrackById(this: ArrayLike<{ id: string }>, id: string) {
+                return Array.from(this).find((t) => t.id === id) ?? null
+              },
+            }),
+          )
+        return lists.get(this)
+      },
+    })
+  })
+}
+
+const playerText = (page: Page, text: string) =>
+  page.getByRole('group', { name: 'Reprodutor de mídia' }).getByText(text)
+
+/** Plays another source from the panel: the new player has it checked. */
+async function chooseSource(page: Page, name: string) {
+  const open = page.getByRole('button', { name: 'Áudio, legendas e fonte' })
+  const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+  await open.click()
+  await panel.getByRole('radio', { name: new RegExp(name) }).click()
+  await expect(panel).toHaveCount(0)
+  await open.click()
+  await expect(
+    panel.getByRole('radio', { name: new RegExp(name) }),
+  ).toBeChecked()
+  await page.keyboard.press('Escape')
+}
+
 function playbackTracks(page: Page) {
   const video = page.getByLabel('Reprodução do filme')
-  async function switchSource(name: string) {
-    await page.getByText('Trocar fonte', { exact: true }).click()
-    const choice = page.getByRole('button', { name })
-    await choice.click()
-    await expect(choice).toHaveCount(0)
-    await expect(page.getByText(name, { exact: true })).toBeVisible()
-  }
+  const switchSource = (name: string) => chooseSource(page, name)
   async function addSubtitles() {
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
@@ -958,52 +1028,29 @@ async function verifyPlaybackPanels(
 ) {
   const video = page.getByLabel('Reprodução do filme')
   const paused = await video.evaluate((v: HTMLVideoElement) => v.paused)
-  const tracks = page.getByRole('button', { name: 'Áudio e legendas' })
+  const tracks = page.getByRole('button', { name: 'Áudio, legendas e fonte' })
   await tracks.click()
-  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
-  await snap(page, info, 'tracks')
-  await panel
-    .getByRole('radio', { name: /português/i })
-    .first()
-    .check()
+  const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+  await snap(page, info, 'tracks', video.locator('..'))
+  const audio = panel.getByRole('group', { name: 'Áudio' })
+  await audio.getByRole('radio', { name: /português/i }).check()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
     .toBe('disabled')
-  await panel.getByRole('radio', { name: /inglês/i }).check()
+  await audio.getByRole('radio', { name: /inglês/i }).check()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
     .toBe('showing')
   await page.keyboard.press('Escape')
   await expect(tracks).toBeFocused()
-  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
-  await expect(
-    page.getByRole('dialog', { name: 'Detalhes do filme' }),
-  ).toBeVisible()
-  await snap(page, info, 'film-info')
-  await page.keyboard.press('Escape')
+  await snap(page, info, 'film-info', video.locator('..'))
   await expect(video).toHaveJSProperty('paused', paused)
 }
 
 test('automatic subtitles follow audio across sources until manually enabled or disabled', async ({
   page,
 }, info) => {
-  await page.addInitScript(() => {
-    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
-    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
-      get(this: HTMLVideoElement) {
-        if (!lists.has(this))
-          lists.set(
-            this,
-            Object.assign(new EventTarget(), {
-              length: 2,
-              0: { language: 'en', enabled: true },
-              1: { language: 'pt', enabled: false },
-            }),
-          )
-        return lists.get(this)
-      },
-    })
-  })
+  await stubAudioTracks(page)
   await loginAsBruno(page)
   await page.goto('/filme/tt9000102')
   const start = page.getByRole('button', {
@@ -1100,13 +1147,9 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
-  await expect(season.getByText('Fonte 2', { exact: true })).toBeVisible()
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  await season.getByText('Trocar fonte', { exact: true }).click()
-  const firstSource = season.getByRole('button', { name: 'Fonte 1' })
-  await firstSource.click()
-  await expect(firstSource).toHaveCount(0)
-  await expect(season.getByText('Fonte 1', { exact: true })).toBeVisible()
+  await choosePlaying(page)
+  await chooseSource(page, 'Fonte 1')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
     .toBeGreaterThan(0)
