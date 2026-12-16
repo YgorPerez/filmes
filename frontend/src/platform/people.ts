@@ -1207,19 +1207,8 @@ function writeFact(
         added,
       )
     case 'seen': {
-      const { film, rating, source, watched } = action
-      return map(
-        run(
-          personSeen({
-            ...by,
-            film,
-            rating,
-            source,
-            ...(watched !== undefined && { watched }),
-          }),
-        ),
-        added,
-      )
+      const { kind: _kind, ...watch } = action
+      return map(run(personSeen({ ...by, ...watch })), added)
     }
     case 'veto': {
       const { text, target, group } = action

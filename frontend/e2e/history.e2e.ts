@@ -11,6 +11,7 @@ import {
   loginAs,
   notice,
   openVia,
+  reactHydrated,
   snap,
   test,
 } from './support'
@@ -29,6 +30,9 @@ test('a Nota is a watch she edits and removes in her Histórico', async ({
 
   // A Nota on the film's page is a watch.
   await page.goto('/filme/tt9000101')
+  const vi = page.getByRole('button', { name: 'Vi', exact: true })
+  await reactHydrated(vi)
+  await vi.click()
   await page
     .getByRole('region', { name: 'O que fazer com este filme' })
     .getByRole('button', { name: 'Nota 9', exact: true })

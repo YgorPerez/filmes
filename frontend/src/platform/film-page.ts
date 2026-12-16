@@ -254,6 +254,7 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
       return stateActions(action, film)
     case 'watch': {
       const { kind: _kind, id, ...watch } = action
+      if (!id) return [{ kind: 'seen', film, source: SOURCE, ...watch }]
       return [{ kind: 'edit', what: 'seen', id, ...watch }]
     }
     case 'want':

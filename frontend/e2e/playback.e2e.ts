@@ -338,7 +338,10 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
     ),
   ).toMatchObject([{ watched: '2026-11-20', rating: 4.5 }])
   await page.reload()
-  await expect(page.getByText(/Sua nota: 9 de 10/)).toBeVisible()
+  // The Nota is on Vi (#1975); the scale under it stays folded.
+  await expect(
+    page.getByRole('button', { name: /^Vi .*Nota 9\/10/ }),
+  ).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('native subtitles follow the profile, and skipping a Nota keeps the Assistida', async ({
