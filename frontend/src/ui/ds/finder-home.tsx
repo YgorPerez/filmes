@@ -274,12 +274,12 @@ export function FinderCard({
           load={priority ? 'eager' : 'lazy'}
         />
         {film.episode && (
-          <span className="absolute bottom-2.5 left-1.5 rounded-xs bg-canvas/90 px-1.5 text-caption text-fg tabular-nums">
+          <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
             {film.episode.code}
           </span>
         )}
         {(percent > 0 || film.episode) && (
-          <span className="absolute inset-x-0 bottom-0 h-1 bg-canvas/60">
+          <span className="absolute right-0 bottom-0 left-0 h-1 bg-line">
             <span
               className="block h-full bg-brand"
               style={{ width: percent + '%' }}
@@ -304,13 +304,13 @@ function MoreButton({ href, title }: { href: string; title: string }) {
     <a
       data-reload
       className={cx(
-        'group/more absolute top-0 right-0 grid size-11 place-items-center rounded-round text-fg no-underline',
+        'absolute top-0 right-0 grid size-11 place-items-center rounded-round text-fg no-underline',
         FOCUS,
       )}
       href={href}
       aria-label={'Detalhes e remover: ' + title}
     >
-      <span className="grid size-8 place-items-center rounded-round bg-canvas/90 group-hover/more:bg-raised">
+      <span className="grid size-8 place-items-center rounded-round bg-canvas hover:bg-sunken">
         <Icon name="more" size={20} />
       </span>
     </a>
