@@ -1079,7 +1079,7 @@ export const RELEASES_AFTER = 90
 export type ReleaseSort = 'popularity' | 'date' | 'predicted'
 
 /** How many of the most popular releases get their Brazilian date. */
-export const RELEASES_BR_DATES = 60
+const RELEASES_BR_DATES = 60
 
 /** The minimum Nota prevista the filter takes (#1543). */
 export const RELEASE_MIN_PREDICTED = [6, 7, 8] as const
@@ -1347,15 +1347,14 @@ const checkFilters = (request: ReleasesRequest) =>
       request.seen !== 'unseen'
     )
       return yield* engineError('invalid_usage', 'já vi é seen ou unseen')
-    if (
-      request.sort !== undefined &&
-      !['popularity', 'date', 'predicted'].includes(request.sort)
-    )
-      return yield* engineError(
-        'invalid_usage',
-        'a ordem é popularity, date ou predicted',
-      )
   })
+
+const SORTS: ReadonlyArray<ReleaseSort> = ['popularity', 'date', 'predicted']
+
+const checkSort = (sort: ReleaseSort | undefined) =>
+  sort === undefined || SORTS.includes(sort)
+    ? Effect.void
+    : engineError('invalid_usage', 'a ordem é popularity, date ou predicted')
 
 /** Her Já vistos and current Watchlist among the Catálogo's `ids`. */
 const marksOf = (db: Connection, viewer: string, ids: ReadonlyArray<string>) =>
@@ -1504,6 +1503,7 @@ export const releases = (
     yield* checkDate('from', request.from)
     yield* checkDate('to', request.to)
     yield* checkFilters(request)
+    yield* checkSort(request.sort)
     const viewer =
       request.viewer === undefined && !asksCatalog(request)
         ? undefined
