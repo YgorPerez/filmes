@@ -382,79 +382,124 @@ async function updatedPage(
     : forbidden()
 }
 
-function profileChange(
-  { owner, profile, authorized }: Approved,
-  body: Record<string, unknown>,
-) {
+type Body = Record<string, unknown>
+type Author = { person: string; author: { name: string; email: string } }
+type Save = () => Promise<boolean>
+const done = async (run: Promise<{ exitCode: number }>) =>
+  (await run).exitCode === 0
+
+/** Each change to her own profile, run through the grant that re-checks it
+ * in the write; a body of the wrong shape builds nothing. Her playback
+ * preferences and PIN came with #1952. */
+const PROFILE_CHANGES: Readonly<
+  Record<string, (by: Author, body: Body, grant: Approved) => Save | null>
+> = {
+  playback:
+    (by, { profile }, { authorized, profile: approve }) =>
+    () =>
+      done(
+        authorized.run(approve(audioProfileSet({ ...by, profile })), {
+          owner: by.person,
+        }),
+      ),
+  pin: (by, { pin }, { authorized, profile: approve }) =>
+    pin === null || typeof pin === 'string'
+      ? () =>
+          done(
+            authorized.run(approve(setProfilePin(by.person, pin)), {
+              owner: by.person,
+            }),
+          )
+      : null,
+  public: (by, { value }, { authorized, profile: approve }) =>
+    typeof value === 'boolean'
+      ? () =>
+          done(
+            authorized.run(
+              approve(setProfilePublic({ ...by, public: value })),
+              {
+                owner: by.person,
+              },
+            ),
+          )
+      : null,
+  history: (by, { value }, { authorized, profile: approve }) =>
+    typeof value === 'boolean'
+      ? () =>
+          done(
+            authorized.run(approve(setShowHistory({ ...by, show: value })), {
+              owner: by.person,
+            }),
+          )
+      : null,
+}
+
+/** Saving refused for one of these keeps the grant: she fixes it and saves. */
+const RETRIED = new Set(['playback', 'pin'])
+
+function profileChange(approved: Approved, body: Body): Save | null {
   if (body.action === 'open') return async () => true
-  if (body.person !== owner.person) return null
+  const { owner } = approved
+  const build =
+    typeof body.action === 'string' &&
+    Object.hasOwn(PROFILE_CHANGES, body.action)
+      ? PROFILE_CHANGES[body.action]
+      : undefined
+  if (!build || body.person !== owner.person) return null
   const by = {
     person: owner.person,
     author: { name: owner.name, email: owner.email },
   }
-  const as = { owner: owner.person }
-  // Her playback preferences and PIN (#1952), checked again in the write.
-  if (body.action === 'playback') {
-    const effect = profile(audioProfileSet({ ...by, profile: body.profile }))
-    return async () => (await authorized.run(effect, as)).exitCode === 0
-  }
-  if (
-    body.action === 'pin' &&
-    (body.pin === null || typeof body.pin === 'string')
-  ) {
-    const effect = profile(setProfilePin(owner.person, body.pin))
-    return async () => (await authorized.run(effect, as)).exitCode === 0
-  }
-  if (typeof body.value !== 'boolean') return null
-  if (body.action === 'public') {
-    const effect = profile(setProfilePublic({ ...by, public: body.value }))
-    return async () => (await authorized.run(effect, as)).exitCode === 0
-  }
-  if (body.action === 'history') {
-    const effect = profile(setShowHistory({ ...by, show: body.value }))
-    return async () => (await authorized.run(effect, as)).exitCode === 0
-  }
-  return null
+  return build(by, body, approved)
 }
 
-async function personalChange(
-  entry: Administration,
-  approved: Approved,
-  body: Record<string, unknown>,
-  now: () => number,
-) {
-  const { authorized, owner, account, active, verify } = approved
-  const change = profileChange(approved, body)
-  if (!change) return forbidden()
-  entry.proof = newProof()
+/** Her page after a change, or null when the grant no longer holds. */
+async function accountPage({
+  authorized,
+  owner,
+  account,
+  active,
+  verify,
+}: Approved) {
   const person = owner.person
   const as = { owner: person, account }
-  if (!(await signedIn(authorized, account, owner)) || !active())
-    return forbidden()
-  const saved = await change()
-  // A refused playback profile or PIN keeps the grant: she fixes it and saves.
-  if (!saved && body.action !== 'playback' && body.action !== 'pin')
-    return forbidden()
   const [result, playback] = await Promise.all([
     authorized.run(publicProfile({ handle: person, viewer: person }), as),
     authorized.run(audioProfile({ person }), as),
   ])
-  if (
-    result.exitCode !== 0 ||
-    playback.exitCode !== 0 ||
-    (await authorized.run(verify, as)).exitCode !== 0 ||
-    !active()
-  )
-    return forbidden()
-  entry.expires = now() + adminIdle
+  if (result.exitCode !== 0 || playback.exitCode !== 0) return null
+  if ((await authorized.run(verify, as)).exitCode !== 0 || !active())
+    return null
   const { name, public: open, showHistory } = result.output
-  return response({
+  return {
     person,
     name,
     public: open,
     showHistory: showHistory ?? true,
     playback: playback.output.profile,
     pin: playback.output.protected === true,
+  }
+}
+
+async function personalChange(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  now: () => number,
+) {
+  const { authorized, owner, account, active } = approved
+  const change = profileChange(approved, body)
+  if (!change) return forbidden()
+  entry.proof = newProof()
+  if (!(await signedIn(authorized, account, owner)) || !active())
+    return forbidden()
+  const saved = await change()
+  if (!saved && !RETRIED.has(String(body.action))) return forbidden()
+  const page = await accountPage(approved)
+  if (!page) return forbidden()
+  entry.expires = now() + adminIdle
+  return response({
+    ...page,
     saved,
     proof: entry.proof,
   } satisfies AccountPage & { proof: string })
