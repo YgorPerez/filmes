@@ -48,7 +48,7 @@ import {
   unmarkEpisode,
   unmarkEpisodes,
   makeEngine,
-  type TraktConnection,
+  tvSync,
   personState,
   billboardModel,
   pairTv,
@@ -76,7 +76,7 @@ import {
   audioProfileSet,
   DEFAULT_AUDIO_PROFILE,
 } from '../../src/index.ts'
-import { useFixture, type Fixture, FIXTURE_TODAY, ROOT } from '../fixture.ts'
+import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
 import { type Effect } from 'effect'
 import { DatabaseSync } from 'node:sqlite'
@@ -752,34 +752,18 @@ describe('episodes', () => {
       ['tt9050711', 6],
       ['tt9050712', 8],
       ['tt9050713', 9],
-    ] as const)
-      await f.ok(
-        markEpisodes({
-          person,
-          show: VILA,
-          episodes: [episode],
-          rating,
-          date: `2026-11-1${rating}`,
-        }),
-      )
+    ] as const) {
+      const date = `2026-11-1${rating}`
+      const input = { person, show: VILA, episodes: [episode], rating, date }
+      await f.ok(markEpisodes(input))
+    }
     const ratingOf = async () =>
       (await f.ok(personView(person))).ratings?.find((r) => r.filmId === VILA)
-    // The median, 8 of 10, dated at the latest episode rating.
-    expect(await ratingOf()).toMatchObject({
-      rating: 4,
-      date: '2026-11-19',
-      kind: 'rating',
-    })
-
-    await f.ok(
-      personSeen({
-        person,
-        film: VILA,
-        rating: '6/10',
-        date: '2026-11-01',
-      }),
-    )
-    expect(await ratingOf()).toMatchObject({ rating: 3, date: '2026-11-01' })
+    const median = { rating: 4, date: '2026-11-19', kind: 'rating' }
+    expect(await ratingOf()).toMatchObject(median)
+    const date = '2026-11-01'
+    await f.ok(personSeen({ person, film: VILA, rating: '6/10', date }))
+    expect(await ratingOf()).toMatchObject({ rating: 3, date })
   })
 
   test('unmarking an episode moves progress back', async () => {
@@ -799,12 +783,8 @@ describe('episodes', () => {
   test('the rebuild loads the fixture history', async () => {
     const f = useFixture()
     const shows = (await f.ok(progress({ person: 'vera' }))).shows
-    expect(shows).toEqual([
-      expect.objectContaining({
-        show: 'tt9050703',
-        next: expect.objectContaining({ code: 'T2E1', title: 'Linha Nova' }),
-      }),
-    ])
+    const next = { code: 'T2E1', title: 'Linha Nova' }
+    expect(shows).toMatchObject([{ show: 'tt9050703', next }])
   })
 
   test("a show's episodes in watching order, specials, pilots and unnumbered left out", async () => {
@@ -821,57 +801,26 @@ describe('episodes', () => {
     const f = useFixture()
     await f.ok(single('tt9050711'))
     const marked = await f.ok(mark('tt9050714'))
-    const out = await f.ok(
-      unmarkEpisodes({
-        person,
-        episodes: marked.marked.map((e) => e.episode),
-      }),
-    )
+    const episodes = marked.marked.map((e) => e.episode)
+    const out = await f.ok(unmarkEpisodes({ person, episodes }))
     expect(out.removed).toEqual(['tt9050712', 'tt9050713', 'tt9050714'])
     expect(await next(f)).toEqual(['T1E2'])
   })
 
-  // Trakt recordings match each POST's exact body. Unmarking takes nothing back.
-
-  type Token = Awaited<ReturnType<TraktConnection['accessToken']>>
-
-  const setup = (
-    fixture: Fixture,
-    token: (person: string) => Token = (person) =>
-      person === 'iara' ? 'fixture-token' : null,
-  ) => {
-    const accessToken = vi.fn<TraktConnection['accessToken']>(async (person) =>
-      token(person),
-    )
-    const engine = makeEngine(
-      {
-        ...fixture.vars,
-        FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
-      },
-      { trakt: { clientId: 'fixture', accessToken } },
-    )
-    return { engine, accessToken }
-  }
-
   test('without consent nothing is sent', async () => {
-    const { engine, accessToken } = setup(useFixture(), () => null)
+    const accessToken = vi.fn<() => Promise<null>>(async () => null)
+    const vars = { ...useFixture().vars, FILMES_GRAVACOES: RECORDINGS }
+    const engine = makeEngine(vars, {
+      trakt: { clientId: 'fixture', accessToken },
+    })
     try {
-      const out = await engine.run(
-        markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050712' }),
-      )
+      const out = await engine.run(mark('tt9050712'))
       expect(out.output).not.toHaveProperty('warnings')
       expect(accessToken).toHaveBeenCalledTimes(1)
     } finally {
       await engine.dispose()
     }
   })
-
-  // A Recomendação of Séries de TV (#512, map #460 decisions 4 and 5): one
-  // kind per list, and the Restrições read a show by its episodes.
-  //
-  // The fixture's shows (LEIAME, "Séries de TV"): Vila Serena (45-minute
-  // episodes), O Vale Calado (55) and Estação Norte, whose runtime the IMDb
-  // does not give, with episodes of 29, 31 and 30 minutes.
 
   const SHOWS = ['Vila Serena', 'O Vale Calado', 'Estação Norte']
 
@@ -1436,4 +1385,53 @@ test('episode position follows each viewer across devices and seasons', async ()
   const finale = { ...done, episode: 'tt9050715', season: 3, number: 1 }
   await f.ok(tvPosition(token, bruno, show, 0, [3], finale))
   expect(await shelf('bruno')).toEqual([])
+})
+
+const day = '2026-10-01'
+const at = Date.parse(day + 'T17:00Z')
+const offline = (film: string) => ({
+  person: 'iara',
+  film,
+  day,
+  id: crypto.randomUUID(),
+})
+
+test.each([true, false])(
+  'offline progress follows viewing time, phone first %s',
+  async (first) => {
+    const { f, token, film, watched } = await viewingFixture(useFixture())
+    const { deviceToken: tv } = await asBruno(f, pairTv(CASA))
+    const event = { ...offline(film), at, position: 8000 }
+    const latest = { ...offline(film), at: at + 5000, position: 300 }
+    const a = tvSync(token, event)
+    const b = tvSync(tv, latest)
+    for (const op of first ? [a, b, a] : [b, a, b]) await f.ok(op)
+    const done = { completed: true, position: 0, rating: 8 }
+    const report = tvSync(token, { ...offline(film), ...done })
+    await f.ok(report)
+    await f.ok(tvSync(token, { ...offline(film), ...done, rating: 9, at: 1 }))
+    await f.ok(report)
+    expect(await watched()).toMatchObject([{ film, watched: day, rating: 4.5 }])
+    const saved = await f.ok(tvPosition(tv, [event.person], film))
+    expect(saved).toMatchObject({ position: 300, revisions: [first ? 2 : 1] })
+  },
+)
+test('offline episode completion advances another device once', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const { deviceToken: tv } = await asBruno(f, pairTv(CASA))
+  const person = 'iara'
+  const film = 'tt9050701'
+  const target = { episode: 'tt9050712', season: 1, number: 2 }
+  const pause = { ...offline(film), at, target, position: 8900 }
+  await f.ok(tvSync(token, pause))
+  const shelf = async () => (await f.ok(tvShelves(tv, person))).unfinished
+  expect(await shelf()).toMatchObject([{ episode: target, position: 8900 }])
+  const end = { target, position: 0, completed: true, rating: 8, at: at + 9000 }
+  const done = tvSync(token, { ...offline(film), ...end })
+  await f.ok(done)
+  await f.ok(done)
+  const episode = { episode: 'tt9050713' }
+  expect(await shelf()).toMatchObject([{ episode, position: 0 }])
+  const { shows } = await f.ok(progress({ person }))
+  expect(shows).toMatchObject([{ show: film, date: day, watched: 1 }])
 })

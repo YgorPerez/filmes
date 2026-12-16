@@ -1153,3 +1153,49 @@ async function closeGroupFilm(
     expect(saved.position).toBe(31000)
   }
 }
+
+test('offline playback appears once in another device’s history and resumes on the web', async ({
+  page,
+}) => {
+  const household = 'casa-do-bruno'
+  const person = 'bruno'
+  const { deviceToken } = await engineRun((engine) =>
+    engine.run(pairTv(household), { owner: person }),
+  )
+  const film = 'tt9000103'
+  const day = '2026-11-10'
+  const at = Date.parse(day + 'T19:00Z')
+  const send = async (data: object) => {
+    const response = await page.request.post('/api/tv/sincronizar', {
+      headers: { Authorization: 'Bearer ' + deviceToken },
+      data: { person, day, film, ...data },
+    })
+    expect(response.ok()).toBe(true)
+  }
+  const watched = {
+    id: crypto.randomUUID(),
+    position: 0,
+    completed: true,
+    rating: 9,
+    at,
+  }
+  await send(watched)
+  await send({ id: crypto.randomUUID(), position: 18000, at: at + 60000 })
+  await send(watched)
+  await loginAsBruno(page)
+  await page.goto('/filme/' + film)
+  await expect(
+    page.getByRole('button', { name: 'Continuar de 0:18' }),
+  ).toBeVisible()
+  await page.goto('/historico')
+  const row = page
+    .getByRole('list', { name: 'Histórico' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Cidade de Vidro' })
+    .filter({ hasText: '9 de 10' })
+  await expect(row).toHaveCount(1)
+  const { seen } = await engineRun((engine) => engine.run(personView(person)))
+  expect(
+    seen.filter((e) => e.film === film && e.source === 'Finder TV'),
+  ).toMatchObject([{ watched: day, rating: 4.5 }])
+})

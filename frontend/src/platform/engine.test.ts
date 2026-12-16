@@ -2902,3 +2902,37 @@ test('Casa administration returns only to the personal Conta and PIN destination
   expect(loginBack('/meu-gosto/audio#pin')).toBe('/meu-gosto/audio#pin')
   expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
 })
+
+test('offline playback requires a current device and membership and validates the viewing', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const person = 'iara'
+  const film = 'tt9000301'
+  const day = '2026-09-14'
+  const sample = {
+    id: crypto.randomUUID(),
+    person,
+    film,
+    day,
+    at: Date.parse(day + 'T17:00Z'),
+    position: 2480,
+  }
+  const send = (body: object) =>
+    api('sincronizar', deviceToken, { ...sample, ...body })
+  expect((await send({})).status).toBe(200)
+  expect((await send({})).status).toBe(200)
+  for (const change of [
+    { day: '2026-11-21' },
+    { day: '2026-13-12' },
+    { id: 'broken' },
+    { membership: 'removed' },
+    { person: 'vera' },
+    { episodeId: 'tt9050712' },
+    { rating: 9 },
+  ])
+    expect((await send(change)).status).toBe(400)
+  expect(
+    await (await api('posicao', deviceToken, { person, film })).json(),
+  ).toMatchObject({ position: 2480, revisions: [1] })
+  expect((await api('sair', deviceToken, {})).ok).toBe(true)
+  expect((await send({})).status).toBe(401)
+})

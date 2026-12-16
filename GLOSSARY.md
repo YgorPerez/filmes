@@ -169,6 +169,9 @@ O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Per
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme na Casa. Retomar dali não marca o filme como visto.
 
+**Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
+Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
+
 **Download** [download, `Download`]:
 Uma cópia local de um título para uma Pessoa assistir sem internet no celular.
 
