@@ -160,6 +160,16 @@ await test('the film offers the last native position and quality only to its vie
     phoneAction(state, 'bruno', state.film),
     'Continuar de 1:12 · 480p',
   )
+  assert.equal(
+    phoneAction(state, 'bruno', state.film, [
+      { id: state.film, title: 'Sal e Ferrugem', position: 12000 },
+    ]),
+    'Continuar de 0:12 · 480p',
+  )
+  assert.equal(
+    phoneAction(state, 'bruno', state.film, []),
+    'Assistir neste celular',
+  )
   assert.equal(phoneAction(state, 'lara', state.film), 'Assistir neste celular')
   assert.equal(
     phoneAction(state, 'bruno', 'tt9000103'),
@@ -254,6 +264,25 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   assert.deepEqual(await client.search('bruno', ' Vila '), [show])
   assert.deepEqual(await client.search('bruno', 'zzzz'), [])
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
+})
+
+await test('the active profile can continue films without losing the regular shelf', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', position: 15000 }
+  const show = { kind: 'show', id: 'tt9050701', title: 'Vila Serena' }
+  const client = finderClient(async (_, body) => ({
+    unfinished: body?.person === 'bruno' ? [film] : [],
+    shelves: [
+      { title: 'Para você', films: [{ id: 'tt9000101', title: 'Outro' }] },
+      { title: 'Séries para você', films: [show] },
+    ],
+  }))
+  const shelf = await client.shelf('bruno')
+  assert.equal(shelf?.title, 'Para você')
+  assert.ok(shelf)
+  assert.deepEqual(shelf.unfinished, [film])
+  assert.equal(afterViewing({ shelf }, film.id).film, film)
+  assert.deepEqual(shelf?.series, [show])
+  assert.deepEqual((await client.shelf('iara'))?.unfinished, [])
 })
 
 await test('Android opens only a Finder title or complete episode, never a supplied media URL', async () => {

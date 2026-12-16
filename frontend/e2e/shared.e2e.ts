@@ -128,6 +128,7 @@ async function expectManagementDenied(
         film: 'tt9000102',
         person: 'bruno',
         position: 15000,
+        revisions: [0],
         viewers: [{ person: 'bruno' }],
       },
     })

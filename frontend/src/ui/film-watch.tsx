@@ -188,6 +188,10 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onTimeUpdate={(event) => track(event.currentTarget)}
           onPlay={player.started}
           onPause={(event) => save(event.currentTarget)}
+          onSeeked={(event) => {
+            if (event.currentTarget.paused) save(event.currentTarget)
+          }}
+          onEnded={(event) => save(event.currentTarget)}
           onError={() => void play(source.next, true)}
         />
       )}

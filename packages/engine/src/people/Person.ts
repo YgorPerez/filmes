@@ -220,6 +220,7 @@ export interface Person {
     film: string
     household: string
     position: number
+    revision: number
   }[]
   /** What she changed of the watches her Trakt gave (`trakt_edits:`, #1745), in order; absent when none. */
   readonly traktEdits?: readonly TraktEdit[]

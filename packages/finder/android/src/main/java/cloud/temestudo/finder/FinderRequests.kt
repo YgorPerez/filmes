@@ -41,8 +41,12 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    fun resolve(token: String, body: JSONObject): JSONObject {
-        val (status, source) = request("resolver", token, body.toString())
+    fun resolve(token: String, body: JSONObject) = post("resolver", token, body)
+
+    fun position(token: String, body: JSONObject) = post("posicao", token, body)
+
+    private fun post(action: String, token: String, body: JSONObject): JSONObject {
+        val (status, source) = request(action, token, body.toString())
         check(status in 200..299)
         return JSONObject(source)
     }

@@ -1415,6 +1415,8 @@ export async function serveTvAction(request: TvCommand) {
 
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
+  if (done.output.error.reason === 'profile_locked')
+    return playbackDenied(done.output.error)
   switch (done.output.error.code) {
     case 'unknown_household':
     case 'not_found':
@@ -1775,12 +1777,7 @@ const PLAY: Readonly<Record<string, Play>> = {
           await engine.run(tvWatchedEpisode(token, show, episode, attendees)),
         )
       : invalid(),
-  posicao: async (engine, token, { person, film, position }) =>
-    typeof person === 'string' &&
-    typeof film === 'string' &&
-    validOffset(position)
-      ? result(await engine.run(tvPosition(token, person, film, position)))
-      : invalid(),
+  posicao: (engine, token, body) => reportPosition(engine, token, body),
   explorar: async (engine, token, { person, filters, field, query }) => {
     if (typeof person !== 'string') return invalid()
     const access = await engine.run(tvProfiles(token))
@@ -1844,6 +1841,31 @@ function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
     viewers.length === 1 &&
     viewer(viewers[0]) &&
     viewers[0].person === owner.person
+  )
+}
+
+function positionRevisions(value: unknown) {
+  return Array.isArray(value) && value.every(validOffset) ? value : undefined
+}
+
+async function reportPosition(
+  engine: Engine,
+  access: string | BrowserAccess | { household: string },
+  body: Record<string, unknown>,
+  owner?: Owner,
+  session?: string,
+) {
+  if (body.season !== undefined || body.episode !== undefined) return invalid()
+  const { film, position, revisions, person, attendees = [person] } = body
+  const expected = positionRevisions(revisions)
+  if (typeof film !== 'string' || !strings(attendees)) return invalid()
+  if (position !== undefined && !(validOffset(position) && expected))
+    return invalid()
+  return result(
+    await engine.run(
+      tvPosition(access, attendees, film, position, expected, session),
+      owner ? { owner: owner.person } : undefined,
+    ),
   )
 }
 
@@ -1925,15 +1947,12 @@ async function personalFilmPlayback(
   const target = playbackTarget(body)
   if (!target || !hasFilmSource(target.household, target.film)) return invalid()
   const { household, film } = target
-  const { viewers, day, person, position } = body
-  const session = { owner: owner.person }
-  if (action === 'posicao' && person === owner.person && validOffset(position))
-    return result(
-      await engine.run(
-        tvPosition({ household }, person, film, position),
-        session,
-      ),
-    )
+  const { viewers, day } = body
+  if (action === 'posicao') {
+    if (body.person !== owner.person || body.attendees !== undefined)
+      return invalid()
+    return reportPosition(engine, { household }, body, owner)
+  }
   if (action !== 'assistida') return invalid()
   return personalWatch(engine, household, film, owner, viewers, day)
 }
@@ -2291,6 +2310,13 @@ function selectProfiles(entry: SharedSession, primary: string) {
   }
 }
 
+function groupSelection<T>(group: StoredGroup, viewers: T[]) {
+  const shelves = [
+    { slug: 'grupo', title: 'Para ver juntos', films: group.films },
+  ]
+  return { viewers, session: group.session, page: undefined, shelves }
+}
+
 export async function householdView(
   request: Request,
   person: string,
@@ -2320,13 +2346,8 @@ export async function householdView(
     )
     if (current.exitCode !== 0) return picker
     if (explore === undefined) {
-      const shelves = [
-        { slug: 'grupo', title: 'Para ver juntos', films: group.films },
-      ]
-      return {
-        ...casa,
-        selected: { viewers, session, page: undefined, shelves },
-      }
+      const selected = groupSelection(group, viewers)
+      return { ...casa, selected }
     }
   }
   if (explore !== undefined) {
@@ -2336,13 +2357,11 @@ export async function householdView(
     const page = await discovery(engine, person, filters, casa, group)
     if (page === false) return picker
     if (page && 'locked' in page) return { ...picker, locked: page.locked }
-    entry.discovery = {
-      attendees: group?.attendees ?? [
-        person,
-        ...(filters.grupo?.split(',') ?? []),
-      ],
-      session,
-    }
+    const ids = group?.attendees ?? [
+      person,
+      ...(filters.grupo?.split(',') ?? []),
+    ]
+    entry.discovery = { attendees: ids, session }
     const groupShelf = group !== undefined && group.explore === undefined
     return {
       ...casa,
@@ -2413,20 +2432,18 @@ async function sharedPlayback(request: Request, action: string) {
   if (!object(body)) return invalid()
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
-  const { key, film, session, attendees } = selection
-  const engine = appEngine()
-  if (action === 'resolver') {
+  const { key, film } = selection
+  if (action === 'resolver')
     return resolveShared(request, entry, body, selection)
-  }
   if (entry.playing.get(key) !== film) return invalid()
-  if (action === 'posicao') {
-    if (!validOffset(body.position)) return invalid()
-    return result(
-      await engine.run(
-        tvPosition(entry.access, attendees, film, body.position, session),
-      ),
+  if (action === 'posicao')
+    return reportPosition(
+      appEngine(),
+      entry.access,
+      body,
+      undefined,
+      selection.session,
     )
-  }
   return sharedWatch(entry.access, selection, body)
 }
 
