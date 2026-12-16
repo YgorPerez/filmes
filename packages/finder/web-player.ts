@@ -150,6 +150,8 @@ export type FilmPlayerProps = {
     title: string
     year?: number | null
     poster?: string | null
+    /** The wide image the player's loading screen dims (#1972). */
+    backdrop?: string | null
     synopsis?: string | null
     genres?: readonly string[]
     duration?: string | null
