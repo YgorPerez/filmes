@@ -130,11 +130,8 @@ test('a search link opens the ficha and a failed source advances to the next aut
   await expect(page.getByRole('dialog')).toBeVisible()
   const start = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(start)
-  await page.route(
-    '**/fixture.webm',
-    (route) =>
-      route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
-    { times: 1 },
+  await page.route('**/fixture.webm', (route) =>
+    route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
   )
   const attempts: number[] = []
   page.on('request', (request) => {
