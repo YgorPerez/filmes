@@ -100,7 +100,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 // where to watch for 7 days (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as `api_key`, or
 // the v4 read token, sent in the header).
 //
-// Fifteen requests, each one cache entry and one recording file:
+// Sixteen requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -115,6 +115,8 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     lancamentos-<list>-BR        GET /movie/<now_playing|upcoming>?region=BR&language=pt-BR,
 //                                  every page into one entry, cached a day, for the
 //                                  Lançamentos (#640)
+//     estreia-<id>-BR              GET /movie/<id>/release_dates, the Brazilian theatrical
+//                                  date of a popular Lançamento (#1971), cached 6 months
 //     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  for what tells two films of the same title apart
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
@@ -206,6 +208,10 @@ const RELEASES: SourceProfile = {
   validityDays: 1,
   withoutIt: 'a lista de Lançamentos sai vazia',
 }
+
+/** A Lançamento's Brazilian date: the extras' 6 months, and the
+ * Lançamentos' warning. */
+const RELEASE_DATES: SourceProfile = { ...RELEASES, validityDays: 182 }
 
 /** The pages a release list reads at most: TMDB's Brazil lists have a few. */
 const RELEASE_PAGES = 10
@@ -605,6 +611,24 @@ const extrasOf = (
   }
 }
 
+/** The BR theatrical date (type 3), else the earliest premiere, limited
+ * or theatrical one (#1971); `null` with neither. */
+const brReleaseDateOf = (answer: CachedAnswer | undefined): string | null => {
+  const dates = list(field(answer?.body, 'results'))
+    .filter(isBr)
+    .flatMap((country) => list(field(country, 'release_dates')))
+    .flatMap((release) => {
+      const day = jsonText(field(release, 'release_date')).slice(0, 10)
+      const type = field(release, 'type')
+      return /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+        (type === 1 || type === 2 || type === 3)
+        ? [{ day, type }]
+        : []
+    })
+    .toSorted((a, b) => a.day.localeCompare(b.day))
+  return (dates.find((d) => d.type === 3) ?? dates[0])?.day ?? null
+}
+
 /** The `extras-<id>` request (#563, #1403): one page, asked again when
  * the cached answer is from before #1403. */
 const extrasRequest = (id: string) =>
@@ -678,6 +702,11 @@ export class Tmdb extends Context.Service<
     readonly releases: (
       list: ReleaseList,
     ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    /** A Lançamento's Brazilian theatrical date (#1971), `YYYY-MM-DD`;
+     * `null` with no answer or no BR date. */
+    readonly releaseDateBr: (
+      tmdbId: number,
+    ) => Effect.Effect<string | null, SourceError, Run>
     /** `imdbId` for the Lançamentos, which warn as their own. */
     readonly releaseImdbId: (
       tmdbId: string | number,
@@ -820,6 +849,18 @@ export class Tmdb extends Context.Service<
             ),
             results,
           ),
+        releaseDateBr: (tmdbId) => {
+          const id = String(tmdbId)
+          if (!TMDB_ID.test(id)) return Effect.succeed(null)
+          return Effect.map(
+            ask(
+              RELEASE_DATES,
+              `estreia-${id}-BR`,
+              `/movie/${id}/release_dates`,
+            ),
+            brReleaseDateOf,
+          )
+        },
         releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {
           const id = String(tmdbId)

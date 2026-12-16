@@ -1178,8 +1178,10 @@ describe('paths', () => {
         prevista: 7,
       })
       expect(
-        releasesSearch({ ordem: 'data', onde: 8, prevista: 9, visto: 'x' }),
+        releasesSearch({ ordem: 'votos', onde: 8, prevista: 9, visto: 'x' }),
       ).toEqual({ onde: '8' })
+      // Popularity is the bare address (#1971); the date has its own.
+      expect(releasesSearch({ ordem: 'data' })).toEqual({ ordem: 'data' })
     })
   })
 
@@ -1191,8 +1193,10 @@ describe('paths', () => {
       expect(releasesHref(search)).toBe(
         '/lancamentos?onde=cinema%2C8&visto=sim',
       )
+      expect(releasesHref({ ordem: 'data' })).toBe('/lancamentos?ordem=data')
+      expect(releasesRequestOf({ ordem: 'data' })).toEqual({ sort: 'date' })
       expect(releasesRequestOf(search)).toEqual({
-        sort: 'date',
+        sort: 'popularity',
         where: ['cinema', 8],
         seen: 'seen',
       })
