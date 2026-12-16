@@ -705,13 +705,14 @@ function decodePositions(list: readonly YamlValue[]) {
     if (!isMapping(entry)) return []
     const film = entry.get('film')
     const household = entry.get('household')
-    const value = entry.get('position')
-    return typeof film === 'string' &&
-      typeof household === 'string' &&
-      isPyInt(value) &&
-      typeof value.int === 'number'
-      ? [{ film, household, position: value.int }]
-      : []
+    const integer = (value: YamlValue | undefined) =>
+      isPyInt(value) && typeof value.int === 'number' ? value.int : undefined
+    const position = integer(entry.get('position'))
+    const revision = integer(entry.get('revision')) ?? 0
+    if (typeof film !== 'string' || typeof household !== 'string') return []
+    return position === undefined
+      ? []
+      : [{ film, household, position, revision }]
   })
   return playbackPositions.length ? { playbackPositions } : {}
 }
@@ -819,11 +820,12 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set(
       'playback_positions',
       person.playbackPositions.map(
-        ({ film, household, position }) =>
+        ({ film, household, position, revision }) =>
           new Map<string, YamlValue>([
             ['film', film],
             ['household', household],
             ['position', pyInt(position)],
+            ['revision', pyInt(revision)],
           ]),
       ),
     )

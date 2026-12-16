@@ -15,6 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -391,6 +393,17 @@ class FinderRequestsTest {
         }
     }
 
+    @Test fun positionRejectsStaleRevisionsWithoutRevokingTheGrant() {
+        for (status in listOf(400, 401, 403, 410, 503)) {
+            store.pair(token)
+            fixture(status, "/api/tv/posicao") { api ->
+                assertThrows(IllegalStateException::class.java) { api.position(token, JSONObject()) }
+            }
+            assertEquals(if (status == 401 || status == 410) null else token, store.deviceToken())
+            store.signOut()
+        }
+    }
+
     @Test fun episodeListingRejectsOnlyInvalidGrants() {
         for (status in listOf(401, 410, 503)) {
             store.pair(token)
@@ -402,16 +415,52 @@ class FinderRequestsTest {
         }
     }
 
-    @Test fun queuedTvProgressRequiresEveryViewerEvenWhenOnlyTheChooserIsReported() {
-        store.pair(token)
-        val group = JSONObject("""{"attendees":["bruno","iara"]}""")
-        val position = JSONObject("""{"person":"bruno","film":"tt9000102","position":2000}""")
-        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
-        fixture(200) { api ->
-            assertFalse(api.save("posicao", token, position, group))
-            assertFalse(api.save("episodio-visto", token, group))
+    class QueuedPlayer : ViewingActivity() {
+        override lateinit var store: FinderStore
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        val paths = mutableListOf<String>()
+        override val requests by lazy {
+            FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                paths.add(request.url.encodedPath)
+                val body = if (paths.size == 1) """{"url":"https://fixture.test/movie","next":1}"""
+                    else """{"position":0,"revisions":[2,5]}"""
+                okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(body.toResponseBody()).build()
+            }.build(), store)
         }
-        fixture(200, "/api/tv/posicao") { assertTrue(it.save("posicao", token, position)) }
+    }
+
+    @Test fun groupRemovalBeforeQueuedCheckpointStopsPlaybackAndDropsTheWrite() {
+        store.pair(token)
+        val intent = android.content.Intent().putExtra("viewing",
+            """{"film":"tt9000102","household":"home","attendees":["bruno","iara"]}""")
+        val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        activity.worker.runAll()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
+        val shadow = org.robolectric.Shadows.shadowOf(video)
+        val path = "https://fixture.test/movie"
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(60000, 0))
+        val media = android.media.MediaPlayer().apply { setDataSource(path); prepare() }
+        shadow.onPreparedListener.onPrepared(media)
+        video.seekTo(2000)
+        video.pause()
+        assertTrue(activity.worker.hasQueuedTasks())
+        video.start()
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        assertFalse(video.isPlaying)
+        org.robolectric.Shadows.shadowOf(media).invokeSeekCompleteListener()
+        shadow.onCompletionListener.onCompletion(media)
+        video.start()
+        assertFalse(video.isPlaying)
+        assertEquals(1, activity.worker.runAll())
+        assertEquals(listOf("/api/tv/resolver", "/api/tv/posicao"), activity.paths)
+        assertEquals(token, store.deviceToken())
+        media.release()
+        controller.pause().stop().destroy()
         store.signOut()
     }
 

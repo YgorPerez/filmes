@@ -53,15 +53,18 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
-    fun resolve(token: String, body: JSONObject): JSONObject {
-        val (status, source) = request("resolver", token, body.toString())
+    fun resolve(token: String, body: JSONObject) = post("resolver", token, body)
+
+    fun position(token: String, body: JSONObject) = post("posicao", token, body)
+
+    private fun post(action: String, token: String, body: JSONObject): JSONObject {
+        val (status, source) = request(action, token, body.toString())
         check(status in 200..299)
         return JSONObject(source)
     }
 
-    // TV positions name only the chooser, but belong to the whole viewing.
-    fun save(action: String, token: String, body: JSONObject, viewing: JSONObject = body) =
-        store.authorized(token, viewing) && request(action, token, body.toString()).first in 200..299
+    fun save(action: String, token: String, body: JSONObject) =
+        request(action, token, body.toString()).first in 200..299
 
     fun drain(token: String) {
         store.drain(token) { entry -> request("assistida", token, entry.toString()).first }

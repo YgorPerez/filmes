@@ -18,6 +18,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -25,6 +27,42 @@ class PhoneVideoTest {
     private fun source(height: Int) = JSONObject("""{
         "url":"file:///$height.mp4","resolution":$height,"qualities":[1080,480]
     }""")
+
+    @Test fun floatingPauseAndCompletionSaveProgressAcrossQualityChanges() {
+        val activity = Robolectric.buildActivity(Phone::class.java).setup().get()
+        val saved = mutableListOf<Pair<Boolean, Int?>>()
+        lateinit var video: PhoneVideo
+        video = PhoneVideo(activity) { saved.add(it to video.resultPosition) }
+        activity.setContentView(video.screen {})
+        val media = shadowOf(video)
+        video.prepare(source(1080), 12000) { fail() }
+        fun rendition(height: Int): MediaPlayer {
+            val url = source(height).getString("url")
+            ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(url), ShadowMediaPlayer.MediaInfo(60000, 0))
+            return MediaPlayer().apply { setDataSource(url); prepare() }
+        }
+        val first = rendition(1080)
+        media.onPreparedListener.onPrepared(first)
+        shadowOf(first).invokeSeekCompleteListener()
+        video.seekTo(17000)
+        video.prepare(source(480), 0) { fail() }
+        val second = rendition(480)
+        media.onPreparedListener.onPrepared(second)
+        video.pictureMode(true)
+        // The replacement can still report zero before its initial seek finishes.
+        video.seekTo(0)
+        video.pause()
+        assertEquals(false to 17000, saved.last())
+        video.seekTo(19000)
+        shadowOf(second).invokeSeekCompleteListener()
+        assertEquals(false to 19000, saved.last())
+        video.start()
+        media.onCompletionListener.onCompletion(second)
+        assertEquals(true to 0, saved.last())
+        video.pictureMode(false)
+        first.release()
+        second.release()
+    }
 
     @Test fun delayedQualityResponsesExpireOnCompletionReplayAndSourceReplacement() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -111,10 +149,15 @@ class PhoneVideoTest {
         val media = shadowOf(video)
         video.prepare(source(1080), 13000) { fail() }
         media.onPreparedListener.onPrepared(MediaPlayer())
+        // A switch before the initial seek completes must not roll back to zero.
+        video.seekTo(0)
+        video.pause()
         var failures = 0
         video.prepare(source(480), 0) { failures++ }
         media.onErrorListener.onError(MediaPlayer(), 1, 0)
         assertEquals(0, failures)
+        assertFalse(video.isPlaying)
+        assertEquals(13000, video.currentPosition)
         assertEquals(13000, video.resultPosition)
         media.onErrorListener.onError(MediaPlayer(), 1, 0)
         assertEquals(1, failures)
@@ -159,7 +202,8 @@ class PhoneVideoTest {
 
     @Test fun theAndroidTransportControlsPauseAtTheChosenPositionAndResume() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val video = PhoneVideo(activity)
+        val saved = mutableListOf<Boolean>()
+        val video = PhoneVideo(activity) { saved.add(it) }
         activity.setContentView(video)
         video.setVideoPath("file:///fixture.mp4")
         val controls: MediaController.MediaPlayerControl = video
@@ -167,6 +211,7 @@ class PhoneVideoTest {
         controls.seekTo(13000)
         controls.pause()
         assertFalse(controls.isPlaying)
+        assertEquals(listOf(false), saved)
         assertEquals(13000, controls.currentPosition)
         video.replaceSource("file:///second.mp4", controls.currentPosition, controls.isPlaying)
         assertFalse(controls.isPlaying)

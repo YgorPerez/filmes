@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import android.media.MediaPlayer
 import android.os.SystemClock
 import androidx.media3.common.Player
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Bound to one prepared title. A command spends the sample it was based on. */
@@ -45,8 +46,8 @@ class LivePlayer private constructor(
             .put("duration", duration)
     }
 
-    fun positionFor(person: String): JSONObject = JSONObject()
-        .put("person", person).put("film", film)
+    fun positionFor(attendees: JSONArray): JSONObject = JSONObject()
+        .put("attendees", attendees).put("film", film)
         .put("position", currentPosition)
 
     fun applyCommand(message: JSONObject) {
@@ -77,5 +78,16 @@ class ReadyPlayer(private val now: () -> Long = SystemClock::elapsedRealtime) {
             message.optLong("sample") != sample || now() - sent >= 10000) return null
         reported = null
         return message.getString("film")
+    }
+}
+
+/** Keep the last acknowledgement on failure. A retry cannot claim a newer revision. */
+class PlaybackCheckpoint(private var saved: JSONObject) {
+    fun save(body: JSONObject, completed: Boolean, post: (JSONObject) -> JSONObject): Boolean {
+        if (completed) body.put("position", 0)
+        else if (saved.getInt("position") == body.getInt("position")) return true
+        return runCatching {
+            saved = post(body.put("revisions", saved.getJSONArray("revisions")))
+        }.isSuccess
     }
 }

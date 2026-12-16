@@ -266,6 +266,9 @@ class EpisodeDownloadTest {
     }
 
     @Config(shadows = [OfflinePreferences::class])
+    @Test fun pairedOfflineEpisodesNeverScheduleNetworkWork() = playSeason(paired = true)
+
+    @Config(shadows = [OfflinePreferences::class])
     @Test fun offlinePlaybackAdvancesWithinTheDownloadedSeasonWithoutAGrant() = playSeason()
 
     @Config(shadows = [OfflinePreferences::class])
@@ -278,7 +281,7 @@ class EpisodeDownloadTest {
     @Test fun protectedSeasonRequiresItsOwnPinAfterRemovalAndRestart() = playSeason(protectedSeason = true)
 
     private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
-                           protectedSeason: Boolean = false) {
+                           protectedSeason: Boolean = false, paired: Boolean = false) {
         OfflinePreferences.slots.clear()
         pair(token)
         if (protectedSeason) device.unlock(token, "bruno", "9999999999999" + "a".repeat(43), "0802")
@@ -286,7 +289,7 @@ class EpisodeDownloadTest {
         if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
         phone().enqueue(first, token)
         tasks.removeFirst().run()
-        device.revoke(token)
+        if (!paired) device.revoke(token)
         val store = DownloadStore(app)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
@@ -296,7 +299,9 @@ class EpisodeDownloadTest {
             assertTrue(org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get().isFinishing)
             assertTrue(restarted.unlockLocal("bruno", "0802"))
         }
-        val activity = org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get()
+        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
+        controller.get().store = FinderStore(app)
+        val activity = controller.setup().get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
         assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
@@ -320,6 +325,9 @@ class EpisodeDownloadTest {
         }
         assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
+        controller.pause().stop().destroy()
+        assertFalse(activity.worker.hasQueuedTasks())
+        assertTrue(activity.paths.isEmpty())
     }
 
     @Test fun signingOutClearsPendingAndCompletedEpisodesAcrossProfiles() {

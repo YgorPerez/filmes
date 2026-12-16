@@ -14,6 +14,36 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LivePlayerTest {
+    @Test fun completionFromZeroAndRetryUseOnlyAcknowledgedRevisions() {
+        fun sample(position: Int) = org.json.JSONObject().put("position", position)
+        fun saved(position: Int, revision: Int) = sample(position).put("revisions", org.json.JSONArray(listOf(revision)))
+        val checkpoint = PlaybackCheckpoint(saved(0, 0))
+        val sent = mutableListOf<Int>()
+        fun send(body: org.json.JSONObject): org.json.JSONObject {
+            sent.add(body.getJSONArray("revisions").getInt(0))
+            if (sent.size == 1) throw java.io.IOException()
+            return saved(body.getInt("position"), sent.size - 1)
+        }
+        assertFalse(checkpoint.save(sample(200), false, ::send))
+        assertTrue(checkpoint.save(sample(300), false, ::send))
+        assertTrue(checkpoint.save(sample(0), true, ::send))
+        assertTrue(PlaybackCheckpoint(saved(0, 0)).save(sample(500), true, ::send))
+        assertEquals(listOf(0, 0, 1, 0), sent)
+    }
+
+    @Test fun retryingCompletionKeepsTheOriginalGroupRevisions() {
+        val observed = org.json.JSONObject("""{"position":12000,"revisions":[2,5]}""")
+        val checkpoint = PlaybackCheckpoint(observed)
+        val sent = mutableListOf<Pair<Int, String>>()
+        repeat(2) {
+            assertFalse(checkpoint.save(org.json.JSONObject(), true) { body ->
+                sent.add(body.getInt("position") to body.getJSONArray("revisions").toString())
+                throw java.io.IOException()
+            })
+        }
+        assertEquals(List(2) { 0 to "[2,5]" }, sent)
+    }
+
     @Test fun onlyTheLatestInvitationCanStartAFilmOnce() {
         var now = 0L
         val ready = ReadyPlayer { now }
@@ -49,8 +79,9 @@ class LivePlayerTest {
         assertTrue(media.isPlaying)
         player.applyCommand(player.state().put("type", "pause"))
         assertFalse(player.state().getBoolean("playing"))
-        val saved = player.positionFor("bruno")
-        assertEquals("bruno", saved.getString("person"))
+        val saved = player.positionFor(org.json.JSONArray(listOf("bruno", "iara")))
+        assertEquals("bruno", saved.getJSONArray("attendees").getString(0))
+        assertEquals("iara", saved.getJSONArray("attendees").getString(1))
         assertEquals("tt9000102", saved.getString("film"))
         assertEquals(15000, saved.getInt("position"))
         media.release()
