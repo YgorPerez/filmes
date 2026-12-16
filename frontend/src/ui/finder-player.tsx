@@ -977,7 +977,8 @@ function Skin(props: Props) {
           <Chrome
             frame={frame}
             panel={Boolean(panel)}
-            src={source.url}
+            // A remuxed file's frames come from the file, not the playlist.
+            src={source.file ?? source.url}
             details={details}
             episode={episode}
             next={source.nextEpisode && next}
