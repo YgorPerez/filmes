@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
+  cardInfo,
   homeHero,
   homeRows,
   trailerAutoplay,
@@ -8,7 +9,11 @@ import {
   youtubeId,
 } from './home.ts'
 
-const film = (id: string) => ({ id, title: id })
+const film = (id: string) => ({
+  id,
+  title: id,
+  ...(id === 'z' && { position: 10, lengthMs: 100 }),
+})
 const shelves = [
   { slug: 'para-voce', title: 'Para você', films: [film('a'), film('b')] },
   { slug: 'leve', title: 'Leve', films: [film('c')] },
@@ -35,7 +40,7 @@ void test('the home follows the map: continue, Para você, moods, lists, release
       'series',
     ],
   )
-  assert.equal(rows[0]!.wide, true)
+  assert.equal(rows[0]!.films[0]?.id, 'z')
   assert.equal(homeHero(rows)?.id, 'a')
 })
 
@@ -78,4 +83,31 @@ void test('only a YouTube link becomes a muted, privacy-enhanced embed', () => {
   assert.equal(embed.searchParams.get('mute'), '1')
   assert.equal(embed.searchParams.get('autoplay'), '1')
   assert.equal(trailerEmbed(undefined), null)
+})
+
+void test('film thresholds, dismissal and episode progress apply across poster rows', () => {
+  const points = [2, 3, 95, 96].map((position) => ({
+    id: String(position),
+    position,
+    lengthMs: 100,
+  }))
+  const episode = { id: 'show', episode: { code: 'T2E5' }, position: 0 }
+  const hidden = { id: 'hidden', position: 50, lengthMs: 100, dismissed: true }
+  const unfinished = [...points, episode, hidden]
+  const rows = homeRows<{ id: string } & Parameters<typeof cardInfo>[0]>({
+    unfinished,
+    shelves: [{ title: 'Lista', films: unfinished.map(({ id }) => ({ id })) }],
+  })
+  assert.deepEqual(
+    rows[0]?.films.map((f) => f.id),
+    ['3', '95', 'show'],
+  )
+  assert.deepEqual(
+    rows[1]?.films.map((f) => cardInfo(f).percent),
+    [2, 3, 95, 96, 0, 50],
+  )
+  assert.equal(
+    cardInfo({ year: 2010, predicted: 8.7 }).detail,
+    '2010 · previsto 8,7',
+  )
 })

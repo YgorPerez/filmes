@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react'
+import { useRef, useState, useEffect, type ReactNode } from 'react'
 import { theme } from './theme'
 import {
   Image,
@@ -13,8 +13,7 @@ import {
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
-import { clockText } from './live'
-import { homeHero, homeRows } from './home'
+import { cardInfo, homeHero, homeRows } from './home'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the web.
 const { color } = theme
@@ -168,9 +167,11 @@ export function Navigation({
 export function Artwork({
   film,
   wide = false,
+  children,
 }: {
   film: Film
   wide?: boolean
+  children?: ReactNode
 }) {
   const url = wide ? film.backdrop || film.poster : film.poster
   return (
@@ -226,7 +227,107 @@ export function Artwork({
           </>
         )}
       />
+      {children}
     </View>
+  )
+}
+
+/** The "more" of a Continuar assistindo card: three drawn dots on a disc,
+ * inside the 44pt target of the button around it. */
+function More() {
+  return (
+    <View
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: color.canvas,
+        flexDirection: 'row',
+        gap: 3,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {[0, 1, 2].map((dot) => (
+        <View
+          key={dot}
+          style={{
+            width: 4,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: color.fg,
+          }}
+        />
+      ))}
+    </View>
+  )
+}
+
+/** The Finder's one title card (#1973): the poster, a thin progress bar
+ * along its bottom edge when she started it, the episode tag of a series,
+ * the title and the year with the previsto. */
+export function TitleCard({
+  film,
+  tv = false,
+  caption = true,
+}: {
+  film: Film
+  tv?: boolean
+  caption?: boolean
+}) {
+  const { detail, percent } = cardInfo(film)
+  return (
+    <>
+      <Artwork film={film}>
+        {film.episode && (
+          <Text
+            style={{
+              ...ink,
+              position: 'absolute',
+              bottom: 10,
+              left: 6,
+              paddingHorizontal: 6,
+              borderRadius: theme.radius.xs,
+              overflow: 'hidden',
+              backgroundColor: color.canvas,
+              fontVariant: ['tabular-nums'],
+            }}
+          >
+            {film.episode.code}
+          </Text>
+        )}
+        {(percent > 0 || film.episode) && (
+          <View
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 4,
+              backgroundColor: color.canvas,
+            }}
+          >
+            <View
+              style={{
+                width: (percent + '%') as `${number}%`,
+                height: 4,
+                backgroundColor: color.brand,
+              }}
+            />
+          </View>
+        )}
+      </Artwork>
+      {caption && (
+        <Text numberOfLines={2} style={{ ...ink, fontSize: tv ? 17 : 15 }}>
+          {film.title}
+        </Text>
+      )}
+      {caption && !!detail && (
+        <Text numberOfLines={1} style={{ ...muted, fontSize: 14 }}>
+          {detail}
+        </Text>
+      )}
+    </>
   )
 }
 
@@ -358,11 +459,13 @@ export function Catalog({
   tv,
   selected,
   select,
+  resume,
   menu,
 }: {
   shelf: ShelfData
   tv: boolean
   selected?: string
+  resume: (item: Film) => void
   select: (item: Film) => void
   menu: Destination[]
 }) {
@@ -473,7 +576,7 @@ export function Catalog({
         >
           {!tv && hero && <Hero film={hero} play={() => select(hero)} />}
           {rows.map((row, index) => {
-            const continuing = !!row.wide
+            const continuing = row.key === 'continuar'
             return (
               <CinemaRow
                 key={row.key}
@@ -508,83 +611,80 @@ export function Catalog({
                 )}
               >
                 {row.films.map((item) => {
-                  const resume = continuing
-                    ? progress.find((f) => f.id === item.id)
-                    : undefined
-                  const detail = resume
-                    ? [resume.episode?.code, clockText(resume.position)]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : [
-                        item.year,
-                        item.runtimeMinutes && item.runtimeMinutes + ' min',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
+                  const { detail } = cardInfo(item)
                   return (
-                    <Pressable
-                      key={item.id}
-                      testID={'poster/' + index + '/' + item.id}
-                      ref={(node) => {
-                        if (node && item === (preview ?? start))
-                          last.current = node
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={[item.title, detail]
-                        .filter(Boolean)
-                        .join(', ')}
-                      focusable
-                      hasTVPreferredFocus={
-                        tv && row === initial && item === start && !preview
-                      }
-                      onFocus={(event) => {
-                        last.current = event.currentTarget
-                        show(item)
-                        expand(false)
-                      }}
-                      onPress={() => select(item)}
-                      style={({ focused, pressed }) => ({
-                        width: continuing
-                          ? Math.min(width * 0.52, tv ? width * 0.235 : 265)
-                          : tv
+                    <View key={item.id}>
+                      <Pressable
+                        testID={'poster/' + index + '/' + item.id}
+                        ref={(node) => {
+                          if (node && item === (preview ?? start))
+                            last.current = node
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={[item.title, detail]
+                          .filter(Boolean)
+                          .join(', ')}
+                        focusable
+                        hasTVPreferredFocus={
+                          tv && row === initial && item === start && !preview
+                        }
+                        onFocus={(event) => {
+                          last.current = event.currentTarget
+                          show(item)
+                          expand(false)
+                        }}
+                        onLongPress={
+                          continuing ? () => select(item) : undefined
+                        }
+                        onPress={() =>
+                          continuing ? resume(item) : select(item)
+                        }
+                        style={({ focused, pressed }) => ({
+                          width: tv
                             ? Math.min(width * 0.143, 202)
                             : Math.max(132, Math.min(width * 0.31, 152)),
-                        padding: 3,
-                        borderRadius: 11,
-                        borderWidth: 3,
-                        borderColor:
-                          focused ||
-                          (tv &&
-                            !expanded &&
-                            !preview &&
-                            row === initial &&
-                            item === start)
-                            ? color.fg
+                          padding: 3,
+                          borderRadius: 11,
+                          borderWidth: 3,
+                          borderColor:
+                            focused ||
+                            (tv &&
+                              !expanded &&
+                              !preview &&
+                              row === initial &&
+                              item === start)
+                              ? color.fg
+                              : 'transparent',
+                          backgroundColor: focused
+                            ? color.brandTint
                             : 'transparent',
-                        backgroundColor: focused
-                          ? color.brandTint
-                          : 'transparent',
-                        opacity: pressed ? 0.74 : 1,
-                        gap: 5,
-                      })}
-                    >
-                      <Artwork film={item} wide={continuing} />
-
-                      <Text
-                        numberOfLines={2}
-                        style={{ ...ink, fontSize: tv ? 17 : 15 }}
+                          opacity: pressed ? 0.74 : 1,
+                          gap: 5,
+                        })}
                       >
-                        {item.title}
-                      </Text>
-                      {!!detail && (
-                        <Text
-                          numberOfLines={1}
-                          style={{ ...muted, fontSize: 14 }}
+                        <TitleCard film={item} tv={tv} />
+                      </Pressable>
+                      {continuing && !tv && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            'Detalhes e remover: ' + item.title
+                          }
+                          onPress={() => select(item)}
+                          style={{
+                            position: 'absolute',
+                            right: 3,
+                            top: 3,
+                            width: 44,
+                            height: 44,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
                         >
-                          {detail}
-                        </Text>
+                          <More />
+                        </Pressable>
                       )}
-                    </Pressable>
+                    </View>
                   )
                 })}
               </CinemaRow>

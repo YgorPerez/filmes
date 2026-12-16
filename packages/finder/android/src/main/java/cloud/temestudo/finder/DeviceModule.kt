@@ -180,7 +180,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida" ->
+                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }

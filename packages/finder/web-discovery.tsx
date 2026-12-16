@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { ProfilePicker, type Film } from './screens'
-import { homeRows, type HomeRow } from './home'
+import { withProgress, homeRows, type HomeRow } from './home'
 import { readLastViewers, rememberedViewers } from './last-viewers'
 import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
 import {
@@ -362,13 +362,14 @@ export function createWebDiscovery({
           ? '/perfis?sessao=' + encodeURIComponent(session)
           : address(first)
     const { unfinished = [], group } = selected.home ?? {}
-    const item = (
+    const found = (
       page?.films ?? [
         ...(group ?? []),
         ...shelves.flatMap((row) => row.films),
         ...unfinished,
       ]
     ).find((f) => f.id === film)
+    const item = found && withProgress(found, unfinished)
     if (item)
       return (
         <>
@@ -393,7 +394,10 @@ export function createWebDiscovery({
             <Explore
               key={query}
               chooser={selected.chooser}
-              page={page}
+              page={{
+                ...page,
+                films: page.films.map((f) => withProgress(f, unfinished)),
+              }}
               person={person}
               applied={applied}
               session={session}

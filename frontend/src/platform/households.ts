@@ -64,6 +64,8 @@ import {
   nameDevice,
   tvProfiles,
   tvPosition,
+  dismissPlayback,
+  sharedProgress,
   tvSync,
   tvDebrid,
   playbackCredential,
@@ -2136,6 +2138,10 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof person === 'string' && validLookupQuery(query)
       ? result(await engine.run(tvSearch(token, person, query)))
       : invalid(),
+  remover: async (engine, token, { person, film }) =>
+    typeof person === 'string' && typeof film === 'string'
+      ? result(await engine.run(dismissPlayback(token, person, film)))
+      : invalid(),
   prateleiras: async (engine, token, { person }) =>
     typeof person === 'string'
       ? result(
@@ -2247,6 +2253,7 @@ async function reportPosition(
     return invalid()
   const source = positionAccess(access, body, owner)
   if (!source) return invalid()
+  if (body.duration !== undefined && !positive(body.duration)) return invalid()
   const report = tvPosition(
     source,
     attendees,
@@ -2255,6 +2262,7 @@ async function reportPosition(
     expected,
     target,
     chooser,
+    body.duration,
   )
   return result(
     await engine.run(report, owner ? { owner: owner.person } : undefined),
@@ -2892,9 +2900,19 @@ export async function householdView(
     const ids = discoveryAttendees(group, person, filters.grupo)
     entry.discovery = { attendees: ids, session }
     const groupShelf = group !== undefined && group.explore === undefined
+    const progress = await engine.run(
+      sharedProgress(entry.access, chooser, episodeAvailability()),
+    )
+    const unfinished = progress.exitCode === 0 ? progress.output : []
     return {
       ...casa,
-      selected: { ...selection, shelves: [], page, groupShelf },
+      selected: {
+        ...selection,
+        shelves: [],
+        page,
+        groupShelf,
+        home: { unfinished },
+      },
     }
   }
   const own = await homeShelves(entry.access, chooser, enabled, group)
@@ -2927,7 +2945,12 @@ async function personalRows(
   enabled: boolean,
 ) {
   const result = await appEngine().run(
-    sharedShelves(access, person, access.proofs.get(person)),
+    sharedShelves(
+      access,
+      person,
+      access.proofs.get(person),
+      episodeAvailability(),
+    ),
   )
   if (result.exitCode !== 0) return null
   const { shelves, unfinished } = result.output
@@ -3024,6 +3047,15 @@ async function sharedPlayback(request: Request, action: string) {
   const { key, binding } = selection
   if (action === 'resolver')
     return resolveShared(request, entry, body, selection)
+  if (action === 'posicao' && body.dismiss === true) {
+    const person =
+      entry.groups.get(selection.session)?.chooser ?? selection.attendees[0]!
+    return result(
+      await appEngine().run(
+        dismissPlayback(entry.access, person, selection.film),
+      ),
+    )
+  }
   if (entry.playing.get(key) !== binding) return invalid()
   if (action === 'posicao')
     return reportPosition(

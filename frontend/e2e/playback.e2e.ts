@@ -88,6 +88,8 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
     position: 0,
     revisions,
     checkpoint: expect.any(String),
+    // The length it played, for the bar on its card (#1973).
+    duration: 60000,
   })
   const completed = await (await completion).json()
   expect(completed).toMatchObject({
@@ -422,6 +424,7 @@ async function startGroupFilm(
     ...group,
     checkpoint: expect.any(String),
     position: expect.any(Number),
+    duration: 60000,
     revisions,
   })
   expect((await write).ok()).toBe(true)
