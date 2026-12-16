@@ -635,6 +635,10 @@ test('phone Conta and PIN links resume on their personal pages after login', asy
 test('Continuar assistindo is the first row of title cards: a tap resumes and Remover takes the film out', async ({
   page,
 }, info) => {
+  test.skip(
+    info.project.name === 'mobile',
+    'The mobile Casa and its sign-in are the shared-browser test’s',
+  )
   const setup = await configureCasa(page, info)
   const login = await page.request.post('/api/tv/entrar', { data: setup })
   const { deviceToken } = await login.json()
