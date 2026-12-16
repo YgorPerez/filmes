@@ -236,9 +236,13 @@ test(
       ).toBeVisible()
     }
     await expectManagementDenied(page, setup)
+    await checkSettings(page, info)
     await page.goto('/perfis')
     const shared = await context.cookies()
-    await page.getByRole('button', { name: 'Sair da Casa' }).click()
+    await page.getByRole('link', { name: 'Conta e aparelho' }).click()
+    await page
+      .getByRole('button', { name: 'Sair da Casa neste navegador' })
+      .click()
     await expect(page).toHaveURL(/\/entrar$/)
     await context.addCookies(shared)
     await page.goto('/perfis?pessoa=iara')
@@ -261,6 +265,33 @@ test(
     ).toBeVisible()
   },
 )
+
+/** The avatar menu's two areas (#1952): her preferences, read from the
+ * Casa, and this browser's maximum quality, kept across a reload. */
+async function checkSettings(page: Page, info: TestInfo) {
+  await page.goto('/perfis?pessoa=iara')
+  const menu = page.getByRole('navigation', { name: 'Configurações' })
+  await menu.getByRole('link', { name: 'Perfil' }).click()
+  const profile = page.getByRole('region', { name: 'Perfil · Iara' })
+  await expect(profile).toContainText('Idioma de áudio preferido')
+  await expect(
+    profile.getByRole('link', { name: 'Mudar com a minha Conta' }),
+  ).toBeVisible()
+  await snap(page, info, 'settings-profile', profile)
+  await menu.getByRole('link', { name: 'Conta e aparelho' }).click()
+  const device = page.getByRole('region', { name: 'Conta e aparelho' })
+  await device.getByRole('radio', { name: 'HD (720p)' }).check()
+  await expect(
+    device.getByText('Qualidade salva neste navegador.'),
+  ).toBeVisible()
+  await snap(page, info, 'settings-device', device)
+  await page.reload()
+  await expect(
+    page
+      .getByRole('region', { name: 'Conta e aparelho' })
+      .getByRole('radio', { name: 'HD (720p)' }),
+  ).toBeChecked()
+}
 
 async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'Iara', exact: true }).click()
