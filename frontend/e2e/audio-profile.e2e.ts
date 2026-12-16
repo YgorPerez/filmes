@@ -40,6 +40,9 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await page
     .getByRole('combobox', { name: 'Cor da legenda' })
     .selectOption('yellow')
+  await page
+    .getByLabel('Reproduzir o próximo episódio automaticamente')
+    .uncheck()
   await page.getByRole('button', { name: 'Salvar preferências' }).click()
   await expect(page).toHaveURL(/feito=salvo/u)
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
@@ -55,6 +58,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     preferredAudioLanguage: 'ja',
     fallbackAudioLanguage: 'pt-BR',
     subtitleLanguage: 'es',
+    autoplay: false,
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
     subtitleStyle: 'yellow',

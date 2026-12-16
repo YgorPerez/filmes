@@ -23,6 +23,7 @@ const profile = {
     preferredAudioLanguage: 'pt-BR',
     fallbackAudioLanguage: 'en',
     subtitleLanguage: 'pt-BR',
+    autoplay: true,
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'small',
     subtitleStyle: 'yellow',
@@ -1111,4 +1112,38 @@ await test('an episode replacement can be confirmed during the next offer', asyn
   remote.receive({ ...first, playing: false, countdown: true, nonce: 'b' })
   confirm?.()
   assert.deepEqual(sent, [{ type: 'replace', film: 'tt9000102', nonce: 'b' }])
+})
+
+await test('remote offers cancellation only during countdown and spends the next command once', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const state = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    playing: false,
+    position: 60000,
+    duration: 60000,
+    nonce: 'end',
+    countdown: true,
+  }
+  remote.receive(state)
+  const buttons = playbackButtons(state, remote)
+  assert.deepEqual(
+    buttons.map((b) => b.label),
+    ['Cancelar contagem', 'Próximo episódio'],
+  )
+  buttons[0].run()
+  remote.receive({ ...state, nonce: 'manual', countdown: false })
+  const manual = playbackButtons({ ...state, countdown: false }, remote)
+  assert.deepEqual(
+    manual.map((b) => b.label),
+    ['Próximo episódio'],
+  )
+  manual[0].run()
+  manual[0].run()
+  assert.deepEqual(sent, [
+    { type: 'cancel', nonce: 'end' },
+    { type: 'next', nonce: 'manual' },
+  ])
 })

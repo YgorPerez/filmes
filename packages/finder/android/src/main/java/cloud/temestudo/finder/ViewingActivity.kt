@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.widget.*
 import android.view.View
 import android.view.ViewGroup
@@ -51,6 +52,7 @@ open class ViewingActivity : Activity() {
     private var resolution = 0
     private var generation = 0
     private val ready = ReadyPlayer()
+    private val nextEpisode = NextEpisode(this, main, ::report)
     private val controls = ViewingControls(::savePosition) {
         remember()
         report()
@@ -86,19 +88,22 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    private fun playDownload(phone: PhoneVideo, person: String, film: String, previous: Download? = null) {
+    private fun offerDownload(phone: PhoneVideo, person: String, current: Download) {
         val library = store.libraryIfUnlocked(person) ?: return finish()
-        val current = if (previous == null) {
-            library.firstOrNull { it.id == film } ?: return finish()
-        } else {
-            library.firstOrNull {
-                it.show == previous.show && it.season == previous.season && it.number == previous.number + 1
-            } ?: return
+        val next = library.filter { it.show == current.show &&
+            (it.season > current.season || it.season == current.season && it.number > current.number) }
+            .minWithOrNull(compareBy({ it.season }, { it.number })) ?: return
+        nextEpisode.show("T${next.season}E${next.number}", !paused && store.autoplay(person)) {
+            if (!ended) playDownload(phone, person, next.id)
         }
+    }
+
+    private fun playDownload(phone: PhoneVideo, person: String, film: String) {
+        val current = store.libraryIfUnlocked(person)?.firstOrNull { it.id == film } ?: return finish()
         val file = store.localFile(person, current.id) ?: return finish()
         status.visibility = View.GONE
         phone.prepare(JSONObject().put("url", file.absolutePath), 0, complete = {
-            if (!ended && current.show != null) playDownload(phone, person, film, current)
+            if (!ended && current.show != null) offerDownload(phone, person, current)
         }) {
             status.text = "Não foi possível reproduzir o filme baixado."
             status.visibility = View.VISIBLE
@@ -126,6 +131,7 @@ open class ViewingActivity : Activity() {
             }
             val film = session.getString("film")
             val phone = if (!offline && session.has("episode")) null else PhoneVideo(this, allowed = { offline || !ended }, changed = { phone ->
+                if (offline && phone.isPlaying) nextEpisode.clear()
                 if (controls.prepared != null) {
                     if (phone.isPlaying) controls.replay()
                     position = phone.resultPosition ?: position
@@ -172,7 +178,7 @@ open class ViewingActivity : Activity() {
             actions.addView(this)
         }
         button("−10 s") { seek(-10000) }
-        val playPause = controls.playPauseButton(this) { !replacing }
+        val playPause = controls.playPauseButton(this, nextEpisode::clear) { !replacing }
         actions.addView(playPause)
         playPause.requestFocus()
         button("+10 s") { seek(10000) }
@@ -227,6 +233,20 @@ open class ViewingActivity : Activity() {
         socket.connect(requireNotNull(token), hello.toString())
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if (event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT && nextEpisode.offered) {
+                nextEpisode.start()
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && nextEpisode.counting) {
+                nextEpisode.cancelCountdown()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     private var exhausted = false
     private val acceptsStart get() = generation == 0 || (isTelevision() && controls.player == null &&
         (exhausted || (controls.prepared != null && successor == null)))
@@ -235,8 +255,8 @@ open class ViewingActivity : Activity() {
         when {
             acceptsStart -> ready.state(generation)
             replacing || restoring -> JSONObject().put("type", "idle")
-            controls.player == null && controls.prepared != null && successor != null ->
-                requireNotNull(controls.prepared).state().put("playing", false).put("countdown", false)
+            nextEpisode.offered && controls.prepared != null ->
+                requireNotNull(controls.prepared).state().put("playing", false).put("countdown", nextEpisode.counting)
                     .also { episode?.report(it) }
             else -> controls.state().also {
                 if (controls.player != null) {
@@ -248,7 +268,7 @@ open class ViewingActivity : Activity() {
             }
         }
 
-    private fun report() {
+    internal open fun report() {
         if (!ended && connected) socket.send(state().toString())
     }
 
@@ -302,11 +322,15 @@ open class ViewingActivity : Activity() {
                     if (choice != active) resolve(titleId, choice - 1) else report()
                 }
             }
-            "next", "replace" -> {
+            "next", "cancel", "replace" -> {
                 val player = controls.prepared ?: return
                 if (replacing || restoring || !player.consume(frame)) return
-                if (frame.getString("type") == "next") play(titleId, successor ?: return)
-                else play(frame.getString("film"), castEpisode(frame))
+                when (frame.getString("type")) {
+                    "replace" -> play(frame.getString("film"), castEpisode(frame))
+                    "cancel" -> if (nextEpisode.counting) nextEpisode.cancelCountdown()
+                    "next" -> if (nextEpisode.offered) nextEpisode.start()
+                        else if (controls.player != null) play(titleId, successor ?: return)
+                }
             }
             "left" -> { pending.remove(id)?.dismiss(); controllers.remove(id) }
             "closed" -> {
@@ -315,27 +339,6 @@ open class ViewingActivity : Activity() {
                 if (!frame.optBoolean("revoked")) main.postDelayed(::connect, 3000)
             }
             else -> if (!replacing) controls.receive(frame)
-        }
-    }
-
-    // Only the serial worker owns retries. A new title never inherits old revisions.
-    private val completions = mutableSetOf<PlaybackCheckpoint>()
-    private fun retryCompletions() {
-        if (revoked) return
-        completions.removeAll { entry ->
-            entry.retryCompletion { body ->
-                val (status, data) = requests.request("posicao", requireNotNull(token), body.toString())
-                if (status == 400) {
-                    // Another player may have moved on. Record only the missing history.
-                    val history = JSONObject().put("show", body.getString("film"))
-                        .put("episode", body.getString("episodeId")).put("attendees", body.getJSONArray("attendees"))
-                    check(requests.save("episodio-visto", requireNotNull(token), history))
-                    body
-                } else {
-                    check(status in 200..299)
-                    JSONObject(data)
-                }
-            }
         }
     }
 
@@ -363,9 +366,6 @@ open class ViewingActivity : Activity() {
         worker.execute {
             if (revoked) return@execute
             val saved = current.save(body, done) { requests.position(requireNotNull(token), it) }
-            if (done && selection != null) {
-                if (saved) completions.remove(current) else completions.add(current)
-            }
             if (!saved || after != null) main.post {
                 if (!ended) after?.invoke(saved)
                 if (!saved && !ended) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
@@ -378,12 +378,27 @@ open class ViewingActivity : Activity() {
         return episode != null && current.duration > 0 && current.currentPosition * 10L >= current.duration * 9L
     }
 
+    // Accessed on the serial worker, after all writes for the previous episode.
+    private val pendingHistory = mutableListOf<JSONObject>()
+
+    private fun retryHistory() {
+        pendingHistory.removeAll { body ->
+            !revoked && runCatching { requests.save("episodio-visto", requireNotNull(token), body) }.getOrDefault(false)
+        }
+    }
+
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             main.post {
                 if (ended) return@post
-                worker.execute(::retryCompletions)
-                if (episode != null && controls.player != null && !replacing) savePosition()
+                worker.execute(::retryHistory)
+                if (episode == null || replacing) return@post
+                val current = checkpoint ?: return@post
+                if (controls.player != null) savePosition()
+                else worker.execute {
+                    if (revoked) return@execute
+                    current.retryCompletion { requests.position(requireNotNull(token), it) }
+                }
             }
         }
     }
@@ -424,6 +439,13 @@ open class ViewingActivity : Activity() {
 
     private fun beginTitle(id: String, item: JSONObject?) {
         replacing = false
+        checkpoint?.let { previous ->
+            worker.execute {
+                if (revoked) return@execute
+                previous.retryCompletion { requests.position(requireNotNull(token), it) }
+                previous.pendingHistory()?.let { pendingHistory.add(it) }
+            }
+        }
         titleId = id
         controls.prepared = null
         checkpoint = null
@@ -439,6 +461,7 @@ open class ViewingActivity : Activity() {
 
     private fun resolve(id: String, from: Int, choice: Int? = null) {
         if (ended) return
+        nextEpisode.clear()
         val request = ++resolution
         val phone = video as? PhoneVideo
         val target = phone?.switchTarget
@@ -500,7 +523,8 @@ open class ViewingActivity : Activity() {
         position = 0
         playing = true
         if (choices.size > 1) sourceButton.visibility = View.VISIBLE
-        controls.complete()
+        // The offer reports the same episode immediately. An interim idle would dismiss the sender confirmation.
+        controls.complete(reportIdle = episode == null || successor == null)
     }
 
     private fun stopSource() {
@@ -626,7 +650,6 @@ open class ViewingActivity : Activity() {
             if (revoked) return@execute
             var saved: JSONObject? = null
             val source = runCatching {
-                if (restore) retryCompletions()
                 val resolved = requests.resolve(requireNotNull(token), body)
                 if (restore && !revoked) saved = requests.position(requireNotNull(token), body)
                 resolved
@@ -640,6 +663,7 @@ open class ViewingActivity : Activity() {
                 }
                 done(source)
             }
+            if (source != null) retryHistory()
         }
     }
 
@@ -718,11 +742,26 @@ open class ViewingActivity : Activity() {
                         events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED))) savePosition()
             }
 
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (!ended && episodeView === view && reason == Player.DISCONTINUITY_REASON_SEEK)
+                    nextEpisode.clear()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (ended || episodeView !== view) return
+                if (state == Player.STATE_BUFFERING) nextEpisode.clear()
                 if (state == Player.STATE_ENDED) {
+                    if (controls.player == null || replacing) return
                     completePlayback()
+                    val next = source.data.optJSONObject("nextEpisode") ?: return
+                    val autoplay = !paused && session.getJSONObject("playbackProfile").optBoolean("autoplay", true)
+                    nextEpisode.show(next.getString("code"), autoplay) {
+                        if (!ended && episodeView === view) {
+                            play(id, next)
+                        }
+                    }
                 } else if (state == Player.STATE_READY) {
+                    nextEpisode.clear()
                     val current = controls.episodeReady { LivePlayer(media, id, version, source.next) } ?: return
                     ready(current)
                     if (reachedCredits()) savePosition()
@@ -743,6 +782,7 @@ open class ViewingActivity : Activity() {
 
     override fun onPause() {
         paused = true
+        if (nextEpisode.counting) nextEpisode.cancelCountdown()
         savePosition()
         super.onPause()
     }
@@ -755,6 +795,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        nextEpisode.clear()
         monitoring?.close()
         ++generation
         main.removeCallbacksAndMessages(null)

@@ -409,11 +409,11 @@ export const audioProfileSet = (
   PersonServices
 > =>
   Effect.gen(function* () {
-    const checked = checkPlaybackProfile(input.profile)
-    if (typeof checked === 'string')
-      return yield* engineError('invalid_usage', checked)
     const person = yield* resolvePerson(input.person)
     const before = person.audioProfile ?? DEFAULT_AUDIO_PROFILE
+    const checked = checkPlaybackProfile(input.profile, before.autoplay)
+    if (typeof checked === 'string')
+      return yield* engineError('invalid_usage', checked)
     const changed = Object.keys(checked).some(
       (field) =>
         checked[field as keyof PlaybackProfile] !==

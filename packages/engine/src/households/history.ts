@@ -471,7 +471,7 @@ type Availability = (
   episode: number,
   credential: Credential,
 ) => boolean
-const unambiguousEpisodes = (episodes: EpisodeJson[]) => {
+export const unambiguousEpisodes = (episodes: readonly EpisodeJson[]) => {
   const groups = Map.groupBy(episodes, (e) => e.code)
   return episodes.filter((e) => groups.get(e.code)?.length === 1)
 }

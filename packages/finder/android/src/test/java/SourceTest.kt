@@ -8,6 +8,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.media3.common.Player
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -28,17 +30,40 @@ class SourceTest {
             val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        var historyOffline = true
+        val posts = mutableListOf<Pair<String, JSONObject>>()
+        override val requests by lazy {
+            FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val req = chain.request()
+                val input = okio.Buffer().also { req.body!!.writeTo(it) }
+                val body = JSONObject(input.readUtf8())
+                val action = req.url.pathSegments.last()
+                if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
+                posts.add(action to body)
+                if (body.optBoolean("completed")) throw java.io.IOException()
+                val output = if (action == "resolver")
+                    """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
+                else """{"position":0,"revisions":[2,5]}"""
+                okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK").body(output.toResponseBody()).build()
+            }.build(), store)
+        }
         lateinit var answer: (JSONObject?) -> Unit
+        var resolutions = 0
         lateinit var request: JSONObject
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            resolutions++
             request = body
-            answer = done
+            if (intent.getBooleanExtra("post", false)) super.requestSource(body, done)
+            else answer = done
         }
     }
 
     private fun source(n: Int) = JSONObject("""{"url":"https://fixture.test/$n","next":$n,"sources":[1,2]}""")
     private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
-    private val phone by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup().get() }
+    private val controller by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup() }
+    private val phone by lazy { controller.get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
     private val video by lazy { screen.getChildAt(0) as PhoneVideo }
     private val button by lazy { screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Fonte") } }
@@ -188,13 +213,133 @@ class SourceTest {
         phone.finish()
     }
 
-    @Config(shadows = [SilentEpisode::class])
-    @Test fun removingAnEpisodeViewerReleasesMedia3() {
+    // Drive the Media3 listener without waiting for a decoder or a wall clock.
+    @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class PlayerEvents {
+        companion object { lateinit var listener: Player.Listener }
+        @org.robolectric.annotation.Implementation
+        fun addListener(value: Player.Listener) { listener = value }
+    }
+
+    private fun openEpisode() {
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
         assertEquals("iara", phone.request.getString("chooser"))
+    }
+
+    private fun finishEpisode(paused: Boolean = false): Player.Listener {
+        openEpisode()
+        val next = JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")
+        phone.answer(source(1).put("nextEpisode", next))
+        val events = PlayerEvents.listener
+        events.onPlaybackStateChanged(Player.STATE_READY)
+        if (paused) controller.pause()
+        events.onPlaybackStateChanged(Player.STATE_ENDED)
+        return events
+    }
+
+    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Test fun endedAfterPauseCannotStartAnotherEpisode() {
+        finishEpisode(paused = true)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
+        assertEquals(1, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Test fun nativeReplayBufferingAtExpiryStopsTheOffer() {
+        val events = finishEpisode()
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(java.time.Duration.ofMillis(9999))
+        events.onPlaybackStateChanged(Player.STATE_BUFFERING)
+        assertFalse(phone.state().has("countdown"))
+        main.idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals(1, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Test fun tvReplayClearsTheOfferBeforeMedia3Responds() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", true)
+        finishEpisode()
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(java.time.Duration.ofMillis(9999))
+        screen.allViews.filterIsInstance<Button>().single { it.text == "Reproduzir / pausar" }.performClick()
+        assertFalse(phone.state().has("countdown"))
+        main.idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals(1, phone.resolutions)
+    }
+
+    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Test fun reconnectAfterExpiryRecoversOnlyGroupHistoryOnce() {
+        intent.putExtra("post", true)
+        openEpisode()
+        val main = shadowOf(Looper.getMainLooper())
+        fun drain() { phone.worker.runAll(); main.idle() }
+        drain()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        drain()
+        assertTrue(phone.posts.last().second.getBoolean("completed"))
+        main.idleFor(java.time.Duration.ofSeconds(10))
+        drain()
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        phone.historyOffline = false
+        val manager = phone.getSystemService(android.net.ConnectivityManager::class.java)!!
+        repeat(2) {
+            shadowOf(manager).networkCallbacks.forEach { it.onAvailable(manager.activeNetwork!!) }
+            main.idle()
+            drain()
+        }
+        val history = phone.posts.filter { it.first == "episodio-visto" }.single().second
+        assertEquals("tt9050701", history.getString("show"))
+        assertEquals("tt9050713", history.getString("episode"))
+        assertEquals("""["bruno","iara"]""", history.getJSONArray("attendees").toString())
+        assertEquals(2, phone.posts.count { it.first == "posicao" && it.second.has("position") })
+    }
+
+    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Test fun remoteCancellationThenManualNextUsesTheOriginalGroupOnce() = advance(cancel = true)
+
+    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Test fun remoteNextAndExpiryCannotSkipTheSuccessor() = advance(cancel = false)
+
+    private fun advance(cancel: Boolean) {
+        openEpisode()
+        assertTrue(phone.request.getBoolean("successor"))
+        val next = JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")
+        phone.answer(source(1).put("nextEpisode", next))
+        val events = PlayerEvents.listener
+        events.onPlaybackStateChanged(Player.STATE_READY)
+        val stale = phone.state().put("type", "next")
+        events.onPlaybackStateChanged(Player.STATE_ENDED)
+        phone.receive(stale)
+        val offer = phone.state()
+        assertTrue(offer.getBoolean("countdown"))
+        val main = shadowOf(Looper.getMainLooper())
+        if (cancel) {
+            phone.receive(offer.put("type", "cancel"))
+            main.idleFor(java.time.Duration.ofSeconds(11))
+            assertFalse(phone.state().getBoolean("countdown"))
+            assertEquals(1, phone.resolutions)
+        } else main.idleFor(java.time.Duration.ofMillis(9999))
+        val command = phone.state().put("type", "next")
+        phone.receive(command)
+        main.idleFor(java.time.Duration.ofSeconds(1))
+        phone.receive(command)
+        events.onPlaybackStateChanged(Player.STATE_ENDED)
+        assertEquals(2, phone.resolutions)
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        assertEquals("iara", phone.request.getString("chooser"))
+        assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentEpisode::class])
+    @Test fun removingAnEpisodeViewerReleasesMedia3() {
+        openEpisode()
         phone.answer(source(1))
         val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
         assertTrue(view.player!!.playWhenReady)

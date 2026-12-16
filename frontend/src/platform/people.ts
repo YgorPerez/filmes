@@ -99,7 +99,7 @@ import {
   REWATCH_TEXT,
 } from '@filmes/engine'
 import { audioProfilePathOf } from '#/content/paths'
-import { parseAudioProfileForm } from '#/content/form-fields'
+import { type AudioProfileInput } from '#/content/form-fields'
 import type {
   PersonActionInput,
   PersonActionCommand,
@@ -1924,30 +1924,32 @@ export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
 export const serveAudioProfile = async (request: {
   http: Request
   headers: Headers
-  data: {
-    person: string
-    preferredAudioLanguage: string
-    fallbackAudioLanguage: string
-    subtitleLanguage: string
-    subtitlesOnlyWhenAudioDiffers: string
-    subtitleSize: string
-    subtitleStyle: string
-  }
+  data: AudioProfileInput
 }) => {
   const { owner, origin } = await identity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const data = request.data
-  const profile = parseAudioProfileForm(data)
+  const {
+    person: target,
+    autoplay,
+    subtitlesOnlyWhenAudioDiffers,
+    ...choices
+  } = data
+  const person = target || poster.person
+  const profile = {
+    ...choices,
+    autoplay: autoplay === 'sim',
+    subtitlesOnlyWhenAudioDiffers: subtitlesOnlyWhenAudioDiffers === 'sim',
+  }
   const saved = await appEngine().run(
     audioProfileSet({
       author: ownerAuthor(poster),
-      person: data.person || poster.person,
+      person,
       profile,
     }),
     { owner: poster.person },
   )
-  const person = data.person || poster.person
   const path = audioProfilePathOf(person === poster.person ? undefined : person)
   if (saved.exitCode === 0) return destination(`${path}?feito=salvo`)
   if (saved.output.error.code === 'invalid_usage')

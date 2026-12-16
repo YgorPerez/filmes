@@ -1590,7 +1590,7 @@ function HouseholdAdministration({
         </p>
         <HouseholdLoginForm household={household.household} />
       </Section>
-      <HouseholdTvs household={household} self={self} />
+      {householdTvs(household, self)}
       {defaults && (
         <HouseholdDefaultsSection
           slug={household.household}
@@ -2090,21 +2090,11 @@ export function ProgramList({
   )
 }
 
-function BrowserRemote(props: {
-  household: string
-  person: string
-  id: string
-}) {
+function remoteButton(title: string, run: () => void, key = title) {
   return (
-    <BrowserCasting
-      {...props}
-      field={FIELD}
-      button={(title, run, key) => (
-        <Button key={key ?? title} variant="secondary" onClick={run}>
-          {title}
-        </Button>
-      )}
-    />
+    <Button key={key} variant="secondary" onClick={run}>
+      {title}
+    </Button>
   )
 }
 
@@ -2114,13 +2104,7 @@ const approvalButton = (title: string) => (
   </Button>
 )
 
-function HouseholdTvs({
-  household,
-  self,
-}: {
-  household: HouseholdPage
-  self: string
-}) {
+function householdTvs(household: HouseholdPage, self: string) {
   const slug = household.household
   const approval = { slug, field: FIELD, submit: approvalButton }
   return (
@@ -2147,7 +2131,13 @@ function HouseholdTvs({
                       Desconectar TV
                     </Button>
                     {target && (
-                      <BrowserRemote household={slug} person={self} id={id} />
+                      <BrowserCasting
+                        household={slug}
+                        person={self}
+                        id={id}
+                        field={FIELD}
+                        button={remoteButton}
+                      />
                     )}
                   </>
                 )}

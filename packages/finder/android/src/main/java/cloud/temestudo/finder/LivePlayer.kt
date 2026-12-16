@@ -108,8 +108,15 @@ class PlaybackCheckpoint(private var saved: JSONObject) {
     private var finished = false
     private var pendingCompletion: JSONObject? = null
 
-    fun retryCompletion(post: (JSONObject) -> JSONObject): Boolean =
-        pendingCompletion?.let { save(it, true, post) } ?: true
+    // Once another episode owns the position, only its predecessor's history is due.
+    fun pendingHistory(): JSONObject? = pendingCompletion?.let {
+        JSONObject().put("show", it.getString("film")).put("episode", it.getString("episodeId"))
+            .put("attendees", it.getJSONArray("attendees"))
+    }
+
+    fun retryCompletion(post: (JSONObject) -> JSONObject) {
+        pendingCompletion?.let { save(it, true, post) }
+    }
 
     fun save(body: JSONObject, completed: Boolean, post: (JSONObject) -> JSONObject): Boolean {
         if (body.has("episodeId")) {

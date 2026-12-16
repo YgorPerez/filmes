@@ -187,9 +187,45 @@ test('Casa controls ask this TV and follow its actual position', async ({
     await panel.getByRole('button', { name: 'Reproduzir' }).click()
     expect(await tv.next()).toMatchObject({ type: 'play' })
     await replaceFromBrowser(tv, panel, page, info, state)
-    await episodeControls(tv, panel, state)
+    const episode = await episodeControls(tv, panel, state)
+    const ended = { ...episode, playing: false, position: 60000 }
+    tv.send({ ...ended, countdown: true, sample: 4 })
+    const cancel = panel.getByRole('button', {
+      name: 'Cancelar contagem',
+      exact: true,
+    })
+    await expect(cancel).toBeVisible()
+    await snap(page, info, 'remote-countdown', panel)
+    await cancel.click()
+    expect(await tv.next()).toEqual({
+      type: 'cancel',
+      generation: 2,
+      sample: 4,
+    })
+    tv.send({ ...ended, countdown: false, sample: 5 })
+    await expect(cancel).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Próximo episódio' }).click()
+    expect(await tv.next()).toEqual({ type: 'next', generation: 2, sample: 5 })
+    tv.send({ ...episode, generation: 3, sample: 1 })
+    await panel.getByRole('button', { name: 'Escolher título' }).click()
+    await panel.getByRole('searchbox').fill('Sal e Ferrugem')
+    await panel
+      .getByRole('button', { name: /Assistir na TV · Sal e Ferrugem/ })
+      .click()
+    await expect(
+      panel.getByRole('button', { name: 'Substituir na TV' }),
+    ).toBeVisible()
+    tv.send({ ...ended, generation: 3, countdown: true, sample: 2 })
+    await expect(cancel).toBeVisible()
+    await panel.getByRole('button', { name: 'Substituir na TV' }).click()
+    expect(await tv.next()).toEqual({
+      type: 'replace',
+      film: 'tt9000102',
+      generation: 3,
+      sample: 2,
+    })
     await page.request.post('/auth/logout', { headers: { origin: baseURL! } })
-    tv.send({ ...state, sample: 4 })
+    tv.send({ ...state, sample: 6 })
     expect(await tv.next()).toMatchObject({ type: 'left' })
   } finally {
     tv.socket.close()
@@ -956,4 +992,5 @@ async function episodeControls(tv: Receiver, panel: Locator, state: object) {
     sample: 2,
     value: 2,
   })
+  return episode
 }

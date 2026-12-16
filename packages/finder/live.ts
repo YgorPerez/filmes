@@ -103,7 +103,11 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       send({
         type,
         nonce: current.nonce,
-        ...(type === 'seek' ? { position } : { value: position }),
+        ...(position === undefined
+          ? {}
+          : type === 'seek'
+            ? { position }
+            : { value: position }),
       })
     },
   }

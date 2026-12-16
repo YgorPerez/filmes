@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import {
   type CastTitle,
   type RemoteFrame,
@@ -18,69 +18,46 @@ type CastProps = {
   search: (query: string, update: (value: string) => void) => ReactNode
   message: (text: string) => ReactNode
 }
-function useCasting(props: CastProps) {
-  const { remote, load } = props
-  const [limit, setLimit] = useState(12)
-  const [titles, setTitles] = useState<CastTitle[]>()
-  const [query, setQuery] = useState('')
-  const [pending, setPending] = useState<Confirmation>()
-  const [failed, setFailed] = useState(false)
+type Picker = {
+  titles?: CastTitle[]
+  pending?: Confirmation
+  query?: string
+  limit?: number
+  failed?: boolean
+}
+
+export function Casting(props: CastProps) {
+  const [picker, setPicker] = useState<Picker>({})
+  return castPanel(props, picker, setPicker)
+}
+
+function castPanel(
+  { button, search, message, remote, load }: CastProps,
+  picker: Picker,
+  setPicker: (next: Picker) => void,
+) {
+  const { pending, titles, query = '', failed, limit = 12 } = picker
+  const close = () => setPicker({})
   function browse() {
-    setFailed(false)
-    void load().then(setTitles, () => setFailed(true))
+    void load().then(
+      (titles) => setPicker({ titles }),
+      () => setPicker({ failed: true }),
+    )
   }
   function choose(target: CastTitle) {
     const send = remote.cast(target)
-    if (send) setPending({ send, label: name(target) })
-    else setTitles(undefined)
+    if (send) setPicker({ ...picker, pending: { send, label: name(target) } })
+    else close()
   }
-  return {
-    pending,
-    titles,
-    query,
-    failed,
-    limit,
-    browse,
-    choose,
-    close: () => setTitles(undefined),
-    cancel: () => setPending(undefined),
-    update: (value: string) => {
-      setQuery(value)
-      setLimit(12)
-    },
-    more: () => setLimit(limit + 12),
-  }
-}
-export function Casting(props: CastProps) {
-  const state = useCasting(props)
-  return castPanel(props, state)
-}
-function castPanel(
-  { button, search, message }: CastProps,
-  {
-    pending,
-    titles,
-    query,
-    failed,
-    limit,
-    browse,
-    choose,
-    close,
-    cancel,
-    update,
-    more,
-  }: ReturnType<typeof useCasting>,
-) {
   if (pending)
     return (
       <>
         {message(
           'Substituir o que está passando na TV por ' + pending.label + '?',
         )}
-        {button('Cancelar', cancel)}
+        {button('Cancelar', () => setPicker({ ...picker, pending: undefined }))}
         {button('Substituir na TV', () => {
           pending.send()
-          cancel()
           close()
         })}
       </>
@@ -97,7 +74,7 @@ function castPanel(
   )
   return (
     <>
-      {search(query, update)}
+      {search(query, (query) => setPicker({ titles, query }))}
       {!results.length && message('Nenhum título disponível.')}
       {results
         .slice(0, limit)
@@ -108,7 +85,10 @@ function castPanel(
             t.item?.episode ?? t.film,
           ),
         )}
-      {results.length > limit && button('Mostrar mais', more)}
+      {results.length > limit &&
+        button('Mostrar mais', () =>
+          setPicker({ ...picker, limit: limit + 12 }),
+        )}
       {button('Fechar lista', close)}
     </>
   )
@@ -117,24 +97,26 @@ type BrowserControl = {
   frame: RemoteFrame
   remote: ReturnType<typeof liveController>
 }
-export function BrowserCasting({
-  field,
-  button,
-  household,
-  person,
-  id,
-}: {
+type BrowserProps = {
   field: string
   button: Button
   household: string
   person: string
   id: string
-}) {
-  const { control, connect, disconnect } = useBrowserControl(
-    household,
-    person,
-    id,
-  )
+}
+
+export function BrowserCasting(props: BrowserProps) {
+  const [control, setControl] = useState<BrowserControl>()
+  const [session] = useState(() => browserSession(setControl))
+  useEffect(() => session.disconnect, [session])
+  return browserPanel(props, control, session)
+}
+
+function browserPanel(
+  { field, button, household, person, id }: BrowserProps,
+  control: BrowserControl | undefined,
+  { connect, disconnect }: ReturnType<typeof browserSession>,
+) {
   async function load() {
     const response = await fetch('/api/tv/transmitir', {
       method: 'POST',
@@ -150,7 +132,9 @@ export function BrowserCasting({
     return (
       <div>
         {frame && message('Controle desconectado.')}
-        {button('Controlar TV ' + id.slice(-4).toUpperCase(), connect)}
+        {button('Controlar TV ' + id.slice(-4).toUpperCase(), () =>
+          connect(household, person, id),
+        )}
       </div>
     )
   return (
@@ -196,33 +180,27 @@ export function BrowserCasting({
   )
 }
 
-function useBrowserControl(household: string, person: string, id: string) {
-  const [control, setControl] = useState<BrowserControl>()
-  const socket = useRef<WebSocket | null>(null)
-  useEffect(
-    () => () => {
-      socket.current?.close()
-    },
-    [],
-  )
-  function connect() {
+function browserSession(setControl: (control: BrowserControl) => void) {
+  let socket: WebSocket | undefined
+  const disconnect = () => socket?.close()
+  function connect(household: string, person: string, id: string) {
     const ws = new WebSocket(
       location.origin.replace(/^http/, 'ws') + '/api/tv/ao-vivo',
     )
-    socket.current?.close()
-    socket.current = ws
+    disconnect()
+    socket = ws
     const remote = liveController((message) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message))
     })
     ws.onopen = () =>
       ws.send(JSON.stringify({ type: 'request', household, person, id }))
     const update = (next: RemoteFrame) => {
-      if (socket.current !== ws) return
+      if (socket !== ws) return
       remote.receive(next)
       setControl({ frame: next, remote })
     }
     ws.onmessage = (event) => update(JSON.parse(event.data) as RemoteFrame)
     ws.onclose = () => update({ type: 'closed' })
   }
-  return { control, connect, disconnect: () => socket.current?.close() }
+  return { connect, disconnect }
 }
