@@ -1225,8 +1225,12 @@ function RatingForm({
 const ROW_ACTION = buttonClass({
   variant: 'quiet',
   className:
-    'w-full min-h-14 flex-col gap-1 px-0 text-caption text-fg hover:bg-sunken aria-expanded:bg-sunken aria-pressed:bg-brand-tint aria-pressed:font-bold',
+    'w-full min-h-14 flex-col gap-1 px-0 text-caption text-fg hover:bg-sunken aria-pressed:bg-brand-tint aria-pressed:font-bold',
 })
+
+// An open panel's button is sunken: a class set here, not an `aria-expanded:` variant, keeps the CSS budget.
+const rowAction = (open: boolean) =>
+  open ? `${ROW_ACTION} bg-sunken` : ROW_ACTION
 
 type RowPanel = 'seen' | 'more' | null
 
@@ -1261,7 +1265,9 @@ function FilmPageActions({
       aria-label={FILM_ACTIONS.title.film}
       className="flex flex-col gap-3"
     >
-      <div className="grid grid-cols-[1fr_1fr_auto_1fr] items-start gap-1 [&>label]:order-last [&>label]:col-span-full">
+      <div
+        className={`grid items-start gap-1 ${hydrated ? 'grid-cols-4' : 'grid-cols-3'}`}
+      >
         <WantAction viewer={viewer} action={action} login={login} />
         <SeenToggle
           viewer={viewer}
@@ -1269,7 +1275,7 @@ function FilmPageActions({
           open={panel === 'seen'}
           onToggle={() => toggle('seen')}
         />
-        {hydrated ? (
+        {hydrated && (
           <ShareButton
             url={address}
             title={page.title}
@@ -1277,20 +1283,19 @@ function FilmPageActions({
             icon={<Icon name="share" size={20} />}
             className={ROW_ACTION}
           />
-        ) : (
-          <ShareField url={address} />
         )}
         <button
           type="button"
           aria-expanded={panel === 'more'}
           aria-controls={extra}
-          className={ROW_ACTION}
+          className={rowAction(panel === 'more')}
           onClick={() => toggle('more')}
         >
           <Icon name="more" size={20} />
           Mais
         </button>
       </div>
+      {!hydrated && <ShareField url={address} />}
       <FilmActionStatus notice={notice} refusal={refusal} />
       <div
         id={extra}
@@ -1382,7 +1387,7 @@ function SeenToggle({
   return (
     <button
       type="button"
-      className={ROW_ACTION}
+      className={rowAction(open)}
       aria-pressed={watched}
       aria-expanded={open}
       aria-controls={FILM_RATING_ID}
