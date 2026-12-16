@@ -1,0 +1,98 @@
+import { readFileSync } from 'node:fs'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { discover, forgetAddonAnswers } from '../sources'
+import { cometAt } from './comet'
+import torrentio from './torrentio'
+
+const recorded = (name: string) =>
+  readFileSync(
+    new URL('../../../tests/fixture/gravacoes/addons/' + name, import.meta.url),
+    'utf8',
+  )
+
+beforeEach(() => {
+  forgetAddonAnswers()
+})
+
+const comet = cometAt('http://filmes-comet:8000/')
+if (!comet) throw new Error('the address is valid')
+
+/** Torrentio answers from its recording and Comet as `answer` says. */
+function stub(answer: (signal: AbortSignal) => Promise<Response>) {
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    asked.push(url.host + url.pathname)
+    if (url.host === 'torrentio.strem.fun')
+      return new Response(recorded('torrentio-movie-tt0816692.json'))
+    expect(url.host).toBe('filmes-comet:8000')
+    if (!init.signal) throw new Error('Comet is asked with a signal')
+    return answer(init.signal)
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return asked
+}
+
+const film = { film: 'tt0063350', from: 0 }
+const signal = () => AbortSignal.timeout(15000)
+const torrentioCount = async () => {
+  forgetAddonAnswers()
+  return (await discover(film, signal(), [torrentio])).length
+}
+
+test("Comet's torrents join the others', with their resolution, file name and seeds", async () => {
+  const asked = stub(
+    async () => new Response(recorded('comet-movie-tt0063350.json')),
+  )
+  const alone = await torrentioCount()
+
+  const found = await discover(film, signal(), [torrentio, comet])
+
+  expect(asked).toContain('filmes-comet:8000/stream/movie/tt0063350.json')
+  expect(found).toHaveLength(alone + 4)
+  expect(
+    found.find((s) => s.hash === 'ef0cba6572524eff2ac78af0c6702a7091aca7e0'),
+  ).toMatchObject({
+    resolution: 1080,
+    seeds: 11,
+    filename:
+      'Night of the Living Dead 1968 1080p MAX WEB-DL DDP2 0 H 264-GPRS',
+  })
+})
+
+test('Comet unreachable leaves the list to the other addons', async () => {
+  stub(() => Promise.reject(new TypeError('fetch failed')))
+  const alone = await torrentioCount()
+
+  const found = await discover(film, signal(), [torrentio, comet])
+
+  expect(found).toHaveLength(alone)
+})
+
+test('Comet slower than its time is left out, and the others answer', async () => {
+  const slow = cometAt('http://filmes-comet:8000/', 1)
+  if (!slow) throw new Error('the address is valid')
+  // Comet answers only when the request is given up.
+  stub(
+    (aborted) =>
+      new Promise((_, reject) => {
+        aborted.addEventListener('abort', () => reject(aborted.reason))
+      }),
+  )
+  const alone = await torrentioCount()
+
+  const found = await discover(film, signal(), [torrentio, slow])
+
+  expect(found).toHaveLength(alone)
+})
+
+test('Comet is listed only at an http address ending in a slash', () => {
+  expect(cometAt(undefined)).toBeUndefined()
+  expect(cometAt('')).toBeUndefined()
+  expect(cometAt('http://filmes-comet:8000')).toBeUndefined()
+  expect(cometAt('file:///etc/')).toBeUndefined()
+  expect(cometAt('http://filmes-comet:8000/?k=1/')).toBeUndefined()
+  expect(cometAt('http://filmes-comet:8000/')?.name).toBe('comet')
+})

@@ -258,7 +258,7 @@ open class ViewingActivity : Activity() {
             } ?: return finish()
             getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
         }
-        status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
+        status = TextView(this).apply { textToken(R.dimen.finder_text_title_m); setTextColor(token(R.color.finder_mark)) }
         if (!isTelevision()) {
             if (!session.has("film")) return finish()
             WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -288,7 +288,7 @@ open class ViewingActivity : Activity() {
             play(film)
             return
         }
-        val layout = FrameLayout(this).apply { setBackgroundColor(0xff000000.toInt()) }
+        val layout = FrameLayout(this).apply { setBackgroundColor(token(R.color.finder_canvas)) }
         stage = FrameLayout(this)
         layout.addView(stage, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         val panel = PlaybackChrome(this, status) { value ->

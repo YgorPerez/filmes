@@ -77,6 +77,7 @@ import {
   type readHandoff,
 } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
+import { theme } from './theme'
 
 const device: {
   origin: string
@@ -194,7 +195,7 @@ function SearchField({ field }: { field: TitleSearchField }) {
       onBlur={() => setEditing(false)}
       accessibilityLabel={field.label}
       placeholder={field.placeholder}
-      placeholderTextColor="#d8ccd0"
+      placeholderTextColor={theme.color.fg2}
       maxLength={120}
       returnKeyType="search"
       value={field.value}
@@ -205,7 +206,7 @@ function SearchField({ field }: { field: TitleSearchField }) {
         padding: 12,
         minHeight: 52,
         borderRadius: 12,
-        borderColor: '#88747f',
+        borderColor: theme.color.lineStrong,
         borderWidth: 1,
         backgroundColor: surface,
       }}
@@ -349,7 +350,7 @@ function PhoneRemote({
                       borderRadius: 12,
                     }}
                     accessibilityLabel="Buscar filme ou episódio"
-                    placeholderTextColor="#d8ccd0"
+                    placeholderTextColor={theme.color.fg2}
                     placeholder="Buscar filme ou episódio"
                     value={query}
                     onChangeText={update}
@@ -402,7 +403,7 @@ function ShowEpisodes({
     }
   }, [person, show, seasons])
   if (seasons === undefined)
-    return <View style={{ height: 90, backgroundColor: '#2c1f28' }} />
+    return <View style={{ height: 90, backgroundColor: theme.color.sunken }} />
   if (seasons === null)
     return (
       <Choice
@@ -436,7 +437,12 @@ function ShowEpisodes({
         {profiles.map((profile) => {
           const selected = attendees.includes(profile.person)
           const name = (
-            <Text style={{ ...label, color: selected ? '#ffcb6b' : 'white' }}>
+            <Text
+              style={{
+                ...label,
+                color: selected ? theme.color.brandInk : theme.color.fg,
+              }}
+            >
               {selected ? '✓ ' : ''}
               {profile.name}
             </Text>
@@ -475,7 +481,10 @@ function ShowEpisodes({
               <Text
                 style={{
                   ...label,
-                  color: chosen.number === number ? '#ffcb6b' : 'white',
+                  color:
+                    chosen.number === number
+                      ? theme.color.brandInk
+                      : theme.color.fg,
                 }}
               >
                 {chosen.number === number ? 'Temporada atual · ' : 'Temporada '}
@@ -493,7 +502,12 @@ function ShowEpisodes({
         row={(item, selected, select) => (
           <View key={item.episode} style={{ gap: 6, paddingLeft: 16 }}>
             <Choice selected={selected} onPress={select}>
-              <Text style={{ ...label, color: selected ? '#ffcb6b' : 'white' }}>
+              <Text
+                style={{
+                  ...label,
+                  color: selected ? theme.color.brandInk : theme.color.fg,
+                }}
+              >
                 {item.code} · {item.title}
               </Text>
             </Choice>
@@ -1175,7 +1189,7 @@ function Finder() {
                 }
               >
                 <Text style={label}>Gerenciar a Casa com minha Conta</Text>
-                <Text style={{ color: '#d8ccd0' }}>
+                <Text style={{ ...theme.text.bodyM, color: theme.color.fg2 }}>
                   Abre no navegador. Só um Dono pode alterar a Casa.
                 </Text>
               </Choice>
@@ -1559,7 +1573,9 @@ function Finder() {
               </TitleSearch>
             )}
             {search.status === 'pending' && (
-              <View style={{ height: 90, backgroundColor: '#2c1f28' }} />
+              <View
+                style={{ height: 90, backgroundColor: theme.color.sunken }}
+              />
             )}
             {search.status === 'short' && (
               <Text style={label}>
@@ -1594,7 +1610,9 @@ function Finder() {
                     {item.title}
                   </Text>
                   {(search || item.kind === 'show' || item.year != null) && (
-                    <Text style={{ color: '#d8ccd0' }}>
+                    <Text
+                      style={{ ...theme.text.bodyM, color: theme.color.fg2 }}
+                    >
                       {(search || item.kind === 'show') &&
                         (item.kind === 'show' ? 'Série' : 'Filme')}
                       {(search || item.kind === 'show') &&
@@ -1881,10 +1899,13 @@ function FiltersPanel({
                   state === 'exclude'
                     ? {
                         ...label,
-                        color: '#2c1f28',
+                        color: theme.color.onExcluded,
                         textDecorationLine: 'line-through',
                       }
-                    : { ...label, color: on ? '#ffcb6b' : 'white' }
+                    : {
+                        ...label,
+                        color: on ? theme.color.brandInk : theme.color.fg,
+                      }
                 }
               >
                 {state === 'exclude' ? '⊘ ' : on ? '✓ ' : ''}

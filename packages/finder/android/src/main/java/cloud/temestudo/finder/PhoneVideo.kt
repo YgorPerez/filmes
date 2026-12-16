@@ -18,8 +18,8 @@ class PhoneVideo(
 ) : FrameLayout(host) {
     val title = TextView(host).apply {
         typeface = cinemaFont("archivo-condensed-latin-800")
-        textSize = 22f
-        setTextColor(-1)
+        textToken(R.dimen.finder_text_title_m)
+        setTextColor(token(R.color.finder_fg))
         maxLines = 2
         ellipsize = android.text.TextUtils.TruncateAt.END
     }
@@ -61,7 +61,7 @@ class PhoneVideo(
     }
 
     fun screen(online: Boolean = true, select: (Int) -> Unit) = FrameLayout(host).apply {
-        setBackgroundColor(android.graphics.Color.BLACK)
+        setBackgroundColor(token(R.color.finder_canvas))
         addView(this@PhoneVideo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(18), dp(12), dp(12), dp(32))

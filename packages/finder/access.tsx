@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { theme } from './theme'
 import { ink, body, heading, surface, actionColor, accent } from './cinema'
 import {
   Pressable,
@@ -49,23 +50,22 @@ export function Choice({
         justifyContent: 'center',
         paddingHorizontal: card ? 3 : quiet ? 6 : 14,
         paddingVertical: card ? 3 : 10,
-        borderRadius: 12,
+        borderRadius: theme.radius.md,
         borderWidth: 3,
         borderColor: focused
           ? excluded
-            ? '#9b1843'
-            : '#f6eff2'
+            ? theme.color.brand
+            : theme.color.fg
           : selected
             ? accent
             : 'transparent',
+        opacity: primary && pressed ? 0.82 : 1,
         backgroundColor: excluded
-          ? '#f8e9ed'
+          ? theme.color.excluded
           : primary
-            ? pressed
-              ? '#811336'
-              : actionColor
+            ? actionColor
             : focused || pressed
-              ? '#46363f'
+              ? theme.color.lifted
               : quiet || card
                 ? 'transparent'
                 : surface,
@@ -76,7 +76,11 @@ export function Choice({
     </Pressable>
   )
 }
-export const label = { ...ink, fontSize: 16, lineHeight: 22 }
+export const label = {
+  ...ink,
+  ...theme.text.titleS,
+  fontFamily: ink.fontFamily,
+}
 export function Credential({
   limit,
   title,
@@ -105,7 +109,7 @@ export function Credential({
     <TextInput
       accessibilityLabel={title}
       placeholder={title}
-      placeholderTextColor="#d8ccd0"
+      placeholderTextColor={theme.color.fg2}
       autoFocus={television}
       secureTextEntry={secret}
       keyboardType={limit === 4 ? 'number-pad' : 'default'}
@@ -122,8 +126,8 @@ export function Credential({
         padding: 12,
         backgroundColor: surface,
         borderWidth: 1,
-        borderColor: '#88747f',
-        borderRadius: 12,
+        borderColor: theme.color.lineStrong,
+        borderRadius: theme.radius.md,
         alignSelf: 'stretch',
       }}
     />
@@ -308,7 +312,7 @@ export function Viewers({
               alignSelf: 'center',
               textAlign: 'center',
               fontSize: 28,
-              backgroundColor: '#46363f',
+              backgroundColor: theme.color.lifted,
               minHeight: 56,
               width: 56,
               lineHeight: 56,
@@ -327,7 +331,7 @@ export function Viewers({
                 ...body,
                 fontSize: 14,
                 textAlign: 'center',
-                color: '#ffcb6b',
+                color: theme.color.brandInk,
               }}
             >
               {selected ? '✓ Presente' : 'Incluir'}

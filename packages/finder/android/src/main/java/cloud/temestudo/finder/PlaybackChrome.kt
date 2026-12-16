@@ -14,16 +14,14 @@ import android.widget.*
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val rose = 0xffff6388.toInt()
-private val velvet = 0xffcd204e.toInt()
-private val ink = 0xff170f14.toInt()
-
 internal fun View.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
 internal fun View.cinemaFont(name: String) = Typeface.createFromAsset(context.assets, "fonts/$name.ttf")
-internal fun shade(bottom: Boolean) = GradientDrawable(
-    if (bottom) GradientDrawable.Orientation.BOTTOM_TOP else GradientDrawable.Orientation.TOP_BOTTOM,
-    intArrayOf(0xf0080608.toInt(), 0xbd090709.toInt(), 0x70090709, Color.TRANSPARENT)
-)
+internal fun View.shade(bottom: Boolean) = token(R.color.finder_canvas).let { canvas ->
+    GradientDrawable(
+        if (bottom) GradientDrawable.Orientation.BOTTOM_TOP else GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(canvas.seenThrough(.94f), canvas.seenThrough(.74f), canvas.seenThrough(.44f), Color.TRANSPARENT)
+    )
+}
 
 private fun pill(fill: Int, radius: Int) = GradientDrawable().apply {
     cornerRadius = radius.toFloat()
@@ -43,14 +41,16 @@ internal fun Button.cinemaStyle(primary: Boolean = false) {
     elevation = 0f
     stateListAnimator = null
     backgroundTintList = null
+    val brand = token(R.color.finder_brand)
+    val fg = token(R.color.finder_fg)
     background = StateListDrawable().apply {
-        addState(press, pill(velvet, dp(30)))
-        addState(focus, pill(Color.WHITE, dp(30)))
-        addState(normal, pill(if (primary) velvet else 0x40ffffff, dp(30)))
+        addState(press, pill(brand, dp(30)))
+        addState(focus, pill(fg, dp(30)))
+        addState(normal, pill(if (primary) brand else fg.seenThrough(.25f), dp(30)))
     }
-    setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(-1, ink, -1)))
+    setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
     typeface = cinemaFont("archivo-latin-650")
-    textSize = 15f
+    textToken(R.dimen.finder_text_control_m)
     setSingleLine()
     setPadding(dp(15), 0, dp(15), 0)
     layoutParams = LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(8) }
@@ -65,18 +65,18 @@ internal fun Button.skipButton(forward: Boolean) {
 }
 
 internal fun AlertDialog.cinemaDialog() = apply {
-    window?.let { it.setBackgroundDrawable(pill(0xfa21181f.toInt(), it.decorView.dp(18))) }
+    window?.let { it.setBackgroundDrawable(pill(context.token(R.color.finder_raised).seenThrough(.98f), it.decorView.dp(18))) }
     findViewById<TextView>(android.R.id.message)?.apply {
         typeface = cinemaFont("archivo-latin-500")
-        setTextColor(Color.WHITE)
-        textSize = 17f
+        setTextColor(token(R.color.finder_fg))
+        textToken(R.dimen.finder_text_body_l)
     }
     for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) {
         getButton(which)?.apply {
             isAllCaps = false
             minimumHeight = dp(48)
             typeface = cinemaFont("archivo-latin-650")
-            setTextColor(if (which == AlertDialog.BUTTON_POSITIVE) rose else Color.WHITE)
+            setTextColor(token(if (which == AlertDialog.BUTTON_POSITIVE) R.color.finder_brand_ink else R.color.finder_fg))
         }
     }
 }
@@ -86,12 +86,12 @@ internal fun AlertDialog.styleOptions() {
     listView.apply {
         divider = null
         setPadding(dp(8), dp(4), dp(8), dp(12))
-        selector = pill(velvet, dp(12))
+        selector = pill(token(R.color.finder_brand), dp(12))
         setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
             override fun onChildViewAdded(parent: View, child: View) {
                 (child as? TextView)?.apply {
                     typeface = cinemaFont("archivo-latin-650")
-                    setTextColor(Color.WHITE)
+                    setTextColor(token(R.color.finder_fg))
                 }
             }
             override fun onChildViewRemoved(parent: View, child: View) = Unit
@@ -104,8 +104,8 @@ internal class PlaybackChrome(context: Context, title: TextView, seek: (Int) -> 
     val actions = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     private val clock = TextView(context).apply {
         typeface = cinemaFont("archivo-latin-500")
-        textSize = 17f
-        setTextColor(Color.WHITE)
+        textToken(R.dimen.finder_text_body_l)
+        setTextColor(token(R.color.finder_fg))
         setPadding(dp(16), 0, 0, 0)
         fontFeatureSettings = "tnum"
     }
@@ -118,8 +118,8 @@ internal class PlaybackChrome(context: Context, title: TextView, seek: (Int) -> 
         setPadding(dp(44), dp(80), dp(44), dp(26))
         title.apply {
             typeface = cinemaFont("archivo-condensed-latin-800")
-            textSize = 31f
-            setTextColor(Color.WHITE)
+            textToken(R.dimen.finder_text_display)
+            setTextColor(token(R.color.finder_fg))
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -132,12 +132,14 @@ internal class PlaybackChrome(context: Context, title: TextView, seek: (Int) -> 
         bar.apply {
             contentDescription = "Posição de reprodução"
             setPadding(dp(6), 0, dp(6), 0)
-            progressTintList = ColorStateList.valueOf(rose)
-            progressBackgroundTintList = ColorStateList.valueOf(0x70ffffff)
-            thumb = pill(Color.WHITE, dp(10)).apply { setSize(dp(12), dp(12)) }
+            val accent = token(R.color.finder_brand_ink)
+            val fg = token(R.color.finder_fg)
+            progressTintList = ColorStateList.valueOf(accent)
+            progressBackgroundTintList = ColorStateList.valueOf(fg.seenThrough(.44f))
+            thumb = pill(fg, dp(10)).apply { setSize(dp(12), dp(12)) }
             setOnFocusChangeListener { _, focused ->
-                progressTintList = ColorStateList.valueOf(if (focused) Color.WHITE else rose)
-                thumbTintList = ColorStateList.valueOf(if (focused) rose else Color.WHITE)
+                progressTintList = ColorStateList.valueOf(if (focused) fg else accent)
+                thumbTintList = ColorStateList.valueOf(if (focused) accent else fg)
             }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar) = Unit
@@ -216,13 +218,13 @@ internal fun android.app.Activity.detailsPanel(title: String, facts: String, sub
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(24), dp(24), dp(24), dp(32))
-        fun line(value: String?, size: Float, color: Int = Color.WHITE) {
+        fun line(value: String?, size: Int, color: Int = R.color.finder_fg) {
             if (value.isNullOrBlank()) return
             addView(TextView(context).apply {
                 text = value
-                textSize = size
-                setTextColor(color)
-                typeface = cinemaFont(if (size > 24) "archivo-condensed-latin-800" else "archivo-latin-500")
+                textToken(size)
+                setTextColor(token(color))
+                typeface = cinemaFont(if (size == R.dimen.finder_text_display) "archivo-condensed-latin-800" else "archivo-latin-500")
                 setPadding(0, 0, 0, dp(14))
             })
         }
@@ -232,13 +234,13 @@ internal fun android.app.Activity.detailsPanel(title: String, facts: String, sub
             setOnClickListener { dialog.dismiss() }
             (layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.END; bottomMargin = dp(20) }
         })
-        line(title, 32f)
-        line(subtitle, 20f, rose)
-        line(facts, 16f, 0xffdfd4da.toInt())
-        line(description, 17f)
+        line(title, R.dimen.finder_text_display)
+        line(subtitle, R.dimen.finder_text_title_m, R.color.finder_brand_ink)
+        line(facts, R.dimen.finder_text_body_m, R.color.finder_fg2)
+        line(description, R.dimen.finder_text_body_l)
     }
     dialog.setContentView(ScrollView(this).apply {
-        setBackgroundColor(0xff19141b.toInt())
+        setBackgroundColor(token(R.color.finder_raised))
         addView(body)
     })
     dialog.setCanceledOnTouchOutside(true)

@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect } from 'react'
+import { theme } from './theme'
 import {
   Image,
   Pressable,
@@ -14,24 +15,26 @@ import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
 import { clockText } from './live'
 
-export const ink = { color: '#f6eff2', fontFamily: 'archivo-latin-650' }
-export const muted = { fontFamily: 'archivo-latin-500', color: '#d2c5cc' }
-export const accent = '#ff89a5'
-export const heading = {
-  ...ink,
-  fontSize: 30,
-  fontFamily: 'archivo-condensed-latin-800',
+// The design system's dark room (theme.ts, #1949): the same tokens as the web.
+const { color } = theme
+export const ink = { color: color.fg, fontFamily: theme.font.strong }
+export const muted = { fontFamily: theme.font.regular, color: color.fg2 }
+export const accent = color.brandInk
+export const heading = { ...ink, ...theme.text.titleL }
+export const body = {
+  ...muted,
+  ...theme.text.bodyL,
+  fontFamily: theme.font.regular,
 }
-export const body = { ...muted, fontSize: 16, lineHeight: 23 }
 export const codeStyle = {
   ...heading,
-  fontSize: 36,
+  ...theme.text.display,
   letterSpacing: 3,
   color: accent,
 }
-export const surface = '#2a1f25'
-export const canvas = '#130c10'
-export const actionColor = '#b91846'
+export const surface = color.sunken
+export const canvas = color.canvas
+export const actionColor = color.brand
 
 function asset(icon: string) {
   return { uri: 'asset:/' + icon + '.png' }
@@ -81,16 +84,16 @@ export function Navigation({
           : {
               flexDirection: 'row',
               paddingVertical: 5,
-              backgroundColor: '#1d151a',
+              backgroundColor: color.raised,
               borderTopWidth: 1,
-              borderColor: '#382a32',
+              borderColor: color.line,
             }
       }
     >
       {items.map(({ name, go, icon }) => {
         const here = current === icon
         const focus = active === icon
-        const color = focus ? 'white' : here ? accent : muted.color
+        const tint = focus ? color.fg : here ? accent : muted.color
         return (
           <Pressable
             key={icon}
@@ -116,7 +119,7 @@ export function Navigation({
               flexDirection: vertical ? 'row' : 'column',
               gap: vertical ? 14 : 3,
               paddingHorizontal: vertical ? 13 : 0,
-              borderRadius: 8,
+              borderRadius: theme.radius.sm,
               backgroundColor:
                 focus || pressed
                   ? actionColor
@@ -138,12 +141,18 @@ export function Navigation({
             )}
             <Image
               source={asset(icon)}
-              style={{ height: 24, width: 24, tintColor: color }}
+              style={{ height: 24, width: 24, tintColor: tint }}
             />
             {(!vertical || !current || active !== '') && (
               <Text
                 numberOfLines={1}
-                style={{ ...ink, color, fontSize: vertical ? 16 : 12 }}
+                style={{
+                  ...ink,
+                  color: tint,
+                  fontSize: vertical
+                    ? theme.text.titleS.fontSize
+                    : theme.text.caption.fontSize,
+                }}
               >
                 {name}
               </Text>
@@ -168,8 +177,8 @@ export function Artwork({
       style={{
         aspectRatio: wide ? 16 / 9 : 2 / 3,
         width: '100%',
-        backgroundColor: '#2a1f25',
-        borderRadius: 7,
+        backgroundColor: color.sunken,
+        borderRadius: theme.radius.sm,
         overflow: 'hidden',
         justifyContent: 'flex-start',
       }}
@@ -196,7 +205,7 @@ export function Artwork({
                 width: '80%',
                 height: '55%',
                 opacity: 0.5,
-                tintColor: '#be5576',
+                tintColor: color.brand,
               }}
             />
             <Text
@@ -207,7 +216,7 @@ export function Artwork({
               style={{
                 ...ink,
                 padding: '8%',
-                fontFamily: 'archivo-condensed-latin-800',
+                fontFamily: theme.font.title,
                 fontSize: 21,
               }}
             >
@@ -244,7 +253,7 @@ function Preview({ film }: { film: Film }) {
             height: '100%',
             width: '60%',
             opacity: film.backdrop ? 0.85 : 0.52,
-            borderRadius: 8,
+            borderRadius: theme.radius.sm,
           }}
         />
       )}
@@ -408,7 +417,7 @@ export function Catalog({
                       accessibilityRole="header"
                       style={{
                         ...ink,
-                        fontSize: tv ? 21 : 20,
+                        fontSize: tv ? 21 : theme.text.titleM.fontSize,
                         paddingLeft: tv ? 4 : 18,
                       }}
                     >
@@ -482,9 +491,11 @@ export function Catalog({
                             !preview &&
                             row === initial &&
                             item === start)
-                            ? '#fff'
+                            ? color.fg
                             : 'transparent',
-                        backgroundColor: focused ? '#3a1724' : 'transparent',
+                        backgroundColor: focused
+                          ? color.brandTint
+                          : 'transparent',
                         opacity: pressed ? 0.74 : 1,
                         gap: 5,
                       })}
