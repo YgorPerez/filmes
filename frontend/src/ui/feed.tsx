@@ -290,24 +290,35 @@ export function ProfileSearch({
         </button>
       </form>
       {query !== '' && <Results query={query} results={results} />}
-      {suggest && suggestions.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <LinkList
-            title={t.suggestions.title}
-            items={suggestions.map((person) => ({
-              href: perfil(person.handle),
-              label: person.name,
-              hint: [
-                person.sessions > 0 && t.suggestions.sessions(person.sessions),
-                person.household && t.suggestions.household,
-              ]
-                .filter(Boolean)
-                .join(' · '),
-            }))}
-          />
-        </div>
-      )}
+      {suggest && <Suggestions suggestions={suggestions} />}
     </section>
+  )
+}
+
+/** Perfis from her Sessões and Casas, offered when her Feed is empty. */
+function Suggestions({
+  suggestions,
+}: {
+  suggestions: ProfileSearchProps['suggestions']
+}) {
+  if (suggestions.length === 0) return null
+  const t = PROFILE_SEARCH.suggestions
+  return (
+    <div className="flex flex-col gap-1">
+      <LinkList
+        title={t.title}
+        items={suggestions.map((person) => ({
+          href: perfil(person.handle),
+          label: person.name,
+          hint: [
+            person.sessions > 0 && t.sessions(person.sessions),
+            person.household && t.household,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }))}
+      />
+    </div>
   )
 }
 
@@ -1105,6 +1116,30 @@ function FriendsPrivacy({ handle }: { handle: string }) {
  * escolhe, Importar, the queue, the Trakt) is reached from there, and
  * Meu gosto has no row of Você's (its Diário, Estatísticas, Dados and
  * Conta are here only). */
+/** Her record: Histórico, Listas, Estatísticas, Perfil, Amigos and Casas.
+ * The longest list owns the right column on a desktop, so her settings sit
+ * under her taste with no hole between (#1427). */
+function RecordLinks({ handle, stats }: { handle: string; stats: string }) {
+  return (
+    <div className="min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1">
+      <LinkList
+        title={you.record}
+        items={[
+          { href: HISTORY_PATH, ...you.history },
+          { href: '/listas', ...you.lists },
+          { href: stats, ...you.stats },
+          { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
+        ]}
+      >
+        <FriendsPrivacy handle={handle} />
+        <li className="border-t border-line">
+          <LinkRow item={{ href: '/casas', ...you.households }} />
+        </li>
+      </LinkList>
+    </div>
+  )
+}
+
 export function YouLanding({
   name,
   email,
@@ -1137,24 +1172,7 @@ export function YouLanding({
         title={you.taste}
         items={[{ href: '/meu-gosto', ...you.myTaste }]}
       />
-      {/* The longest list owns the right column on a desktop, so her
-          settings sit under her taste with no hole between (#1427). */}
-      <div className="min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1">
-        <LinkList
-          title={you.record}
-          items={[
-            { href: HISTORY_PATH, ...you.history },
-            { href: '/listas', ...you.lists },
-            { href: stats, ...you.stats },
-            { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
-          ]}
-        >
-          <FriendsPrivacy handle={handle} />
-          <li className="border-t border-line">
-            <LinkRow item={{ href: '/casas', ...you.households }} />
-          </li>
-        </LinkList>
-      </div>
+      <RecordLinks handle={handle} stats={stats} />
       <div className="flex flex-col gap-6">
         <LinkList
           title={you.settings}

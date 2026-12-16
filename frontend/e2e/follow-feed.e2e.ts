@@ -16,6 +16,7 @@ import {
   test,
   writeWatch,
 } from './support'
+import type { Locator, Page } from '@playwright/test'
 
 /** The two Donas of the project: who follows, and whom. */
 const donasOf = (project: string) =>
@@ -151,6 +152,76 @@ test('the lists of a Pessoa without a Perfil, and of an unknown handle, are the 
   }
 })
 
+/** From Resenhas, the header search finds the writer's Perfil, and going
+ * back from it keeps the results, the text and the selected feed. */
+async function searchAndComeBack(
+  page: Page,
+  {
+    search,
+    field,
+    feeds,
+    writer,
+    handle,
+  }: {
+    search: Locator
+    field: Locator
+    feeds: Locator
+    writer: string
+    handle: string
+  },
+) {
+  await reactHydrated(search)
+  await search.press('Enter')
+  await expect(field).toBeFocused()
+  await field.fill(writer)
+  await field.press('Enter')
+  const result = page.getByRole('link', { name: new RegExp(`/u/${handle}`) })
+  await expect(result).toBeVisible()
+  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await result.click()
+  await expect(page).toHaveURL(`/u/${handle}`)
+  await page.goBack()
+  await expect(result).toBeVisible()
+  await expect(field).toHaveValue(writer)
+  await reactHydrated(search)
+  await field.press('Escape')
+  await expect(search).toBeFocused()
+  await expect(field).toBeHidden()
+  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+}
+
+/** Amigos no longer lists her follows, Pessoas and Bloqueados: Você's
+ * "Amigos e privacidade" fold opens each one, by keyboard, and it reloads. */
+async function expectPrivacyLinksInVoce(page: Page, slug: string) {
+  const destinations = [
+    ['Seguindo', `/u/${slug}/seguindo`],
+    ['Seguidores', `/u/${slug}/seguidores`],
+    ['Como os outros me veem', `/u/${slug}?como=seguidor`],
+    ['Pessoas', '/pessoas'],
+    ['Bloqueados', '/amigos/bloqueados'],
+  ] as const
+  for (const [, path] of destinations)
+    await expect(page.locator(`main a[href="${path}"]`)).toHaveCount(0)
+  for (const [name, path] of destinations) {
+    await page.goto('/voce')
+    await page
+      .locator('summary', { hasText: 'Amigos e privacidade' })
+      .press('Enter')
+    const link = page.getByRole('link', { name, exact: true })
+    await expect(link).toHaveAttribute('href', path)
+    await link.press('Enter')
+    await expect(page).toHaveURL(path)
+    expect((await page.reload())?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+  }
+}
+
 test('Amigos keeps the search and selected feed while Você opens her own links @layout', async ({
   page,
   browser,
@@ -190,50 +261,6 @@ test('Amigos keeps the search and selected feed while Você opens her own links 
   await expect(page).toHaveURL('/amigos?aba=resenhas')
   await expect(page.getByRole('region', { name: 'Resenhas' })).toBeVisible()
   await expect(field).toBeHidden()
-  await reactHydrated(search)
-  await search.press('Enter')
-  await expect(field).toBeFocused()
-  await field.fill(writer)
-  await field.press('Enter')
-  const result = page.getByRole('link', { name: new RegExp(`/u/${handle}`) })
-  await expect(result).toBeVisible()
-  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
-  await result.click()
-  await expect(page).toHaveURL(`/u/${handle}`)
-  await page.goBack()
-  await expect(result).toBeVisible()
-  await expect(field).toHaveValue(writer)
-  await reactHydrated(search)
-  await field.press('Escape')
-  await expect(search).toBeFocused()
-  await expect(field).toBeHidden()
-  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
-
-  const destinations = [
-    ['Seguindo', `/u/${slug}/seguindo`],
-    ['Seguidores', `/u/${slug}/seguidores`],
-    ['Como os outros me veem', `/u/${slug}?como=seguidor`],
-    ['Pessoas', '/pessoas'],
-    ['Bloqueados', '/amigos/bloqueados'],
-  ] as const
-  for (const [, path] of destinations)
-    await expect(page.locator(`main a[href="${path}"]`)).toHaveCount(0)
-  for (const [name, path] of destinations) {
-    await page.goto('/voce')
-    await page
-      .locator('summary', { hasText: 'Amigos e privacidade' })
-      .press('Enter')
-    const link = page.getByRole('link', { name, exact: true })
-    await expect(link).toHaveAttribute('href', path)
-    await link.press('Enter')
-    await expect(page).toHaveURL(path)
-    expect((await page.reload())?.status()).toBe(200)
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
-  }
+  await searchAndComeBack(page, { search, field, feeds, writer, handle })
+  await expectPrivacyLinksInVoce(page, slug)
 })
