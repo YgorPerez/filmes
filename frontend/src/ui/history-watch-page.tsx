@@ -19,6 +19,25 @@ import { Poster } from './ds/poster'
 // Her own private watch shows to her alone, with nothing to heart or comment; an Oculto one, to her and the admins with the
 // notice.
 
+/** The watch's own words, with the notices about who sees it. */
+function WatchBody({ watch }: { watch: HistoryItem }) {
+  if (!watch.hidden && watch.visibility !== 'private' && watch.text === null)
+    return null
+  return (
+    <article className="flex flex-col gap-4">
+      {watch.hidden && (
+        <Notice tone="alert">
+          {REACTIONS.hidden(shortDate(watch.hidden.on), watch.hidden.reason)}
+        </Notice>
+      )}
+      {watch.visibility === 'private' && (
+        <Notice>{PROFILE.entry.private}</Notice>
+      )}
+      <WatchText watch={watch} />
+    </article>
+  )
+}
+
 export function HistoryWatchScreen({
   author,
   watch,
@@ -54,24 +73,7 @@ export function HistoryWatchScreen({
         label: `${PROFILE.entry.of} ${author.name}`,
       }}
     >
-      {(watch.hidden ||
-        watch.visibility === 'private' ||
-        watch.text !== null) && (
-        <article className="flex flex-col gap-4">
-          {watch.hidden && (
-            <Notice tone="alert">
-              {REACTIONS.hidden(
-                shortDate(watch.hidden.on),
-                watch.hidden.reason,
-              )}
-            </Notice>
-          )}
-          {watch.visibility === 'private' && (
-            <Notice>{PROFILE.entry.private}</Notice>
-          )}
-          <WatchText watch={watch} />
-        </article>
-      )}
+      <WatchBody watch={watch} />
       {reactions && (
         <Reactions
           compact

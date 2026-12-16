@@ -355,6 +355,43 @@ type SocialPageProps = {
   children: ReactNode
 }
 
+/** The title of a social page: beside its poster, or large over the lead. */
+function PageTitle({
+  title,
+  poster,
+  lead,
+  head,
+  aside,
+}: Pick<SocialPageProps, 'title' | 'poster' | 'lead' | 'head' | 'aside'>) {
+  return (
+    <>
+      {poster ? (
+        <div className="flex items-center gap-4">
+          {poster}
+          <div className="flex min-w-0 flex-col gap-2">
+            <h1 className="text-title-l text-balance wrap-anywhere font-stretch-condensed">
+              {title}
+            </h1>
+            {lead}
+          </div>
+        </div>
+      ) : (
+        head === undefined && (
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="min-w-0 text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">
+              {title}
+            </h1>
+            {aside}
+          </div>
+        )
+      )}
+      {!poster && lead && (
+        <div className="text-body-m text-pretty text-fg-2">{lead}</div>
+      )}
+    </>
+  )
+}
+
 export function SocialPage({
   title,
   poster,
@@ -389,29 +426,13 @@ export function SocialPage({
               {back.label}
             </AppLink>
           )}
-          {poster ? (
-            <div className="flex items-center gap-4">
-              {poster}
-              <div className="flex min-w-0 flex-col gap-2">
-                <h1 className="text-title-l text-balance wrap-anywhere font-stretch-condensed">
-                  {title}
-                </h1>
-                {lead}
-              </div>
-            </div>
-          ) : (
-            head === undefined && (
-              <div className="flex items-start justify-between gap-3">
-                <h1 className="min-w-0 text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">
-                  {title}
-                </h1>
-                {aside}
-              </div>
-            )
-          )}
-          {!poster && lead && (
-            <div className="text-body-m text-pretty text-fg-2">{lead}</div>
-          )}
+          <PageTitle
+            title={title}
+            poster={poster}
+            lead={lead}
+            head={head}
+            aside={aside}
+          />
           {busy && <p className="sr-only">Carregando…</p>}
         </header>
         {children}

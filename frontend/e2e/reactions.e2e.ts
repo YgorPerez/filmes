@@ -88,6 +88,42 @@ async function postComment(page: Page, text: string) {
   await expect(notice(page)).toContainText('Comentário publicado.')
 }
 
+/** The watch's page shows the review and the Nota only when she wrote them. */
+async function expectWatchBody(page: Page, withReview: boolean) {
+  if (withReview) {
+    await expect(page.getByText('Valeu esperar.')).toBeVisible()
+    await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
+  } else {
+    await expect(page.getByRole('article')).toHaveCount(0)
+    await expect(page.getByLabel(/^nota .* de 10/)).toHaveCount(0)
+  }
+}
+
+/** Signed out, the watch's page reads the reactions and offers the way in. */
+async function expectVisitorView(page: Page, path: string, comment: string) {
+  const response = await page.goto(path)
+  expect(response?.headers()['x-robots-tag']).toBe('noindex')
+  await expect(page.getByText(comment)).toBeVisible()
+  await expect(page.getByText('1 curtida')).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Entre para curtir e comentar' }),
+  ).toBeVisible()
+  await expect(page.getByLabel('Seu comentário')).toHaveCount(0)
+}
+
+/** The comment field grows with the text and is back to one line once sent. */
+async function postGrowingComment(page: Page, comment: string) {
+  const field = page.getByLabel('Seu comentário')
+  const height = () => field.evaluate((area) => area.clientHeight)
+  const initial = await height()
+  await field.fill(comment)
+  expect(await height()).toBeGreaterThan(initial)
+  await postComment(page, comment)
+  await expect(page.getByText(comment)).toBeVisible()
+  await expect(field).toHaveValue('')
+  expect(await height()).toBe(initial)
+}
+
 test('one Conta hearts and comments on another’s watch, which she removes @layout', async ({
   page,
   browser,
@@ -111,41 +147,20 @@ test('one Conta hearts and comments on another’s watch, which she removes @lay
     await expect(page).toHaveURL(new RegExp(`/u/${b.slug}/historico/[^/?]+$`))
     const path = new URL(page.url()).pathname
 
-    if (withReview) {
-      await expect(page.getByText('Valeu esperar.')).toBeVisible()
-      await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
-    } else {
-      await expect(page.getByRole('article')).toHaveCount(0)
-      await expect(page.getByLabel(/^nota .* de 10/)).toHaveCount(0)
-    }
+    await expectWatchBody(page, withReview)
     const heart = page.getByRole('button', { name: /^Curtir 0 curtidas/ })
     await expect(heart).toHaveAttribute('aria-pressed', 'false')
     await heart.click()
     const liked = page.getByRole('button', { name: /^Curtiu 1 curtida/ })
     await expect(liked).toHaveAttribute('aria-pressed', 'true')
 
-    const field = page.getByLabel('Seu comentário')
-    const height = () => field.evaluate((area) => area.clientHeight)
-    const initial = await height()
     const comment = `Que farol! (${info.project.name})\nQue final!\nAdorei.`
-    await field.fill(comment)
-    expect(await height()).toBeGreaterThan(initial)
-    await postComment(page, comment)
-    await expect(page.getByText(comment)).toBeVisible()
-    await expect(page.getByLabel('Seu comentário')).toHaveValue('')
-    expect(await height()).toBe(initial)
+    await postGrowingComment(page, comment)
     await snap(page, info, 'reactions-commented')
 
     // A visitor reads them, with the way in and no form.
     const anonymous = await visitor.newPage()
-    const response = await anonymous.goto(path)
-    expect(response?.headers()['x-robots-tag']).toBe('noindex')
-    await expect(anonymous.getByText(comment)).toBeVisible()
-    await expect(anonymous.getByText('1 curtida')).toBeVisible()
-    await expect(
-      anonymous.getByRole('link', { name: 'Entre para curtir e comentar' }),
-    ).toBeVisible()
-    await expect(anonymous.getByLabel('Seu comentário')).toHaveCount(0)
+    await expectVisitorView(anonymous, path, comment)
     await snap(anonymous, info, 'reactions-visitor')
 
     await liked.click()

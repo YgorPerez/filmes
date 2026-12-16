@@ -627,6 +627,18 @@ const heartLabel = (busy: boolean, hearted: boolean) => {
 
 type HeartState = 'can' | 'own' | 'signed-out'
 
+/** How many hearts: on a watch's page, only the number on screen. */
+function HeartTally({ hearts, compact }: { hearts: number; compact: boolean }) {
+  const count = REACTIONS.hearts(hearts)
+  if (!compact) return count
+  return (
+    <span>
+      <span aria-hidden="true">{hearts}</span>
+      <span className="sr-only">{count}</span>
+    </span>
+  )
+}
+
 function HeartButton({
   target,
   hearts,
@@ -642,15 +654,7 @@ function HeartButton({
   back: string
 }) {
   const compact = useContext(CompactReactions)
-  const count = REACTIONS.hearts(hearts)
-  const tally = compact ? (
-    <span>
-      <span aria-hidden="true">{hearts}</span>
-      <span className="sr-only">{count}</span>
-    </span>
-  ) : (
-    count
-  )
+  const tally = <HeartTally hearts={hearts} compact={compact} />
   if (state !== 'can')
     return (
       <p className={cx(PILL, 'self-start border-line text-fg-2')}>
@@ -670,28 +674,26 @@ function HeartButton({
       className="self-start"
     >
       {(busy) => (
-        <>
-          <button
-            type="submit"
-            aria-pressed={hearted}
-            disabled={busy}
-            className={PRESSABLE}
-          >
-            <Icon
-              name="heart"
-              size={18}
-              filled={hearted}
-              className={hearted ? 'text-brand-ink' : undefined}
-            />
-            <span className={compact ? 'sr-only' : undefined}>
-              {heartLabel(busy, hearted)}
-            </span>
-            <span className="text-fg-2">
-              {!compact && '· '}
-              {tally}
-            </span>
-          </button>
-        </>
+        <button
+          type="submit"
+          aria-pressed={hearted}
+          disabled={busy}
+          className={PRESSABLE}
+        >
+          <Icon
+            name="heart"
+            size={18}
+            filled={hearted}
+            className={hearted ? 'text-brand-ink' : undefined}
+          />
+          <span className={compact ? 'sr-only' : undefined}>
+            {heartLabel(busy, hearted)}
+          </span>
+          <span className="text-fg-2">
+            {!compact && '· '}
+            {tally}
+          </span>
+        </button>
       )}
     </ValidatedForm>
   )
