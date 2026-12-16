@@ -8,13 +8,10 @@ import { WRITEUPS } from '#/ui/social-labels'
 import { loadFeed, useFeedPages, useWriteupsPages } from '#/ui/social-queries'
 import { FriendsLanding } from '#/ui/feed'
 
-// Amigos' landing (#987): the Feed on the screen (#1456), the same pages
-// as `/feed`, under the search for a Perfil to follow (`?pessoa=`, #929)
-// and the row of her follows, the Pessoas she watches with and
-// Bloqueados. The empty Feed suggests the Perfis of her Sessões and
-// Casas, as on `/feed`. Two tabs (#1680, map #1676): Seguindo, the Feed,
-// and Resenhas (`?aba=resenhas`), the public Resenhas from anyone; the
-// page is `noindex`.
+// Amigos (#987) opens on the Feed (#1456, #1976): Seguindo, the Feed, and
+// Resenhas (`?aba=resenhas`, #1680), under the search for a Perfil to
+// follow (`?pessoa=`, #929) behind the header's icon. Her follows, the
+// Pessoas and Bloqueados live in Você, under "Amigos e privacidade".
 type Search = { pessoa?: string; aba?: 'resenhas' }
 
 export const Route = createFileRoute('/_owner/amigos/')({
@@ -43,10 +40,14 @@ function FriendsRoute() {
   const { page, list } = useFeedPages()
   return (
     <FriendsLanding
-      handle={Route.useRouteContext().owner.person}
+      query={people.query}
+      searchOpen={
+        people.query !== '' || (tab === 'feed' && page.items.length === 0)
+      }
       people={
         <ProfileSearch
           action="/amigos"
+          tab={tab}
           query={people.query}
           results={people.results}
           suggestions={people.suggestions}

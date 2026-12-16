@@ -40,7 +40,7 @@ import {
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented'
 import { followerViewPath, ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
-import { LinkList } from './ds/fold-row'
+import { LinkList, LinkRow } from './ds/fold-row'
 import type { ListPages } from './social-queries'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import type { FollowSuggestion, ProfileMatch } from '@filmes/engine'
@@ -243,6 +243,7 @@ type ProfileSearchProps = {
   suggest: boolean
   /** Where the search goes: the Feed, or Amigos, which shows it (#1456). */
   action?: string
+  tab?: FriendsTab
 }
 
 const perfil = (handle: string) => `/u/${encodeURIComponent(handle)}`
@@ -253,6 +254,7 @@ export function ProfileSearch({
   suggestions,
   suggest,
   action = '/feed',
+  tab,
 }: ProfileSearchProps) {
   const t = PROFILE_SEARCH
   return (
@@ -264,6 +266,7 @@ export function ProfileSearch({
         aria-label={t.search}
         className="flex items-end gap-2"
       >
+        {tab === 'resenhas' && <input type="hidden" name="aba" value={tab} />}
         <div className="min-w-0 flex-1">
           <TextField
             type="search"
@@ -473,7 +476,7 @@ export function FeedScreen({
 }
 
 /** The Feed's cards, growing as they scroll, or the empty Feed: the
- * screen's body, and Amigos' too, under its row of places (#1456). */
+ * body of both the Feed and Amigos' Seguindo tab. */
 export function FeedList({
   page,
   more,
@@ -921,12 +924,7 @@ export function SiteFooter({
   )
 }
 
-// The tab landings (#987, map #985): Amigos and Você open on the
-// list of what lives under them, one row per screen (`ds/link-list.tsx`),
-// so every screen is one tap from its tab's landing and there is no other
-// menu. Hoje is the home, which keeps its own screen and ends with the
-// same list (`TodayMore`). Explorar is the Galeria's grid (#1478). Built from the design system's pieces; the
-// screens they lead to move in their own tickets (#991–#994).
+// Amigos opens on the Feed. Você groups her own links and settings.
 
 const InstallRow = lazy(async () => ({
   default: (await import('./install-sheet')).InstallRow,
@@ -934,22 +932,17 @@ const InstallRow = lazy(async () => ({
 
 const { friends, you } = TAB_LANDINGS
 
-/** A landing's column and room: the design system's canvas under it.
- * From 900px the wide column, with the lists two by two beside each other
- * and `top` (a search) across both, so the right half is not empty
- * (#1427). */
 function Landing({
   title,
   lead,
-  top,
+  search,
   single = false,
   children,
 }: {
   title: string
   /** Under the title: the e-mail she entered with, on Você. */
   lead?: ReactNode
-  /** Over the lists, the width of both columns. */
-  top?: ReactNode
+  search?: ReactNode
   /** One column at every width: Amigos' Feed, which reads down (#1456). */
   single?: boolean
   children: ReactNode
@@ -958,13 +951,13 @@ function Landing({
   return (
     <main className="bg-canvas font-ui text-fg">
       <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:max-w-wide min-[900px]:pt-10">
-        <header>
-          <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
+        <header className={search ? 'relative max-w-page' : undefined}>
+          <h1 className="pe-12 text-display font-stretch-condensed min-[900px]:text-display-wide">
             {title}
           </h1>
+          {search}
           {lead && <p className="mt-1 text-body-m text-fg-2">{lead}</p>}
         </header>
-        {top}
         <div
           className={
             single
@@ -979,52 +972,37 @@ function Landing({
   )
 }
 
-/** Amigos: the Feed on the screen (#1456), with her other places in a
- * row over it (her follows, the Pessoas she watches with, whom she
- * blocked) and the search for someone to follow. The route reads the
- * Feed and the search and passes them in, so the home, which shows
- * `TodayMore`, does not carry the Feed's code. `handle` is her Perfil's. */
+/** Amigos opens on the Feed (#1976). The search for a Perfil waits behind
+ * the icon in the header; a direct search, the trip back from a Perfil and
+ * the empty Feed, whose suggestions are the way in (#929), open it. */
 export function FriendsLanding({
-  handle,
+  query,
+  searchOpen,
   people,
   tabs,
-  heading = friends.feed,
+  heading,
   children,
 }: {
-  handle: string
-  /** The search for Perfis to follow (`profile-search.tsx`). */
+  query: string
+  /** The search starts open. */
+  searchOpen: boolean
   people: ReactNode
-  /** Seguindo and Resenhas (`reviews.tsx`, #1680): with them, the
-   * section's heading is only for the screen reader. */
-  tabs?: ReactNode
-  /** The open tab's name. */
-  heading?: string
-  /** The Feed (`feed.tsx`'s `FeedList`), or the Resenhas. */
+  tabs: ReactNode
+  heading: string
   children: ReactNode
 }) {
-  const perfil = `/u/${encodeURIComponent(handle)}`
   return (
     <Landing
       title={friends.title}
       single
-      top={
-        <div className="flex max-w-page flex-col gap-4">
-          <PlacesRow
-            label={friends.places}
-            items={[
-              { href: `${perfil}/seguindo`, label: friends.following },
-              { href: `${perfil}/seguidores`, label: friends.followers },
-              { href: followerViewPath(handle), label: friends.asFollower },
-              { href: '/pessoas', label: friends.people },
-              { href: BLOCKED_PATH, label: friends.blocked },
-            ]}
-          />
+      search={
+        <SearchFold key={query} open={searchOpen}>
           {people}
-        </div>
+        </SearchFold>
       }
     >
       <section aria-labelledby="amigos-feed" className="flex flex-col gap-2">
-        <h2 id="amigos-feed" className={tabs ? 'sr-only' : 'text-title-m'}>
+        <h2 id="amigos-feed" className="sr-only">
           {heading}
         </h2>
         {tabs}
@@ -1034,29 +1012,87 @@ export function FriendsLanding({
   )
 }
 
-/** A compact row of places: short text links that wrap, each 44px tall. */
-function PlacesRow({
-  label,
-  items,
+/** The header's search icon over Amigos' search: opening it puts the
+ * focus in the field, Esc or the ✕ close it and bring the focus back to
+ * the icon. Only a tap or a key moves the focus: the fold that starts open
+ * (a search, the empty Feed) leaves it where it is. */
+function SearchFold({
+  open,
+  children,
 }: {
-  label: string
-  items: readonly { href: string; label: string }[]
+  open: boolean
+  children: ReactNode
 }) {
+  const asked = useRef(false)
   return (
-    <nav aria-label={label}>
-      <ul className="-ml-2 flex flex-wrap gap-x-2">
-        {items.map((item) => (
-          <li key={item.href}>
-            <AppLink
-              href={item.href}
-              className={buttonClass({ variant: 'quiet' })}
-            >
-              {item.label}
-            </AppLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <details
+      open={open}
+      className="group"
+      onToggle={({ currentTarget }) => {
+        if (!asked.current) return
+        asked.current = false
+        currentTarget
+          .querySelector<HTMLElement>(
+            currentTarget.open ? 'input[type=search]' : 'summary',
+          )
+          ?.focus()
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return
+        event.preventDefault()
+        asked.current = true
+        event.currentTarget.open = false
+      }}
+    >
+      <summary
+        aria-label={PROFILE_SEARCH.search}
+        onClick={() => {
+          asked.current = true
+        }}
+        className="absolute top-0 right-0 flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
+      >
+        <Icon name="search" size={22} className="group-open:hidden" />
+        <Icon name="close" size={22} className="hidden group-open:block" />
+      </summary>
+      <div className="pt-4">{children}</div>
+    </details>
+  )
+}
+
+function FriendsPrivacy({ handle }: { handle: string }) {
+  const profile = perfil(handle)
+  const items = [
+    { href: `${profile}/seguindo`, label: friends.following },
+    { href: `${profile}/seguidores`, label: friends.followers },
+    { href: followerViewPath(handle), label: friends.asFollower },
+    { href: '/pessoas', label: friends.people },
+    { href: BLOCKED_PATH, label: friends.blocked },
+  ]
+  return (
+    <li className="border-t border-line">
+      <details className="group">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span className="block text-title-s">{friends.privacy.label}</span>
+            <span className="mt-0.5 block text-caption text-fg-2">
+              {friends.privacy.hint}
+            </span>
+          </span>
+          <Icon
+            name="chevronDown"
+            size={20}
+            className="shrink-0 text-fg-2 transition-[rotate] duration-(--duration-state) group-open:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+        <ul className="pl-4">
+          {items.map((item) => (
+            <li key={item.href} className="border-t border-line">
+              <LinkRow item={item} />
+            </li>
+          ))}
+        </ul>
+      </details>
+    </li>
   )
 }
 
@@ -1111,9 +1147,13 @@ export function YouLanding({
             { href: '/listas', ...you.lists },
             { href: stats, ...you.stats },
             { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
-            { href: '/casas', ...you.households },
           ]}
-        />
+        >
+          <FriendsPrivacy handle={handle} />
+          <li className="border-t border-line">
+            <LinkRow item={{ href: '/casas', ...you.households }} />
+          </li>
+        </LinkList>
       </div>
       <div className="flex flex-col gap-6">
         <LinkList
