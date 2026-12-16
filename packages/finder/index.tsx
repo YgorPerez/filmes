@@ -49,7 +49,12 @@ import {
   type ShelfData,
 } from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
-import { handoffViewing, listenHandoff, type readHandoff } from './handoff'
+import {
+  playbackChooser,
+  handoffViewing,
+  listenHandoff,
+  type readHandoff,
+} from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -940,9 +945,7 @@ function Finder() {
           ? discoveryViewers(primary, profiles, search.filters)
           : screen.viewers
         const attendees = viewers.map((v) => v.person)
-        const chooser = attendees.includes(screen.chooser.person)
-          ? screen.chooser
-          : primary
+        const chooser = playbackChooser(attendees, screen.chooser, primary)
         const films = search
           ? (search.films ?? [])
           : [...shelf.films, ...(shelf.series ?? [])]
@@ -1006,19 +1009,24 @@ function Finder() {
           id?: string,
           episode?: Episode,
           participants = attendees,
-        ) =>
+        ) => {
+          const selected = playbackChooser(
+            participants,
+            screen.chooser,
+            primary,
+          )
           device.view(
             JSON.stringify({
               household,
               attendees: participants,
               target: screen.target,
               episode,
-              chooser: chooser.person,
-              playbackProfile: chooser.playbackProfile,
+              chooser: selected.person,
+              playbackProfile: selected.playbackProfile,
               film: id,
               resolution:
                 playback &&
-                playback.person === chooser.person &&
+                playback.person === selected.person &&
                 playback.film === id &&
                 playback.position > 0
                   ? playback.resolution
@@ -1035,6 +1043,7 @@ function Finder() {
                 : [],
             }),
           )
+        }
         if (film)
           return (
             <>

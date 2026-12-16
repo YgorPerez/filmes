@@ -30,12 +30,17 @@ const readProfiles = createServerFn({ method: 'GET' })
     return householdView(getRequest(), data.person, data.session, data.explore)
   })
 
+function searchText(value: unknown) {
+  return typeof value === 'string' ? value : undefined
+}
+
 export const Route = createFileRoute('/perfis')({
   validateSearch: (search) => ({
-    sessao: typeof search.sessao === 'string' ? search.sessao : '',
-    pessoa: typeof search.pessoa === 'string' ? search.pessoa : '',
-    explorar: typeof search.explorar === 'string' ? search.explorar : undefined,
-    filme: typeof search.filme === 'string' ? search.filme : undefined,
+    escolha: searchText(search.escolha),
+    sessao: searchText(search.sessao) ?? '',
+    pessoa: searchText(search.pessoa) ?? '',
+    explorar: searchText(search.explorar),
+    filme: searchText(search.filme),
     erro:
       search.erro === 'perfis'
         ? 'perfis'
@@ -206,7 +211,7 @@ function Picker({ profiles }: { profiles: View['profiles'] }) {
 }
 
 function Unlock({ person, name }: { person: string; name: string }) {
-  const { erro, pessoa, explorar, sessao } = Route.useSearch()
+  const { erro, pessoa, explorar, sessao, escolha } = Route.useSearch()
   return (
     <form
       method="post"
@@ -224,6 +229,7 @@ function Unlock({ person, name }: { person: string; name: string }) {
         </Alert>
       )}
       <input type="hidden" name="pessoa" value={person} />
+      {escolha && <input type="hidden" name="escolha" value={escolha} />}
       <input type="hidden" name="principal" value={pessoa} />
       <input type="hidden" name="sessao" value={sessao} />
       {explorar !== undefined && (

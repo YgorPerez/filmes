@@ -130,10 +130,11 @@ class SourceTest {
 
     @Config(shadows = [SilentEpisode::class])
     @Test fun removingAnEpisodeViewerReleasesMedia3() {
-        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","attendees":["bruno","iara"],
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        assertEquals("iara", phone.request.getString("chooser"))
         phone.answer(source(1))
         val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
         assertTrue(view.player!!.playWhenReady)

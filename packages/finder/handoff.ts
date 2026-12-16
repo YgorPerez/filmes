@@ -98,6 +98,14 @@ export function listenHandoff(
   }
 }
 
+export function playbackChooser(
+  attendees: readonly string[],
+  chooser: Profile,
+  primary: Profile,
+) {
+  return attendees.includes(chooser.person) ? chooser : primary
+}
+
 export async function handoffViewing(
   target: Target,
   household: string,
@@ -105,12 +113,17 @@ export async function handoffViewing(
   client: ReturnType<typeof finderClient>,
   chooser = viewers[0],
 ) {
-  const { person, playbackProfile } = chooser
+  const attendees = viewers.map((viewer) => viewer.person)
+  const { person, playbackProfile } = playbackChooser(
+    attendees,
+    chooser,
+    viewers[0],
+  )
   const viewing = {
     film: target.film,
     household,
     chooser: person,
-    attendees: viewers.map((viewer) => viewer.person),
+    attendees,
     films: [],
     playbackProfile,
   }

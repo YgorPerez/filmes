@@ -2149,7 +2149,6 @@ type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
 type SharedSession = {
   access: BrowserAccess & { proofs: Map<string, string> }
   primary?: string
-  pendingChooser?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
   playing: Map<string, string>
@@ -2200,10 +2199,16 @@ async function chooseGroup(entry: SharedSession, form: FormData) {
     return sharedRedirect('/perfis?erro=perfis')
   if (people.length === 1)
     return sharedRedirect('/perfis?pessoa=' + encodeURIComponent(people[0]!))
-  const chooser = form.get('escolha')
-  if (typeof chooser !== 'string' || !people.includes(chooser))
-    return sharedRedirect('/perfis?erro=perfis')
+  const chooser = groupChooser(form, people)
+  if (!chooser) return sharedRedirect('/perfis?erro=perfis')
   return filteredGroup(entry, people, form, chooser)
+}
+
+function groupChooser(form: FormData, people: string[]) {
+  const chooser = form.get('escolha')
+  return typeof chooser === 'string' && people.includes(chooser)
+    ? chooser
+    : null
 }
 
 async function filteredGroup(
@@ -2226,8 +2231,7 @@ async function filteredGroup(
     selectedProfiles(people, profiles.output.profiles)
   if (!viewers) return sharedRedirect('/perfis?erro=perfis')
   if (viewers.some((p) => p.locked)) {
-    entry.pendingChooser = chooser
-    return sharedRedirect(profilePath(primary, explore))
+    return sharedRedirect(profilePath(primary, explore, null, chooser))
   }
   const group = await openGroup(entry.access, people, explore)
   if (!group) return sharedRedirect('/perfis?erro=perfis')
@@ -2367,7 +2371,6 @@ function selectProfiles(entry: SharedSession, primary: string) {
   if (entry.primary !== primary) {
     entry.access.proofs.clear()
     entry.primary = primary
-    entry.pendingChooser = undefined
   }
 }
 
@@ -2598,37 +2601,41 @@ async function unlockSharedProfile(
     form.get('pin'),
     request,
   )
-  const session = form.get('sessao')
-  const primary = unlockTarget(entry, session, form.get('principal') ?? person)
-  if (primary === null) return forbidden()
-  const path = profilePath(primary, form.get('explorar'), session)
+  const target = unlockTarget(entry, form, person)
+  if (!target) return forbidden()
+  const { primary, session, chooser, people } = target
+  const path = profilePath(primary, form.get('explorar'), session, chooser)
   if (typeof checked !== 'string') {
     const error = checked.status === 429 ? 'limite' : 'pin'
     return sharedRedirect(path + '&erro=' + error)
   }
   entry.access.proofs.set(person, checked)
-  if (!session && primary.includes(',') && entry.pendingChooser)
-    return filteredGroup(entry, primary.split(','), form, entry.pendingChooser)
+  if (chooser) return filteredGroup(entry, people, form, chooser)
   return sharedRedirect(path)
 }
 
-function unlockTarget(
-  entry: SharedSession,
-  session: FormDataEntryValue | null,
-  primary: FormDataEntryValue,
-) {
+function unlockTarget(entry: SharedSession, form: FormData, person: string) {
+  const primary = form.get('principal') ?? person
   if (typeof primary !== 'string') return null
+  const session = form.get('sessao')
   const group = typeof session === 'string' && entry.groups.get(session)
   const scope = group ? group.attendees.join(',') : primary
-  return scope === entry.primary ? primary : null
+  if (scope !== entry.primary) return null
+  const people = primary.split(',')
+  if (session || people.length === 1)
+    return { primary, session, people, chooser: null }
+  const chooser = groupChooser(form, people)
+  return chooser ? { primary, session, people, chooser } : null
 }
 
 function profilePath(
   primary: string,
   explore: FormDataEntryValue | null,
-  session?: FormDataEntryValue | null,
+  session: FormDataEntryValue | null,
+  chooser: string | null,
 ) {
   const params = new URLSearchParams()
+  if (chooser) params.set('escolha', chooser)
   if (primary) params.set('pessoa', primary)
   if (typeof session === 'string' && session) params.set('sessao', session)
   if (typeof explore === 'string')

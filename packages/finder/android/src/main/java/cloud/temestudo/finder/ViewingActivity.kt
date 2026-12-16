@@ -340,9 +340,8 @@ open class ViewingActivity : Activity() {
         }
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
-            .put("chooser", chooser)
             .put("from", from)
-        body.put("sources", true)
+        body.put("chooser", chooser).put("sources", true)
         if (phone != null) {
             body.put("qualities", true)
             if (choice != null) body.put("resolution", choice)

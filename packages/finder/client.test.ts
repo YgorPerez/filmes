@@ -497,6 +497,18 @@ await test('warm links supersede cold links and survive pairing until profile se
     playbackProfile: profile.playbackProfile,
     episode,
   })
+  const remaining = await handoffViewing(
+    target,
+    home.household,
+    [home.profiles[0]],
+    client,
+    {
+      ...home.profiles[1],
+      playbackProfile: { ...profile.playbackProfile, subtitleSize: 'large' },
+    },
+  )
+  assert.equal(remaining?.chooser, 'bruno')
+  assert.deepEqual(remaining?.playbackProfile, profile.playbackProfile)
   close()
 })
 
