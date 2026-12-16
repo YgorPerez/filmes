@@ -395,19 +395,22 @@ function SeekPreview({ src }: { src?: string }) {
   const duration = useMediaStore((s) => s.duration)
   const frames = useSeekThumbnails(src, duration)
   return (
-    <TimeSlider.Preview className="pointer-events-none absolute bottom-full mb-2 flex flex-col items-center gap-1 opacity-0 transition-opacity group-data-dragging:opacity-100 group-data-pointing:opacity-100">
+    <TimeSlider.Preview className="pointer-events-none absolute bottom-full mb-2 flex flex-col items-center gap-1 opacity-0 transition-opacity group-data-pointing:opacity-100">
       {frames.length > 0 && (
         <Slider.Thumbnail.Root
           thumbnails={frames}
           data-seek-thumbnail
-          className="max-h-24 max-w-40 overflow-hidden rounded-sm bg-canvas ring-1 ring-fg/30 data-hidden:hidden @lg:max-h-28 @lg:max-w-48"
+          // Inline: the bounds Video.js sizes the frame to cost the
+          // player's stylesheet nothing.
+          style={{ maxWidth: 192, maxHeight: 108 }}
+          className="overflow-hidden rounded-sm bg-canvas data-hidden:hidden"
         >
           <Slider.Thumbnail.Image crossOrigin="anonymous" alt="" />
         </Slider.Thumbnail.Root>
       )}
       <TimeSlider.Value
         type="pointer"
-        className="rounded-sm bg-scrim/80 px-1.5 text-caption tabular-nums"
+        className="rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
       />
     </TimeSlider.Preview>
   )
