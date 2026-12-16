@@ -30,13 +30,15 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         pairing = null
     }
 
+    private fun verifier(pin: String): JSONObject {
+        require(pin.matches(Regex("[0-9]{4}")))
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        return JSONObject().put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .put("hash", Base64.encodeToString(derive(pin, salt), Base64.NO_WRAP))
+    }
+
     fun unlock(token: String, person: String, proof: String, pin: String? = null) {
-        val verifier = pin?.let {
-            require(it.matches(Regex("[0-9]{4}")))
-            val salt = ByteArray(16).also { bytes -> SecureRandom().nextBytes(bytes) }
-            JSONObject().put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
-                .put("hash", Base64.encodeToString(derive(it, salt), Base64.NO_WRAP))
-        }
+        val verifier = pin?.let(::verifier)
         synchronized(DownloadStore.lock) {
             check(token == deviceToken() && member(person))
             if (pairing != token) lockProfiles()
@@ -52,6 +54,24 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         val spec = PBEKeySpec(pin.toCharArray(), salt, 120000, 160)
         return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded }
         finally { spec.clearPassword() }
+    }
+
+    // Only upgraded libraries without a verifier may ask Finder for first enrollment.
+    fun enrollmentToken(person: String): String? = synchronized(DownloadStore.lock) {
+        val flags = preferences.read(2)?.let(::JSONObject)
+        if (flags?.has(person) == true && flags.opt(person) != true) return null
+        deviceToken()?.takeIf { member(person) && person in downloads.profiles() }
+    }
+
+    fun enrollLocal(token: String, person: String, pin: String): Boolean {
+        val verifier = verifier(pin)
+        synchronized(DownloadStore.lock) {
+            if (enrollmentToken(person) != token) return false
+            val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
+            preferences.write(2, flags.put(person, verifier).toString())
+            localProfile = person
+            return true
+        }
     }
 
     fun unlockLocal(person: String, pin: String): Boolean = synchronized(DownloadStore.lock) {
@@ -169,9 +189,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     fun signOut() = synchronized(DownloadStore.lock) {
         lockProfiles()
-        preferences.write(2, null)
-        preferences.write(3, null)
-        preferences.write(0, null)
+        preferences.clear()
         stopRevoked()
         downloads.clear()
     }
@@ -230,7 +248,10 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                     in 200..299 -> {
                         viewers.remove(i)
                         if (viewers.length() == 0) entries.remove(index)
-                        preferences.write(1, if (entries.length() == 0) null else saved.toString())
+                        synchronized(DownloadStore.lock) {
+                            if (deviceToken() != token) return
+                            preferences.write(1, if (entries.length() == 0) null else saved.toString())
+                        }
                     }
                     400, 403 -> {
                         blocked.add(person)

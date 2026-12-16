@@ -119,7 +119,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     if (body == null) store.lockProfiles()
                     if (body != null && JSONObject(body).has("pin")) {
                         val input = JSONObject(body)
-                        check(store.unlockLocal(input.getString("person"), input.getString("pin")))
+                        check(requests.unlockDownloads(input.getString("person"), input.getString("pin")))
                         promise.resolve("{}")
                         return@execute
                     }

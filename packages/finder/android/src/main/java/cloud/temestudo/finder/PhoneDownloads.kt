@@ -142,7 +142,7 @@ class PhoneDownloads(
                         return@execute
                     }
                     val jobs = store.jobs()
-                    val entry = jobs.firstOrNull { same(it, job) } ?: return@execute
+                    val entry = jobs.firstOrNull { same(it, job) } ?: return@synchronized
                     if (failure == null) jobs.remove(entry) else entry.put("progress", failure)
                     val event = film.json().put("progress", failure)
                     try {

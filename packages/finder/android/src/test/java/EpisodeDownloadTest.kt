@@ -82,6 +82,26 @@ class EpisodeDownloadTest {
         assertEquals("[]", phone().list(null))
     }
 
+    @Test fun singleResumeContinuesWithTheNextProfileAfterRemovalDuringTransfer() {
+        pair(token)
+        val first = phone()
+        first.enqueue(season, token)
+        first.enqueue(JSONObject(season.toString()).put("person", "iara").put("name", "Iara"), token)
+        first.close()
+        tasks.clear()
+        val restarted = PhoneDownloads(app, device, { event ->
+            if (event.getString("person") == "bruno") {
+                device.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+            }
+        }, { client }, { tasks.add(it) })
+        restarted.resume()
+        tasks.single().run()
+        assertTrue(device.library("bruno").isEmpty())
+        assertEquals(2, device.library("iara").size)
+        assertTrue(DownloadStore(app).jobs().isEmpty())
+        device.signOut()
+    }
+
     @Test fun unauthorizedResolverStopsTheSeason() = rejectedSeason(401)
     @Test fun expiredResolverStopsTheSeason() = rejectedSeason(410)
 

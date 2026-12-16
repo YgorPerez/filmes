@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import androidx.core.view.allViews
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.MockResponse
 import java.security.MessageDigest
@@ -25,6 +26,71 @@ class FinderRequestsTest {
     private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
     private val store get() = FinderStore(app) { key }
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+
+    class LocalPlayer : ViewingActivity() {
+        override lateinit var store: FinderStore
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            fail("A local file must never use the resolver")
+        }
+    }
+
+    @Test fun downloadsEnrollsALegacyPinOnlyOnceBeforeRevocationAndRestart() {
+        store.pair(token)
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara","locked":true}]}"""))
+        var attempts = 0
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("/api/tv/desbloquear", request.url.encodedPath)
+            val buffer = okio.Buffer()
+            request.body!!.writeTo(buffer)
+            val input = JSONObject(buffer.readUtf8())
+            assertEquals("iara", input.getString("person"))
+            attempts++
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (input.getString("pin") == "0042") 200 else 403)
+                .message("result").body("""{"unlock":"$proof"}""".toResponseBody()).build()
+        }.build(), store)
+        assertFalse(api.unlockDownloads("iara", "0041"))
+        assertNull(store.localFile("iara", film.id))
+        assertTrue(api.unlockDownloads("iara", "0042"))
+        assertEquals(token, store.bearer(token))
+        store.lockProfiles()
+        assertFalse(api.unlockDownloads("iara", "0041"))
+        assertEquals(2, attempts)
+        store.revoke(token)
+        store.lockProfiles()
+        val restarted = FinderRequests(OkHttpClient(), store)
+        assertNull(store.localFile("iara", film.id))
+        assertTrue(restarted.unlockDownloads("iara", "0042"))
+        val intent = android.content.Intent().putExtra("viewing",
+            """{"offline":true,"person":"iara","film":"tt9000102"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(LocalPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
+        assertEquals(store.localFile("iara", film.id)!!.absolutePath, org.robolectric.Shadows.shadowOf(video).videoPath)
+        assertTrue(video.isPlaying)
+        controller.pause().stop().destroy()
+        store.signOut()
+    }
+
+    @Test fun logoutDuringDeliveryCannotRestoreOldGroupActivity() {
+        store.pair(token)
+        val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+        queue.write(1, """{"pairing":"$pairing","entries":[{"viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
+        store.drain(token) {
+            store.logout { }
+            assertNull(queue.read(1))
+            store.pair("other")
+            200
+        }
+        assertNull(queue.read(1))
+        store.signOut()
+    }
 
     @Test fun localPinSurvivesServerOutageAndRevocationBetweenEpisodes() {
         store.pair(token)
@@ -301,7 +367,7 @@ class FinderRequestsTest {
         }
     }
 
-    private fun duringTransfer(action: String, status: Int, reject: (FinderRequests) -> Unit) {
+    private fun duringTransfer(action: String, status: Int, saved: String? = null, reject: (FinderRequests) -> Unit) {
         store.pair(token)
         store.beginDownload(token, film).use {
             it.copy("old".byteInputStream(), 3) {}
@@ -315,6 +381,7 @@ class FinderRequestsTest {
             }
         }
         assertEquals("old", DownloadStore(app).file(film.person, film.id)!!.readText())
+        if (saved != null) assertEquals(saved, queue.read(1))
         store.signOut()
     }
 
@@ -335,6 +402,19 @@ class FinderRequestsTest {
         }
     }
 
+    @Test fun queuedTvProgressRequiresEveryViewerEvenWhenOnlyTheChooserIsReported() {
+        store.pair(token)
+        val group = JSONObject("""{"attendees":["bruno","iara"]}""")
+        val position = JSONObject("""{"person":"bruno","film":"tt9000102","position":2000}""")
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        fixture(200) { api ->
+            assertFalse(api.save("posicao", token, position, group))
+            assertFalse(api.save("episodio-visto", token, group))
+        }
+        fixture(200, "/api/tv/posicao") { assertTrue(it.save("posicao", token, position)) }
+        store.signOut()
+    }
+
     @Test fun rejectedHistoryOnlyRevokesTheSubmittingGrant() {
         for (action in listOf("episodio-visto", "posicao")) for (status in listOf(401, 410)) {
             duringTransfer(action, status) { assertFalse(it.save(action, token, JSONObject())) }
@@ -350,8 +430,8 @@ class FinderRequestsTest {
         val saved = """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"}]}]}"""
         for (status in listOf(401, 410)) {
             queue.write(1, saved)
-            duringTransfer("assistida", status) { it.drain(token) }
-            assertEquals(saved, queue.read(1))
+            duringTransfer("assistida", status, saved) { it.drain(token) }
+            assertNull(queue.read(1))
         }
     }
 

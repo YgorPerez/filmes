@@ -12,7 +12,11 @@ import androidx.core.content.ContextCompat
 import java.util.UUID
 import org.json.JSONObject
 
-class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -> Unit = {}) : VideoView(host) {
+class PhoneVideo(
+    private val host: Activity,
+    private val allowed: () -> Boolean = { true },
+    private val changed: (PhoneVideo) -> Unit = {}
+) : VideoView(host) {
     private val transport = MediaController(host)
     private val bar = LinearLayout(host)
     private val quality = Button(host)
@@ -121,6 +125,7 @@ class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -
         fun load(playback: Playback, fallback: Playback? = null) {
             val source = playback.source
             setOnErrorListener { _, _, _ ->
+                if (!allowed()) return@setOnErrorListener true
                 prepared = null
                 if (fallback != null && previous != null) {
                     restoring()
@@ -133,6 +138,7 @@ class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -
                 true
             }
             setOnPreparedListener {
+                if (!allowed()) return@setOnPreparedListener
                 playbackVersion++
                 prepared = source
                 it.setOnInfoListener { _, what, _ ->
@@ -149,6 +155,7 @@ class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -
                 post { refreshAction() }
             }
             setOnCompletionListener {
+                if (!allowed()) return@setOnCompletionListener
                 completed = true
                 showBar()
                 complete()

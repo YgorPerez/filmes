@@ -21,6 +21,15 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return status to "{}"
     }
 
+    fun unlockDownloads(person: String, pin: String): Boolean {
+        val token = store.enrollmentToken(person) ?: return store.unlockLocal(person, pin)
+        if (!pin.matches(Regex("[0-9]{4}"))) return false
+        val body = JSONObject().put("person", person).put("pin", pin)
+        val (status, data) = send("desbloquear", token, store.bearer(token), body.toString())
+        if (status !in 200..299 || (JSONObject(data).opt("unlock") as? String).isNullOrBlank()) return false
+        return store.enrollLocal(token, person, pin)
+    }
+
     fun refreshDownloads() {
         val token = store.deviceToken() ?: return
         val bearer = store.bearer(token)
@@ -50,8 +59,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return JSONObject(source)
     }
 
-    fun save(action: String, token: String, body: JSONObject) =
-        request(action, token, body.toString()).first in 200..299
+    // TV positions name only the chooser, but belong to the whole viewing.
+    fun save(action: String, token: String, body: JSONObject, viewing: JSONObject = body) =
+        store.authorized(token, viewing) && request(action, token, body.toString()).first in 200..299
 
     fun drain(token: String) {
         store.drain(token) { entry -> request("assistida", token, entry.toString()).first }
