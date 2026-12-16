@@ -65,20 +65,38 @@ function resource(media: Media) {
         String(Number(media.episode))
 }
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
- * It sees only the catalog id: no key ever reaches it. */
-export function stremioAddon(name: string, base: string): Addon {
+ * It sees only the catalog id: no key ever reaches it. With `timeout`, an
+ * addon slower than that many milliseconds counts as down, so one slow
+ * addon never holds the others' answer. */
+export function stremioAddon(
+  name: string,
+  base: string,
+  { timeout }: { timeout?: number } = {},
+): Addon {
   return {
     name,
     async streams(media, signal) {
-      const reply = await fetch(base + 'stream/' + resource(media) + '.json', {
-        redirect: 'error',
-        signal,
-      })
-      if (!reply.ok) throw new AddonFailure('addon_unavailable')
-      const data: unknown = await reply.json()
+      const data = await ask(
+        base + 'stream/' + resource(media) + '.json',
+        timeout === undefined
+          ? signal
+          : AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+      )
       if (!record(data) || !Array.isArray(data.streams))
         throw new AddonFailure('addon_unavailable')
       return data.streams.slice(0, 30).flatMap(parse)
     },
+  }
+}
+/** The addon's answer. Refused, unreachable, too slow or not JSON is the
+ * addon being down. */
+async function ask(url: string, signal: AbortSignal): Promise<unknown> {
+  try {
+    const reply = await fetch(url, { redirect: 'error', signal })
+    if (!reply.ok) throw new AddonFailure('addon_unavailable')
+    return await reply.json()
+  } catch (error) {
+    if (error instanceof AddonFailure) throw error
+    throw new AddonFailure('addon_unavailable', { cause: error })
   }
 }

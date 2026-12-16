@@ -55,6 +55,51 @@ const APP_MEMORY = {
   nodeOptions: '--max-old-space-size=1024',
 } as const
 
+/** The self-hosted Stremio addons (#1933, map #1932): Comet, which source
+ * resolution asks beside the public addons, and Prowlarr, the indexer
+ * manager Comet searches through. Neither publishes a port to the internet:
+ * the app reaches Comet over `network`, only Comet reaches Prowlarr over
+ * `indexers`, and Prowlarr's port is on the VPS's loopback, for its page
+ * through an SSH tunnel. Their caps keep them under what the VPS has free
+ * beside temestudo, saude, stats and both filmes containers of a swap
+ * (measured on 2026-12-16: 2.85 GB available with the app idle), and their
+ * CPU shares are a quarter of the app's, so a burst of lookups waits for
+ * the app rather than the other way around. The images are pinned. */
+export const ADDONS = {
+  /** In the app folder, owned by root: the key, the env files and a folder
+   * of data for each. */
+  folder: 'addons',
+  /** The app and Comet. */
+  network: 'filmes-addons',
+  /** Comet and Prowlarr. */
+  indexers: 'filmes-indexers',
+  comet: {
+    container: 'filmes-comet',
+    image:
+      'g0ldyy/comet@sha256:3dcb2b1802bcc45ea9c1f1206088985baa88a8321ab3cb3408976356bfa8bbb3',
+    memory: '512m',
+    withSwap: '768m',
+    cpus: '0.5',
+    /** The address the app asks (`FILMES_COMET_URL`). */
+    url: 'http://filmes-comet:8000/',
+  },
+  prowlarr: {
+    container: 'filmes-prowlarr',
+    image: 'lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172',
+    memory: '384m',
+    withSwap: '512m',
+    cpus: '0.5',
+    /** On 127.0.0.1 only: temestudo has 3011/3031/3051, saude 3071, filmes
+     * 3091/3092. */
+    port: 3094,
+  },
+  /** CPU weight against the default 1024 of every other container. */
+  cpuShares: 256,
+  /** The public torrent indexers Prowlarr starts with, by its definition
+   * names; the ones Cloudflare blocks without FlareSolverr are left out. */
+  indexerNames: ['yts', 'thepiratebay', 'Knaben', 'limetorrents'],
+} as const
+
 /** The host configuration that comes from `../nginx/` on each deploy: the
  * name in the repository and the path on the VPS. */
 export const HOST_CONFIG = [
@@ -243,7 +288,11 @@ const APP_ORIGIN = `https://${APP.host}`
 /** The volume, users.sqlite's place in it and the app's address, in
  * `app.env`. */
 function volumeStep(paths: VpsPaths) {
-  return String.raw`${ensureVolume(paths)}${setAppEnv({ APP_ORIGIN, FILMES_USERS_DB: USERS_DB })}
+  return String.raw`${ensureVolume(paths)}${setAppEnv({
+    APP_ORIGIN,
+    FILMES_USERS_DB: USERS_DB,
+    FILMES_COMET_URL: ADDONS.comet.url,
+  })}
 echo "users.sqlite is ${USERS_DB}; the app is ${APP_ORIGIN}."
 `
 }
@@ -499,13 +548,14 @@ if [ "$LIVE" = "${ports[0]}" ]; then PORT=${ports[1]}; else PORT=${ports[0]}; fi
 NEW=${container}-next
 probe_new_container() {
   docker rm -f "$NEW" >/dev/null 2>&1 || true
+  docker network inspect ${ADDONS.network} >/dev/null 2>&1 || docker network create ${ADDONS.network} >/dev/null
   ENV_FILE=()
   if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
   docker run -d --name "$NEW" --restart unless-stopped --init \
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \
     --memory ${APP_MEMORY.limit} --memory-swap ${APP_MEMORY.withSwap} -e NODE_OPTIONS=${APP_MEMORY.nodeOptions} \
-    -v ${paths.data}:/data \
+    --network ${ADDONS.network} -v ${paths.data}:/data \
     -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
   # With a database, the probe is /saude, which opens it: code of another
   # schema than the database's says banco-desatualizado and is refused at once.
@@ -651,6 +701,110 @@ echo "App sha-$SHA live on port $PORT${'$'}{DB:+, with the database $DB}, for ${
 `
 }
 
+/** Adds Prowlarr's starting indexers, in a throwaway container of Comet's
+ * image (it has Python; its entrypoint is Comet's server) on the indexers network: only when Prowlarr has
+ * none, so an indexer the owner removes on Prowlarr's page stays removed.
+ * An indexer Prowlarr refuses is said and skipped. */
+const SEED_INDEXERS = String.raw`import json, os, sys, urllib.error, urllib.request
+BASE = "http://${ADDONS.prowlarr.container}:9696/api/v1/"
+KEY = os.environ["PROWLARR__AUTH__APIKEY"]
+def call(path, body=None):
+    request = urllib.request.Request(
+        BASE + path,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"X-Api-Key": KEY, "Content-Type": "application/json"},
+        method="GET" if body is None else "POST",
+    )
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return json.load(reply)
+if call("indexer"):
+    sys.exit(0)
+schema = {i["definitionName"]: i for i in call("indexer/schema")}
+for name in sys.argv[1:]:
+    if name not in schema:
+        print("Prowlarr has no indexer " + name + ".", file=sys.stderr)
+        continue
+    try:
+        call("indexer", dict(schema[name], enable=True, appProfileId=1))
+        print("Prowlarr: added " + name + ".")
+    except urllib.error.HTTPError as error:
+        print("Prowlarr refused " + name + " (" + str(error.code) + ").", file=sys.stderr)
+`
+
+/** Comet and Prowlarr, after the swap: the app is already live, and it
+ * answers without Comet. The Prowlarr key is made once, in a file only root
+ * reads, and reaches the containers through their env files, never a
+ * command line. A container is replaced only when its image, flags or env
+ * file changed (`<name>.spec`); Comet's SQLite and Prowlarr's settings stay
+ * in their folders across deploys. Prowlarr gets its indexers before Comet
+ * first starts, because a title Comet looks up with no indexer is kept as
+ * having nothing for a week. Nothing here prints the key or the containers'
+ * logs, which go to the deploy's public log. */
+function addonsStep(paths: VpsPaths) {
+  const { comet, prowlarr, network, indexers, cpuShares, indexerNames } = ADDONS
+  const folder = `${paths.folder}/${ADDONS.folder}`
+  const common = `--restart unless-stopped --cpu-shares ${cpuShares} --security-opt no-new-privileges --log-opt max-size=10m --log-opt max-file=3`
+  return String.raw`${LOCK}
+ADDONS=${folder}
+install -d -m 700 "$ADDONS"
+install -d -m 750 "$ADDONS/comet" "$ADDONS/prowlarr"
+chown ${NODE_USER} "$ADDONS/comet" "$ADDONS/prowlarr"
+if [ ! -s "$ADDONS/prowlarr.key" ]; then
+  ( umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$ADDONS/prowlarr.key" )
+fi
+KEY=$(cat "$ADDONS/prowlarr.key")
+( umask 077
+  printf '%s\n' PUID=1000 PGID=1000 TZ=America/Sao_Paulo "PROWLARR__AUTH__APIKEY=$KEY" \
+    PROWLARR__AUTH__METHOD=External PROWLARR__LOG__ANALYTICSENABLED=False > "$ADDONS/prowlarr.env"
+  printf '%s\n' TZ=America/Sao_Paulo DATABASE_TYPE=sqlite DATABASE_PATH=data/comet.db \
+    USE_GUNICORN=False FASTAPI_WORKERS=1 EXECUTOR_MAX_WORKERS=1 BACKGROUND_SCRAPER_ENABLED=False \
+    ANIME_MAPPING_ENABLED=False DOWNLOAD_GENERIC_TRACKERS=False LIVE_SCRAPE_TIMEOUT=8 \
+    SCRAPE_PROWLARR=live PROWLARR_URL=http://${prowlarr.container}:9696 "PROWLARR_API_KEY=$KEY" > "$ADDONS/comet.env" )
+for NET in ${network} ${indexers}; do
+  docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
+done
+for IMAGE in ${comet.image} ${prowlarr.image}; do
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull -q "$IMAGE" >/dev/null \
+    || { echo "Could not pull $IMAGE; the app is live without the change to its addons." >&2; exit 1; }
+done
+# Starts the container with the flags given, unless it runs with those
+# already: 0 when it started it, 1 when it was left alone.
+start_addon() {
+  local NAME=$1 ENV_FILE=$2; shift 2
+  local SPEC
+  SPEC="$* $(sha256sum < "$ENV_FILE")"
+  if docker inspect "$NAME" >/dev/null 2>&1 && [ "$(cat "$ADDONS/$NAME.spec" 2>/dev/null)" = "$SPEC" ]; then return 1; fi
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker run -d --name "$NAME" --env-file "$ENV_FILE" "$@" >/dev/null
+  printf '%s' "$SPEC" > "$ADDONS/$NAME.spec"
+}
+if start_addon ${prowlarr.container} "$ADDONS/prowlarr.env" ${common} \
+  --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE --cap-add FOWNER \
+  --tmpfs /tmp --memory ${prowlarr.memory} --memory-swap ${prowlarr.withSwap} --cpus ${prowlarr.cpus} \
+  --network ${indexers} -v "$ADDONS/prowlarr:/config" -p 127.0.0.1:${prowlarr.port}:9696 ${prowlarr.image}; then
+  echo "Prowlarr started."
+fi
+UP=0
+for i in $(seq 1 60); do
+  if curl -fs -o /dev/null http://127.0.0.1:${prowlarr.port}/ping; then UP=1; break; fi
+  sleep 2
+done
+[ "$UP" = 1 ] || { echo "Prowlarr did not answer on 127.0.0.1:${prowlarr.port}; the app is live, and Comet stays as it was." >&2; exit 1; }
+docker run --rm -i --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  --user ${NODE_USER} --network ${indexers} --env-file "$ADDONS/prowlarr.env" --entrypoint python ${comet.image} \
+  - ${indexerNames.join(' ')} <<'FILMES_SEED' || echo "Could not add Prowlarr's indexers; add them on its page." >&2
+${SEED_INDEXERS}FILMES_SEED
+if start_addon ${comet.container} "$ADDONS/comet.env" ${common} --init \
+  --read-only --tmpfs /tmp:size=64m --cap-drop ALL --user ${NODE_USER} \
+  --memory ${comet.memory} --memory-swap ${comet.withSwap} --cpus ${comet.cpus} \
+  --network ${network} -v "$ADDONS/comet:/app/data" ${comet.image}; then
+  docker network connect ${indexers} ${comet.container}
+  echo "Comet started."
+fi
+echo "Comet answers the app at ${comet.url}; Prowlarr's page is on 127.0.0.1:${prowlarr.port}."
+`
+}
+
 /** A deploy step: a script on the VPS, which the log times by name. */
 export type Step = {
   name: string
@@ -668,8 +822,8 @@ function checkSha(sha: string) {
 
 /** Publishing the image `deploy.yml` pushed: the upload of the host
  * configuration, the pull, the volume, filmes-dados when its remote and key
- * are given, and the swap, which installs the host configuration along with
- * it. The database stays the live one. */
+ * are given, the swap, which installs the host configuration along with
+ * it, and the addons (Comet and Prowlarr). The database stays the live one. */
 export function publishPlan({
   sha,
   dataRepo: data,
@@ -702,6 +856,7 @@ export function publishPlan({
         paths,
       ),
     },
+    { name: 'Addons', script: addonsStep(paths) },
   ]
 }
 

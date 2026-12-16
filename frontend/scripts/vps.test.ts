@@ -5,7 +5,7 @@ import { statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { NEIGHBOUR_CONTAINERS } from './fake-vps.ts'
-import type { StoreStep } from './deploy-plan.ts'
+import { ADDONS, type StoreStep } from './deploy-plan.ts'
 import { dataRepoFrom, targetFrom } from './vps.ts'
 import {
   aDataRemote,
@@ -66,6 +66,8 @@ describe.skipIf(NO_BASH)('the deploy on the VPS', () => {
     }
     expect(vps.containers().sort()).toEqual([
       'filmes-app',
+      'filmes-comet',
+      'filmes-prowlarr',
       'saude-app',
       'temestudo-app',
       'temestudo-stats',
@@ -102,6 +104,96 @@ describe.skipIf(NO_BASH)('the app on the 1 vCPU, 3.9 GB VPS', () => {
   })
 })
 
+describe.skipIf(NO_BASH)('Comet and Prowlarr on the VPS (#1933)', () => {
+  it('run with memory and CPU caps, on networks of their own, with no port but Prowlarr on loopback', () => {
+    const vps = aVps()
+
+    vps.publish(SHA_1)
+
+    const calls = vps.calls()
+    const run = (name: string) =>
+      calls.find((call) => call.startsWith(`docker run -d --name ${name} `))
+    expect(run('filmes-comet')).toContain(
+      '--memory 512m --memory-swap 768m --cpus 0.5',
+    )
+    expect(run('filmes-prowlarr')).toContain(
+      '--memory 384m --memory-swap 512m --cpus 0.5',
+    )
+    for (const name of ['filmes-comet', 'filmes-prowlarr'])
+      expect(run(name)).toContain('--cpu-shares 256')
+    expect(run('filmes-comet')).not.toContain(' -p ')
+    expect(run('filmes-prowlarr')).toContain('-p 127.0.0.1:3094:9696')
+    expect(vps.networks('filmes-app')).toEqual(['filmes-addons'])
+    expect(vps.networks('filmes-comet')).toEqual([
+      'filmes-addons',
+      'filmes-indexers',
+    ])
+    expect(vps.networks('filmes-prowlarr')).toEqual(['filmes-indexers'])
+    expect(vps.envFile('filmes-app')).toContain(
+      'FILMES_COMET_URL=http://filmes-comet:8000/\n',
+    )
+  })
+
+  it('Prowlarr gets its indexers before Comet first starts, and the key stays out of every command line and the log', () => {
+    const vps = aVps()
+
+    vps.publish(SHA_1)
+
+    const calls = vps.calls()
+    const seed = calls.findIndex((call) =>
+      call.startsWith('python - yts thepiratebay Knaben limetorrents'),
+    )
+    const comet = calls.findIndex((call) =>
+      call.startsWith('docker run -d --name filmes-comet '),
+    )
+    expect(seed).toBeGreaterThan(-1)
+    expect(comet).toBeGreaterThan(seed)
+    const addons = join(vps.paths.folder, 'addons')
+    const key = vps.read(join(addons, 'prowlarr.key')) ?? ''
+    expect(key).toMatch(/^[0-9a-f]{32}$/)
+    for (const file of ['prowlarr.key', 'prowlarr.env', 'comet.env'])
+      expect(statSync(join(addons, file)).mode & 0o077).toBe(0)
+    expect(vps.envFile('filmes-comet')).toContain(`PROWLARR_API_KEY=${key}\n`)
+    expect(vps.envFile('filmes-prowlarr')).toContain(
+      `PROWLARR__AUTH__APIKEY=${key}\n`,
+    )
+    expect(calls.join('\n')).not.toContain(key)
+    expect(vps.log.join('\n')).not.toContain(key)
+  })
+
+  it('the next deploy leaves them running, with the same key', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    const key = vps.read(join(vps.paths.folder, 'addons', 'prowlarr.key'))
+    vps.calls()
+
+    vps.publish(SHA_2)
+
+    const calls = vps.calls()
+    expect(
+      calls.filter(
+        (call) =>
+          /filmes-(comet|prowlarr)/.test(call) && /docker (run|rm)/.test(call),
+      ),
+    ).toEqual([])
+    expect(vps.read(join(vps.paths.folder, 'addons', 'prowlarr.key'))).toBe(key)
+  })
+
+  it('a registry that does not answer leaves the new app live, and says the addons did not change', () => {
+    const vps = aVps()
+    vps.breakWith('addon-registries-down')
+
+    expect(() => vps.publish(SHA_1)).toThrow(
+      `Could not pull ${ADDONS.comet.image}; the app is live without the change to its addons.`,
+    )
+    expect(vps.live().app).toMatchObject({
+      image: `filmes-app:sha-${SHA_1}`,
+      running: true,
+    })
+    expect(vps.containers()).not.toContain('filmes-comet')
+  })
+})
+
 describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
   it('the log says how long each step took, and the total', () => {
     const vps = aVps()
@@ -114,6 +206,7 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
       'Pull took N s.',
       'Volume took N s.',
       'Swap took N s.',
+      'Addons took N s.',
       'Total: N s.',
     ])
   })
@@ -155,6 +248,8 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     expect(vps.live().include).toBe(proxyTo(3091))
     expect(vps.images()).toEqual([
       ...NEIGHBOUR_CONTAINERS.map(([, image]) => image),
+      ADDONS.comet.image,
+      ADDONS.prowlarr.image,
       `filmes-app:sha-${SHA_2}`,
       `filmes-app:sha-${SHA_3}`,
     ])
@@ -173,9 +268,13 @@ describe.skipIf(NO_BASH)('the image from the registry', () => {
     expect(vps.images()).toEqual([
       ...NEIGHBOUR_CONTAINERS.map(([, image]) => image),
       `filmes-app:sha-${SHA_1}`,
+      ADDONS.comet.image,
+      ADDONS.prowlarr.image,
     ])
     expect(vps.containers().sort()).toEqual([
       'filmes-app',
+      'filmes-comet',
+      'filmes-prowlarr',
       'saude-app',
       'temestudo-app',
       'temestudo-stats',
@@ -333,7 +432,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
     expect(statSync(join(data, 'filmes-dados.key')).mode & 0o777).toBe(0o600)
     expect(vps.read(join(data, 'filmes-dados', '.git', 'HEAD'))).not.toBeNull()
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `APP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
+      `APP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_COMET_URL=http://filmes-comet:8000/\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
     )
     expect(vps.calls()).toContain(`chown -R 1000:1000 ${data}/filmes-dados`)
     expect(statSync(join(data, 'backups')).isDirectory()).toBe(true)
@@ -355,7 +454,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
       'pending\n',
     )
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nAPP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\n`,
+      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nAPP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_COMET_URL=http://filmes-comet:8000/\n`,
     )
   })
 
@@ -414,7 +513,9 @@ describe.skipIf(NO_BASH)('the cutover to users.sqlite (#483)', () => {
     expect(vps.appEnv()).not.toContain('FILMES_MAINTENANCE')
     expect(vps.envFile('filmes-app')).not.toContain('FILMES_MAINTENANCE')
     expect(vps.live().app?.image).toBe(`filmes-app:sha-${SHA_1}`)
-    expect(vps.throwaway()).toEqual(Array(3).fill(`filmes-app:sha-${SHA_1}`))
+    expect(
+      vps.throwaway().filter((image) => image !== ADDONS.comet.image),
+    ).toEqual(Array(3).fill(`filmes-app:sha-${SHA_1}`))
     const short = head.slice(0, 7)
     expect(vps.log.filter((l) => /files|documents|diff/.test(l))).toEqual([
       `filmes-dados at ${short}, in step with its remote: 2 files (it was 0 commits behind).`,
