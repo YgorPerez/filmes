@@ -1,8 +1,6 @@
 import { AppLink, BusyLabel } from './ds/button'
 import {
   type ReactNode,
-  lazy,
-  Suspense,
   useEffect,
   useEffectEvent,
   useRef,
@@ -10,12 +8,7 @@ import {
   type ComponentType,
 } from 'react'
 import { publicListPath } from '#/content/session-request'
-import {
-  historyWatchPath,
-  watchPagePath,
-  BLOCKED_PATH,
-  HISTORY_PATH,
-} from '#/content/person-action'
+import { historyWatchPath, watchPagePath } from '#/content/person-action'
 import type {
   FeedCard,
   FeedScreenPage,
@@ -39,13 +32,13 @@ import {
   SPOILER,
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented'
-import { followerViewPath, ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
-import { LinkList, LinkRow } from './ds/fold-row'
+import { LinkList } from './ds/fold-row'
 import type { ListPages } from './social-queries'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import type { FollowSuggestion, ProfileMatch } from '@filmes/engine'
 import { TextField } from './ds/field'
 import { cx } from './ds/cx'
+import { Landing } from './landing'
 
 // The foot of a list that grows as it scrolls (#894): the button that asks for the next page by hand (by keyboard, or
 // where scrolling did not), what it waits for while the page comes, and why it did not come, with the way to ask
@@ -970,54 +963,10 @@ export function SiteFooter({
     </footer>
   )
 }
+// Amigos opens on the Feed (#1976); Você's landing is `you-landing.tsx`,
+// out of the Feed's chunk.
 
-// Amigos opens on the Feed. Você groups her own links and settings.
-
-const InstallRow = lazy(async () => ({
-  default: (await import('./install-sheet')).InstallRow,
-}))
-
-const { friends, you } = TAB_LANDINGS
-
-function Landing({
-  title,
-  lead,
-  search,
-  single = false,
-  children,
-}: {
-  title: string
-  /** Under the title: the e-mail she entered with, on Você. */
-  lead?: ReactNode
-  search?: ReactNode
-  /** One column at every width: Amigos' Feed, which reads down (#1456). */
-  single?: boolean
-  children: ReactNode
-}) {
-  // The page's `main`, so a screen reader jumps to it (#1060).
-  return (
-    <main className="bg-canvas font-ui text-fg">
-      <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:max-w-wide min-[900px]:pt-10">
-        <header className={search ? 'relative max-w-page' : undefined}>
-          <h1 className="pe-12 text-display font-stretch-condensed min-[900px]:text-display-wide">
-            {title}
-          </h1>
-          {search}
-          {lead && <p className="mt-1 text-body-m text-fg-2">{lead}</p>}
-        </header>
-        <div
-          className={
-            single
-              ? 'flex max-w-page flex-col gap-6'
-              : 'flex flex-col gap-6 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-8'
-          }
-        >
-          {children}
-        </div>
-      </div>
-    </main>
-  )
-}
+const { friends } = TAB_LANDINGS
 
 /** Amigos opens on the Feed (#1976). The search for a Perfil waits behind
  * the icon in the header; a direct search, the trip back from a Perfil and
@@ -1099,158 +1048,9 @@ function SearchFold({
         className="absolute top-0 right-0 flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
       >
         <Icon name="search" size={22} className="group-open:hidden" />
-        <Icon name="close" size={22} className="hidden group-open:block" />
+        <Icon name="close" size={22} className="hidden group-open:inline" />
       </summary>
       <div className="pt-4">{children}</div>
     </details>
-  )
-}
-
-function FriendsPrivacy({ handle }: { handle: string }) {
-  const profile = perfil(handle)
-  const items = [
-    { href: `${profile}/seguindo`, label: friends.following },
-    { href: `${profile}/seguidores`, label: friends.followers },
-    { href: followerViewPath(handle), label: friends.asFollower },
-    { href: '/pessoas', label: friends.people },
-    { href: BLOCKED_PATH, label: friends.blocked },
-  ]
-  return (
-    <li className="border-t border-line">
-      <details className="group">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0 flex-1">
-            <span className="block text-title-s">{friends.privacy.label}</span>
-            <span className="mt-0.5 block text-caption text-fg-2">
-              {friends.privacy.hint}
-            </span>
-          </span>
-          <Icon
-            name="chevronDown"
-            size={20}
-            className="shrink-0 text-fg-2 transition-[rotate] duration-(--duration-state) group-open:rotate-180 motion-reduce:transition-none"
-          />
-        </summary>
-        <ul className="pl-4">
-          {items.map((item) => (
-            <li key={item.href} className="border-t border-line">
-              <LinkRow item={item} />
-            </li>
-          ))}
-        </ul>
-      </details>
-    </li>
-  )
-}
-
-/** Você, the one menu of her own places (#1419): her name and e-mail,
- * her taste (one door, Meu gosto, which holds Notas and Importar, #1456),
- * her record, her account and devices (with "Instalar o app"
- * on a phone's browser, #1302), Operações for an admin, the sources'
- * credits (#1537), and Sair. Each
- * place once (#1230): what lives in Meu gosto (Programas, Como o app
- * escolhe, Importar, the queue, the Trakt) is reached from there, and
- * Meu gosto has no row of Você's (its Diário, Estatísticas, Dados and
- * Conta are here only). */
-/** Her record: Histórico, Listas, Estatísticas, Perfil, Amigos and Casas.
- * The longest list owns the right column on a desktop, so her settings sit
- * under her taste with no hole between (#1427). */
-function RecordLinks({ handle, stats }: { handle: string; stats: string }) {
-  return (
-    <div className="min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1">
-      <LinkList
-        title={you.record}
-        items={[
-          { href: HISTORY_PATH, ...you.history },
-          { href: '/listas', ...you.lists },
-          { href: stats, ...you.stats },
-          { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
-        ]}
-      >
-        <FriendsPrivacy handle={handle} />
-        <li className="border-t border-line">
-          <LinkRow item={{ href: '/casas', ...you.households }} />
-        </li>
-      </LinkList>
-    </div>
-  )
-}
-
-export function YouLanding({
-  name,
-  email,
-  handle,
-  stats,
-  admin,
-  pushFailing,
-}: {
-  name: string
-  email: string
-  /** Her Perfil's handle (her slug). */
-  handle: string
-  /** Her Estatísticas' address. */
-  stats: string
-  admin: boolean
-  /** The push keeps failing: Operações says so, for an admin. */
-  pushFailing: boolean
-}) {
-  return (
-    <Landing
-      title={name}
-      lead={
-        <>
-          <span className="sr-only">{you.signedInAs} </span>
-          {email}
-        </>
-      }
-    >
-      <LinkList
-        title={you.taste}
-        items={[{ href: '/meu-gosto', ...you.myTaste }]}
-      />
-      <RecordLinks handle={handle} stats={stats} />
-      <div className="flex flex-col gap-6">
-        <LinkList
-          title={you.settings}
-          items={settingsLinks(admin, pushFailing)}
-        >
-          <Suspense fallback={null}>
-            <InstallRow />
-          </Suspense>
-        </LinkList>
-        <Logout />
-      </div>
-    </Landing>
-  )
-}
-
-/** Her account and devices, Operações for an admin, and the sources'
- * credits, last (#1537). */
-const settingsLinks = (admin: boolean, pushFailing: boolean) => [
-  { href: MY_DATA_PAGE, ...you.data },
-  { href: `${ACCOUNT_PAGE}#avisos`, ...you.notifications },
-  { href: ACCOUNT_PAGE, ...you.account },
-  ...(admin
-    ? [
-        {
-          href: '/operacoes',
-          ...you.operations,
-          aside: pushFailing ? you.pushFailing : undefined,
-        },
-      ]
-    : []),
-  { href: CREDITS_PATH, ...you.credits },
-]
-
-function Logout() {
-  return (
-    <form method="post" action="/auth/logout">
-      <button
-        type="submit"
-        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
-      >
-        {you.logout}
-      </button>
-    </form>
   )
 }
