@@ -47,6 +47,7 @@ export type Episode = {
 }
 export type Season = { number: number; episodes: readonly Episode[] }
 export type ShelfData = {
+  rows?: readonly Pick<ShelfData, 'title' | 'films'>[]
   series?: readonly Film[]
   title: string
   films: readonly Film[]
@@ -73,6 +74,7 @@ export function afterViewing<
   const matches = (item: Film) => item.id === id
   const film = screen.search?.films?.find(matches) ??
     screen.shelf.films.find(matches) ??
+    screen.shelf.rows?.flatMap((row) => row.films).find(matches) ??
     screen.shelf.unfinished?.find(matches) ?? { id, title: title || id }
   return { ...screen, film }
 }
@@ -313,8 +315,12 @@ export function finderClient(request: Request) {
       }
       const shelf = shelves.find((row) => row.films.length > 0)
       const series = shelves.find((row) => row.films[0]?.kind === 'show')
+      const rows = shelves.filter(
+        (row) => row !== shelf && row !== series && row.films.length,
+      )
       if (!shelf && !unfinished?.length) return null
       return {
+        ...(rows.length && { rows }),
         title: shelf?.title ?? '',
         films: shelf?.films ?? [],
         ...(series && series !== shelf && { series: series.films }),

@@ -232,8 +232,12 @@ class PhoneVideoTest {
         val views = ArrayList<View>()
         screen.findViewsWithText(views, "Janela flutuante", View.FIND_VIEWS_WITH_TEXT)
         assertTrue(views.isEmpty())
-        screen.findViewsWithText(views, "Qualidade", View.FIND_VIEWS_WITH_TEXT)
+        screen.findViewsWithText(views, "Opções", View.FIND_VIEWS_WITH_TEXT)
         views.single().performClick()
+        val panel = ShadowAlertDialog.getLatestAlertDialog().listView
+        assertEquals("Qualidade · 1080p", panel.adapter.getItem(0))
+        panel.performItemClick(null, 0, 0)
+        shadowOf(Looper.getMainLooper()).idle()
         val list = ShadowAlertDialog.getLatestAlertDialog().listView
         list.performItemClick(null, 1, 1)
         shadowOf(Looper.getMainLooper()).idle()

@@ -267,6 +267,29 @@ await test('a viewer can find a show, get no matches or retry a failed search', 
   await assert.rejects(client.search('bruno', 'offline'), /offline/)
 })
 
+await test('additional nonempty shelves keep their order and cast titles', async () => {
+  const film = {
+    id: 'tt9000102',
+    title: 'Maré Baixa',
+    backdrop: 'https://fixture.test/art.jpg',
+  }
+  const more = [
+    { title: 'Da sua lista', films: [film] },
+    { title: 'Clássicos', films: [{ id: 'tt9000103', title: 'Fim' }] },
+  ]
+  const client = finderClient(async () => ({
+    shelves: [
+      { title: 'Para você', films: [{ id: 'tt9000101', title: 'Outro' }] },
+      { title: 'Vazia', films: [] },
+      ...more,
+    ],
+  }))
+  const shelf = await client.shelf('bruno')
+  assert.ok(shelf)
+  assert.deepEqual(shelf.rows, more)
+  assert.deepEqual(afterViewing({ shelf }, film.id).film, film)
+})
+
 await test('the active profile can continue films without losing the regular shelf', async () => {
   const film = { id: 'tt9000102', title: 'Sal e Ferrugem', position: 15000 }
   const show = { kind: 'show', id: 'tt9050701', title: 'Vila Serena' }

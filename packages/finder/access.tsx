@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ink } from './cinema'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import type { Profile } from './client'
@@ -8,6 +9,7 @@ export function Choice({
   children,
   accessibilityLabel,
   excluded,
+  primary = false,
   preferred = false,
   width,
 }: {
@@ -15,6 +17,7 @@ export function Choice({
   children: ReactNode
   accessibilityLabel?: string
   excluded?: boolean
+  primary?: boolean
   preferred?: boolean
   width?: number
 }) {
@@ -27,11 +30,20 @@ export function Choice({
       onPress={onPress}
       style={({ pressed, focused }) => ({
         width,
-        padding: 10,
+        minHeight: 50,
+        justifyContent: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 10,
         borderRadius: 12,
         borderWidth: 3,
-        borderColor: focused ? '#ffcb6b' : 'transparent',
-        backgroundColor: excluded ? '#f8e9ed' : pressed ? '#9b1843' : '#2c1f28',
+        borderColor: focused ? '#f6eff2' : 'transparent',
+        backgroundColor: excluded
+          ? '#f8e9ed'
+          : pressed || primary
+            ? '#d42855'
+            : focused
+              ? '#46363f'
+              : '#2a1f25',
         gap: 8,
       })}
     >
@@ -39,7 +51,7 @@ export function Choice({
     </Pressable>
   )
 }
-export const label = { color: 'white', fontSize: 18 }
+export const label = { ...ink, fontSize: 17 }
 export function Credential({
   limit,
   title,
@@ -82,7 +94,7 @@ export function Credential({
         padding: 12,
         backgroundColor: '#2c1f28',
         borderRadius: 12,
-        width: 280,
+        alignSelf: 'stretch',
       }}
     />
   )
@@ -127,8 +139,8 @@ export function Login({
           />
         )}
         submit={(title) => (
-          <Choice onPress={() => signIn(identifier, password)}>
-            <Text style={{ ...label, color: '#ffcb6b' }}>{title}</Text>
+          <Choice primary onPress={() => signIn(identifier, password)}>
+            <Text style={label}>{title}</Text>
           </Choice>
         )}
       />
@@ -243,7 +255,23 @@ export function Viewers({
             selected === undefined ? () => start([profile], profile) : toggle
           }
         >
-          <Text style={label}>
+          <Text
+            accessible={false}
+            style={{
+              ...ink,
+              alignSelf: 'center',
+              textAlign: 'center',
+              fontSize: 28,
+              backgroundColor: '#46363f',
+              height: 56,
+              width: 56,
+              lineHeight: 56,
+              borderRadius: 28,
+            }}
+          >
+            {profile.name.slice(0, 1).toUpperCase()}
+          </Text>
+          <Text style={{ ...label, textAlign: 'center' }}>
             {profile.name}
             {profile.locked ? ' · PIN' : ''}
           </Text>

@@ -53,15 +53,7 @@ class LivePlayer private constructor(
         .put("position", currentPosition)
 
     fun trackOptions(options: MutableList<Pair<String, () -> Unit>>, report: () -> Unit) {
-        val frame = JSONObject().also(tracks::report)
-        for (audio in listOf(true, false)) {
-            val choices = frame.optJSONArray(if (audio) "audio" else "subtitles") ?: continue
-            val label = if (audio) "Áudio" else "Legenda"
-            for (n in (if (audio) 1 else 0)..choices.length()) {
-                val name = if (n == 0) "Sem legendas" else "$label $n"
-                options.add(name to { tracks.choose(audio, n); report() })
-            }
-        }
+        tracks.options(options, report)
     }
 
     fun invalidate() { spent = true }

@@ -23,7 +23,12 @@ function move(event: KeyboardEvent) {
   }
 }
 
-export function ShelfFrame({ children }: { children: ReactNode }) {
+export function ShelfFrame({
+  children,
+}: {
+  children: ReactNode
+  stacked?: boolean
+}) {
   return <div onKeyDown={move}>{children}</div>
 }
 

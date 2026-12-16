@@ -68,6 +68,17 @@ def bundle = tasks.register('bundleFinder', Exec) {
     commandLine 'node_modules/.bin/metro', 'build', 'index.tsx', '--platform', 'android',
             '--dev', 'false', '--minify', 'true', '--out', 'android/build/generated/finder/index.android'
     doFirst { file('build/generated/finder').mkdirs() }
+    doLast {
+        copy {
+            from '../../../frontend/src/fonts'
+            include 'archivo-*.ttf', 'archivo-OFL.txt'
+            into 'build/generated/finder/fonts'
+        }
+        providers.exec {
+            workingDir '../../../frontend'
+            commandLine 'pnpm', 'run', 'finder:assets', file('build/generated/finder').absolutePath
+        }.result.get()
+    }
     doLast { copy { from '../LICENSE', '../NOTICE'; into 'build/generated/finder' } }
     doLast { java.nio.file.Files.move(file("build/generated/finder/index.android.js").toPath(), file("build/generated/finder/index.android.bundle").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
 }

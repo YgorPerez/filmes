@@ -1,3 +1,4 @@
+import { CinemaRow, type RowProps } from '@filmes/finder/screens'
 import { useId, type ReactNode } from 'react'
 import {
   Carousel,
@@ -7,40 +8,35 @@ import {
   CarouselPrevious,
 } from '../shadcn/carousel'
 
-// A shelf (#992): a titled row of poster cards that scrolls sideways, three and a bit on a phone so the cut card says
-// there is more. It bleeds to the screen's edge and snaps at the gutter. `children` are the cards, one `<li>` each
-// (`ShelfItem`). On shadcn's Carousel (#1337): a finger keeps the browser's scroll; a mouse drags the row, pages it
-// with the arrows beside the title and the arrow keys, and Tab to a card shows it whole (#1290).
-
-export function ShelfRow({
-  title,
-  aside,
-  children,
-}: {
-  title: string
-  /** Beside the title: "Ver todos". */
-  aside?: ReactNode
-  children: ReactNode
-}) {
+// Keep shadcn's scroll, drag and keyboard behavior in the web adapter.
+export function ShelfRow(props: RowProps) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className="font-ui">
-      <Carousel>
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id={id} className="text-title-m text-fg">
-              {title}
-            </h2>
-            <div className="flex items-center gap-1">
-              {aside}
-              <CarouselPrevious />
-              <CarouselNext />
-            </div>
+    <CinemaRow
+      {...props}
+      frame={(content) => (
+        <section aria-labelledby={id} className="font-ui">
+          <Carousel>
+            <div className="flex flex-col gap-3">{content}</div>
+          </Carousel>
+        </section>
+      )}
+      heading={(title, aside) => (
+        <div className="flex items-center justify-between gap-3">
+          <h2 id={id} className="text-title-m text-fg">
+            {title}
+          </h2>
+          <div className="flex items-center gap-1">
+            {aside}
+            <CarouselPrevious />
+            <CarouselNext />
           </div>
-          <CarouselContent variant="shelf">{children}</CarouselContent>
         </div>
-      </Carousel>
-    </section>
+      )}
+      track={(cards) => (
+        <CarouselContent variant="shelf">{cards}</CarouselContent>
+      )}
+    />
   )
 }
 

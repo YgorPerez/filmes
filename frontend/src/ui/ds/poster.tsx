@@ -1,14 +1,11 @@
+import { PosterArt } from '@filmes/finder/screens'
 import { TmdbImage } from './tmdb-image'
 import { coverWordStyle, predictedText } from './nota'
 import { cx } from './cx'
 import type { ReactNode } from 'react'
 import { Skeleton, SkeletonText } from './skeleton'
 
-// A film's poster (#986), 2:3, the product's image. The box is reserved before the image arrives, so nothing jumps. A
-// film without a poster is not a hole: its title, set condensed on the sunken tone from the top, the way a cinema's
-// board writes a title it has no art for; the size and margin shrink with the box and its longest word
-// (`cover-title`), so a long word fits or breaks with a hyphen, never cut at the edge (#1462).
-
+// Reserve 2:3 before loading. Condensed lettering scales with the longest word (#1462).
 export function Poster({
   src,
   title,
@@ -30,28 +27,34 @@ export function Poster({
         className,
       )}
     >
-      {src ? (
-        <TmdbImage
-          src={src}
-          alt=""
-          kind="poster"
-          sizes={sizes}
-          load={priority ? 'priority' : 'lazy'}
-          fetchPriority="auto"
-          className="size-full object-cover"
-        />
-      ) : (
-        // The title beside the poster already names the film: the reader
-        // hears it once.
-        <div aria-hidden="true" lang="pt-BR" className="@container size-full">
-          <span
-            className="cover-title line-clamp-3 text-fg font-stretch-condensed"
-            style={coverWordStyle(title)}
-          >
-            {title}
-          </span>
-        </div>
-      )}
+      <PosterArt
+        src={src}
+        title={title}
+        image={(uri, fail) => (
+          <TmdbImage
+            src={uri}
+            onError={fail}
+            alt=""
+            kind="poster"
+            sizes={sizes}
+            load={priority ? 'priority' : 'lazy'}
+            fetchPriority="auto"
+            className="size-full object-cover"
+          />
+        )}
+        lettering={(title) => (
+          // The title beside the poster already names the film: the reader
+          // hears it once.
+          <div aria-hidden="true" lang="pt-BR" className="@container size-full">
+            <span
+              className="cover-title line-clamp-3 text-fg font-stretch-condensed"
+              style={coverWordStyle(title)}
+            >
+              {title}
+            </span>
+          </div>
+        )}
+      />
     </div>
   )
 }
