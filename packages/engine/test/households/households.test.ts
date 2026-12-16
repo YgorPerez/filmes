@@ -86,6 +86,7 @@ import { engineRecommendation, titles } from '../recommendation/support.ts'
 const AS_BRUNO = { owner: 'bruno' }
 const AS_VERA = { owner: 'vera' }
 const CASA = 'casa-do-bruno'
+const VILA = 'tt9050701'
 const casa = { household: CASA }
 const asBruno = <A, E>(
   fixture: Fixture,
@@ -238,7 +239,6 @@ describe('collection', () => {
 
   // Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713,
   // T2E2 tt9050714, T3E1 tt9050715, special T0E1 tt9050716.
-  const VILA = 'tt9050701'
 
   const night = async (fixture: Fixture, attendees: string[], upTo: string) => {
     const opened = await fixture.ok(
@@ -466,20 +466,11 @@ describe('households', () => {
 
   /** The rows of the derived `follows` table, as `follower>followed since`. */
   const followRows = (fixture: Fixture) => {
-    const db = new DatabaseSync(fixture.database, { readOnly: true })
-    try {
-      return db
-        .prepare(
-          'SELECT follower, followed, since FROM follows ORDER BY follower, followed',
-        )
-        .all()
-        .map(
-          (row) =>
-            `${String(row['follower'])}>${String(row['followed'])} ${String(row['since'])}`,
-        )
-    } finally {
-      db.close()
-    }
+    using db = new DatabaseSync(fixture.database, { readOnly: true })
+    const sql =
+      "SELECT follower || '>' || followed || ' ' || since AS edge FROM follows ORDER BY follower, followed"
+    const rows = db.prepare(sql).all()
+    return rows.map((row) => row['edge'])
   }
 
   test('adding a member twice changes nothing, and leaving keeps the follows', async () => {
@@ -721,7 +712,6 @@ test('debrid: never puts the key in an error, and goes with the Casa when it is 
 })
 
 describe('episodes', () => {
-  const VILA = 'tt9050701'
   const person = 'iara'
   const mark = (upTo: string) => markEpisodes({ person, show: VILA, upTo })
   const single = (episode: string) =>
@@ -958,8 +948,7 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
 })
 
 test('Finder TV: each profile carries the member’s audio and subtitle profile, the default when she set none', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const { f, token } = await viewingFixture(useFixture())
   const iara = {
     ...DEFAULT_AUDIO_PROFILE,
     preferredAudioLanguage: 'en',
@@ -974,8 +963,7 @@ test('Finder TV: each profile carries the member’s audio and subtitle profile,
 })
 
 test('Finder TV: profiles and shelves use current members only and reveal no personal evidence', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const { f, token } = await viewingFixture(useFixture())
   const { profiles } = await f.ok(tvProfiles(token))
   expect(profiles.map((p) => p.person)).toEqual(['bruno', 'iara', 'teo'])
   const avatar = { initial: 'I', color: expect.any(Number) }
@@ -989,8 +977,7 @@ test('Finder TV: profiles and shelves use current members only and reveal no per
 })
 
 test('Finder TV: even two guests can watch together, and only this TV can confirm its own list', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const { f, token } = await viewingFixture(useFixture())
   const { deviceToken: other } = await asBruno(f, pairTv(CASA))
   const attendees = ['iara', 'teo']
   const { session, films } = await f.ok(tvSession(token, attendees))
@@ -1350,51 +1337,46 @@ test('profile PIN requires a personal account with access and binds an unlock to
   await f.ok(tvShelves(deviceToken, 'iara'))
 })
 
+const target = { episode: 'tt9050712', season: 1, number: 2 }
 test('episode position follows each viewer across devices and seasons', async () => {
   const { f, token } = await viewingFixture(useFixture())
-  const show = 'tt9050701'
-  const episode = { episode: 'tt9050712', season: 1, number: 2 }
   const both = ['bruno', 'iara']
   const browser = { household: CASA }
   const bruno = ['bruno']
   const next = { episode: 'tt9050713', season: 2, number: 1 }
   const group = (ms?: number, rev?: number[]) =>
-    tvPosition(token, both, show, ms, rev, episode, 'iara')
-  await f.ok(tvPosition(token, bruno, show, 12000, [0], episode))
+    tvPosition(token, both, VILA, ms, rev, target, 'iara')
+  await f.ok(tvPosition(token, bruno, VILA, 12000, [0], target))
   expect((await f.ok(group())).position).toBe(0)
-  await f.ok(tvPosition(token, ['iara'], show, 34000, [0], episode))
+  await f.ok(tvPosition(token, ['iara'], VILA, 34000, [0], target))
   expect((await f.ok(group())).position).toBe(34000)
-  await f.ok(tvPosition(token, ['iara'], show, 56000, [1], next))
+  await f.ok(tvPosition(token, ['iara'], VILA, 56000, [1], next))
   expect(await f.ok(group())).toMatchObject({ position: 0, revisions: [1, 2] })
   await refuses(f.run(group(41234, [2, 1])))
-  const read = tvPosition(browser, bruno, show, undefined, undefined, episode)
+  const read = tvPosition(browser, bruno, VILA, undefined, undefined, target)
   await f.ok(group(41234, [1, 2]))
   const point = { position: 41234, revisions: [2] }
   expect(await f.ok(read, {}, AS_BRUNO)).toMatchObject(point)
   const shelf = async (person: string) =>
     (await f.ok(tvShelves(token, person))).unfinished
-  const paused = [{ id: show, episode, position: 41234 }]
+  const paused = [{ id: VILA, episode: target, position: 41234 }]
   expect(await shelf('iara')).toMatchObject(paused)
-  const done = { ...episode, completed: true }
-  const finish = tvPosition(token, bruno, show, 0, [2], done)
+  const done = { ...target, completed: true }
+  const finish = tvPosition(token, bruno, VILA, 0, [2], done)
   await f.ok(finish)
   await refuses(f.run(finish))
   await refuses(f.run(group(15000, [2, 3])))
   expect(await shelf('iara')).toMatchObject(paused)
   expect(await shelf('bruno')).toMatchObject([{ episode: next, position: 0 }])
   const finale = { ...done, episode: 'tt9050715', season: 3, number: 1 }
-  await f.ok(tvPosition(token, bruno, show, 0, [3], finale))
+  await f.ok(tvPosition(token, bruno, VILA, 0, [3], finale))
   expect(await shelf('bruno')).toEqual([])
 })
 
 const day = '2026-10-01'
 const at = Date.parse(day + 'T17:00Z')
-const offline = (film: string) => ({
-  person: 'iara',
-  film,
-  day,
-  id: crypto.randomUUID(),
-})
+const viewer = { person: 'iara', day }
+const offline = (film: string) => ({ ...viewer, film, id: crypto.randomUUID() })
 
 test.each([true, false])(
   'offline progress follows viewing time, phone first %s',
@@ -1412,26 +1394,46 @@ test.each([true, false])(
     await f.ok(tvSync(token, { ...offline(film), ...done, rating: 9, at: 1 }))
     await f.ok(report)
     expect(await watched()).toMatchObject([{ film, watched: day, rating: 4.5 }])
-    const saved = await f.ok(tvPosition(tv, [event.person], film))
+    const read = tvPosition(tv, [event.person], film)
+    const saved = await f.ok(read, { FILMES_MAINTENANCE: '1' })
     expect(saved).toMatchObject({ position: 300, revisions: [first ? 2 : 1] })
   },
 )
-test('offline episode completion advances another device once', async () => {
-  const { f, token } = await viewingFixture(useFixture())
+test('offline episode advances once and its receipt survives catalog removal', async () => {
+  const { f, token, film: movie } = await viewingFixture(useFixture())
   const { deviceToken: tv } = await asBruno(f, pairTv(CASA))
   const person = 'iara'
-  const film = 'tt9050701'
-  const target = { episode: 'tt9050712', season: 1, number: 2 }
-  const pause = { ...offline(film), at, target, position: 8900 }
+  const pause = { ...offline(VILA), at, target, position: 8900 }
   await f.ok(tvSync(token, pause))
   const shelf = async () => (await f.ok(tvShelves(tv, person))).unfinished
   expect(await shelf()).toMatchObject([{ episode: target, position: 8900 }])
   const end = { target, position: 0, completed: true, rating: 8, at: at + 9000 }
-  const done = tvSync(token, { ...offline(film), ...end })
+  const done = tvSync(token, { ...offline(VILA), ...end })
   await f.ok(done)
   await f.ok(done)
   const episode = { episode: 'tt9050713' }
   expect(await shelf()).toMatchObject([{ episode, position: 0 }])
   const { shows } = await f.ok(progress({ person }))
-  expect(shows).toMatchObject([{ show: film, date: day, watched: 1 }])
+  expect(shows).toMatchObject([{ show: VILA, date: day, watched: 1 }])
+  using db = new DatabaseSync(f.database)
+  db.prepare('DELETE FROM episodios WHERE id=?').run(target.episode)
+  await f.ok(done)
+  await refuses(f.run(tvSync(token, { ...offline(VILA), ...end })))
+  await f.ok(tvSync(token, { ...offline(movie), position: 300, at }))
+  expect((await f.ok(tvPosition(token, [person], movie))).position).toBe(300)
 })
+
+test.each([true, false])(
+  'offline ratings follow viewing time, newer first %s',
+  async (first) => {
+    const { f, token, film, watched } = await viewingFixture(useFixture())
+    for (const rating of first ? [3, 9, 1] : [9, 3, 1]) {
+      const time = rating === 1 ? undefined : at - rating
+      const score = { position: 0, completed: true, rating, at: time }
+      await f.ok(tvSync(token, { ...offline(film), ...score }))
+      await f.ok(tvSync(token, { ...offline(VILA), target, ...score }))
+    }
+    expect.soft(await watched()).toMatchObject([{ rating: 1.5 }])
+    expect(f.docs.read('episodes/iara.md')).toContain('(tt9050712) · nota 3')
+  },
+)

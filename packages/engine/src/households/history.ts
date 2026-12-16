@@ -708,11 +708,8 @@ export const tvTonight = Effect.fnUntraced(function* (
     () =>
       Effect.gen(function* () {
         if (typeof token !== 'string' && !attendees) return yield* invalid()
-        const open = yield* openGroup(
-          yield* groupMembers(token),
-          session,
-          attendees,
-        )
+        const group = yield* groupMembers(token)
+        const open = yield* openGroup(group, session, attendees)
         yield* confirmOpenTonight({ session, film }, open, 'tv')
         return { session, film }
       }),
@@ -875,44 +872,45 @@ export const tvPosition = Effect.fnUntraced(function* (
     id && digest(JSON.stringify([browser, session, film, episode, id]))
   const previous = scoped(ids?.previous)
   const checkpoint = scoped(ids?.checkpoint)
-  const { result, due } = yield* (yield* DataStore).transaction(
-    { author: ENGINE_AUTHOR, message: 'TV playback position' },
-    Effect.fnUntraced(function* (db: Connection) {
-      const { h, members } = yield* playbackGroup(access, attendees, session)
-      const item = yield* positionTarget(db, film, target)
-      const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
-      const saved = viewers.map((p) => positionOf(p, film))
-      const revisions = saved.map((p) => p?.revision ?? 0)
-      const index = attendees.indexOf(chooser)
-      if (index < 0) return yield* invalid()
-      const prior = saved[index]
-      const same = prior?.household === h.slug && prior.episode === episode
-      const start = same ? prior.position : 0
-      if (position === undefined && !completed)
-        return { result: { film, position: start, revisions }, due: undefined }
-      const matches = (offset: number) =>
-        expected?.length === revisions.length &&
-        revisions.every((r, i) => r === expected[i] + offset)
-      const follows =
-        previous &&
-        saved.every((p) => p?.household === h.slug && p.checkpoint === previous)
-      if (
-        !validPosition(position, completed) ||
-        !(matches(0) || (follows && matches(1)))
-      )
-        return yield* invalid()
-      const next = revisions.map((r) => r + 1)
-      const at = yield* Clock.currentTimeMillis
-      const progress = { episode, completed, checkpoint, at }
-      const point = { film, household: h.slug, position, ...progress }
-      for (const [i, viewer] of viewers.entries())
-        yield* savePerson(withPoint(viewer, { ...point, revision: next[i] }))
-      const added =
-        completed && (yield* recordEpisode(db, attendees, film, item))
-      const due = added ? { person: viewers[0], history: [added] } : undefined
-      return { result: { film, position, revisions: next }, due }
-    }),
-  )
+  const reading = position === undefined && !completed
+  const run = Effect.fnUntraced(function* (db: Connection) {
+    const { h, members } = yield* playbackGroup(access, attendees, session)
+    const item = yield* positionTarget(db, film, target)
+    const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
+    const saved = viewers.map((p) => positionOf(p, film))
+    const revisions = saved.map((p) => p?.revision ?? 0)
+    const index = attendees.indexOf(chooser)
+    if (index < 0) return yield* invalid()
+    const prior = saved[index]
+    const same = prior?.household === h.slug && prior.episode === episode
+    const start = same ? prior.position : 0
+    if (reading)
+      return { result: { film, position: start, revisions }, due: undefined }
+    const matches = (offset: number) =>
+      expected?.length === revisions.length &&
+      revisions.every((r, i) => r === expected[i] + offset)
+    const follows =
+      previous &&
+      saved.every((p) => p?.household === h.slug && p.checkpoint === previous)
+    if (
+      !validPosition(position, completed) ||
+      !(matches(0) || (follows && matches(1)))
+    )
+      return yield* invalid()
+    const next = revisions.map((r) => r + 1)
+    const at = yield* Clock.currentTimeMillis
+    const progress = { episode, completed, checkpoint, at }
+    const point = { film, household: h.slug, position, ...progress }
+    for (const [i, viewer] of viewers.entries())
+      yield* savePerson(withPoint(viewer, { ...point, revision: next[i] }))
+    const added = completed && (yield* recordEpisode(db, attendees, film, item))
+    const due = added ? { person: viewers[0], history: [added] } : undefined
+    return { result: { film, position, revisions: next }, due }
+  })
+  const write = { author: ENGINE_AUTHOR, message: 'TV playback position' }
+  const { result, due } = yield* reading
+    ? (yield* Sqlite).read(run)
+    : (yield* DataStore).transaction(write, run)
   if (groupAccess(access) || !due) return result
   const { person, history } = due
   const warnings = yield* sendEpisodesToTrakt(person, { history, ratings: [] })
@@ -935,14 +933,14 @@ const recordEpisode = Effect.fnUntraced(function* (
   attendees: readonly string[],
   show: string,
   item?: EpisodeJson,
-  report?: PlaybackEvent,
+  date?: string,
+  rating: number | null = null,
 ) {
   if (!item) return null
   const showLabel = yield* targetLabel(db, show)
-  const date = report?.day ?? (yield* requestToday)
+  date ??= yield* requestToday
   const episodeLabel = item.code + ' ' + item.title
   const { episode } = item
-  const rating = report?.rating ?? null
   const line = { date, show, showLabel, episode, episodeLabel, rating }
   let added = false
   for (const person of attendees) {
@@ -1095,7 +1093,7 @@ export const tvSync = Effect.fnUntraced(function* (
   token: string,
   event: PlaybackEvent,
 ) {
-  const { id, person, film, completed, day, rating } = event
+  const { id, person, film, completed, day } = event
   const revision = event.membership ?? ''
   if (!validDay(day, yield* requestToday) || !validEvent(event))
     return yield* invalid()
@@ -1104,16 +1102,18 @@ export const tvSync = Effect.fnUntraced(function* (
     Effect.fnUntraced(function* (db: Connection) {
       const { h, members } = yield* playbackGroup(token, [person], undefined)
       if (revision !== membershipOf(h, person)) return yield* invalid()
-      const item = yield* positionTarget(db, film, event.target)
       const viewer = members.find((p) => p.slug === person)!
       const events = viewer.playbackEvents ?? []
       if (events.includes(id)) return { saved: true }
+      const item = yield* positionTarget(db, film, event.target)
       const at = viewingTime(event, yield* Clock.currentTimeMillis)
       const next = reconcile(viewer, event, h.slug, at)
-      const updated = { ...next, playbackEvents: [...events, id] }
+      const playbackEvents = [...events, id]
+      const { rating, playbackRatings } = rate(viewer, event, at)
+      const updated = { ...next, playbackRatings, playbackEvents }
       let history
       if (completed) {
-        if (item) yield* recordEpisode(db, [person], film, item, event)
+        if (item) yield* recordEpisode(db, [person], film, item, day, rating)
         else {
           const label = yield* targetLabel(db, film)
           history = yield* viewing(updated, film, label, day, rating)
@@ -1125,6 +1125,16 @@ export const tvSync = Effect.fnUntraced(function* (
     }),
   )
 })
+
+function rate(p: Person, event: PlaybackEvent, at?: number) {
+  const playbackRatings = new Map(p.playbackRatings)
+  const key = event.target?.episode ?? event.film + ':' + event.day
+  const last = playbackRatings.get(key)
+  const stale = last !== undefined && (at === undefined || at <= last)
+  const rating = stale ? undefined : event.rating
+  if (rating !== undefined && at !== undefined) playbackRatings.set(key, at)
+  return { rating, playbackRatings }
+}
 
 function reconcile(p: Person, event: PlaybackEvent, h: string, at?: number) {
   const { film, position, completed, target } = event

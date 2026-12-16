@@ -29,6 +29,38 @@ class FinderRequestsTest {
     private val store get() = FinderStore(app) { key }
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
 
+    @Test fun disabledAutoplaySurvivesOfflineRecordingRestartAndReconnect() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        queue.write(4, """{"iara":false}""")
+        assertFalse(store.hasEvents())
+        store.record(film, 4500)
+        val positions = mutableListOf<Int>()
+        store.sync(token) { positions.add(it.getInt("position")); 200 }
+        assertEquals(listOf(4500), positions)
+        assertFalse(store.hasEvents())
+        assertFalse(JSONObject(queue.read(4)!!).getBoolean("iara"))
+        store.signOut()
+    }
+
+    @Test fun removedEpisodeDoesNotBlockFilmAfterLostAcknowledgement() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        store.record(film.copy(show = "tt9050701", id = "tt9050712", season = 1, number = 2), 0, true)
+        var lost = ""
+        store.sync(token) { lost = it.getString("id"); 503 }
+        store.record(film, 4500)
+        val sent = mutableListOf<String>()
+        store.sync(token) {
+            sent.add(it.getString("film"))
+            if (it.getString("id") == lost) 400 else 503
+        }
+        assertEquals(listOf("tt9050701", film.id), sent)
+        store.sync(token) { assertEquals(4500, it.getInt("position")); 200 }
+        assertFalse(store.hasEvents())
+        store.signOut()
+    }
+
     @Test fun downloadedPlaybackRecordsAPauseCompletionAndOptionalRating() {
         store.pair(token)
         store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))

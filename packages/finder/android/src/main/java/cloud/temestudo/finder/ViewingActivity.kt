@@ -359,7 +359,9 @@ open class ViewingActivity : Activity() {
     }
 
     private fun retryPositions() {
-        if (!revoked) retries.retry {
+        if (!revoked) retries.retry(history = {
+            !revoked && requests.save("episodio-visto", requireNotNull(token), it)
+        }) {
             check(!revoked)
             requests.position(requireNotNull(token), it)
         }
@@ -368,6 +370,7 @@ open class ViewingActivity : Activity() {
     private fun play(id: String) {
         if (ended) return
         savePosition()
+        checkpoint?.let { previous -> worker.execute { retries.retire(previous) } }
         titleId = id
         controls.prepared = null
         checkpoint = null

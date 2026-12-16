@@ -619,12 +619,6 @@ const decodeTraktEditsOf = (
     edits.length === 0 ? {} : { traktEdits: edits },
   )
 
-/** Her `hidden_sessions:` (map #1740); nothing when she has none. */
-const decodeHiddenSessions = (
-  list: readonly YamlValue[],
-): { hiddenSessions?: string[] } =>
-  list.length === 0 ? {} : { hiddenSessions: list.map(pyStrValue) }
-
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
   const value = field(map, key)
@@ -680,20 +674,28 @@ const decodeParts = (
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
       ...(yield* decodeTraktEditsOf(file, list('trakt_edits'))),
-      playbackEvents: list('playback_events').map(pyStrValue),
-      ...decodePositions(list('playback_positions')),
-      ...decodeHiddenSessions(list('hidden_sessions')),
+      ...decodePlayback(frontmatter),
+      hiddenSessions: list('hidden_sessions').map(pyStrValue),
       body,
     }
   })
 
-function decodePositions(list: readonly YamlValue[]) {
+const integer = (value: YamlValue | undefined) =>
+  isPyInt(value) && typeof value.int === 'number' ? value.int : undefined
+function decodePlayback(frontmatter: YamlMapping) {
+  const times = frontmatter.get('playback_ratings')
+  const playbackRatings = new Map<string, number>()
+  if (isMapping(times))
+    for (const [key, value] of times) {
+      const time = integer(value)
+      if (time !== undefined) playbackRatings.set(key, time)
+    }
+  const playbackEvents = listOf(frontmatter, 'playback_events').map(pyStrValue)
+  const list = listOf(frontmatter, 'playback_positions')
   const playbackPositions = list.flatMap((entry) => {
     if (!isMapping(entry)) return []
     const film = entry.get('film')
     const household = entry.get('household')
-    const integer = (value: YamlValue | undefined) =>
-      isPyInt(value) && typeof value.int === 'number' ? value.int : undefined
     const position = integer(entry.get('position'))
     const episode = entry.get('episode')
     const revision = integer(entry.get('revision')) ?? 0
@@ -703,12 +705,10 @@ function decodePositions(list: readonly YamlValue[]) {
     const checkpoint = typeof id === 'string' ? id : undefined
     const at = integer(entry.get('at'))
     const point = { film, household, position, revision, checkpoint, at }
-    const completed = entry.get('completed') === true
-    return [
-      typeof episode === 'string' ? { ...point, episode, completed } : point,
-    ]
+    if (typeof episode !== 'string') return [point]
+    return [{ ...point, episode, completed: entry.get('completed') === true }]
   })
-  return playbackPositions.length ? { playbackPositions } : {}
+  return { playbackRatings, playbackEvents, playbackPositions }
 }
 
 /** A Pessoa from the text of her file. `file` names the file in the
@@ -769,6 +769,12 @@ function fields(values: Record<string, YamlValue | undefined>) {
 }
 
 function encodePlayback(front: Map<string, YamlValue>, person: Person) {
+  const ratings = person.playbackRatings
+  if (ratings?.size)
+    front.set(
+      'playback_ratings',
+      new Map([...ratings].map(([key, at]) => [key, pyInt(at)])),
+    )
   if (person.playbackEvents?.length)
     front.set('playback_events', [...person.playbackEvents])
   if (person.playbackPositions?.length)
@@ -776,12 +782,9 @@ function encodePlayback(front: Map<string, YamlValue>, person: Person) {
       'playback_positions',
       person.playbackPositions.map((p) =>
         fields({
-          film: p.film,
-          household: p.household,
+          ...p,
           position: pyInt(p.position),
           revision: pyInt(p.revision),
-          episode: p.episode,
-          checkpoint: p.checkpoint,
           at: p.at === undefined ? undefined : pyInt(p.at),
           completed: p.completed || undefined,
         }),
@@ -795,19 +798,10 @@ export const encodePerson = (person: Person): YamlMapping => {
   if (person.owner) front.set('owner', true)
   if (person.email !== null) front.set('email', person.email)
   if (person.admin) front.set('admin', true)
-  front.set(
-    'vetoes',
-    person.vetoes.map(({ text, target, label, date, edited }) =>
-      fields({ text, target, label, date, edited }),
-    ),
-  )
-  if (person.adjustments.length)
-    front.set(
-      'adjustments',
-      person.adjustments.map(({ link, level, date }) =>
-        fields({ link, level, date }),
-      ),
-    )
+  const vetoes = person.vetoes.map((v) => fields({ ...v }))
+  front.set('vetoes', vetoes)
+  const adjustments = person.adjustments.map((a) => fields({ ...a }))
+  if (adjustments.length) front.set('adjustments', adjustments)
   if (person.openQuestions.length > 0)
     front.set('open_questions', person.openQuestions.map(encodeQuestion))
   front.set('imports', [...person.imports])

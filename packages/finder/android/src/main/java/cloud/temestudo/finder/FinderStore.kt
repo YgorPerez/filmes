@@ -18,6 +18,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     // Activities and the bridge share proofs in memory only, scoped to this pairing.
     private companion object {
+        const val PLAYBACK_EVENTS = 5
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
         var localProfile: String? = null
@@ -176,7 +177,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         if (token == deviceToken()) {
             proofs.clear()
             pairing = null
-            preferences.write(4, null)
+            preferences.write(PLAYBACK_EVENTS, null)
             preferences.write(0, null)
             stopRevoked()
             downloads.saveJobs(emptyList())
@@ -201,7 +202,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         downloads.saveJobs(emptyList())
         lockProfiles()
         preferences.write(2, null)
-        preferences.write(4, null)
+        preferences.write(PLAYBACK_EVENTS, null)
         preferences.write(3, null)
         preferences.write(0, token)
     }
@@ -228,9 +229,9 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         return roster.opt(person) as? String ?: ""
     }
 
-    fun hasEvents() = preferences.read(4) != null
+    fun hasEvents() = preferences.read(PLAYBACK_EVENTS) != null
 
-    private fun events() = preferences.read(4)?.let(::JSONObject) ?: JSONObject()
+    private fun events() = preferences.read(PLAYBACK_EVENTS)?.let(::JSONObject) ?: JSONObject()
 
     fun record(item: Download, position: Int, completed: Boolean = false, rating: Int? = null,
                at: Long = now()) = synchronized(DownloadStore.lock) {
@@ -243,7 +244,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             .put("film", item.show ?: item.id).put("position", position).put("completed", completed)
             .put("at", at).put("day", day).put("rating", rating)
         if (item.show != null) entry.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
-        preferences.write(4, events().put(id, entry).toString())
+        preferences.write(PLAYBACK_EVENTS, events().put(id, entry).toString())
     }
 
     // Acknowledge only the submitted event. The player may append while the request is in flight.
@@ -263,8 +264,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             if (current) {
                 if (person in blocked) continue
                 when (post(entry)) {
-                    in 200..299 -> Unit
-                    400, 403 -> { blocked.add(person); continue }
+                    in 200..299, 400 -> Unit
+                    403 -> { blocked.add(person); continue }
                     else -> return
                 }
             }
@@ -272,7 +273,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                 if (deviceToken() != token) return
                 val pending = events()
                 pending.remove(id)
-                preferences.write(4, pending.takeIf { it.length() > 0 }?.toString())
+                preferences.write(PLAYBACK_EVENTS, pending.takeIf { it.length() > 0 }?.toString())
             }
         }
     }

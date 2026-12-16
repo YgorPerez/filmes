@@ -997,7 +997,6 @@ test('a search result leads to a playable episode on the series ficha', async ({
 })
 
 async function playEpisode(page: Page) {
-  await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
@@ -1012,6 +1011,7 @@ async function playEpisode(page: Page) {
 test('the home shelf resumes the same episode at the confirmed seek', async ({
   page,
 }, info) => {
+  await loginAsBruno(page)
   const video = await playEpisode(page)
   const failed = page.waitForEvent(
     'requestfailed',
@@ -1053,32 +1053,54 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   await snap(page, info, 'resumed', video.locator('../..'))
 })
 
-test('closing the tab saves the last seek while the pause response is pending', async ({
-  page,
-  context,
-}) => {
-  const video = await playEpisode(page)
-  const origin = new URL(page.url()).origin
-  await closeDuringPause(page, video, '/api/tv/posicao')
-  await expect
-    .poll(async () => {
-      const reply = await context.request.post(origin + '/api/tv/posicao', {
-        headers: { origin },
-        data: {
-          household: 'casa-do-bruno',
-          person: 'bruno',
-          film: 'tt9050703',
-          season: 2,
-          episode: 1,
-          episodeId: 'tt9050733',
-        },
-      })
-      return (await reply.json()).position
-    })
-    .toBe(31000)
-})
+for (const detached of [false, true]) {
+  test(
+    'closing the tab saves the last seek while the pause response is pending' +
+      (detached ? ' after media unload' : ''),
+    async ({ page, context }) => {
+      await loginAsBruno(page)
+      const origin = new URL(page.url()).origin
+      const position = async (update = {}) => {
+        const reply = await context.request.post(origin + '/api/tv/posicao', {
+          headers: { origin },
+          data: {
+            household: 'casa-do-bruno',
+            person: 'bruno',
+            film: 'tt9050703',
+            season: 2,
+            episode: 1,
+            episodeId: 'tt9050733',
+            ...update,
+          },
+        })
+        expect(reply.ok()).toBe(true)
+        return reply.json()
+      }
+      const { revisions } = await position()
+      await position({ position: detached ? 23000 : 17000, revisions })
+      const video = await playEpisode(page)
+      await closeDuringPause(page, video, '/api/tv/posicao', detached)
+      await expect.poll(async () => (await position()).position).toBe(31000)
+    },
+  )
+}
 
-async function closeDuringPause(page: Page, video: Locator, url: string) {
+async function closeDuringPause(
+  page: Page,
+  video: Locator,
+  url: string,
+  detached = false,
+) {
+  // A retry may already be at 17s. Establish a different acknowledged pause.
+  const initial = page.waitForResponse(
+    (r) =>
+      r.url().endsWith(url) && r.request().postDataJSON().position === 11000,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 11
+  })
+  expect((await initial).ok()).toBe(true)
   await page.evaluate((url) => {
     const request = window.fetch.bind(window)
     window.fetch = async (input, init) => {
@@ -1102,11 +1124,21 @@ async function closeDuringPause(page: Page, video: Locator, url: string) {
   })
   expect((await pause).ok()).toBe(true)
   await video.evaluate(async (v: HTMLVideoElement) => {
-    v.currentTime = 31
-    await new Promise((resolve) =>
-      v.addEventListener('seeked', resolve, { once: true }),
-    )
+    await new Promise<void>((resolve) => {
+      function settled() {
+        if (v.seeking || v.currentTime !== 31) return
+        v.removeEventListener('seeked', settled)
+        resolve()
+      }
+      v.addEventListener('seeked', settled)
+      v.currentTime = 31
+    })
   })
+  if (detached)
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.removeAttribute('src')
+      v.load()
+    })
   await page.close({ runBeforeUnload: true })
 }
 
