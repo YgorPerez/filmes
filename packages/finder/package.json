@@ -23,7 +23,7 @@
     "./settings": "./settings.ts"
   },
   "scripts": {
-    "test": "node --test client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts",
+    "test": "node --test client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
   },

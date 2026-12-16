@@ -170,6 +170,27 @@ export const PosterCardGridDark: PosterCardStory = {
   ),
 }
 
+/** A Lançamento whose original title differs: it sits under the title (#1971). */
+export const PosterCardOriginalTitle: PosterCardStory = {
+  render: (args) => <posterCardMeta.component {...args} />,
+  parameters: posterCardMeta.parameters,
+  decorators: posterCardMeta.decorators,
+  args: {
+    ...posterCardMeta.args,
+    film: {
+      ...SAMPLE_FILMS[2]!,
+      title: 'Guardiões: Hora Final',
+      originalTitle: 'Guardians: Final Hour',
+    },
+    facts: '20 de nov.',
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('link')).toHaveTextContent(
+      'Guardians: Final Hour',
+    )
+  },
+}
+
 /** A release out of the Catálogo: its date in place of the year, no link. */
 export const PosterCardNoLink: PosterCardStory = {
   render: (args) => <posterCardMeta.component {...args} />,

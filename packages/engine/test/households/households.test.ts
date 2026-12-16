@@ -994,8 +994,8 @@ test('Finder TV: the home leads with a trailer where TMDB has one and lists the 
   expect(lead(iara)).not.toHaveProperty('trailer')
   const releases = iara.find((row) => row.slug === 'lancamentos')
   expect(releases?.films.map((film) => film.id)).toEqual([
-    'tt9000601',
     'tt9000701',
+    'tt9000601',
   ])
 })
 

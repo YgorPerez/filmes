@@ -55,6 +55,8 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.8.0'
     implementation 'androidx.media3:media3-ui:1.8.0'
     implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    // FFmpeg audio decoders (AC3, E-AC3, DTS, TrueHD) for Media3, built by Jellyfin (GPLv3).
+    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1'
     implementation 'com.google.zxing:core:3.5.3'
     implementation 'io.github.react-native-tvos:react-android:0.81.5-2'
     implementation 'io.github.react-native-tvos:hermes-android:0.81.5-2'
@@ -92,7 +94,7 @@ if (!project.hasProperty('finderNoEngine')) {
     def engineAbis = project.hasProperty('finderEmulator') ? ['x86_64'] : ['armeabi-v7a', 'arm64-v8a']
     def engineOut = file('build/generated/engine')
     def engine = tasks.register('torrentEngine', Exec) {
-        inputs.files('engine/build.sh', 'engine/engine_jni.c')
+        inputs.files('engine/build.sh', 'engine/engine_jni.c', 'engine/pin.env')
         inputs.property('abis', engineAbis)
         outputs.dir(engineOut)
         commandLine(['engine/build.sh', engineOut.absolutePath] + engineAbis)

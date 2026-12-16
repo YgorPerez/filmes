@@ -713,10 +713,10 @@ describe('catalog predictions', () => {
       const shelf = await ok(engine.run(shelves({ person: 'bruno' })))
 
       expect(asked).toEqual([])
-      // The order of releases.test.ts: Pequenos Milagres, Deserto Branco,
-      // then Ventania, outside the Catálogo.
+      // Pequenos Milagres, Deserto Branco, then the films outside the
+      // Catálogo in the date order: Ventania, Guardiões, Longe Demais.
       expect(out.items.map((item) => item.tmdbId)).toEqual([
-        64001, 64004, 64002,
+        64001, 64004, 64002, 64006, 64005,
       ])
       expect(out.items[0]?.predicted).toBeGreaterThan(8)
       // The Aposta of shelves.test.ts: Pequenos Milagres.
@@ -1107,6 +1107,60 @@ describe('film page', () => {
     })
   })
 
+  describe('releases by popularity (#1971)', () => {
+    // The fixture's lists (Today 2026-11-20): Guardiões: Hora Final, the
+    // most popular, with the US date 2026-11-22 in the upcoming list and
+    // the Brazilian one 2026-11-20 in `estreia-64006-BR`; Longe Demais,
+    // whose list date is past the window, has only a limited BR release
+    // (type 2) on 2027-02-18.
+    const order = async (fixture: Fixture, sort?: 'popularity' | 'date') => {
+      const out = await fixture.ok(
+        releases(sort === undefined ? {} : { sort }),
+        RECORDED,
+      )
+      return out.items.map((item) => [item.tmdbId, item.date] as const)
+    }
+
+    test('the most popular first, each with its Brazilian date', async () => {
+      const fixture = useFixture()
+      expect(await order(fixture)).toEqual([
+        [64006, '2026-11-20'],
+        [64004, '2026-12-10'],
+        [64001, '2026-11-12'],
+        [64002, '2026-11-19'],
+        [64005, '2027-02-18'],
+      ])
+      expect(await order(fixture, 'popularity')).toEqual(await order(fixture))
+    })
+
+    test('the date order still holds, on the Brazilian dates', async () => {
+      const fixture = useFixture()
+      expect((await order(fixture, 'date')).map(([id]) => id)).toEqual([
+        64001, 64002, 64006, 64004, 64005,
+      ])
+    })
+
+    test('the original title only when it is other words', async () => {
+      const out = await useFixture().ok(releases({}), RECORDED)
+      const original = new Map(
+        out.items.map((item) => [item.tmdbId, item.originalTitle]),
+      )
+
+      expect(original.get(64006)).toBe('Guardians: Final Hour')
+      expect(original.get(64001)).toBe('Small Miracles')
+      expect(original.get(64002)).toBeNull()
+    })
+
+    test('an unknown order is the engine refusal', async () => {
+      const outcome = await useFixture().run(
+        releases({ sort: 'votes' as 'date' }),
+        RECORDED,
+      )
+
+      expect(outcome.exitCode).toBe(2)
+    })
+  })
+
   describe('releases filters', () => {
     const ids = (out: { items: ReadonlyArray<{ tmdbId: number }> }) =>
       out.items.map((item) => item.tmdbId)
@@ -1124,11 +1178,12 @@ describe('film page', () => {
         fixture.ok(releases({ viewer: 'bruno', ...request }), vars)
 
       const seen = await asked({ seen: 'seen' })
-      expect([ids(seen), seen.outside]).toEqual([[64004], 1])
+      // Ventania, Guardiões and Longe Demais are outside the Catálogo.
+      expect([ids(seen), seen.outside]).toEqual([[64004], 3])
       expect(ids(await asked({ seen: 'unseen' }))).toEqual([64001])
       expect(ids(await asked({ onWatchlist: true }))).toEqual([64001])
       const high = await asked({ minPredicted: 8 })
-      expect([ids(high), high.outside]).toEqual([[64001], 1])
+      expect([ids(high), high.outside]).toEqual([[64001], 3])
     })
   })
 
