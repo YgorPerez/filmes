@@ -11,7 +11,7 @@ Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com e
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
-As preferências pessoais de áudio e legendas de uma Pessoa para o Finder TV: idioma de áudio preferido e alternativo, idioma e regra de exibição das legendas, tamanho e estilo. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+As preferências pessoais de reprodução automática do próximo episódio [`autoplay`], áudio e legendas de uma Pessoa para o Finder TV: idioma de áudio preferido e alternativo, idioma e regra de exibição das legendas, tamanho e estilo. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
 
 **Dono** [owner, `owner`]:
 A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
@@ -153,12 +153,33 @@ _Evitar_: grupo, turma, família
 **Pareamento da TV** [TV pairing, `tvPairing`]:
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
+**Controle remoto** [controller, `Controller`]:
+Um celular ou navegador autorizado pela TV para comandar a reprodução de uma Casa. A aprovação vale durante a exibição [viewing, `Viewing`] para os mesmos Presentes. A TV que pode receber comandos é o receptor [target, `target`].
+
 **TV pareada** [TV device, `TvDevice`, `deviceToken`]:
 Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
 
 **Serviço** [streaming service, `StreamingService`]:
 Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
 _Evitar_: plataforma, assinatura, provedor
+
+**Quem escolhe** [chooser, `chooser`]:
+O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Perfil de reprodução. Ao receber um filme do celular, a TV mantém a escolha feita nela.
+
+**Posição de reprodução** [playback position, `playbackPosition`]:
+O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
+
+**Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
+Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
+
+**Download** [download, `Download`]:
+Uma cópia local de um título para uma Pessoa assistir sem internet no celular.
+
+**Fonte de reprodução** [playback source, `PlaybackSource`]:
+Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
+
+**Qualidade de reprodução** [playback quality, `resolution`]:
+A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes.
 
 **Serviço de debrid** [debrid service, `DebridService`: Real-Debrid `real-debrid`, TorBox `torbox`, AllDebrid `alldebrid`, Premiumize `premiumize`]:
 O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave na página da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
@@ -711,3 +732,9 @@ _Evitar_: wrapped, resumo do ano, balanço
 **Puxou a escolha** [picked by, `pickedBy`]:
 O Presente que levou a Sessão ao Filme escolhido: o que pôs o filme em primeiro na Ordem dele; sem Ordens, o de maior utilidade no filme na versão em que ele saiu. Num empate, conta para cada um. Entra nas Estatísticas de grupo e de Casa, nunca nas públicas (mapa #586).
 _Evitar_: quem escolheu, vencedor, culpado
+
+**Acesso compartilhado** [household login, `HouseholdAccess`]:
+O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e vê suas Prateleiras. Trocar o acesso encerra as entradas anteriores.
+
+**PIN do perfil** [profile PIN, `profilePin`]:
+Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. No acesso compartilhado, cada Pessoa protegida precisa desbloquear o próprio perfil antes de assistir, inclusive em grupo.

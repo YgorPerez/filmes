@@ -29,7 +29,10 @@ const appPlugins = (): PluginOption[] => [
     },
   }),
   routePreloads(),
-  nitro(),
+  nitro({
+    features: { websocket: true },
+    handlers: [{ route: '/api/tv/ao-vivo', handler: './server/live.ts' }],
+  }),
   viteReact(),
   // The React Compiler memoizes every component and hook in the build.
   // React's plugin 6 no longer brings Babel, and the compiler is still a
@@ -51,6 +54,18 @@ export default defineConfig({
               minSize: 4096,
               groups: [
                 {
+                  // Pairing and Casa management both render the household UI.
+                  name: 'household',
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/household\.tsx$)/,
+                  priority: 7,
+                },
+                {
+                  name: 'finder',
+                  test: /node_modules\/react-native-web\//,
+                  priority: 8,
+                  includeDependenciesRecursively: true,
+                },
+                {
                   name: 'react',
                   test: /node_modules\/(react|react-dom|scheduler)\//,
                   priority: 30,
@@ -68,6 +83,20 @@ export default defineConfig({
                   name: 'reads',
                   test: /\/content\/(?:gallery|film-page|lists)\.ts$/,
                   minSize: 0,
+                },
+                // Both public account entry points use the same login UI and
+                // router. Keep the profile shelves out of the login request.
+                {
+                  name: 'sign-in',
+                  test: /\/routes\/(?:entrar|reivindicar)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The Casa film page and the personal ficha share one player.
+                {
+                  name: 'viewing',
+                  test: /\/(?:ui\/film-watch\.tsx$|finder\/web-player\.ts$)/,
+                  priority: 7,
                 },
                 // Widely used by editors and detail screens, but not by Home.
                 {
@@ -154,6 +183,7 @@ export default defineConfig({
     include: [
       'src/**/*.test.{ts,tsx}',
       'scripts/**/*.test.ts',
+      'server/**/*.test.ts',
       'nginx/**/*.test.ts',
       'lint/**/*.test.ts',
     ],

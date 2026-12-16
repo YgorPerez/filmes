@@ -1,0 +1,137 @@
+import type { finderClient, Profile } from './client'
+
+type Target = { film: string } & (
+  | { season?: never; episode?: never }
+  | { season: number; episode: number }
+)
+
+export function readHandoff(url: string): Target | null {
+  const match =
+    /^finder:\/\/play\/(tt\d{7,10})(?:\/([1-9]\d*)\/([1-9]\d*))?$/.exec(url)
+  if (!match) return null
+  const [, film, season, episode] = match
+  if (!season) return { film }
+  if (!Number.isSafeInteger(+season) || !Number.isSafeInteger(+episode))
+    return null
+  return { film, season: +season, episode: +episode }
+}
+
+export function playbackLinks(
+  target: Target,
+  url: string,
+  agent = navigator.userAgent,
+  page = location.href,
+) {
+  if (!/Android/i.test(agent))
+    return [{ label: 'Abrir no VLC', href: 'vlc://' + url }]
+
+  const { film, season, episode } = target
+  const path = season ? film + '/' + season + '/' + episode : film
+  const fallback = new URL(page)
+  fallback.hash = 'player'
+  const finder =
+    fallback.hostname === 'localhost'
+      ? 'cloud.temestudo.finder.fixture'
+      : 'cloud.temestudo.finder'
+  function intent(uri: string, app: string) {
+    const scheme = uri.slice(0, uri.indexOf(':'))
+    const data = uri.slice(scheme.length + 1)
+    const type = scheme === 'finder' ? '' : ';type=video/*'
+    return (
+      'intent:' +
+      data +
+      '#Intent;scheme=' +
+      scheme +
+      type +
+      ';package=' +
+      app +
+      ';S.browser_fallback_url=' +
+      encodeURIComponent(fallback.href) +
+      ';end'
+    )
+  }
+  const vlc = { label: 'Abrir no VLC', href: intent(url, 'org.videolan.vlc') }
+  if (/\b(?:TV|AFT\w*|Silk)\b|SmartTV|GoogleTV|AndroidTV|FireTV/i.test(agent))
+    return [vlc]
+  return [
+    { label: 'Abrir no Finder', href: intent('finder://play/' + path, finder) },
+    vlc,
+  ]
+}
+
+export function playbackTarget({
+  film,
+  episode,
+}: {
+  film: string
+  episode?: { season: number; episode: number; code: string }
+}): Target {
+  return episode
+    ? { film, season: episode.season, episode: episode.episode }
+    : { film }
+}
+
+export function listenHandoff(
+  links: {
+    getInitialURL(): Promise<string | null>
+    addEventListener(
+      event: 'url',
+      handler: (event: { url: string }) => void,
+    ): { remove(): void }
+  },
+  receive: (target: Target | null) => void,
+) {
+  let initial = true
+  const subscription = links.addEventListener('url', ({ url }) => {
+    const target = readHandoff(url)
+    if (!target) return
+    initial = false
+    receive(target)
+  })
+  function ready(url: string | null) {
+    if (initial) receive(url ? readHandoff(url) : null)
+  }
+  void links.getInitialURL().then(ready, () => ready(null))
+  return () => {
+    initial = false
+    subscription.remove()
+  }
+}
+
+export function playbackChooser(
+  attendees: readonly string[],
+  chooser: Profile,
+  primary: Profile,
+) {
+  return attendees.includes(chooser.person) ? chooser : primary
+}
+
+export async function handoffViewing(
+  target: Target,
+  household: string,
+  viewers: readonly Profile[],
+  client: ReturnType<typeof finderClient>,
+  chooser = viewers[0],
+) {
+  const attendees = viewers.map((viewer) => viewer.person)
+  const { person, playbackProfile } = playbackChooser(
+    attendees,
+    chooser,
+    viewers[0],
+  )
+  const viewing = {
+    film: target.film,
+    household,
+    chooser: person,
+    attendees,
+    films: [],
+    playbackProfile,
+  }
+  if (target.episode === undefined) return viewing
+  const seasons = await client.seasons(person, target.film)
+  const episode = seasons
+    .find((season) => season.number === target.season)
+    ?.episodes.find((entry) => entry.number === target.episode)
+  if (!episode || !/^tt\d{7,10}$/.test(episode.episode)) return null
+  return { ...viewing, episode }
+}

@@ -1,3 +1,5 @@
+import { Effect } from 'effect'
+import { TestClock } from 'effect/testing'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
@@ -8,12 +10,10 @@ import {
   recommendSession,
   removeFromCollection,
   sessionRequestEditDraft,
-  type RecommendSessionRequest,
   addToHouseholdList,
   billboard,
   householdSeen,
   recordSeenBatch,
-  type Recommendation,
   readHousehold,
   setHouseholdServices,
   streamingServices,
@@ -24,6 +24,7 @@ import {
   recordFeedback,
   unmarkHouseholdEpisodes,
   addHouseholdMember,
+  type DebridService,
   type EngineServices,
   type Run,
   createHousehold,
@@ -38,26 +39,39 @@ import {
   sessionRedoRequest,
   setHouseholdDefaults,
   signIn,
-  type RunOptions,
   dueNotifications,
   householdArrivals,
   importImdb,
   removeFromHouseholdList,
   personSeen,
   personView,
+  personEdit,
   recommend,
   showEpisodes,
   unmarkEpisode,
   unmarkEpisodes,
   makeEngine,
-  type TraktConnection,
+  tvSync,
   personState,
   billboardModel,
   pairTv,
+  signInDevice,
+  signOutDevice,
+  setHouseholdLogin,
+  signInHousehold,
+  sharedProfiles,
+  sharedShelves,
   revokeTv,
   tvDebrid,
   householdTvs,
   tvProfiles,
+  setProfilePin,
+  unlockProfile,
+  tvPosition,
+  castTitles,
+  playbackCredential,
+  restoreGroup,
+  playbackPosition,
   tvShelves,
   tvSession,
   tvTonight,
@@ -66,179 +80,95 @@ import {
   audioProfileSet,
   DEFAULT_AUDIO_PROFILE,
 } from '../../src/index.ts'
-import {
-  useFixture,
-  type Fixture,
-  FIXTURE_TODAY,
-  suiteFixture,
-  ROOT,
-} from '../fixture.ts'
+import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
-import { type Effect } from 'effect'
 import { DatabaseSync } from 'node:sqlite'
 import { writeFileSync } from 'node:fs'
 import { engineRecommendation, titles } from '../recommendation/support.ts'
 
+const AS_BRUNO = { owner: 'bruno' }
+const AS_VERA = { owner: 'vera' }
+const CASA = 'casa-do-bruno'
+const VILA = 'tt9050701'
+const casa = { household: CASA }
+const both = ['bruno', 'iara']
+const asBruno = <A, E>(
+  fixture: Fixture,
+  action: Effect.Effect<A, E, EngineServices | Run>,
+) => fixture.ok(action, undefined, AS_BRUNO)
+
+async function signUp(f: Fixture, sub: string, name: string) {
+  const email = sub + '@example.org'
+  const result = await f.ok(signIn({ sub, email, name }))
+  if (result.kind !== 'account') throw new Error('no account')
+  return { account: result.account, owner: result.login.person }
+}
+
+async function errorOf(outcome: ReturnType<Fixture['run']>) {
+  const result = await outcome
+  expect(result.exitCode).not.toBe(0)
+  return result.exitCode === 0 ? null : result.output.error
+}
+
 describe('collection', () => {
-  const AS_BRUNO = { owner: 'bruno' }
-
-  const AS_VERA = { owner: 'vera' }
-
   const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
   const NO_TMDB = { FILMES_TMDB_CHAVE: undefined }
 
-  const CASA = 'casa-do-bruno'
-
-  async function errorOf(outcome: ReturnType<Fixture['run']>) {
-    const result = await outcome
-    expect(result.exitCode).not.toBe(0)
-    return result.exitCode === 0 ? null : result.output.error
-  }
-
-  // Collection
-
-  // Coleção da Casa (#656): the films a Casa owns on disc or as a file, and
-  // Só o que temos passing them even with no offer in Brazil. Recorded TMDB
-  // offers (tests/fixture/gravacoes/tmdb): As Horas Lentas is on Netflix;
-  // Sal e Ferrugem and Noite de Estreia have no Brazilian offer.
-
   const SAL = 'tt9000105'
-  // Noite de Estreia, no offer in Brazil
-
-  const add = (fixture: Fixture, film: string, format: 'disc' | 'file') =>
-    fixture.ok(
-      addToCollection({ household: CASA, film, format }),
-      undefined,
-      AS_BRUNO,
-    )
-
+  const disc = addToCollection({ ...casa, film: SAL, format: 'disc' })
   describe('the Coleção', () => {
-    test('removing the last film takes the file out', async () => {
-      const fixture = useFixture()
-      await add(fixture, SAL, 'disc')
+    const path = join('household-collections', CASA + '.json')
+    test('removing the last film takes the collection file out', async () => {
+      const f = useFixture()
+      await asBruno(f, disc)
+      const remove = removeFromCollection({ ...casa, film: SAL })
+      expect((await asBruno(f, remove)).films).toEqual([])
+      expect(f.docs.exists(path)).toBe(false)
+    })
 
-      const out = await fixture.ok(
-        removeFromCollection({ household: CASA, film: SAL }),
-        undefined,
-        AS_BRUNO,
-      )
-
-      expect(out.films).toEqual([])
-      expect(
-        fixture.docs.exists(join('household-collections', `${CASA}.json`)),
-      ).toBe(false)
+    test('deleting the Casa removes its collection', async () => {
+      const f = useFixture()
+      await asBruno(f, disc)
+      await asBruno(f, deleteHousehold(casa))
+      expect(f.docs.exists(path)).toBe(false)
     })
 
     test('to a Dono outside the Casa it does not exist', async () => {
       const fixture = useFixture()
-      expect(
-        await errorOf(
-          fixture.run(
-            householdCollection({ household: CASA }),
-            undefined,
-            AS_VERA,
-          ),
-        ),
-      ).toMatchObject({
-        code: 'unknown_household',
-      })
-      expect(
-        await errorOf(
-          fixture.run(
-            addToCollection({ household: CASA, film: SAL, format: 'disc' }),
-            undefined,
-            AS_VERA,
-          ),
-        ),
-      ).toMatchObject({ code: 'unknown_household' })
-    })
-
-    test('goes with the Casa when it is deleted', async () => {
-      const fixture = useFixture()
-      await add(fixture, SAL, 'disc')
-
-      await fixture.ok(
-        deleteHousehold({ household: CASA }),
-        undefined,
-        AS_BRUNO,
-      )
-
-      expect(
-        fixture.docs.exists(join('household-collections', `${CASA}.json`)),
-      ).toBe(false)
+      for (const action of [householdCollection(casa), disc]) {
+        const error = await errorOf(fixture.run(action, {}, AS_VERA))
+        expect(error?.code).toBe('unknown_household')
+      }
     })
   })
 
-  describe('Só o que temos with the Coleção', () => {
-    const open = (
-      fixture: Fixture,
-      request: RecommendSessionRequest,
-      vars: Record<string, string | undefined> = TMDB,
-    ) =>
-      fixture.ok(recommendSession({ count: 100, ...request }), vars, AS_BRUNO)
+  test('"só o que temos" in a Casa with only a Coleção, and Editar o pedido keeps it', async () => {
+    const fixture = useFixture()
+    await asBruno(fixture, disc)
+    const request = { ...casa, attendees: [], onlyOurs: {}, count: 5 }
+    const opened = await fixture.ok(recommendSession(request), TMDB, AS_BRUNO)
+    expect(opened.films.map((f) => f.title)).toEqual(['Sal & Ferrugem'])
+    const id = opened.session.id
 
-    test('"só o que temos" in a Casa with only a Coleção, and Editar o pedido keeps it', async () => {
-      const fixture = useFixture()
-      await add(fixture, SAL, 'disc')
-      const opened = await open(fixture, {
-        attendees: [],
-        household: CASA,
-        onlyOurs: {},
-        count: 5,
-      })
-      expect(opened.films.map((f) => f.title)).toEqual(['Sal & Ferrugem'])
-      const id = opened.session.id
-
-      const draft = await fixture.ok(sessionRequestEditDraft(id))
-      expect(draft.onlyOurs).toEqual({ services: [], household: CASA })
-      const kept = await fixture.ok(
-        editSessionRequest(id, draft),
-        TMDB,
-        AS_BRUNO,
-      )
-      expect(kept.films.map((f) => f.title)).toEqual(['Sal & Ferrugem'])
-    })
+    const draft = await fixture.ok(sessionRequestEditDraft(id))
+    expect(draft.onlyOurs).toEqual({ services: [], household: CASA })
+    const kept = await fixture.ok(editSessionRequest(id, draft), TMDB, AS_BRUNO)
+    expect(kept.films.map((f) => f.title)).toEqual(['Sal & Ferrugem'])
   })
-
-  // Household list
-
-  // The Lista da Casa (#502): any member of the Casa puts a film on it or
-  // takes it off, and in a Session of that Casa each film on it gets a bonus
-  // on the Regra's score and the line "na lista da Casa (X pôs)", which is
-  // not a Fato and changes nobody's utility.
 
   const JARDIM = 'tt9000301'
 
   const PIADA = 'tt9005602'
 
-  const householdListAdd = (fixture: Fixture, film: string, person?: string) =>
-    fixture.ok(
-      addToHouseholdList({
-        household: CASA,
-        film,
-        ...(person !== undefined && { person }),
-      }),
-      undefined,
-      AS_BRUNO,
-    )
-
-  const lineOf = (out: Recommendation, id: string) =>
-    out.films
-      .find((f) => f.id === id)
-      ?.filmLines.find((l) => l.text.startsWith('na lista da Casa'))
-
   test('the Session records its Casa, its redo keeps it, and the Cartaz says the line', async () => {
     const fixture = useFixture()
-    await householdListAdd(fixture, JARDIM, 'iara')
+    const item = { ...casa, film: JARDIM, person: 'iara' }
+    await asBruno(fixture, addToHouseholdList(item))
+    const request = { attendees: ['bruno', 'iara'], count: 100 }
+    // Bruno has seen Jardim Suspenso. The redo must retain unseen: false.
     const opened = await fixture.ok(
-      recommendSession({
-        attendees: ['bruno', 'iara'],
-        count: 100,
-        household: CASA,
-        // Bruno has seen Jardim Suspenso; off, it stays and the redo keeps it off (#996).
-        unseen: false,
-      }),
+      recommendSession({ ...request, ...casa, unseen: false }),
     )
     const file = opened.session.file
     expect(fixture.docs.read(file)).toContain(`household: ${CASA}\n`)
@@ -246,16 +176,13 @@ describe('collection', () => {
       'household_list: na lista da Casa (Iara pôs)',
     )
 
-    const redone = await fixture.ok(
-      recommendSession({
-        attendees: ['bruno', 'iara'],
-        count: 100,
-        session: opened.session.id,
-      }),
+    const session = opened.session.id
+    const redone = await fixture.ok(recommendSession({ ...request, session }))
+    const film = redone.films.find((f) => f.id === JARDIM)
+    expect(film?.filmLines.map((l) => l.text)).toContain(
+      'na lista da Casa (Iara pôs)',
     )
-    expect(lineOf(redone, JARDIM)?.text).toBe('na lista da Casa (Iara pôs)')
-
-    const cartaz = await fixture.ok(billboard({ session: opened.session.id }))
+    const cartaz = await fixture.ok(billboard({ session }))
     expect(cartaz.billboard.household).toBe(CASA)
     const card = cartaz.billboard.films.find((f) => f.id === JARDIM)
     expect(card?.householdList).toBe('na lista da Casa (Iara pôs)')
@@ -264,16 +191,14 @@ describe('collection', () => {
   test('the Queremos ver search learns which members saw each film, and when', async () => {
     const fixture = useFixture()
     for (const person of ['teo', 'iara'])
-      await fixture.ok(
+      await asBruno(
+        fixture,
         recordSeenBatch({ person, films: [{ film: PIADA }] }),
-        undefined,
-        AS_BRUNO,
       )
 
-    const seen = await fixture.ok(
-      householdSeen({ household: CASA, films: [PIADA, JARDIM, 'tt9000903'] }),
-      undefined,
-      AS_BRUNO,
+    const seen = await asBruno(
+      fixture,
+      householdSeen({ ...casa, films: [PIADA, JARDIM, 'tt9000903'] }),
     )
 
     // In the Casa's order; Bruno rated Jardim Suspenso in the fixture, and
@@ -286,15 +211,9 @@ describe('collection', () => {
       ],
       [JARDIM]: [{ person: 'bruno', name: 'Bruno', date: '2024-05-05' }],
     })
-    expect(
-      await errorOf(
-        fixture.run(
-          householdSeen({ household: CASA, films: [PIADA] }),
-          undefined,
-          { owner: 'vera' },
-        ),
-      ),
-    ).toMatchObject({ code: 'unknown_household' })
+    const read = householdSeen({ ...casa, films: [PIADA] })
+    const error = await errorOf(fixture.run(read, {}, AS_VERA))
+    expect(error?.code).toBe('unknown_household')
   })
 
   test('without TMDB there is no list, and the request warns', async () => {
@@ -308,103 +227,60 @@ describe('collection', () => {
 
   test('refuses a provider id that is no service of Brazil, and writes nothing', async () => {
     const fixture = useFixture()
-    expect(
-      await errorOf(
-        fixture.run(
-          setHouseholdServices({
-            household: 'casa-do-bruno',
-            services: [8, 9999],
-          }),
-          TMDB,
-          AS_BRUNO,
-        ),
-      ),
-    ).toEqual({
+    const set = setHouseholdServices({ ...casa, services: [8, 9999] })
+    expect(await errorOf(fixture.run(set, TMDB, AS_BRUNO))).toEqual({
       code: 'invalid_usage',
       message: 'nenhum Serviço 9999 no Brasil',
       reason: 'unknown_service',
     })
-    expect(
-      (
-        await fixture.ok(
-          readHousehold({ household: 'casa-do-bruno' }),
-          undefined,
-          AS_BRUNO,
-        )
-      ).services,
-    ).toEqual([])
+    expect((await asBruno(fixture, readHousehold(casa))).services).toEqual([])
   })
-
-  // Household progress
-
-  // The Progresso da Casa (#526): where a Casa stopped in each Série de TV.
-  // A show Sessão with every member advances it; one with a member missing
-  // does not. Marking "pela Casa" advances it and marks the episodes in each
-  // member's own history too, and its undo takes both back.
 
   // Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713,
   // T2E2 tt9050714, T3E1 tt9050715, special T0E1 tt9050716.
-  const VILA = 'tt9050701'
 
-  const night = async (fixture: Fixture, attendees: string[], upTo: string) => {
-    const opened = await fixture.ok(
+  const night = async (f: Fixture, attendees: string[], upTo: string) => {
+    const opened = await f.ok(
       recommendSession({ attendees, count: 2, kind: 'show' }),
     )
     const id = opened.session.id
-    await fixture.ok(recordFeedback({ session: id, film: VILA, upTo }))
+    await f.ok(recordFeedback({ session: id, film: VILA, upTo }))
     return id
   }
 
-  const casa = (fixture: Fixture) =>
-    fixture.ok(householdProgress({ household: CASA }), undefined, AS_BRUNO)
+  const progressOfCasa = (f: Fixture) => asBruno(f, householdProgress(casa))
 
-  const nextOf = async (fixture: Fixture, person: string) =>
-    (await fixture.ok(progress({ person }))).shows.find((s) => s.show === VILA)
-      ?.next.code
+  const nextOf = async (f: Fixture, person: string) =>
+    (await f.ok(progress({ person }))).shows.find((s) => s.show === VILA)?.next
+      .code
 
   test('a Sessão with a member missing leaves the Casa where it was', async () => {
-    const fixture = useFixture()
-    await night(fixture, ['dono', 'iara'], 'tt9050712')
-
-    expect((await casa(fixture)).shows).toEqual([])
-    expect(fixture.docs.read(`households/${CASA}.md`)).not.toContain(
-      'episodes:',
-    )
+    const f = useFixture()
+    await night(f, ['dono', 'iara'], 'tt9050712')
+    expect((await progressOfCasa(f)).shows).toEqual([])
+    expect(f.docs.read(`households/${CASA}.md`)).not.toContain('episodes:')
   })
 
   test('correcting the Sessão moves the Casa with it', async () => {
-    const fixture = useFixture()
-    const id = await night(fixture, ['dono', 'iara', 'teo'], 'tt9050713')
-
-    await fixture.ok(
-      recordFeedback({
-        session: id,
-        film: VILA,
-        upTo: 'tt9050711',
-        attendees: ['dono', 'iara', 'teo'],
-        correct: true,
-      }),
-      undefined,
-      AS_BRUNO,
-    )
-
-    expect((await casa(fixture)).shows.map((s) => s.last.code)).toEqual([
+    const f = useFixture()
+    const attendees = ['dono', 'iara', 'teo']
+    const session = await night(f, attendees, 'tt9050713')
+    const input = { session, film: VILA, upTo: 'tt9050711', attendees }
+    await asBruno(f, recordFeedback({ ...input, correct: true }))
+    expect((await progressOfCasa(f)).shows.map((s) => s.last.code)).toEqual([
       'T1E1',
     ])
   })
 
   test('marking "pela Casa" marks every member, and the undo takes it back', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
+    const f = useFixture()
+    await f.ok(
       markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
     )
-
-    const marked = await fixture.ok(
-      markHouseholdEpisodes({ household: CASA, show: VILA, upTo: 'tt9050713' }),
-      undefined,
-      AS_BRUNO,
+    const marked = await asBruno(
+      f,
+      markHouseholdEpisodes({ ...casa, show: VILA, upTo: 'tt9050713' }),
     )
-
     expect(marked.marked.map((e) => e.code)).toEqual(['T1E1', 'T1E2', 'T2E1'])
     expect(marked.progress).toMatchObject({
       last: { code: 'T2E1' },
@@ -413,43 +289,34 @@ describe('collection', () => {
       by: 'bruno',
     })
     for (const person of ['bruno', 'iara', 'teo'])
-      expect(await nextOf(fixture, person)).toBe('T2E2')
+      expect(await nextOf(f, person)).toBe('T2E2')
     // Hers from before keeps its line; the new ones say the Casa marked them.
-    const iara = fixture.docs.read('episodes/iara.md')
+    const iara = f.docs.read('episodes/iara.md')
     expect(iara).toContain(
       'conversa com o Dono · Vila Serena (tt9050701) · T1E1',
     )
     expect(iara).toContain(
       '- 2026-11-20 · pela Casa casa-do-bruno · Vila Serena (tt9050701) · T1E2 A Maré Volta (tt9050712) · sem data\n',
     )
-
-    const undone = await fixture.ok(
+    const undone = await asBruno(
+      f,
       unmarkHouseholdEpisodes({
         household: CASA,
         show: VILA,
         episodes: marked.marked.map((e) => e.episode),
       }),
-      undefined,
-      AS_BRUNO,
     )
-
     expect(undone.progress).toBeNull()
-    expect((await casa(fixture)).shows).toEqual([])
-    expect(await nextOf(fixture, 'bruno')).toBeUndefined()
+    expect((await progressOfCasa(f)).shows).toEqual([])
+    expect(await nextOf(f, 'bruno')).toBeUndefined()
     // Only the Casa's lines go: hers from before stays.
-    expect(await nextOf(fixture, 'iara')).toBe('T1E2')
+    expect(await nextOf(f, 'iara')).toBe('T1E2')
   })
 })
 
 describe('households', () => {
-  const AS_BRUNO = { owner: 'bruno' }
-
-  const AS_VERA = { owner: 'vera' }
-
-  // Households
-
   const CASA_DO_BRUNO = {
-    household: 'casa-do-bruno',
+    household: CASA,
     name: 'Casa do Bruno',
     members: ['bruno', 'iara', 'teo'],
     createdBy: 'bruno',
@@ -458,21 +325,9 @@ describe('households', () => {
     services: [],
   }
 
-  async function errorOf(outcome: ReturnType<Fixture['run']>) {
-    const result = await outcome
-    expect(result.exitCode).not.toBe(0)
-    return result.exitCode === 0 ? null : result.output.error
-  }
-
   test('reads the fixture Casa to a Dono who is a member', async () => {
     const fixture = useFixture()
-    expect(
-      await fixture.ok(
-        readHousehold({ household: 'casa-do-bruno' }),
-        undefined,
-        AS_BRUNO,
-      ),
-    ).toEqual(CASA_DO_BRUNO)
+    expect(await asBruno(fixture, readHousehold(casa))).toEqual(CASA_DO_BRUNO)
   })
 
   test('a Dono who is not a member neither sees nor edits the Casa', async () => {
@@ -483,43 +338,25 @@ describe('households', () => {
       code: 'unknown_household',
       message: "nenhuma Casa 'casa-do-bruno'",
     }
-    expect(await asVera(readHousehold({ household: 'casa-do-bruno' }))).toEqual(
+    expect(await asVera(readHousehold(casa))).toEqual(unknown)
+    expect(await asVera(renameHousehold({ ...casa, name: 'Minha' }))).toEqual(
       unknown,
     )
     expect(
-      await asVera(
-        renameHousehold({ household: 'casa-do-bruno', name: 'Minha' }),
-      ),
+      await asVera(addHouseholdMember({ ...casa, person: 'vera' })),
     ).toEqual(unknown)
-    expect(
-      await asVera(
-        addHouseholdMember({ household: 'casa-do-bruno', person: 'vera' }),
-      ),
-    ).toEqual(unknown)
-    expect(
-      await asVera(deleteHousehold({ household: 'casa-do-bruno' })),
-    ).toEqual(unknown)
+    expect(await asVera(deleteHousehold(casa))).toEqual(unknown)
     expect(await fixture.ok(listHouseholds({}), undefined, AS_VERA)).toEqual({
       households: [],
     })
-    expect(
-      (
-        await fixture.ok(
-          readHousehold({ household: 'casa-do-bruno' }),
-          undefined,
-          AS_BRUNO,
-        )
-      ).name,
-    ).toBe('Casa do Bruno')
+    expect((await asBruno(fixture, readHousehold(casa))).name).toBe(
+      'Casa do Bruno',
+    )
   })
 
   test("never gives a Casa the slug of the app's new-Casa page", async () => {
     const fixture = useFixture()
-    const made = await fixture.ok(
-      createHousehold({ name: 'Nova' }),
-      undefined,
-      AS_BRUNO,
-    )
+    const made = await asBruno(fixture, createHousehold({ name: 'Nova' }))
     expect(made.household).toBe('nova-2')
   })
 
@@ -546,11 +383,7 @@ describe('households', () => {
   }
 
   const withDefaults = (fixture: Fixture) =>
-    fixture.ok(
-      setHouseholdDefaults({ household: 'casa-do-bruno', defaults: DEFAULTS }),
-      undefined,
-      AS_BRUNO,
-    )
+    asBruno(fixture, setHouseholdDefaults({ ...casa, defaults: DEFAULTS }))
 
   const sessionFile = (fixture: Fixture, id: string) =>
     fixture.docs.read(`sessions/${id}.md`)
@@ -558,15 +391,14 @@ describe('households', () => {
   test('a Session opened with a Casa gets its members as Presentes, its defaults as Restrições and records it', async () => {
     const fixture = useFixture()
     await withDefaults(fixture)
-    const opened = await fixture.ok(
+    const opened = await asBruno(
+      fixture,
       recommendSession({ attendees: [], household: 'Casa do Bruno', count: 3 }),
-      undefined,
-      AS_BRUNO,
     )
     expect(opened.attendees).toEqual(['bruno', 'iara', 'teo'])
     const id = opened.session.id
     expect(sessionFile(fixture, id)).toMatch(/\nhousehold: casa-do-bruno\n/)
-    const asked = await fixture.ok(sessionRedoRequest(id), undefined, AS_BRUNO)
+    const asked = await asBruno(fixture, sessionRedoRequest(id))
     expect(asked).toMatchObject({
       moods: ['leve'],
       noMoods: ['assustador'],
@@ -574,30 +406,25 @@ describe('households', () => {
       noSad: true,
       // "Só filmes que ninguém viu" is on by default and goes unstored (#996).
     })
-    const { sessions } = await fixture.ok(listSessions, undefined, AS_BRUNO)
+    const { sessions } = await asBruno(fixture, listSessions)
     expect(sessions.find((s) => s.id === id)?.household).toEqual({
-      household: 'casa-do-bruno',
+      household: CASA,
       name: 'Casa do Bruno',
       deleted: false,
     })
 
     // Editing the Presentes keeps the Casa.
-    await fixture.ok(
-      editSessionAttendees(id, ['bruno', 'iara']),
-      undefined,
-      AS_BRUNO,
-    )
+    await asBruno(fixture, editSessionAttendees(id, ['bruno', 'iara']))
     expect(sessionFile(fixture, id)).toMatch(/\nhousehold: casa-do-bruno\n/)
   })
 
   test('a Session without a Casa has none on its summary', async () => {
     const fixture = useFixture()
-    const opened = await fixture.ok(
+    const opened = await asBruno(
+      fixture,
       recommendSession({ attendees: ['bruno'], count: 3 }),
-      undefined,
-      AS_BRUNO,
     )
-    const { sessions } = await fixture.ok(listSessions, undefined, AS_BRUNO)
+    const { sessions } = await asBruno(fixture, listSessions)
     expect(
       sessions.find((s) => s.id === opened.session.id)?.household,
     ).toBeNull()
@@ -609,7 +436,7 @@ describe('households', () => {
     for (const panel of [{ colour: 2 }, { tone: 7 }]) {
       const refused = await fixture.run(
         setHouseholdDefaults({
-          household: 'casa-do-bruno',
+          household: CASA,
           defaults: { panel: panel as never },
         }),
         undefined,
@@ -619,71 +446,35 @@ describe('households', () => {
     }
   })
 
-  /** Bruno, a Dono of the fixture with no Conta: he follows nobody and is
-   * followed by nobody. */
-
-  /** A new Conta and her own Pessoa. */
-  const signUp = async (fixture: Fixture, sub: string, name: string) => {
-    const result = await fixture.ok(
-      signIn({ sub, email: `${sub}@example.org`, name }),
-    )
-    if (result.kind !== 'account') throw new Error('no account')
-    const as: RunOptions = {
-      account: result.account,
-      owner: result.login.person,
-    }
-    return as
-  }
-
   /** The rows of the derived `follows` table, as `follower>followed since`. */
   const followRows = (fixture: Fixture) => {
-    const db = new DatabaseSync(fixture.database, { readOnly: true })
-    try {
-      return db
-        .prepare(
-          'SELECT follower, followed, since FROM follows ORDER BY follower, followed',
-        )
-        .all()
-        .map(
-          (row) =>
-            `${String(row['follower'])}>${String(row['followed'])} ${String(row['since'])}`,
-        )
-    } finally {
-      db.close()
-    }
+    using db = new DatabaseSync(fixture.database, { readOnly: true })
+    const sql =
+      "SELECT follower || '>' || followed || ' ' || since AS edge FROM follows ORDER BY follower, followed"
+    const rows = db.prepare(sql).all()
+    return rows.map((row) => row['edge'])
   }
 
   test('adding a member twice changes nothing, and leaving keeps the follows', async () => {
     const fixture = useFixture()
     await signUp(fixture, 'ana', 'Ana')
     await signUp(fixture, 'beto', 'Beto')
-    await fixture.ok(
+    await asBruno(
+      fixture,
       createHousehold({ name: 'Casa da Ana', members: ['ana'] }),
-      {},
-      AS_BRUNO,
     )
-    await fixture.ok(
-      addHouseholdMember({ household: 'casa-da-ana', person: 'beto' }),
-      {},
-      AS_BRUNO,
-    )
+    const beto = { household: 'casa-da-ana', person: 'beto' }
+    await asBruno(fixture, addHouseholdMember(beto))
     const both = [`ana>beto ${FIXTURE_TODAY}`, `beto>ana ${FIXTURE_TODAY}`]
     expect(followRows(fixture)).toEqual(both)
     const anaFile = fixture.docs.read('follows/ana.md')
 
-    await fixture.ok(
-      addHouseholdMember({ household: 'casa-da-ana', person: 'beto' }),
-      { FILMES_HOJE: '2026-11-25' },
-      AS_BRUNO,
-    )
+    const later = { FILMES_HOJE: '2026-11-25' }
+    await fixture.ok(addHouseholdMember(beto), later, AS_BRUNO)
     expect(fixture.docs.read('follows/ana.md')).toBe(anaFile)
     expect(followRows(fixture)).toEqual(both)
 
-    await fixture.ok(
-      removeHouseholdMember({ household: 'casa-da-ana', person: 'beto' }),
-      {},
-      AS_BRUNO,
-    )
+    await asBruno(fixture, removeHouseholdMember(beto))
     expect(followRows(fixture)).toEqual(both)
   })
 
@@ -695,11 +486,7 @@ describe('households', () => {
 
   const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
 
-  const CASA = 'casa-do-bruno'
-
   const SAL = 'tt9000105'
-
-  const BRUNO = { owner: 'bruno' }
 
   const provider = (id: number, name: string) => ({
     logo_path: `/${id}.jpg`,
@@ -727,9 +514,9 @@ describe('households', () => {
       )
     offers('rent')
     await fixture.ok(
-      setHouseholdServices({ household: CASA, services: [8] }),
+      setHouseholdServices({ ...casa, services: [8] }),
       tmdb('2026-11-20'),
-      BRUNO,
+      AS_BRUNO,
     )
     /** The first check on the 20th, the arrival on the 28th. */
     const arrive = async () => {
@@ -739,7 +526,13 @@ describe('households', () => {
     }
     const page = (owner: string, input = {}) =>
       fixture.ok(householdArrivals(input), tmdb('2026-11-29'), { owner })
-    return { tmdb, arrive, page }
+    const services = (services: number[]) =>
+      fixture.ok(
+        setHouseholdServices({ ...casa, services }),
+        tmdb('2026-11-29'),
+        AS_BRUNO,
+      )
+    return { tmdb, arrive, page, services }
   }
 
   const onWatchlist = (fixture: Fixture, person: string, film: string) =>
@@ -757,7 +550,7 @@ describe('households', () => {
   describe('the Chegou page', () => {
     test('before anything arrives the page is empty and says what the Dono has', async () => {
       const fixture = useFixture()
-      const { tmdb, page } = await setUp(fixture)
+      const { services, page } = await setUp(fixture)
       await onWatchlist(fixture, 'iara', SAL)
 
       expect(await page('bruno')).toEqual({
@@ -766,11 +559,7 @@ describe('households', () => {
         households: 1,
         withServices: 1,
       })
-      await fixture.ok(
-        setHouseholdServices({ household: CASA, services: [] }),
-        tmdb('2026-11-29'),
-        BRUNO,
-      )
+      await services([])
       expect((await page('bruno')).withServices).toBe(0)
     })
   })
@@ -778,33 +567,17 @@ describe('households', () => {
   describe('what leaves the Chegou page', () => {
     test('a film nobody wants any more, or on a service the Casa dropped, leaves the page', async () => {
       const fixture = useFixture()
-      const { tmdb, arrive, page } = await setUp(fixture)
-      await fixture.ok(
-        addToHouseholdList({ household: CASA, film: SAL }),
-        {},
-        BRUNO,
-      )
+      const { services, arrive, page } = await setUp(fixture)
+      await asBruno(fixture, addToHouseholdList({ ...casa, film: SAL }))
       await arrive()
       expect((await page('bruno')).items).toHaveLength(1)
 
-      await fixture.ok(
-        setHouseholdServices({ household: CASA, services: [307] }),
-        tmdb('2026-11-29'),
-        BRUNO,
-      )
+      await services([307])
       expect((await page('bruno')).items).toEqual([])
-      await fixture.ok(
-        setHouseholdServices({ household: CASA, services: [307, 8] }),
-        tmdb('2026-11-29'),
-        BRUNO,
-      )
+      await services([307, 8])
       expect((await page('bruno')).items).toHaveLength(1)
 
-      await fixture.ok(
-        removeFromHouseholdList({ household: CASA, film: SAL }),
-        {},
-        BRUNO,
-      )
+      await asBruno(fixture, removeFromHouseholdList({ ...casa, film: SAL }))
       expect((await page('bruno')).items).toEqual([])
     })
 
@@ -817,11 +590,11 @@ describe('households', () => {
       const outcome = await fixture.run(
         householdArrivals({ household: 'casa-de-ninguem' }),
         tmdb('2026-11-29'),
-        BRUNO,
+        AS_BRUNO,
       )
 
       expect(outcome.exitCode).not.toBe(0)
-      expect((await page('bruno', { household: CASA })).items).toHaveLength(1)
+      expect((await page('bruno', casa)).items).toHaveLength(1)
     })
   })
 
@@ -829,11 +602,7 @@ describe('households', () => {
     test('a film on Queremos ver that arrives gives the Aviso, saying it is the Casa list', async () => {
       const fixture = useFixture()
       const { arrive } = await setUp(fixture)
-      await fixture.ok(
-        addToHouseholdList({ household: CASA, film: SAL }),
-        {},
-        BRUNO,
-      )
+      await asBruno(fixture, addToHouseholdList({ ...casa, film: SAL }))
 
       const due = await arrive()
 
@@ -847,33 +616,21 @@ describe('households', () => {
 })
 
 // The Casa's debrid service and key (#1812): encrypted, write-only, out of the export, and gone with the Casa.
-const DEBRID_CASA = 'casa-do-bruno'
-const DEBRID_AS_BRUNO = { owner: 'bruno' }
 const DEBRID_KEY = 'fake-debrid-key-for-tests'
+const debrid = (service: DebridService, key = DEBRID_KEY) =>
+  setHouseholdDebrid({ ...casa, service, key })
 const DEBRID_ENV = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
+const readDebrid = (fixture: Fixture) =>
+  fixture.ok(readHouseholdDebrid(casa), DEBRID_ENV, AS_BRUNO)
 
 test('debrid: stores an encrypted write-only key and returns only its service and date', async () => {
   const fixture = useFixture()
 
-  const saved = await fixture.ok(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'torbox',
-      key: DEBRID_KEY,
-    }),
-    DEBRID_ENV,
-    DEBRID_AS_BRUNO,
-  )
+  const saved = await fixture.ok(debrid('torbox'), DEBRID_ENV, AS_BRUNO)
   expect(saved).toEqual({ service: 'torbox', configuredOn: '2026-11-20' })
   expect(JSON.stringify(saved)).not.toContain(DEBRID_KEY)
-  expect(
-    await fixture.ok(
-      readHouseholdDebrid({ household: DEBRID_CASA }),
-      DEBRID_ENV,
-      DEBRID_AS_BRUNO,
-    ),
-  ).toEqual(saved)
-  const tv = await fixture.ok(pairTv(DEBRID_CASA), {}, DEBRID_AS_BRUNO)
+  expect(await readDebrid(fixture)).toEqual(saved)
+  const tv = await asBruno(fixture, pairTv(CASA))
   expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
     debrid: { service: 'torbox', key: DEBRID_KEY },
   })
@@ -881,26 +638,14 @@ test('debrid: stores an encrypted write-only key and returns only its service an
 
 test('debrid: replaces the credential, removes it, and refuses to return the key without the encryption key', async () => {
   const fixture = useFixture()
-  await fixture.ok(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'torbox',
-      key: DEBRID_KEY,
-    }),
-    DEBRID_ENV,
-    DEBRID_AS_BRUNO,
-  )
+  await fixture.ok(debrid('torbox'), DEBRID_ENV, AS_BRUNO)
   const replacement = await fixture.ok(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'real-debrid',
-      key: 'another-fake-key',
-    }),
+    debrid('real-debrid', 'another-fake-key'),
     DEBRID_ENV,
-    DEBRID_AS_BRUNO,
+    AS_BRUNO,
   )
   expect(replacement.service).toBe('real-debrid')
-  const tv = await fixture.ok(pairTv(DEBRID_CASA), {}, DEBRID_AS_BRUNO)
+  const tv = await asBruno(fixture, pairTv(CASA))
   expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
     debrid: { service: 'real-debrid', key: 'another-fake-key' },
   })
@@ -912,18 +657,8 @@ test('debrid: replaces the credential, removes it, and refuses to return the key
     exitCode: 2,
     output: { error: { code: 'invalid_usage' } },
   })
-  await fixture.ok(
-    removeHouseholdDebrid({ household: DEBRID_CASA }),
-    DEBRID_ENV,
-    DEBRID_AS_BRUNO,
-  )
-  expect(
-    await fixture.ok(
-      readHouseholdDebrid({ household: DEBRID_CASA }),
-      DEBRID_ENV,
-      DEBRID_AS_BRUNO,
-    ),
-  ).toBeNull()
+  await fixture.ok(removeHouseholdDebrid(casa), DEBRID_ENV, AS_BRUNO)
+  expect(await readDebrid(fixture)).toBeNull()
   expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
     debrid: null,
   })
@@ -931,15 +666,7 @@ test('debrid: replaces the credential, removes it, and refuses to return the key
 
 test('debrid: only a Dono member can manage a credential', async () => {
   const fixture = useFixture()
-  const outcome = await fixture.run(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'premiumize',
-      key: DEBRID_KEY,
-    }),
-    DEBRID_ENV,
-    { owner: 'vera' },
-  )
+  const outcome = await fixture.run(debrid('premiumize'), DEBRID_ENV, AS_VERA)
   expect(outcome).toMatchObject({
     exitCode: 1,
     output: { error: { code: 'unknown_household' } },
@@ -949,211 +676,115 @@ test('debrid: only a Dono member can manage a credential', async () => {
 test('debrid: never puts the key in an error, and goes with the Casa when it is deleted', async () => {
   const fixture = useFixture()
   const refused = await fixture.run(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'not-a-service' as 'torbox',
-      key: DEBRID_KEY,
-    }),
+    debrid('not-a-service' as 'torbox'),
     DEBRID_ENV,
-    DEBRID_AS_BRUNO,
+    AS_BRUNO,
   )
   expect(refused.exitCode).toBe(2)
   expect(JSON.stringify(refused.output)).not.toContain(DEBRID_KEY)
 
-  await fixture.ok(
-    setHouseholdDebrid({
-      household: DEBRID_CASA,
-      service: 'alldebrid',
-      key: DEBRID_KEY,
-    }),
-    DEBRID_ENV,
-    DEBRID_AS_BRUNO,
-  )
-  await fixture.ok(
-    deleteHousehold({ household: DEBRID_CASA }),
-    DEBRID_ENV,
-    DEBRID_AS_BRUNO,
-  )
-  const again = await fixture.ok(
+  await fixture.ok(debrid('alldebrid'), DEBRID_ENV, AS_BRUNO)
+  await fixture.ok(deleteHousehold(casa), DEBRID_ENV, AS_BRUNO)
+  const again = await asBruno(
+    fixture,
     createHousehold({ name: 'Casa do Bruno' }),
-    DEBRID_ENV,
-    DEBRID_AS_BRUNO,
   )
-  expect(again.household).toBe(DEBRID_CASA)
-  expect(
-    await fixture.ok(
-      readHouseholdDebrid({ household: DEBRID_CASA }),
-      DEBRID_ENV,
-      DEBRID_AS_BRUNO,
-    ),
-  ).toBeNull()
+  expect(again.household).toBe(CASA)
+  expect(await readDebrid(fixture)).toBeNull()
 })
 
 describe('episodes', () => {
-  const VILA = 'tt9050701'
+  const person = 'iara'
+  const mark = (upTo: string) => markEpisodes({ person, show: VILA, upTo })
+  const single = (episode: string) =>
+    markEpisodes({ person, show: VILA, episodes: [episode] })
+  const next = async (f: Fixture) =>
+    (await f.ok(progress({ person }))).shows.map((s) => s.next.code)
 
   test('one watched episode makes the show Já visto, and unseen removes it', async () => {
-    const fixture = useFixture()
-    const ids = async (unseen: boolean) =>
-      (
-        await fixture.ok(
-          recommend({ attendees: ['iara'], kind: 'show', count: 50, unseen }),
-        )
-      ).films.map((f) => f.id)
-    expect(await ids(true)).toContain(VILA)
-
-    await fixture.ok(
-      markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
-    )
-
-    expect(await ids(true)).not.toContain(VILA)
-    const out = await fixture.ok(
-      recommend({ attendees: ['iara'], kind: 'show', count: 50 }),
-    )
+    const f = useFixture()
+    const request = { attendees: [person], kind: 'show' as const, count: 50 }
+    const ids = async () =>
+      (await f.ok(recommend({ ...request, unseen: true }))).films.map(
+        (f) => f.id,
+      )
+    expect(await ids()).toContain(VILA)
+    await f.ok(single('tt9050711'))
+    expect(await ids()).not.toContain(VILA)
+    const out = await f.ok(recommend(request))
     const vila = out.films.find((f) => f.id === VILA)
     expect(vila?.evidence['iara']?.map((e) => e.text)).toContain('já viu')
   })
 
   test('three rated episodes give a derived Nota, which her own Nota of the show replaces', async () => {
-    const fixture = useFixture()
+    const f = useFixture()
     for (const [episode, rating] of [
       ['tt9050711', 6],
       ['tt9050712', 8],
       ['tt9050713', 9],
-    ] as const)
-      await fixture.ok(
-        markEpisodes({
-          person: 'iara',
-          show: VILA,
-          episodes: [episode],
-          rating,
-          date: `2026-11-1${rating}`,
-        }),
-      )
+    ] as const) {
+      const date = `2026-11-1${rating}`
+      const input = { person, show: VILA, episodes: [episode], rating, date }
+      await f.ok(markEpisodes(input))
+    }
     const ratingOf = async () =>
-      (await fixture.ok(personView('iara'))).ratings?.find(
-        (r) => r.filmId === VILA,
-      )
-    // The median, 8 of 10, dated at the latest episode rating.
-    expect(await ratingOf()).toMatchObject({
-      rating: 4,
-      date: '2026-11-19',
-      kind: 'rating',
-    })
-
-    await fixture.ok(
-      personSeen({
-        person: 'iara',
-        film: VILA,
-        rating: '6/10',
-        date: '2026-11-01',
-      }),
-    )
-    expect(await ratingOf()).toMatchObject({ rating: 3, date: '2026-11-01' })
+      (await f.ok(personView(person))).ratings?.find((r) => r.filmId === VILA)
+    const median = { rating: 4, date: '2026-11-19', kind: 'rating' }
+    expect(await ratingOf()).toMatchObject(median)
+    const date = '2026-11-01'
+    await f.ok(personSeen({ person, film: VILA, rating: '6/10', date }))
+    expect(await ratingOf()).toMatchObject({ rating: 3, date })
   })
 
   test('unmarking an episode moves progress back', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
-      markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050713' }),
-    )
-    const out = await fixture.ok(
-      unmarkEpisode({ person: 'iara', episode: 'tt9050713' }),
-    )
+    const f = useFixture()
+    await f.ok(mark('tt9050713'))
+    const out = await f.ok(unmarkEpisode({ person, episode: 'tt9050713' }))
     expect(out.removed).toBe(true)
-    const shows = (await fixture.ok(progress({ person: 'iara' }))).shows
-    expect(shows.map((s) => s.next.code)).toEqual(['T2E1'])
+    expect(await next(f)).toEqual(['T2E1'])
   })
 
   test('an episode of another show is refused', async () => {
-    const fixture = useFixture()
-    const out = await fixture.run(
-      markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050721'] }),
-    )
+    const f = useFixture()
+    const out = await f.run(single('tt9050721'))
     expect(out.exitCode).toBe(2)
   })
 
   test('the rebuild loads the fixture history', async () => {
-    const fixture = useFixture()
-    const shows = (await fixture.ok(progress({ person: 'vera' }))).shows
-    expect(shows).toEqual([
-      expect.objectContaining({
-        show: 'tt9050703',
-        next: expect.objectContaining({ code: 'T2E1', title: 'Linha Nova' }),
-      }),
-    ])
+    const f = useFixture()
+    const shows = (await f.ok(progress({ person: 'vera' }))).shows
+    const next = { code: 'T2E1', title: 'Linha Nova' }
+    expect(shows).toMatchObject([{ show: 'tt9050703', next }])
   })
 
   test("a show's episodes in watching order, specials, pilots and unnumbered left out", async () => {
-    const fixture = useFixture()
-    const out = await fixture.ok(showEpisodes({ show: VILA }))
-    expect(out.episodes.map((e) => e.code)).toEqual([
-      'T1E1',
-      'T1E2',
-      'T2E1',
-      'T2E2',
-      'T3E1',
-    ])
-    const film = await fixture.run(showEpisodes({ show: 'tt0000001' }))
+    const f = useFixture()
+    const out = await f.ok(showEpisodes({ show: VILA }))
+    expect(out.episodes.map((e) => e.code).join(' ')).toBe(
+      'T1E1 T1E2 T2E1 T2E2 T3E1',
+    )
+    const film = await f.run(showEpisodes({ show: 'tt0000001' }))
     expect(film.exitCode).not.toBe(0)
   })
 
   test('unmarking several episodes at once undoes a marking', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
-      markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
-    )
-    const marked = await fixture.ok(
-      markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050714' }),
-    )
-    const out = await fixture.ok(
-      unmarkEpisodes({
-        person: 'iara',
-        episodes: marked.marked.map((e) => e.episode),
-      }),
-    )
+    const f = useFixture()
+    await f.ok(single('tt9050711'))
+    const marked = await f.ok(mark('tt9050714'))
+    const episodes = marked.marked.map((e) => e.episode)
+    const out = await f.ok(unmarkEpisodes({ person, episodes }))
     expect(out.removed).toEqual(['tt9050712', 'tt9050713', 'tt9050714'])
-    const shows = (await fixture.ok(progress({ person: 'iara' }))).shows
-    expect(shows.map((s) => s.next.code)).toEqual(['T1E2'])
+    expect(await next(f)).toEqual(['T1E2'])
   })
 
-  // Trakt
-
-  // Envio ao Trakt of episodes (#533): the episodes a Pessoa marks go to the
-  // history of her Trakt, and her episode ratings to its ratings, when she
-  // connected it. Only what the marking added goes; unmarking takes nothing
-  // back. The recordings match each POST's exact body: no request reaches the
-  // network.
-
-  type Token = Awaited<ReturnType<TraktConnection['accessToken']>>
-
-  // Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713,
-  // T2E2 tt9050714, T3E1 tt9050715.
-
-  const setup = (
-    fixture: Fixture,
-    token: (person: string) => Token = (person) =>
-      person === 'iara' ? 'fixture-token' : null,
-  ) => {
-    const accessToken = vi.fn<TraktConnection['accessToken']>(async (person) =>
-      token(person),
-    )
-    const engine = makeEngine(
-      {
-        ...fixture.vars,
-        FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
-      },
-      { trakt: { clientId: 'fixture', accessToken } },
-    )
-    return { engine, accessToken }
-  }
-
   test('without consent nothing is sent', async () => {
-    const { engine, accessToken } = setup(useFixture(), () => null)
+    const accessToken = vi.fn<() => Promise<null>>(async () => null)
+    const vars = { ...useFixture().vars, FILMES_GRAVACOES: RECORDINGS }
+    const engine = makeEngine(vars, {
+      trakt: { clientId: 'fixture', accessToken },
+    })
     try {
-      const out = await engine.run(
-        markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050712' }),
-      )
+      const out = await engine.run(mark('tt9050712'))
       expect(out.output).not.toHaveProperty('warnings')
       expect(accessToken).toHaveBeenCalledTimes(1)
     } finally {
@@ -1161,21 +792,11 @@ describe('episodes', () => {
     }
   })
 
-  // Shows
-
-  // A Recomendação of Séries de TV (#512, map #460 decisions 4 and 5): one
-  // kind per list, and the Restrições read a show by its episodes.
-  //
-  // The fixture's shows (LEIAME, "Séries de TV"): Vila Serena (45-minute
-  // episodes), O Vale Calado (55) and Estação Norte, whose runtime the IMDb
-  // does not give, with episodes of 29, 31 and 30 minutes.
-
   const SHOWS = ['Vila Serena', 'O Vale Calado', 'Estação Norte']
 
-  // a Recomendação of Séries de TV:
   test('kind show returns only shows, with the Evidência for them', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
+    const f = useFixture()
+    await f.ok(
       personState({
         person: 'bruno',
         text: 'adora Vila Serena',
@@ -1183,13 +804,11 @@ describe('episodes', () => {
         reaction: 'love',
       }),
     )
-
-    const out = await engineRecommendation(fixture, {
+    const out = await engineRecommendation(f, {
       attendees: ['dono'],
       count: 10,
       kind: 'show',
     })
-
     expect(titles(out).toSorted()).toEqual(SHOWS.toSorted())
     const evidence = (title: string) =>
       out.films
@@ -1216,172 +835,128 @@ describe('episodes', () => {
       attendees: ['dono'],
       count: 200,
     })
-
     expect(titles(out)).not.toContain('Vila Serena')
     expect(out.films.length).toBeGreaterThan(10)
   })
 
-  // a Sessão of Séries de TV:
   test('the version keeps the kind, and a refazer inherits it', async () => {
-    const fixture = useFixture()
-    const opened = await fixture.ok(
+    const f = useFixture()
+    const opened = await f.ok(
       recommendSession({ attendees: ['dono'], count: 2, kind: 'show' }),
     )
     const id = opened.session.id
-    const file = fixture.docs.read(`sessions/${id}.md`)
-
-    const redone = await fixture.ok(
+    const file = f.docs.read(`sessions/${id}.md`)
+    const redone = await f.ok(
       recommendSession({ attendees: ['dono'], session: id, swap: [] }),
     )
-
     expect(opened.kind).toBe('show')
     expect(file).toContain('kind: show')
     expect(titles(redone).every((t) => SHOWS.includes(t))).toBe(true)
     expect(redone.kind).toBe('show')
-    expect(await fixture.ok(sessionRedoRequest(id))).toMatchObject({
+    expect(await f.ok(sessionRedoRequest(id))).toMatchObject({
       kind: 'show',
     })
   })
 
   test('a refazer cannot change the kind: the other kind is another Sessão', async () => {
-    const fixture = useFixture()
-    const opened = await fixture.ok(
-      recommendSession({ attendees: ['dono'], count: 2 }),
-    )
-
-    const outcome = await fixture.run(
-      recommendSession({
-        attendees: ['dono'],
-        session: opened.session.id,
-        kind: 'show',
-      }),
-    )
-
+    const f = useFixture()
+    const attendees = ['dono']
+    const { session } = await f.ok(recommendSession({ attendees, count: 2 }))
+    const redo = recommendSession({
+      attendees,
+      session: session.id,
+      kind: 'show',
+    })
+    const outcome = await f.run(redo)
     expect(outcome).toMatchObject({
       exitCode: 2,
       output: { error: { code: 'invalid_usage' } },
     })
   })
 
-  const filmBillboard = suiteFixture(async (fixture) => {
-    const opened = await fixture.ok(
-      recommendSession({ attendees: ['dono'], count: 1 }),
-    )
+  async function sessionBillboard(f: Fixture, kind?: 'show') {
+    const request = { attendees: ['dono'], count: 1, kind }
+    const { session } = await f.ok(recommendSession(request))
+    return f.ok(billboardModel({ session: session.id }))
+  }
 
-    return fixture.ok(billboardModel({ session: opened.session.id }))
-  })
-
-  test('a film’s card has no show line', () => {
-    const model = filmBillboard()
-
-    expect(model.films[0]).not.toHaveProperty('show')
-  })
-
-  test('the Cartaz of a show Sessão says its kind (#804)', async () => {
-    const fixture = useFixture()
-    const opened = await fixture.ok(
-      recommendSession({ attendees: ['dono'], count: 1, kind: 'show' }),
-    )
-
-    const model = await fixture.ok(
-      billboardModel({ session: opened.session.id }),
-    )
-
-    expect(model.kind).toBe('show')
-  })
-
-  test('a film Sessão’s Cartaz carries no kind', () => {
-    const model = filmBillboard()
-
-    expect(model).not.toHaveProperty('kind')
+  test('only a show Cartaz says its kind (#804)', async () => {
+    const f = useFixture()
+    const film = await sessionBillboard(f)
+    expect(film).not.toHaveProperty('kind')
+    expect(film.films[0]).not.toHaveProperty('show')
+    expect((await sessionBillboard(f, 'show')).kind).toBe('show')
   })
 })
 
 // Finder TV (#1810)
-const tvCasa = 'casa-do-bruno'
-const bruno = { owner: 'bruno' }
+const member = { ...casa, person: 'iara' }
 const refuses = async (outcome: Promise<{ exitCode: number }>) =>
   expect((await outcome).exitCode).not.toBe(0)
 
 test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa with the same slug inherits no TV', async () => {
   const f = useFixture()
-  for (const owner of ['vera', 'iara']) {
-    await refuses(f.run(pairTv(tvCasa), {}, { owner }))
-  }
-  const { deviceToken, id } = await f.ok(pairTv(tvCasa), {}, bruno)
-  expect(f.docs.read('households/' + tvCasa + '.md')).not.toContain(
+  for (const owner of ['vera', 'iara'])
+    await refuses(f.run(pairTv(CASA), {}, { owner }))
+  const { deviceToken, id } = await asBruno(f, pairTv(CASA))
+  expect(f.docs.read('households/' + CASA + '.md')).not.toContain(
     deviceToken.split('.')[1],
   )
-  expect(await f.ok(householdTvs(tvCasa), {}, bruno)).toEqual([
+  expect(await asBruno(f, householdTvs(CASA))).toEqual([
     { id, pairedOn: FIXTURE_TODAY },
   ])
-  await refuses(f.run(householdTvs(tvCasa), {}, { owner: 'vera' }))
-  await refuses(f.run(revokeTv(tvCasa, id), {}, { owner: 'vera' }))
+  await refuses(f.run(householdTvs(CASA), {}, AS_VERA))
+  await refuses(f.run(revokeTv(CASA, id), {}, AS_VERA))
   await refuses(f.run(tvProfiles(deviceToken + 'x')))
-  const second = await f.ok(pairTv(tvCasa), {}, bruno)
-  await f.ok(revokeTv(tvCasa, id), {}, bruno)
+  const second = await asBruno(f, pairTv(CASA))
+  await asBruno(f, revokeTv(CASA, id))
   await refuses(f.run(tvProfiles(deviceToken)))
   await refuses(f.run(tvDebrid(deviceToken)))
   expect(await f.ok(tvDebrid(second.deviceToken))).toEqual({ debrid: null })
   expect(await f.ok(tvProfiles(second.deviceToken))).toHaveProperty('profiles')
-  await f.ok(deleteHousehold({ household: tvCasa }), {}, bruno)
-  await f.ok(createHousehold({ name: 'Casa do Bruno', members: [] }), {}, bruno)
+  await asBruno(f, deleteHousehold(casa))
+  await asBruno(f, createHousehold({ name: 'Casa do Bruno', members: [] }))
   await refuses(f.run(tvProfiles(second.deviceToken)))
 })
 
-test('Finder TV: each profile carries the member’s audio and subtitle profile, the default when she set none', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+test('Finder TV: only Iara turns off autoplay and changes her audio and subtitles', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const defaults = DEFAULT_AUDIO_PROFILE
   const iara = {
-    ...DEFAULT_AUDIO_PROFILE,
+    ...defaults,
     preferredAudioLanguage: 'en',
+    autoplay: false,
     subtitleStyle: 'yellow',
   } as const
-  await f.ok(audioProfileSet({ person: 'iara', profile: iara }), {}, bruno)
+  await asBruno(f, audioProfileSet({ person: 'iara', profile: iara }))
   const { profiles } = await f.ok(tvProfiles(token))
-  expect(
-    Object.fromEntries(profiles.map((p) => [p.person, p.playbackProfile])),
-  ).toEqual({
-    bruno: DEFAULT_AUDIO_PROFILE,
-    iara,
-    teo: DEFAULT_AUDIO_PROFILE,
-  })
+  const audio = profiles.map((p) => p.playbackProfile)
+  expect(audio).toEqual([defaults, iara, defaults])
 })
 
 test('Finder TV: profiles and shelves use current members only and reveal no personal evidence', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const { f, token } = await viewingFixture(useFixture())
   const { profiles } = await f.ok(tvProfiles(token))
   expect(profiles.map((p) => p.person)).toEqual(['bruno', 'iara', 'teo'])
-  expect(profiles[1]).toMatchObject({
-    name: 'Iara',
-    avatar: { initial: 'I', color: expect.any(Number) },
-  })
+  const avatar = { initial: 'I', color: expect.any(Number) }
+  expect(profiles[1]).toMatchObject({ name: 'Iara', avatar })
   const result = await f.ok(tvShelves(token, 'iara'))
   expect(result.shelves[0]?.films[0]).toHaveProperty('id')
   expect(result.shelves[0]?.films[0]).not.toHaveProperty('evidence')
-  await f.ok(
-    removeHouseholdMember({ household: tvCasa, person: 'iara' }),
-    {},
-    bruno,
-  )
+  await asBruno(f, removeHouseholdMember(member))
   await refuses(f.run(tvShelves(token, 'iara')))
   await refuses(f.run(tvSession(token, ['bruno', 'iara'])))
 })
 
 test('Finder TV: even two guests can watch together, and only this TV can confirm its own list', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
-  const { deviceToken: other } = await f.ok(pairTv(tvCasa), {}, bruno)
+  const { f, token } = await viewingFixture(useFixture())
+  const { deviceToken: other } = await asBruno(f, pairTv(CASA))
   const attendees = ['iara', 'teo']
   const { session, films } = await f.ok(tvSession(token, attendees))
   const film = films[0]!.id
   expect(films[0]).not.toHaveProperty('evidence')
-  const web = await f.ok(
-    recommendSession({ attendees, household: tvCasa }),
-    {},
-    bruno,
-  )
+  const request = { attendees, household: CASA }
+  const web = await asBruno(f, recommendSession(request))
   await refuses(f.run(tvTonight(token, web.session.id, web.films[0]!.id)))
   await refuses(f.run(tvTonight(other, session, film)))
   await refuses(f.run(tvTonight(token, session, 'tt9999999')))
@@ -1389,14 +964,20 @@ test('Finder TV: even two guests can watch together, and only this TV can confir
   expect(await f.ok(sessionTonight(session))).toMatchObject({ film })
 })
 
-test('Finder TV: one dated viewing per selected member, ratings can arrive later and retries keep them', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
+async function viewingFixture(f: Fixture) {
+  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
   const film = 'tt9000301'
-  const watched = async (person: string) =>
-    (await f.ok(personView(person))).seen.filter(
-      (s) => s.source === 'Finder TV',
-    )
+  const watched = async (person = 'iara') => {
+    const { seen } = await f.ok(personView(person))
+    return seen.filter((entry) => entry.source === 'Finder TV')
+  }
+  const report = (day?: string, rating?: number) =>
+    tvWatched(token, film, [{ person: 'iara', rating }], day)
+  return { f, token, film, watched, report }
+}
+
+test('Finder TV: one dated viewing per selected member, ratings can arrive later and retries keep them', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
   const both = [{ person: 'iara' }, { person: 'bruno' }]
   for (const invalid of [{ person: 'vera' }, { person: 'bruno', rating: 11 }]) {
     await refuses(f.run(tvWatched(token, film, [{ person: 'iara' }, invalid])))
@@ -1405,43 +986,454 @@ test('Finder TV: one dated viewing per selected member, ratings can arrive later
   await f.ok(tvWatched(token, film, both))
   await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 9 }]))
   await f.ok(tvWatched(token, film, both))
-  expect(await watched('bruno')).toMatchObject([
-    { film, watched: FIXTURE_TODAY, rating: 4.5 },
-  ])
-  expect(await watched('iara')).toMatchObject([
-    { film, watched: FIXTURE_TODAY, rating: null },
-  ])
+  const viewing = { film, watched: FIXTURE_TODAY }
+  expect(await watched('bruno')).toMatchObject([{ ...viewing, rating: 4.5 }])
+  expect(await watched('iara')).toMatchObject([{ ...viewing, rating: null }])
   expect(await watched('teo')).toHaveLength(0)
 })
 
 test('Finder TV: a queued report keeps the day it was watched, up to 7 days back, and a later Nota on that day updates it', async () => {
-  const f = useFixture()
-  const { deviceToken: token } = await f.ok(pairTv(tvCasa), {}, bruno)
-  const film = 'tt9000301'
-  const watched = async () =>
-    (await f.ok(personView('iara'))).seen.filter(
-      (s) => s.source === 'Finder TV',
-    )
-  for (const day of [
-    '2026-11-21',
-    '2026-11-12',
-    '2026-11-19T22:00',
-    '19/11/2026',
-    '2026-11-31',
-  ])
-    expect(
-      await f.run(tvWatched(token, film, [{ person: 'iara' }], day)),
-    ).toMatchObject({ output: { error: { code: 'invalid_usage' } } })
+  const { f, film, watched, report } = await viewingFixture(useFixture())
+  const outside = ['2026-11-21', '2026-11-12']
+  const invalid = ['2026-11-19T22:00', '19/11/2026', '2026-11-31']
+  for (const day of [...outside, ...invalid])
+    expect((await errorOf(f.run(report(day))))?.code).toBe('invalid_usage')
   expect(await watched()).toHaveLength(0)
-  expect(
-    await f.ok(tvWatched(token, film, [{ person: 'iara' }], '2026-11-19')),
-  ).toEqual({ film, watched: '2026-11-19' })
-  await f.ok(
-    tvWatched(token, film, [{ person: 'iara', rating: 8 }], '2026-11-19'),
-  )
-  await f.ok(tvWatched(token, film, [{ person: 'iara' }], '2026-11-13'))
+  const day = '2026-11-19'
+  expect(await f.ok(report(day))).toEqual({ film, watched: day })
+  await f.ok(report(day, 8))
+  await f.ok(report('2026-11-13'))
   expect(await watched()).toMatchObject([
     { film, watched: '2026-11-19', rating: 4 },
     { film, watched: '2026-11-13', rating: null },
   ])
 })
+
+test('removing a viewer invalidates the selection without revoking the TV', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
+  const group = ['bruno', 'iara']
+  const viewers = group.map((person) => ({ person }))
+  const saved = await f.ok(tvPosition(token, group, film, 500, [0, 0]))
+  await asBruno(f, removeHouseholdMember(member))
+  for (const result of [
+    await f.run(playbackCredential(CASA, group, token)),
+    await f.run(tvPosition(token, group, film)),
+    await f.run(tvPosition(token, group, film, 900, saved.revisions)),
+    await f.run(tvWatched(token, film, viewers)),
+  ])
+    expect(result.output).toMatchObject({ error: { code: 'invalid_usage' } })
+  for (const person of group) expect(await watched(person)).toHaveLength(0)
+  await asBruno(f, addHouseholdMember(member))
+  expect(await f.ok(tvPosition(token, group, film))).toEqual(saved)
+})
+
+test('playback position follows the group and rejects replay after completion', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
+  const { deviceToken: tv } = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
+  const position = () => f.ok(playbackPosition(film), {}, AS_BRUNO)
+  await refuses(f.run(tvPosition(tv, ['vera'], film, 1000, [0])))
+  await f.ok(tvPosition(token, both, film, 1000, [0, 0]))
+  expect((await f.ok(tvPosition(tv, both, film))).position).toBe(1000)
+  await f.ok(tvPosition(tv, ['bruno'], film, 0, [1]))
+  expect(await position()).toBeNull()
+  await f.ok(tvPosition(tv, ['bruno'], film, 900, [2]))
+  expect(await position()).toEqual({ household: CASA, position: 900 })
+  expect(await f.ok(playbackPosition(film), {}, AS_VERA)).toBeNull()
+  await f.ok(tvPosition(tv, ['bruno'], film, 0, [3]))
+  await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 8 }]))
+  await refuses(f.run(tvPosition(token, both, film, 1000, [0, 0])))
+  expect(await position()).toBeNull()
+  expect((await f.ok(tvShelves(tv, 'iara'))).unfinished).toHaveLength(1)
+  expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
+})
+
+test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {
+  const { f, token, film, watched, report } = await viewingFixture(useFixture())
+  const progress = (position?: number, revision = 0) =>
+    tvPosition(token, ['iara'], film, position, [revision])
+  await f.ok(progress(0))
+  await f.ok(report())
+  await refuses(f.run(progress(500)))
+  const { revisions } = await f.ok(progress())
+  await f.ok(progress(8000, revisions[0]))
+  await refuses(f.run(progress(0, revisions[0])))
+  await f.ok(report())
+  for (const day of ['2026-11-19', FIXTURE_TODAY]) {
+    await f.ok(report(day, 8))
+    const entry = { film, watched: day, rating: 4 }
+    expect(await watched()).toContainEqual(expect.objectContaining(entry))
+    const replay = { film, position: 8000, revisions: [2] }
+    expect(await f.ok(progress())).toEqual(replay)
+  }
+})
+
+const credentials = ['sala-azul', 'uma senha comprida'] as const
+
+async function browserGroup(f: Fixture, locked = false) {
+  await asBruno(f, addHouseholdMember({ ...casa, person: 'vera' }))
+  await asBruno(f, setHouseholdLogin(CASA, ...credentials))
+  const access = await f.ok(signInHousehold(...credentials))
+  const proofs = new Map<string, string>()
+  const browser = { ...access, browser: 'first', proofs }
+  const attendees = ['bruno', 'vera']
+  if (locked) {
+    for (const person of attendees) {
+      const account = await signUp(f, person, person)
+      await f.ok(setProfilePin(person, '0482'), {}, account)
+      await refuses(f.run(tvSession(browser, attendees)))
+      const { unlock } = await f.ok(unlockProfile(access, person, '0482'))
+      proofs.set(person, unlock)
+    }
+  }
+  const { session, films } = await f.ok(tvSession(browser, attendees))
+  const film = films[0]!.id
+  const viewers = attendees.map((person) => ({ person }))
+  return { browser, attendees, session, film, viewers }
+}
+
+test.each(['edited', 'removed', 'closed', 'PIN reset'])(
+  'Casa browser rejects the whole group after the session is %s',
+  async (change) => {
+    const f = useFixture()
+    const { browser, attendees, session, film, viewers } = await browserGroup(
+      f,
+      change === 'PIN reset',
+    )
+    await f.ok(restoreGroup(browser, session, attendees))
+    await f.ok(tvTonight(browser, session, film, attendees))
+    if (change === 'edited') {
+      await asBruno(f, editSessionAttendees(session, ['bruno', 'teo']))
+      await refuses(f.run(restoreGroup(browser, session, attendees)))
+      // Restoring the original viewers does not restore the saved version.
+      await asBruno(f, editSessionAttendees(session, attendees))
+    } else if (change === 'removed')
+      await asBruno(f, removeHouseholdMember({ ...casa, person: 'vera' }))
+    else if (change === 'PIN reset')
+      await f.ok(setProfilePin('vera', '6421'), {}, AS_VERA)
+    else await asBruno(f, recordFeedback({ session, film: null }))
+    await refuses(f.run(restoreGroup(browser, session, attendees)))
+    await refuses(f.run(playbackCredential(CASA, attendees, browser, session)))
+    await refuses(f.run(tvTonight(browser, session, film, attendees)))
+    await refuses(f.run(tvWatched(browser, film, viewers, undefined, session)))
+    await refuses(
+      f.run(tvPosition(browser, attendees, film, 456, [0, 0], session)),
+    )
+    for (const owner of attendees) {
+      expect(await f.ok(playbackPosition(film), {}, { owner })).toBeNull()
+      const { seen } = await f.ok(personView(owner))
+      expect(seen.some((entry) => entry.source === 'Finder TV')).toBe(false)
+    }
+  },
+)
+
+test('Casa browser binds the full group to its own session and saves every position', async () => {
+  const f = useFixture()
+  const { browser, attendees, session, film, viewers } = await browserGroup(f)
+  const other = { ...browser, browser: 'other' }
+  await refuses(f.run(tvTonight(browser, session, film)))
+  await refuses(f.run(tvWatched(other, film, viewers, undefined, session)))
+  await refuses(f.run(tvPosition(other, attendees, film, 123, [0, 0], session)))
+  await refuses(
+    f.run(tvWatched(browser, film, viewers.slice(0, 1), undefined, session)),
+  )
+  await refuses(f.run(tvPosition(browser, attendees, film, 123, [0, 0], '')))
+  await refuses(f.run(tvWatched(browser, film, viewers, undefined, '')))
+  await f.ok(tvTonight(browser, session, film, attendees))
+  const reversed = attendees.toReversed()
+  const group = (ms?: number, rev?: number[], who?: string) =>
+    tvPosition(browser, reversed, film, ms, rev, session, who)
+  const resume = (who: string) => group(undefined, undefined, who)
+  const saved = (position: number, revisions: number[]) => ({
+    film,
+    position,
+    revisions,
+  })
+  await f.ok(tvPosition(browser, ['vera'], film, 123, [0], ''))
+  expect(await f.ok(resume('bruno'))).toEqual(saved(0, [1, 0]))
+  await refuses(f.run(resume('iara')))
+  expect(await f.ok(group())).toEqual(saved(123, [1, 0]))
+  await f.ok(tvPosition(browser, ['bruno'], film, 456, [0], ''))
+  expect((await f.ok(resume('bruno'))).position).toBe(456)
+  await refuses(f.run(group(0, [1, 0])))
+  expect(await f.ok(group())).toEqual(saved(123, [1, 1]))
+  const personal = { household: CASA, position: 456 }
+  expect(await asBruno(f, playbackPosition(film))).toEqual(personal)
+  await f.ok(group(0, [1, 1]))
+  const day = '2026-11-19'
+  const report = tvWatched(browser, film, viewers, day, session)
+  await f.ok(report)
+  const pause = { ...browser, checkpoint: 'pause' }
+  const exit = { ...browser, previous: 'pause' }
+  await f.ok(tvPosition(pause, reversed, film, 789, [2, 2], session))
+  await refuses(f.run(tvPosition(exit, ['vera'], film, 900, [2], '')))
+  const rated = [{ person: 'bruno', rating: 9 }, { person: 'vera' }]
+  await f.ok(tvWatched(browser, film, rated, day, session))
+  await f.ok(report)
+  expect(await f.ok(group())).toEqual(saved(789, [3, 3]))
+  for (const person of attendees) {
+    const { seen } = await f.ok(personView(person))
+    expect(seen.filter((entry) => entry.source === 'Finder TV')).toMatchObject([
+      { film, watched: day, rating: person === 'bruno' ? 4.5 : null },
+    ])
+  }
+  await f.ok(tvPosition(browser, ['bruno'], film, 0, [3], ''))
+  // Vera still has the pause. Bruno advanced elsewhere, so neither may change.
+  const close = (r: number) =>
+    tvPosition(exit, reversed, film, 900, [2, r], session)
+  await refuses(f.run(close(2)))
+  await refuses(f.run(close(3)))
+  expect(await f.ok(group())).toEqual(saved(789, [3, 4]))
+  expect(await asBruno(f, playbackPosition(film))).toBeNull()
+})
+
+test('Casa login grants playback and shelves to current members until a Dono resets it', async () => {
+  const { f, token, watched } = await viewingFixture(useFixture())
+  const set = setHouseholdLogin(CASA, ...credentials)
+  await refuses(f.run(set, {}, AS_VERA))
+  await refuses(f.run(set, {}, { owner: 'iara' }))
+  await asBruno(f, set)
+  await refuses(f.run(signInHousehold('sala-azul', 'outra senha comprida')))
+  const access = await f.ok(signInHousehold('Sala-Azul', credentials[1]))
+  const roster = async () =>
+    (await f.ok(sharedProfiles(access))).profiles.map((p) => p.person)
+  expect(await roster()).toEqual(['bruno', 'iara', 'teo'])
+  const { shelves } = await f.ok(sharedShelves(access, 'iara'))
+  expect(shelves[0]?.films[0]).toHaveProperty('id')
+  await refuses(f.run(sharedShelves(access, 'vera')))
+  const browser = { ...access, browser: 'first' }
+  const attendees = ['iara', 'teo']
+  for (const ids of [['iara', 'vera'], ['bruno'], ['bruno', 'bruno']])
+    await refuses(f.run(tvSession(browser, ids)))
+  const { session, films } = await f.ok(tvSession(browser, attendees))
+  expect(films).toEqual((await f.ok(tvSession(token, attendees))).films)
+  expect(films[0]).not.toHaveProperty('evidence')
+  const film = films[0]!.id
+  const other = { ...access, browser: 'other' }
+  await refuses(f.run(tvTonight(other, session, film, attendees)))
+  await f.ok(tvTonight(browser, session, film, attendees))
+  const play = playbackCredential(CASA, attendees, browser, session)
+  const viewer = { person: 'iara', rating: 8 }
+  const report = tvWatched(browser, film, [viewer], undefined, '')
+  await f.ok(play)
+  await f.ok(report)
+  await asBruno(f, removeHouseholdMember(member))
+  expect(await roster()).toEqual(['bruno', 'teo'])
+  await refuses(f.run(tvSession(browser, attendees)))
+  expect(await watched()).toMatchObject([{ film, rating: 4 }])
+  await refuses(f.run(sharedShelves(access, 'iara')))
+  await refuses(f.run(report))
+  await refuses(f.run(play))
+  await asBruno(f, addHouseholdMember(member))
+  expect(await roster()).toContain('iara')
+  expect(await watched()).toMatchObject([{ film, rating: 4 }])
+  await signUp(f, 'bruno', 'Bruno')
+  await f.ok(setProfilePin('iara', '0482'), {}, AS_BRUNO)
+  await refuses(f.run(tvSession(browser, attendees)))
+  const { unlock } = await f.ok(unlockProfile(access, 'iara', '0482'))
+  const unlocked = { ...browser, proofs: new Map([['iara', unlock]]) }
+  await f.ok(tvSession(unlocked, attendees))
+  await refuses(f.run(sharedShelves(access, 'iara')))
+  await f.ok(sharedShelves(access, 'iara', unlock))
+  const replacement = ['sala-verde', 'nova senha comprida'] as const
+  await f.ok(setHouseholdLogin(CASA, ...replacement), {}, AS_BRUNO)
+  await refuses(f.run(tvSession(unlocked, attendees)))
+  await refuses(f.run(sharedProfiles(access)))
+  await refuses(f.run(report))
+  await refuses(f.run(sharedShelves(access, 'bruno')))
+  await refuses(f.run(signInHousehold(...credentials)))
+  await f.ok(signInHousehold(...replacement))
+})
+
+test('two Casas cannot claim the same identifier or use each other’s login', async () => {
+  const f = useFixture()
+  const password = 'uma senha da fixture'
+  const otherPassword = 'outra senha da fixture'
+  const create = createHousehold({ name: 'Sala da Vera' })
+  const { household } = await f.ok(create, {}, AS_VERA)
+  const login = (id: string) => setHouseholdLogin(household, id, otherPassword)
+  await f.ok(setHouseholdLogin(CASA, 'casa-azul', password), {}, AS_BRUNO)
+  await refuses(f.run(login('CASA-AZUL'), {}, AS_VERA))
+  await f.ok(login('casa-verde'), {}, AS_VERA)
+  await refuses(f.run(signInHousehold('casa-verde', password)))
+  const access = await f.ok(signInHousehold('casa-verde', otherPassword))
+  const { profiles } = await f.ok(sharedProfiles(access))
+  expect(profiles.map((p) => p.person)).toEqual(['vera'])
+  await refuses(f.run(sharedProfiles({ ...access, household: CASA })))
+  await refuses(f.run(sharedShelves(access, 'bruno')))
+})
+
+test('Casa installations are individually revocable, cannot read keys and expire on reset without unpairing QR devices', async () => {
+  const f = useFixture()
+  const reset = setHouseholdLogin(CASA, ...credentials)
+  await f.ok(reset, {}, AS_BRUNO)
+  await refuses(f.run(signInDevice('sala-azul', 'outra senha comprida')))
+  const first = await f.ok(signInDevice(...credentials))
+  const second = await f.ok(signInDevice(...credentials))
+  const qr = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
+  await refuses(f.run(tvDebrid(first.deviceToken)))
+  expect((await f.ok(tvProfiles(first.deviceToken))).target).toBe(false)
+  await f.ok(signOutDevice(first.deviceToken))
+  await refuses(f.run(signOutDevice(first.deviceToken)))
+  await refuses(f.run(tvProfiles(first.deviceToken)))
+  expect((await f.ok(tvProfiles(second.deviceToken))).id).toBe(second.id)
+  await f.ok(reset, {}, AS_BRUNO)
+  await refuses(f.run(tvProfiles(second.deviceToken)))
+  expect((await f.ok(tvProfiles(qr.deviceToken))).target).toBe(true)
+})
+
+test('profile PIN requires a personal account with access and binds an unlock to one device and revision', async () => {
+  const { f, token: deviceToken } = await viewingFixture(useFixture())
+  const pin = '0482'
+  const set = (value: string | null) => setProfilePin('iara', value)
+  await refuses(f.run(set(pin)))
+  await signUp(f, 'bruno', 'Bruno')
+  const outsider = await signUp(f, 'luz', 'Luz')
+  await refuses(f.run(set('12'), {}, AS_BRUNO))
+  await refuses(f.run(set(pin), {}, outsider))
+  await f.ok(set(pin), {}, AS_BRUNO)
+  const { profiles } = await f.ok(tvProfiles(deviceToken))
+  expect(profiles[1]).toMatchObject({ locked: true })
+  expect(JSON.stringify(profiles)).not.toContain(pin)
+  await refuses(f.run(tvShelves(deviceToken, 'iara')))
+  await f.ok(tvShelves(deviceToken, 'teo'))
+  await refuses(f.run(unlockProfile(deviceToken, 'iara', '1234')))
+  const { unlock } = await f.ok(unlockProfile(deviceToken, 'iara', pin))
+  const authorized = deviceToken + '.' + unlock
+  await f.ok(tvShelves(authorized, 'iara'))
+  const other = await f.ok(pairTv(CASA), {}, AS_BRUNO)
+  await refuses(f.run(tvShelves(other.deviceToken + '.' + unlock, 'iara')))
+  await f.ok(set('5683'), {}, AS_BRUNO)
+  await refuses(f.run(tvShelves(authorized, 'iara')))
+  await f.ok(set(null), {}, AS_BRUNO)
+  await f.ok(tvShelves(deviceToken, 'iara'))
+})
+
+const target = { episode: 'tt9050712', season: 1, number: 2 }
+test('episode position follows each viewer across devices and seasons', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const bruno = ['bruno']
+  const next = { episode: 'tt9050713', season: 2, number: 1 }
+  const titles = new Map([[VILA, new Set(['T2E1', 'T1E2', 'T8E1'])]])
+  const cast = await f.ok(castTitles(CASA, ['teo'], token, () => titles))
+  expect(cast.map((t) => t.item)).toMatchObject([target, next])
+  const group = (ms?: number, rev?: number[]) =>
+    tvPosition(token, both, VILA, ms, rev, target, 'iara')
+  await f.ok(tvPosition(token, bruno, VILA, 12000, [0], target))
+  expect((await f.ok(group())).position).toBe(0)
+  await f.ok(tvPosition(token, ['iara'], VILA, 34000, [0], target))
+  expect((await f.ok(group())).position).toBe(34000)
+  await f.ok(tvPosition(token, ['iara'], VILA, 56000, [1], next))
+  expect(await f.ok(group())).toMatchObject({ position: 0, revisions: [1, 2] })
+  await refuses(f.run(group(41234, [2, 1])))
+  const read = tvPosition(casa, bruno, VILA, undefined, undefined, target)
+  await f.ok(group(41234, [1, 2]))
+  const point = { position: 41234, revisions: [2] }
+  expect(await asBruno(f, read)).toMatchObject(point)
+  const shelf = async (person: string) =>
+    (await f.ok(tvShelves(token, person))).unfinished
+  const paused = [{ id: VILA, episode: target, position: 41234 }]
+  expect(await shelf('iara')).toMatchObject(paused)
+  const done = { ...target, completed: true }
+  const finish = tvPosition(token, bruno, VILA, 0, [2], done)
+  await f.ok(finish)
+  await refuses(f.run(finish))
+  await refuses(f.run(group(15000, [2, 3])))
+  expect(await shelf('iara')).toMatchObject(paused)
+  expect(await shelf('bruno')).toMatchObject([{ episode: next, position: 0 }])
+  const finale = { ...done, episode: 'tt9050715', season: 3, number: 1 }
+  await f.ok(tvPosition(token, bruno, VILA, 0, [3], finale))
+  expect(await shelf('bruno')).toEqual([])
+})
+
+const day = '2026-10-01'
+const at = Date.parse(day + 'T17:00Z')
+const viewer = { person: 'iara', day }
+const offline = (film: string) => ({ ...viewer, film, id: crypto.randomUUID() })
+
+test.each([true, false])(
+  'offline progress follows viewing time, phone first %s',
+  async (first) => {
+    const { f, token, film, watched } = await viewingFixture(useFixture())
+    const { deviceToken: tv } = await asBruno(f, pairTv(CASA))
+    const event = { ...offline(film), at, position: 8000 }
+    const latest = { ...offline(film), at: at + 5000, position: 300 }
+    const a = tvSync(token, event)
+    const b = tvSync(tv, latest)
+    for (const op of first ? [a, b, a] : [b, a, b]) await f.ok(op)
+    const done = { completed: true, position: 0, rating: 8 }
+    const report = tvSync(token, { ...offline(film), ...done })
+    await f.ok(report)
+    await f.ok(tvSync(token, { ...offline(film), ...done, rating: 9, at: 1 }))
+    await f.ok(report)
+    expect(await watched()).toMatchObject([{ film, watched: day, rating: 4.5 }])
+    const read = tvPosition(tv, [event.person], film)
+    const saved = await f.ok(read, { FILMES_MAINTENANCE: '1' })
+    expect(saved).toMatchObject({ position: 300, revisions: [first ? 2 : 1] })
+  },
+)
+test('offline episode advances once and its receipt survives catalog removal', async () => {
+  const { f, token, film: movie } = await viewingFixture(useFixture())
+  const { deviceToken: tv } = await asBruno(f, pairTv(CASA))
+  const person = 'iara'
+  const pause = { ...offline(VILA), at, target, position: 8900 }
+  await f.ok(tvSync(token, pause))
+  const shelf = async () => (await f.ok(tvShelves(tv, person))).unfinished
+  expect(await shelf()).toMatchObject([{ episode: target, position: 8900 }])
+  const end = { target, position: 0, completed: true, rating: 8, at: at + 9000 }
+  const done = tvSync(token, { ...offline(VILA), ...end })
+  await f.ok(done)
+  await f.ok(done)
+  const episode = { episode: 'tt9050713' }
+  expect(await shelf()).toMatchObject([{ episode, position: 0 }])
+  const { shows } = await f.ok(progress({ person }))
+  expect(shows).toMatchObject([{ show: VILA, date: day, watched: 1 }])
+  using db = new DatabaseSync(f.database)
+  db.prepare('DELETE FROM episodios WHERE id=?').run(target.episode)
+  await f.ok(done)
+  await refuses(f.run(tvSync(token, { ...offline(VILA), ...end })))
+  await f.ok(tvSync(token, { ...offline(movie), position: 300, at }))
+  expect((await f.ok(tvPosition(token, [person], movie))).position).toBe(300)
+})
+
+test.each(['older first', 'newer first', 'TV', 'history'])(
+  'offline ratings follow viewing time after %s',
+  async (order) => {
+    const { f, token, film, watched, report } =
+      await viewingFixture(useFixture())
+    const day = FIXTURE_TODAY
+    const now = Date.parse(day + 'T15:00Z')
+    const person = 'iara'
+    const sync = async (rating: number, at?: number) => {
+      const done = { day, position: 0, completed: true, rating, at }
+      await f.ok(tvSync(token, { ...offline(film), ...done }))
+      await f.ok(tvSync(token, { ...offline(VILA), target, ...done }))
+    }
+    const older = () => sync(3, Date.parse(day + 'T10:00Z'))
+    if (order === 'older first') await older()
+    if (order === 'TV' || order === 'history') {
+      await sync(4, now - 21600000)
+      const edit = { person, kind: 'seen', id: film, rating: '9/10' } as const
+      const mark = { person, show: VILA, episodes: [target.episode], rating: 9 }
+      await f.ok(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(now)
+          if (order === 'TV') yield* report(day, 9)
+          else yield* personEdit(edit)
+          yield* markEpisodes(mark)
+        }).pipe(Effect.provide(TestClock.layer())),
+      )
+    } else await sync(9, now)
+    if (order !== 'older first') await older()
+    await sync(2)
+    await sync(1, now)
+    const check = async (score: number) => {
+      const entry = { watched: day, rating: score / 2 }
+      expect.soft(await watched()).toMatchObject([entry])
+      const history = f.docs.read('episodes/iara.md')
+      expect.soft(history).toContain('(tt9050712) · nota ' + score)
+    }
+    await check(9)
+    await sync(7, now + 1000)
+    await check(7)
+  },
+)

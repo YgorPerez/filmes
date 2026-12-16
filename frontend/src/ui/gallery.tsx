@@ -1,3 +1,5 @@
+import { GALLERY_RATINGS, GALLERY_VOTES } from '@filmes/finder/filter-options'
+import { TitleSearch } from '@filmes/finder/title-search'
 import {
   GALLERY_OFFERS,
   GALLERY_YEARS,
@@ -225,9 +227,6 @@ type HrefOf = (next: GallerySearch) => string
 /** The `name` the chips' menus share, so one opens at a time. */
 const QUICK_MENUS = 'explorar-filtros'
 
-/** The minimums the Nota menu offers. */
-const GALLERY_QUICK_FILTERS_RATINGS = [6, 7, 7.5, 8, 8.5]
-
 export type Choice<S = GallerySearch> = {
   readonly key: string
   readonly label: string
@@ -339,7 +338,7 @@ const ratingChoices = (search: GallerySearch): Choice[] => [
     on: search.nota === undefined,
     next: withValue(search, 'nota', undefined),
   },
-  ...GALLERY_QUICK_FILTERS_RATINGS.map((n) => ({
+  ...GALLERY_RATINGS.map((n) => ({
     key: String(n),
     label: GALLERY.ratingOf(n),
     chip: GALLERY.chips.nota(n),
@@ -664,9 +663,6 @@ function GallerySortMenu({
 // page. Before the script runs, or with none, "Filtros" is a native disclosure with a GET form to `path`: each value
 // a three-way radio (#1294), read over the address's two fields.
 
-const RATINGS = [6, 7, 7.5, 8, 8.5]
-const VOTES = [1000, 10000, 100000, 500000]
-
 /** A fixed list's values, with the address's own when it is not one of
  * them (a link may say `nota=6.5`). */
 const withCurrent = (values: readonly number[], current?: number) =>
@@ -849,7 +845,7 @@ function SortAndRatings({
   const votes = (
     <Select
       label={GALLERY.votes}
-      options={choices(VOTES, GALLERY.votesOf, search.votos)}
+      options={choices(GALLERY_VOTES, GALLERY.votesOf, search.votos)}
       {...select('votos')}
     />
   )
@@ -869,7 +865,7 @@ function SortAndRatings({
         <div className="grid grid-cols-2 gap-3">
           <Select
             label={GALLERY.rating}
-            options={choices(RATINGS, GALLERY.ratingOf, search.nota)}
+            options={choices(GALLERY_RATINGS, GALLERY.ratingOf, search.nota)}
             {...select('nota')}
           />
           {votes}
@@ -1892,24 +1888,28 @@ export function GalleryTitleSearch({
       }
     >
       <div className="min-w-0 flex-1">
-        <TextField
-          type="search"
-          name="q"
-          icon="search"
-          label={GALLERY.search}
-          hideLabel
-          placeholder={GALLERY.searchPlaceholder}
-          autoComplete="off"
-          enterKeyHint="search"
-          value={text}
-          onChange={(event) => type(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter searches at once, without waiting for the pause.
-            if (!go || event.key !== 'Enter') return
-            event.preventDefault()
-            send(event.currentTarget.value)
-          }}
-        />
+        <TitleSearch value={text} change={type} submit={send}>
+          {(field) => (
+            <TextField
+              type="search"
+              name="q"
+              icon="search"
+              label={field.label}
+              hideLabel
+              placeholder={field.placeholder}
+              autoComplete="off"
+              enterKeyHint="search"
+              value={field.value}
+              onChange={(event) => field.change(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter searches at once, without waiting for the pause.
+                if (!go || event.key !== 'Enter') return
+                event.preventDefault()
+                field.search(event.currentTarget.value)
+              }}
+            />
+          )}
+        </TitleSearch>
       </div>
       {go && text !== '' && (
         <IconButton icon="close" label={GALLERY.clearSearch} onClick={clear} />
@@ -2584,6 +2584,7 @@ function CatalogFilters({
 }
 
 type GalleryScreenProps = {
+  sheet?: { film?: string; onOpen: (id: string) => void; onClose: () => void }
   /** Null when the engine cannot run here. */
   gallery: GalleryView | null
   /** The next page; none, the grid holds what it has. */
@@ -2608,6 +2609,7 @@ type GalleryScreenProps = {
 }
 
 export function GalleryScreen({
+  sheet,
   gallery,
   more,
   pending = false,
@@ -2626,7 +2628,10 @@ export function GalleryScreen({
   )
   if (gallery === null) return <Unavailable arrivals={arrivals} />
   return (
-    <FilmSheetHost kind={search.tipo === 'serie' ? 'show' : 'film'}>
+    <FilmSheetHost
+      sheet={sheet}
+      kind={search.tipo === 'serie' ? 'show' : 'film'}
+    >
       <Page>
         <CatalogFilters
           gallery={gallery}
@@ -2687,24 +2692,27 @@ function useFilmLinkClick(id: string) {
 /** The film sheet for the links under it (`useFilmLinkClick`), of the
  * `kind` the screen lists. */
 function FilmSheetHost({
+  sheet,
   kind,
   children,
 }: {
+  sheet?: GalleryScreenProps['sheet']
   kind?: 'film' | 'show'
   children: ReactNode
 }) {
-  const [film, setFilm] = useState<string | null>(null)
+  const [local, setFilm] = useState<string | null>(null)
+  const film = sheet?.film ?? local
   // Back from a name in the sheet (#1534) opens it again on the film.
   // After the first render: the server's had no sheet.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const kept = takeSheet()
-      if (kept) setFilm(kept.film)
+      if (kept && !sheet?.film) setFilm(kept.film)
     })
     return () => cancelAnimationFrame(frame)
-  }, [])
+  }, [sheet?.film])
   return (
-    <OpenFilm.Provider value={setFilm}>
+    <OpenFilm.Provider value={sheet?.onOpen ?? setFilm}>
       {children}
       {film !== null && (
         <Suspense fallback={null}>
@@ -2712,7 +2720,7 @@ function FilmSheetHost({
             key={film}
             id={film}
             kind={kind}
-            onClose={() => setFilm(null)}
+            onClose={sheet?.film ? sheet.onClose : () => setFilm(null)}
           />
         </Suspense>
       )}

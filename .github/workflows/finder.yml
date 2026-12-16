@@ -1,0 +1,51 @@
+name: Finder client
+'on':
+  pull_request:
+    paths:
+      - 'packages/finder/**'
+      - '.github/workflows/finder.yml'
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @filmes/finder test
+      - run: pnpm --filter @filmes/finder typecheck
+      - run: pnpm --filter @filmes/finder apk
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        revision: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision == 'before' && github.event.pull_request.base.sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Capture the shelf, film and TV controls on fixture data
+        env:
+          E2E_SCREENSHOTS: ${{ runner.temp }}/screens
+          E2E_SPECS: home.e2e.ts film-page.e2e.ts households.e2e.ts live.e2e.ts
+        run: pnpm --filter frontend exec playwright test --project desktop -g 'Ver todos|opened from a Cartaz|QR survives|Casa controls ask|Dono identifies'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder-${{ matrix.revision }}
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: error

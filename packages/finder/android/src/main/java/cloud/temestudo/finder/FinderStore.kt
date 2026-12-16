@@ -1,0 +1,348 @@
+package cloud.temestudo.finder
+
+import android.content.Context
+import android.util.Base64
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import org.json.JSONObject
+
+const val ORIGIN = BuildConfig.ORIGIN
+
+class FinderStore(context: Context, private val now: () -> Long = System::currentTimeMillis, key: ((String) -> SecretKey)? = null) {
+    private val preferences = ProtectedProfilePreferences(context, "finder_device", "finder_device_$ORIGIN", key)
+    private val settings = FinderQualitySettings(context)
+    private val downloads = DownloadStore(context)
+
+    // Activities and the bridge share proofs in memory only, scoped to this pairing.
+    private companion object {
+        const val PLAYBACK_EVENTS = 5
+        val proofs = mutableMapOf<String, String>()
+        var pairing: String? = null
+        var localProfile: String? = null
+        val operations = mutableSetOf<OnlineOperation>()
+    }
+
+    fun lockProfiles() = synchronized(DownloadStore.lock) {
+        localProfile = null
+        proofs.clear()
+        pairing = null
+    }
+
+    private fun verifier(pin: String): JSONObject {
+        require(pin.matches(Regex("[0-9]{4}")))
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        return JSONObject().put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .put("hash", Base64.encodeToString(derive(pin, salt), Base64.NO_WRAP))
+    }
+
+    fun unlock(token: String, person: String, proof: String, pin: String? = null) {
+        val verifier = pin?.let(::verifier)
+        synchronized(DownloadStore.lock) {
+            check(token == deviceToken() && member(person))
+            if (pairing != token) lockProfiles()
+            val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
+            preferences.write(2, flags.put(person, verifier ?: true).toString())
+            pairing = token
+            proofs[person] = proof
+        }
+    }
+
+    // PBKDF2WithHmacSHA1 is available on minSdk 24. The verifier itself is Keystore protected.
+    private fun derive(pin: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 120000, 160)
+        return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded }
+        finally { spec.clearPassword() }
+    }
+
+    // A recovery credential confirms a PIN even after removal. It is never a device grant.
+    fun enrollmentToken(person: String): String? = synchronized(DownloadStore.lock) {
+        val flags = preferences.read(2)?.let(::JSONObject)
+        if (person !in downloads.profiles()) return null
+        when (val flag = flags?.opt(person)) {
+            is String -> flag
+            true, null -> deviceToken()?.takeIf { member(person) }
+            else -> null
+        }
+    }
+
+    fun enrollLocal(token: String, person: String, pin: String): Boolean {
+        val verifier = verifier(pin)
+        synchronized(DownloadStore.lock) {
+            if (enrollmentToken(person) != token) return false
+            val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
+            preferences.write(2, flags.put(person, verifier).toString())
+            localProfile = person
+            return true
+        }
+    }
+
+    fun unlockLocal(person: String, pin: String): Boolean = synchronized(DownloadStore.lock) {
+        localProfile = null
+        val flags = preferences.read(2)?.let(::JSONObject) ?: return false
+        val verifier = flags.optJSONObject(person) ?: return false
+        if (verifier.optLong("until") > now() || !pin.matches(Regex("[0-9]{4}"))) return false
+        val expected = Base64.decode(verifier.getString("hash"), Base64.NO_WRAP)
+        val actual = derive(pin, Base64.decode(verifier.getString("salt"), Base64.NO_WRAP))
+        val ok = MessageDigest.isEqual(expected, actual)
+        val failures = if (ok) 0 else verifier.optInt("failures") + 1
+        verifier.put("failures", failures % 5).put("until", if (failures == 5) now() + 60000 else 0L)
+        preferences.write(2, flags.toString())
+        if (ok) localProfile = person
+        ok
+    }
+
+    private fun expireProofs() {
+        val time = now()
+        proofs.entries.removeAll { (_, proof) -> (proof.take(13).toLongOrNull() ?: 0) <= time }
+    }
+
+    fun bearer(token: String) = synchronized(DownloadStore.lock) {
+        expireProofs()
+        if (token == pairing) token + proofs.values.joinToString("") { ".$it" } else token
+    }
+
+    // A profile returned without a lock may have been opened by the supplied proof.
+    // Never turn that temporary access into a persistent offline permission.
+    fun rememberLocks(token: String, sent: String, response: JSONObject) = synchronized(DownloadStore.lock) {
+        check(deviceToken() == token && bearer(token) == sent)
+        val profiles = response.getJSONArray("profiles")
+        val members = JSONObject()
+        val playback = preferences.read(4)?.let(::JSONObject) ?: JSONObject()
+        val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
+        for (i in 0 until profiles.length()) {
+            val profile = profiles.getJSONObject(i)
+            val person = profile.getString("person")
+            members.put(person, profile.optString("membership"))
+            profile.optJSONObject("playbackProfile")?.let { playback.put(person, it) }
+            val key = profile.opt("recovery") as? String
+            if (profile.optBoolean("locked")) proofs.remove(person)
+            if (!profile.optBoolean("locked") && person !in proofs) flags.put(person, false)
+            else if (flags.optJSONObject(person) == null) {
+                flags.put(person, key?.takeIf { it.startsWith("local.") } ?: true)
+            }
+        }
+        proofs.keys.removeAll { !members.has(it) }
+        preferences.write(4, playback.toString())
+        preferences.write(3, members.toString())
+        stopRevoked()
+        val jobs = downloads.jobs()
+        if (jobs.removeAll { !members.has(it.getString("person")) }) downloads.saveJobs(jobs)
+        preferences.write(2, flags.toString())
+    }
+
+    private fun playback(person: String) = preferences.read(4)?.let(::JSONObject)?.opt(person)
+    fun autoplay(person: String) = when (val value = playback(person)) {
+        is Boolean -> value
+        is JSONObject -> value.optBoolean("autoplay", true)
+        else -> true
+    }
+
+    fun localPlan(person: String) = if (locked(person)) null
+        else (playback(person) as? JSONObject)?.let(FinderPlaybackPlan::of)
+
+    fun locked(person: String) = synchronized(DownloadStore.lock) {
+        expireProofs()
+        person != localProfile && person !in proofs && preferences.read(2)?.let { JSONObject(it).optBoolean(person, true) } != false
+    }
+
+    fun deviceToken() = preferences.read(0)
+
+    fun libraryIfUnlocked(person: String) =
+        if (locked(person)) null else downloads.library(person)
+
+    fun library(person: String) = checkNotNull(libraryIfUnlocked(person))
+
+    fun localFile(person: String, film: String) =
+        if (locked(person)) null else downloads.file(person, film)
+
+    // Before the first roster (including upgrades), the server still checks every request.
+    fun member(person: String) = preferences.read(3)?.let { JSONObject(it).has(person) } ?: true
+
+    fun authorized(token: String, body: JSONObject?): Boolean {
+        if (token != deviceToken()) return false
+        if (body == null) return true
+        val members = preferences.read(3)?.let(::JSONObject) ?: return true
+        if (body.has("person") && !members.has(body.getString("person"))) return false
+        body.optJSONArray("attendees")?.let { attendees ->
+            for (i in 0 until attendees.length()) if (!members.has(attendees.getString(i))) return false
+        }
+        body.optJSONArray("viewers")?.let { viewers ->
+            for (i in 0 until viewers.length()) if (!members.has(viewers.getJSONObject(i).getString("person"))) return false
+        }
+        return true
+    }
+
+    private class OnlineOperation(val allowed: () -> Boolean, val cancel: () -> Unit)
+
+    fun monitor(token: String, body: JSONObject, cancel: () -> Unit): AutoCloseable? = synchronized(DownloadStore.lock) {
+        if (!authorized(token, body)) return null
+        val operation = OnlineOperation({ authorized(token, body) }, cancel)
+        operations.add(operation)
+        AutoCloseable { synchronized(DownloadStore.lock) { operations.remove(operation) } }
+    }
+
+    private fun stopRevoked() {
+        for (operation in operations.toList()) {
+            if (!operation.allowed() && operations.remove(operation)) operation.cancel()
+        }
+    }
+
+    fun beginDownload(token: String, film: Download) =
+        downloads.Pending(film) { token == deviceToken() && member(film.person) }
+
+    fun revoke(token: String) = synchronized(DownloadStore.lock) {
+        if (token == deviceToken()) {
+            proofs.clear()
+            pairing = null
+            preferences.write(PLAYBACK_EVENTS, null)
+            preferences.write(0, null)
+            stopRevoked()
+            downloads.saveJobs(emptyList())
+            check(downloads.discardInterrupted())
+        }
+    }
+
+    fun revokeIfRejected(token: String, status: Int) {
+        if (status == 401 || status == 410) revoke(token)
+    }
+
+    fun signOut() = synchronized(DownloadStore.lock) {
+        lockProfiles()
+        preferences.clear()
+        stopRevoked()
+        downloads.clear()
+    }
+
+    fun pair(token: String) = synchronized(DownloadStore.lock) {
+        check(deviceToken() == null && downloads.profiles().isEmpty()) { "Sign out before replacing this pairing" }
+        check(downloads.discardInterrupted())
+        downloads.saveJobs(emptyList())
+        lockProfiles()
+        preferences.write(2, null)
+        preferences.write(PLAYBACK_EVENTS, null)
+        preferences.write(3, null)
+        preferences.write(4, null)
+        preferences.write(0, token)
+    }
+
+    fun logout(post: (String) -> Unit) {
+        val token = synchronized(DownloadStore.lock) {
+            try { deviceToken() } finally { signOut() }
+        }
+        if (token != null) try { post(token) } catch (_: java.io.IOException) {
+            // Offline sign-out still removes the local credential.
+        }
+    }
+
+    fun acceptGrant(response: JSONObject): String {
+        pair(response.getString("deviceToken"))
+        return "{}"
+    }
+
+    fun quality() = settings.read()
+
+    private fun membership(person: String): String? {
+        val roster = preferences.read(3)?.let(::JSONObject) ?: return null
+        if (!roster.has(person)) return null
+        return roster.opt(person) as? String ?: ""
+    }
+
+    fun hasEvents() = preferences.read(PLAYBACK_EVENTS) != null
+
+    private fun events() = preferences.read(PLAYBACK_EVENTS)?.let(::JSONObject) ?: JSONObject()
+
+    fun record(item: Download, position: Int, completed: Boolean = false, rating: Int? = null,
+               at: Long = now()) = synchronized(DownloadStore.lock) {
+        val person = item.person
+        val revision = membership(person) ?: return@synchronized
+        if (deviceToken() == null || locked(person)) return@synchronized
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(at))
+        val id = java.util.UUID.randomUUID().toString()
+        val entry = JSONObject().put("id", id).put("person", person).put("membership", revision)
+            .put("film", item.show ?: item.id).put("position", position).put("completed", completed)
+            .put("at", at).put("day", day).put("rating", rating)
+        if (item.show != null) entry.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
+        preferences.write(PLAYBACK_EVENTS, events().put(id, entry).toString())
+    }
+
+    // Acknowledge only the submitted event. The player may append while the request is in flight.
+    fun sync(token: String, post: (JSONObject) -> Int) {
+        val batch = synchronized(DownloadStore.lock) { events() }
+        val blocked = mutableSetOf<String>()
+        for (id in batch.keys()) {
+            val entry = batch.getJSONObject(id)
+            val person = entry.getString("person")
+            val current = synchronized(DownloadStore.lock) {
+                if (deviceToken() != token) return
+                expireProofs()
+                val protected = preferences.read(2)?.let(::JSONObject)?.optBoolean(person, true) != false
+                if (protected && person !in proofs) blocked.add(person)
+                membership(person) == entry.getString("membership")
+            }
+            if (current) {
+                if (person in blocked) continue
+                when (post(entry)) {
+                    in 200..299, 400 -> Unit
+                    403 -> { blocked.add(person); continue }
+                    else -> return
+                }
+            }
+            synchronized(DownloadStore.lock) {
+                if (deviceToken() != token) return
+                val pending = events()
+                pending.remove(id)
+                preferences.write(PLAYBACK_EVENTS, pending.takeIf { it.length() > 0 }?.toString())
+            }
+        }
+    }
+
+    // The 1085 WatchDelivery envelope. Never send one Casa's activity to another.
+    // Leave even a rejected entry in place for recovery. The server deduplicates
+    // an ambiguous acknowledgement by person, film and day (ADR 0014).
+    @Synchronized fun drain(token: String, post: (JSONObject) -> Int) {
+        val saved = preferences.read(1)?.let(::JSONObject) ?: return
+        val id = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+        if (saved.getString("pairing") != id) return
+        val entries = saved.getJSONArray("entries")
+        val blocked = mutableSetOf<String>()
+        var index = 0
+        while (index < entries.length()) {
+            val entry = entries.getJSONObject(index)
+            val viewers = entry.getJSONArray("viewers")
+            require(viewers.length() > 0)
+            var i = 0
+            while (i < viewers.length()) {
+                if (deviceToken() != token) return
+                val viewer = viewers.getJSONObject(i)
+                val person = viewer.getString("person")
+                if (person in blocked || !member(person)) {
+                    i++
+                    continue
+                }
+                val single = JSONObject(entry.toString()).put("viewers", org.json.JSONArray().put(viewer))
+                when (val status = post(single)) {
+                    in 200..299 -> {
+                        viewers.remove(i)
+                        if (viewers.length() == 0) entries.remove(index)
+                        synchronized(DownloadStore.lock) {
+                            if (deviceToken() != token) return
+                            preferences.write(1, if (entries.length() == 0) null else saved.toString())
+                        }
+                    }
+                    400, 403 -> {
+                        blocked.add(person)
+                        i++
+                    }
+                    else -> {
+                        revokeIfRejected(token, status)
+                        return
+                    }
+                }
+            }
+            if (viewers.length() > 0) index++
+        }
+    }
+}

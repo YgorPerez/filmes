@@ -1,0 +1,312 @@
+import { expect, test, vi, onTestFinished } from 'vite-plus/test'
+import { DatabaseSync } from 'node:sqlite'
+import {
+  revokeTv,
+  signIn,
+  signInHousehold,
+  setHouseholdLogin,
+} from '@filmes/engine'
+import { useFixture } from '../../packages/engine/test/fixture.ts'
+import {
+  approvedDevice,
+  administrationDevices,
+  withRecordings,
+  rejoin,
+  pausePassword,
+  credentials as adminCredentials,
+  tvCasa,
+  tvOwner,
+  tvPairingSetup,
+} from '../test/finder'
+
+const RECORDINGS = new URL('../../tests/fixture/gravacoes', import.meta.url)
+  .pathname
+
+test('Casa administration refuses a transferred account even while its former person remains a Dono', async () => {
+  const fixture = useFixture()
+  const { engine, post } = await approvedDevice({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      FILMES_DATA_STORE: 'sqlite',
+      FILMES_USERS_DB: fixture.usersDb,
+    },
+  })
+  const { identifier, password } = adminCredentials
+  const old = 'senha anterior da fixture'
+  expect(
+    (
+      await engine.run(setHouseholdLogin(tvCasa, identifier, old), {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).toBe(0)
+  const resume = await pausePassword(() =>
+    post({ action: 'login', identifier, password }),
+  )
+  // The account transfer commits before the old Dono document is updated.
+  const db = new DatabaseSync(fixture.usersDb)
+  try {
+    db.exec(`BEGIN IMMEDIATE;
+      UPDATE accounts SET person='teo' WHERE person='bruno';
+      UPDATE person_access SET role='keeper' WHERE person='bruno' AND role='self';
+      INSERT INTO person_access SELECT 'teo', id, 'self' FROM accounts WHERE google_sub='bruno'
+        ON CONFLICT(person, account) DO UPDATE SET role='self';
+      COMMIT`)
+    expect(
+      db.prepare("SELECT person FROM accounts WHERE google_sub='bruno'").get(),
+    ).toMatchObject({ person: 'teo' })
+  } finally {
+    db.close()
+  }
+  const result = await resume()
+  expect.soft(result.status).toBe(403)
+  expect
+    .soft((await engine.run(signInHousehold(identifier, password))).exitCode)
+    .not.toBe(0)
+  expect((await engine.run(signInHousehold(identifier, old))).exitCode).toBe(0)
+})
+
+test('Casa administration withholds data and proof after revocation during the service read', async () => {
+  const fixture = useFixture()
+  const pending = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<Response>()
+  vi.stubGlobal('fetch', () => {
+    pending.resolve()
+    return release.promise
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { engine, post, tv } = await approvedDevice({
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      FILMES_TMDB_CHAVE: 'fixture',
+      FILMES_GRAVACOES: undefined,
+    },
+  })
+  const page = post({ action: 'open' })
+  await pending.promise
+  const revoked = await engine.run(revokeTv(tvCasa, tv.id), { owner: 'bruno' })
+  release.resolve(Response.json({ results: [] }))
+  expect(revoked.exitCode).toBe(0)
+  const result = await page
+  expect(result.status).toBe(403)
+  expect(await result.json()).toEqual({})
+})
+
+test('Casa administration requires a separate personal approval for this device and consumes each proof once', async () => {
+  const { engine, api, pair, approve, expire } = tvPairingSetup(useFixture())
+  const tv = await pair()
+  const other = await pair()
+  const send = (proof: string, action = 'open', token = tv.deviceToken) =>
+    api('administrar', token, { proof, action })
+  expect((await send(tv.deviceToken)).status).toBe(403)
+  const start = async () => {
+    const result = await api('administrar', tv.deviceToken, { action: 'start' })
+    expect(result.status).toBe(200)
+    return (await result.json()) as { code: string; proof: string }
+  }
+  const first = await start()
+  expect((await send(first.proof)).status).toBe(403)
+  expect(
+    (
+      await api('administrar', tv.deviceToken, {
+        proof: first.proof,
+        action: 'tirar',
+        person: 'iara',
+      })
+    ).status,
+  ).toBe(403)
+  expect((await approve(first.code, other.id)).status).toBe(403)
+  expect((await approve(first.code, tv.id, null)).status).toBe(403)
+  expect(
+    (await approve(first.code, tv.id, { ...tvOwner, person: 'vera' })).status,
+  ).toBe(403)
+  expect(
+    (await approve(first.code, tv.id, tvOwner, tv.deviceToken)).status,
+  ).toBe(403)
+  expect((await approve(first.code, tv.id)).status).toBe(403)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  expect((await approve(first.code, tv.id)).status).toBe(303)
+  expect((await approve(first.code, tv.id)).status).toBe(403)
+  expect((await send(first.proof, 'open', other.deviceToken)).status).toBe(403)
+  const opened = await send(first.proof)
+  expect(opened.status).toBe(200)
+  const { proof } = (await opened.json()) as { proof: string }
+  expect((await send(first.proof)).status).toBe(403)
+  expect((await send(proof, 'exit')).status).toBe(200)
+  expect((await send(proof)).status).toBe(403)
+  const second = await start()
+  await approve(second.code, tv.id)
+  expire()
+  expect((await send(second.proof)).status).toBe(403)
+})
+
+test('Casa administration writes as the approving member, with no profile or account authority', async () => {
+  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const { api, pair, expire, tv, send: post } = device
+  const other = await pair()
+  const remove = { action: 'tirar', person: 'iara' }
+  let proof = device.proof
+  async function change(body: object) {
+    const result = await post({ ...body, proof })
+    expect(result.status).toBe(200)
+    const data = (await result.json()) as { proof: string; saved: boolean }
+    proof = data.proof
+    expect(data.saved).toBe(true)
+    return data
+  }
+  const page = await change({ action: 'open' })
+  expect(page).toMatchObject({
+    name: 'Casa do Bruno',
+    members: expect.arrayContaining([
+      expect.objectContaining({ person: 'iara' }),
+    ]),
+  })
+  expect(
+    (await post({ action: 'pin', proof, person: 'iara', pin: '1234' })).status,
+  ).toBe(403)
+  expect((await post({ action: 'excluir', proof })).status).toBe(403)
+  const previous = proof
+  await change(remove)
+  expect((await post({ ...remove, proof: previous })).status).toBe(403)
+  expect(await (await api('perfis', tv.deviceToken)).json()).not.toMatchObject({
+    profiles: expect.arrayContaining([
+      expect.objectContaining({ person: 'iara' }),
+    ]),
+  })
+  await change({ action: 'por', person: 'iara' })
+  await change({ action: 'disconnect', device: other.id })
+  expect((await api('perfis', other.deviceToken)).status).toBe(401)
+  await change({ action: 'servicos', services: ['8'] })
+  const debrid = await change({
+    action: 'debrid',
+    service: 'premiumize',
+    key: 'fixture-only-key',
+  })
+  expect(JSON.stringify(debrid)).not.toContain('fixture-only-key')
+  await change({ action: 'login', ...adminCredentials })
+  const shared = (await (
+    await api('entrar', undefined, adminCredentials)
+  ).json()) as { deviceToken: string }
+  expect(
+    (await api('administrar', shared.deviceToken, { ...remove, proof })).status,
+  ).toBe(403)
+  expire()
+  expect((await post({ ...remove, proof })).status).toBe(403)
+})
+
+test.each(['disconnect', 'login'])(
+  'Casa administration ends successfully after own %s',
+  async (action) => {
+    const { tv, post, api } = await approvedDevice(
+      useFixture(),
+      action === 'login',
+    )
+    const response = await post({
+      action,
+      device: tv.id,
+      ...adminCredentials,
+      password: 'nova senha da fixture',
+    })
+    expect(await response.json()).toEqual({ saved: true, signedOut: true })
+    expect((await api('perfis', tv.deviceToken)).status).toBe(401)
+    expect((await post({ action: 'open' })).status).toBe(403)
+  },
+)
+
+test('Casa administration cannot resume after the approving member rejoins', async () => {
+  const { engine, post } = await approvedDevice(useFixture())
+  expect((await rejoin(engine)).exitCode).toBe(0)
+  expect((await post({ action: 'renomear', name: 'Outra Casa' })).status).toBe(
+    403,
+  )
+})
+
+test.each(['device', 'membership'])(
+  'Casa administration rejects %s revocation during password derivation before writing',
+  async (kind) => {
+    const { engine, post, tv } = await approvedDevice(useFixture())
+    const resume = await pausePassword(() =>
+      post({ action: 'login', ...adminCredentials }),
+    )
+    const revoked =
+      kind === 'membership'
+        ? await rejoin(engine)
+        : await engine.run(revokeTv(tvCasa, tv.id), { owner: 'bruno' })
+    expect(revoked.exitCode).toBe(0)
+    expect((await resume()).status).toBe(403)
+    const { identifier, password } = adminCredentials
+    const login = await engine.run(signInHousehold(identifier, password))
+    expect(login.exitCode).not.toBe(0)
+  },
+)
+
+test('Conta visibility requires the requested self, scope and installation, even with an unlocked profile', async () => {
+  const { tv, phone, api, send, start, confirm, approve, expire } =
+    await administrationDevices(useFixture())
+  const publish = { action: 'public', value: true, person: 'bruno' }
+  const casa = await start()
+  expect((await confirm(casa.code)).status).toBe(403)
+  expect((await approve(casa.code, tv.id)).status).toBe(303)
+  expect((await send({ ...publish, proof: casa.proof })).status).toBe(403)
+  const kept = await start('iara')
+  expect((await confirm(kept.code, 'iara')).status).toBe(403)
+  const { code, proof } = await start('bruno')
+  expect(code).toMatch(/^EU-/)
+  expect((await approve(code, tv.id)).status).toBe(403)
+  expect((await send({ ...publish, proof })).status).toBe(403)
+  expect((await confirm(code)).status).toBe(303)
+  expect((await confirm(code)).status).toBe(403)
+  expect(
+    (await api('administrar', phone.deviceToken, { ...publish, proof })).status,
+  ).toBe(403)
+  for (const action of [
+    { action: 'tirar', person: 'iara' },
+    { action: 'pin', person: 'bruno' },
+    { ...publish, person: 'iara' },
+    { ...publish, value: 'false' },
+  ])
+    expect((await send({ ...action, proof })).status).toBe(403)
+  const page = (await (await send({ ...publish, proof })).json()) as {
+    proof: string
+  }
+  expect(page).toMatchObject({ public: true, person: 'bruno', saved: true })
+  expect(page).not.toHaveProperty('members')
+  expect((await send({ ...publish, proof })).status).toBe(403)
+  const hidden = (await (
+    await send({
+      action: 'history',
+      person: 'bruno',
+      value: false,
+      proof: page.proof,
+    })
+  ).json()) as { proof: string }
+  expect(hidden).toMatchObject({ showHistory: false, saved: true })
+  expect((await send({ action: 'exit', proof: hidden.proof })).status).toBe(200)
+  expect((await send({ ...publish, proof: hidden.proof })).status).toBe(403)
+  const next = await start('bruno')
+  await confirm(next.code)
+  expire()
+  expect((await send({ ...publish, proof: next.proof })).status).toBe(403)
+})
+
+test('readmission cannot revive a personal grant or change the stored visibility', async () => {
+  const { engine, start, confirm, send } =
+    await administrationDevices(useFixture())
+  async function open() {
+    const { code, proof } = await start('bruno')
+    expect((await confirm(code)).status).toBe(303)
+    return (await send({ action: 'open', proof })).json() as Promise<{
+      proof: string
+      public: boolean
+    }>
+  }
+  const first = await open()
+  expect((await rejoin(engine)).exitCode).toBe(0)
+  const change = { action: 'public', person: 'bruno', value: !first.public }
+  expect((await send({ ...change, proof: first.proof })).status).toBe(403)
+  expect((await open()).public).toBe(first.public)
+})

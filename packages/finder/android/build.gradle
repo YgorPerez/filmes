@@ -1,0 +1,95 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+    id 'org.jetbrains.kotlin.android' version '2.3.0'
+}
+
+android {
+    namespace 'cloud.temestudo.finder'
+    compileSdk 36
+    buildFeatures { buildConfig true }
+    testOptions.unitTests.includeAndroidResources = true
+    defaultConfig {
+        applicationId 'cloud.temestudo.finder'
+        minSdk 24
+        targetSdk 36
+        versionCode 1086
+        versionName '1.2.0-beta.7'
+        buildConfigField 'String', 'ORIGIN', '"https://finder.temestudo.cloud"'
+        manifestPlaceholders = [cleartext: 'false']
+    }
+    signingConfigs {
+        release {
+            def path = System.getenv('FINDER_RELEASE_STORE_FILE')
+            storeFile = path ? file(path) : null
+            storePassword = System.getenv('FINDER_RELEASE_STORE_PASSWORD')
+            keyAlias = System.getenv('FINDER_RELEASE_KEY_ALIAS')
+            keyPassword = System.getenv('FINDER_RELEASE_KEY_PASSWORD')
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            ndk {
+                if (project.hasProperty('finderEmulator')) abiFilters 'x86_64'
+                else abiFilters 'armeabi-v7a', 'arm64-v8a'
+            }
+            if (project.hasProperty('finderFixture')) {
+                applicationIdSuffix '.fixture'
+                buildConfigField 'String', 'ORIGIN', '"http://localhost:5182"'
+                manifestPlaceholders = [cleartext: 'true']
+            }
+        }
+        release {
+            ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-ui:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    implementation 'com.google.zxing:core:3.5.3'
+    implementation 'io.github.react-native-tvos:react-android:0.81.5-2'
+    implementation 'io.github.react-native-tvos:hermes-android:0.81.5-2'
+    testImplementation 'com.squareup.okhttp3:mockwebserver:4.9.2'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}
+
+def bundle = tasks.register('bundleFinder', Exec) {
+    workingDir '..'
+    commandLine 'node_modules/.bin/metro', 'build', 'index.tsx', '--platform', 'android',
+            '--dev', 'false', '--minify', 'true', '--out', 'android/build/generated/finder/index.android'
+    doFirst { file('build/generated/finder').mkdirs() }
+    doLast {
+        copy {
+            from '../../../frontend/src/fonts'
+            include 'archivo-*.ttf', 'archivo-OFL.txt'
+            into 'build/generated/finder/fonts'
+        }
+        providers.exec {
+            workingDir '../../../frontend'
+            commandLine 'pnpm', 'run', 'finder:assets', file('build/generated/finder').absolutePath
+        }.result.get()
+    }
+    doLast { copy { from '../LICENSE', '../NOTICE'; into 'build/generated/finder' } }
+    doLast { java.nio.file.Files.move(file("build/generated/finder/index.android.js").toPath(), file("build/generated/finder/index.android.bundle").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+}
+android.sourceSets.main.assets.srcDir('build/generated/finder')
+tasks.named('preBuild').configure { dependsOn bundle }
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        def signing = android.signingConfigs.release
+        if (!signing.storeFile?.isFile() || !signing.storePassword || !signing.keyAlias || !signing.keyPassword) {
+            throw new GradleException('Finder release requires the original FINDER_RELEASE_* credentials')
+        }
+    }
+}

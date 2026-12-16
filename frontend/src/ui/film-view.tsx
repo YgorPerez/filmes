@@ -83,7 +83,7 @@ import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
 import { RatingScale } from './rating-scale'
-import { FilmWatchForm } from './film-watch'
+import { FilmPlayer, FilmWatchForm } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
 import {
   QueryClientContext,
@@ -1965,6 +1965,20 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
+function FilmPlayback({ page }: { page: FilmPage }) {
+  const { viewer } = page
+  if (!viewer?.playbackPosition) return null
+  return (
+    <FilmPlayer
+      key={page.id}
+      film={page.id}
+      details={page}
+      person={viewer.person}
+      {...viewer.playbackPosition}
+    />
+  )
+}
+
 function FilmView({
   page,
   friends = null,
@@ -1995,6 +2009,7 @@ function FilmView({
           title={page.title}
         />
       )}
+      <FilmPlayback page={page} />
       {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>

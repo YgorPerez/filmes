@@ -386,7 +386,16 @@ export class Anonymizer {
     const normal = text.replace(/\r\n?/gu, '\n')
     const end = normal.indexOf('\n---', 4)
     if (!normal.startsWith('---\n') || end === -1) return body(normal)
-    const front = parseYaml(normal.slice(4, end))
+    let front = parseYaml(normal.slice(4, end))
+    if (
+      path.startsWith('households/') &&
+      isMapping(front) &&
+      front.has('household_login')
+    ) {
+      const safe = new Map(front)
+      safe.delete('household_login')
+      front = safe
+    }
     return formatMarkdown(
       this.value(front, null, free),
       body(normal.slice(end + 4).replace(/^\n+/u, '')),

@@ -1,0 +1,1231 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import {
+  finderClient,
+  phoneAction,
+  afterViewing,
+  updateLibrary,
+  discoveryViewers,
+  screenNavigation,
+} from './client.ts'
+import {
+  playbackLinks,
+  readHandoff,
+  handoffViewing,
+  listenHandoff,
+  playbackTarget,
+} from './handoff.ts'
+
+const profile = {
+  person: 'bruno',
+  name: 'Bruno',
+  playbackProfile: {
+    preferredAudioLanguage: 'pt-BR',
+    fallbackAudioLanguage: 'en',
+    subtitleLanguage: 'pt-BR',
+    autoplay: true,
+    subtitlesOnlyWhenAudioDiffers: true,
+    subtitleSize: 'small',
+    subtitleStyle: 'yellow',
+  },
+}
+
+await test('a paired viewer opens their first populated shelf with their playback preferences', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
+  const client = finderClient(async (path, body) => {
+    if (path === 'perfis') return { profiles: [profile] }
+    if (path === 'prateleiras' && body?.person === 'bruno')
+      return {
+        shelves: [
+          { title: 'Vazia', films: [] },
+          { title: 'Para você', films: [film] },
+        ],
+      }
+    throw new Error('Unexpected device request')
+  })
+  const [viewer] = await client.profiles()
+  assert.deepEqual(viewer, profile)
+  assert.deepEqual(await client.shelf(viewer.person), {
+    title: 'Para você',
+    films: [film],
+  })
+})
+
+await test('a controller waits for the player, never retries and forgets stale state', async () => {
+  const { liveController } = await import('./live.ts')
+  let now = 0
+  const sent: object[] = []
+  const remote = liveController(
+    (frame) => sent.push(frame),
+    () => now,
+  )
+  remote.command(remote.state(), 'pause')
+  assert.deepEqual(sent, [])
+  remote.receive({
+    type: 'state',
+    nonce: 'first',
+    position: 2000,
+    duration: 10000,
+    film: 'tt9000102',
+    playing: true,
+  })
+  remote.command(remote.state(), 'seek', 3000)
+  remote.command(remote.state(), 'pause')
+  assert.deepEqual(sent, [{ type: 'seek', nonce: 'first', position: 3000 }])
+  remote.receive({
+    type: 'state',
+    nonce: 'second',
+    position: 2880,
+    duration: 10000,
+    film: 'tt9000102',
+    playing: true,
+  })
+  assert.equal(remote.state()?.position, 2880)
+  now += 11000
+  remote.command(remote.state(), 'play')
+  assert.equal(remote.state(), undefined)
+  assert.equal(sent.length, 1)
+})
+
+await test('a ready TV accepts one film selection and disconnect clears permission', async () => {
+  const { liveController } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  remote.receive({ type: 'ready', nonce: 'first' })
+  remote.cast({ film: 'tt9000102' })
+  remote.cast({ film: 'tt9000103' })
+  remote.receive({ type: 'ready', nonce: 'second' })
+  remote.receive({ type: 'closed' })
+  remote.cast({ film: 'tt9000103' })
+  assert.deepEqual(sent, [{ type: 'start', film: 'tt9000102', nonce: 'first' }])
+})
+
+await test('returning from Google keeps the code until approval and opens the chosen Casa', async () => {
+  let approved = false
+  const client = finderClient(async (action) => {
+    if (action === 'codigo')
+      return {
+        code: 'ABCDEFGH',
+        url: 'https://finder.example/tv?codigo=ABCDEFGH&celular=sim',
+      }
+    if (action === 'token') return approved ? {} : { status: 'pending' }
+    if (action === 'perfis' && approved)
+      return {
+        household: 'casa-do-bruno',
+        profiles: [{ person: 'bruno', name: 'Bruno' }],
+      }
+    throw Object.assign(new Error('Pair this device'), { code: 'pair' })
+  })
+  const start = await client.challenge()
+  assert.equal(start.kind, 'pair')
+  assert.equal(
+    start.url,
+    'https://finder.example/tv?codigo=ABCDEFGH&celular=sim',
+  )
+  assert.deepEqual(await client.resume(start), start)
+  approved = true
+  assert.deepEqual(await client.resume(start), {
+    kind: 'profiles',
+    target: false,
+    household: 'casa-do-bruno',
+    profiles: [{ person: 'bruno', name: 'Bruno' }],
+  })
+})
+
+await test('returning after expiry offers a fresh challenge', async () => {
+  const client = finderClient(async (action) => {
+    if (action === 'codigo')
+      return {
+        code: 'BCDEFGHJ',
+        url: 'https://finder.example/tv?codigo=BCDEFGHJ&celular=sim',
+      }
+    throw Object.assign(new Error('Pair this device'), { code: 'pair' })
+  })
+  const next = await client.resume({
+    kind: 'pair',
+    code: 'ABCDEFGH',
+    url: 'https://finder.example/tv?codigo=ABCDEFGH&celular=sim',
+  })
+  assert.equal(next.kind, 'pair')
+  assert.equal(next.code, 'BCDEFGHJ')
+})
+
+await test('the film offers the last native position and quality only to its viewer', () => {
+  const state = {
+    person: 'bruno',
+    film: 'tt9000102',
+    position: 72000,
+    resolution: 480,
+  }
+  assert.equal(
+    phoneAction(state, 'bruno', state.film),
+    'Continuar de 1:12 · 480p',
+  )
+  assert.equal(
+    phoneAction(state, 'bruno', state.film, [
+      { id: state.film, title: 'Sal e Ferrugem', position: 12000 },
+    ]),
+    'Continuar de 0:12 · 480p',
+  )
+  assert.equal(
+    phoneAction(state, 'bruno', state.film, []),
+    'Assistir neste celular',
+  )
+  assert.equal(phoneAction(state, 'lara', state.film), 'Assistir neste celular')
+  assert.equal(
+    phoneAction(state, 'bruno', 'tt9000103'),
+    'Assistir neste celular',
+  )
+  assert.equal(
+    phoneAction({ ...state, position: 0 }, 'bruno', state.film),
+    'Assistir neste celular',
+  )
+})
+
+await test('a phone with downloads starts at local profiles without contacting Finder', async () => {
+  const profiles = [{ person: 'bruno', name: 'Bruno' }]
+  const client = finderClient(async (action) => {
+    if (action === 'downloads') return profiles
+    throw new Error('No connection')
+  })
+  assert.deepEqual(await client.startPhone(), { kind: 'downloads', profiles })
+})
+
+await test('opening a local profile only lists films saved for that person', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', quality: 720 }
+  const client = finderClient(async (action, body) => {
+    if (action === 'downloads') return body?.person === 'bruno' ? [film] : []
+    throw new Error('Offline')
+  })
+  assert.deepEqual(await client.library('bruno'), [film])
+  assert.deepEqual(await client.library('iara'), [])
+})
+
+await test('the selected resolution uses Wi-Fi unless the viewer explicitly allows cellular', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', quality: 720 }
+  const profile = { person: 'bruno', name: 'Bruno' }
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    return body
+  })
+  const request = { ...film, household: 'casa-do-bruno' }
+  assert.deepEqual(await client.download(request, [profile]), {
+    ...request,
+    ...profile,
+    cellular: false,
+  })
+  assert.deepEqual(await client.download(request, [profile], true), {
+    ...request,
+    ...profile,
+    cellular: true,
+  })
+})
+
+await test('a group download belongs only to the first selected profile', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', quality: 720 }
+  const viewers = [
+    { person: 'iara', name: 'Iara' },
+    { person: 'bruno', name: 'Bruno' },
+  ]
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    return body
+  })
+  const request = { ...film, household: 'casa-do-bruno' }
+  assert.deepEqual(await client.download(request, viewers), {
+    ...request,
+    ...viewers[0],
+    cellular: false,
+  })
+})
+
+await test('a revoked phone still offers local playback before another account can pair', async () => {
+  const profiles = [{ person: 'bruno', name: 'Bruno' }]
+  const client = finderClient(async (action) => {
+    if (action === 'downloads') return profiles
+    if (action === 'perfis')
+      throw Object.assign(new Error('Revoked'), { code: 'pair' })
+    throw new Error('Unexpected pairing')
+  })
+  assert.deepEqual(await client.onlinePhone(), {
+    kind: 'downloads',
+    profiles,
+    revoked: true,
+  })
+})
+
+await test('a viewer can find a show, get no matches or retry a failed search', async () => {
+  const show = { id: 'tt9050701', title: 'Vila Serena', kind: 'show' }
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'buscar')
+    assert.equal(body?.person, 'bruno')
+    if (body?.query === 'offline') throw new Error('offline')
+    return { films: body?.query === 'Vila' ? [show] : [] }
+  })
+  assert.deepEqual(await client.search('bruno', ' Vila '), [show])
+  assert.deepEqual(await client.search('bruno', 'zzzz'), [])
+  await assert.rejects(client.search('bruno', 'offline'), /offline/)
+})
+
+await test('additional nonempty shelves keep their order and cast titles', async () => {
+  const film = {
+    id: 'tt9000102',
+    title: 'Maré Baixa',
+    backdrop: 'https://fixture.test/art.jpg',
+  }
+  const more = [
+    { title: 'Da sua lista', films: [film] },
+    { title: 'Clássicos', films: [{ id: 'tt9000103', title: 'Fim' }] },
+  ]
+  const client = finderClient(async () => ({
+    shelves: [
+      { title: 'Para você', films: [{ id: 'tt9000101', title: 'Outro' }] },
+      { title: 'Vazia', films: [] },
+      ...more,
+    ],
+  }))
+  const shelf = await client.shelf('bruno')
+  assert.ok(shelf)
+  assert.deepEqual(shelf.rows, more)
+  assert.deepEqual(afterViewing({ shelf }, film.id).film, film)
+})
+
+await test('the active profile can continue films without losing the regular shelf', async () => {
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem', position: 15000 }
+  const show = { kind: 'show', id: 'tt9050701', title: 'Vila Serena' }
+  const client = finderClient(async (_, body) => ({
+    unfinished: body?.person === 'bruno' ? [film] : [],
+    shelves: [
+      { title: 'Para você', films: [{ id: 'tt9000101', title: 'Outro' }] },
+      { title: 'Séries para você', films: [show] },
+    ],
+  }))
+  const shelf = await client.shelf('bruno')
+  assert.equal(shelf?.title, 'Para você')
+  assert.ok(shelf)
+  assert.deepEqual(shelf.unfinished, [film])
+  assert.equal(afterViewing({ shelf }, film.id).film, film)
+  assert.deepEqual(shelf?.series, [show])
+  assert.deepEqual((await client.shelf('iara'))?.unfinished, [])
+})
+
+await test('Android opens only a Finder title or complete episode, never a supplied media URL', async () => {
+  assert.deepEqual(readHandoff('finder://play/tt9000102'), {
+    film: 'tt9000102',
+  })
+  assert.deepEqual(readHandoff('finder://play/tt9000102/2/7'), {
+    film: 'tt9000102',
+    season: 2,
+    episode: 7,
+  })
+  for (const tail of [
+    '/2',
+    '/0/7',
+    '/2/0',
+    '?url=https://example.org',
+    '#extra',
+  ])
+    assert.equal(readHandoff('finder://play/tt9000102' + tail), null)
+})
+
+await test('Android hands Finder the episode id and VLC only the authorized clip', async () => {
+  const links = playbackLinks(
+    { film: 'tt9000102', season: 2, episode: 7 },
+    'https://media.example/clip.webm?signature=123',
+    'Android',
+    'https://finder.temestudo.cloud/filme/tt9000102',
+  )
+  assert.equal(
+    links[0].href,
+    'intent://play/tt9000102/2/7#Intent;scheme=finder;package=cloud.temestudo.finder;S.browser_fallback_url=https%3A%2F%2Ffinder.temestudo.cloud%2Ffilme%2Ftt9000102%23player;end',
+  )
+  assert.match(
+    links[1].href,
+    /^intent:\/\/media.example\/clip.webm\?signature=123#Intent;scheme=https;type=video\/\*;package=org.videolan.vlc;/,
+  )
+})
+
+await test('TV browsers keep VLC without offering the phone-only Finder handler', () => {
+  const links = (agent: string) =>
+    playbackLinks(
+      { film: 'tt9000102' },
+      'https://media.example/clip',
+      agent,
+      'https://localhost/filme',
+    )
+  for (const agent of [
+    'Linux; Android TV 12',
+    'Android 11; Smart-TV',
+    'Android 9; AFTMM Build/PS',
+    'Android 11; Fire TV Stick',
+    'Android 9; Silk/115.1 like Chrome',
+    'Linux; Silk/102.1',
+  ]) {
+    assert.deepEqual(
+      links(agent).map((link) => link.label),
+      ['Abrir no VLC'],
+    )
+  }
+  assert.match(
+    links('Linux; Android 14; Pixel 7 Mobile')[0].href,
+    /^intent:\/\/play\/tt9000102#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;/,
+  )
+})
+
+await test('the player hands off only the show and selected ordinals', () => {
+  const props = {
+    film: 'tt9000102',
+    episode: { season: 2, episode: 7, code: 'T2E7' },
+    household: 'private',
+  }
+  assert.deepEqual(playbackTarget(props), {
+    film: props.film,
+    season: 2,
+    episode: 7,
+  })
+  assert.deepEqual(playbackTarget({ film: props.film }), { film: props.film })
+})
+
+await test('only a unique catalog episode for the selected profile reaches the player', async () => {
+  const target = { film: 'tt9000102', season: 2, episode: 7 }
+  const entry = {
+    episode: 'tt9000700',
+    season: 2,
+    number: 7,
+    code: 'T2E7',
+    title: 'Fim',
+  }
+  const client = finderClient(async () => {
+    throw new Error('Unexpected request')
+  })
+  const play = (episodes: (typeof entry)[]) =>
+    handoffViewing(
+      target,
+      'casa',
+      [profile],
+      finderClient(async (action, body) => {
+        assert.equal(action, 'episodios')
+        assert.deepEqual(body, { person: profile.person, show: target.film })
+        return { show: target.film, episodes }
+      }),
+    )
+  const film = {
+    film: target.film,
+    household: 'casa',
+    attendees: [profile.person],
+    chooser: profile.person,
+    films: [],
+    playbackProfile: profile.playbackProfile,
+  }
+  assert.deepEqual(
+    await handoffViewing({ film: target.film }, 'casa', [profile], client),
+    film,
+  )
+  assert.deepEqual(await play([{ ...entry, number: 6 }, entry]), {
+    ...film,
+    episode: entry,
+  })
+  for (const entries of [
+    [],
+    [{ ...entry, season: 1 }],
+    [{ ...entry, episode: '' }],
+    [entry, { ...entry, episode: 'tt9000701' }],
+  ])
+    assert.equal(await play(entries), null)
+})
+
+await test('a normal launch keeps the phone startup path, even when Linking fails', async () => {
+  for (const getInitialURL of [
+    async () => null,
+    async () => 'finder://play/invalid',
+    async () => {
+      throw new Error('No intent')
+    },
+  ]) {
+    const targets: ReturnType<typeof readHandoff>[] = []
+    const stop = listenHandoff(
+      { getInitialURL, addEventListener: () => ({ remove() {} }) },
+      (target) => targets.push(target),
+    )
+    await Promise.resolve()
+    stop()
+    assert.deepEqual(targets, [null])
+  }
+})
+
+await test('warm links supersede cold links and survive pairing until profile selection', async () => {
+  let warm: (event: { url: string }) => void = () => assert.fail()
+  const targets: ReturnType<typeof readHandoff>[] = []
+  const links = {
+    addEventListener(_: string, handler: typeof warm) {
+      warm = handler
+      return { remove() {} }
+    },
+    async getInitialURL() {
+      return 'finder://play/tt9000102'
+    },
+  }
+  const stop = listenHandoff(links, (t) => targets.push(t))
+  await Promise.resolve()
+  stop()
+  const close = listenHandoff(links, (t) => targets.push(t))
+  warm({ url: 'finder://play/tt9000103/2/7' })
+  warm({ url: 'finder://play/invalid' })
+  const episode = {
+    episode: 'tt9000700',
+    season: 2,
+    number: 7,
+    code: 'T2E7',
+    title: 'Fim',
+  }
+  let paired = false
+  const client = finderClient(async (action, body) => {
+    if (action === 'codigo')
+      return { url: 'https://finder.example', code: 'ABCDEFGH' }
+    if (action === 'token') {
+      paired = true
+      return { status: 'ok' }
+    }
+    if (action === 'downloads') return []
+    if (!paired) throw { code: 'pair' }
+    if (action === 'episodios') return { show: body?.show, episodes: [episode] }
+    return {
+      profiles: [profile, { ...profile, person: 'iara', name: 'Iara' }],
+      household: 'casa',
+    }
+  })
+  assert.deepEqual(await client.onlinePhone(), { kind: 'login' })
+  const pairing = await client.challenge()
+  assert.equal(pairing.kind, 'pair')
+  const home = await client.resume(pairing)
+  assert.equal(home.kind, 'profiles')
+  assert.deepEqual(targets, [
+    { film: 'tt9000102' },
+    { film: 'tt9000103', season: 2, episode: 7 },
+  ])
+  const target = targets[1]
+  assert.ok(target)
+  const viewing = await handoffViewing(
+    target,
+    home.household,
+    home.profiles,
+    client,
+    home.profiles[1],
+  )
+  assert.deepEqual(viewing, {
+    film: 'tt9000103',
+    household: 'casa',
+    attendees: [profile.person, 'iara'],
+    chooser: 'iara',
+    films: [],
+    playbackProfile: profile.playbackProfile,
+    episode,
+  })
+  const remaining = await handoffViewing(
+    target,
+    home.household,
+    [home.profiles[0]],
+    client,
+    {
+      ...home.profiles[1],
+      playbackProfile: { ...profile.playbackProfile, subtitleSize: 'large' },
+    },
+  )
+  assert.equal(remaining?.chooser, 'bruno')
+  assert.deepEqual(remaining?.playbackProfile, profile.playbackProfile)
+  close()
+})
+
+await test('a controller shows only the prepared source reported by the TV', async () => {
+  const { playbackStatus } = await import('./live.ts')
+  const state = { playing: false, position: 12000, duration: 60000 }
+  assert.equal(playbackStatus(state), 'Em pausa · 0:12 / 1:00')
+  assert.equal(
+    playbackStatus({ ...state, source: 3 }),
+    'Em pausa · 0:12 / 1:00 · Fonte 3',
+  )
+})
+
+await test('discovery combines genres, excludes one and clears the query for a fresh page', async () => {
+  const { DiscoveryFilters } = await import('./discovery.ts')
+  const groups = [
+    {
+      key: 'genero',
+      exclude: 'sem-genero',
+      title: 'Gênero',
+      options: [
+        { value: 'Drama', label: 'Drama' },
+        { value: 'Comedy', label: 'Comédia' },
+      ],
+    },
+  ]
+  let filters: Record<string, string> = { q: 'Mar', cursor: 'page2' }
+  const choose = (label: string) => {
+    const choices = new Map<string, () => void>()
+    void DiscoveryFilters({
+      groups,
+      filters,
+      change: (next) => {
+        filters = next
+      },
+      active: 'genero',
+      open: () => {},
+      button: (_key, text, action, _on, state) => {
+        choices.set(state ? text + ':' + state : text, action)
+        return null
+      },
+    })
+    assert.ok(choices.has(label), label)
+    choices.get(label)!()
+  }
+  choose('Drama:none')
+  choose('Comédia:none')
+  assert.deepEqual(filters, { q: 'Mar', genero: 'Drama,Comedy' })
+  choose('Drama:include')
+  assert.deepEqual(filters, {
+    q: 'Mar',
+    genero: 'Comedy',
+    'sem-genero': 'Drama',
+  })
+  const client = finderClient(async (path, body) => {
+    assert.equal(path, 'explorar')
+    assert.deepEqual(body, { person: 'iara', filters })
+    return { films: [], total: 0, next: null, groups }
+  })
+  assert.equal((await client.explore('iara', filters)).total, 0)
+  choose('Drama:exclude')
+  assert.deepEqual(filters, { q: 'Mar', genero: 'Comedy' })
+  choose('Limpar filtros')
+  assert.deepEqual(filters, {})
+})
+
+await test('discovery distinguishes provisional results and uncounted streaming pages', async () => {
+  const { discoveryStatus } = await import('./discovery.ts')
+  const page = {
+    films: [],
+    groups: [],
+    total: null,
+    next: 'more',
+    computing: true,
+    warnings: ['Serviço indisponível'],
+  }
+  const client = finderClient(async () => page)
+  const status = discoveryStatus(
+    await client.explore('bruno', { servico: '8' }),
+  )
+  assert.equal(status.title, 'Nenhum resultado até aqui')
+  assert.match(status.notice, /Calculando.*mais votados/)
+  assert.match(status.notice, /Serviço indisponível/)
+  assert.equal(
+    discoveryStatus({ ...page, films: [{ id: 'tt1', title: 'Mar' }] }).title,
+    'Resultados',
+  )
+})
+
+await test('group discovery starts unseen and drops the opt-out when leaving the group', async () => {
+  const { DiscoveryFilters } = await import('./discovery.ts')
+  let filters: Record<string, string> = { grupo: 'iara' }
+  const render = () => {
+    const buttons = new Map<string, { press: () => void; selected: boolean }>()
+    void DiscoveryFilters({
+      groups: [
+        {
+          key: 'grupo',
+          title: 'Assistir com',
+          options: [{ value: 'iara', label: 'Iara' }],
+        },
+        { key: 'visto', title: 'Já vi?', options: [] },
+      ],
+      filters,
+      active: 'grupo',
+      open: () => {},
+      change: (next) => {
+        filters = next
+      },
+      button: (key, _label, press, selected) => {
+        buttons.set(key, { press, selected })
+        return null
+      },
+    })
+    return buttons
+  }
+  const unseen = render().get('visto')!
+  assert.equal(unseen.selected, true)
+  unseen.press()
+  assert.equal(render().get('visto')!.selected, false)
+  assert.equal(filters.visto, 'todos')
+  render().get('grupo:iara')!.press()
+  assert.deepEqual(filters, {})
+})
+
+await test('an unpaired installation can enter a Casa before requesting a QR challenge', async () => {
+  const membershipUrl =
+    'https://finder.temestudo.cloud/casas/casa-do-bruno#membros'
+  let installed = false
+  const client = finderClient(async (action, body) => {
+    if (action === 'downloads') return []
+    if (action === 'entrar') {
+      assert.deepEqual(body, {
+        identifier: 'sala-azul',
+        password: ' uma senha comprida ',
+      })
+      installed = true
+      return {}
+    }
+    assert.equal(action, 'perfis')
+    if (!installed) throw Object.assign(new Error(), { code: 'pair' })
+    return {
+      household: 'casa-do-bruno',
+      profiles: [{ person: 'iara', name: 'Iara' }],
+      id: '1234abcd',
+      membershipUrl,
+    }
+  })
+  assert.deepEqual(await client.home(), { kind: 'login' })
+  assert.deepEqual(await client.startPhone(), { kind: 'login' })
+  assert.deepEqual(await client.signIn('sala-azul', ' uma senha comprida '), {
+    kind: 'profiles',
+    target: false,
+    household: 'casa-do-bruno',
+    profiles: [{ person: 'iara', name: 'Iara' }],
+    id: '1234abcd',
+    membershipUrl,
+  })
+})
+
+await test('discovery keeps the primary playback profile when the group changes or clears', async () => {
+  const client = finderClient(async () => ({
+    profiles: [
+      { person: 'iara', name: 'Iara' },
+      {
+        person: 'bruno',
+        name: 'Bruno',
+        playbackProfile: { subtitleSize: 'small' },
+      },
+      { person: 'vera', name: 'Vera' },
+    ],
+  }))
+  const profiles = await client.profiles()
+  const [iara, bruno, vera] = profiles
+  assert.deepEqual(discoveryViewers(bruno, profiles, { grupo: 'iara' }), [
+    bruno,
+    iara,
+  ])
+  assert.deepEqual(discoveryViewers(bruno, profiles, { grupo: 'vera' }), [
+    bruno,
+    vera,
+  ])
+  assert.deepEqual(discoveryViewers(bruno, profiles, {}), [bruno])
+})
+
+await test('a group opens its own recommendations and records one rating per chosen viewer', async () => {
+  const attendees = ['iara', 'bruno']
+  const film = { id: 'tt9000102', title: 'Sal e Ferrugem' }
+  const client = finderClient(async (action, body) => {
+    if (action === 'sessao') {
+      assert.deepEqual(body, { attendees })
+      return { session: 'fixture', films: [film] }
+    }
+    assert.equal(action, 'assistida')
+    assert.deepEqual(body, {
+      film: film.id,
+      viewers: [
+        { person: 'iara', rating: 9 },
+        { person: 'bruno', rating: 6 },
+      ],
+    })
+    return { watched: '2026-11-20' }
+  })
+  assert.deepEqual((await client.group(attendees)).films, [film])
+  await client.watched(film.id, attendees, { bruno: 6, iara: 9 })
+})
+
+await test('only an approved receiver gets the TV controls', async () => {
+  for (const target of [false, true]) {
+    const client = finderClient(async () => ({
+      household: 'casa-do-bruno',
+      profiles: [],
+      target,
+    }))
+    const screen = await client.home()
+    assert.equal(screen.kind, 'profiles')
+    assert.equal(screen.target, target)
+  }
+})
+
+await test('a refused password stays on the Casa form without requesting a pairing code', async () => {
+  const client = finderClient(async (action) => {
+    assert.equal(action, 'entrar')
+    throw Object.assign(new Error(), { code: 'pair' })
+  })
+  assert.deepEqual(await client.signIn('sala', 'incorreta'), {
+    kind: 'login',
+    refused: true,
+  })
+})
+
+await test('Back from a cast outside the TV search keeps the catalog title and local cards', () => {
+  const film = { id: 'tt9000104', title: 'As Horas Lentas', year: 2021 }
+  const cast = { id: 'tt9000102', title: 'Maré Baixa' }
+  const screen = {
+    film,
+    search: { query: 'Horas', films: [film] },
+    shelf: { title: 'TV', films: [] },
+  }
+  const next = afterViewing(screen, cast.id, cast.title)
+  assert.deepEqual(next, { ...screen, film: cast })
+  assert.equal(afterViewing(next, film.id).film, film)
+  const card = { ...cast, year: 2015 }
+  const shelf = { ...screen.shelf, films: [card] }
+  assert.equal(
+    afterViewing({ ...screen, shelf }, cast.id, cast.title).film,
+    card,
+  )
+})
+
+await test('a replacement on the TV changes the rated film and keeps the TV viewers', async () => {
+  const a = { id: 'tt9000102', title: 'A' }
+  const b = { id: 'tt9000103', title: 'B' }
+  const screen = {
+    film: a,
+    viewers: ['iara', 'bruno'],
+    shelf: { title: 'TV', films: [a, b] },
+  }
+  const next = afterViewing(screen, b.id)
+  assert.equal(next.film, b)
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'assistida')
+    assert.deepEqual(body, {
+      film: b.id,
+      viewers: [{ person: 'iara' }, { person: 'bruno', rating: 8 }],
+    })
+  })
+  await client.watched(next.film.id, next.viewers, { bruno: 8 })
+  assert.deepEqual(afterViewing(screen, 'tt9000104').film, {
+    id: 'tt9000104',
+    title: 'tt9000104',
+  })
+})
+
+await test('a viewer can open the series shelf and choose a season by its catalog number', async () => {
+  const show = { kind: 'show', id: 'tt9050701', title: 'Vila Serena' }
+  const episode = {
+    season: 2,
+    number: 1,
+    episode: 'tt9050713',
+    code: 'T2E1',
+    title: 'Inverno',
+  }
+  const client = finderClient(async (action, body) => {
+    if (body?.person !== 'iara') throw new Error('Wrong profile')
+    if (action === 'prateleiras')
+      return {
+        shelves: [
+          { title: 'Para você', films: [{ id: 'tt9000301' }] },
+          { title: 'Séries para você', films: [show] },
+        ],
+      }
+    if (action === 'episodios' && body.show === show.id)
+      return { show: show.id, episodes: [episode] }
+    throw new Error('Unexpected device request')
+  })
+  assert.deepEqual((await client.shelf('iara'))?.series, [show])
+  assert.deepEqual(await client.seasons('iara', show.id), [
+    { number: 2, episodes: [episode] },
+  ])
+})
+
+await test('only unambiguous episode numbers can reach the resolver', async () => {
+  const show = 'tt9050701'
+  const first = { episode: 'tt9050713', season: 2, number: 1 }
+  const adjacent = { episode: 'tt9050714', season: 2, number: 2 }
+  const previous = { episode: 'tt9050702', season: 1, number: 1 }
+  const client = finderClient(async () => ({
+    show,
+    episodes: [
+      previous,
+      first,
+      adjacent,
+      { ...first, episode: 'tt9050799' },
+      adjacent,
+    ],
+  }))
+  assert.deepEqual(await client.seasons('iara', show), [
+    { number: 1, episodes: [previous] },
+    { number: 2, episodes: [adjacent] },
+  ])
+})
+
+await test('a locked viewer submits the PIN only to unlock, never in group requests', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, data) => {
+    calls.push([action, data])
+    return { films: [] }
+  })
+  await client.unlock('iara', '0042')
+  await client.group(['iara', 'teo'])
+  assert.deepEqual(calls, [
+    ['desbloquear', { person: 'iara', pin: '0042' }],
+    ['sessao', { attendees: ['iara', 'teo'] }],
+  ])
+})
+
+await test('shared discovery excludes private lists and keeps individual filters out of group requests', async () => {
+  const { discoverySearch } = await import('./filter-query.ts')
+  const filters = {
+    genero: 'Drama',
+    ordem: 'prevista',
+    visto: 'sim',
+    lista: 'sim',
+    q: 'Farol',
+    ano: 'este',
+  }
+  const shared = { ...filters, lista_id: '0123456789' }
+  assert.deepEqual(discoverySearch(shared), filters)
+  assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
+    genero: 'Drama',
+  })
+})
+
+await test('the picker queues an episode or its season for the first group viewer', async () => {
+  const show = {
+    id: 'tt9050701',
+    title: 'Vila Serena',
+    household: 'casa-do-bruno',
+  }
+  const profile = { person: 'bruno', name: 'Bruno' }
+  const viewers = [profile, { person: 'iara', name: 'Iara' }]
+  const episodes = [
+    {
+      episode: 'tt9050713',
+      season: 2,
+      number: 1,
+      code: 'T2E1',
+      title: 'Inverno',
+    },
+    {
+      episode: 'tt9050714',
+      season: 2,
+      number: 2,
+      code: 'T2E2',
+      title: 'O Farol',
+    },
+  ]
+  const client = finderClient(async (action, body) => {
+    if (action === 'episodios') return { show: show.id, episodes }
+    assert.equal(action, 'download')
+    return body
+  })
+  const [season] = await client.seasons(profile.person, show.id)
+  const first = {
+    id: 'tt9050713',
+    season: 2,
+    number: 1,
+    title: 'Vila Serena · T2E1 · Inverno',
+  }
+  const second = {
+    id: 'tt9050714',
+    season: 2,
+    number: 2,
+    title: 'Vila Serena · T2E2 · O Farol',
+  }
+  assert.deepEqual(
+    await client.downloadEpisodes(viewers, show, season.episodes, 720),
+    {
+      ...profile,
+      household: show.household,
+      show: show.id,
+      quality: 720,
+      cellular: false,
+      episodes: [first, second],
+    },
+  )
+  assert.deepEqual(
+    await client.downloadEpisodes(
+      viewers,
+      show,
+      [season.episodes[1]],
+      1080,
+      true,
+    ),
+    {
+      ...profile,
+      household: show.household,
+      show: show.id,
+      quality: 1080,
+      cellular: true,
+      episodes: [second],
+    },
+  )
+})
+
+await test('an open library drops pending episodes on revocation and accepts retries only for its profile', async () => {
+  const saved = { id: 'tt9050713', title: 'Inverno', quality: 720 }
+  const next = {
+    id: 'tt9050714',
+    title: 'O Farol',
+    quality: 720,
+    progress: 'queued',
+  }
+  const films = [saved, next]
+  const failed = [saved, { ...next, progress: 'failed' }]
+  assert.deepEqual(updateLibrary('bruno', films, { revoked: true }), [saved])
+  const event = { person: 'bruno', films: failed }
+  assert.deepEqual(updateLibrary('iara', films, event), films)
+  const visible = updateLibrary('bruno', films, event)
+  assert.deepEqual(visible, failed)
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'download')
+    assert.deepEqual(body, { person: 'bruno', retry: next.id })
+    return {}
+  })
+  await client.retry('bruno', visible[1].id)
+})
+
+await test('the Downloads PIN opens only the local library', async () => {
+  const client = finderClient(async (action, body) => {
+    assert.equal(action, 'downloads')
+    assert.deepEqual(body, { person: 'iara', pin: '0042' })
+    return {}
+  })
+  await client.unlockDownloads('iara', '0042')
+})
+
+await test('late download completion cannot replace a newer playback handoff', async () => {
+  const navigation = screenNavigation()
+  const shown: string[] = []
+  const library = async () => {
+    shown.push('library')
+  }
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const download = navigation.afterDownload(() => pending, library)
+  const current = navigation.begin()
+  finish()
+  await download
+  assert.deepEqual(shown, [])
+  assert.equal(current(), true)
+  await navigation.afterDownload(async () => {}, library)
+  assert.deepEqual(shown, ['library'])
+})
+
+await test('Continue watching names an episode even before the first second of a new season', async () => {
+  const { resumeLabel } = await import('./live.ts')
+  const item = { title: 'Estação Norte', episode: { code: 'T2E1' } }
+  assert.equal(resumeLabel({ ...item, position: 0 }), 'Estação Norte · T2E1')
+  assert.equal(
+    resumeLabel({ ...item, position: 23000 }),
+    'Estação Norte · T2E1 · 0:23',
+  )
+})
+
+await test('Back, background and inactivity each leave administration once, while foreground keeps it open', async () => {
+  const { administrationExit } = await import('./client.ts')
+  for (const reason of ['back', 'background', 'timeout'] as const) {
+    let exits = 0
+    const hooks = administrationExit(() => exits++)
+    hooks.state('active')
+    assert.equal(exits, 0)
+    if (reason === 'back') assert.equal(hooks.back(), true)
+    if (reason === 'background') hooks.state('background')
+    if (reason === 'timeout') hooks.timeout()
+    assert.equal(exits, 1)
+    hooks.state('inactive')
+    hooks.timeout()
+    assert.equal(exits, 1)
+  }
+})
+
+await test('disconnecting this device and rotating its shared password return straight to login', async () => {
+  const client = finderClient(async (path) => {
+    assert.equal(path, 'administrar')
+    return { saved: true, signedOut: true }
+  })
+  for (const action of ['login', 'disconnect']) {
+    assert.deepEqual(await client.administer({ action }), { kind: 'login' })
+  }
+})
+
+await test('a delayed Conta confirmation cannot use a new grant after leaving the device screen', async () => {
+  const { administrationExit } = await import('./client.ts')
+  for (const event of ['back', 'background', 'timeout', 'exit'] as const) {
+    let exits = 0
+    const session = administrationExit(() => exits++)
+    const commands: string[] = []
+    const confirm = () => {
+      if (session.active()) commands.push('history')
+    }
+    confirm()
+    if (event === 'background') session.state('background')
+    else session[event]()
+    session.state('active')
+    confirm()
+    session.exit()
+    assert.deepEqual(commands, ['history'])
+    assert.equal(exits, 1)
+  }
+})
+
+await test('confirmation survives a new sample but cannot replace a different generation', async () => {
+  const { liveController } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((m) => sent.push(m))
+  const state = {
+    type: 'state' as const,
+    film: 'tt9000102',
+    playing: true,
+    position: 5000,
+    duration: 60000,
+    generation: 2,
+    nonce: 'a',
+  }
+  const target = {
+    film: 'tt9050703',
+    item: {
+      season: 2,
+      number: 1,
+      episode: 'tt9050733',
+      code: 'T2E1',
+      title: 'Linha Nova',
+    },
+    title: 'Estação Norte',
+  }
+  remote.receive(state)
+  const confirm = remote.cast(target)
+  assert.deepEqual(sent, [])
+  remote.receive({ ...state, generation: 3, nonce: 'b' })
+  confirm?.()
+  assert.deepEqual(sent, [])
+  const replace = remote.cast(target)
+  remote.receive({ ...state, generation: 3, nonce: 'c' })
+  replace?.()
+  replace?.()
+  assert.deepEqual(sent, [
+    {
+      type: 'replace',
+      nonce: 'c',
+      film: target.film,
+      season: 2,
+      episode: 1,
+      episodeId: 'tt9050733',
+    },
+  ])
+})
+
+await test('buttons from the previous title cannot spend the new nonce', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const first = {
+    type: 'state' as const,
+    film: 'tt9000102',
+    generation: 1,
+    nonce: 'a',
+    playing: true,
+    position: 2000,
+    duration: 60000,
+  }
+  remote.receive(first)
+  const advance = playbackButtons(first, remote)[2]!
+  const second = { ...first, film: 'tt9000101', generation: 2, nonce: 'b' }
+  remote.receive(second)
+  advance.run()
+  assert.deepEqual(sent, [])
+  playbackButtons(second, remote)[2]!.run()
+  assert.deepEqual(sent, [{ type: 'seek', position: 12000, nonce: 'b' }])
+})
+
+await test('an episode replacement can be confirmed during the next offer', async () => {
+  const { liveController } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const first = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    episodeId: 'tt9050713',
+    generation: 1,
+    nonce: 'a',
+    playing: true,
+    position: 2000,
+    duration: 60000,
+  }
+  remote.receive(first)
+  const confirm = remote.cast({ film: 'tt9000102' })
+  remote.receive({ ...first, playing: false, countdown: true, nonce: 'b' })
+  confirm?.()
+  assert.deepEqual(sent, [{ type: 'replace', film: 'tt9000102', nonce: 'b' }])
+})
+
+await test('remote offers cancellation only during countdown and spends the next command once', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const state = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    playing: false,
+    position: 60000,
+    duration: 60000,
+    nonce: 'end',
+    countdown: true,
+  }
+  remote.receive(state)
+  const buttons = playbackButtons(state, remote)
+  assert.deepEqual(
+    buttons.map((b) => b.label),
+    ['Cancelar contagem', 'Próximo episódio'],
+  )
+  buttons[0].run()
+  remote.receive({ ...state, nonce: 'manual', countdown: false })
+  const manual = playbackButtons({ ...state, countdown: false }, remote)
+  assert.deepEqual(
+    manual.map((b) => b.label),
+    ['Próximo episódio'],
+  )
+  manual[0].run()
+  manual[0].run()
+  assert.deepEqual(sent, [
+    { type: 'cancel', nonce: 'end' },
+    { type: 'next', nonce: 'manual' },
+  ])
+})
+
+await test('stale buttons leave the same episode’s new controls usable', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const playing = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    episodeId: 'tt9050713',
+    generation: 1,
+    playing: true,
+    position: 2000,
+    duration: 60000,
+    nonce: 'playback',
+  }
+  const offer = { ...playing, playing: false, countdown: true, nonce: 'offer' }
+  const manual = { ...offer, countdown: false, nonce: 'manual' }
+  remote.receive(playing)
+  const buttons = playbackButtons(playing, remote)
+  remote.receive(offer)
+  const [cancel, next] = playbackButtons(offer, remote)
+  buttons[1]!.run()
+  buttons[2]!.run()
+  assert.deepEqual(sent, [])
+  cancel!.run()
+  assert.deepEqual(sent, [{ type: 'cancel', nonce: 'offer' }])
+
+  remote.receive(manual)
+  cancel!.run()
+  playbackButtons(manual, remote)[0]!.run()
+  assert.deepEqual(sent.slice(1), [{ type: 'next', nonce: 'manual' }])
+
+  remote.receive({ ...playing, nonce: 'resumed' })
+  cancel!.run()
+  next!.run()
+  buttons[1]!.run()
+  assert.deepEqual(sent.slice(2), [{ type: 'pause', nonce: 'resumed' }])
+})

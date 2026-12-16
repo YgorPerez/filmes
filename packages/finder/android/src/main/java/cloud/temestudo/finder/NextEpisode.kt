@@ -1,0 +1,108 @@
+package cloud.temestudo.finder
+
+import android.app.Activity
+import android.os.Handler
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** One main-thread action shared by the timer, TV keys, controller and touch. */
+internal class NextEpisode(private val activity: Activity, private val main: Handler, private val report: () -> Unit) {
+    private val root get() = activity.findViewById<FrameLayout>(android.R.id.content)
+    private var panel: LinearLayout? = null
+    private var advance: (() -> Unit)? = null
+    private var cancel: (() -> Unit)? = null
+    private var tick: Runnable? = null
+    val offered get() = advance != null
+    val counting get() = tick != null
+
+    fun show(code: String, autoplay: Boolean, play: () -> Unit) {
+        clear()
+        advance = play
+        val title = TextView(activity).apply {
+            setTextColor(-1)
+            textSize = 22f
+            gravity = Gravity.CENTER
+            typeface = cinemaFont("archivo-condensed-latin-800")
+            setPadding(0, 0, 0, dp(14))
+        }
+        val now = Button(activity).apply {
+            text = "Reproduzir agora $code"
+            cinemaStyle(true)
+            setOnClickListener { start() }
+        }
+        val stop = Button(activity).apply {
+            text = "Cancelar"
+            cinemaStyle()
+            setOnClickListener { cancelCountdown() }
+        }
+        panel = LinearLayout(activity).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xee130c10.toInt())
+            setPadding(dp(16), dp(20), dp(16), dp(16))
+            addView(title)
+            addView(LinearLayout(activity).apply {
+                gravity = Gravity.CENTER
+                val config = resources.configuration
+                if (config.screenWidthDp < 480 || config.fontScale > 1.2f) {
+                    orientation = LinearLayout.VERTICAL
+                    now.setSingleLine(false)
+                    now.minHeight = dp(48)
+                    now.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) }
+                    stop.layoutParams = LinearLayout.LayoutParams(-2, dp(48))
+                }
+                addView(stop)
+                addView(now)
+            })
+            root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        cancel = {
+            title.text = "Próximo episódio · $code"
+            stop.visibility = View.GONE
+            now.requestFocus()
+        }
+        if (!autoplay) return cancelCountdown()
+        stop.requestFocus()
+        val deadline = android.os.SystemClock.uptimeMillis() + 10000
+        var seconds = 10
+        tick = object : Runnable {
+            override fun run() {
+                if (tick !== this) return
+                if (seconds == 0) return start()
+                title.text = "Próximo episódio em ${seconds--} s · $code"
+                main.postAtTime(this, deadline - seconds * 1000L)
+            }
+        }
+        tick?.run()
+        report()
+    }
+
+    fun cancelCountdown() {
+        stopTimer()
+        cancel?.invoke()
+        report()
+    }
+
+    fun start() {
+        val play = advance ?: return
+        clear()
+        play()
+    }
+
+    private fun stopTimer() {
+        tick?.let { main.removeCallbacks(it) }
+        tick = null
+    }
+
+    fun clear() {
+        stopTimer()
+        panel?.let { root.removeView(it) }
+        panel = null
+        advance = null
+        cancel = null
+    }
+}

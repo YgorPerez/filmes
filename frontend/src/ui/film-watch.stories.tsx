@@ -1,0 +1,27 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { FilmPlayer } from './film-watch'
+import { light } from './ds/theme-decorators'
+
+const meta = {
+  title: 'Finder/Film player',
+  component: FilmPlayer,
+  decorators: [light],
+  args: {
+    household: 'casa-do-bruno',
+    person: 'bruno',
+    film: 'tt9000102',
+    position: 0,
+    profile: {
+      preferredAudioLanguage: 'pt-BR',
+      fallbackAudioLanguage: 'en',
+      subtitleLanguage: 'pt-BR',
+      autoplay: true,
+      subtitlesOnlyWhenAudioDiffers: true,
+      subtitleSize: 'medium',
+      subtitleStyle: 'white',
+    },
+  },
+} satisfies Meta<typeof FilmPlayer>
+export default meta
+export const Start: StoryObj<typeof meta> = {}
+export const Resume: StoryObj<typeof meta> = { args: { position: 15000 } }

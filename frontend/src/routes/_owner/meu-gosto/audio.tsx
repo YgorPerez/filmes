@@ -4,6 +4,7 @@ import type { PlaybackProfile, PlaybackProfileJson } from '@filmes/engine'
 import { audioProfileSubmit } from '#/content/people-mutations'
 import { AUDIO_PROFILE_ACTION, personPath } from '#/content/paths'
 import { Alert, PlainNotice } from '#/ui/ds/notice'
+import { buttonClass } from '#/ui/ds/button-class'
 import { Screen } from '#/ui/ds/page-head'
 import { Section, SelectField, Submit } from '#/ui/person-parts'
 import { ValidatedForm } from '#/ui/post-form'
@@ -14,7 +15,12 @@ export const Route = createFileRoute('/_owner/meu-gosto/audio')({
       typeof search.pessoa === 'string' && search.pessoa !== ''
         ? search.pessoa
         : undefined,
-    feito: search.feito === 'salvo' ? ('salvo' as const) : undefined,
+    feito:
+      search.feito === 'pin' || search.feito === 'removido'
+        ? search.feito
+        : search.feito === 'salvo'
+          ? ('salvo' as const)
+          : undefined,
     erro:
       typeof search.erro === 'string' && search.erro !== ''
         ? search.erro
@@ -31,7 +37,7 @@ function AudioProfileRoute() {
     <AudioProfilePage
       profile={Route.useLoaderData()}
       other={pessoa !== undefined}
-      done={feito !== undefined}
+      done={feito === 'salvo'}
       refusal={erro !== undefined}
     />
   )
@@ -95,7 +101,7 @@ function AudioProfilePage({
   return (
     <Screen
       title={title}
-      lead="O Finder TV usa estas preferências quando escolhe o áudio e as legendas para você."
+      lead="Suas preferências valem no navegador, no celular e na TV."
       back={back}
     >
       {done && <PlainNotice>Preferências salvas.</PlainNotice>}
@@ -112,6 +118,7 @@ function AudioProfilePage({
       >
         {(busy) => (
           <>
+            <EpisodeSection values={values} />
             <AudioSection values={values} />
             <SubtitleSection values={values} />
             <Submit variant="primary" disabled={busy}>
@@ -120,7 +127,29 @@ function AudioProfilePage({
           </>
         )}
       </ValidatedForm>
+      <PinSettings profile={profile} />
     </Screen>
+  )
+}
+
+function EpisodeSection({ values }: { values: PlaybackProfile }) {
+  return (
+    <Section
+      id="episodios"
+      title="Episódios"
+      lead="Você tem 10 segundos para cancelar antes de começar o próximo episódio."
+    >
+      <label className="flex items-start gap-3 text-body text-ink">
+        <input
+          type="checkbox"
+          name="reproducao-automatica"
+          value="sim"
+          defaultChecked={values.autoplay}
+          className="mt-1 size-5 shrink-0 accent-ink"
+        />
+        Reproduzir o próximo episódio automaticamente
+      </label>
+    </Section>
   )
 }
 
@@ -202,4 +231,52 @@ function headOf(profile: PlaybackProfileJson | null, other: boolean) {
     title: `Áudio e legendas de ${name}`,
     back: { href: personPath(person, false), label: name },
   }
+}
+
+function PinSettings({ profile }: { profile: PlaybackProfileJson }) {
+  const { feito } = Route.useSearch()
+  return (
+    <Section
+      id="pin"
+      title="PIN do perfil"
+      lead="No acesso compartilhado, o Finder pede quatro dígitos para abrir este perfil. Você pode trocar o PIN aqui."
+    >
+      {feito === 'pin' && <PlainNotice>PIN atualizado.</PlainNotice>}
+      {feito === 'removido' && <PlainNotice>PIN removido.</PlainNotice>}
+      <form
+        method="post"
+        action="/api/casa/pin"
+        className="flex flex-wrap items-end gap-3"
+      >
+        <input type="hidden" name="pessoa" value={profile.person} />
+        <label className="flex flex-col gap-2">
+          Novo PIN
+          <input
+            className="min-h-touch w-36 rounded-md border border-line bg-surface px-3"
+            type="password"
+            inputMode="numeric"
+            autoComplete="new-password"
+            name="pin"
+            required
+            pattern="[0-9]{4}"
+            maxLength={4}
+          />
+        </label>
+        <button className={buttonClass({ variant: 'secondary' })} type="submit">
+          Salvar PIN
+        </button>
+        {profile.protected && (
+          <button
+            className={buttonClass({ variant: 'quiet' })}
+            type="submit"
+            formNoValidate
+            name="remover"
+            value="sim"
+          >
+            Remover PIN
+          </button>
+        )}
+      </form>
+    </Section>
+  )
 }

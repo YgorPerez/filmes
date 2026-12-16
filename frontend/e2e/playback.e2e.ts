@@ -1,0 +1,1471 @@
+import type { Locator, Page } from '@playwright/test'
+import {
+  createHousehold,
+  editSessionAttendees,
+  removeHouseholdMember,
+  pairTv,
+  tvPosition,
+  personRate,
+  personView,
+  setHouseholdLogin,
+  sessionTonight,
+} from '@filmes/engine'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  reactHydrated,
+  snap,
+  test,
+} from './support'
+
+test.describe.configure({ mode: 'default' })
+test.skip(
+  ({ isMobile }) => Boolean(isMobile),
+  'The two projects share Bruno’s saved positions and viewings',
+)
+
+function playbackRequests(page: Page, action: 'assistida' | 'posicao') {
+  const methods: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/' + action))
+      methods.push(request.method())
+  })
+  return methods
+}
+
+async function startPersonalFilm(page: Page, start: Locator) {
+  const resolver = page.waitForRequest('**/api/tv/resolver')
+  const read = page.waitForResponse('**/api/tv/posicao')
+  await page.route('/api/tv/assistida', (route) => route.abort(), { times: 1 })
+  const completion = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/tv/posicao') &&
+      response.request().postDataJSON().position === 0,
+  )
+  await start.click()
+  const personal = {
+    household: 'casa-do-bruno',
+    film: 'tt9000102',
+    person: 'bruno',
+  }
+  expect((await resolver).postDataJSON().attendees).toEqual(['bruno'])
+  const initial = await read
+  expect(initial.request().postDataJSON()).toEqual(personal)
+  const { revisions } = await initial.json()
+  expect(revisions).toEqual([expect.any(Number)])
+  return { personal, revisions, completion }
+}
+
+test('a personal Conta can start a film from the server-rendered ficha', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const response = await page.goto('/filme/tt9000102')
+  await snap(page, info, 'ficha')
+  const html = await response!.text()
+  const label = /Reproduzir filme|Continuar de \d+:\d{2}/
+  expect(html).toMatch(label)
+  expect(html).not.toContain('fixture.webm')
+  const start = page.getByRole('button', { name: label })
+  await reactHydrated(start)
+  const { personal, revisions, completion } = await startPersonalFilm(
+    page,
+    start,
+  )
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await snap(page, info, 'playing', video)
+  await snap(page, info, 'player-page')
+  // Completion must invalidate a delayed first pause even if history is offline.
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = v.duration
+  })
+  expect((await completion).request().postDataJSON()).toEqual({
+    ...personal,
+    position: 0,
+    revisions,
+    checkpoint: expect.any(String),
+  })
+  const completed = await (await completion).json()
+  expect(completed).toMatchObject({
+    position: 0,
+    revisions: [revisions[0] + 1],
+  })
+  const film = 'tt9000102'
+  const pause = await page.request.post('/api/tv/posicao', {
+    headers: { origin: new URL(page.url()).origin },
+    data: {
+      household: 'casa-do-bruno',
+      film,
+      person: 'bruno',
+      position: 18000,
+      revisions: completed.revisions,
+    },
+  })
+  expect(pause.ok()).toBe(true)
+  await page.getByRole('button', { name: 'Registrar de novo' }).click()
+  await expect(page.getByText('Assistida registrada.')).toBeVisible()
+  const { seen } = await engineRun((engine) => engine.run(personView('bruno')))
+  expect(
+    seen.filter((entry) => entry.film === film && entry.source === 'Finder TV'),
+  ).toHaveLength(1)
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: 'Continuar de 0:18' }),
+  ).toBeVisible()
+})
+
+test('a search link opens the ficha and a failed source advances to the next authorized clip', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar?q=farol')
+  const film = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
+  await expect(film).toHaveAttribute('href', '/filme/tt9000101')
+  await reactHydrated(film)
+  await film.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  await page.route(
+    '**/fixture.webm',
+    (route) =>
+      route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
+    { times: 1 },
+  )
+  const attempts: number[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/resolver'))
+      attempts.push((request.postDataJSON() as { from?: number }).from ?? 0)
+  })
+  await start.click()
+  await expect.poll(() => attempts).toEqual([0, 1])
+  await expect
+    .poll(() =>
+      page
+        .getByLabel('Reprodução do filme')
+        .evaluate((v: HTMLVideoElement) => v.currentTime),
+    )
+    .toBeGreaterThan(0)
+})
+
+test('switching sources keeps a paused film, its subtitles and one viewing', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Reproduzir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const reports: string[] = []
+  const checkpoints: { position?: number; revisions?: number[] }[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/posicao'))
+      checkpoints.push(request.postDataJSON())
+    if (request.url().endsWith('/api/tv/assistida'))
+      reports.push(request.method())
+  })
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect(page.getByRole('button', { name: 'Pular nota' })).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.textTracks[1]!.mode = 'disabled'
+    v.textTracks[0]!.mode = 'showing'
+  })
+  await snap(page, info, 'before-choice', video.locator('..'))
+  await page.getByText('Trocar fonte', { exact: true }).click()
+  const choice = page.getByRole('button', { name: 'Fonte 2' })
+  await expect(choice).toBeVisible()
+  await snap(page, info, 'choices', video.locator('..'))
+  await choice.click()
+  await expect(choice).toHaveCount(0)
+  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
+    .toBe('showing')
+  expect(reports).toHaveLength(1)
+  expect(
+    checkpoints.filter((entry) => entry.position === undefined),
+  ).toHaveLength(1)
+  expect(checkpoints.at(-1)).toMatchObject({
+    position: 0,
+    revisions: [expect.any(Number)],
+  })
+  await snap(page, info, 'switched', video.locator('..'))
+})
+
+test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
+  page,
+}, info) => {
+  const films = [
+    'tt9005501',
+    'tt9005502',
+    'tt9005503',
+    'tt9005504',
+    'tt9005801',
+    'tt9005802',
+    'tt9005803',
+    'tt9028401',
+    'tt9028402',
+  ]
+  await engineRun((engine) =>
+    engine.run(
+      personRate({
+        person: 'bruno',
+        ratings: films.map((film) => ({ film, rating: 6 })),
+      }),
+    ),
+  )
+  await loginAsBruno(page)
+  const shelf = page.getByRole('region', { name: 'Para você' })
+  const link = shelf.locator('a[href^="/filme/"]').first()
+  await expect(link).toHaveAttribute('href', /^\/filme\/tt\d+$/)
+  const href = await link.getAttribute('href')
+  await link.click()
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  const reports = playbackRequests(page, 'assistida')
+  const video = await startFilm(page, start)
+  const seek = (seconds: number) =>
+    video.evaluate(async (v: HTMLVideoElement, time) => {
+      v.pause()
+      await new Promise<void>((resolve) => {
+        v.onseeked = () => resolve()
+        v.currentTime = time
+      })
+    }, seconds)
+  await seek(54)
+  expect(reports).toHaveLength(0)
+  await seek(55)
+  const prompt = page.getByRole('group', { name: 'Sua nota para o filme' })
+  await expect(prompt).toBeVisible()
+  await snap(page, info, 'rating', prompt)
+  await seek(10)
+  await seek(58)
+  expect(reports).toHaveLength(1)
+  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Nota salva.' }),
+  ).toBeVisible()
+  expect(reports).toHaveLength(2)
+  const { seen } = await engineRun((engine) => engine.run(personView('bruno')))
+  expect(
+    seen.filter(
+      (entry) =>
+        entry.source === 'Finder TV' && '/filme/' + entry.film === href,
+    ),
+  ).toMatchObject([{ watched: '2026-11-20', rating: 4.5 }])
+  await page.reload()
+  await expect(page.getByText(/Sua nota: 9 de 10/)).toBeVisible()
+})
+
+test('native subtitles follow the profile, and skipping a Nota keeps the Assistida', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000601')
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) =>
+        Array.from(v.textTracks)
+          .filter((t) => t.mode === 'showing')
+          .map((t) => t.language),
+      ),
+    )
+    .toEqual(['pt-BR'])
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 56
+  })
+  await page.getByRole('button', { name: 'Pular nota' }).click()
+  await expect(
+    page.getByRole('group', { name: 'Sua nota para o filme' }),
+  ).toHaveCount(0)
+  const { seen } = await engineRun((engine) => engine.run(personView('bruno')))
+  expect(
+    seen.filter(
+      (entry) => entry.source === 'Finder TV' && entry.film === 'tt9000601',
+    ),
+  ).toMatchObject([{ watched: '2026-11-20', rating: null }])
+})
+
+test('an unplayable last source offers an external player and a fresh attempt', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000301')
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  await page.route(
+    '**/fixture.webm',
+    (route) => route.fulfill({ contentType: 'video/webm', body: 'invalid' }),
+    { times: 1 },
+  )
+  await start.click()
+  await expect(
+    page.getByRole('link', { name: 'Abrir no VLC' }),
+  ).toHaveAttribute('href', /^vlc:\/\/http:\/\/localhost:\d+\/fixture.webm$/)
+  await snap(
+    page,
+    info,
+    'handoff',
+    page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
+  )
+  await expect(page.getByText(/Se o player não abrir/)).toBeVisible()
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 12
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(12)
+  const saved = page.waitForResponse('**/api/tv/posicao')
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  expect((await saved).ok()).toBe(true)
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: /Continuar de 0:1[2-5]/ }),
+  ).toBeVisible()
+})
+
+async function startGroupFilm(
+  page: Page,
+  selection: Awaited<ReturnType<typeof chooseGroupFilm>>,
+) {
+  const { origin, household, film, session, play } = selection
+  const { deviceToken } = await engineRun((engine) =>
+    engine.run(pairTv(household), { owner: 'bruno' }),
+  )
+  await engineRun((engine) =>
+    engine.run(tvPosition(deviceToken, ['teo'], film, 12000, [0])),
+  )
+  const group = { household, film, session, attendees: ['iara', 'teo'] }
+  const unresolved = await page.request.post('/api/casa/posicao', {
+    headers: { origin },
+    data: group,
+  })
+  expect(unresolved.status()).toBe(400)
+  const resolver = page.waitForRequest('**/api/casa/resolver')
+  const read = page.waitForResponse('**/api/casa/posicao')
+  await play.click()
+  expect((await resolver).postDataJSON()).toMatchObject(group)
+  expect((await read).request().postDataJSON()).toEqual(group)
+  const revisions = [0, 1]
+  expect(await (await read).json()).toEqual({
+    film,
+    position: 12000,
+    revisions,
+  })
+  const write = page.waitForResponse('**/api/casa/posicao')
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toBeVisible()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(12)
+  expect(
+    await engineRun((engine) => engine.run(sessionTonight(session))),
+  ).toMatchObject({ film })
+  await rejectForgedViewers(page, origin, household, film, session)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+  })
+  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
+  await expect(prompt).toBeVisible()
+  expect((await write).request().postDataJSON()).toEqual({
+    ...group,
+    checkpoint: expect.any(String),
+    position: expect.any(Number),
+    revisions,
+  })
+  expect((await write).ok()).toBe(true)
+  return video
+}
+
+test('Casa series playback resumes for each viewer and binds progress to the resolved episode', async ({
+  page,
+}, info) => {
+  const { origin, household } = await enterCasa(page)
+  await selectGroup(page, ['Bruno', 'Teo'], false)
+  await expect(
+    page.getByRole('heading', { name: /Sugestões para/ }),
+  ).toBeVisible()
+  const session = new URL(page.url()).searchParams.get('sessao')!
+  const shelf = page.getByRole('heading', { name: 'Séries disponíveis' })
+  await snap(page, info, 'casa-shelf')
+  await expect(shelf).toBeVisible()
+  await shelf
+    .locator('..')
+    .getByRole('link', { name: /Estação Norte/ })
+    .click()
+  const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await snap(page, info, 'casa-episodes')
+  const read = page.waitForResponse('**/api/casa/posicao')
+  await start.click()
+  const request = await read
+  expect(request.ok()).toBe(true)
+  const body = request.request().postDataJSON()
+  expect(body).toMatchObject({
+    household,
+    session,
+    attendees: ['bruno', 'teo'],
+    film: 'tt9050703',
+    episodeId: 'tt9050733',
+  })
+  const video = page.getByLabel('Reprodução de T2E1')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await pauseSharedEpisode(page, video)
+  await snap(page, info, 'casa-player')
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  const details = page.getByRole('dialog', { name: 'Detalhes da série' })
+  await expect(details.getByText('T2E1 · Linha Nova')).toBeVisible()
+  await snap(page, info, 'series-info')
+  await page.keyboard.press('Escape')
+  await expect(video).toHaveJSProperty('currentTime', 17)
+  const wrong = await page.request.post('/api/casa/posicao', {
+    headers: { origin },
+    data: { ...body, episodeId: 'tt9050732', season: 1, episode: 2 },
+  })
+  expect(wrong.status()).toBe(400)
+  await engineRun((engine) =>
+    engine.run(editSessionAttendees(session, ['iara', 'bruno']), {
+      owner: 'bruno',
+    }),
+  )
+  const stale = await page.request.post('/api/casa/posicao', {
+    headers: { origin },
+    data: body,
+  })
+  expect(stale.status()).toBe(400)
+  await resumeForEachViewer(page, start, video)
+})
+
+async function pauseSharedEpisode(page: Page, video: Locator) {
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/casa/posicao') &&
+      r.request().postDataJSON().position === 17000,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 17
+  })
+  expect((await saved).ok()).toBe(true)
+  expect(
+    await video.evaluate((v) => v.clientWidth / v.closest('li')!.clientWidth),
+  ).toBeGreaterThan(0.95)
+}
+
+async function resumeForEachViewer(page: Page, start: Locator, video: Locator) {
+  for (const person of ['bruno', 'teo']) {
+    await page.goto('/perfis?pessoa=' + person + '&filme=tt9050703')
+    await reactHydrated(start)
+    const resume = page.waitForResponse('**/api/casa/posicao')
+    await start.click()
+    expect(await (await resume).json()).toMatchObject({ position: 17000 })
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThanOrEqual(17)
+    await video.evaluate((v: HTMLVideoElement) => v.pause())
+  }
+}
+
+test('a Casa browser confirms the film and records only the selected viewers, each with an optional Nota', async ({
+  page,
+}, info) => {
+  const selection = await chooseGroupFilm(page)
+  const { origin, household, film, session } = selection
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/casa/assistida'))
+      reports.push(request.method())
+  })
+  const video = await startGroupFilm(page, selection)
+  await snap(page, info, 'group-rating')
+  const second = page.getByRole('group', { name: 'Nota de Teo' })
+  await page.getByRole('button', { name: 'Pular nota' }).click()
+  await page.getByText('Trocar fonte', { exact: true }).click()
+  await page.getByRole('button', { name: 'Fonte 2' }).click()
+  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await expect(second).toBeVisible()
+  expect(reports).toHaveLength(1)
+  await second.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await expect(second).toHaveCount(0)
+  await expectGroupRatings(film, null, 3.5)
+
+  await replayGroup(page, film)
+  await closeGroupFilm(page, selection)
+  await page.goBack()
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Teo' }),
+  ).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+
+  await rejectStaleGroup(page, origin, household, false)
+  await rejectStaleGroup(page, origin, household, true)
+})
+
+async function replayGroup(page: Page, film: string) {
+  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  const video = page.getByLabel('Reprodução do filme')
+  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
+  const second = page.getByRole('group', { name: 'Nota de Teo' })
+  // Replay on the same day. The first rating must leave the second intact.
+  await page.reload()
+  await reactHydrated(play)
+  await play.click()
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.pause()
+    v.currentTime = 56
+  })
+  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await expect(second).toBeVisible()
+  await expectGroupRatings(film, 4.5, 3.5)
+  await second.getByRole('button', { name: 'Nota 6', exact: true }).click()
+  await expect(second).toHaveCount(0)
+  await expectGroupRatings(film, 4.5, 3)
+}
+
+async function selectGroup(page: Page, names: string[], explore: boolean) {
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  for (const name of names)
+    await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'Quem escolhe · Teo' }).click()
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
+  if (explore) {
+    await page.getByRole('link', { name: 'Explorar' }).click()
+    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  }
+}
+
+async function enterCasa(page: Page) {
+  const household = 'casa-do-bruno'
+  const password = 'uma senha da fixture'
+  await engineRun((engine) =>
+    engine.run(setHouseholdLogin(household, 'sala-azul', password), {
+      owner: 'bruno',
+    }),
+  )
+  await page.goto('/perfis')
+  const origin = new URL(page.url()).origin
+  await page.request.post('/api/casa/entrar', {
+    headers: { origin },
+    form: { identificador: 'sala-azul', senha: password },
+  })
+  await page.reload()
+  return { origin, household }
+}
+
+async function chooseGroupFilm(page: Page) {
+  const { origin, household } = await enterCasa(page)
+  await selectGroup(page, ['Iara', 'Teo'], true)
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Teo' }),
+  ).toBeVisible()
+  await page.locator('ol a').first().click()
+  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(play)
+  const params = new URL(page.url()).searchParams
+  const film = params.get('filme')!
+  const session = params.get('sessao')!
+  return { origin, household, film, session, play }
+}
+
+async function rejectForgedViewers(
+  page: Page,
+  origin: string,
+  household: string,
+  film: string,
+  session: string,
+) {
+  for (const person of ['vera', 'bruno', 'teo']) {
+    const forged = await page.request.post('/api/casa/assistida', {
+      headers: { origin },
+      data: {
+        household,
+        film,
+        session,
+        attendees: ['iara', 'teo'],
+        viewers: [{ person, rating: 10 }, { person: 'teo' }],
+      },
+    })
+    expect(forged.status()).toBe(400)
+  }
+}
+
+async function resolveGroupBeforeChange(
+  page: Page,
+  origin: string,
+  household: string,
+  explore: boolean,
+) {
+  // Only an attending Dono can change the session in a second tab.
+  await page.goto('/perfis')
+  await selectGroup(page, ['Bruno', 'Teo'], explore)
+  await page.locator('ol a').first().click()
+  const current = new URL(page.url()).searchParams
+  const stale = {
+    household,
+    film: current.get('filme')!,
+    session: current.get('sessao')!,
+    attendees: ['bruno', 'teo'],
+  }
+  const resolved = await page.request.post('/api/casa/resolver', {
+    headers: { origin },
+    data: stale,
+  })
+  expect(resolved.ok()).toBe(true)
+  const read = await page.request.post('/api/casa/posicao', {
+    headers: { origin },
+    data: stale,
+  })
+  expect(read.ok()).toBe(true)
+  const { revisions } = await read.json()
+  expect(revisions).toHaveLength(2)
+  return { stale, revisions }
+}
+
+async function rejectStaleGroup(
+  page: Page,
+  origin: string,
+  household: string,
+  remove: boolean,
+) {
+  const { stale, revisions } = await resolveGroupBeforeChange(
+    page,
+    origin,
+    household,
+    remove,
+  )
+  if (remove)
+    await engineRun((engine) =>
+      engine.run(removeHouseholdMember({ household, person: 'teo' }), {
+        owner: 'bruno',
+      }),
+    )
+  else
+    await engineRun((engine) =>
+      engine.run(editSessionAttendees(stale.session, ['bruno', 'iara']), {
+        owner: 'bruno',
+      }),
+    )
+  for (const [action, report] of [
+    ['posicao', { position: 14000, revisions }],
+    ['assistida', { viewers: [{ person: 'bruno' }, { person: 'teo' }] }],
+    ['resolver', { from: 1, sources: true }],
+  ] as const) {
+    const response = await page.request.post('/api/casa/' + action, {
+      headers: { origin },
+      data: { ...stale, ...report },
+    })
+    expect(response.status(), action).toBe(
+      remove && action === 'resolver' ? 401 : 400,
+    )
+  }
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Quem está assistindo?' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toHaveCount(0)
+}
+
+async function expectGroupRatings(
+  film: string,
+  iara: number | null,
+  teo: number,
+) {
+  for (const person of ['iara', 'teo', 'bruno', 'vera']) {
+    const { seen } = await engineRun((engine) => engine.run(personView(person)))
+    const records = seen.filter(
+      (s) => s.source === 'Finder TV' && s.film === film,
+    )
+    expect(records.map((r) => r.rating)).toEqual(
+      person === 'iara' ? [iara] : person === 'teo' ? [teo] : [],
+    )
+  }
+}
+
+test('a failed manual switch keeps the working source without handoff', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /^(Reproduzir filme|Continuar de )/u,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await page.route(
+    '**/api/tv/resolver',
+    (route) => route.fulfill({ status: 404 }),
+    { times: 1 },
+  )
+  await page.getByText('Trocar fonte', { exact: true }).click()
+  const choice = page.getByRole('button', { name: 'Fonte 2' })
+  await choice.click()
+  await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
+  await expect(video).toHaveJSProperty('paused', false)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  await choice.click()
+  await expect(video).toHaveJSProperty('videoHeight', 96)
+})
+
+async function failBothSources(page: Page) {
+  const attempts: string[] = []
+  await page.route(/\/fixture(?:-96)?\.webm$/, async (route) => {
+    attempts.push(new URL(route.request().url()).pathname)
+    await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
+  })
+  return attempts
+}
+
+test.describe('Android fallback', () => {
+  test.use({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile',
+    viewport: { width: 390, height: 844 },
+  })
+  test('opens the intended film and keeps retry available without an installed app', async ({
+    page,
+    request,
+  }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', {
+      name: /^(Reproduzir filme|Continuar de )/u,
+    })
+    await reactHydrated(start)
+    const attempts = await failBothSources(page)
+    await start.click()
+    const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
+    await expect(vlc).toBeVisible()
+    expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
+    await snap(
+      page,
+      info,
+      'android',
+      page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
+    )
+    const app = page.getByRole('link', { name: 'Abrir no Finder' })
+    await expect(app).toHaveAttribute(
+      'href',
+      /^intent:\/\/play\/tt9000101#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;/,
+    )
+    const href = (await vlc.getAttribute('href'))!
+    const clip =
+      /^intent:(\/\/localhost:\d+\/fixture-96\.webm)#Intent;scheme=http;type=video\/\*;package=org.videolan.vlc;/.exec(
+        href,
+      )
+    expect(clip).toBeTruthy()
+    const media = await request.get('http:' + clip![1], {
+      headers: { range: 'bytes=0-' },
+    })
+    expect(media.status()).toBe(206)
+    expect(media.headers()['content-type']).toBe('video/webm')
+    const fallback = decodeURIComponent(
+      /S.browser_fallback_url=([^;]+)/.exec(href)![1],
+    )
+    expect(fallback).toBe(page.url() + '#player')
+    await page.goto(fallback)
+    await expect(
+      page.getByRole('button', { name: 'Tentar novamente' }),
+    ).toBeVisible()
+  })
+})
+
+for (const [device, agent] of [
+  ['phone', 'Android 14; Pixel 7 Mobile'],
+  ['Android TV', 'Android 12; Android TV'],
+  ['Fire TV', 'Android 9; AFTMM Build/PS'],
+]) {
+  test.describe(device, () => {
+    test.use({ userAgent: `Mozilla/5.0 (Linux; ${agent}) Chrome/130.0` })
+
+    test('only phones offer Finder after both episode sources fail', async ({
+      page,
+    }) => {
+      await loginAsBruno(page)
+      await page.goto('/serie/tt9050703')
+      const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+      await reactHydrated(start)
+      const attempts = await failBothSources(page)
+      await start.click()
+      await expect(
+        page.getByRole('link', { name: 'Abrir no VLC' }),
+      ).toBeVisible()
+      expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
+      const app = page.getByRole('link', { name: 'Abrir no Finder' })
+      if (device !== 'phone') {
+        await expect(app).toHaveCount(0)
+        return
+      }
+      const fallback = encodeURIComponent(page.url() + '#player')
+      await expect(app).toHaveAttribute(
+        'href',
+        `intent://play/tt9050703/2/1#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;S.browser_fallback_url=${fallback};end`,
+      )
+    })
+  })
+}
+
+test('a media error after playback keeps the pause and manual subtitles', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /Reproduzir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 13
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[1]?.mode))
+    .toBe('showing')
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    const changed = new Promise<void>((resolve) =>
+      v.textTracks.addEventListener('change', () => resolve(), { once: true }),
+    )
+    v.textTracks[1]!.mode = 'disabled'
+    v.textTracks[0]!.mode = 'showing'
+    await changed
+    v.src = 'data:video/webm,broken'
+  })
+  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => [
+        v.paused,
+        v.currentTime,
+        v.textTracks[0]?.mode,
+      ]),
+    )
+    .toEqual([true, 13, 'showing'])
+})
+
+function playbackTracks(page: Page) {
+  const video = page.getByLabel('Reprodução do filme')
+  async function switchSource(name: string) {
+    await page.getByText('Trocar fonte', { exact: true }).click()
+    const choice = page.getByRole('button', { name })
+    await choice.click()
+    await expect(choice).toHaveCount(0)
+    await expect(page.getByText(name, { exact: true })).toBeVisible()
+  }
+  async function addSubtitles() {
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+      .toBeGreaterThan(0)
+    await switchAudio('en')
+    return video.evaluate(async (v: HTMLVideoElement) => {
+      v.pause()
+      const changed = new Promise<void>((resolve) =>
+        v.textTracks.addEventListener('change', () => resolve(), {
+          once: true,
+        }),
+      )
+      const track = v.addTextTrack('subtitles', 'Português', 'pt-BR')
+      await changed
+      return track.mode
+    })
+  }
+  function switchAudio(code: string) {
+    return video.evaluate((v: HTMLVideoElement, language) => {
+      const audio = (
+        v as HTMLVideoElement & {
+          audioTracks: EventTarget &
+            ArrayLike<{ language: string; enabled: boolean }>
+        }
+      ).audioTracks
+      for (const track of Array.from(audio))
+        track.enabled = track.language === language
+      audio.dispatchEvent(new Event('change'))
+      return v.textTracks[0]?.mode
+    }, code)
+  }
+  return { switchSource, switchAudio, addSubtitles }
+}
+
+async function verifyPlaybackPanels(
+  page: Page,
+  info: import('@playwright/test').TestInfo,
+) {
+  const video = page.getByLabel('Reprodução do filme')
+  const paused = await video.evaluate((v: HTMLVideoElement) => v.paused)
+  const tracks = page.getByRole('button', { name: 'Áudio e legendas' })
+  await tracks.click()
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await snap(page, info, 'tracks')
+  await panel
+    .getByRole('radio', { name: /português/i })
+    .first()
+    .check()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
+    .toBe('disabled')
+  await panel.getByRole('radio', { name: /inglês/i }).check()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
+    .toBe('showing')
+  await page.keyboard.press('Escape')
+  await expect(tracks).toBeFocused()
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Detalhes do filme' }),
+  ).toBeVisible()
+  await snap(page, info, 'film-info')
+  await page.keyboard.press('Escape')
+  await expect(video).toHaveJSProperty('paused', paused)
+}
+
+test('automatic subtitles follow audio across sources until manually enabled or disabled', async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
+    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
+      get(this: HTMLVideoElement) {
+        if (!lists.has(this))
+          lists.set(
+            this,
+            Object.assign(new EventTarget(), {
+              length: 2,
+              0: { language: 'en', enabled: true },
+              1: { language: 'pt', enabled: false },
+            }),
+          )
+        return lists.get(this)
+      },
+    })
+  })
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /Reproduzir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  const { switchSource, switchAudio, addSubtitles } = playbackTracks(page)
+  expect(await addSubtitles()).toBe('showing')
+  await verifyPlaybackPanels(page, info)
+  await switchSource('Fonte 2')
+  expect(await addSubtitles()).toBe('showing')
+  expect(await switchAudio('pt')).toBe('disabled')
+  expect(await switchAudio('en')).toBe('showing')
+  expect(await switchAudio('pt')).toBe('disabled')
+  for (const mode of ['showing', 'disabled'] as const) {
+    await video.evaluate(async (v: HTMLVideoElement, choice) => {
+      const changed = new Promise<void>((resolve) =>
+        v.textTracks.addEventListener('change', () => resolve(), {
+          once: true,
+        }),
+      )
+      v.textTracks[0]!.mode = choice
+      await changed
+    }, mode)
+    expect(await switchAudio('en')).toBe(mode)
+    expect(await switchAudio('pt')).toBe(mode)
+  }
+  await switchSource('Fonte 1')
+  expect(await addSubtitles()).toBe('disabled')
+})
+
+async function completeAndRewind(page: Page) {
+  const video = page.getByLabel('Reprodução de T2E1')
+  const reports = playbackRequests(page, 'assistida')
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 55
+  })
+  await expect(page.getByText('Episódio visto.')).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 59
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBe(59)
+  expect(reports).toEqual([])
+  const rewind = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/tv/posicao') &&
+      r.request().postDataJSON().completed === false,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 0
+  })
+  expect(await (await rewind).json()).toMatchObject({ position: 0 })
+  await expect(page.getByText('Episódio visto.')).toHaveCount(0)
+}
+
+test('a search result leads to a playable episode on the series ficha', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar?tipo=serie')
+  await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Abrir página' })
+    .click()
+  await expect(page).toHaveURL(/\/serie\/tt9050703$/u)
+  const html = await (await page.reload())!.text()
+  const season = page.getByRole('list', { name: 'Temporada 2' })
+  await snap(page, info, 'seasons', season.locator('../..'))
+  expect(html.includes('Reproduzir T2E1')).toBe(true)
+  expect(html).not.toContain('fixture.webm')
+  const start = season.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await page.route(
+    '**/fixture.webm',
+    (route) => route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+    { times: 1 },
+  )
+  const completions: unknown[] = []
+  page.on('request', (request) => {
+    if (
+      request.url().endsWith('/api/tv/posicao') &&
+      request.postDataJSON().completed
+    )
+      completions.push(request.postDataJSON().episodeId)
+  })
+  await start.click()
+  const video = page.getByLabel('Reprodução de T2E1')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await expect(season.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await season.getByText('Trocar fonte', { exact: true }).click()
+  const firstSource = season.getByRole('button', { name: 'Fonte 1' })
+  await firstSource.click()
+  await expect(firstSource).toHaveCount(0)
+  await expect(season.getByText('Fonte 1', { exact: true })).toBeVisible()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThan(0)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  await snap(page, info, 'episode', season)
+  await completeAndRewind(page)
+  await page.reload()
+  await expect(season.getByText('visto', { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('list', { name: 'Temporada 1' })
+      .getByText('visto', { exact: true }),
+  ).toHaveCount(0)
+  expect(completions).toEqual(['tt9050733'])
+  await snap(page, info, 'watched', season.locator('../..'))
+})
+
+async function playEpisode(page: Page) {
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T2E1')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  return video
+}
+
+test('the home shelf resumes the same episode at the confirmed seek', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const video = await playEpisode(page)
+  const failed = page.waitForEvent(
+    'requestfailed',
+    (request) =>
+      request.url().endsWith('/api/tv/posicao') &&
+      request.postDataJSON().position === 23000,
+  )
+  let disconnected = true
+  await page.route('**/api/tv/posicao', (route) =>
+    disconnected && route.request().postDataJSON().position === 23000
+      ? route.abort()
+      : route.continue(),
+  )
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/tv/posicao') &&
+      response.request().postDataJSON().position === 23000,
+  )
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 23
+    await new Promise((resolve) =>
+      v.addEventListener('seeked', resolve, { once: true }),
+    )
+  })
+  const interrupted = (await failed).postDataJSON()
+  disconnected = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  const reply = await saved
+  expect(reply.ok()).toBe(true)
+  expect(reply.request().postDataJSON()).toEqual(interrupted)
+  await page.goto('/')
+  await snap(page, info, 'resume-home')
+  const resume = page.getByRole('link', { name: /Estação Norte · T2E1 · 0:23/ })
+  await resume.click()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThanOrEqual(23)
+  await snap(page, info, 'resumed', video.locator('../..'))
+})
+
+for (const detached of [false, true]) {
+  test(
+    'closing the tab saves the last seek while the pause response is pending' +
+      (detached ? ' after media unload' : ''),
+    async ({ page, context }) => {
+      await loginAsBruno(page)
+      const origin = new URL(page.url()).origin
+      const position = async (update = {}) => {
+        const reply = await context.request.post(origin + '/api/tv/posicao', {
+          headers: { origin },
+          data: {
+            household: 'casa-do-bruno',
+            person: 'bruno',
+            film: 'tt9050703',
+            season: 2,
+            episode: 1,
+            episodeId: 'tt9050733',
+            ...update,
+          },
+        })
+        expect(reply.ok()).toBe(true)
+        return reply.json()
+      }
+      const { revisions } = await position()
+      await position({ position: detached ? 23000 : 17000, revisions })
+      const video = await playEpisode(page)
+      await closeDuringPause(page, video, '/api/tv/posicao', detached)
+      await expect.poll(async () => (await position()).position).toBe(31000)
+    },
+  )
+}
+
+async function closeDuringPause(
+  page: Page,
+  video: Locator,
+  url: string,
+  detached = false,
+) {
+  // A retry may already be at 17s. Establish a different acknowledged pause.
+  const initial = page.waitForResponse(
+    (r) =>
+      r.url().endsWith(url) && r.request().postDataJSON().position === 11000,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 11
+  })
+  expect((await initial).ok()).toBe(true)
+  await page.evaluate((url) => {
+    const request = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      const response = await request(input, init)
+      if (
+        response.url.endsWith(url) &&
+        typeof init?.body === 'string' &&
+        (JSON.parse(init.body) as { position?: number }).position === 17000
+      )
+        await new Promise<void>(() => {})
+      return response
+    }
+  }, url)
+  const pause = page.waitForResponse(
+    (r) =>
+      r.url().endsWith(url) && r.request().postDataJSON().position === 17000,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 17
+  })
+  expect((await pause).ok()).toBe(true)
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await new Promise<void>((resolve) => {
+      function settled() {
+        if (v.seeking || v.currentTime !== 31) return
+        v.removeEventListener('seeked', settled)
+        resolve()
+      }
+      v.addEventListener('seeked', settled)
+      v.currentTime = 31
+    })
+  })
+  if (detached)
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.removeAttribute('src')
+      v.load()
+    })
+  await page.close({ runBeforeUnload: true })
+}
+
+async function closeGroupFilm(
+  page: Page,
+  {
+    origin,
+    household,
+    film,
+    session,
+  }: Awaited<ReturnType<typeof chooseGroupFilm>>,
+) {
+  const tab = await page.context().newPage()
+  await tab.goto(page.url())
+  const play = tab.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(play)
+  await play.click()
+  const video = tab.getByLabel('Reprodução do filme')
+  await expect(video).toHaveJSProperty('paused', false)
+  const url = '/api/casa/posicao'
+  await closeDuringPause(tab, video, url)
+  for (const attendees of [
+    ['iara', 'teo'],
+    ['teo', 'iara'],
+  ]) {
+    await expect
+      .poll(async () => {
+        const reply = await page.request.post(url, {
+          headers: { origin },
+          data: { household, film, session, attendees },
+        })
+        return (await reply.json()).position
+      })
+      .toBe(31000)
+  }
+  // Both browser reads use the stored chooser. Verify each viewer independently.
+  const { deviceToken } = await engineRun((engine) =>
+    engine.run(pairTv(household), { owner: 'bruno' }),
+  )
+  for (const viewer of ['iara', 'teo']) {
+    const saved = await engineRun((engine) =>
+      engine.run(tvPosition(deviceToken, [viewer], film)),
+    )
+    expect(saved.position).toBe(31000)
+  }
+}
+
+test('offline playback appears once in another device’s history and resumes on the web', async ({
+  page,
+}) => {
+  const household = 'casa-do-bruno'
+  const person = 'bruno'
+  const { deviceToken } = await engineRun((engine) =>
+    engine.run(pairTv(household), { owner: person }),
+  )
+  const film = 'tt9000103'
+  const day = '2026-11-10'
+  const at = Date.parse(day + 'T19:00Z')
+  const send = async (data: object) => {
+    const response = await page.request.post('/api/tv/sincronizar', {
+      headers: { Authorization: 'Bearer ' + deviceToken },
+      data: { person, day, film, ...data },
+    })
+    expect(response.ok()).toBe(true)
+  }
+  const watched = {
+    id: crypto.randomUUID(),
+    position: 0,
+    completed: true,
+    rating: 9,
+    at,
+  }
+  await send(watched)
+  await send({ id: crypto.randomUUID(), position: 18000, at: at + 60000 })
+  await send(watched)
+  await loginAsBruno(page)
+  await page.goto('/filme/' + film)
+  await expect(
+    page.getByRole('button', { name: 'Continuar de 0:18' }),
+  ).toBeVisible()
+  await page.goto('/historico')
+  const row = page
+    .getByRole('list', { name: 'Histórico' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Cidade de Vidro' })
+    .filter({ hasText: '9 de 10' })
+  await expect(row).toHaveCount(1)
+  const { seen } = await engineRun((engine) => engine.run(personView(person)))
+  expect(
+    seen.filter((e) => e.film === film && e.source === 'Finder TV'),
+  ).toMatchObject([{ watched: day, rating: 4.5 }])
+})
+
+async function preferOtherHouseholdForNextEpisode() {
+  const { household } = await engineRun((engine) =>
+    engine.run(createHousehold({ name: 'Outra sala', members: ['iara'] }), {
+      owner: 'bruno',
+    }),
+  )
+  const target = { episode: 'tt9050733', season: 2, number: 1 }
+  const access = { household }
+  const owner = { owner: 'bruno' }
+  const { revisions } = await engineRun((engine) =>
+    engine.run(
+      tvPosition(access, ['bruno'], 'tt9050703', undefined, undefined, target),
+      owner,
+    ),
+  )
+  await engineRun((engine) =>
+    engine.run(
+      tvPosition(access, ['bruno'], 'tt9050703', 23000, revisions, target),
+      owner,
+    ),
+  )
+}
+
+test('episode countdown cancels, then advances once across seasons on replay', async ({
+  page,
+}, info) => {
+  await preferOtherHouseholdForNextEpisode()
+  await loginAsBruno(page)
+  await page.clock.install()
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  const end = async () => {
+    await video.evaluate(async (v: HTMLVideoElement) => {
+      await v.play()
+      v.currentTime = v.duration
+    })
+    await expect(page.getByText('Episódio visto.')).toBeVisible()
+  }
+  await end()
+  const cancel = page.getByRole('button', { name: 'Cancelar' })
+  const seasons = page
+    .getByRole('list', { name: 'Temporada 1' })
+    .locator('../..')
+  await snap(page, info, 'countdown', seasons)
+  await expect(cancel).toBeVisible()
+  await cancel.click()
+  await page.clock.runFor(11000)
+  await expect(video).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir agora T2E1' }),
+  ).toBeVisible()
+  const requests = playbackRequestsForNext(page)
+  await end()
+  await expect(cancel).toBeVisible()
+  await page.clock.runFor(11000)
+  const next = page.getByLabel('Reprodução de T2E1')
+  await expect(next).toBeVisible()
+  await next.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.currentTime = v.duration
+  })
+  await expect(page.getByText('Episódio visto.')).toBeVisible()
+  await expect(cancel).toHaveCount(0)
+  expect(requests).toEqual([
+    ['resolver', 'casa-do-bruno'],
+    ['posicao', 'casa-do-bruno'],
+    ['posicao', 'casa-do-bruno'],
+  ])
+})
+
+function playbackRequestsForNext(page: Page) {
+  const requests: string[][] = []
+  page.on('request', (r) => {
+    const action = r.url().split('/').at(-1)
+    if (
+      (action === 'resolver' || action === 'posicao') &&
+      r.postDataJSON().episodeId === 'tt9050733'
+    )
+      requests.push([action, r.postDataJSON().household])
+  })
+  return requests
+}
+
+test('disabling autoplay leaves the next episode available manually', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/meu-gosto/audio')
+  await page
+    .getByLabel('Reproduzir o próximo episódio automaticamente')
+    .uncheck()
+  await page.getByRole('button', { name: 'Salvar preferências' }).click()
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  await page
+    .getByLabel('Reprodução de T1E2')
+    .evaluate(async (v: HTMLVideoElement) => {
+      await v.play()
+      v.currentTime = v.duration
+    })
+  const manual = page.getByRole('button', { name: 'Reproduzir agora T2E1' })
+  await expect(manual).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancelar' })).toHaveCount(0)
+  await snap(
+    page,
+    info,
+    'manual',
+    page.getByRole('list', { name: 'Temporada 1' }).locator('../..'),
+  )
+  await manual.click()
+  await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
+})
+
+async function startFilm(page: Page, start: Locator) {
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  return video
+}

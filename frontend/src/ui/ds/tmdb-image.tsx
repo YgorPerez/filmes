@@ -1,5 +1,25 @@
 import type { ComponentPropsWithRef } from 'react'
-import { tmdbSrcSet, type TmdbImageKind } from '../tmdb-src-set'
+
+/** The TMDB widths each kind is offered at, narrowest first. A poster
+ * goes up to w780 for the vote card, which fills a phone; a tile only
+ * ever picks one of the small ones. */
+const WIDTHS = {
+  poster: [92, 154, 185, 342, 500, 780],
+  backdrop: [780, 1280],
+} as const
+
+type TmdbImageKind = keyof typeof WIDTHS
+
+const SIZED = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:w\d+|original)(\/.+)$/
+
+/** The `srcset` of a TMDB URL at each width of its kind; `undefined` for
+ * a URL that is not TMDB's, which is left as it is. */
+function tmdbSrcSet(src: string, kind: TmdbImageKind) {
+  const match = SIZED.exec(src)
+  if (match === null) return undefined
+  const [, base, file] = match
+  return WIDTHS[kind].map((w) => `${base}w${w}${file} ${w}w`).join(', ')
+}
 
 // A TMDB image sized for the screen (#897): the engine hands one URL at some width (`…/t/p/w185/abc.jpg`) and the
 // page asks the CDN for the width the slot needs, through `srcset` and `sizes`.
@@ -32,10 +52,10 @@ export function TmdbImage({
   kind: TmdbImageKind
   /** The slot's width, as the `sizes` attribute (`"(min-width: 560px)
    * 180px, 112px"`). */
-  sizes: string
+  sizes?: string
   load?: ImageLoad
 }) {
-  const srcSet = tmdbSrcSet(src, kind)
+  const srcSet = sizes ? tmdbSrcSet(src, kind) : undefined
   return (
     <img
       {...rest}
@@ -45,7 +65,7 @@ export function TmdbImage({
       {...BOX[kind]}
       decoding="async"
       loading={load === 'lazy' ? 'lazy' : 'eager'}
-      fetchPriority={load === 'priority' ? 'high' : undefined}
+      fetchPriority={load === 'priority' ? 'high' : rest.fetchPriority}
     />
   )
 }

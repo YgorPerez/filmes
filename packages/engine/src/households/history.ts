@@ -1,24 +1,48 @@
-import { createHash, randomBytes } from 'node:crypto'
-import { Effect } from 'effect'
-import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
+import { storedExtras } from '../catalog/film-details.ts'
+import { text } from '../sqlite/row.ts'
+import {
+  sendEpisodesToTrakt,
+  episodeCatalog,
+  orderedEpisodes,
+  showEpisodes,
+  type EpisodeJson,
+} from '../episodes/actions.ts'
+import { mergeImportedEpisodes } from '../episodes/facts.ts'
+import { recommend } from '../recommendation/recommend.ts'
+import * as crypto from 'node:crypto'
+import { Clock, Effect } from 'effect'
+import { searchCatalog, type FilmRef } from '../catalog/search.ts'
+import {
+  readAccounts,
+  writeAccounts,
+  DataStore,
+  ENGINE_AUTHOR,
+} from '../data/DataStore.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { DEFAULT_AUDIO_PROFILE } from '../people/audio-profile.ts'
 import { personColors } from '../people/colors.ts'
 import { targetLabel } from '../people/facts.ts'
-import { addItem, items, replaceItem, type Person } from '../people/Person.ts'
-import { readPeople } from '../people/people.ts'
-import { pyRound } from '../compat/text.ts'
+import {
+  finderSource as source,
+  onlineRating,
+  addItem,
+  items,
+  replaceItem,
+  type Person,
+} from '../people/Person.ts'
+import { readPeople, savePerson } from '../people/people.ts'
+import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
 import { shelves } from '../recommendation/shelves.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
+import { engineError, Environment } from '../runtime/EngineError.ts'
+import { AccountAccess, Owner, requestToday, Run } from '../runtime/Run.ts'
 import {
-  engineError,
-  type EngineError,
-  Environment,
-} from '../runtime/EngineError.ts'
-import { Owner, requestToday, Run } from '../runtime/Run.ts'
-import { listSessions, OpeningTv } from '../sessions/directory.ts'
+  listSessions,
+  OpeningTv,
+  type RecommendSessionRequest,
+  type SessionSummary,
+} from '../sessions/directory.ts'
 import { readOpenSession, sessionAttendees } from '../sessions/file.ts'
 import {
   recordedFeedback,
@@ -26,10 +50,11 @@ import {
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
-import { textOrNull } from '../sqlite/row.ts'
-import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
 import {
+  type Household,
+  readHouseholds,
   readHouseholdFile,
   tvGrants,
   withTvGrants,
@@ -42,22 +67,13 @@ import {
   requester,
   visible,
 } from './households.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { displayTitlesOf, displayTitleSql } from '../catalog/title.ts'
 
-// The Casa's history (#492): its Sessions, the latest first, each with the chosen film and the reactions told, and
-// each member's Satisfação over the Casa's own window, as a Session of the Casa reads it. Only a Dono member sees
-// it, as the Casa itself.
-
-export interface HouseholdSession {
-  readonly id: string
-  /** `YYYY-MM-DD`. */
-  readonly date: string
-  readonly open: boolean
+export interface HouseholdSession extends Pick<
+  SessionSummary,
+  'id' | 'date' | 'open' | 'chosen' | 'chosenTitle'
+> {
   readonly attendees: ReadonlyArray<string>
-  /** The chosen film's IMDb id; null while open or "não vimos nada". */
-  readonly chosen: string | null
-  readonly chosenTitle: string | null
-  /** As the Feedback told them; none while open. */
   readonly reactions: ReadonlyArray<ToldReaction>
 }
 
@@ -71,90 +87,71 @@ export interface MemberSatisfaction {
 
 export interface HouseholdHistory {
   readonly household: string
-  /** The latest first, as the Sessions list. */
   readonly sessions: ReadonlyArray<HouseholdSession>
-  /** In the members' order. */
   readonly satisfaction: ReadonlyArray<MemberSatisfaction>
   /** The years of its Retrospectivas on offer (#625), the latest first. */
   readonly reviewYears: ReadonlyArray<number>
 }
 
 /** The history of Casa `household`, to a Dono member. */
-export const householdHistory = (input: {
+export const householdHistory = Effect.fnUntraced(function* (input: {
   readonly household: string
-}): Effect.Effect<
-  HouseholdHistory,
-  EngineError | SqliteError,
-  EngineServices | Run
-> =>
-  Effect.gen(function* () {
-    const household = yield* readHousehold(input)
-    const { weights } = yield* Environment
-    const { today } = yield* Run
-    const { sessions } = yield* listSessions
-    const own = sessions.filter(
-      (s) => s.household?.household === household.household,
-    )
-    const told = yield* Effect.forEach(own, (s) =>
-      s.open ? Effect.succeed(null) : recordedFeedback(s.id),
-    )
-    const [titles, group] = yield* (yield* Sqlite).read((db) =>
-      Effect.all([
-        Effect.forEach(own, (s) =>
-          s.chosen === null
-            ? Effect.succeed(null)
-            : Effect.map(
-                db.all(
-                  `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
-                  s.chosen,
-                ),
-                (rows) =>
-                  rows[0] === undefined ? null : textOrNull(rows[0], 'titulo'),
-              ),
-        ),
-        groupSatisfaction(db, household.members, weights.satisfaction.window, {
-          household: household.household,
-          strict: true,
-        }),
-      ]),
-    )
-    return {
-      household: household.household,
-      sessions: own.map((s, i) => ({
-        id: s.id,
-        date: s.date,
-        open: s.open,
-        attendees: s.attendees as string[],
-        chosen: s.chosen,
-        chosenTitle: titles[i] ?? s.chosenTitle,
-        reactions: told[i]?.reactions ?? [],
-      })),
-      satisfaction: household.members.map((person) => {
-        const mine = group.people.get(person)
-        return {
-          person,
-          satisfaction:
-            mine === undefined ? null : pyRound(mine.satisfaction, 4),
-          sessions: mine?.sessions ?? 0,
-        }
+}) {
+  const household = yield* readHousehold(input)
+  const { weights } = yield* Environment
+  const { today } = yield* Run
+  const { sessions } = yield* listSessions
+  const own = sessions.filter(
+    (s) => s.household?.household === household.household,
+  )
+  const told = yield* Effect.forEach(own, (s) =>
+    s.open ? Effect.succeed(null) : recordedFeedback(s.id),
+  )
+  const chosen = own.flatMap((s) => s.chosen ?? [])
+  const [titles, group] = yield* (yield* Sqlite).read((db) =>
+    Effect.all([
+      displayTitlesOf(db, chosen),
+      groupSatisfaction(db, household.members, weights.satisfaction.window, {
+        household: household.household,
+        strict: true,
       }),
-      reviewYears: [...new Set(own.map((s) => Number(s.date.slice(0, 4))))]
-        .filter((year) => offered(year, today))
-        .toSorted((a, b) => b - a),
-    }
-  })
+    ]),
+  )
+  return {
+    household: household.household,
+    sessions: own.map((s, i) => ({
+      id: s.id,
+      date: s.date,
+      open: s.open,
+      attendees: s.attendees as string[],
+      chosen: s.chosen,
+      chosenTitle: titles.get(s.chosen ?? '') ?? s.chosenTitle,
+      reactions: told[i]?.reactions ?? [],
+    })),
+    satisfaction: household.members.map((person) => {
+      const mine = group.people.get(person)
+      return {
+        person,
+        satisfaction: mine === undefined ? null : pyRound(mine.satisfaction, 4),
+        sessions: mine?.sessions ?? 0,
+      }
+    }),
+    reviewYears: [...new Set(own.map((s) => Number(s.date.slice(0, 4))))]
+      .filter((year) => offered(year, today))
+      .toSorted((a, b) => b - a),
+  } satisfies HouseholdHistory
+})
 
-// Finder TV (#1810): a TV paired with the Casa, by the SHA-256 of its device token, and what it reads and
-// records with that token: the members' profiles, one member's Prateleiras, a Sessão it opens and confirms, the
-// Assistidas, and the Casa's debrid service and key (#1812).
+// Device grants and playback contracts are documented in ADR 0014.
 
 export interface TvDevice {
+  readonly target?: boolean
   readonly id: string
   readonly pairedOn: string
 }
 
 const digest = (token: string) =>
-  createHash('sha256').update(token).digest('hex')
+  crypto.createHash('sha256').update(token).digest('hex')
 
 const signedIn = Effect.gen(function* () {
   if ((yield* Owner) === null)
@@ -164,26 +161,40 @@ const signedIn = Effect.gen(function* () {
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
   const h = yield* visible(household, yield* requester)
-  return [...tvGrants(h)].map(([id, { pairedOn }]): TvDevice => ({
+  return [...tvGrants(h)].map(([id, { pairedOn, target }]): TvDevice => ({
+    ...(target ? { target } : {}),
     id,
     pairedOn,
   }))
 })
 
-/** Only the pairing exchange gets the token. Neither the code nor the
- * polling credential is a device grant. */
-export const pairTv = Effect.fnUntraced(function* (household: string) {
+const issueDevice = Effect.fnUntraced(function* (
+  h: Household,
+  today: string,
+  kind: 'shared' | 'receiver' | 'paired',
+) {
+  const deviceToken =
+    h.slug + '.' + crypto.randomBytes(32).toString('base64url')
+  const id = crypto.randomBytes(8).toString('hex')
+  const grants = tvGrants(h)
+  grants.set(id, {
+    hash: digest(deviceToken),
+    pairedOn: today,
+    target: kind === 'receiver',
+    shared: kind === 'shared',
+  })
+  yield* writeHousehold(withTvGrants(h, grants))
+  return { deviceToken, id }
+})
+
+export const pairTv = Effect.fnUntraced(function* (
+  household: string,
+  target = false,
+) {
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
-    Effect.gen(function* () {
-      const deviceToken = h.slug + '.' + randomBytes(32).toString('base64url')
-      const id = randomBytes(8).toString('hex')
-      const grants = tvGrants(h)
-      grants.set(id, { hash: digest(deviceToken), pairedOn: today })
-      yield* writeHousehold(withTvGrants(h, grants))
-      return { deviceToken, id }
-    }),
+    issueDevice(h, today, target ? 'receiver' : 'paired'),
   )
 })
 
@@ -192,27 +203,38 @@ export const revokeTv = Effect.fnUntraced(function* (
   id: string,
 ) {
   yield* signedIn
-  yield* change(household, 'revoke TV', (h) => {
-    const grants = tvGrants(h)
-    grants.delete(id)
-    return writeHousehold(withTvGrants(h, grants))
-  })
+  yield* change(household, 'revoke TV', (h) => removeGrant(h, id))
 })
+
+function removeGrant(h: Household, id: string) {
+  const grants = tvGrants(h)
+  grants.delete(id)
+  return writeHousehold(withTvGrants(h, grants))
+}
 
 const denied = () => engineError('not_found', 'TV desconectada.')
 const invalid = () =>
   engineError('invalid_usage', 'Confira os perfis e o filme na TV.')
 
 const paired = Effect.fnUntraced(function* (token: string) {
-  const slug = token.split('.')[0]
+  const [slug, secret, ...proofs] = token.split('.')
   const h = slug && (yield* readHouseholdFile(slug))
   if (!h) return yield* denied()
-  const hash = digest(token)
+  const binding = slug + '.' + secret
+  const hash = digest(binding)
   const grant = [...tvGrants(h)].find(([, g]) => g.hash === hash)
   if (!grant) return yield* denied()
+  return {
+    ...(yield* roster(h, binding, proofs)),
+    id: grant[0],
+    target: grant[1].target,
+    shared: grant[1].shared,
+  }
+})
+
+const currentMembers = Effect.fnUntraced(function* (h: Household) {
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
-  const members = h.members.flatMap((slug) => people.get(slug) ?? [])
-  return { h, members, id: grant[0] }
+  return h.members.flatMap((slug) => people.get(slug) ?? [])
 })
 
 const includesAll = (members: readonly Person[], people: readonly string[]) =>
@@ -220,14 +242,165 @@ const includesAll = (members: readonly Person[], people: readonly string[]) =>
   new Set(people).size === people.length &&
   people.every((slug) => members.some((p) => p.slug === slug))
 
+export const signOutDevice = Effect.fnUntraced(function* (token: string) {
+  return yield* (yield* DataStore).transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'sign out Casa device' },
+    Effect.fnUntraced(function* () {
+      const { h, id } = yield* paired(token)
+      yield* removeGrant(h, id)
+      return { signedOut: true }
+    }),
+  )
+})
+
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
-  const { h, members } = yield* paired(token)
+  const { h, all, locked, id, target } = yield* paired(token)
+  return { id, target, ...profileList(h, all, locked, id) }
+})
+
+const loginDenied = () =>
+  engineError('invalid_usage', 'Confira o identificador e a senha da Casa.')
+const identifierHash = (value: string) => digest(value.trim().toLowerCase())
+const newSalt = () => crypto.randomBytes(16).toString('hex')
+const derive = (password: string, salt: string) =>
+  Effect.promise(
+    () =>
+      new Promise<Buffer>((resolve, reject) => {
+        crypto.scrypt(
+          password,
+          salt,
+          32,
+          { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
+          (error, key) => (error ? reject(error) : resolve(key)),
+        )
+      }),
+  )
+
+const login = (h: Household) => {
+  const saved = h.rest.get('household_login')
+  if (typeof saved !== 'string') return null
+  const [identifier, salt, hash] = saved.split('.')
+  return identifier && salt && hash && /^[a-f0-9]{64}$/.test(hash)
+    ? { identifier, salt, hash }
+    : null
+}
+
+export const setHouseholdLogin = Effect.fnUntraced(function* (
+  household: string,
+  identifier: string,
+  password: string,
+) {
+  if (
+    !(yield* Owner) ||
+    !/^[a-z0-9-]{4,48}$/i.test(identifier.trim()) ||
+    password.trim().length < 12 ||
+    password.length > 128
+  )
+    return yield* loginDenied()
+  yield* visible(household, yield* requester)
+  const id = identifierHash(identifier)
+  const salt = newSalt()
+  const hash = yield* derive(password, salt)
+  yield* change(household, 'set login', (h) =>
+    Effect.gen(function* () {
+      if (
+        (yield* readHouseholds).some(
+          (other) => other.slug !== h.slug && login(other)?.identifier === id,
+        )
+      )
+        return yield* loginDenied()
+      const rest = new Map(h.rest)
+      rest.set('household_login', [id, salt, hash.toString('hex')].join('.'))
+      const grants = tvGrants(h)
+      for (const [device, grant] of grants)
+        if (grant.shared) grants.delete(device)
+      yield* writeHousehold(withTvGrants({ ...h, rest }, grants))
+    }),
+  )
+})
+
+// Only the server keeps this reference. A reset or a recreated Casa gets a fresh salt.
+export interface HouseholdAccess {
+  readonly household: string
+  readonly session: string
+  readonly revision: string
+}
+
+export const signInHousehold = Effect.fnUntraced(function* (
+  identifier: string,
+  password: string,
+) {
+  if (identifier.length > 64 || password.length > 128)
+    return yield* loginDenied()
+  const id = identifierHash(identifier)
+  const h = (yield* readHouseholds).find(
+    (candidate) => login(candidate)?.identifier === id,
+  )
+  const saved = h && login(h)
+  const actual = yield* derive(password, saved?.salt ?? newSalt())
+  const expected = Buffer.from(saved?.hash ?? '', 'hex')
+  if (!h || !saved || !crypto.timingSafeEqual(actual, expected))
+    return yield* loginDenied()
+  return {
+    household: h.slug,
+    revision: saved.salt,
+    session: crypto.randomBytes(32).toString('hex'),
+  }
+})
+
+const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
+  const h = yield* readHouseholdFile(access.household)
+  if (!h || !access.revision || login(h)?.salt !== access.revision)
+    return yield* loginDenied()
+  return h
+})
+
+export const signInDevice = Effect.fnUntraced(function* (
+  identifier: string,
+  password: string,
+) {
+  const access = yield* signInHousehold(identifier, password)
+  const today = yield* requestToday
+  return yield* (yield* DataStore).transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'sign in Casa device' },
+    Effect.fnUntraced(function* () {
+      const h = yield* sharedHousehold(access)
+      return yield* issueDevice(h, today, 'shared')
+    }),
+  )
+})
+
+export const sharedProfiles = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+  proofs: string[] = [],
+) {
+  const h = yield* sharedHousehold(access)
+  const { all, locked } = yield* roster(h, access.session, proofs)
+  return profileList(h, all, locked)
+})
+
+function membershipOf(h: Household, person: string) {
+  const value = h.rest.get('membership_' + person)
+  return typeof value === 'string' ? value : ''
+}
+
+function profileList(
+  h: Household,
+  members: readonly Person[],
+  locked: Map<string, string>,
+  device?: string,
+) {
   const colors = personColors(h.members)
   return {
     household: h.slug,
     name: h.name,
     profiles: members.map(({ slug, name, audioProfile }) => ({
+      ...(locked.has(slug) && {
+        locked: true,
+        ...(device && { recovery: localKey(device, locked.get(slug)!) }),
+      }),
       person: slug,
+      membership: membershipOf(h, slug),
       name,
       avatar: {
         initial: name.slice(0, 1).toUpperCase(),
@@ -237,93 +410,306 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
       playbackProfile: audioProfile ?? DEFAULT_AUDIO_PROFILE,
     })),
   }
-})
+}
 
 // Send film metadata only. Evidence, predicted ratings and file names
 // belong to the app, never to the living-room screen.
-const card = ({
-  id,
-  title,
-  originalTitle,
-  year,
-  poster,
-  synopsis,
-  runtimeMinutes,
-  genres,
-  imdbRating,
-}: RecommendedFilm) => ({
-  id,
-  title,
-  originalTitle,
-  year,
-  poster,
-  synopsis,
-  runtimeMinutes,
-  genres,
-  imdbRating,
+const card = (film: RecommendedFilm) => ({
+  id: film.id,
+  title: film.title,
+  originalTitle: film.originalTitle,
+  year: film.year,
+  poster: film.poster,
+  synopsis: film.synopsis,
+  runtimeMinutes: film.runtimeMinutes,
+  genres: film.genres,
+  imdbRating: film.imdbRating,
 })
 
 /** The service and key of the TV's own Casa (#1812), never another's. */
 export const tvDebrid = Effect.fnUntraced(function* (token: string) {
-  const { h } = yield* paired(token)
+  const { h, shared, locked } = yield* paired(token)
+  if (shared || locked.size) return yield* denied()
   return { debrid: yield* debridCredentialOf(h.slug) }
+})
+
+/** Server only. Never serialize this result into the playback response. */
+export const playbackCredential = Effect.fnUntraced(function* (
+  household: string,
+  attendees: readonly string[],
+  token: GroupAccess | null,
+  session?: string,
+) {
+  const access = token ?? { household }
+  // A stale selection must not revoke a paired device or cancel other downloads.
+  const mismatch = typeof token === 'string' ? invalid : denied
+  const { h } = yield* playbackGroup(access, attendees, session, mismatch)
+  if (h.slug !== household) return yield* denied()
+  return yield* debridCredentialOf(h.slug)
+})
+
+export const tvSearch = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+  query: string,
+) {
+  const { members } = yield* paired(token)
+  if (!includesAll(members, [person])) return yield* invalid()
+  const kinds = ['film', 'show'] as const
+  const { films, shows } = yield* searchCatalog({ query, kinds })
+  const ref = ({ id, title, year }: FilmRef) => ({ id, title, year })
+  return {
+    films: [...films, ...shows].map((m) =>
+      'seasons' in m
+        ? { ...ref(m), kind: 'show', seasons: m.seasons }
+        : { ...ref(m), kind: 'film', originalTitle: m.originalTitle },
+    ),
+  }
+})
+
+type EpisodeTarget = { episode: string; season: number; number: number }
+type Credential = Effect.Success<ReturnType<typeof playbackCredential>>
+type Availability = (
+  household: string,
+  film: string,
+  season: number,
+  episode: number,
+  credential: Credential,
+) => boolean
+export const unambiguousEpisodes = (episodes: readonly EpisodeJson[]) => {
+  const groups = Map.groupBy(episodes, (e) => e.code)
+  return episodes.filter((e) => groups.get(e.code)?.length === 1)
+}
+
+const unfinished = Effect.fnUntraced(function* (
+  person: Person,
+  households: ReadonlySet<string>,
+  available?: Availability,
+) {
+  const positions = (person.playbackPositions ?? []).filter(
+    (p) => (p.position > 0 || p.episode) && households.has(p.household),
+  )
+  if (!positions.length) return []
+  const credentials = new Map<string, Credential>()
+  if (available)
+    for (const p of positions)
+      if (p.episode && !credentials.has(p.household))
+        credentials.set(p.household, yield* debridCredentialOf(p.household))
+  return yield* (yield* Sqlite).read((db) =>
+    Effect.gen(function* () {
+      const ids = positions.map((p) => p.film)
+      const titles = yield* displayTitlesOf(db, ids)
+      const shows = positions.filter((p) => p.episode).map((p) => p.film)
+      const read = yield* episodeCatalog(db, shows)
+      return positions.flatMap<{
+        id: string
+        title: string
+        household: string
+        position: number
+        kind?: 'show'
+        episode?: EpisodeJson & { code: string }
+      }>((p) => {
+        const { film: id, household, position } = p
+        const title = titles.get(id)
+        if (!title) return []
+        const card = { id, title, position, household }
+        if (!p.episode) return [card]
+        const list = unambiguousEpisodes(read(id))
+        const at = list.findIndex((e) => e.episode === p.episode)
+        if (at < 0) return []
+        const key = credentials.get(household) ?? null
+        const episode = list.find(
+          (e, i) =>
+            (p.completed ? i > at : i === at) &&
+            (!available || available(household, id, e.season!, e.number!, key)),
+        )
+        if (!episode?.code) return []
+        const item = { ...episode, code: episode.code }
+        return [{ ...card, kind: 'show', episode: item }]
+      })
+    }),
+  )
+})
+
+export const unfinishedFilms = Effect.fnUntraced(function* (
+  available?: Availability,
+) {
+  yield* signedIn
+  const person = yield* requester
+  const allowed = new Set<string>()
+  const houses = person.playbackPositions?.map((p) => p.household)
+  for (const slug of new Set(houses)) {
+    const h = yield* readHouseholdFile(slug)
+    if (h?.members.includes(person.slug)) allowed.add(slug)
+  }
+  return yield* unfinished(person, allowed, available)
 })
 
 export const tvShelves = Effect.fnUntraced(function* (
   token: string,
   person: string,
+  available?: Availability,
 ) {
-  const { members } = yield* paired(token)
-  if (!includesAll(members, [person])) return yield* invalid()
+  const { h, members } = yield* paired(token)
+  return yield* memberShelves(h, members, person, available)
+})
+
+export const sharedShelves = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
+  person: string,
+  unlock = '',
+) {
+  const h = yield* sharedHousehold(access)
+  const members = yield* currentMembers(h)
+  if ((yield* lockedProfiles(members, access.session, [unlock])).has(person))
+    return yield* invalidPin()
+  return yield* memberShelves(h, members, person)
+})
+
+const memberShelves = Effect.fnUntraced(function* (
+  h: Household,
+  members: readonly Person[],
+  person: string,
+  available?: Availability,
+) {
+  const viewer = members.find((p) => p.slug === person)
+  if (!viewer) return yield* invalid()
   const result = yield* shelves({ person })
+  const rows = result.shelves.map(({ slug, title, films }) => ({
+    slug,
+    title,
+    films: films.map(card),
+  }))
+  const options = { attendees: [person], unseen: true, count: 12 }
+  const shows = yield* recommend({ ...options, kind: 'show' })
+  const films = shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
+  const sections = [
+    ...rows,
+    { slug: 'series', title: 'Séries para você', films },
+  ]
+  const progress = yield* unfinished(viewer, new Set([h.slug]), available)
+  const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
+    (item) => item.id,
+  )
+  const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
+  function illustrated<T extends { id: string }>(item: T) {
+    const backdrop = images.get(item.id)?.backdrop
+    return backdrop ? { ...item, backdrop } : item
+  }
   return {
     person,
-    shelves: result.shelves.map(({ slug, title, films }) => ({
-      slug,
-      title,
-      films: films.map(card),
+    unfinished: progress.map(illustrated),
+    shelves: sections.map((row) => ({
+      ...row,
+      films: row.films.map(illustrated),
     })),
   }
 })
 
-export const tvSession = Effect.fnUntraced(function* (
-  token: string,
-  attendees: readonly string[],
+export type BrowserAccess = HouseholdAccess & {
+  browser: string
+  proofs?: ReadonlyMap<string, string>
+}
+type GroupAccess = string | BrowserAccess
+
+const roster = Effect.fnUntraced(function* (
+  h: Household,
+  binding: string,
+  proofs: string[],
 ) {
-  const { h, members, id } = yield* paired(token)
+  const all = yield* currentMembers(h)
+  const locked = yield* lockedProfiles(all, binding, proofs)
+  const members = all.filter((p) => !locked.has(p.slug))
+  return { h, all, locked, members }
+})
+
+const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
+  if (typeof access === 'string') return yield* paired(access)
+  const h = yield* sharedHousehold(access)
+  const proofs = [...(access.proofs?.values() ?? [])]
+  return {
+    ...(yield* roster(h, access.session, proofs)),
+    id: 'web-' + digest(access.browser),
+  }
+})
+
+export const tvSession = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  attendees: readonly string[],
+  options: Pick<
+    RecommendSessionRequest,
+    'filters' | 'minRating' | 'minVotes' | 'unseen'
+  > = {},
+) {
+  const { h, all: members, locked, id } = yield* groupMembers(token)
+  if (attendees.some((id) => locked.has(id))) return yield* invalidPin()
   const dono =
     members.find((p) => p.owner && attendees.includes(p.slug)) ??
     members.find((p) => p.owner)
   if (!dono || attendees.length < 2 || !includesAll(members, attendees))
     return yield* invalid()
-  const result = yield* recommendSession({ household: h.slug, attendees }).pipe(
+  const result = yield* recommendSession({
+    ...options,
+    household: h.slug,
+    attendees,
+  }).pipe(
     Effect.provideService(Owner, dono.slug),
     Effect.provideService(OpeningTv, id),
   )
-  return { session: result.session.id, films: result.films.map(card) }
+  return {
+    session: result.session.id,
+    films: result.films.map(card),
+    warnings: result.warnings,
+  }
+})
+
+const sameGroup = (actual: readonly string[], expected: readonly string[]) =>
+  expected.length >= 2 &&
+  expected.length === actual.length &&
+  actual.every((person) => expected.includes(person))
+
+const openGroup = Effect.fnUntraced(function* (
+  group: Effect.Success<ReturnType<typeof groupMembers>>,
+  session: string,
+  expected?: readonly string[],
+) {
+  const open = yield* readOpenSession(session, 'A Sessão já terminou.')
+  const attendees = sessionAttendees(open.front)
+  if (attendees.some((id) => group.locked.has(id))) return yield* invalidPin()
+  if (
+    open.front.get('household') !== group.h.slug ||
+    open.front.get('tv_device') !== group.id ||
+    (group.id.startsWith('web-') && open.front.has('versions')) ||
+    !includesAll(group.members, attendees) ||
+    (expected && !sameGroup(attendees, expected))
+  )
+    return yield* invalid()
+  return open
+})
+
+export const restoreGroup = Effect.fnUntraced(function* (
+  access: BrowserAccess,
+  session: string,
+  attendees: readonly string[],
+) {
+  yield* openGroup(yield* groupMembers(access), session, attendees)
 })
 
 export const tvTonight = Effect.fnUntraced(function* (
-  token: string,
+  token: GroupAccess,
   session: string,
   film: string,
+  attendees?: readonly string[],
 ) {
-  const store = yield* DataStore
-  return yield* store.transaction(
+  return yield* (yield* DataStore).transaction(
     { author: ENGINE_AUTHOR, message: 'confirm tonight on TV' },
-    () =>
-      Effect.gen(function* () {
-        const { h, members, id } = yield* paired(token)
-        const open = yield* readOpenSession(session, 'A Sessão já terminou.')
-        if (
-          open.front.get('household') !== h.slug ||
-          open.front.get('tv_device') !== id ||
-          !includesAll(members, sessionAttendees(open.front))
-        )
-          return yield* invalid()
-        yield* confirmOpenTonight({ session, film }, open, 'tv')
-        return { session, film }
-      }),
+    Effect.fnUntraced(function* () {
+      if (typeof token !== 'string' && !attendees) return yield* invalid()
+      const group = yield* groupMembers(token)
+      const open = yield* openGroup(group, session, attendees)
+      yield* confirmOpenTonight({ session, film }, open, 'tv')
+      return { session, film }
+    }),
   )
 })
 
@@ -332,34 +718,21 @@ export interface TvViewer {
   readonly rating?: number
 }
 
-const source = 'Finder TV'
-
-/** How far back the TV may date a viewing: its queue of offline reports. */
 const TV_DAYS_BACK = 7
+const validDay = (day: string, today: string) =>
+  day <= today && pyIsoDate(day) === day
+const validRating = ({ rating: n }: TvViewer) =>
+  n === undefined || (Number.isInteger(n) && n >= 1 && n <= 10)
 
-/** The day a TV report says she watched, or null when it is no day at all,
- * after Hoje, or more than `TV_DAYS_BACK` days before it. */
-const reportedDay = (day: string | undefined, today: string) => {
-  if (day === undefined) return today
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
-  const at = Date.parse(`${day}T00:00:00Z`)
-  const back = (Date.parse(`${today}T00:00:00Z`) - at) / 86_400_000
-  return new Date(at).toISOString().slice(0, 10) === day &&
-    back >= 0 &&
-    back <= TV_DAYS_BACK
-    ? day
-    : null
-}
-
-/** A later Nota edits the same day's Assistida. A retry without the Nota
- * cannot erase it. */
+/** A later Nota edits the day's Assistida. A retry without it preserves it. */
 const viewing = Effect.fnUntraced(function* (
   person: Person,
   film: string,
   label: string,
   day: string,
-  rating: number | null,
+  score?: number,
 ) {
+  const rating = score === undefined ? null : score / 2
   const previous = (yield* items(person, 'seen')).find(
     (s) => s.target === film && s.watched === day && s.source === source,
   )
@@ -367,62 +740,445 @@ const viewing = Effect.fnUntraced(function* (
     return rating === null || previous.rating === rating
       ? null
       : yield* replaceItem(person, 'seen', previous, { ...previous, rating })
-  return (yield* addItem(person, 'seen', {
-    date: day,
-    watched: day,
-    source,
-    target: film,
-    label,
-    rating,
-  })).person
+  const seen = { date: day, watched: day, source, target: film, label, rating }
+  return (yield* addItem(person, 'seen', seen)).person
+})
+
+// A device proves its grant. A personal session only ever speaks for
+// its signed-in member. Recheck membership inside each write transaction.
+type Checkpoints = { checkpoint?: string; previous?: string }
+type PlaybackAccess =
+  | string
+  | ((BrowserAccess | { household: string }) & Checkpoints)
+
+const groupAccess = (access: PlaybackAccess): access is GroupAccess =>
+  typeof access === 'string' || 'browser' in access
+
+const playbackGroup = Effect.fnUntraced(function* (
+  access: PlaybackAccess,
+  attendees: readonly string[],
+  session: string | undefined,
+  onMismatch: typeof invalid = invalid,
+) {
+  if (groupAccess(access)) {
+    const group = yield* groupMembers(access)
+    if (attendees.some((id) => group.locked.has(id))) return yield* invalidPin()
+    if (!includesAll(group.members, attendees)) return yield* onMismatch()
+    if (typeof access === 'string') return group
+    if (session === undefined) return yield* invalid()
+    if (session !== '') yield* openGroup(group, session, attendees)
+    else if (attendees.length !== 1) return yield* invalid()
+    return group
+  }
+  yield* signedIn
+  const owner = yield* requester
+  const h = yield* visible(access.household, owner)
+  if (!includesAll([owner], attendees)) return yield* denied()
+  return { h, members: [owner] }
 })
 
 export const tvWatched = Effect.fnUntraced(function* (
-  token: string,
+  access: PlaybackAccess,
   film: string,
   viewers: readonly TvViewer[],
   day?: string,
+  session?: string,
 ) {
-  const store = yield* DataStore
   const today = yield* requestToday
-  return yield* store.transaction(
+  return yield* (yield* DataStore).transaction(
     { author: ENGINE_AUTHOR, message: 'record TV viewing' },
-    (db) =>
-      Effect.gen(function* () {
-        const { members } = yield* paired(token)
-        const watched = reportedDay(day, today)
-        if (watched === null)
-          return yield* engineError(
-            'invalid_usage',
-            `O dia vai de ${TV_DAYS_BACK} dias atrás até hoje, como AAAA-MM-DD.`,
-          )
-        if (
-          !/^tt\d+$/.test(film) ||
-          !includesAll(
-            members,
-            viewers.map((v) => v.person),
-          ) ||
-          viewers.some(
-            ({ rating }) =>
-              rating !== undefined &&
-              (!Number.isInteger(rating) || rating < 1 || rating > 10),
-          )
-        )
-          return yield* invalid()
-        const label = yield* targetLabel(db, film)
-        for (const { person, rating } of viewers) {
-          const member = members.find((p) => p.slug === person)
-          if (!member) return yield* invalid()
-          const updated = yield* viewing(
-            member,
-            film,
-            label,
-            watched,
-            rating === undefined ? null : rating / 2,
-          )
-          if (updated) yield* savePersonAndSync(db, updated)
-        }
-        return { film, watched }
-      }),
+    Effect.fnUntraced(function* (db: Connection) {
+      const attendees = viewers.map((v) => v.person)
+      const { members } = yield* playbackGroup(access, attendees, session)
+      const watched = day ?? today
+      const age = (Date.parse(today) - Date.parse(watched)) / 86400000
+      if (!validDay(watched, today) || age > TV_DAYS_BACK)
+        return yield* invalid()
+      if (!/^tt\d+$/.test(film)) return yield* invalid()
+      if (!viewers.every(validRating)) return yield* invalid()
+      const label = yield* targetLabel(db, film)
+      for (const { person, rating } of viewers) {
+        const member = members.find((p) => p.slug === person)!
+        const updated = yield* viewing(member, film, label, watched, rating)
+        if (!updated) continue
+        const key = film + ':' + watched
+        const saved =
+          rating === undefined ? updated : yield* onlineRating(updated, key)
+        yield* savePersonAndSync(db, saved)
+      }
+      return { film, watched }
+    }),
   )
 })
+
+type EpisodeReport = EpisodeTarget & { completed?: boolean; session?: string }
+
+const positionTarget = Effect.fnUntraced(function* (
+  db: Connection,
+  film: string,
+  target?: EpisodeReport,
+) {
+  const kind = target ? 'show' : 'film'
+  const sql = 'SELECT 1 FROM filmes WHERE id=? AND kind=?'
+  if (!/^tt\d{7,10}$/.test(film) || !(yield* db.get(sql, film, kind)))
+    return yield* invalid()
+  if (!target) return
+  const list = unambiguousEpisodes(yield* orderedEpisodes(db, film))
+  const item = list.find((e) => e.episode === target.episode)
+  if (!item || item.number !== target.number || item.season !== target.season)
+    return yield* invalid()
+  return item
+})
+
+type Point = NonNullable<Person['playbackPositions']>[number]
+function withPoint(viewer: Person, point: Point) {
+  const rest =
+    viewer.playbackPositions?.filter((p) => p.film !== point.film) ?? []
+  return { ...viewer, playbackPositions: [point, ...rest] }
+}
+const positionOf = (p: Person, film: string) =>
+  p.playbackPositions?.find((e) => e.film === film)
+
+function validPosition(ms: number | undefined, done = false): ms is number {
+  if (ms === undefined || !Number.isSafeInteger(ms)) return false
+  return done ? ms === 0 : ms >= 0 && ms <= 2147483647
+}
+
+// Revisions always follow attendee order, independent of the starting point.
+// A closing page can supersede its own unacknowledged pause by ID, never another device's write.
+export const tvPosition = Effect.fnUntraced(function* (
+  access: PlaybackAccess,
+  attendees: readonly string[],
+  film: string,
+  position?: number,
+  expected?: readonly number[],
+  selection?: EpisodeReport | string,
+  chooser = attendees[0],
+) {
+  const session = typeof selection === 'string' ? selection : selection?.session
+  const target = typeof selection === 'object' ? selection : undefined
+  const { episode, completed } = target ?? {}
+  const ids = typeof access === 'string' ? null : access
+  const browser = ids && 'browser' in ids ? ids.browser : undefined
+  const scoped = (id?: string) =>
+    id && digest(JSON.stringify([browser, session, film, episode, id]))
+  const previous = scoped(ids?.previous)
+  const checkpoint = scoped(ids?.checkpoint)
+  const reading = position === undefined && !completed
+  const run = Effect.fnUntraced(function* (db: Connection) {
+    const { h, members } = yield* playbackGroup(access, attendees, session)
+    const item = yield* positionTarget(db, film, target)
+    const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
+    const saved = viewers.map((p) => positionOf(p, film))
+    const revisions = saved.map((p) => p?.revision ?? 0)
+    const index = attendees.indexOf(chooser)
+    if (index < 0) return yield* invalid()
+    const prior = saved[index]
+    const same = prior?.household === h.slug && prior.episode === episode
+    const start = same ? prior.position : 0
+    if (reading)
+      return { result: { film, position: start, revisions }, due: undefined }
+    const matches = (offset: number) =>
+      expected?.length === revisions.length &&
+      revisions.every((r, i) => r === expected[i] + offset)
+    const follows =
+      previous &&
+      saved.every((p) => p?.household === h.slug && p.checkpoint === previous)
+    if (
+      !validPosition(position, completed) ||
+      !(matches(0) || (follows && matches(1)))
+    )
+      return yield* invalid()
+    const next = revisions.map((r) => r + 1)
+    const at = yield* Clock.currentTimeMillis
+    const progress = { episode, completed, checkpoint, at }
+    const point = { film, household: h.slug, position, ...progress }
+    for (const [i, viewer] of viewers.entries())
+      yield* savePerson(withPoint(viewer, { ...point, revision: next[i] }))
+    const added = completed && (yield* recordEpisode(db, attendees, film, item))
+    const due = added ? { person: viewers[0], history: [added] } : undefined
+    return { result: { film, position, revisions: next }, due }
+  })
+  const write = { author: ENGINE_AUTHOR, message: 'TV playback position' }
+  const { result, due } = yield* reading
+    ? (yield* Sqlite).read(run)
+    : (yield* DataStore).transaction(write, run)
+  if (groupAccess(access) || !due) return result
+  const { person, history } = due
+  const warnings = yield* sendEpisodesToTrakt(person, { history, ratings: [] })
+  return warnings.length ? { ...result, warnings } : result
+})
+
+export const playbackPosition = Effect.fnUntraced(function* (film: string) {
+  yield* signedIn
+  const owner = yield* requester
+  const saved = positionOf(owner, film)
+  if (!saved?.position) return null
+  const h = yield* readHouseholdFile(saved.household)
+  return h?.members.includes(owner.slug)
+    ? { household: h.slug, position: saved.position }
+    : null
+})
+
+const recordEpisode = Effect.fnUntraced(function* (
+  db: Connection,
+  attendees: readonly string[],
+  show: string,
+  item?: EpisodeJson,
+  date?: string,
+  rating: number | null = null,
+) {
+  if (!item) return null
+  const showLabel = yield* targetLabel(db, show)
+  date ??= yield* requestToday
+  const episodeLabel = item.code + ' ' + item.title
+  const { episode } = item
+  const line = { date, show, showLabel, episode, episodeLabel, rating }
+  let added = false
+  for (const person of attendees) {
+    const out = yield* mergeImportedEpisodes(db, person, source, [line])
+    if (out.added) added = true
+  }
+  return added ? { ...line, source, undated: false } : null
+})
+
+export const tvWatchedEpisode = Effect.fnUntraced(function* (
+  token: string,
+  show: string,
+  episode: string,
+  attendees: readonly string[],
+) {
+  return yield* (yield* DataStore).transaction(
+    { author: ENGINE_AUTHOR, message: 'record TV episode' },
+    Effect.fnUntraced(function* (db: Connection) {
+      const { members } = yield* paired(token)
+      if (!includesAll(members, attendees)) return yield* invalid()
+      const list = yield* orderedEpisodes(db, show)
+      const item = list.find((e) => e.episode === episode)
+      if (!item) return yield* invalid()
+      yield* recordEpisode(db, attendees, show, item)
+      return { show, episode }
+    }),
+  )
+})
+
+export const tvEpisodes = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+  show: string,
+) {
+  const { members } = yield* paired(token)
+  if (!includesAll(members, [person])) return yield* invalid()
+  return yield* showEpisodes({ show })
+})
+const invalidPin = () =>
+  engineError('invalid_usage', 'Confira o PIN do perfil.', 'profile_locked')
+
+export const setProfilePin = Effect.fnUntraced(function* (
+  person: string,
+  pin: string | null,
+) {
+  const access = yield* AccountAccess
+  if (!access?.people.has(person) || (pin !== null && !/^\d{4}$/.test(pin)))
+    return yield* invalidPin()
+  const salt = newSalt()
+  const verifier =
+    pin === null ? null : (yield* derive(pin, salt)).toString('hex')
+  const saved = yield* writeAccounts((db) => {
+    const sql = 'SELECT 1 FROM person_access WHERE account = ? AND person = ?'
+    if (!db.prepare(sql).get(access.account, person)) return false
+    if (verifier === null)
+      db.prepare('DELETE FROM profile_pins WHERE person = ?').run(person)
+    else {
+      const save = db.prepare(
+        'INSERT OR REPLACE INTO profile_pins VALUES (?, ?, ?)',
+      )
+      save.run(person, salt, verifier)
+    }
+    return true
+  })
+  if (!saved) return yield* invalidPin()
+  return { protected: pin !== null }
+})
+
+const pinKey = crypto.randomBytes(32)
+const mac = (key: string | Buffer, data: string) =>
+  crypto.createHmac('sha256', key).update(data).digest('base64url')
+const localKey = (id: string, salt: string) => `local.${id}.${mac(salt, id)}`
+const proof = (binding: string, salt: string, expires: string) =>
+  mac(pinKey, JSON.stringify([binding, salt, expires]))
+
+const lockedProfiles = Effect.fnUntraced(function* (
+  members: readonly Person[],
+  binding: string,
+  proofs: string[],
+) {
+  const now = yield* Clock.currentTimeMillis
+  return yield* readAccounts((db) => {
+    const lookup = db.prepare('SELECT salt FROM profile_pins WHERE person = ?')
+    const locked = new Map<string, string>()
+    for (const { slug } of members) {
+      const salt = lookup.get(slug)?.salt
+      if (typeof salt !== 'string') continue
+      const unlocked = proofs.some((value) => {
+        const expires = value.slice(0, 13)
+        return (
+          +expires > now && value.slice(13) === proof(binding, salt, expires)
+        )
+      })
+      if (!unlocked) locked.set(slug, salt)
+    }
+    return locked
+  })
+})
+
+export const unlockProfile = Effect.fnUntraced(function* (
+  access: string | HouseholdAccess,
+  person: string,
+  pin: string,
+) {
+  if (!/^\d{4}$/.test(pin)) return yield* invalidPin()
+  const device =
+    typeof access === 'string' &&
+    /^local\.([a-f0-9]{16})\.[\w-]{43}$/.exec(access)?.[1]
+  if (!device) {
+    const members =
+      typeof access === 'string'
+        ? (yield* paired(access)).all
+        : yield* currentMembers(yield* sharedHousehold(access))
+    if (!includesAll(members, [person])) return yield* invalidPin()
+  }
+  const sql = 'SELECT salt,verifier FROM profile_pins WHERE person = ?'
+  const row = yield* readAccounts((db) => db.prepare(sql).get(person))
+  if (typeof row?.salt !== 'string' || typeof row.verifier !== 'string')
+    return yield* invalidPin()
+  if (device && access !== localKey(device, row.salt))
+    return yield* invalidPin()
+  const actual = yield* derive(pin, row.salt)
+  if (!crypto.timingSafeEqual(actual, Buffer.from(row.verifier, 'hex')))
+    return yield* invalidPin()
+  if (device) return { unlock: '' }
+  const expires = String((yield* Clock.currentTimeMillis) + 6 * 60 * 60 * 1000)
+  const binding =
+    typeof access === 'string'
+      ? access.split('.').slice(0, 2).join('.')
+      : access.session
+  return { unlock: expires + proof(binding, row.salt, expires) }
+})
+
+type CastEntry = { film: string; title: string; item?: EpisodeJson }
+export const castTitles = Effect.fnUntraced(function* (
+  household: string,
+  attendees: readonly string[],
+  token: GroupAccess | null,
+  available: (credential: Credential) => Map<string, Set<string>>,
+  session?: string,
+) {
+  const access = yield* playbackCredential(household, attendees, token, session)
+  const titles = available(access)
+  const ids = [...titles.keys()]
+  return yield* (yield* Sqlite).read((db) =>
+    Effect.gen(function* () {
+      const rows = yield* db.all(
+        `SELECT id,kind,${displayTitleSql('f')} AS title FROM filmes f
+         WHERE id IN (SELECT value FROM json_each(?)) ORDER BY title,id`,
+        JSON.stringify(ids),
+      )
+      const read = yield* episodeCatalog(db, ids)
+      return rows.flatMap<CastEntry>((row) => {
+        const film = text(row, 'id'),
+          title = text(row, 'title')
+        const codes = titles.get(film)!
+        if (text(row, 'kind') === 'film')
+          return codes.has('') ? [{ film, title }] : []
+        return unambiguousEpisodes(read(film)).flatMap((item) =>
+          item.code && codes.has(item.code) ? [{ film, title, item }] : [],
+        )
+      })
+    }),
+  )
+})
+
+interface PlaybackEvent extends TvViewer {
+  membership?: string
+  target?: EpisodeTarget
+  id: string
+  film: string
+  day: string
+  at?: number
+  completed?: boolean
+  position: number
+}
+
+export const tvSync = Effect.fnUntraced(function* (
+  token: string,
+  event: PlaybackEvent,
+) {
+  const { id, person, film, completed, day } = event
+  const revision = event.membership ?? ''
+  if (!validDay(day, yield* requestToday) || !validEvent(event))
+    return yield* invalid()
+  return yield* (yield* DataStore).transaction(
+    { author: ENGINE_AUTHOR, message: 'sync playback' },
+    Effect.fnUntraced(function* (db: Connection) {
+      const { h, members } = yield* playbackGroup(token, [person], undefined)
+      if (revision !== membershipOf(h, person)) return yield* invalid()
+      const viewer = members.find((p) => p.slug === person)!
+      const events = viewer.playbackEvents ?? []
+      if (events.includes(id)) return { saved: true }
+      const item = yield* positionTarget(db, film, event.target)
+      const at = viewingTime(event, yield* Clock.currentTimeMillis)
+      const next = reconcile(viewer, event, h.slug, at)
+      const playbackEvents = [...events, id]
+      const { rating, playbackRatings } = rate(viewer, event, at)
+      const updated = { ...next, playbackRatings, playbackEvents }
+      let history
+      if (completed) {
+        if (item) yield* recordEpisode(db, [person], film, item, day, rating)
+        else {
+          const label = yield* targetLabel(db, film)
+          history = yield* viewing(updated, film, label, day, rating)
+        }
+      }
+      if (history) yield* savePersonAndSync(db, history)
+      else yield* savePerson(updated)
+      return { saved: true }
+    }),
+  )
+})
+
+function rate(p: Person, event: PlaybackEvent, at?: number) {
+  const playbackRatings = new Map(p.playbackRatings)
+  const key = event.target?.episode ?? event.film + ':' + event.day
+  const last = playbackRatings.get(key)
+  const stale = last !== undefined && (at === undefined || at <= last)
+  const rating = stale ? undefined : event.rating
+  if (rating !== undefined && at !== undefined) playbackRatings.set(key, at)
+  return { rating, playbackRatings }
+}
+
+function reconcile(p: Person, event: PlaybackEvent, h: string, at?: number) {
+  const { film, position, completed, target } = event
+  const previous = positionOf(p, film)
+  if (at === undefined || (previous && (previous.at ?? Infinity) >= at))
+    return p
+  const revision = (previous?.revision ?? 0) + 1
+  const point = { film, position, at, revision, household: h, completed }
+  return withPoint(p, { ...point, episode: target?.episode })
+}
+
+function validEvent(event: PlaybackEvent) {
+  const { id, position, completed, rating } = event
+  return (
+    /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) &&
+    validPosition(position, completed) &&
+    (rating === undefined || (completed && validRating(event)))
+  )
+}
+
+// A local calendar day can span UTC+14 through UTC-12.
+function viewingTime({ day, at }: PlaybackEvent, now: number) {
+  if (at === undefined || !Number.isSafeInteger(at) || at > now) return
+  const hours = (at - Date.parse(day)) / 3600000
+  return hours >= -14 && hours < 36 ? at : undefined
+}

@@ -1,3 +1,4 @@
+import { resumeLabel } from '@filmes/finder/live'
 import { AppLink } from './ds/button'
 import { setupSkipSubmit } from '#/content/people-mutations'
 import {
@@ -45,7 +46,7 @@ import { ValidatedForm, useHydrated } from './post-form'
 import { InlineIcon, Icon as DsIcon } from './ds/icons'
 import { TmdbImage } from './ds/tmdb-image'
 import { BusyLabel } from './ds/button'
-import { filmPath } from '#/content/paths'
+import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
 import { PosterCard, PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
@@ -1218,7 +1219,13 @@ function GrowingRow({
   )
 }
 
-function FilmCard({ film, priority }: { film: ShelfFilm; priority: boolean }) {
+export function FilmCard({
+  film,
+  priority,
+}: {
+  film: ShelfFilm
+  priority: boolean
+}) {
   return (
     <PosterCard
       href={filmPath(film.id)}
@@ -1353,12 +1360,12 @@ function FirstVisit({
   home,
   setup,
   name,
-  shows,
+  children,
 }: {
   home: HomeData
   setup: NonNullable<HomeData['setup']>
   name?: ReactNode
-  shows: ReactNode
+  children: ReactNode
 }) {
   return (
     <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
@@ -1369,7 +1376,7 @@ function FirstVisit({
         mcpUrl={home.mcpUrl}
         name={name}
       />
-      {shows}
+      {children}
     </main>
   )
 }
@@ -1401,6 +1408,12 @@ function LatestOrNone({ home }: { home: HomeData }) {
 }
 
 type HomeProps = {
+  unfinished?: readonly {
+    id: string
+    title: string
+    position: number
+    episode?: { episode: string; code: string }
+  }[]
   home: HomeData
   shelves?: Promise<HomeShelves> | HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
@@ -1440,6 +1453,32 @@ function HomeInstallInvite() {
   )
 }
 
+function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
+  if (!unfinished.length) return null
+  return (
+    <section aria-labelledby="continuar-filmes" className="flex flex-col gap-3">
+      <h2 id="continuar-filmes" className="text-title-m">
+        Continuar assistindo
+      </h2>
+      <div className="flex flex-wrap gap-3">
+        {unfinished.map((film) => (
+          <AppLink
+            key={film.id}
+            href={
+              film.episode
+                ? titlePath(film.id, 'show') + '#' + film.episode.episode
+                : filmPath(film.id)
+            }
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {resumeLabel(film)}
+          </AppLink>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
@@ -1448,15 +1487,22 @@ export function Home({
   shelves,
   loadShelf,
   shows = null,
+  unfinished,
   showDone,
   name,
   toTell,
 }: HomeProps) {
   const setup = home.setup
+  const continuing = <ContinueWatching unfinished={unfinished} />
   const showRow = <HomeShows shows={shows} showDone={showDone} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
-    return <FirstVisit home={home} setup={setup} name={name} shows={showRow} />
+    return (
+      <FirstVisit home={home} setup={setup} name={name}>
+        {continuing}
+        {showRow}
+      </FirstVisit>
+    )
   const told = setup === null || hasNotas(setup)
   const tonight = tonightOf(home)
   return (
@@ -1471,6 +1517,7 @@ export function Home({
           />
         )}
         <Ask another={tonight !== null} />
+        {continuing}
         {shelves && (
           <HomeShelvesRows
             shelves={shelves}

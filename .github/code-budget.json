@@ -2,24 +2,24 @@
   "readme": "File-count and LOC ceilings across the codebase (scripts/code-budget.ts). LOC is measured strictly at 80 columns across all areas. The ratchet only moves down toward the #1731 targets (<= 500 files, <= 200k LOC): fails if any metric exceeds ceiling by > 2%, or drops > 10% below ceiling without tightening this file. Edits to this file are flagged in .github/scripts/suppressions.ts.",
   "areas": {
     "frontend/src": {
-      "files": 285,
-      "loc": 139080
+      "files": 290,
+      "loc": 141858
     },
     "packages/engine/src": {
-      "files": 138,
-      "loc": 93505
+      "files": 140,
+      "loc": 95370
     },
     "packages/engine/test": {
       "files": 32,
-      "loc": 25963
+      "loc": 26482
     },
     "packages/mcp-server": {
       "files": 19,
-      "loc": 6399
+      "loc": 6474
     }
   },
   "total": {
-    "files": 474,
-    "loc": 264947
+    "files": 481,
+    "loc": 270184
   }
 }

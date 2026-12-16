@@ -1,0 +1,1065 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import androidx.core.view.allViews
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.MockResponse
+import java.security.MessageDigest
+import javax.crypto.KeyGenerator
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class FinderRequestsTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val key = KeyGenerator.getInstance("AES").generateKey()
+    private val proof = "9999999999999" + "a".repeat(43)
+    private val token = "fixture.grant"
+    private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
+    private val store get() = FinderStore(app) { key }
+    private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+
+    @Test fun disabledAutoplaySurvivesOfflineRecordingRestartAndReconnect() {
+        store.pair(token)
+        val roster = JSONObject("""{"profiles":[{"person":"iara","playbackProfile":{"autoplay":false}}]}""")
+        store.rememberLocks(token, token, roster)
+        assertFalse(store.autoplay(film.person))
+        assertFalse(store.hasEvents())
+        store.record(film, 4500)
+        val positions = mutableListOf<Int>()
+        store.sync(token) { positions.add(it.getInt("position")); 200 }
+        assertEquals(listOf(4500), positions)
+        assertFalse(store.hasEvents())
+        assertFalse(store.autoplay(film.person))
+        store.signOut()
+    }
+
+    @Test fun removedEpisodeDoesNotBlockFilmAfterLostAcknowledgement() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        store.record(film.copy(show = "tt9050701", id = "tt9050712", season = 1, number = 2), 0, true)
+        var lost = ""
+        store.sync(token) { lost = it.getString("id"); 503 }
+        store.record(film, 4500)
+        val sent = mutableListOf<String>()
+        store.sync(token) {
+            sent.add(it.getString("film"))
+            if (it.getString("id") == lost) 400 else 503
+        }
+        assertEquals(listOf("tt9050701", film.id), sent)
+        store.sync(token) { assertEquals(4500, it.getInt("position")); 200 }
+        assertFalse(store.hasEvents())
+        store.signOut()
+    }
+
+    class LocalMedia : android.media.MediaPlayer() {
+        val selected = mutableListOf<Int>()
+        override fun selectTrack(index: Int) { selected.add(index) }
+        override fun getTrackInfo() = arrayOf(track(2, "eng"), track(2, "por"), track(4, "por"))
+        private fun track(type: Int, language: String): TrackInfo {
+            val format = android.media.MediaFormat().apply { setString("language", language) }
+            return TrackInfo::class.java.getDeclaredConstructor(Int::class.javaPrimitiveType,
+                android.media.MediaFormat::class.java).apply { isAccessible = true }.newInstance(type, format)
+        }
+    }
+
+    @Test fun downloadedPlaybackRecordsAPauseCompletionAndOptionalRating() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        val intent = android.content.Intent().putExtra("viewing",
+            """{"offline":true,"person":"iara","film":"tt9000102"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(LocalPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
+        val media = org.robolectric.Shadows.shadowOf(video)
+        val player = android.media.MediaPlayer()
+        media.onPreparedListener.onPrepared(player)
+        video.seekTo(18000)
+        video.pause()
+        video.start()
+        media.onCompletionListener.onCompletion(player)
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull(dialog)
+        org.robolectric.Shadows.shadowOf(dialog).clickOnItem(8)
+        controller.pause().stop().destroy()
+        val reports = mutableListOf<JSONObject>()
+        store.sync(token) { reports.add(it); 200 }
+        assertEquals(listOf(18000, 0, 0), reports.map { it.getInt("position") })
+        assertTrue(reports[1].getBoolean("completed"))
+        assertEquals(9, reports.last().getInt("rating"))
+        assertEquals(reports[1].getLong("at"), reports.last().getLong("at"))
+        store.signOut()
+    }
+
+    @Test fun aLocalPinNeverSendsHistoryWithoutAnOnlineUnlock() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara","locked":true}]}"""))
+        fixtureUnlock()
+        store.lockProfiles()
+        assertTrue(store.unlockLocal("iara", "0042"))
+        store.record(film, 3400)
+        assertTrue(store.hasEvents())
+        store.sync(token) { error("Local PIN sent a position") }
+        store.unlock(token, "iara", proof, "0042")
+        store.sync(token) { 200 }
+        assertFalse(store.hasEvents())
+        store.signOut()
+    }
+
+    @Test fun aRejectedRosterNeverReceivesThePendingViewingAndKeepsTheFile() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        store.record(film, 0, true, 9)
+        fixture(401, "/api/tv/perfis") { it.refreshDownloads() }
+        assertNull(store.deviceToken())
+        assertFalse(store.hasEvents())
+        assertEquals("clip", store.localFile(film.person, film.id)!!.readText())
+        store.signOut()
+    }
+
+    @Test fun offlineRetriesSurviveRestartAndValidateTheRosterBeforePosting() {
+        val instant = java.time.Instant.parse("2026-09-14T18:00:00Z").toEpochMilli()
+        val phone = FinderStore(app, { instant }) { key }
+        phone.pair(token)
+        var roster = """{"profiles":[{"person":"iara","membership":"one"}]}"""
+        phone.rememberLocks(token, token, JSONObject(roster))
+        phone.record(film, 2300)
+        val episode = film.copy(show = "tt9050701", id = "tt9050712", season = 1, number = 2)
+        phone.record(episode, 0, true, 9)
+        val sent = mutableListOf<JSONObject>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val profiles = req.url.encodedPath.endsWith("/perfis")
+            if (!profiles) {
+                assertEquals("/api/tv/sincronizar", req.url.encodedPath)
+                val buffer = okio.Buffer()
+                req.body!!.writeTo(buffer)
+                sent.add(JSONObject(buffer.readUtf8()))
+                if (sent.size == 1) throw java.io.IOException("lost acknowledgement")
+            }
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body((if (profiles) roster else "{}").toResponseBody()).build()
+        }.build()
+        fun reconnect() = FinderRequests(client, store).refreshDownloads()
+        reconnect()
+        reconnect()
+        reconnect()
+        assertEquals(3, sent.size)
+        assertEquals(sent.first().getString("id"), sent[1].getString("id"))
+        assertNotEquals(sent.first().getString("id"), sent.last().getString("id"))
+        assertEquals("2026-09-14",sent.last().getString("day"))
+        assertEquals(2300, sent.first().getInt("position"))
+        assertEquals(episode.id, sent.last().getString("episodeId"))
+        assertEquals(9, sent.last().getInt("rating"))
+        phone.record(film, 3400)
+        roster = roster.replace("one", "two")
+        reconnect()
+        phone.revoke(token)
+        phone.record(film, 5000)
+        reconnect()
+        assertEquals(3, sent.size)
+        phone.signOut()
+    }
+
+    @Test fun administrationKeepsRotatingProofsOffTheBridgeAndDropsThemOnExit() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        val proofs = mutableListOf<String>()
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            assertEquals("/api/tv/administrar", req.url.encodedPath)
+            assertEquals("Bearer $token", req.header("Authorization"))
+            val buffer = okio.Buffer()
+            req.body!!.writeTo(buffer)
+            proofs.add(JSONObject(buffer.readUtf8()).optString("proof"))
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"proof":"secret${proofs.size}","code":"ADM-ABCDEFGH"}""".toResponseBody()).build()
+        }.build(), store)
+        fun send(action: String) = api.request("administrar",token,"""{"action":"$action"}""").second
+        assertFalse(send("start").contains("secret"))
+        assertFalse(send("open").contains("secret"))
+        for (action in listOf("por", "tirar")) {
+            val result = api.request("administrar", token, """{"action":"$action","person":"teo"}""")
+            assertEquals(200, result.first)
+            assertEquals(403, api.request("resolver", token, """{"attendees":["teo"]}""").first)
+        }
+        send("exit")
+        send("start")
+        assertEquals(listOf("", "secret1", "secret2", "secret3", "secret4", ""), proofs)
+        assertEquals(token,store.deviceToken())
+        store.signOut()
+    }
+
+    @Test fun administrationCanInviteSomeoneOutsideTheCachedRoster() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        fixture(403, "/api/tv/administrar") {
+            it.request("administrar", token, """{"action":"por","person":"teo"}""")
+        }
+        store.signOut()
+    }
+
+    @Test fun terminalAdministrationSuccessForgetsTheInstallation() {
+        for (action in listOf("disconnect", "login")) {
+            store.pair(token)
+            fixtureUnlock()
+            store.beginDownload(token, film).use {
+                it.copy("clip".byteInputStream(), 4) {}
+                it.publish()
+            }
+            store.lockProfiles()
+            val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+                okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("""{"saved":true,"signedOut":true}""".toResponseBody()).build()
+            }.build(), store)
+            val response = api.request("administrar", token, """{"action":"$action"}""")
+            assertTrue(JSONObject(response.second).getBoolean("signedOut"))
+            assertNull(store.deviceToken())
+            assertNull(store.localFile("iara", film.id))
+            assertTrue(store.unlockLocal("iara", "0042"))
+            assertEquals("clip", store.localFile("iara", film.id)!!.readText())
+            store.logout { fail("Already revoked") }
+            assertFalse(store.unlockLocal("iara", "0042"))
+            assertTrue(DownloadStore(app).profiles().isEmpty())
+        }
+    }
+
+    class LocalPlayer : ViewingActivity() {
+        override lateinit var store: FinderStore
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            fail("A local file must never use the resolver")
+        }
+    }
+
+    @Test fun newPinBeforeRevocationCanStillProtectTheExistingLibrary() = enrollDownloads(true)
+    @Test fun downloadsEnrollsALegacyPinOnlyOnceBeforeRevocationAndRestart() = enrollDownloads(false)
+
+    private fun enrollDownloads(revoked: Boolean) {
+
+        store.pair(token)
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        val roster = JSONObject("""{"profiles":[{"person":"iara"}]}""")
+        store.rememberLocks(token, token, roster)
+        val profile = roster.getJSONArray("profiles").getJSONObject(0).put("locked", true)
+        profile.put("playbackProfile", JSONObject("""{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en",
+            "subtitleLanguage":"pt","subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}"""))
+        if (revoked) profile.put("recovery", "local.device.signature")
+        store.rememberLocks(token, token, roster)
+        if (revoked) store.revoke(token)
+        store.lockProfiles()
+        assertNull(store.localFile("iara", film.id))
+        var attempts = 0
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("/api/tv/desbloquear", request.url.encodedPath)
+            val buffer = okio.Buffer()
+            request.body!!.writeTo(buffer)
+            val input = JSONObject(buffer.readUtf8())
+            assertEquals("iara", input.getString("person"))
+            val response = if (revoked) {
+                assertEquals("Bearer local.device.signature", request.header("Authorization"))
+                """{"confirmed":true}"""
+            } else """{"unlock":"$proof"}"""
+            attempts++
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (input.getString("pin") == "0042") 200 else 403)
+                .message("result").body(response.toResponseBody()).build()
+        }.build(), store)
+        assertFalse(api.unlockDownloads("iara", "0041"))
+        assertNull(store.localFile("iara", film.id))
+        assertTrue(api.unlockDownloads("iara", "0042"))
+        assertEquals(token, store.bearer(token))
+        store.lockProfiles()
+        assertFalse(api.unlockDownloads("iara", "0041"))
+        assertEquals(2, attempts)
+        store.revoke(token)
+        store.lockProfiles()
+        val restarted = FinderRequests(OkHttpClient(), store)
+        assertNull(store.localFile("iara", film.id))
+        assertTrue(restarted.unlockDownloads("iara", "0042"))
+        val intent = android.content.Intent().putExtra("viewing",
+            """{"offline":true,"person":"iara","film":"tt9000102"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(LocalPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
+        assertEquals(store.localFile("iara", film.id)!!.absolutePath, org.robolectric.Shadows.shadowOf(video).videoPath)
+        assertTrue(video.isPlaying)
+        val media = LocalMedia()
+        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        assertEquals(listOf(1, 2), media.selected)
+        controller.pause().stop().destroy()
+        store.signOut()
+    }
+
+    @Test fun logoutDuringDeliveryCannotRestoreOldGroupActivity() {
+        store.pair(token)
+        val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+        queue.write(1, """{"pairing":"$pairing","entries":[{"viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
+        store.drain(token) {
+            store.logout { }
+            assertNull(queue.read(1))
+            store.pair("other")
+            200
+        }
+        assertNull(queue.read(1))
+        store.signOut()
+    }
+
+    @Test fun localPinSurvivesServerOutageAndRevocationBetweenEpisodes() {
+        store.pair(token)
+        fixtureUnlock()
+        store.lockProfiles()
+        assertTrue(store.unlockLocal("iara", "0042"))
+        for (status in listOf(503, 410)) {
+            fixture(status, "/api/tv/perfis") { it.refreshDownloads() }
+            assertFalse(store.locked("iara"))
+            assertEquals(if (status == 503) token else null, store.deviceToken())
+        }
+        store.lockProfiles()
+        assertTrue(store.locked("iara"))
+        store.signOut()
+    }
+
+    @Test fun removingAControllerClosesItsSocketAndDropsAlreadyQueuedCommands() {
+        store.pair(token)
+        val sent = mutableListOf<String>()
+        var cancelled = false
+        var opened = 0
+        lateinit var observer: okhttp3.WebSocketListener
+        val socket = object : okhttp3.WebSocket {
+            override fun request(): okhttp3.Request = error("Unused")
+            override fun queueSize() = 0L
+            override fun send(text: String) = sent.add(text)
+            override fun send(bytes: okio.ByteString) = false
+            override fun close(code: Int, reason: String?) = false
+            override fun cancel() { cancelled = true }
+        }
+        val factory = object : okhttp3.WebSocket.Factory {
+            override fun newWebSocket(request: okhttp3.Request, listener: okhttp3.WebSocketListener): okhttp3.WebSocket {
+                opened++
+                observer = listener
+                return socket
+            }
+        }
+        val received = mutableListOf<String>()
+        val remote = LiveSocket(store, factory) { received.add(it.getString("type")) }
+        val hello = """{"type":"list","person":"iara"}"""
+        remote.connect(token, hello)
+        observer.onMessage(socket, """{"type":"play"}""")
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"teo"}]}"""))
+        remote.send("pause")
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(cancelled)
+        assertTrue(sent.isEmpty())
+        assertEquals(listOf("closed"), received)
+        remote.connect(token, hello)
+        assertEquals(1, opened)
+        store.signOut()
+    }
+
+
+    @Test fun aRevokedPlayerCannotSyncOrFetchBytesFromAnAlreadyResolvedUrl() {
+        store.pair(token)
+        val paths = mutableListOf<String>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            paths.add(chain.request().url.encodedPath)
+            store.revoke(token)
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"url":"https://media.example/clip"}""".toResponseBody()).build()
+        }.build()
+        val api = FinderRequests(client, store)
+        store.beginDownload(token, film).use { pending ->
+            assertThrows(IllegalStateException::class.java) { api.transfer(token, "casa", film, pending) {} }
+        }
+        assertFalse(api.save("posicao", token, JSONObject().put("person", film.person)))
+        assertEquals(listOf("/api/tv/resolver"), paths)
+    }
+
+    @Test fun removedMembersKeepTheirFilesWithoutTransfersOrHistoryDelivery() {
+        store.pair(token)
+        val roster = JSONObject("""{"profiles":[{"person":"iara"},{"person":"teo"}]}""")
+        store.rememberLocks(token, token, roster)
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+        queue.write(1, """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
+        store.beginDownload(token, film).use { pending ->
+            pending.copy("new".byteInputStream(), 3) {}
+            roster.getJSONArray("profiles").remove(0)
+            store.rememberLocks(token, token, roster)
+            assertThrows(IllegalStateException::class.java) { pending.publish() }
+        }
+        assertEquals("clip", store.localFile("iara", film.id)!!.readText())
+        assertThrows(IllegalStateException::class.java) { store.beginDownload(token, film) }
+        val delivered = mutableListOf<String>()
+        store.drain(token) {
+            delivered.add(it.getJSONArray("viewers").getJSONObject(0).getString("person"))
+            200
+        }
+        assertEquals(listOf("teo"), delivered)
+        store.signOut()
+    }
+
+    @Test fun protectedLibrarySurvivesRevocationAndRestartWithoutAnOnlineProof() {
+        store.pair(token)
+        fixtureUnlock()
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        store.lockProfiles()
+        fixture(401, "/api/tv/perfis") { it.refreshDownloads() }
+        val restarted = FinderStore(app, { 9999999999999L }) { key }
+        assertNull(restarted.deviceToken())
+        assertNull(restarted.localFile("iara", film.id))
+        assertFalse(restarted.unlockLocal("iara", "0041"))
+        assertFalse(restarted.unlockLocal("teo", "0042"))
+        assertTrue(restarted.unlockLocal("iara", "0042"))
+        assertEquals("clip", store.localFile("iara", film.id)!!.readText())
+        assertNull(store.localFile("teo", film.id))
+        assertEquals(token, store.bearer(token))
+        store.lockProfiles()
+        assertNull(store.localFile("iara", film.id))
+        restarted.logout { fail("Already revoked") }
+        assertFalse(store.unlockLocal("iara", "0042"))
+        assertTrue(DownloadStore(app).profiles().isEmpty())
+    }
+
+    private fun fixtureUnlock() {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"unlock":"$proof"}""".toResponseBody()).build()
+        }.build()
+        FinderRequests(client, store).request("desbloquear", token, """{"person":"iara","pin":"0042"}""")
+    }
+
+    @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
+        store.pair(token)
+        val headers = mutableListOf<String?>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            headers.add(request.header("Authorization"))
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"unlock":"$proof","profiles":[]}""".toResponseBody()).build()
+        }.build()
+        val api = FinderRequests(client, store)
+        assertEquals("{}", api.request("desbloquear", token, """{"person":"iara","pin":"0042"}""").second)
+        FinderRequests(client, store).request("assistida",token)
+        assertEquals(token,store.deviceToken())
+        api.request("perfis",token)
+        api.request("prateleiras",token)
+        assertEquals(listOf("Bearer $token","Bearer $token.$proof","Bearer $token","Bearer $token"),headers)
+        store.signOut()
+    }
+
+    @Test fun aKnownLockAlsoProtectsLocalPlaybackAfterReturningToDownloads() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara","locked":true},{"person":"teo"}]}"""))
+        assertTrue(store.locked("iara"))
+        assertFalse(store.locked("teo"))
+        store.unlock(token, "iara", proof)
+        assertFalse(store.locked("iara"))
+        store.lockProfiles()
+        assertTrue(store.locked("iara"))
+        store.signOut()
+    }
+
+    @Test fun legacyDownloadsNeedAnExplicitFlagAndProofsExpireBeforeListingOrPlaying() {
+        var now = 1800000000000L
+        val device = FinderStore(app, { now }) { key }
+        device.pair(token)
+        device.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        fun denied() {
+            assertThrows(IllegalStateException::class.java) { device.library(film.person) }
+            assertNull(device.localFile(film.person, film.id))
+            assertEquals("clip", DownloadStore(app).file(film.person, film.id)!!.readText())
+        }
+        var profiles = """{"profiles":[{"person":"iara"}]}"""
+        var online = false
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            if (!online) throw java.io.IOException("offline")
+            val request = chain.request()
+            assertEquals("/api/tv/perfis", request.url.encodedPath)
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(profiles.toResponseBody()).build()
+        }.build(), device)
+        api.refreshDownloads()
+        denied()
+        online = true
+        api.refreshDownloads()
+        assertEquals(listOf(film), device.library(film.person))
+        profiles = """{"profiles":[{"person":"iara","locked":true}]}"""
+        api.refreshDownloads()
+        denied()
+        val expires = now + 1000
+        device.unlock(token, film.person, expires.toString() + "b".repeat(43))
+        profiles = """{"profiles":[{"person":"iara"}]}"""
+        api.refreshDownloads()
+        assertEquals(listOf(film), device.library(film.person))
+        assertNotNull(device.localFile(film.person, film.id))
+        online = false
+        now = expires
+        api.refreshDownloads()
+        denied()
+        assertEquals(token, device.bearer(token))
+        device.unlock(token, film.person, proof)
+        profiles = """{"profiles":[{"person":"iara","locked":true}]}"""
+        online = true
+        api.refreshDownloads()
+        denied()
+        device.signOut()
+    }
+
+    @Test fun mixedDeliveryKeepsOnlyBlockedViewersAndRetriesRatingsInOrder() {
+        store.pair(token)
+        val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+        queue.write(1, """{"pairing":"$pairing","entries":[
+            {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"iara"},{"person":"bruno"}]},
+            {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"iara","rating":9}]},
+            {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"teo"}]}]}""")
+        val delivered = mutableListOf<String>()
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            if (request.url.encodedPath.endsWith("/desbloquear")) {
+                return@addInterceptor okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("""{"unlock":"$proof"}""".toResponseBody()).build()
+            }
+            val buffer = okio.Buffer()
+            request.body!!.writeTo(buffer)
+            val entry = JSONObject(buffer.readUtf8())
+            assertEquals("2026-11-20", entry.getString("day"))
+            val viewers = entry.getJSONArray("viewers")
+            assertEquals(1, viewers.length())
+            val viewer = viewers.getJSONObject(0)
+            val person = viewer.getString("person")
+            val locked = person == "iara" && request.header("Authorization") == "Bearer $token"
+            if (!locked) delivered.add(person + viewer.optInt("rating"))
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (locked) 400 else 200).message("result").body("{}".toResponseBody()).build()
+        }.build(), store)
+        api.drain(token)
+        assertEquals(listOf("bruno0", "teo0"), delivered)
+        api.request("desbloquear", token, """{"person":"iara","pin":"0042"}""")
+        assertNull(queue.read(1))
+        api.drain(token)
+        assertEquals(listOf("bruno0", "teo0", "iara0", "iara9"), delivered)
+        assertNull(queue.read(1))
+        store.signOut()
+    }
+
+    private fun fixture(status: Int, vararg paths: String, run: (FinderRequests) -> Unit) {
+        MockWebServer().use { server ->
+            server.start()
+            val origin = server.url("/").toString().removeSuffix("/")
+            val client = OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+                val request = chain.request()
+                chain.proceed(request.newBuilder().url(request.url.toString().replaceFirst(ORIGIN, origin)).build())
+            }.build()
+            paths.dropLast(1).forEach { path ->
+                val body = if (path == "/media") "new" else """{"url":"$origin/media"}"""
+                server.enqueue(MockResponse().setBody(body))
+            }
+            server.enqueue(MockResponse().setResponseCode(status))
+            run(FinderRequests(client, store))
+            assertEquals(paths.size, server.requestCount)
+            for ((index, path) in paths.withIndex()) {
+                val request = server.takeRequest()
+                assertEquals(path, request.path)
+                assertEquals(if (path == "/media") null else "Bearer $token", request.headers["Authorization"])
+                if (index == 0 && paths.size > 1) {
+                    val attendees = JSONObject(request.body.readUtf8()).getJSONArray("attendees")
+                    assertEquals(1, attendees.length())
+                    assertEquals(film.person, attendees.getString(0))
+                }
+            }
+        }
+    }
+
+    private fun duringTransfer(action: String, status: Int, saved: String? = null, reject: (FinderRequests) -> Unit) {
+        store.pair(token)
+        store.beginDownload(token, film).use {
+            it.copy("old".byteInputStream(), 3) {}
+            it.publish()
+        }
+        fixture(status, "/api/tv/resolver", "/media", "/api/tv/$action") { api ->
+            store.beginDownload(token, film).use { pending ->
+                api.transfer(token, "casa", film, pending) { reject(api) }
+                assertNull(store.deviceToken())
+                assertThrows(IllegalStateException::class.java) { pending.publish() }
+            }
+        }
+        assertEquals("old", DownloadStore(app).file(film.person, film.id)!!.readText())
+        if (saved != null) assertEquals(saved, queue.read(1))
+        store.signOut()
+    }
+
+    @Test fun playbackRejectionDuringDownloadKeepsOnlyTheCompletedFilm() {
+        for (status in listOf(401, 410)) duringTransfer("resolver", status) { playback ->
+            assertThrows(IllegalStateException::class.java) { playback.resolve(token, JSONObject()) }
+        }
+    }
+
+    @Test fun staleGroupBeforeRosterRefreshKeepsTheRemainingViewersDownload() {
+        store.pair(token)
+        val roster = JSONObject("""{"profiles":[{"person":"iara"},{"person":"teo"}]}""")
+        store.rememberLocks(token, token, roster)
+        val group = JSONObject("""{"household":"casa","film":"tt9000102","attendees":["teo","iara"]}""")
+        val other = film.copy(person = "teo", name = "Teo")
+        store.beginDownload(token, other).use { pending ->
+            pending.copy("clip".byteInputStream(), 4) {}
+            fixture(400, "/api/tv/resolver") { api ->
+                assertThrows(IllegalStateException::class.java) { api.resolve(token, group) }
+            }
+            fixture(400, "/api/tv/posicao") { api ->
+                assertThrows(IllegalStateException::class.java) { api.position(token, group) }
+            }
+            group.put("position", 900).put("revisions", org.json.JSONArray("[1,1]"))
+            fixture(400, "/api/tv/posicao") { assertFalse(it.save("posicao", token, group)) }
+            assertEquals(token, store.deviceToken())
+            roster.getJSONArray("profiles").remove(0)
+            store.rememberLocks(token, token, roster)
+            pending.publish()
+        }
+        assertEquals("clip", store.localFile("teo", other.id)!!.readText())
+        store.signOut()
+    }
+
+    @Test fun positionRejectsStaleRevisionsWithoutRevokingTheGrant() {
+        for (status in listOf(400, 401, 403, 410, 503)) {
+            store.pair(token)
+            fixture(status, "/api/tv/posicao") { api ->
+                assertThrows(IllegalStateException::class.java) { api.position(token, JSONObject()) }
+            }
+            assertEquals(if (status == 401 || status == 410) null else token, store.deviceToken())
+            store.signOut()
+        }
+    }
+
+    @Test fun episodeListingRejectsOnlyInvalidGrants() {
+        for (status in listOf(401, 410, 503)) {
+            store.pair(token)
+            fixture(status, "/api/tv/episodios") { api ->
+                assertEquals(status, api.request("episodios", token, "{}").first)
+            }
+            assertEquals(if (status == 503) token else null, store.deviceToken())
+            store.signOut()
+        }
+    }
+
+    class QueuedPlayer : ViewingActivity() {
+        val reports = mutableListOf<JSONObject>()
+        var countdownStart: Long? = null
+        override fun report() {
+            val frame = state()
+            if (countdownStart == null && frame.optBoolean("countdown")) {
+                countdownStart = android.os.SystemClock.uptimeMillis()
+            }
+            reports.add(frame)
+        }
+        override lateinit var store: FinderStore
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        val paths = mutableListOf<String>()
+        val bodies = mutableListOf<JSONObject>()
+        var completionFailures = 0
+        var offlineHistory = false
+        val positions = mutableMapOf<String, Pair<String, Int>>()
+        val acceptedHistory = mutableListOf<JSONObject>()
+        private val revisions = mutableListOf(2,5)
+        override val requests by lazy {
+            FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                paths.add(request.url.encodedPath)
+                val buffer = okio.Buffer()
+                request.body!!.writeTo(buffer)
+                bodies.add(JSONObject(buffer.readUtf8()))
+                if (bodies.last().optBoolean("completed") && completionFailures > 0) {
+                    completionFailures--
+                    throw java.io.IOException("Offline")
+                }
+                val input = bodies.last()
+                if (paths.last().endsWith("episodio-visto")) {
+                    if (offlineHistory) throw java.io.IOException("Offline")
+                    acceptedHistory.add(input)
+                }
+                val write = paths.last().endsWith("posicao") && input.has("revisions") && input.has("episodeId")
+                val stale = write && input.getJSONArray("revisions").toString() != org.json.JSONArray(revisions).toString()
+                if (write && !stale) {
+                    revisions.indices.forEach { i ->
+                        positions[input.getJSONArray("attendees").getString(i)] = input.getString("episodeId") to input.getInt("position")
+                        revisions[i]++
+                    }
+                }
+                val body = if (request.url.encodedPath.endsWith("resolver")) {
+                    val source = JSONObject("""{"url":"https://fixture.test/movie","next":1,
+                        "nextEpisode":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}}""")
+                    if (input.optString("film") == "tt9000102") {
+                        source.put("sources", org.json.JSONArray("[1,2]")).put("next", input.optInt("from") + 1)
+                        if (input.optBoolean("title") && input.optInt("from") == 0) source.put("title", "Maré Baixa")
+                    }
+                    source.toString()
+                }
+                    else """{"position":${input.optInt("position")},"revisions":$revisions}"""
+                okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(if (stale) 400 else 200).message("OK").body(body.toResponseBody()).build()
+            }.build(), store)
+        }
+    }
+
+    private fun episodeTv(autoplay: Boolean = false, check: QueuedPlayer.() -> Unit) {
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        store.pair(token)
+        val intent = android.content.Intent().putExtra("viewing", """{"film":"tt9050701","films":[{"id":"tt9000101","title":"Outro"}],"household":"home",
+            "chooser":"iara","attendees":["bruno","iara"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "autoplay":$autoplay,"subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        try {
+            activity.drain()
+            activity.settledMedia()
+            activity.check()
+        } finally {
+            controller.pause().stop().destroy()
+            store.signOut()
+        }
+    }
+
+    private fun QueuedPlayer.drain() {
+        worker.runAll()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun QueuedPlayer.settledMedia(): androidx.media3.exoplayer.ExoPlayer {
+        val view = window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
+        val media = view.player as androidx.media3.exoplayer.ExoPlayer
+        repeat(6) {
+            val done = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(media.playbackLooper).post { done.countDown() }
+            assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+
+        return media
+    }
+
+    private fun QueuedPlayer.endEpisode() {
+        val media = settledMedia()
+        assertEquals(androidx.media3.common.Player.STATE_READY,media.playbackState)
+        media.removeMediaItem(0)
+        settledMedia()
+        assertEquals(androidx.media3.common.Player.STATE_ENDED,media.playbackState)
+        drain()
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun completedEpisodeRetriesForTheOriginalViewersBeforeOneAdvance() = episodeTv {
+        val stale = state().put("type","next")
+        completionFailures = 1
+        endEpisode()
+        receive(stale)
+        val offer = state()
+        assertEquals("tt9050713",offer.getString("episodeId"))
+        assertFalse(offer.getBoolean("countdown"))
+        val next = offer.put("type","next")
+        receive(next)
+        receive(next)
+        drain()
+        drain()
+        val attempts = bodies.filter { it.optBoolean("completed") }
+        assertEquals(2,attempts.size)
+        for (body in attempts) {
+            assertEquals("tt9050713",body.getString("episodeId"))
+            assertEquals("[2,5]",body.getJSONArray("revisions").toString())
+            assertEquals("""["bruno","iara"]""",body.getJSONArray("attendees").toString())
+        }
+        val resolved = paths.zip(bodies).filter { it.first.endsWith("resolver") }
+        assertEquals(listOf("tt9050713","tt9050714"), resolved.map { it.second.getString("episodeId") })
+    }
+
+    // Keep the synthetic audio clock fixed between explicit seeks and remote commands.
+    @Config(shadows = [SourceTest.PausedEpisode::class])
+    @Test fun reconnectAfterAdvanceOnlyRepairsHistoryBeforeTheNewPause() = episodeTv {
+        completionFailures = 2
+        offlineHistory = true
+        endEpisode()
+        receive(state().put("type","next"))
+        drain()
+        val media = settledMedia()
+        assertTrue(paths.any { it.endsWith("episodio-visto") })
+        assertTrue(acceptedHistory.isEmpty())
+        offlineHistory = false
+        val manager = getSystemService(android.net.ConnectivityManager::class.java)!!
+        org.robolectric.Shadows.shadowOf(manager).networkCallbacks.single().onAvailable(manager.activeNetwork!!)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        drain()
+        val history = acceptedHistory.single()
+        media.play()
+        media.seekTo(17000)
+        receive(state().put("type","pause"))
+        drain()
+        val pause = "tt9050714" to 17000
+        assertEquals(mapOf("bruno" to pause, "iara" to pause), positions)
+        assertEquals(2,bodies.count { it.optBoolean("completed") })
+        assertEquals("tt9050713",history.getString("episode"))
+        assertEquals("""["bruno","iara"]""",history.getJSONArray("attendees").toString())
+    }
+
+    private fun QueuedPlayer.advanceClock(ms: Long) {
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        drain()
+    }
+
+    private fun QueuedPlayer.resolutions() = paths.zip(bodies).filter { it.first.endsWith("resolver") }.map { it.second }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun localNextBeatsExpiryAndTheSendersNextOnce() = episodeTv(true) {
+        endEpisode()
+        // Layout frames can advance the virtual clock before endEpisode returns.
+        val lastMillisecond = requireNotNull(countdownStart) + 9999
+        var dispatched = false
+        android.os.Handler(android.os.Looper.getMainLooper()).postAtTime({
+            val remote = state().put("type","next")
+            assertTrue(remote.getBoolean("countdown"))
+            dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+            receive(remote)
+            dispatched = true
+        }, lastMillisecond)
+        advanceClock(10000)
+        assertTrue(dispatched)
+        assertEquals(listOf("tt9050713","tt9050714"), resolutions().map { it.getString("episodeId") })
+    }
+
+    // Keep the synthetic audio clock fixed between explicit seeks and remote commands.
+    @Config(shadows = [SourceTest.PausedEpisode::class])
+    @Test fun expiryBeatsLateNextAndStaleSeek() = episodeTv(true) {
+        val stale = state().put("type","seek").put("position",12000)
+        endEpisode()
+        val next = state().put("type","next")
+        advanceClock(10000)
+        val media = settledMedia()
+        receive(next)
+        receive(stale)
+        drain()
+        assertEquals(0L,media.currentPosition)
+        assertEquals(listOf("tt9050713","tt9050714"), resolutions().map { it.getString("episodeId") })
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun confirmedReplacementWinsDuringCountdownWithTheTvChooser() = episodeTv(true) {
+        val before = state()
+        reports.clear()
+        endEpisode()
+        val offer = state()
+        assertFalse(reports.any { it.getString("type") == "idle" })
+        assertTrue(offer.getBoolean("countdown"))
+        for (key in listOf("film","generation","episodeId")) assertEquals(before.get(key),offer.get(key))
+        val replace = JSONObject().put("type","replace").put("film","tt9000101").put("chooser","teo")
+            .put("generation",offer.getInt("generation")).put("sample",offer.getLong("sample"))
+        receive(replace)
+        receive(offer.put("type","next"))
+        advanceClock(11000)
+        assertEquals(listOf("tt9050701","tt9000101"), resolutions().map { it.getString("film") })
+        assertEquals("iara",resolutions().last().getString("chooser"))
+        assertEquals("""["bruno","iara"]""",resolutions().last().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun receiverCodeIsOnlyInPlaybackOptions() = episodeTv {
+        receive(JSONObject("""{"type":"hosting","id":"test1234"}"""))
+        val buttons = window.decorView.allViews.filterIsInstance<android.widget.Button>().toList()
+        assertFalse(buttons.any { it.text == "Sair" || "Controles" in it.text || "1234" in it.text })
+        buttons.single { it.text == "Opções" }.performClick()
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertEquals("Controles conectados · TV 1234", dialog.listView.adapter.getItem(0))
+        dialog.dismiss()
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun senderCanReplaceAfterCancellingWithoutALocalFilmPicker() = episodeTv(true) {
+        endEpisode()
+        receive(state().put("type","cancel"))
+        advanceClock(11000)
+        assertFalse(state().getBoolean("countdown"))
+        assertEquals(1,resolutions().size)
+        assertFalse(window.decorView.allViews.filterIsInstance<android.widget.Button>().any { it.text == "Trocar filme" })
+        receive(state().put("type","replace").put("film","tt9000101"))
+        drain()
+        assertEquals(listOf("tt9050701","tt9000101"), resolutions().map { it.getString("film") })
+    }
+
+    @Test fun replacementSavesTheOutgoingPlayerBeforeResolvingOnceForTheSameViewers() {
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        store.pair(token)
+        val intent = android.content.Intent().putExtra("viewing",
+            """{"film":"tt9000104","films":[{"id":"tt9000104","title":"As Horas Lentas"}],"household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        fun drain() {
+            activity.worker.runAll()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        drain()
+        val video = activity.window.decorView.allViews.filterIsInstance<android.widget.VideoView>().single()
+        val path = "https://fixture.test/movie"
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(60000, 0))
+        val media = android.media.MediaPlayer().apply { setDataSource(path); prepare(); start() }
+        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        media.seekTo(17000)
+        org.robolectric.Shadows.shadowOf(media).invokeSeekCompleteListener()
+        val controls = activity.window.decorView.allViews
+        val seek = controls.filterIsInstance<android.widget.SeekBar>().single()
+        val toggle = controls.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Pausar" }
+        assertTrue(toggle.isFocusable)
+        assertEquals(60000, seek.max)
+        assertEquals(10000, seek.keyProgressIncrement)
+        assertTrue(controls.filterIsInstance<android.widget.TextView>().any { it.text == "0:00   /   1:00" })
+        val replace = activity.state().put("type","replace").put("film","tt9000102").put("chooser","teo").put("title","Untrusted")
+        activity.receive(replace)
+        activity.receive(replace)
+        drain()
+        drain()
+        assertEquals(listOf("resolver","posicao","posicao","resolver","posicao"), activity.paths.map { it.substringAfterLast('/') })
+        assertEquals(17000, activity.bodies[2].getInt("position"))
+        assertEquals("tt9000104", activity.bodies[2].getString("film"))
+        assertEquals("tt9000102", activity.bodies[3].getString("film"))
+        for (body in activity.bodies) {
+            assertEquals("iara", body.getString("chooser"))
+            assertEquals("""["bruno","iara"]""", body.getJSONArray("attendees").toString())
+        }
+        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        val title = activity.window.decorView.allViews.filterIsInstance<android.widget.TextView>().single { it.text == "Maré Baixa" }
+        activity.receive(activity.state().put("type", "source").put("value", 2))
+        drain()
+        assertEquals(1, activity.bodies.last().getInt("from"))
+        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        assertEquals("Maré Baixa", title.text)
+        media.release()
+        controller.pause().stop().destroy()
+        store.signOut()
+    }
+
+    @Test fun groupRemovalBeforeQueuedCheckpointStopsPlaybackAndDropsTheWrite() {
+        store.pair(token)
+        val intent = android.content.Intent().putExtra("viewing",
+            """{"film":"tt9000102","household":"home","attendees":["bruno","iara"]}""")
+        val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        activity.worker.runAll()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
+        val shadow = org.robolectric.Shadows.shadowOf(video)
+        val path = "https://fixture.test/movie"
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(60000, 0))
+        val media = android.media.MediaPlayer().apply { setDataSource(path); prepare() }
+        shadow.onPreparedListener.onPrepared(media)
+        video.seekTo(2000)
+        video.pause()
+        assertTrue(activity.worker.hasQueuedTasks())
+        video.start()
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        assertFalse(video.isPlaying)
+        org.robolectric.Shadows.shadowOf(media).invokeSeekCompleteListener()
+        shadow.onCompletionListener.onCompletion(media)
+        video.start()
+        assertFalse(video.isPlaying)
+        assertEquals(1, activity.worker.runAll())
+        assertEquals(listOf("/api/tv/resolver", "/api/tv/posicao"), activity.paths)
+        assertEquals(token, store.deviceToken())
+        media.release()
+        controller.pause().stop().destroy()
+        store.signOut()
+    }
+
+    @Test fun rejectedHistoryOnlyRevokesTheSubmittingGrant() {
+        for (action in listOf("episodio-visto", "posicao")) for (status in listOf(401, 410)) {
+            duringTransfer(action, status) { assertFalse(it.save(action, token, JSONObject())) }
+            store.pair("new.grant")
+            fixture(status) { assertFalse(it.save(action, token, JSONObject())) }
+            assertEquals("new.grant", store.deviceToken())
+            store.signOut()
+        }
+    }
+
+    @Test fun rejectedWatchDeliveryStaysQueuedAndBlocksPublication() {
+        val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+        val saved = """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"}]}]}"""
+        for (status in listOf(401, 410)) {
+            queue.write(1, saved)
+            duringTransfer("assistida", status, saved) { it.drain(token) }
+            assertNull(queue.read(1))
+        }
+    }
+
+    @Test fun onlyFinderCanRevokeTheDownloadGrant() {
+        val resolver = listOf("/api/tv/resolver")
+        for (paths in listOf(resolver, resolver + "/media")) for (status in listOf(401, 410)) {
+            store.pair(token)
+            fixture(status, *paths.toTypedArray()) { api ->
+                store.beginDownload(token, film).use { pending ->
+                    assertThrows(IllegalStateException::class.java) {
+                        api.transfer(token, "casa", film, pending) {}
+                    }
+                }
+            }
+            assertEquals(if (paths.last() == "/media") token else null, store.deviceToken())
+            store.signOut()
+        }
+    }
+
+    @Test fun rejectionAlreadyInFlightCannotRevokeAReplacementPairing() {
+        store.pair(token)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            store.signOut()
+            store.pair("new.grant")
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(410).message("Gone").body("{}".toResponseBody()).build()
+        }.build()
+        assertFalse(FinderRequests(client, store).save("posicao", token, JSONObject()))
+        assertEquals("new.grant", store.deviceToken())
+        store.signOut()
+    }
+
+    @Test fun staleResolutionNeverLeavesThePhoneOrDisturbsANewTransfer() {
+        store.pair("new.grant")
+        store.beginDownload("new.grant", film).use { pending ->
+            pending.copy("new".byteInputStream(), 3) {}
+            fixture(410) { api ->
+                assertThrows(IllegalStateException::class.java) { api.resolve(token, JSONObject()) }
+            }
+            pending.publish()
+        }
+        assertEquals("new.grant", store.deviceToken())
+    }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "@filmes/finder",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./filter-query": "./filter-query.ts",
+    "./filter-fields": "./filter-fields.ts",
+    "./filter-options": "./filter-options.ts",
+    "./discovery": "./discovery.ts",
+    "./title-search": "./title-search.ts",
+    "./service-ids": "./service-ids.ts",
+    "./approval": "./approval.tsx",
+    "./administration": "./administration.tsx",
+    "./posters": "./posters.tsx",
+    "./screens": "./screens.tsx",
+    "./web-discovery": "./web-discovery.tsx",
+    "./live": "./live.ts",
+    "./casting": "./casting.tsx",
+    "./handoff": "./handoff.ts",
+    "./web-player": "./web-player.ts",
+    "./client": "./client.ts"
+  },
+  "scripts": {
+    "test": "node --test client.test.ts",
+    "typecheck": "tsc --noEmit",
+    "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
+  },
+  "dependencies": {
+    "@babel/runtime": "^7.28.0",
+    "native-react": "npm:react@19.1.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-native": "npm:react-native-tvos@0.81.5-2",
+    "react-native-web": "0.21.2"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.28.0",
+    "@react-native/babel-preset": "0.81.5",
+    "@react-native/metro-config": "0.81.5",
+    "@types/react": "^19.3.0",
+    "metro": "0.83.3",
+    "typescript": "catalog:"
+  }
+}

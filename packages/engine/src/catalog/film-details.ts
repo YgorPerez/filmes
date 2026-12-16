@@ -212,29 +212,10 @@ export const loadTmdbTitles = (
     )
   })
 
-// The TMDB extras of the Candidatos (#568): `update` asks TMDB's `extras-<id>` lookup (credits, release dates,
-// images, alternative titles, keywords, recommendations, collection) for every Candidato, through the sources'
-// cache (6 months), and pins the answers as a gzip JSONL dump, one line per film TMDB knows:
-//
-//     {"tconst": "tt0133093", "certification_br": "14", "cast": [...],
-//      "backdrop": "https://...", "alternative_titles_br": [...],
-//      "keywords": [{"id": 4565, "name": "dystopia"}],
-//      "recommendations": ["tt0234215", ...],
-//      "collection": {"id": 2344, "name": "Matrix - Coleção",
-//                     "films": ["tt0133093", "tt0234215", ...]},
-//      "fetched_on": "2026-11-20"}
-//
-// The recommendations are tconsts in TMDB's order (#1403): a TMDB id a Candidato's /find gave is that Candidato,
-// any other is asked of its `external_ids`, and a film with no IMDb id is left out. The collection's films are the
-// same (#1408): `/collection/<id>` is asked once per collection, and its parts go to tconsts by that mapping, so a
-// sequel of the Catálogo below the Candidato floor is in the collection too. A cached answer from before #1403 (no
-// keywords) is asked again, and `update` says how many were.
-//
-// The dump stays in the catalog folder, never in git, like the titles of `tmdb-titles.ts`. The rebuild puts the BR
-// certification in `classificacoes` (`TMDB-BR`) for a film without Wikidata's ClassInd, the BR alternative titles
-// in `titulos`, and the whole line in `tmdb_extras`, which the Ficha técnica reads before asking TMDB. The
-// keywords, the recommendations and the collection go in `palavras_chave_tmdb`, `recomendacoes_tmdb` and
-// `colecoes_tmdb`.
+// The pinned gzip dump (#568, ExtrasLine below) stays outside Git. TMDB credits, release dates,
+// images and titles come from the six-month cache. Map recommendations and collection parts to
+// tconsts in TMDB order, skipping missing IMDb ids (#1403, #1408). Rebuild keeps the whole entry
+// in tmdb_extras and indexes certification, aliases, keywords, recommendations and collections.
 
 /** The Fonte of a BR alternative title in `titulos`. */
 export const TMDB_ALT_BR_TITLE = 'TMDB BR alternativo'
@@ -294,11 +275,9 @@ const lineOf = (
 })
 
 const extrasOf = (line: ExtrasLine): FilmDetailsExtras => ({
-  cast: line.cast.map((actor) => ({
-    tmdbId: actor.tmdb_id,
-    name: actor.name,
-    character: actor.character,
-    photo: actor.photo,
+  cast: line.cast.map(({ tmdb_id, ...actor }) => ({
+    ...actor,
+    tmdbId: tmdb_id,
   })),
   certificationBr: line.certification_br,
   backdrop: line.backdrop,
@@ -567,7 +546,7 @@ export const loadTmdbExtras = (
   })
 
 /** Prefetched extras by film, absent when the dump had none. */
-const storedExtras = (db: Connection, films: readonly string[]) =>
+export const storedExtras = (db: Connection, films: readonly string[]) =>
   Effect.map(
     db.all(
       'SELECT filme_id,json FROM tmdb_extras WHERE filme_id IN (SELECT value FROM json_each(?))',

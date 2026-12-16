@@ -5,8 +5,9 @@ import {
   randomBytes,
 } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { Effect, Redacted, Result } from 'effect'
+import { Context, Effect, Redacted, Result } from 'effect'
 import {
+  accountByPerson,
   authorOf,
   DataStore,
   readAccounts,
@@ -28,7 +29,7 @@ import {
   Today,
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import { claimedSet, followAcross } from '../social/profile.ts'
+import { claimedSet, followAcross, profileApproval } from '../social/profile.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import {
   householdOffersFile,
@@ -44,6 +45,7 @@ import {
   readHouseholdFile,
   readHouseholds,
   writeHousehold,
+  tvGrants,
   type Household,
 } from './Household.ts'
 import { text } from '../sqlite/row.ts'
@@ -67,18 +69,10 @@ import {
 // unfollow. No derived table: the recommendation reads only the Lista da Casa (`list.ts`, #502), from the document.
 
 /** A Casa as the edges show it. */
-export interface HouseholdJson {
-  readonly household: string
-  readonly name: string
-  /** Pessoa slugs, in the order they came in. */
-  readonly members: readonly string[]
-  readonly createdBy: string
-  readonly createdOn: string
-  /** What a Session started from it takes (#489): the Programa fields. */
-  readonly defaults: PresetFields
-  /** Its Serviços (#494): TMDB provider ids. */
-  readonly services: readonly number[]
-}
+export type HouseholdJson = Pick<
+  Household,
+  'name' | 'members' | 'createdBy' | 'createdOn' | 'defaults' | 'services'
+> & { readonly household: string }
 
 type WriteError = EngineError | SqliteError | GitError
 
@@ -110,14 +104,67 @@ export const requester = Effect.gen(function* () {
 const unknown = (slug: string) =>
   engineError('unknown_household', `nenhuma Casa '${slug}'`)
 
-/** The Casa, if the Dono is in it. */
-export const visible = (slug: string, dono: Person) =>
-  readHouseholdFile(slug).pipe(
-    Effect.filterOrFail(
-      (h): h is Household => h !== null && h.members.includes(dono.slug),
-      () => unknown(slug),
-    ),
+// Check the original membership and installation every time visible reads
+// the Casa, including inside change and the debrid write transaction.
+type Check = (
+  h: Household,
+  owner: string,
+) => Effect.Effect<boolean, EngineError>
+const approval = Context.Reference<Check | null>('finder/approval', {
+  defaultValue: () => null,
+})
+const membership = (person: string) => 'membership_' + person
+
+export const visible = Effect.fnUntraced(function* (
+  slug: string,
+  dono: Person,
+) {
+  const h = yield* readHouseholdFile(slug)
+  const check = yield* approval
+  if (
+    !h?.members.includes(dono.slug) ||
+    (check && !(yield* check(h, dono.slug)))
   )
+    return yield* unknown(slug)
+  return h
+})
+
+export const tvAdministration = Effect.fnUntraced(function* (
+  slug: string,
+  id: string,
+  active: () => boolean,
+  account: string,
+) {
+  const dono = yield* requester
+  const owner = dono.slug
+  const h = yield* visible(slug, dono)
+  const grant = tvGrants(h).get(id)
+  if (!grant) return yield* unknown(slug)
+  const key = membership(owner)
+  const revision = h.rest.get(key)
+  const bound = readAccounts(
+    (db) => accountByPerson(db, owner)?.id === account,
+  ).pipe(Effect.provideService(RuntimeEnvironment, yield* RuntimeEnvironment))
+  const check: Check = (current, person) =>
+    Effect.map(
+      bound,
+      (valid) =>
+        valid &&
+        active() &&
+        person === owner &&
+        current.slug === slug &&
+        current.rest.get(key) === revision &&
+        tvGrants(current).get(id)?.hash === grant.hash,
+    )
+  const bind = Effect.provideService(approval, check)
+  const verify = bind(Effect.asVoid(visible(slug, dono)))
+  return {
+    shared: grant.shared,
+    bind,
+    profile: Effect.provideService(profileApproval, verify),
+    verify,
+  }
+})
 
 const nameOf = (raw: string) => {
   const name = pyStrip(raw).replace(/\s+/g, ' ')
@@ -181,40 +228,39 @@ export interface CreateHouseholdInput {
 }
 
 /** A new Casa, with the Dono who creates it as its first member. */
-export const createHousehold = (
+export const createHousehold = Effect.fnUntraced(function* (
   input: CreateHouseholdInput,
-): Effect.Effect<HouseholdJson, WriteError, DataStore | Run | Environment> =>
-  Effect.gen(function* () {
-    const dono = yield* requester
-    const name = yield* nameOf(input.name)
-    const others = yield* Effect.forEach(input.members ?? [], resolvePerson)
-    const members = [...new Set([dono.slug, ...others.map((p) => p.slug)])]
-    const today = (yield* Run).today
-    const claimed = yield* claimedSet
-    const store = yield* DataStore
-    return yield* store.transactionFiles(
-      { author: authorOf(dono), message: `casa criar ${name}` },
-      (db) =>
-        Effect.gen(function* () {
-          const household: Household = {
-            slug: yield* freeSlug(name),
-            name,
-            members,
-            createdBy: dono.slug,
-            createdOn: today,
-            defaults: {},
-            services: [],
-            list: [],
-            episodes: [],
-            arrivals: new Map(),
-            rest: new Map(),
-          }
-          yield* writeHousehold(household)
-          yield* followAcross(db, claimed, members, members, today)
-          return toJson(household)
-        }),
-    )
-  })
+) {
+  const dono = yield* requester
+  const name = yield* nameOf(input.name)
+  const others = yield* Effect.forEach(input.members ?? [], resolvePerson)
+  const members = [...new Set([dono.slug, ...others.map((p) => p.slug)])]
+  const today = (yield* Run).today
+  const claimed = yield* claimedSet
+  const store = yield* DataStore
+  return yield* store.transactionFiles(
+    { author: authorOf(dono), message: `casa criar ${name}` },
+    (db) =>
+      Effect.gen(function* () {
+        const household: Household = {
+          slug: yield* freeSlug(name),
+          name,
+          members,
+          createdBy: dono.slug,
+          createdOn: today,
+          defaults: {},
+          services: [],
+          list: [],
+          episodes: [],
+          arrivals: new Map(),
+          rest: new Map(),
+        }
+        yield* writeHousehold(household)
+        yield* followAcross(db, claimed, members, members, today)
+        return toJson(household)
+      }),
+  )
+})
 
 /** The Casa, to a Dono in it. */
 export const readHousehold = (input: {
@@ -263,9 +309,6 @@ const debridRow = (
       }
 }
 
-const debridKeyBytes = (secret: string) =>
-  createHash('sha256').update(secret, 'utf8').digest()
-
 const encryptionKey = Effect.gen(function* () {
   const env = yield* RuntimeEnvironment
   if (env.debridKey === undefined)
@@ -273,57 +316,45 @@ const encryptionKey = Effect.gen(function* () {
       'invalid_usage',
       'não foi possível usar o serviço de debrid: FILMES_DEBRID_CHAVE não configurada',
     )
-  return debridKeyBytes(Redacted.value(env.debridKey))
+  return createHash('sha256').update(Redacted.value(env.debridKey)).digest()
 })
 
 /** The Casa's service and configuration date; the key is never read back. */
-export const readHouseholdDebrid = (input: {
+export const readHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
-}): Effect.Effect<
-  HouseholdDebridStatus | null,
-  EngineError,
-  DataStore | Run | Environment
-> =>
-  Effect.gen(function* () {
-    const dono = yield* requester
-    yield* visible(input.household, dono)
-    return yield* readAccounts((db) => {
-      const row = debridRow(db, input.household)
-      return row === null
-        ? null
-        : { service: row.service, configuredOn: row.configuredOn }
-    })
+}) {
+  const dono = yield* requester
+  yield* visible(input.household, dono)
+  return yield* readAccounts((db) => {
+    const row = debridRow(db, input.household)
+    return row === null
+      ? null
+      : { service: row.service, configuredOn: row.configuredOn }
   })
+})
 
-export const setHouseholdDebrid = (input: {
+export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
   readonly service: DebridService
   readonly key: string
-}): Effect.Effect<
-  HouseholdDebridStatus,
-  EngineError,
-  DataStore | Run | Environment | Sqlite | Today
-> =>
-  Effect.gen(function* () {
-    const dono = yield* requester
-    yield* visible(input.household, dono)
-    if (!(DEBRID_SERVICES as readonly string[]).includes(input.service))
-      return yield* engineError('invalid_usage', 'serviço de debrid inválido')
-    if (input.key.length === 0 || input.key.length > 8192)
-      return yield* engineError(
-        'invalid_usage',
-        'a chave do serviço é inválida',
-      )
-    const key = yield* encryptionKey
-    const today = yield* Today
-    const configuredOn = yield* today.date
-    const nonce = randomBytes(12)
-    const cipher = createCipheriv('aes-256-gcm', key, nonce)
-    const ciphertext = Buffer.concat([
-      cipher.update(input.key, 'utf8'),
-      cipher.final(),
-    ])
-    yield* writeAccounts((db) => {
+}) {
+  const dono = yield* requester
+  yield* visible(input.household, dono)
+  if (!(DEBRID_SERVICES as readonly string[]).includes(input.service))
+    return yield* engineError('invalid_usage', 'serviço de debrid inválido')
+  if (input.key.length === 0 || input.key.length > 8192)
+    return yield* engineError('invalid_usage', 'a chave do serviço é inválida')
+  const key = yield* encryptionKey
+  const today = yield* Today
+  const configuredOn = yield* today.date
+  const nonce = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, nonce)
+  const ciphertext = Buffer.concat([
+    cipher.update(input.key, 'utf8'),
+    cipher.final(),
+  ])
+  yield* writeAccounts(
+    (db) => {
       db.prepare(
         `INSERT INTO household_debrid (household, service, configured_on, nonce, tag, ciphertext)
          VALUES (?, ?, ?, ?, ?, ?)
@@ -341,88 +372,76 @@ export const setHouseholdDebrid = (input: {
         cipher.getAuthTag().toString('base64url'),
         ciphertext.toString('base64url'),
       )
-    })
-    return { service: input.service, configuredOn }
-  })
-
-interface DebridCredential {
-  readonly service: DebridService
-  readonly key: string
-}
+    },
+    visible(input.household, dono),
+  )
+  return { service: input.service, configuredOn }
+})
 
 /** The clear key, for a caller that already proved its right to the Casa:
  * only `tvDebrid`, after the device token of a TV paired with it. */
-export const debridCredentialOf = (
+export const debridCredentialOf = Effect.fnUntraced(function* (
   household: string,
-): Effect.Effect<
-  DebridCredential | null,
-  EngineError,
-  DataStore | Environment
-> =>
-  Effect.gen(function* () {
-    const row = yield* readAccounts((db) => debridRow(db, household))
-    if (row === null) return null
-    const key = yield* encryptionKey
-    const clear = yield* Effect.try({
-      try: () => {
-        const decipher = createDecipheriv(
-          'aes-256-gcm',
-          key,
-          Buffer.from(row.nonce, 'base64url'),
-        )
-        decipher.setAuthTag(Buffer.from(row.tag, 'base64url'))
-        const clear = Buffer.concat([
-          decipher.update(Buffer.from(row.ciphertext, 'base64url')),
-          decipher.final(),
-        ])
-        return clear.toString('utf8')
-      },
-      catch: () =>
-        engineError(
-          'invalid_usage',
-          'não foi possível abrir a chave do serviço de debrid',
-        ),
-    })
-    return { service: row.service, key: clear }
+) {
+  const row = yield* readAccounts((db) => debridRow(db, household))
+  if (row === null) return null
+  const key = yield* encryptionKey
+  const clear = yield* Effect.try({
+    try: () => {
+      const decipher = createDecipheriv(
+        'aes-256-gcm',
+        key,
+        Buffer.from(row.nonce, 'base64url'),
+      )
+      decipher.setAuthTag(Buffer.from(row.tag, 'base64url'))
+      const clear = Buffer.concat([
+        decipher.update(Buffer.from(row.ciphertext, 'base64url')),
+        decipher.final(),
+      ])
+      return clear.toString('utf8')
+    },
+    catch: () =>
+      engineError(
+        'invalid_usage',
+        'não foi possível abrir a chave do serviço de debrid',
+      ),
   })
+  return { service: row.service, key: clear }
+})
 
-export const removeHouseholdDebrid = (input: {
+export const removeHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
-}): Effect.Effect<void, EngineError, DataStore | Run | Environment | Sqlite> =>
-  Effect.gen(function* () {
-    const dono = yield* requester
-    yield* visible(input.household, dono)
-    yield* writeAccounts((db) => {
+}) {
+  const dono = yield* requester
+  yield* writeAccounts(
+    (db) => {
       db.prepare('DELETE FROM household_debrid WHERE household = ?').run(
         input.household,
       )
-    })
-  })
+    },
+    visible(input.household, dono),
+  )
+})
 
 /** The Casas the Pessoa (the Dono when none) is in that the Dono is in
  * too, by name. */
-export const listHouseholds = (input: {
+export const listHouseholds = Effect.fnUntraced(function* (input: {
   readonly person?: string
-}): Effect.Effect<
-  { readonly households: readonly HouseholdJson[] },
-  EngineError,
-  DataStore | Run
-> =>
-  Effect.gen(function* () {
-    const dono = yield* requester
-    const person =
-      input.person === undefined ? dono : yield* resolvePerson(input.person)
-    const households = (yield* readHouseholds)
-      .filter(
-        (h) => h.members.includes(dono.slug) && h.members.includes(person.slug),
-      )
-      .sort(
-        (a, b) =>
-          casefold(a.name).localeCompare(casefold(b.name)) ||
-          a.slug.localeCompare(b.slug),
-      )
-    return { households: households.map(toJson) }
-  })
+}) {
+  const dono = yield* requester
+  const person =
+    input.person === undefined ? dono : yield* resolvePerson(input.person)
+  const households = (yield* readHouseholds)
+    .filter(
+      (h) => h.members.includes(dono.slug) && h.members.includes(person.slug),
+    )
+    .sort(
+      (a, b) =>
+        casefold(a.name).localeCompare(casefold(b.name)) ||
+        a.slug.localeCompare(b.slug),
+    )
+  return { households: households.map(toJson) }
+})
 
 export const renameHousehold = (input: {
   readonly household: string
@@ -444,26 +463,24 @@ export interface MemberInput {
 
 /** Puts the Pessoa in the Casa; one already in it changes nothing. She
  * and every other member with a Conta follow each other (#1153). */
-export const addHouseholdMember = (
+export const addHouseholdMember = Effect.fnUntraced(function* (
   input: MemberInput,
-): Effect.Effect<HouseholdJson, WriteError, DataStore | Run | Environment> =>
-  Effect.gen(function* () {
-    const today = (yield* Run).today
-    const claimed = yield* claimedSet
-    return yield* change(
-      input.household,
-      `pôr ${input.person} em`,
-      (h, _, db) =>
-        Effect.gen(function* () {
-          const person = yield* resolvePerson(input.person)
-          if (h.members.includes(person.slug)) return toJson(h)
-          const added = { ...h, members: [...h.members, person.slug] }
-          yield* writeHousehold(added)
-          yield* followAcross(db, claimed, [person.slug], added.members, today)
-          return toJson(added)
-        }),
-    )
-  })
+) {
+  const today = (yield* Run).today
+  const claimed = yield* claimedSet
+  return yield* change(input.household, `pôr ${input.person} em`, (h, _, db) =>
+    Effect.gen(function* () {
+      const person = yield* resolvePerson(input.person)
+      if (h.members.includes(person.slug)) return toJson(h)
+      const rest = new Map(h.rest)
+      rest.set(membership(person.slug), randomBytes(16).toString('hex'))
+      const added = { ...h, rest, members: [...h.members, person.slug] }
+      yield* writeHousehold(added)
+      yield* followAcross(db, claimed, [person.slug], added.members, today)
+      return toJson(added)
+    }),
+  )
+})
 
 /** Takes the Pessoa out of the Casa; the last Dono member stays. */
 export const removeHouseholdMember = (
@@ -488,7 +505,9 @@ export const removeHouseholdMember = (
           `${person.name} é o último Dono de "${h.name}": ponha outro Dono antes`,
           'last_owner',
         )
-      const removed = { ...h, members }
+      const rest = new Map(h.rest)
+      rest.delete(membership(person.slug))
+      const removed = { ...h, members, rest }
       yield* writeHousehold(removed)
       return toJson(removed)
     }),
@@ -1276,40 +1295,35 @@ export interface HouseholdServicesInput {
 }
 
 /** Sets the Casa's Serviços, in the order given, each once. */
-export const setHouseholdServices = (
+export const setHouseholdServices = Effect.fnUntraced(function* (
   input: HouseholdServicesInput,
-): Effect.Effect<
-  HouseholdJson,
-  EngineError | SqliteError | GitError,
-  DataStore | Tmdb | Run
-> =>
-  Effect.gen(function* () {
-    const wanted = [...new Set(input.services)]
-    // TMDB is asked before the write lock, and only when the Casa gains a
-    // service; inside it, the Casa is read again.
-    const before = yield* readHouseholdFile(input.household)
-    const gains = wanted.some((id) => !before?.services.includes(id))
-    const known = gains ? yield* (yield* Tmdb).streamingServices : null
-    return yield* change(input.household, 'serviços de', (h) =>
-      Effect.gen(function* () {
-        const added = wanted.filter((id) => !h.services.includes(id))
-        if (added.length > 0 && known === null)
-          return yield* engineError(
-            'source_unavailable',
-            'sem a lista de Serviços do TMDB, a Casa não ganha Serviço novo agora',
-          )
-        const unknown = added.find(
-          (id) => known === null || serviceWithId(known, id) === undefined,
+) {
+  const wanted = [...new Set(input.services)]
+  // TMDB is asked before the write lock, and only when the Casa gains a
+  // service; inside it, the Casa is read again.
+  const before = yield* readHouseholdFile(input.household)
+  const gains = wanted.some((id) => !before?.services.includes(id))
+  const known = gains ? yield* (yield* Tmdb).streamingServices : null
+  return yield* change(input.household, 'serviços de', (h) =>
+    Effect.gen(function* () {
+      const added = wanted.filter((id) => !h.services.includes(id))
+      if (added.length > 0 && known === null)
+        return yield* engineError(
+          'source_unavailable',
+          'sem a lista de Serviços do TMDB, a Casa não ganha Serviço novo agora',
         )
-        if (unknown !== undefined)
-          return yield* engineError(
-            'invalid_usage',
-            `nenhum Serviço ${unknown} no Brasil`,
-            'unknown_service',
-          )
-        const updated = { ...h, services: wanted }
-        yield* writeHousehold(updated)
-        return toJson(updated)
-      }),
-    )
-  })
+      const unknown = added.find(
+        (id) => known === null || serviceWithId(known, id) === undefined,
+      )
+      if (unknown !== undefined)
+        return yield* engineError(
+          'invalid_usage',
+          `nenhum Serviço ${unknown} no Brasil`,
+          'unknown_service',
+        )
+      const updated = { ...h, services: wanted }
+      yield* writeHousehold(updated)
+      return toJson(updated)
+    }),
+  )
+})

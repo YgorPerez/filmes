@@ -1,0 +1,40 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.graphics.BitmapFactory
+import android.util.Base64
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PairingTest {
+    @Test fun membershipOpensOnlyInThePhoneBrowserWithoutTheDeviceGrant() {
+        assertEquals("$ORIGIN/casas/casa-do-bruno#membros", membershipUrl("casa-do-bruno", false))
+        assertNull(membershipUrl("casa-do-bruno", true))
+        assertNull(membershipUrl("../tv?codigo=ABCDEFGH", false))
+    }
+
+    @Test fun theTvCodeScansToThePublicApprovalPageWithoutThePollToken() {
+        val url = "$ORIGIN/tv?codigo=ABCDEFGH"
+        val response = JSONObject().put("url", url).put("code", "ABCDEFGH").put("pollToken", "secret")
+        val screen = pairingScreen(response, television = true)
+        assertFalse(screen.toString().contains("secret"))
+        val bytes = Base64.decode(screen.getString("qr").substringAfter(','), Base64.DEFAULT)
+        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val pixels = IntArray(image.width * image.height)
+        image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+        val source = RGBLuminanceSource(image.width, image.height, pixels)
+        assertEquals(url, QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text)
+    }
+}

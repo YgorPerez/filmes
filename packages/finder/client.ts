@@ -1,0 +1,392 @@
+import type { AccountPage, AdminPage } from './administration'
+import type { Filters, Discovery, Option } from './discovery'
+import { clockText } from './live.ts'
+import type { Film } from './screens'
+
+export type Profile = {
+  locked?: boolean
+  person: string
+  name: string
+  playbackProfile: {
+    preferredAudioLanguage: string
+    fallbackAudioLanguage: string
+    subtitleLanguage: string
+    autoplay: boolean
+    subtitlesOnlyWhenAudioDiffers: boolean
+    subtitleSize: string
+    subtitleStyle: string
+  }
+}
+export type Download = Pick<Film, 'id' | 'title'> & {
+  quality: number
+  show?: string
+  progress?: string
+}
+export type DownloadEvent =
+  | { revoked: true }
+  | { person: string; films: Download[] }
+  | (Download & { person: string; progress: string })
+
+export function updateLibrary(
+  person: string,
+  films: Download[],
+  event: DownloadEvent,
+) {
+  if ('revoked' in event) return films.filter((film) => !film.progress)
+  if (event.person !== person) return films
+  if ('films' in event) return event.films
+  return films.map((film) => (film.id === event.id ? event : film))
+}
+
+export type Episode = {
+  episode: string
+  season: number
+  number: number
+  code: string
+  title: string
+}
+export type Season = { number: number; episodes: readonly Episode[] }
+export type ShelfData = {
+  rows?: readonly Pick<ShelfData, 'title' | 'films'>[]
+  series?: readonly Film[]
+  title: string
+  films: readonly Film[]
+  unfinished?: readonly (Film & { position: number; episode?: Episode })[]
+}
+
+export function discoveryViewers(
+  primary: Profile,
+  profiles: Profile[],
+  filters: Filters,
+) {
+  const group = filters.grupo?.split(',')
+  return [
+    primary,
+    ...profiles.filter(
+      (p) => p.person !== primary.person && group?.includes(p.person),
+    ),
+  ]
+}
+
+export function afterViewing<
+  T extends { shelf: ShelfData; search?: { films?: readonly Film[] } },
+>(screen: T, id: string, title?: string | null) {
+  const matches = (item: Film) => item.id === id
+  const film = screen.search?.films?.find(matches) ??
+    screen.shelf.films.find(matches) ??
+    screen.shelf.rows?.flatMap((row) => row.films).find(matches) ??
+    screen.shelf.unfinished?.find(matches) ?? { id, title: title || id }
+  return { ...screen, film }
+}
+
+type Request = (
+  action:
+    | 'administrar'
+    | 'explorar'
+    | 'sessao'
+    | 'assistida'
+    | 'entrar'
+    | 'desbloquear'
+    | 'episodios'
+    | 'buscar'
+    | 'perfis'
+    | 'prateleiras'
+    | 'codigo'
+    | 'token'
+    | 'downloads'
+    | 'download',
+  body?: Record<string, unknown>,
+) => Promise<unknown>
+
+export type Downloads = {
+  kind: 'downloads'
+  profiles: Pick<Profile, 'person' | 'name' | 'locked'>[]
+  revoked?: boolean
+}
+export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
+export type Home =
+  | { kind: 'login'; refused?: boolean }
+  | Pairing
+  | {
+      kind: 'profiles'
+      target: boolean
+      membershipUrl?: string
+      id?: string
+      profiles: Profile[]
+      household: string
+    }
+
+function needsPairing(error: unknown) {
+  return error instanceof Object && 'code' in error && error.code === 'pair'
+}
+
+export function finderClient(request: Request) {
+  async function downloads(): Promise<Downloads> {
+    return {
+      kind: 'downloads',
+      profiles: (await request('downloads')) as Downloads['profiles'],
+    }
+  }
+  async function onlinePhone(): Promise<Downloads | Home> {
+    const screen = await home()
+    if (screen.kind !== 'login') return screen
+    const local = await downloads()
+    return local.profiles.length ? { ...local, revoked: true } : screen
+  }
+  async function home(): Promise<Home> {
+    try {
+      const { profiles, household, id, target, membershipUrl } = (await request(
+        'perfis',
+      )) as {
+        profiles: Profile[]
+        household: string
+        target?: boolean
+        membershipUrl?: string
+        id?: string
+      }
+      return {
+        kind: 'profiles',
+        profiles,
+        household,
+        target: target === true,
+        ...(id && { id }),
+        ...(membershipUrl && { membershipUrl }),
+      }
+    } catch (error) {
+      if (!needsPairing(error)) throw error
+      return { kind: 'login' }
+    }
+  }
+  async function challenge(): Promise<Pairing> {
+    const { code, url, qr } = (await request('codigo')) as Pairing
+    return { kind: 'pair', code, url, qr }
+  }
+  return {
+    home,
+    challenge,
+    async administer(this: void, body: Record<string, unknown>) {
+      const result = (await request('administrar', body)) as
+        | AccountPage
+        | AdminPage
+        | { saved: true; signedOut: true }
+      return 'signedOut' in result ? { kind: 'login' as const } : result
+    },
+    async unlockDownloads(this: void, person: string, pin: string) {
+      await request('downloads', { person, pin })
+    },
+    async unlock(this: void, person: string, pin: string) {
+      await request('desbloquear', { person, pin })
+    },
+    async signIn(identifier: string, password: string): Promise<Home> {
+      try {
+        await request('entrar', { identifier, password })
+      } catch (error) {
+        if (!needsPairing(error)) throw error
+        return { kind: 'login', refused: true }
+      }
+      return home()
+    },
+    downloads,
+    onlinePhone,
+    download(
+      film: Download & { household: string },
+      viewers: readonly Pick<Profile, 'person' | 'name'>[],
+      cellular = false,
+    ) {
+      const { person, name } = viewers[0]
+      const body = { ...film, person, name, cellular }
+      return request('download', body)
+    },
+    downloadEpisodes(
+      viewers: readonly Pick<Profile, 'person' | 'name'>[],
+      show: Film & { household: string },
+      episodes: readonly Episode[],
+      quality: number,
+      cellular = false,
+    ) {
+      const { person, name } = viewers[0]
+      const body = {
+        person,
+        name,
+        household: show.household,
+        show: show.id,
+        quality,
+        cellular,
+        episodes: episodes.map(({ episode, season, number, code, title }) => ({
+          id: episode,
+          season,
+          number,
+          title: [show.title, code, title].join(' · '),
+        })),
+      }
+      return request('download', body)
+    },
+    retry(person: string, retry: string) {
+      const body = { person, retry }
+      return request('download', body)
+    },
+    async library(person: string) {
+      return (await request('downloads', { person })) as Download[]
+    },
+    async startPhone() {
+      const local = await downloads()
+      return local.profiles.length ? local : onlinePhone()
+    },
+    async resume(pair: Pairing): Promise<Home> {
+      try {
+        const { status } = (await request('token')) as { status?: string }
+        if (status === 'pending') return pair
+      } catch (error) {
+        if (!needsPairing(error)) throw error
+        return challenge()
+      }
+      return home()
+    },
+    async profiles() {
+      const { profiles } = (await request('perfis')) as { profiles: Profile[] }
+      return profiles
+    },
+    async explore(person: string, filters: Filters) {
+      const page = (await request('explorar', { person, filters })) as Discovery
+      if (!Array.isArray(page.films) || !Array.isArray(page.groups))
+        throw new Error('Invalid discovery response')
+      return page
+    },
+    async options(person: string, field: string, query: string) {
+      const { options } = (await request('explorar', {
+        person,
+        field,
+        query,
+      })) as { options: Option[] }
+      return options
+    },
+    async search(person: string, query: string) {
+      const { films } = (await request('buscar', {
+        person,
+        query: query.trim(),
+      })) as ShelfData
+      if (!Array.isArray(films)) throw new Error('Invalid search response')
+      return films
+    },
+    async group(attendees: string[]): Promise<ShelfData> {
+      const { films } = (await request('sessao', { attendees })) as ShelfData
+      return { title: 'Para o grupo', films }
+    },
+    async watched(
+      film: string,
+      attendees: string[],
+      ratings: Record<string, number>,
+    ) {
+      const viewers = attendees.map((person) =>
+        ratings[person] ? { person, rating: ratings[person] } : { person },
+      )
+      await request('assistida', { film, viewers })
+    },
+    async seasons(person: string, show: string): Promise<Season[]> {
+      const result = (await request('episodios', { person, show })) as {
+        show: string
+        episodes: Episode[]
+      }
+      if (result.show !== show || !Array.isArray(result.episodes))
+        throw new Error('Invalid episode response')
+      // The resolver only receives season and number. Never guess between catalog IDs.
+      const ordinals = new Map<string, Episode | null>()
+      for (const item of result.episodes) {
+        const key = item.season + '/' + item.number
+        const previous = ordinals.get(key)
+        if (previous === undefined) ordinals.set(key, item)
+        else if (previous?.episode !== item.episode) ordinals.set(key, null)
+      }
+      const seasons = new Map<number, Episode[]>()
+      for (const item of ordinals.values()) {
+        if (!item) continue
+        const entries = seasons.get(item.season) ?? []
+        entries.push(item)
+        seasons.set(item.season, entries)
+      }
+      return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
+    },
+    async shelf(person: string) {
+      const { shelves, unfinished } = (await request('prateleiras', {
+        person,
+      })) as {
+        shelves: ShelfData[]
+        unfinished?: ShelfData['unfinished']
+      }
+      const shelf = shelves.find((row) => row.films.length > 0)
+      const series = shelves.find((row) => row.films[0]?.kind === 'show')
+      const rows = shelves.filter(
+        (row) => row !== shelf && row !== series && row.films.length,
+      )
+      if (!shelf && !unfinished?.length) return null
+      return {
+        ...(rows.length && { rows }),
+        title: shelf?.title ?? '',
+        films: shelf?.films ?? [],
+        ...(series && series !== shelf && { series: series.films }),
+        ...(unfinished && { unfinished }),
+      }
+    },
+  }
+}
+
+export type PhonePlayback = {
+  film: string
+  person: string
+  position: number
+  resolution?: number
+}
+
+export function phoneAction(
+  state: PhonePlayback | undefined,
+  person: string,
+  film: string,
+  unfinished?: ShelfData['unfinished'],
+) {
+  const local =
+    state?.person === person && state.film === film ? state : undefined
+  const position = unfinished
+    ? unfinished.find((item) => item.id === film)?.position
+    : local?.position
+  if (!position) return 'Assistir neste celular'
+  const quality = local?.resolution ? ' · ' + local.resolution + 'p' : ''
+  return 'Continuar de ' + clockText(position) + quality
+}
+
+export function screenNavigation() {
+  let generation = 0
+  function begin() {
+    const current = ++generation
+    return () => current === generation
+  }
+  async function afterDownload(
+    request: () => Promise<unknown>,
+    show: () => Promise<void>,
+  ) {
+    const current = generation
+    await request()
+    if (current === generation) await show()
+  }
+  return { begin, afterDownload }
+}
+
+// Android can report Back, a state change and the deadline together.
+export function administrationExit(exit: () => void) {
+  let ended = false
+  const leave = () => {
+    if (!ended) {
+      ended = true
+      exit()
+    }
+    return true
+  }
+  return {
+    active: () => !ended,
+    exit: leave,
+    back: leave,
+    timeout: leave,
+    state(this: void, state: string) {
+      if (state !== 'active') leave()
+    },
+  }
+}

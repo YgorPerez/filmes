@@ -1,0 +1,168 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.media.MediaPlayer
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowMediaPlayer
+import org.robolectric.shadows.util.DataSource
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class LivePlayerTest {
+    @Test fun replayAtTheLastAcknowledgedPositionKeepsGroupCompletionBeforeTheLatestPause() {
+        val pending = PlaybackRetries()
+        fun saved(position: Int, revision: Int) = org.json.JSONObject()
+            .put("position", position).put("revisions", org.json.JSONArray(listOf(revision, revision + 2)))
+        fun sample(position: Int) = org.json.JSONObject("""{"episodeId":"tt9050713","attendees":["ana","bruno"],"chooser":"bruno"}""")
+            .put("position", position)
+        val checkpoint = PlaybackCheckpoint(saved(23000, 3), pending)
+        assertFalse(checkpoint.save(sample(60000), true) { throw java.io.IOException() })
+        checkpoint.save(sample(23000), false) { throw java.io.IOException() }
+        val sent = mutableListOf<Int>()
+        repeat(2) {
+            pending.retry {
+                assertEquals("""["ana","bruno"]""", it.getJSONArray("attendees").toString())
+                assertEquals("bruno", it.getString("chooser"))
+                assertEquals("[${3 + sent.size},${5 + sent.size}]", it.getJSONArray("revisions").toString())
+                assertEquals(sent.isEmpty(), it.getBoolean("completed"))
+                sent.add(it.getInt("position"))
+                saved(sent.last(), 3 + sent.size)
+            }
+        }
+        assertEquals(listOf(0, 23000), sent)
+    }
+
+    @Test fun replacedEpisodeRetriesOnlyGroupHistoryAndNeverMovesTheNewPosition() {
+        val pending = PlaybackRetries()
+        val saved = org.json.JSONObject("""{"position":23000,"revisions":[7,2]}""")
+        val sample = org.json.JSONObject("""{"film":"tt9050701","episodeId":"tt9050713","attendees":["ana","bruno"],"chooser":"bruno"}""")
+        val first = PlaybackCheckpoint(saved, pending)
+        repeat(2) { assertFalse(first.save(sample, true) { throw java.io.IOException() }) }
+        pending.retire(first)
+        val replacement = PlaybackCheckpoint(saved, pending)
+        assertTrue(replacement.save(org.json.JSONObject().put("position", 500), false) { it })
+        val sent = mutableListOf<String>()
+        repeat(3) {
+            pending.retry(history = { body ->
+                assertFalse(body.has("position"))
+                assertEquals("tt9050701", body.getString("show"))
+                assertEquals("""["ana","bruno"]""", body.getJSONArray("attendees").toString())
+                sent.add(body.getString("episode"))
+                sent.size > 1
+            }) { error("Replaced episode overwrote the new position") }
+        }
+        assertEquals(listOf("tt9050713", "tt9050713"), sent)
+    }
+
+    @Test fun reconnectAfterThePlayerEndsRetriesOnlyTheUnacknowledgedEpisode() {
+        val saved = org.json.JSONObject("""{"position":23000,"revisions":[3]}""")
+        val pending = PlaybackRetries()
+        val checkpoint = PlaybackCheckpoint(saved, pending)
+        val sample = org.json.JSONObject("""{"position":60000,"episodeId":"tt9050713"}""")
+        assertFalse(checkpoint.save(sample, true) { throw java.io.IOException() })
+        var attempts = 0
+        repeat(2) {
+            pending.retry { body ->
+                attempts++
+                assertEquals(0, body.getInt("position"))
+                assertTrue(body.getBoolean("completed"))
+                assertEquals("[3]", body.getJSONArray("revisions").toString())
+                org.json.JSONObject("""{"position":0,"revisions":[4]}""")
+            }
+        }
+        assertEquals(1, attempts)
+    }
+
+    @Test fun rewindingAPausedEpisodeToZeroReopensItOnlyOnce() {
+        fun sample() = org.json.JSONObject().put("position", 0).put("episodeId", "tt9050713")
+        fun saved(revision: Int) = sample().put("revisions", org.json.JSONArray(listOf(revision)))
+        val checkpoint = PlaybackCheckpoint(saved(0))
+        val sent = mutableListOf<Boolean>()
+        for (done in listOf(false, true, true, false, false)) {
+            assertTrue(checkpoint.save(sample(), done) { body ->
+                assertEquals(sent.size, body.getJSONArray("revisions").getInt(0))
+                sent.add(body.getBoolean("completed"))
+                saved(sent.size)
+            })
+        }
+        assertEquals(listOf(true, false), sent)
+    }
+
+    @Test fun completionFromZeroAndRetryUseOnlyAcknowledgedRevisions() {
+        fun sample(position: Int) = org.json.JSONObject().put("position", position)
+        fun saved(position: Int, revision: Int) = sample(position).put("revisions", org.json.JSONArray(listOf(revision)))
+        val checkpoint = PlaybackCheckpoint(saved(0, 0))
+        val sent = mutableListOf<Int>()
+        fun send(body: org.json.JSONObject): org.json.JSONObject {
+            sent.add(body.getJSONArray("revisions").getInt(0))
+            if (sent.size == 1) throw java.io.IOException()
+            return saved(body.getInt("position"), sent.size - 1)
+        }
+        assertFalse(checkpoint.save(sample(200), false, ::send))
+        assertTrue(checkpoint.save(sample(300), false, ::send))
+        assertTrue(checkpoint.save(sample(0), true, ::send))
+        assertTrue(PlaybackCheckpoint(saved(0, 0)).save(sample(500), true, ::send))
+        assertEquals(listOf(0, 0, 1, 0), sent)
+    }
+
+    @Test fun retryingCompletionKeepsTheOriginalGroupRevisions() {
+        val observed = org.json.JSONObject("""{"position":12000,"revisions":[2,5]}""")
+        val checkpoint = PlaybackCheckpoint(observed)
+        val sent = mutableListOf<Pair<Int, String>>()
+        repeat(2) {
+            assertFalse(checkpoint.save(org.json.JSONObject(), true) { body ->
+                sent.add(body.getInt("position") to body.getJSONArray("revisions").toString())
+                throw java.io.IOException()
+            })
+        }
+        assertEquals(List(2) { 0 to "[2,5]" }, sent)
+    }
+
+    @Test fun onlyTheLatestInvitationCanStartAFilmOnce() {
+        var now = 0L
+        val ready = ReadyPlayer { now }
+        val command = ready.state().put("type", "start").put("film", "tt9000102")
+        now += 11000
+        assertNull(ready.accept(command))
+        val fresh = ready.state().put("type", "start").put("film", "tt9000102")
+        assertEquals("tt9000102", ready.accept(fresh))
+        assertNull(ready.accept(fresh))
+    }
+    @Test fun reportsThePlayerAfterSeekAndIgnoresRepeatedOrLateCommands() {
+        val source = "file:///fixture.mp4"
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(source), ShadowMediaPlayer.MediaInfo(60000, 0))
+        val media = MediaPlayer()
+        media.setDataSource(source)
+        media.prepare()
+        var now = 0L
+        val player = LivePlayer(media, "tt9000102", 1, source = 3) { now }
+        assertEquals(3, player.state().getInt("source"))
+        val play = player.state().put("type", "play")
+        player.applyCommand(play)
+        assertTrue(media.isPlaying)
+        media.pause()
+        player.applyCommand(play)
+        assertFalse(media.isPlaying)
+        player.applyCommand(player.state().put("type", "seek").put("position", 15000))
+        shadowOf(media).invokeSeekCompleteListener()
+        assertEquals(15000, player.state().getInt("position"))
+        media.start()
+        val pause = player.state().put("type", "pause")
+        now += 11000
+        player.applyCommand(pause)
+        assertTrue(media.isPlaying)
+        player.applyCommand(player.state().put("type", "pause"))
+        assertFalse(player.state().getBoolean("playing"))
+        val saved = player.positionFor(org.json.JSONArray(listOf("bruno", "iara")))
+        assertEquals("bruno", saved.getJSONArray("attendees").getString(0))
+        assertEquals("iara", saved.getJSONArray("attendees").getString(1))
+        assertEquals("tt9000102", saved.getString("film"))
+        assertEquals(15000, saved.getInt("position"))
+        media.release()
+    }
+}

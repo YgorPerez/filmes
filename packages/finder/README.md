@@ -1,0 +1,76 @@
+# Cliente Finder
+
+Na raiz, rode `pnpm install --frozen-lockfile`. Com o JDK 21, o Android SDK 36 e `ANDROID_HOME` configurados, rode `pnpm --filter @filmes/finder apk`. O APK de depuração fica em `android/build/outputs/apk/debug/`. O Gradle empacota o JavaScript com o Metro, sem precisar de servidor de desenvolvimento. A TV exige o React 19.1.0. O Metro usa essa cópia só no Android. O site usa seu próprio React e o adaptador web, sem importar a entrada do Android ou dependências nativas.
+
+O site mantém os carregadores de dados, a sessão, os links, a grade virtualizada e o sistema de design. O aparelho usa a API da Casa (ADR 0014). Os tokens de acesso e de consulta ficam no Kotlin.
+
+## Entrar e assistir
+
+No celular ou na TV, digite o identificador e a senha da Casa. Escolha um perfil ou selecione “Assistir em grupo” e pelo menos dois perfis. Em “De quem é a escolha?”, indique de quem usar a Posição de reprodução e o Perfil de reprodução. A TV mantém essa escolha ao receber um filme. Depois da exibição, use “Registrar que assisti” ou “Registrar que assistimos” na página do filme para dar Notas, se quiser. Para revogar o acesso, compare os quatro últimos caracteres da tela de perfis com os do aparelho na página da Casa.
+
+Para parear pelo Google no celular, toque em “Entrar pelo navegador” e em “Entrar com Google”. Entre pelo navegador do sistema, confira o código e confirme a Casa. Volte ao Finder para concluir. Na TV, escolha “Entrar com QR”, leia o código com um aparelho pessoal, confirme a Casa e aperte “Já confirmei” no controle remoto. Ao abrir um perfil, aparece a primeira Prateleira com títulos. Voltar leva à Prateleira e depois aos perfis.
+
+No Android TV ou Fire TV, marque a opção de receptor ao parear e escolha “Assistir nesta TV” no filme. O player nativo pede a fonte ao servidor (#1874). Use um ambiente de teste com mídia autorizada. No celular pareado, escolha “Controlar uma TV” acima da Prateleira ou abra a Casa no navegador. Em “Opções” na TV, confira o código de quatro caracteres ou acesse “Controles conectados” para desconectar um remetente. O celular autorizado pode substituir o título sem perder as aprovações. Para escolher outro filme pela TV, use Voltar e navegue pelo catálogo. Para receber comandos com um acesso anterior ao #1875, pareie de novo. A verificação nos aparelhos faz parte do #1876.
+
+## Teste local de transmissão (#1876)
+
+Depois da instalação, a partir da raiz do repositório, rode em terminais separados os dois blocos abaixo.
+
+```sh
+pnpm --filter frontend build
+cd frontend && node --import ./e2e/finder-fixture.ts .output/server/index.mjs
+```
+
+```sh
+cd packages/finder/android
+ANDROID_HOME="$HOME/Android/Sdk" ./gradlew assembleDebug -PfinderEmulator -PfinderFixture
+```
+
+Instale o mesmo `packages/finder/android/build/outputs/apk/debug/Finder-debug.apk` nos dois aparelhos. A opção de emulador escolhe x86_64 só na depuração. Omita-a para ARM. A opção de fixture cria uma instalação separada (`cloud.temestudo.finder.fixture`) e permite HTTP local. Nos dois aparelhos, encaminhe as portas TCP locais 5182 e 5181 para as mesmas portas da máquina. A pré-carga inicia o app em 5182 e o Google falso com um WebM sintético que permite avançar e voltar em 5181. Cada execução usa uma nova cópia da fixture. Pareie de novo ao reiniciar o servidor.
+
+1. Entre como `bruno@example.org` em `http://localhost:5182`. Escolha “Entrar com QR” e aprove a TV em `/tv` para a Casa do Bruno com a opção de receptor marcada. No celular, use “Entrar com Google” com a mesma conta e escolha a Casa do Bruno. Selecione Bruno nos dois. Compare Para você com `/prateleiras/para-voce`, abra o mesmo filme e confira Voltar e o foco.
+2. No celular, toque em “Assistir neste celular”. Toque no vídeo para ver os controles, pause e mude de posição. Em “Qualidade”, alterne entre 48p e 96p. Confira o tempo com o vídeo pausado e em reprodução. Se o aparelho permitir, toque em “Janela flutuante”, pause, retome e expanda a janela. Voltar leva ao filme com a última posição e resolução do perfil. Mude a posição em outro aparelho e reabra o filme. O celular mantém a resolução em memória e retoma da posição do servidor. Sem janela flutuante, confira o controle de reprodução e de qualidade em tela cheia. Para episódios, use uma fonte autorizada com as coordenadas do episódio e duas resoluções.
+3. Na Prateleira da TV, escolha “Receber do celular”. No celular, abra o filme, escolha “Controlar uma TV”, confira o código, aprove na TV e toque em “Assistir na TV”. A TV pede o vídeo para quem assiste nela. Desconecte o celular e confira se o vídeo continua. Reconecte e pause.
+4. Recarregue a página do filme no navegador autenticado. Clique em “Continuar de …” e confira o tempo. Celular e TV salvam a posição ao pausar, mudar de posição em pausa, sair e trocar de título. Confira Continuar assistindo com o mesmo perfil em outro aparelho. Ao concluir, o filme sai da lista. Um envio antigo não pode sobrescrever o progresso mais recente. O envio após reconexão faz parte do #1865.
+5. Para testar com o Chrome como receptor, rode na raiz `E2E_PORT=5190 E2E_SPECS=live.e2e.ts pnpm --filter frontend e2e`. Rode à parte `pnpm --filter @filmes/finder apk` para gerar o APK ARM de depuração e executar os testes do Robolectric.
+
+## Downloads no celular (#1862)
+
+Use um arquivo de mídia autorizado que o Android consiga reproduzir. “Padrão” segue a ordem normal das fontes, inclusive as sem resolução. Para escolher uma qualidade específica, informe o valor numérico 720 ou 1080 em `quality` nas entradas correspondentes de `FILMES_PLAYBACK_SOURCES`. O servidor filtra as fontes antes de tentar abri-las. Se faltar a resolução pedida, o download falha. O Finder não transcodifica. Use “Padrão” para o vídeo sem indicação de qualidade da fixture local.
+
+Na tela do filme, escolha a qualidade e toque em “Baixar só por Wi-Fi”. Para usar outra rede, permita dados móveis. Deixe o app aberto até aparecer “Ver downloads”. Toda a transferência usa a rede escolhida. Se houver interrupção, recomece. Só arquivos completos aparecem na biblioteca. Ao substituir um download, a cópia anterior fica disponível até a nova terminar.
+
+Pare o servidor e reinicie o app. Selecione um perfil local, reproduza o filme e troque de perfil para verificar o isolamento. “Abrir catálogo online” verifica o acesso atual. O celular mantém os downloads e as preferências de reprodução quando perde a conexão ou o acesso à Casa. Se o PIN foi criado em outro aparelho e ainda não foi confirmado neste, o primeiro desbloqueio requer conexão. Depois, o celular confere o PIN localmente. Para trocar de conta, confirme “Sair deste aparelho”. Isso apaga todos os downloads.
+
+## Atualização
+
+A antiga variante completa usava `cloud.temestudo.finder`, código de versão 1085. A depuração mantém o sufixo `.debug`. A distribuição usa as mesmas variáveis do projeto de origem (`FINDER_RELEASE_STORE_FILE`, `FINDER_RELEASE_STORE_PASSWORD`, `FINDER_RELEASE_KEY_ALIAS`, `FINDER_RELEASE_KEY_PASSWORD`). Use um caminho absoluto para o arquivo de chaves. Antes de distribuir, compare o certificado com o último APK distribuído usando `apksigner verify --print-certs`. Confira se o código de versão aumentou e teste a atualização sem desinstalar em cada destino. Nunca substitua a chave.
+
+A atualização lê as antigas SharedPreferences cifradas no lugar, sem copiar ou apagar dados. Preserve exatamente a origem de produção no nome da chave do KeyStore. O aparelho só retira da fila entradas do mesmo acesso após sucesso HTTP. Se perder a confirmação, depende da idempotência do servidor (ADR 0014). Uma falha de envio gera nova tentativa ao carregar os perfis. A fixture do Robolectric recria os registros cifrados antigos, as preferências de qualidade e a reinicialização com uma chave AES de teste. A continuidade real do KeyStore, o histórico de assinatura, o foco com o direcional, o toque, Voltar e o Fire OS exigem as verificações nos aparelhos dos tickets #1876 e #1867.
+
+## Origem e distribuição
+
+O aplicativo Android deriva do [Finder TV em 45352e0](https://github.com/YgorPerez/finder-tv/tree/45352e0a47ee48fba4bebb700ef9e9854c1e79da), baseado no [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Consulte LICENSE e NOTICE. Em 15 de dezembro de 2026, sob GPLv3, o projeto fez as seguintes mudanças.
+
+- Adaptou `core/profile/ProtectedProfilePreferences.kt`, `finder/api/FinderDeviceStore.kt` e `finder/watch/{FinderTracking,FinderWatch}.kt` para remover a injeção e preservar registros ilegíveis ou sem confirmação.
+- Adaptou `finder/play/{FinderPlayer,FinderStreamRanking,FinderPlaybackPlan}.kt` para escolher qualidade, áudio e legendas no aparelho, sem a navegação do Compose, os provedores de mídia ou as credenciais de debrid. Manteve a camada frontal do ícone do Finder da variante completa e o Gradle Wrapper sob Apache-2.0.
+- Criou a interface compartilhada em TypeScript e React Native Web. O site não importa o código Kotlin sob GPL. React, React Native TV e Hermes declaram licenças MIT. As ferramentas do Gradle ficam separadas do APK.
+
+Distribua o aplicativo Android combinado sob GPLv3. Preserve os créditos, os textos das licenças, os avisos de alteração e a isenção de garantia. Ao lado de cada download, ofereça acesso equivalente, sem custo extra, ao código-fonte correspondente completo daquela compilação, incluindo cliente compartilhado, modificações, dependências que exigem fonte, arquivo de versões fixadas e scripts de compilação e instalação. Inclua informações de instalação quando a seção 6 da GPLv3 exigir. Antes de publicar, confira as licenças e os avisos de terceiros empacotados, o acesso dos destinatários ao código mesmo com repositório privado e os termos de distribuição incompatíveis. Uma compilação de depuração não autoriza a distribuição.
+
+## Canais Android (#1866)
+
+O [APK estável](https://finder.temestudo.cloud/android/estavel/Finder.apk) e o [APK de teste](https://finder.temestudo.cloud/android/teste/Finder.apk) têm páginas permanentes com o histórico [estável](https://finder.temestudo.cloud/android/estavel/) e [de teste](https://finder.temestudo.cloud/android/teste/). Cada canal começa vazio (404). As páginas incluem versões anteriores de teste e ligam cada APK ao código correspondente. Os canais compartilham pacote, certificado e sequência crescente de códigos de versão. Para voltar ao estável, espere uma versão mais nova.
+
+Rode os comandos na pasta deste pacote com as ferramentas de compilação 36.0.0 do SDK. Aumente os dois campos de versão em `android/build.gradle`. Compile em ambiente privado com as quatro variáveis de assinatura originais. Mantenha as chaves fora do repositório. Remova as variáveis de assinatura antes de preparar a distribuição. Forneça o APK completo anterior de origem confiável e o arquivo completo de fontes revisado à parte, conforme a seção sobre origem. Nunca empacote um diretório de trabalho. As verificações automáticas não comprovam que o arquivo está completo nem detectam todos os segredos.
+
+```sh
+(cd android && ./gradlew assembleRelease)
+node distribution/channels.ts test "$ROOT" "$PREVIOUS" android/build/outputs/apk/release/Finder-release.apk "$SOURCE_TAR_GZ"
+# Só depois da aprovação separada deste código de versão testado
+node distribution/channels.ts promote "$ROOT" "$PREVIOUS" "$CODE"
+```
+
+ROOT é uma árvore local de distribuição fora do repositório. Para publicar, copie só a pasta numerada nova para /opt/filmes/android/ no servidor do Finder. Substitua de forma atômica só o link simbólico relativo aprovado (teste ou estavel) pelo destino local correspondente. Mantenha os diretórios legíveis e acessíveis ao Nginx. Não siga links ao copiar. Confira versions.json, Finder.apk e source.tar.gz com os hashes locais. A publicação do site não distribui o APK.
+
+Rode `bash distribution/test.sh` para testar os dois canais em um diretório temporário com chaves descartáveis. Os pacotes assinados em miniatura testam só a distribuição. Use os testes Android acima para os dados antigos e o aviso de atualização. Antes de distribuir, atualize uma instalação completa sem limpar os dados, confira a Casa pareada e a qualidade e confirme que uma reprodução pendente sobrevive sem conexão e sincroniza uma só vez ao reconectar.

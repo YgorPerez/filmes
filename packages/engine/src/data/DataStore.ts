@@ -132,6 +132,18 @@ const USERS_MIGRATIONS: readonly string[] = [
   claimLinks,
   erasures,
   householdDebrid,
+  `
+  CREATE TABLE profile_pins (
+    person TEXT PRIMARY KEY,
+    salt TEXT NOT NULL,
+    verifier TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER forget_profile_pin AFTER DELETE ON person_access
+  WHEN NOT EXISTS (SELECT 1 FROM person_access WHERE person = OLD.person)
+  BEGIN
+    DELETE FROM profile_pins WHERE person = OLD.person;
+  END;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -237,36 +249,44 @@ export interface PersonAccess {
 }
 
 /** users.sqlite for one use; a SQLite failure is a defect. */
-const withUsers = <A>(
-  step: (db: DatabaseSync) => A,
-): Effect.Effect<A, EngineError, Environment> =>
+const withAccountConnection = <A, R>(
+  step: (db: DatabaseSync) => Effect.Effect<A, EngineError, R>,
+) =>
   Effect.gen(function* () {
     const env = yield* Environment
     const path = yield* env.path('users')
     return yield* Effect.acquireUseRelease(
       openUsers(env.usersPool, path),
-      (db) => Effect.try({ try: () => step(db), catch: sqliteError }),
+      step,
       releaseUsers(env.usersPool),
     ).pipe(Effect.catchTag('SqliteError', Effect.die))
   })
 
-/** Runs `step` in one write transaction of users.sqlite. */
-export const writeAccounts = <A>(
+/** Check mutable permissions under the same write lock as the update. */
+export const writeAccounts = <A, R = never>(
   step: (db: DatabaseSync) => A,
-): Effect.Effect<A, EngineError, Environment | Sqlite> =>
+  check?: Effect.Effect<unknown, EngineError, R>,
+) =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.exclusive(
-      withUsers((db) => {
-        db.exec('BEGIN IMMEDIATE')
-        const result = step(db)
-        db.exec('COMMIT')
-        return result
-      }),
+      withAccountConnection((db) =>
+        Effect.gen(function* () {
+          db.exec('BEGIN IMMEDIATE')
+          if (check)
+            yield* Effect.provideService(check, CurrentTransaction, {
+              db,
+              paths: new Set<string>(),
+            })
+          const result = step(db)
+          db.exec('COMMIT')
+          return result
+        }),
+      ),
     ),
   )
 
-/** Reads users.sqlite on a connection of its own. */
-export const readAccounts = withUsers
+export const readAccounts = <A>(step: (db: DatabaseSync) => A) =>
+  withAccountConnection((db) => Effect.sync(() => step(db)))
 
 const accountOf = (row: Record<string, unknown> | undefined): Account | null =>
   row === undefined

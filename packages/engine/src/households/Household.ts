@@ -55,7 +55,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 // Série de TV (#526, `episodes.ts`): one entry per night watched with every member, or marked "pela Casa", in the
 // order they came; written only when it has one. `arrivals` (#657) are the films the Chegou already told the Casa
 // about, with the day: once per film and Casa, ever. `tv_devices` (#1810, ADR 0014) are its paired Finder TVs by
-// public id: only the SHA-256 of each device token and the pairing day, kept with the other keys in `rest`. The keys this version does not know are kept as they are and
+// public id: the SHA-256 of each device token, receiver permission and pairing day, kept with the other keys in `rest`. The keys this version does not know are kept as they are and
 // written back after these.
 
 const HOUSEHOLDS_FOLDER = 'households'
@@ -135,8 +135,10 @@ const dateText = (value: YamlValue | undefined): string | null =>
   value !== undefined && isPyDate(value) ? pyStrValue(value) : text(value)
 
 /** A paired Finder TV (#1810): the SHA-256 of its device token and the
- * pairing day. */
+ * pairing day, with an explicit grant for playback receivers. */
 export interface TvGrant {
+  readonly shared: boolean
+  readonly target: boolean
   readonly hash: string
   readonly pairedOn: string
 }
@@ -149,7 +151,13 @@ export function tvGrants(h: Household): Map<string, TvGrant> {
   for (const [id, item] of isMapping(saved) ? saved : []) {
     const hash = isMapping(item) ? text(item.get('hash')) : null
     const pairedOn = isMapping(item) ? dateText(item.get('paired_on')) : null
-    if (hash && pairedOn) grants.set(id, { hash, pairedOn })
+    if (hash && pairedOn)
+      grants.set(id, {
+        hash,
+        pairedOn,
+        shared: isMapping(item) && item.get('shared') === true,
+        target: isMapping(item) && item.get('target') === true,
+      })
   }
   return grants
 }
@@ -169,6 +177,8 @@ export function withTvGrants(
           id,
           new Map<string, YamlValue>([
             ['hash', g.hash],
+            ['target', g.target],
+            ['shared', g.shared],
             ['paired_on', pyDate(g.pairedOn)],
           ]),
         ]),
@@ -429,3 +439,19 @@ export const writeHousehold = (
       ),
     ),
   )
+
+/** Keep the original bytes for a Casa without shared credentials. */
+export const withoutHouseholdLogin = Effect.fnUntraced(function* (
+  path: string,
+  content: Uint8Array,
+) {
+  const { frontmatter, body } = yield* parseMarkdown(
+    path,
+    new TextDecoder().decode(content),
+  )
+  if (!isMapping(frontmatter) || !frontmatter.has('household_login'))
+    return content
+  const fields = new Map(frontmatter)
+  fields.delete('household_login')
+  return new TextEncoder().encode(formatMarkdown(fields, body))
+})

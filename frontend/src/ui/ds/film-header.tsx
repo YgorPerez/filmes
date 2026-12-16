@@ -1,3 +1,4 @@
+import { FilmIdentity } from '@filmes/finder/screens'
 import { AppLink } from './button'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
@@ -177,19 +178,9 @@ export function FilmHeader({
           priority
           className="w-30 shrink-0 self-end border border-line @min-[40rem]:w-45"
         />
-        <div className="flex min-w-0 flex-1 flex-col justify-end">
-          <Heading className="text-display text-balance break-words font-stretch-condensed @min-[40rem]:text-display-wide">
-            {film.title}
-          </Heading>
-          {film.originalTitle && (
-            <p className="mt-1 text-caption text-fg-2">{film.originalTitle}</p>
-          )}
-          <p className="mt-2 flex flex-wrap items-center gap-2 text-caption text-fg-2 tabular-nums">
-            <span>{film.facts}</span>
-            {badge}
-          </p>
+        <FilmIdentity film={film} heading={Heading} badge={badge}>
           <Scores film={film} />
-        </div>
+        </FilmIdentity>
       </div>
       {actions && <div className="mt-4 flex gap-2 *:flex-1">{actions}</div>}
       {film.synopsis && (

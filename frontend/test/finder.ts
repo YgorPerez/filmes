@@ -1,0 +1,691 @@
+import crypto from 'node:crypto'
+import { syncBuiltinESMExports } from 'node:module'
+import { DatabaseSync } from 'node:sqlite'
+import { expect, onTestFinished, vi } from 'vite-plus/test'
+import {
+  type TraktConnection,
+  type Engine,
+  tvPosition,
+  progress,
+  createHousehold,
+  addHouseholdMember,
+  setHouseholdLogin,
+  setHouseholdDebrid,
+  removeHouseholdMember,
+  makeEngine,
+  signIn,
+  setProfilePin,
+} from '@filmes/engine'
+import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
+import * as engines from '#/platform/engine'
+import * as owners from '#/platform/owners'
+import {
+  serveHouseholdLogin,
+  tvAction,
+  tvPairing,
+  tvRequest,
+} from '#/platform/households'
+
+// Finder TV (#1810): the pairing exchange and the device API, on the
+// fixture's Casa do Bruno.
+export const tvOrigin = 'https://finder.example'
+export const tvCasa = 'casa-do-bruno'
+export const tvOwner = {
+  person: 'bruno',
+  name: 'Bruno',
+  email: 'bruno@example.org',
+  admin: false,
+}
+
+export function householdRequests(fixture: Fixture, ip: string) {
+  const engine = makeEngine(fixture.vars)
+  onTestFinished(engine.dispose)
+  const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  const currentOwner = vi.spyOn(owners, 'currentOwner')
+  onTestFinished(() => {
+    app.mockRestore()
+    currentOwner.mockRestore()
+    vi.unstubAllEnvs()
+  })
+  return async (action: 'salvar' | 'entrar', senha: string, client = ip) => {
+    currentOwner.mockResolvedValueOnce(action === 'salvar' ? tvOwner : null)
+    const request = new Request(tvOrigin + '/api/casa/' + action, {
+      method: 'POST',
+      headers: { origin: tvOrigin, 'x-forwarded-for': client },
+      body: new URLSearchParams({
+        casa: tvCasa,
+        identificador: 'sala-bruno',
+        senha,
+      }),
+    })
+    const response = await serveHouseholdLogin(request, action)
+    expect(response.status).toBe(303)
+    return response.headers.get('location')
+  }
+}
+
+function tvEngine(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = makeEngine(
+    {
+      ...fixture.vars,
+      FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
+    },
+    options,
+  )
+  onTestFinished(engine.dispose)
+  return engine
+}
+
+function approvalRequest(
+  engine: ReturnType<typeof makeEngine>,
+  pairing: ReturnType<typeof tvPairing>,
+) {
+  return (
+    code: string,
+    device: string,
+    owner: typeof tvOwner | null = tvOwner,
+    bearer?: string,
+    personal?: string,
+  ) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/aprovar', {
+        method: 'POST',
+        headers: {
+          origin: tvOrigin,
+          ...(bearer && { authorization: 'Bearer ' + bearer }),
+        },
+        body: new URLSearchParams({
+          code,
+          device,
+          household: tvCasa,
+          ...(personal && { personal }),
+        }),
+      }),
+      'aprovar',
+      engine,
+      pairing,
+      tvOrigin,
+      owner,
+    )
+}
+
+function deviceApi(
+  engine: ReturnType<typeof makeEngine>,
+  pairing: ReturnType<typeof tvPairing>,
+) {
+  return (action: string, token?: string, body?: object) => {
+    const req = new Request(tvOrigin + '/api/tv/' + action, {
+      method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token && { Authorization: 'Bearer ' + token }),
+      },
+      ...(body && { body: JSON.stringify(body) }),
+    })
+    return tvRequest(req, action, engine, pairing, tvOrigin)
+  }
+}
+
+export function tvPairingSetup(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = tvEngine(fixture, options)
+  let now = 0
+  const pairing = tvPairing(() => now)
+  const api = deviceApi(engine, pairing)
+  const start = async () => {
+    const response = await api('codigo')
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    return (await response.json()) as {
+      code: string
+      pollToken: string
+      qrSvg: string
+      url: string
+    }
+  }
+  const act = (
+    code: string,
+    user: typeof tvOwner | null = tvOwner,
+    from = tvOrigin,
+    device?: string,
+  ) =>
+    tvAction(
+      {
+        headers: new Headers({ origin: from }),
+        data: { code, household: tvCasa, ...(device && { device }) },
+      },
+      user,
+      tvOrigin,
+      engine,
+      pairing,
+    )
+  return {
+    engine,
+    api,
+    start,
+    act,
+    approve: approvalRequest(engine, pairing),
+    async pair(this: void) {
+      const { code, pollToken } = await start()
+      await act(code)
+      const reply = await api('token', pollToken)
+      expect(reply.status).toBe(200)
+      return (await reply.json()) as { deviceToken: string; id: string }
+    },
+    expire: () => {
+      now += 600_001
+    },
+  }
+}
+
+export async function pairedDevice(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const { engine, api, pair, act } = tvPairingSetup(fixture, options)
+  const { deviceToken, id } = await pair()
+  const explore = (filters: object, person = 'bruno') =>
+    api('explorar', deviceToken, { person, filters })
+  return { engine, api, act, id, deviceToken, explore }
+}
+
+export const playback = {
+  household: tvCasa,
+  attendees: ['bruno', 'iara'],
+  film: 'tt0000001',
+}
+export const direct = {
+  household: tvCasa,
+  film: playback.film,
+  url: 'https://media.example/film.mp4',
+}
+export function sources(...entries: object[]) {
+  vi.stubEnv('FILMES_PLAYBACK_SOURCES', JSON.stringify(entries))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+}
+
+export function personalPlayback(
+  fixture: Fixture,
+  target: object = {},
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = tvEngine(fixture, options)
+  const post = (
+    action: string,
+    data: object,
+    headers: Record<string, string> = {},
+    owner = tvOwner,
+  ) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/' + action, {
+        method: 'POST',
+        headers: { origin: tvOrigin, ...headers },
+        body: JSON.stringify({ ...target, ...data }),
+      }),
+      action,
+      engine,
+      tvPairing(),
+      tvOrigin,
+      owner,
+    )
+  return { post, engine }
+}
+
+export function episodeReport(fixture: Fixture) {
+  const target = { household: tvCasa, film: 'tt9050703', season: 2, episode: 1 }
+  const { post, engine } = personalPlayback(fixture, target)
+  sources({ ...direct, ...target })
+  const report = (changes: object = {}, owner = tvOwner) =>
+    post(
+      'assistida',
+      { viewers: [{ person: owner.person }], ...changes },
+      {},
+      owner,
+    )
+  return { post, report, engine, target }
+}
+
+function premiumizeFixture(key: string, link: string) {
+  const provider = vi.fn<(input: URL, init: RequestInit) => Promise<Response>>(
+    async (input, init) => {
+      if (
+        input.href !== 'https://www.premiumize.me/api/folder/list?id=folder' ||
+        init.redirect !== 'error' ||
+        new Headers(init.headers).get('authorization') !== 'Bearer ' + key
+      )
+        return new Response(null, { status: 401 })
+      return Response.json({
+        status: 'success',
+        content: [
+          {
+            type: 'file',
+            id: 'unsafe',
+            link: 'https://cdn.example/%70rivate-fixture-key',
+          },
+          { type: 'file', id: 'approved', link },
+        ],
+        message: key,
+      })
+    },
+  )
+  vi.stubGlobal('fetch', provider)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return provider
+}
+
+export async function protectedPair(fixture: Fixture) {
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const protect = async (person: string, pin: string) => {
+    expect(
+      (await engine.run(setProfilePin(person, pin), { owner: 'bruno' }))
+        .exitCode,
+    ).toBe(0)
+  }
+  const unlock = async (person: string, pin: string) => {
+    const reply = await api('desbloquear', deviceToken, { person, pin })
+    expect(reply.status).toBe(200)
+    return ((await reply.json()) as { unlock: string }).unlock
+  }
+  await protect('bruno', '0123')
+  await protect('iara', '0456')
+  const partial = deviceToken + '.' + (await unlock('bruno', '0123'))
+  const complete = async (pin: string) =>
+    partial + '.' + (await unlock('iara', pin))
+  return { api, protect, partial, complete }
+}
+
+export function recordedEpisode(fixture: Fixture, consent: boolean) {
+  const accessToken = vi.fn<TraktConnection['accessToken']>(async () =>
+    consent ? 'fixture-token' : null,
+  )
+  const vars = {
+    ...fixture.vars,
+    FILMES_HOJE: '2026-11-21',
+    FILMES_GRAVACOES: ROOT + '/tests/fixture/gravacoes',
+  }
+  const target = { household: tvCasa, film: 'tt9050701', season: 2, episode: 1 }
+  sources({ ...direct, ...target })
+  const { post } = personalPlayback({ ...fixture, vars }, target, {
+    trakt: { clientId: 'fixture', accessToken },
+  })
+  const sample = (revision: number, completed: boolean) =>
+    post('posicao', {
+      person: 'bruno',
+      episodeId: 'tt9050713',
+      position: 0,
+      completed,
+      revisions: [revision],
+    })
+  return { sample, accessToken }
+}
+
+function unavailableEpisodes(film: string) {
+  const next = { ...direct, film, season: 2, episode: 1 }
+  return [
+    { ...next, url: 'http://unsafe.example/episode' },
+    {
+      ...next,
+      service: 'premiumize',
+      verifiedCrossNetwork: true,
+      folder: 'folder',
+      file: 'file',
+    },
+    { ...next, household: 'other' },
+  ]
+}
+
+export async function seriesWithTwoHouses(fixture: Fixture) {
+  const owner = { owner: tvOwner.person }
+  const { household } = await fixture.ok(
+    createHousehold({ name: 'Sala' }),
+    undefined,
+    owner,
+  )
+  const film = 'tt9050701'
+  const first = { season: 1, number: 2, episode: 'tt9050712', completed: true }
+  await fixture.ok(
+    tvPosition({ household: tvCasa }, [tvOwner.person], film, 0, [0], first),
+    undefined,
+    owner,
+  )
+  householdRequests(fixture, '127.0.0.1')
+  sources(...unavailableEpisodes(film), {
+    ...direct,
+    household,
+    film,
+    season: 2,
+    episode: 1,
+  })
+  return { film, household }
+}
+
+export async function premiumizePlayback(fixture: Fixture) {
+  const { api, deviceToken, engine } = await pairedDevice(fixture)
+  const key = 'private-fixture-key'
+  await saveDebrid(engine, 'premiumize', key)
+  const file = {
+    household: tvCasa,
+    film: playback.film,
+    service: 'premiumize',
+    folder: 'folder',
+    file: 'approved',
+    verifiedCrossNetwork: true,
+  }
+  sources(
+    { ...file, service: 'torbox', url: direct.url },
+    { ...file, verifiedCrossNetwork: false },
+    { ...file, file: 'unsafe' },
+    { ...direct, url: 'https://cdn.example/%2570rivate-fixture-key' },
+    file,
+  )
+  const link = 'https://cdn.example/authorized.mp4'
+  const provider = premiumizeFixture(key, link)
+  return { api, deviceToken, engine, provider, key, link }
+}
+
+export function phoneResolutions() {
+  const low = 'https://media.example/480.mp4'
+  sources(
+    { ...direct, resolution: 1080 },
+    { ...direct, resolution: 360, url: 'http://media.example/unsafe' },
+    { ...direct, resolution: 480, url: low },
+    { ...direct, resolution: 1080 },
+    { ...direct, resolution: 9000 },
+    {
+      ...direct,
+      resolution: 2160,
+      service: 'premiumize',
+      verifiedCrossNetwork: true,
+    },
+    { ...direct, resolution: 720, household: 'other' },
+  )
+  return { low }
+}
+
+export async function deviceLogin(fixture: Fixture) {
+  const { engine, api, act } = tvPairingSetup(fixture)
+  const credentials = {
+    identifier: 'sala-bruno',
+    password: 'uma senha da fixture',
+  }
+  await engine.run(
+    setHouseholdLogin(tvCasa, credentials.identifier, credentials.password),
+    { owner: 'bruno' },
+  )
+  return { api, act, credentials }
+}
+
+export function ambiguousEpisode(fixture: Fixture) {
+  const db = new DatabaseSync(fixture.database)
+  try {
+    db.exec(
+      "INSERT INTO episodios VALUES ('tt9999876', 'tt9050703', 2, 1, 'Outra linha', 2017, 30)",
+    )
+  } finally {
+    db.close()
+  }
+  const { report } = episodeReport(fixture)
+  return { report }
+}
+
+export async function protectedPositions(fixture: Fixture) {
+  const pair = await protectedPair(fixture)
+  const { api } = pair
+  const film = 'tt9000102'
+  const attendees = ['bruno', 'iara']
+  const group = (token: string, update = {}) =>
+    api('posicao', token, { film, attendees, ...update })
+  const read = async (token: string) => {
+    const reply = await group(token)
+    expect(reply.status).toBe(200)
+    return (await reply.json()) as { position: number; revisions: number[] }
+  }
+  const locked = async (token: string, revisions: number[]) => {
+    for (const update of [{}, { position: 500, revisions }]) {
+      const reply = await group(token, update)
+      expect(reply.status).toBe(403)
+      expect(await reply.json()).toEqual({ error: 'locked' })
+    }
+    expect((await api('perfis', token)).ok).toBe(true)
+  }
+  return { ...pair, film, read, locked, group }
+}
+
+export async function setFinderPin(
+  engine: Engine,
+  person: string,
+  pin: string | null,
+) {
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const result = await engine.run(setProfilePin(person, pin), {
+    owner: 'bruno',
+  })
+  expect(result.exitCode).toBe(0)
+}
+
+export async function removeIara(engine: Engine) {
+  const result = await engine.run(
+    removeHouseholdMember({ household: tvCasa, person: 'iara' }),
+    { owner: 'bruno' },
+  )
+  expect(result.exitCode).toBe(0)
+}
+
+export async function saveDebrid(
+  engine: Engine,
+  service: 'torbox' | 'premiumize',
+  key: string,
+) {
+  const saved = await engine.run(
+    setHouseholdDebrid({ household: tvCasa, service, key }),
+    { owner: 'bruno' },
+  )
+  expect(saved.exitCode).toBe(0)
+}
+
+export const credentials = {
+  identifier: 'sala-fixture',
+  password: 'uma senha da fixture',
+}
+export async function approvedDevice(fixture: Fixture, shared = false) {
+  const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  if (shared)
+    await engine.run(
+      setHouseholdLogin(tvCasa, credentials.identifier, credentials.password),
+      { owner: 'bruno' },
+    )
+  const tv = shared
+    ? ((await (await api('entrar', undefined, credentials)).json()) as Awaited<
+        ReturnType<typeof pair>
+      >)
+    : await pair()
+  const send = (body: object) => api('administrar', tv.deviceToken, body)
+  const { code, proof } = (await (await send({ action: 'start' })).json()) as {
+    code: string
+    proof: string
+  }
+  expect((await approve(code, tv.id)).status).toBe(303)
+  return {
+    engine,
+    api,
+    tv,
+    pair,
+    expire,
+    send,
+    proof,
+    post: (body: object) => send({ ...body, proof }),
+  }
+}
+
+export async function pausePassword(send: () => Promise<Response>) {
+  const paused = Promise.withResolvers<() => void>()
+  const derive = crypto.scrypt
+  const spy = vi
+    .spyOn(crypto, 'scrypt')
+    .mockImplementationOnce((password, salt, length, options, callback) => {
+      derive(password, salt, length, options, (error, key) =>
+        paused.resolve(() => callback(error, key)),
+      )
+    })
+  syncBuiltinESMExports()
+  try {
+    const result = send()
+    const release = await Promise.race([
+      paused.promise,
+      result.then(() => {
+        throw new Error('Expected password derivation')
+      }),
+    ])
+    return () => {
+      release()
+      return result
+    }
+  } finally {
+    spy.mockRestore()
+    syncBuiltinESMExports()
+  }
+}
+
+export function withRecordings(fixture: Fixture, recordings: string) {
+  return {
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      FILMES_GRAVACOES: recordings,
+      FILMES_TMDB_CHAVE: 'chave-de-teste',
+    },
+  }
+}
+
+export async function rejoin(engine: ReturnType<typeof makeEngine>) {
+  const member = { household: tvCasa, person: 'bruno' }
+  expect(
+    (
+      await engine.run(addHouseholdMember({ ...member, person: 'vera' }), {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).toBe(0)
+  const vera = { owner: 'vera' }
+  expect((await engine.run(removeHouseholdMember(member), vera)).exitCode).toBe(
+    0,
+  )
+  return engine.run(addHouseholdMember(member), vera)
+}
+
+export async function administrationDevices(fixture: Fixture) {
+  const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const tv = await pair()
+  const phone = await pair()
+  await engine.run(setProfilePin('bruno', '0123'), { owner: 'bruno' })
+  const { unlock } = (await (
+    await api('desbloquear', tv.deviceToken, { person: 'bruno', pin: '0123' })
+  ).json()) as { unlock: string }
+  const send = (body: object) =>
+    api('administrar', tv.deviceToken + '.' + unlock, body)
+  const start = async (personal?: string) =>
+    (await send({ action: 'start', personal })).json() as Promise<{
+      code: string
+      proof: string
+    }>
+  const confirm = (code: string, person = 'bruno') =>
+    approve(code, tv.id, tvOwner, undefined, person)
+  return { tv, phone, api, send, start, confirm, approve, expire, engine }
+}
+
+export async function episodeResolver(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const film = 'tt9050701'
+  const first = { ...direct, film, season: 1, episode: 2 }
+  const last = { ...direct, film, season: 2, episode: 2 }
+  sources(first, ...unavailableEpisodes(film), last)
+  const resolve = async (target: typeof first) =>
+    (
+      await api('resolver', deviceToken, {
+        household: tvCasa,
+        film,
+        season: target.season,
+        episode: target.episode,
+        attendees: ['bruno'],
+        successor: true,
+      })
+    ).json()
+  return { resolve, first, last }
+}
+
+async function saveNextPosition(f: Fixture, token: string, show: string) {
+  const both = ['iara', 'bruno']
+  const next = { episode: 'tt9050714', season: 2, number: 2 }
+  const saved = await f.ok(tvPosition(token, both, show, 23000, [0, 0], next))
+  const read = tvPosition(token, both, show, undefined, undefined, next)
+  return async () => expect(await f.ok(read)).toEqual(saved)
+}
+
+export async function offlinePlayback(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const person = 'iara'
+  const film = 'tt9000301'
+  const day = '2026-09-14'
+  const sample = {
+    id: crypto.randomUUID(),
+    person,
+    film,
+    day,
+    at: Date.parse(day + 'T17:00Z'),
+    position: 2480,
+  }
+  const send = (body: object) =>
+    api('sincronizar', deviceToken, { ...sample, ...body })
+  const read = async () =>
+    (await api('posicao', deviceToken, { person, film })).json()
+  const signOut = () => api('sair', deviceToken, {})
+  return { send, read, signOut }
+}
+
+export async function groupEpisode(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const film = 'tt9050701'
+  const target = { film, season: 1, episode: 2 }
+  const blocked = unavailableEpisodes(film)
+  sources(...blocked, { ...direct, film, season: 2, episode: 2 })
+  const group = {
+    ...target,
+    episodeId: 'tt9050712',
+    attendees: ['bruno', 'iara'],
+  }
+  const send = (body: object) =>
+    api('posicao', deviceToken, { ...group, ...body })
+  const shelf = async () =>
+    (await api('prateleiras', deviceToken, { person: 'iara' })).json()
+  const removeSource = () => sources(...blocked)
+  return { film, send, shelf, removeSource }
+}
+
+export async function pairedEpisodes(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const show = 'tt9050701'
+  const shelves = await api('prateleiras', deviceToken, { person: 'iara' })
+  const list = (person: string, token = deviceToken) =>
+    api('episodios', token, { show, person })
+  const report = (
+    attendees: string[],
+    token = deviceToken,
+    episode = 'tt9050713',
+  ) => api('episodio-visto', token, { show, episode, attendees })
+  const series = async (person: string) =>
+    (await fixture.ok(progress({ person }))).shows.find((s) => s.show === show)
+  const saveNext = () => saveNextPosition(fixture, deviceToken, show)
+  return { deviceToken, show, shelves, list, report, series, saveNext }
+}

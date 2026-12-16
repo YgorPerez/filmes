@@ -1,3 +1,12 @@
+import { BrowserCasting } from '@filmes/finder/casting'
+import { ApprovalForm } from '@filmes/finder/approval'
+import { serviceGroups } from '@filmes/finder/service-ids'
+import {
+  DebridFields,
+  DeviceList,
+  MemberList,
+} from '@filmes/finder/administration'
+import { HouseholdLoginForm } from './login'
 import {
   type ReactNode,
   useEffect,
@@ -25,7 +34,7 @@ import {
   NEW_HOUSEHOLD_POST,
   householdPath,
 } from '#/content/session-request'
-import { WATCH, asHeld } from './service-ids'
+import { WATCH } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
@@ -706,9 +715,6 @@ function HouseholdListPanel({
 // them. Folded by default (#938): a Casa sets them once, and its summary names
 // the ones it has; it opens when its form came back.
 
-/** How many of the list are toggles; the rest are found by name. */
-const COMMON_SERVICES = 12
-
 /** At most this many search results show at once. */
 const MATCHES = 8
 
@@ -931,34 +937,38 @@ function HouseholdDebridFields({ busy }: { busy: boolean }) {
     if (!busy && key.current) key.current.value = ''
   }, [busy])
   return (
-    <>
-      <label className="flex flex-col gap-xs text-meta text-ink-2">
-        <span>{copy.debridService}</span>
-        <select name="servico-debrid" required className={FIELD}>
-          {Object.entries(copy.debridServices).map(([service, label]) => (
-            <option key={service} value={service}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-xs text-meta text-ink-2">
-        <span>{copy.debridKey}</span>
-        <input
-          ref={key}
-          className={FIELD}
-          type="password"
-          name="chave"
-          required
-          maxLength={8192}
-          autoComplete="new-password"
-          placeholder={copy.debridKeyHint}
-        />
-      </label>
-      <Submit disabled={busy}>
-        {busy ? copy.debridSaving : copy.debridSave}
-      </Submit>
-    </>
+    <DebridFields
+      select={(title, options) => (
+        <label className="flex flex-col gap-xs text-meta text-ink-2">
+          <span>{title}</span>
+          <select name="servico-debrid" required className={FIELD}>
+            {options.map(([service, label]) => (
+              <option key={service} value={service}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      secret={(title, limit, hint) => (
+        <label className="flex flex-col gap-xs text-meta text-ink-2">
+          <span>{title}</span>
+          <input
+            ref={key}
+            className={FIELD}
+            type="password"
+            name="chave"
+            required
+            maxLength={limit}
+            autoComplete="new-password"
+            placeholder={hint}
+          />
+        </label>
+      )}
+      submit={(title) => (
+        <Submit disabled={busy}>{busy ? copy.debridSaving : title}</Submit>
+      )}
+    />
   )
 }
 
@@ -1011,19 +1021,6 @@ function HouseholdDebridSection({
       </div>
     </Section>
   )
-}
-
-function serviceGroups(services: HouseholdServices) {
-  // A service TMDB lists under another id shows under the Casa's (#938).
-  const held = new Set(services.chosen.map((s) => s.id))
-  const offered =
-    services.offered === null ? null : asHeld(services.offered, held)
-  const common = offered?.slice(0, COMMON_SERVICES) ?? []
-  const rest = offered?.slice(COMMON_SERVICES) ?? []
-  // The Casa's that the list does not give (or all, without it).
-  const listed = new Set(offered?.map((s) => s.id))
-  const unlisted = services.chosen.filter((s) => !listed.has(s.id))
-  return { offered, common, rest, unlisted }
 }
 
 function ServiceChoices({
@@ -1308,21 +1305,27 @@ type MembersProps = {
 
 /** Who is in the Casa, and the form that puts one more in. */
 function Members({ household, self }: MembersProps) {
-  const owners = household.members.filter((m) => m.owner).length
   const colors = personColors(household.members.map((m) => m.person))
   return (
     <Section id="membros" title={page.members}>
+      <p className="text-meta text-ink-2">
+        Estas pessoas aparecem nos aparelhos da Casa. Tirar alguém daqui mantém
+        o perfil e o histórico.
+      </p>
       <ul className="flex flex-col">
-        {household.members.map((member) => (
-          <MemberRow
-            key={member.person}
-            slug={household.household}
-            member={member}
-            color={colors.get(member.person) ?? 1}
-            self={member.person === self}
-            last={member.owner && owners === 1}
-          />
-        ))}
+        <MemberList
+          members={household.members}
+          row={(member, last) => (
+            <MemberRow
+              key={member.person}
+              slug={household.household}
+              member={member}
+              color={colors.get(member.person) ?? 1}
+              self={member.person === self}
+              last={last}
+            />
+          )}
+        />
       </ul>
       {household.others.length === 0 ? (
         <p className="text-meta text-ink-2">{page.everyone}</p>
@@ -1569,22 +1572,25 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
   )
 }
 
-function HouseholdSections({
+function HouseholdAdministration({
   household,
   self,
-  notice,
-  refusal,
   defaults,
-  collection,
-  list,
-  stats,
-  shows,
-}: HouseholdScreenProps & { household: HouseholdPage }) {
+}: Pick<HouseholdScreenProps, 'self' | 'defaults'> & {
+  household: HouseholdPage
+}) {
   return (
     <>
-      <HouseholdHead notice={notice} refusal={refusal} />
       <Members household={household} self={self} />
-      <HouseholdTvs household={household} />
+      <Section id="acesso" title="Acesso compartilhado">
+        <p>
+          Para escolher um perfil e ver as Prateleiras, use um identificador de
+          4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
+          12 caracteres. Salvar encerra os acessos compartilhados anteriores.
+        </p>
+        <HouseholdLoginForm household={household.household} />
+      </Section>
+      {householdTvs(household, self)}
       {defaults && (
         <HouseholdDefaultsSection
           slug={household.household}
@@ -1600,6 +1606,29 @@ function HouseholdSections({
       <HouseholdDebridSection
         household={household.household}
         debrid={household.debrid}
+      />
+    </>
+  )
+}
+
+function HouseholdSections({
+  household,
+  self,
+  notice,
+  refusal,
+  defaults,
+  collection,
+  list,
+  stats,
+  shows,
+}: HouseholdScreenProps & { household: HouseholdPage }) {
+  return (
+    <>
+      <HouseholdHead notice={notice} refusal={refusal} />
+      <HouseholdAdministration
+        household={household}
+        self={self}
+        defaults={defaults}
       />
       {collection && (
         <HouseholdCollectionSection
@@ -2061,33 +2090,63 @@ export function ProgramList({
   )
 }
 
-function HouseholdTvs({ household }: { household: HouseholdPage }) {
+function remoteButton(title: string, run: () => void, key = title) {
+  return (
+    <Button key={key} variant="secondary" onClick={run}>
+      {title}
+    </Button>
+  )
+}
+
+const approvalButton = (title: string) => (
+  <Button type="submit" variant="secondary">
+    {title}
+  </Button>
+)
+
+function householdTvs(household: HouseholdPage, self: string) {
+  const slug = household.household
+  const approval = { slug, field: FIELD, submit: approvalButton }
   return (
     <Section id="tvs" title="Finder TV">
       {household.tvs === null ? (
         <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
       ) : (
-        household.tvs.map(({ id, pairedOn }) => (
-          <ValidatedForm
-            key={id}
-            action="/tv"
-            submit={tvSubmit}
-            values={{ casa: household.household, tv: id }}
-            className="flex flex-wrap items-center justify-between gap-md"
-          >
-            {(busy) => (
-              <>
-                <p>
-                  TV {id.slice(-4).toUpperCase()} · conectada em{' '}
-                  {shortDate(pairedOn)}
-                </p>
-                <Button type="submit" variant="secondary" disabled={busy}>
-                  Desconectar TV
-                </Button>
-              </>
-            )}
-          </ValidatedForm>
-        ))
+        <DeviceList
+          devices={household.tvs}
+          row={({ id, pairedOn, target }, suffix, command) => (
+            <div key={id} className="flex flex-col gap-sm">
+              <ValidatedForm
+                action="/tv"
+                submit={tvSubmit}
+                values={{ casa: household.household, tv: command.device }}
+                className="flex flex-wrap items-center justify-between gap-md"
+              >
+                {(busy) => (
+                  <>
+                    <p>
+                      TV {suffix} · conectada em {shortDate(pairedOn)}
+                    </p>
+                    <Button type="submit" variant="secondary" disabled={busy}>
+                      Desconectar TV
+                    </Button>
+                    {target && (
+                      <BrowserCasting
+                        household={slug}
+                        person={self}
+                        id={id}
+                        field={FIELD}
+                        button={remoteButton}
+                      />
+                    )}
+                  </>
+                )}
+              </ValidatedForm>
+              <ApprovalForm {...approval} id={id} />
+              <ApprovalForm {...approval} id={id} personal={self} />
+            </div>
+          )}
+        />
       )}
       <AppLink
         href="/tv"
@@ -2109,18 +2168,24 @@ const pairingErrors = {
 }
 
 export function TvPairingScreen({
+  phone = false,
   households,
   code,
   error,
 }: {
   households: HouseholdEntry[] | null
   code: string
+  phone?: boolean
   error: keyof typeof pairingErrors | undefined
 }) {
   return (
     <Screen
-      title="Conectar o Finder TV"
-      lead="Confira o código na tela da sua TV e escolha a Casa de quem vai assistir."
+      title={phone ? 'Conectar este celular' : 'Conectar o Finder TV'}
+      lead={
+        phone
+          ? 'Confira o código no app Finder e escolha a Casa de quem vai assistir.'
+          : 'Confira o código na tela da sua TV e escolha a Casa de quem vai assistir.'
+      }
       back={{ href: '/casas', label: 'Casas' }}
     >
       {error && <Alert>{pairingErrors[error]}</Alert>}
@@ -2128,7 +2193,10 @@ export function TvPairingScreen({
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : households.length === 0 ? (
         <>
-          <p>Crie uma Casa para escolher quem pode assistir na TV.</p>
+          <p>
+            Crie uma Casa para escolher quem pode assistir{' '}
+            {phone ? 'no celular' : 'na TV'}.
+          </p>
           <AppLink
             href={NEW_HOUSEHOLD_PATH}
             className={buttonClass({ className: 'self-start' })}
@@ -2137,7 +2205,7 @@ export function TvPairingScreen({
           </AppLink>
         </>
       ) : (
-        <TvPairingForm households={households} code={code} />
+        <TvPairingForm phone={phone} households={households} code={code} />
       )}
     </Screen>
   )
@@ -2146,7 +2214,9 @@ export function TvPairingScreen({
 function TvPairingForm({
   households,
   code,
+  phone,
 }: {
+  phone: boolean
   households: HouseholdEntry[]
   code: string
 }) {
@@ -2159,7 +2229,7 @@ function TvPairingForm({
       {(busy) => (
         <>
           <label className="flex flex-col gap-xs">
-            Código da TV
+            {phone ? 'Código do celular' : 'Código da TV'}
             <input
               className={`${FIELD} uppercase tracking-widest`}
               name="codigo"
@@ -2168,6 +2238,7 @@ function TvPairingForm({
               required
               minLength={8}
               maxLength={8}
+              readOnly={phone && Boolean(code)}
               defaultValue={code}
             />
           </label>
@@ -2184,13 +2255,30 @@ function TvPairingForm({
               ))}
             </select>
           </label>
+          {!phone && (
+            <label className="flex min-h-touch cursor-pointer items-center gap-md">
+              <input
+                type="checkbox"
+                name="receptor"
+                value="sim"
+                className="size-6 shrink-0 accent-ink"
+              />
+              É uma Android TV ou Fire TV Stick e pode receber comandos após
+              confirmação na tela.
+            </label>
+          )}
           <p className="text-body-m text-fg-2">
-            Quem usar esta TV poderá ver as sugestões de cada pessoa da Casa e
-            registrar filmes e notas em nome dela. Você pode desconectar a TV na
-            página da Casa.
+            Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
+            sugestões de cada pessoa da Casa e registrar filmes e notas em nome
+            dela. Você pode desconectar {phone ? 'o celular' : 'a TV'} na página
+            da Casa.
           </p>
           <Button type="submit" disabled={busy}>
-            <BusyLabel busy={busy} label="Conectar TV" pending="Conectando…" />
+            <BusyLabel
+              busy={busy}
+              label={phone ? 'Conectar celular' : 'Conectar TV'}
+              pending="Conectando…"
+            />
           </Button>
         </>
       )}

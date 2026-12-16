@@ -2,6 +2,8 @@ import { Effect } from 'effect'
 import { requestToday, Run, Owner } from '../runtime/Run.ts'
 import {
   childAgeOn,
+  finderSource,
+  onlineRating,
   type Person,
   addItem,
   skipQuestion,
@@ -50,7 +52,7 @@ import {
   Environment,
   type EngineError,
 } from '../runtime/EngineError.ts'
-import { DataStore } from '../data/DataStore.ts'
+import { DataStore, readAccounts } from '../data/DataStore.ts'
 import {
   checkSettings,
   defaultValues,
@@ -364,6 +366,7 @@ export const choiceSettingsSet = (
 
 /** Her Finder TV playback preferences, in the shape consumed by the TV API. */
 export interface PlaybackProfileJson {
+  readonly protected?: boolean
   readonly person: string
   readonly name: string
   readonly profile: PlaybackProfile
@@ -382,11 +385,22 @@ export interface PlaybackProfileSetInput extends WrittenBy {
 export const audioProfile = (
   input: PlaybackProfileInput,
 ): Effect.Effect<PlaybackProfileJson, EngineError, DataStore | Environment> =>
-  Effect.map(resolvePerson(input.person), (person) => ({
-    person: person.slug,
-    name: person.name,
-    profile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
-  }))
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(input.person)
+    const hasPin = yield* readAccounts((db) =>
+      Boolean(
+        db
+          .prepare('SELECT 1 FROM profile_pins WHERE person = ?')
+          .get(person.slug),
+      ),
+    )
+    return {
+      person: person.slug,
+      name: person.name,
+      ...(hasPin && { protected: true }),
+      profile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+    }
+  })
 
 /** Saves the complete audio and subtitle profile for a Pessoa (#1811). */
 export const audioProfileSet = (
@@ -397,11 +411,11 @@ export const audioProfileSet = (
   PersonServices
 > =>
   Effect.gen(function* () {
-    const checked = checkPlaybackProfile(input.profile)
-    if (typeof checked === 'string')
-      return yield* engineError('invalid_usage', checked)
     const person = yield* resolvePerson(input.person)
     const before = person.audioProfile ?? DEFAULT_AUDIO_PROFILE
+    const checked = checkPlaybackProfile(input.profile, before.autoplay)
+    if (typeof checked === 'string')
+      return yield* engineError('invalid_usage', checked)
     const changed = Object.keys(checked).some(
       (field) =>
         checked[field as keyof PlaybackProfile] !==
@@ -788,24 +802,17 @@ const editSeen = (person: Person, input: EditInput, today: string) =>
       item,
       json: seenJson(person.slug, item),
     }))
-    const { item } = yield* pick(
-      person,
-      'seen',
-      input.id,
-      entries,
-      (s) => s.target,
-    )
+    const target = (s: Seen) => s.target
+    const { item } = yield* pick(person, 'seen', input.id, entries, target)
     if (input.target != null && input.target !== item.target)
       return yield* engineError(
         'invalid_usage',
         'o filme de um Já visto não muda: tire este e acrescente o outro',
       )
-    const rating =
-      input.rating === undefined
-        ? item.rating
-        : input.rating === null
-          ? null
-          : (yield* readRating(input.rating)).rating
+    let rating = item.rating
+    if (input.rating !== undefined)
+      rating =
+        input.rating === null ? null : (yield* readRating(input.rating)).rating
     const { pairwise: _pairwise, edited: _edited, ...rest } = withoutWatch(item)
     const next: Seen = {
       ...rest,
@@ -823,14 +830,13 @@ const editSeen = (person: Person, input: EditInput, today: string) =>
     }
     if (sameContent(next, item))
       return { json: seenJson(person.slug, item), changed: false, person }
-    const id = seenJson(person.slug, next).factId
-    if (entries.some((e) => e.item !== item && e.json.factId === id))
+    const json = seenJson(person.slug, next)
+    if (entries.some((e) => e.item !== item && e.json.factId === json.factId))
       return yield* duplicate(person, 'seen')
-    return {
-      json: seenJson(person.slug, next),
-      changed: true,
-      person: yield* replaceItem(person, 'seen', item, next),
-    }
+    let updated = yield* replaceItem(person, 'seen', item, next)
+    if (next.source === finderSource && next.watched && rating !== item.rating)
+      updated = yield* onlineRating(updated, next.target + ':' + next.watched)
+    return { json, changed: true, person: updated }
   })
 
 const edit = (
