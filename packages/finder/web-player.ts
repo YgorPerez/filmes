@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
+import { browserStorage, readMaxQuality } from './settings'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -420,6 +421,7 @@ function useSource(
         from,
         sources: true,
         audio: props.profile.preferredAudioLanguage,
+        maxResolution: readMaxQuality(browserStorage()),
         browser: true,
         successor: props.episode ? true : undefined,
       })

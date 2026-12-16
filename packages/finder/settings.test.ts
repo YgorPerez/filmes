@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  DEFAULT_MAX_QUALITY,
+  SUBTITLE_STYLES,
+  nextOption,
+  readMaxQuality,
+  saveMaxQuality,
+} from './settings.ts'
+
+const memory = () => {
+  const values = new Map<string, string>()
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  }
+}
+
+void test('each browser keeps its own maximum quality, offered values only', () => {
+  const browser = memory()
+  assert.equal(readMaxQuality(browser), DEFAULT_MAX_QUALITY)
+  assert.equal(saveMaxQuality(browser, 720), true)
+  assert.equal(readMaxQuality(browser), 720)
+  assert.equal(readMaxQuality(memory()), DEFAULT_MAX_QUALITY)
+  assert.equal(saveMaxQuality(browser, 999), false)
+  assert.equal(readMaxQuality(browser), 720)
+  browser.setItem('finder-max-quality', 'muito')
+  assert.equal(readMaxQuality(browser), DEFAULT_MAX_QUALITY)
+})
+
+void test('a storage that refuses reads as the default and saves nothing', () => {
+  const blocked = {
+    getItem: () => {
+      throw new Error('blocked')
+    },
+    setItem: () => {
+      throw new Error('blocked')
+    },
+  }
+  assert.equal(readMaxQuality(blocked), DEFAULT_MAX_QUALITY)
+  assert.equal(saveMaxQuality(blocked, 1080), false)
+  assert.equal(saveMaxQuality(undefined, 1080), false)
+})
+
+void test('the remote cycles through a choice and wraps around', () => {
+  assert.equal(nextOption(SUBTITLE_STYLES, 'white'), 'yellow')
+  assert.equal(nextOption(SUBTITLE_STYLES, 'green'), 'white')
+  assert.equal(nextOption(SUBTITLE_STYLES, 'unknown'), 'white')
+})

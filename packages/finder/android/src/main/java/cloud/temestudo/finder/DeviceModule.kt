@@ -148,6 +148,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve(downloads.list(body))
                     return@execute
                 }
+                if (action == "qualidade") {
+                    // This device's maximum quality (#1952): read, or save a new resolution.
+                    val resolution = body?.let { JSONObject(it).optInt("maxResolution") }
+                    if (resolution != null) store.saveMaxResolution(resolution)
+                    promise.resolve(JSONObject().put("maxResolution", store.quality().maxResolution).toString())
+                    return@execute
+                }
                 if (action == "ultimo") {
                     last.save(requireNotNull(body))
                     promise.resolve("{}")

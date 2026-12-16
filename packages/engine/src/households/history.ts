@@ -19,6 +19,7 @@ import {
   ENGINE_AUTHOR,
 } from '../data/DataStore.ts'
 import { savePersonAndSync } from '../people/actions.ts'
+import { profileApproval } from '../people/profile-approval.ts'
 import { DEFAULT_AUDIO_PROFILE } from '../people/audio-profile.ts'
 import { personColors } from '../people/colors.ts'
 import { targetLabel } from '../people/facts.ts'
@@ -1069,6 +1070,7 @@ export const setProfilePin = Effect.fnUntraced(function* (
   const access = yield* AccountAccess
   if (!access?.people.has(person) || (pin !== null && !/^\d{4}$/.test(pin)))
     return yield* invalidPin()
+  yield* yield* profileApproval
   const salt = newSalt()
   const verifier =
     pin === null ? null : (yield* derive(pin, salt)).toString('hex')

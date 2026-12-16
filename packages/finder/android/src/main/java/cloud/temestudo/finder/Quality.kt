@@ -9,6 +9,9 @@ data class FinderQualityPreference(
     val maxSizeGb: Double = 0.0
 )
 
+/** The resolutions the Conta e aparelho settings offer (`MAX_QUALITIES` in settings.ts). */
+val MAX_RESOLUTIONS = setOf(2160, 1080, 720, 480)
+
 class FinderQualitySettings(context: Context) {
     private val prefs = context.getSharedPreferences("finder_quality", Context.MODE_PRIVATE)
 

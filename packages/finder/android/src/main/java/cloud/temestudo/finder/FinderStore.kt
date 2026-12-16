@@ -244,6 +244,11 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     fun quality() = settings.read()
 
+    /** Keeps a resolution the settings offer; anything else is ignored. */
+    fun saveMaxResolution(value: Int) {
+        if (value in MAX_RESOLUTIONS) settings.write(settings.read().copy(maxResolution = value))
+    }
+
     private fun membership(person: String): String? {
         val roster = preferences.read(3)?.let(::JSONObject) ?: return null
         if (!roster.has(person)) return null
