@@ -1147,3 +1147,41 @@ await test('remote offers cancellation only during countdown and spends the next
     { type: 'next', nonce: 'manual' },
   ])
 })
+
+await test('stale buttons leave the same episode’s new controls usable', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const playing = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    episodeId: 'tt9050713',
+    generation: 1,
+    playing: true,
+    position: 2000,
+    duration: 60000,
+    nonce: 'playback',
+  }
+  const offer = { ...playing, playing: false, countdown: true, nonce: 'offer' }
+  const manual = { ...offer, countdown: false, nonce: 'manual' }
+  remote.receive(playing)
+  const buttons = playbackButtons(playing, remote)
+  remote.receive(offer)
+  const [cancel, next] = playbackButtons(offer, remote)
+  buttons[1]!.run()
+  buttons[2]!.run()
+  assert.deepEqual(sent, [])
+  cancel!.run()
+  assert.deepEqual(sent, [{ type: 'cancel', nonce: 'offer' }])
+
+  remote.receive(manual)
+  cancel!.run()
+  playbackButtons(manual, remote)[0]!.run()
+  assert.deepEqual(sent.slice(1), [{ type: 'next', nonce: 'manual' }])
+
+  remote.receive({ ...playing, nonce: 'resumed' })
+  cancel!.run()
+  next!.run()
+  buttons[1]!.run()
+  assert.deepEqual(sent.slice(2), [{ type: 'pause', nonce: 'resumed' }])
+})

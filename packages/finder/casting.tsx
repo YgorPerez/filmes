@@ -70,9 +70,8 @@ function castPanel(
         {button('Escolher título', browse)}
       </>
     )
-  const results = titles.filter((t) =>
-    name(t).toLowerCase().includes(query.trim().toLowerCase()),
-  )
+  const term = query.trim().toLowerCase()
+  const results = titles.filter((t) => name(t).toLowerCase().includes(term))
   return (
     <>
       {search(query, (query) => setPicker({ titles, query }))}
@@ -106,6 +105,9 @@ type BrowserProps = {
   id: string
 }
 
+const suffix = (id: string) => id.slice(-4).toUpperCase()
+const searchLabel = 'Buscar filme ou episódio'
+
 export function BrowserCasting(props: BrowserProps) {
   const [control, setControl] = useState<BrowserControl>()
   const [session] = useState(() => browserSession(setControl))
@@ -133,7 +135,7 @@ function browserPanel(
     return (
       <div>
         {frame && message('Controle desconectado.')}
-        {button('Controlar TV ' + id.slice(-4).toUpperCase(), () =>
+        {button('Controlar TV ' + suffix(id), () =>
           connect(household, person, id),
         )}
       </div>
@@ -141,11 +143,7 @@ function browserPanel(
   return (
     <div className="flex w-full flex-col gap-sm">
       {frame.type === 'waiting' &&
-        message(
-          'Confirme o controle ' +
-            frame.controller.slice(-4).toUpperCase() +
-            ' na TV.',
-        )}
+        message('Confirme o controle ' + suffix(frame.controller) + ' na TV.')}
       {frame.type === 'idle' && message('Sem reprodução na TV.')}
       {frame.type === 'state' && (
         <>
@@ -168,8 +166,8 @@ function browserPanel(
             <input
               type="search"
               className={field}
-              aria-label="Buscar filme ou episódio"
-              placeholder="Buscar filme ou episódio"
+              aria-label={searchLabel}
+              placeholder={searchLabel}
               value={query}
               onChange={(event) => update(event.target.value)}
             />
@@ -188,11 +186,11 @@ function browserSession(setControl: (control: BrowserControl) => void) {
     const ws = new WebSocket('/api/tv/ao-vivo')
     disconnect()
     socket = ws
-    const remote = liveController((message) => {
+    function send(message: object) {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message))
-    })
-    ws.onopen = () =>
-      ws.send(JSON.stringify({ type: 'request', household, person, id }))
+    }
+    const remote = liveController(send)
+    ws.onopen = () => send({ type: 'request', household, person, id })
     const update = (next: RemoteFrame) => {
       if (socket !== ws) return
       remote.receive(next)

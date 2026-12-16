@@ -34,28 +34,28 @@ export type RemoteFrame =
   | { type: 'idle' | 'closed' }
   | { type: 'list'; ids: string[] }
 export function liveController(send: (frame: object) => void, now = Date.now) {
-  let last: Playback | undefined
-  let ready: string | undefined
+  let last: RemoteFrame | undefined
   let received = 0
-  const state = () => (now() - received < 10000 ? last : undefined)
-  function consume(basis: Playback | undefined) {
+  const fresh = () => now() - received < 10000
+  const state = () => (fresh() && last?.type === 'state' ? last : undefined)
+  function consume(basis: Playback | undefined, type: string, fields?: object) {
     const current = state()
     if (
       !basis ||
       !current ||
       current.generation !== basis.generation ||
       current.film !== basis.film ||
-      current.episodeId !== basis.episodeId
+      current.episodeId !== basis.episodeId ||
+      (type !== 'replace' && current.countdown !== basis.countdown)
     )
       return
     last = undefined
-    return current
+    send({ type, nonce: current.nonce, ...fields })
   }
   return {
     state,
     receive(frame: RemoteFrame) {
-      last = frame.type === 'state' ? frame : undefined
-      ready = frame.type === 'ready' ? frame.nonce : undefined
+      last = frame
       received = now()
     },
     cast({ film, item }: Pick<CastTitle, 'film' | 'item'>) {
@@ -67,18 +67,15 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
             episodeId: item.episode,
           }
         : { film }
-      if (ready && now() - received < 10000) {
-        send({ type: 'start', ...target, nonce: ready })
-        ready = undefined
+      if (last?.type === 'ready' && fresh()) {
+        const { nonce } = last
+        last = undefined
+        send({ type: 'start', ...target, nonce })
         return
       }
       const basis = state()
       if (!basis) return
-      return () => {
-        const current = consume(basis)
-        if (!current) return
-        send({ type: 'replace', ...target, nonce: current.nonce })
-      }
+      return () => consume(basis, 'replace', target)
     },
     command(
       basis: Playback | undefined,
@@ -93,17 +90,15 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
         | 'next',
       position?: number,
     ) {
-      const current = consume(basis)
-      if (!current) return
-      send({
+      consume(
+        basis,
         type,
-        nonce: current.nonce,
-        ...(position === undefined
-          ? {}
+        position === undefined
+          ? undefined
           : type === 'seek'
             ? { position }
-            : { value: position }),
-      })
+            : { value: position },
+      )
     },
   }
 }

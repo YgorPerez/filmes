@@ -511,7 +511,8 @@ class FinderRequestsTest {
         val bodies = mutableListOf<JSONObject>()
         var completionFailures = 0
         var offlineHistory = false
-        val positions = mutableMapOf<String,Int>()
+        val positions = mutableMapOf<String, Pair<String, Int>>()
+        val acceptedHistory = mutableListOf<JSONObject>()
         private val revisions = mutableListOf(2,5)
         override val requests by lazy {
             FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
@@ -525,12 +526,15 @@ class FinderRequestsTest {
                     throw java.io.IOException("Offline")
                 }
                 val input = bodies.last()
-                if (paths.last().endsWith("episodio-visto") && offlineHistory) throw java.io.IOException("Offline")
+                if (paths.last().endsWith("episodio-visto")) {
+                    if (offlineHistory) throw java.io.IOException("Offline")
+                    acceptedHistory.add(input)
+                }
                 val write = paths.last().endsWith("posicao") && input.has("revisions") && input.has("episodeId")
                 val stale = write && input.getJSONArray("revisions").toString() != org.json.JSONArray(revisions).toString()
                 if (write && !stale) {
                     revisions.indices.forEach { i ->
-                        positions[input.getJSONArray("attendees").getString(i)] = input.getInt("position")
+                        positions[input.getJSONArray("attendees").getString(i)] = input.getString("episodeId") to input.getInt("position")
                         revisions[i]++
                     }
                 }
@@ -624,17 +628,20 @@ class FinderRequestsTest {
         receive(state().put("type","next"))
         drain()
         val media = settledMedia()
+        assertTrue(paths.any { it.endsWith("episodio-visto") })
+        assertTrue(acceptedHistory.isEmpty())
         offlineHistory = false
         val manager = getSystemService(android.net.ConnectivityManager::class.java)!!
         org.robolectric.Shadows.shadowOf(manager).networkCallbacks.single().onAvailable(manager.activeNetwork!!)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         drain()
+        val history = acceptedHistory.single()
         media.seekTo(17000)
         receive(state().put("type","pause"))
         drain()
-        assertEquals(mapOf("bruno" to 17000, "iara" to 17000),positions)
+        val pause = "tt9050714" to 17000
+        assertEquals(mapOf("bruno" to pause, "iara" to pause), positions)
         assertEquals(2,bodies.count { it.optBoolean("completed") })
-        val history = paths.zip(bodies).last { it.first.endsWith("episodio-visto") }.second
         assertEquals("tt9050713",history.getString("episode"))
         assertEquals("""["bruno","iara"]""",history.getJSONArray("attendees").toString())
     }
