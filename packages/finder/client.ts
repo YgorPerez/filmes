@@ -15,6 +15,9 @@ export type Profile = {
   avatar?: { initial: string; color?: number; image?: string | null }
   person: string
   name: string
+  /** A child today (#1957): "Infantil" on the picker, and the badge
+   * ("Classificação até") the Finder keeps her to. */
+  child?: { age: number; maxRating: string }
   playbackProfile: {
     preferredAudioLanguage: string
     fallbackAudioLanguage: string
@@ -25,6 +28,28 @@ export type Profile = {
     subtitleStyle: string
   }
 }
+/** The badge a child profile carries on the picker (#1957). */
+export const CHILD_BADGE = 'Infantil'
+
+/** What the Finder keeps a group to: the youngest child's badge among
+ * `viewers`, or null with no child. */
+export function childRating(viewers: readonly Pick<Profile, 'child'>[]) {
+  let youngest: Profile['child']
+  for (const { child } of viewers)
+    if (child && (!youngest || child.age < youngest.age)) youngest = child
+  return youngest?.maxRating ?? null
+}
+
+/** "livre" or "até 12 anos", as a sentence says the limit. */
+export const ratingWords = (rating: string) =>
+  rating === 'L' ? 'livre' : `até ${rating} anos`
+
+/** The limit as the picker's screen reader says it. */
+export const childDescription = (profile: Pick<Profile, 'child'>) =>
+  profile.child
+    ? `, perfil infantil, classificação ${ratingWords(profile.child.maxRating)}`
+    : ''
+
 export type Download = Pick<Film, 'id' | 'title'> & {
   quality: number
   show?: string

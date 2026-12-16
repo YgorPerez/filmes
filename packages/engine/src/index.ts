@@ -619,6 +619,12 @@ export {
 } from './households/households.ts'
 export * from './households/history.ts'
 export {
+  childMayPlay,
+  groupLimit,
+  stricterRating,
+  type ChildLimit,
+} from './households/child-limit.ts'
+export {
   householdProgress,
   markHouseholdEpisodes,
   unmarkHouseholdEpisodes,

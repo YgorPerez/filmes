@@ -34,7 +34,7 @@ import { readPeople, savePerson } from '../people/people.ts'
 import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
-import { shelves } from '../recommendation/shelves.ts'
+import { allowedShelves, shelves } from '../recommendation/shelves.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
 import { AccountAccess, Owner, requestToday, Run } from '../runtime/Run.ts'
 import {
@@ -68,6 +68,13 @@ import {
   visible,
 } from './households.ts'
 import { displayTitlesOf, displayTitleSql } from '../catalog/title.ts'
+import {
+  allowedTitles,
+  forChildren,
+  groupLimit,
+  profileLimit,
+  stricterRating,
+} from './child-limit.ts'
 
 export interface HouseholdSession extends Pick<
   SessionSummary,
@@ -285,7 +292,7 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
     id,
     target,
     ...(deviceName && { deviceName }),
-    ...profileList(h, all, locked, id),
+    ...profileList(h, all, locked, yield* requestToday, id),
   }
 })
 
@@ -407,7 +414,7 @@ export const sharedProfiles = Effect.fnUntraced(function* (
 ) {
   const h = yield* sharedHousehold(access)
   const { all, locked } = yield* roster(h, access.session, proofs)
-  return profileList(h, all, locked)
+  return profileList(h, all, locked, yield* requestToday)
 })
 
 function membershipOf(h: Household, person: string) {
@@ -419,28 +426,36 @@ function profileList(
   h: Household,
   members: readonly Person[],
   locked: Map<string, string>,
+  today: string,
   device?: string,
 ) {
   const colors = personColors(h.members)
   return {
     household: h.slug,
     name: h.name,
-    profiles: members.map(({ slug, name, audioProfile }) => ({
-      ...(locked.has(slug) && {
+    profiles: members.map((member) => ({
+      ...(locked.has(member.slug) && {
         locked: true,
-        ...(device && { recovery: localKey(device, locked.get(slug)!) }),
+        ...(device && { recovery: localKey(device, locked.get(member.slug)!) }),
       }),
-      person: slug,
-      membership: membershipOf(h, slug),
-      name,
+      person: member.slug,
+      membership: membershipOf(h, member.slug),
+      name: member.name,
       avatar: {
-        initial: name.slice(0, 1).toUpperCase(),
-        color: colors.get(slug),
+        initial: member.name.slice(0, 1).toUpperCase(),
+        color: colors.get(member.slug),
       },
+      // "Infantil" on the picker, and what the Finder shows her (#1957).
+      ...childOf(member, today),
       // Her audio and subtitle choices (#1811); the TV picks the tracks.
-      playbackProfile: audioProfile ?? DEFAULT_AUDIO_PROFILE,
+      playbackProfile: member.audioProfile ?? DEFAULT_AUDIO_PROFILE,
     })),
   }
+}
+
+function childOf(member: Person, today: string) {
+  const child = profileLimit(member, today)
+  return child ? { child } : {}
 }
 
 // Send film metadata only. Evidence, predicted ratings and file names
@@ -489,8 +504,9 @@ export const tvSearch = Effect.fnUntraced(function* (
   const kinds = ['film', 'show'] as const
   const { films, shows } = yield* searchCatalog({ query, kinds })
   const ref = ({ id, title, year }: FilmRef) => ({ id, title, year })
+  const found = yield* forChildren([person], [...films, ...shows])
   return {
-    films: [...films, ...shows].map((m) =>
+    films: found.map((m) =>
       'seasons' in m
         ? { ...ref(m), kind: 'show', seasons: m.seasons }
         : { ...ref(m), kind: 'film', originalTitle: m.originalTitle },
@@ -610,20 +626,34 @@ const memberShelves = Effect.fnUntraced(function* (
 ) {
   const viewer = members.find((p) => p.slug === person)
   if (!viewer) return yield* invalid()
-  const result = yield* shelves({ person })
+  // A child's shelves keep only what her age allows (#1957).
+  const limit = profileLimit(viewer, yield* requestToday)
+  const result = limit
+    ? yield* allowedShelves({ person }, (ids) =>
+        allowedTitles(ids, limit.maxRating),
+      )
+    : yield* shelves({ person })
   const rows = result.shelves.map(({ slug, title, films }) => ({
     slug,
     title,
     films: films.map(card),
   }))
-  const options = { attendees: [person], unseen: true, count: 12 }
+  const options = {
+    attendees: [person],
+    unseen: true,
+    count: 12,
+    ...(limit && { filters: { maxAgeRating: limit.maxRating } }),
+  }
   const shows = yield* recommend({ ...options, kind: 'show' })
   const films = shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
   const sections = [
     ...rows,
     { slug: 'series', title: 'Séries para você', films },
   ]
-  const progress = yield* unfinished(viewer, new Set([h.slug]), available)
+  const progress = yield* forChildren(
+    [person],
+    yield* unfinished(viewer, new Set([h.slug]), available),
+  )
   const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
     (item) => item.id,
   )
@@ -684,8 +714,17 @@ export const tvSession = Effect.fnUntraced(function* (
     members.find((p) => p.owner)
   if (!dono || attendees.length < 2 || !includesAll(members, attendees))
     return yield* invalid()
+  const limit = yield* groupLimit(attendees)
+  const filters = limit && {
+    ...options.filters,
+    maxAgeRating: stricterRating(
+      options.filters?.maxAgeRating,
+      limit.maxRating,
+    ),
+  }
   const result = yield* recommendSession({
     ...options,
+    ...(filters && { filters }),
     household: h.slug,
     attendees,
   }).pipe(
