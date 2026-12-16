@@ -6,6 +6,7 @@ import okhttp3.mockwebserver.MockResponse
 import java.security.MessageDigest
 import javax.crypto.KeyGenerator
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -19,10 +20,128 @@ import org.robolectric.annotation.Config
 class FinderRequestsTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val key = KeyGenerator.getInstance("AES").generateKey()
+    private val proof = "9999999999999" + "a".repeat(43)
     private val token = "fixture.grant"
     private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
     private val store get() = FinderStore(app) { key }
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+
+    @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
+        store.pair(token)
+        val headers = mutableListOf<String?>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            headers.add(request.header("Authorization"))
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("""{"unlock":"$proof","profiles":[]}""".toResponseBody()).build()
+        }.build()
+        val api = FinderRequests(client, store)
+        assertEquals("{}", api.request("desbloquear", token, """{"person":"iara","pin":"0042"}""").second)
+        FinderRequests(client, store).request("assistida",token)
+        assertEquals(token,store.deviceToken())
+        api.request("perfis",token)
+        api.request("prateleiras",token)
+        assertEquals(listOf("Bearer $token","Bearer $token.$proof","Bearer $token","Bearer $token"),headers)
+        store.signOut()
+    }
+
+    @Test fun aKnownLockAlsoProtectsLocalPlaybackAfterReturningToDownloads() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara","locked":true},{"person":"teo"}]}"""))
+        assertTrue(store.locked("iara"))
+        assertFalse(store.locked("teo"))
+        store.unlock(token, "iara", proof)
+        assertFalse(store.locked("iara"))
+        store.lockProfiles()
+        assertTrue(store.locked("iara"))
+        store.signOut()
+    }
+
+    @Test fun legacyDownloadsNeedAnExplicitFlagAndProofsExpireBeforeListingOrPlaying() {
+        var now = 1800000000000L
+        val device = FinderStore(app, { now }) { key }
+        device.pair(token)
+        device.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        fun denied() {
+            assertThrows(IllegalStateException::class.java) { device.library(film.person) }
+            assertNull(device.localFile(film.person, film.id))
+            assertEquals("clip", DownloadStore(app).file(film.person, film.id)!!.readText())
+        }
+        var profiles = """{"profiles":[{"person":"iara"}]}"""
+        var online = false
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            if (!online) throw java.io.IOException("offline")
+            val request = chain.request()
+            assertEquals("/api/tv/perfis", request.url.encodedPath)
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(profiles.toResponseBody()).build()
+        }.build(), device)
+        api.refreshDownloads()
+        denied()
+        online = true
+        api.refreshDownloads()
+        assertEquals(listOf(film), device.library(film.person))
+        profiles = """{"profiles":[{"person":"iara","locked":true}]}"""
+        api.refreshDownloads()
+        denied()
+        val expires = now + 1000
+        device.unlock(token, film.person, expires.toString() + "b".repeat(43))
+        profiles = """{"profiles":[{"person":"iara"}]}"""
+        api.refreshDownloads()
+        assertEquals(listOf(film), device.library(film.person))
+        assertNotNull(device.localFile(film.person, film.id))
+        online = false
+        now = expires
+        api.refreshDownloads()
+        denied()
+        assertEquals(token, device.bearer(token))
+        device.unlock(token, film.person, proof)
+        profiles = """{"profiles":[{"person":"iara","locked":true}]}"""
+        online = true
+        api.refreshDownloads()
+        denied()
+        device.signOut()
+    }
+
+    @Test fun mixedDeliveryKeepsOnlyBlockedViewersAndRetriesRatingsInOrder() {
+        store.pair(token)
+        val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+        queue.write(1, """{"pairing":"$pairing","entries":[
+            {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"iara"},{"person":"bruno"}]},
+            {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"iara","rating":9}]},
+            {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"teo"}]}]}""")
+        val delivered = mutableListOf<String>()
+        val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            if (request.url.encodedPath.endsWith("/desbloquear")) {
+                return@addInterceptor okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("""{"unlock":"$proof"}""".toResponseBody()).build()
+            }
+            val buffer = okio.Buffer()
+            request.body!!.writeTo(buffer)
+            val entry = JSONObject(buffer.readUtf8())
+            assertEquals("2026-11-20", entry.getString("day"))
+            val viewers = entry.getJSONArray("viewers")
+            assertEquals(1, viewers.length())
+            val viewer = viewers.getJSONObject(0)
+            val person = viewer.getString("person")
+            val locked = person == "iara" && request.header("Authorization") == "Bearer $token"
+            if (!locked) delivered.add(person + viewer.optInt("rating"))
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (locked) 400 else 200).message("result").body("{}".toResponseBody()).build()
+        }.build(), store)
+        api.drain(token)
+        assertEquals(listOf("bruno0", "teo0"), delivered)
+        api.request("desbloquear", token, """{"person":"iara","pin":"0042"}""")
+        assertNull(queue.read(1))
+        api.drain(token)
+        assertEquals(listOf("bruno0", "teo0", "iara0", "iara9"), delivered)
+        assertNull(queue.read(1))
+        store.signOut()
+    }
 
     private fun fixture(status: Int, vararg paths: String, run: (FinderRequests) -> Unit) {
         MockWebServer().use { server ->

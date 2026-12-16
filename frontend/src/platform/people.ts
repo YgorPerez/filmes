@@ -1612,6 +1612,7 @@ const backTo =
 
 /** The create form's reason for each of the engine's (`createPerson`). */
 const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
+  profile_locked: 'indisponivel',
   slug_taken: 'existe',
   name_taken: 'nome-usado',
   invalid_slug: 'nome',

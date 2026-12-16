@@ -76,6 +76,36 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    private fun playDownload(phone: PhoneVideo, person: String, film: String, previous: Download? = null) {
+        fun startLocal() {
+            val library = store.libraryIfUnlocked(person) ?: return finish()
+            val current = if (previous == null) {
+                library.firstOrNull { it.id == film } ?: return finish()
+            } else {
+                library.firstOrNull {
+                    it.show == previous.show && it.season == previous.season && it.number == previous.number + 1
+                } ?: return
+            }
+            val file = store.localFile(person, current.id) ?: return finish()
+            status.visibility = View.GONE
+            phone.prepare(JSONObject().put("url", file.absolutePath), 0, complete = {
+                if (current.show != null) playDownload(phone, person, film, current)
+            }) {
+                status.text = "Não foi possível reproduzir o filme baixado."
+                status.visibility = View.VISIBLE
+            }
+        }
+        if (token == null) startLocal()
+        else worker.execute {
+            val refreshed = runCatching { requests.refreshDownloads() }.isSuccess
+            main.post {
+                if (!isFinishing && !isDestroyed) {
+                    if (refreshed) startLocal() else finish()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val offline = !isTelevision() && session.optBoolean("offline")
@@ -105,25 +135,7 @@ open class ViewingActivity : Activity() {
             layout.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             setContentView(layout)
             if (offline) {
-                val local = requireNotNull(phone)
-                val store = DownloadStore(this)
-                val person = session.getString("person")
-                var current = store.library(person).firstOrNull { it.id == film } ?: return finish()
-                fun startLocal() {
-                    val file = store.file(person, current.id) ?: return finish()
-                    status.visibility = View.GONE
-                    local.prepare(JSONObject().put("url", file.absolutePath), 0, complete = advance@{
-                        val show = current.show ?: return@advance
-                        current = store.library(person).firstOrNull {
-                            it.show == show && it.season == current.season && it.number == current.number + 1
-                        } ?: return@advance
-                        startLocal()
-                    }) {
-                        status.text = "Não foi possível reproduzir o filme baixado."
-                        status.visibility = View.VISIBLE
-                    }
-                }
-                startLocal()
+                playDownload(requireNotNull(phone), session.getString("person"), film)
                 return
             }
             sourceButton = Button(this).apply {

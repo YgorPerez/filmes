@@ -3,6 +3,7 @@ import { clockText } from './live.ts'
 import type { Film } from './screens'
 
 export type Profile = {
+  locked?: boolean
   person: string
   name: string
   playbackProfile: {
@@ -78,6 +79,7 @@ type Request = (
     | 'sessao'
     | 'assistida'
     | 'entrar'
+    | 'desbloquear'
     | 'episodios'
     | 'buscar'
     | 'perfis'
@@ -91,7 +93,7 @@ type Request = (
 
 export type Downloads = {
   kind: 'downloads'
-  profiles: Pick<Profile, 'person' | 'name'>[]
+  profiles: Pick<Profile, 'person' | 'name' | 'locked'>[]
   revoked?: boolean
 }
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
@@ -155,6 +157,9 @@ export function finderClient(request: Request) {
   return {
     home,
     challenge,
+    async unlock(this: void, person: string, pin: string) {
+      await request('desbloquear', { person, pin })
+    },
     async signIn(identifier: string, password: string): Promise<Home> {
       try {
         await request('entrar', { identifier, password })

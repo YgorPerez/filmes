@@ -8,6 +8,7 @@ import {
   makeEngine,
   type Engine,
   signIn,
+  setProfilePin,
   type ErrorCode,
   type Outcome,
   computePredictions,
@@ -2188,6 +2189,12 @@ function tvPairingSetup(
     api,
     start,
     act,
+    async pair(this: void) {
+      const { code, pollToken } = await start()
+      await act(code)
+      const reply = await api('token', pollToken)
+      return (await reply.json()) as { deviceToken: string; id: string }
+    },
     expire: () => {
       now += 600_001
     },
@@ -2264,12 +2271,8 @@ async function pairedDevice(
   fixture: Fixture,
   options?: Parameters<typeof makeEngine>[1],
 ) {
-  const { engine, api, start, act } = tvPairingSetup(fixture, options)
-  const { code, pollToken } = await start()
-  await act(code)
-  const { deviceToken, id } = (await (
-    await api('token', pollToken)
-  ).json()) as { deviceToken: string; id: string }
+  const { engine, api, pair, act } = tvPairingSetup(fixture, options)
+  const { deviceToken, id } = await pair()
   const explore = (filters: object, person = 'bruno') =>
     api('explorar', deviceToken, { person, filters })
   return { engine, api, act, id, deviceToken, explore }
@@ -2800,6 +2803,16 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
   expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
     error: 'no_source',
   })
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const pin = (value: string | null) =>
+    engine.run(setProfilePin('iara', value), { owner: 'bruno' })
+  provider.mockImplementationOnce(async () => {
+    await pin('0042')
+    return new Response(null, { status: 503 })
+  })
+  expect((await api('resolver', deviceToken, playback)).status).toBe(403)
+  expect((await api('perfis', deviceToken)).ok).toBe(true)
+  await pin(null)
   provider.mockImplementationOnce(async () => {
     const removed = await engine.run(
       removeHouseholdMember({ household: tvCasa, person: 'iara' }),
@@ -2906,4 +2919,80 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
       next: { episode: 'tt9050714' },
     })
   expect(await series('teo')).toBeUndefined()
+})
+
+test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolution or activity', async () => {
+  const { engine, api, pair } = tvPairingSetup(useFixture())
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  expect(
+    (await engine.run(setProfilePin('iara', '0042'), { owner: 'bruno' }))
+      .exitCode,
+  ).toBe(0)
+  const { deviceToken } = await pair()
+  expect((await api('debrid', deviceToken)).ok).toBe(false)
+  sources(direct)
+  const person = 'iara'
+  const viewing = {
+    film: 'tt9000102',
+    viewers: [{ person }, { person: 'bruno' }],
+  }
+  for (const [path, data] of Object.entries({
+    prateleiras: { person },
+    sessao: playback,
+    assistida: viewing,
+    posicao: { person, film: viewing.film, position: 42 },
+    buscar: { person, query: 'Sal' },
+  }))
+    expect((await api(path, deviceToken, data)).ok).toBe(false)
+  expect((await api('resolver', deviceToken, playback)).status).toBe(403)
+  expect(
+    (await api('desbloquear', deviceToken, { person, pin: '0022' })).ok,
+  ).toBe(false)
+  const response = await api('desbloquear', deviceToken, {
+    person,
+    pin: '0042',
+  })
+  expect(response.status).toBe(200)
+  const { unlock } = (await response.json()) as { unlock: string }
+  const bearer = deviceToken + '.' + unlock
+  expect((await api('resolver', bearer, playback)).status).toBe(200)
+  expect((await api('assistida', bearer, viewing)).status).toBe(200)
+  expect((await api('sessao', bearer, playback)).status).toBe(200)
+})
+
+test('Finder discovery checks each profile proof on every filter and lookup', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const protect = async (person: string, pin: string) => {
+    expect(
+      (await engine.run(setProfilePin(person, pin), { owner: 'bruno' }))
+        .exitCode,
+    ).toBe(0)
+  }
+  const unlock = async (person: string, pin: string) => {
+    const reply = await api('desbloquear', deviceToken, { person, pin })
+    expect(reply.status).toBe(200)
+    return ((await reply.json()) as { unlock: string }).unlock
+  }
+  await protect('bruno', '0123')
+  await protect('iara', '0456')
+  const group = { person: 'bruno', filters: { grupo: 'iara', genero: 'Drama' } }
+  const individual = {
+    person: 'iara',
+    filters: { visto: 'sim', ordem: 'prevista' },
+  }
+  const lookup = { person: 'iara', field: 'com', query: 'Helena' }
+  const partial = deviceToken + '.' + (await unlock('bruno', '0123'))
+  expect(
+    (await api('explorar', partial, { person: 'bruno', filters: {} })).status,
+  ).toBe(200)
+  const both = partial + '.' + (await unlock('iara', '0456'))
+  for (const body of [group, individual, lookup]) {
+    expect((await api('explorar', partial, body)).status).toBe(403)
+    expect((await api('explorar', both, body)).status).toBe(200)
+  }
+  await protect('iara', '9876')
+  for (const body of [group, individual, lookup])
+    expect((await api('explorar', both, body)).status).toBe(403)
+  expect((await api('perfis', both)).status).toBe(200)
 })

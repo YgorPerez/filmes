@@ -23,6 +23,11 @@ class EpisodeDownloadTest {
     private val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
     private val device = FinderStore(app) { key }
     private val token = "fixture.grant"
+    private fun pair(grant: String) {
+        device.pair(grant)
+        device.rememberLocks(grant, grant, JSONObject("""{"profiles":[{"person":"bruno"},{"person":"iara"}]}"""))
+    }
+
     private val season = JSONObject("""{"person":"bruno","name":"Bruno","household":"casa",
         "show":"tt9050701","quality":720,"episodes":[
         {"id":"tt9050713","title":"Vila Serena · T2E1 · Inverno","season":2,"number":1},
@@ -52,7 +57,7 @@ class EpisodeDownloadTest {
     }, { tasks.add(it) })
 
     @Test fun aSeasonSurvivesRestartAndOverlappingRequestsResolveOnlyOncePerProfile() {
-        device.pair(token)
+        pair(token)
         val first = phone()
         first.enqueue(season, token)
         first.enqueue(season, token)
@@ -81,7 +86,7 @@ class EpisodeDownloadTest {
     @Test fun expiredResolverStopsTheSeason() = rejectedSeason(410)
 
     private fun rejectedSeason(code: Int) {
-        device.pair(token)
+        pair(token)
         val saved = Download("bruno", "Bruno", "tt9000102", "Sal e Ferrugem", 720)
         device.beginDownload(token, saved).use {
             it.copy("clip".byteInputStream(), 4) {}
@@ -101,11 +106,11 @@ class EpisodeDownloadTest {
     }
 
     @Test fun staleWorkerCannotRunOrUpdateAnotherPairingsQueue() {
-        device.pair(token)
+        pair(token)
         val phone = phone()
         phone.enqueue(season, token)
         device.revoke(token)
-        device.pair("other.grant")
+        pair("other.grant")
         phone.enqueue(season, "other.grant")
         tasks.removeFirst().run()
         assertTrue(events.isEmpty())
@@ -116,12 +121,12 @@ class EpisodeDownloadTest {
     }
 
     @Test fun lateRejectionCannotClearOrFailAnIdenticalJobFromANewGrant() {
-        device.pair(token)
+        pair(token)
         val next = phone()
         val delayed = client.newBuilder().apply {
             interceptors().add(0) { chain ->
                 device.signOut()
-                device.pair("other.grant")
+                pair("other.grant")
                 next.enqueue(season, "other.grant")
                 chain.proceed(chain.request())
             }
@@ -137,7 +142,7 @@ class EpisodeDownloadTest {
     }
 
     @Test fun storageFailureAllowsRetryInTheOpenLibrary() {
-        device.pair(token)
+        pair(token)
         val phone = phone()
         phone.enqueue(season, token)
         phone.enqueue(season, token)
@@ -156,7 +161,7 @@ class EpisodeDownloadTest {
     }
 
     @Test fun queueWriteFailureAfterPublicationResumesWithoutDownloadingTwice() {
-        device.pair(token)
+        pair(token)
         val phone = phone()
         phone.enqueue(season, token)
         // Block AtomicFile's staging path while keeping the durable queue readable.
@@ -174,7 +179,7 @@ class EpisodeDownloadTest {
     }
 
     @Test fun pickingAnInterruptedEpisodeAgainCanChangeQualityAndNetwork() {
-        device.pair(token)
+        pair(token)
         val disconnected = client.newBuilder().apply {
             interceptors().add(0) { throw java.net.SocketException("Wi-Fi lost") }
         }.build()
@@ -191,7 +196,7 @@ class EpisodeDownloadTest {
     }
 
     @Test fun failureDoesNotBlockTheSeasonAndRetryOnlyReplacesTheMissingEpisode() {
-        device.pair(token)
+        pair(token)
         var wifi = false
         val phone = PhoneDownloads(app, device, { events.add(it) }, {
             if (wifi) client else { wifi = true; null }
@@ -212,39 +217,82 @@ class EpisodeDownloadTest {
         assertEquals("[]", phone.list("""{"person":"iara"}"""))
     }
 
-    @Test fun offlinePlaybackAdvancesWithinTheDownloadedSeasonWithoutAGrant() = playSeason(false)
+    @Test fun expiredProofDeniesPendingEpisodesAndRetry() {
+        var now = 1800000000000L
+        val scoped = FinderStore(app, { now }) { key }
+        scoped.pair(token)
+        scoped.unlock(token, "bruno", (now + 1).toString() + "b".repeat(43))
+        val phone = PhoneDownloads(app, scoped, { events.add(it) }, { null }, { it.run() })
+        phone.enqueue(season, token)
+        val body = """{"person":"bruno"}"""
+        assertEquals(2, JSONArray(phone.list(body)).length())
+        now++
+        assertTrue(JSONArray(phone.list(null)).getJSONObject(0).getBoolean("locked"))
+        assertThrows(IllegalStateException::class.java) { phone.list(body) }
+        assertThrows(IllegalStateException::class.java) { phone.retry("bruno", "tt9050713", token) }
+        assertTrue(DownloadStore(app).jobs().all { it.getString("progress") == "wifi" })
+    }
 
-    @Test fun offlinePlaybackFindsAnEpisodePublishedDuringPlayback() = playSeason(true)
+    // Share the same offline flags between the queue and the activity without AndroidKeyStore.
+    @org.robolectric.annotation.Implements(ProtectedProfilePreferences::class)
+    class OfflinePreferences {
+        companion object { val slots = mutableMapOf<Int, String?>() }
 
-    private fun playSeason(downloadDuringPlayback: Boolean) {
-        device.pair(token)
+        @org.robolectric.annotation.Implementation
+        fun read(slot: Int): String? = slots[slot]
+
+        @org.robolectric.annotation.Implementation
+        fun write(slot: Int, value: String?) { slots[slot] = value }
+    }
+
+    @Config(shadows = [OfflinePreferences::class])
+    @Test fun offlinePlaybackAdvancesWithinTheDownloadedSeasonWithoutAGrant() = playSeason()
+
+    @Config(shadows = [OfflinePreferences::class])
+    @Test fun offlinePlaybackFindsAnEpisodePublishedDuringPlayback() = playSeason(downloadDuringPlayback = true)
+
+    @Config(shadows = [OfflinePreferences::class])
+    @Test fun offlinePlaybackChecksTheLockAgainBeforeAdvancing() = playSeason(lockDuringPlayback = true)
+
+    private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false) {
+        OfflinePreferences.slots.clear()
+        pair(token)
         val first = JSONObject(season.toString())
         if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
         phone().enqueue(first, token)
         tasks.removeFirst().run()
-        if (!downloadDuringPlayback) device.revoke(token)
+        device.revoke(token)
+        val store = DownloadStore(app)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
         val activity = org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
-        val store = DownloadStore(app)
         assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
         if (downloadDuringPlayback) {
             assertNull(store.file("bruno", "tt9050714"))
-            phone().enqueue(season, token)
-            tasks.removeFirst().run()
+            val next = Download("bruno", "Bruno", "tt9050714", "O Farol", 720, "tt9050701", 2, 2)
+            store.Pending(next) { true }.use {
+                it.copy("clip".byteInputStream(), 4) {}
+                it.publish()
+            }
         }
         shadowOf(video).onPreparedListener.onPrepared(android.media.MediaPlayer())
         video.seekTo(13000)
         video.pause()
+        if (lockDuringPlayback) OfflinePreferences.slots[2] = """{"bruno":true}"""
         shadowOf(video).onCompletionListener?.onCompletion(null)
+        if (lockDuringPlayback) {
+            assertTrue(activity.isFinishing)
+            assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+            return
+        }
         assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
     }
 
     @Test fun signingOutClearsPendingAndCompletedEpisodesAcrossProfiles() {
-        device.pair(token)
+        pair(token)
         val phone = phone()
         phone.enqueue(season, token)
         tasks.removeFirst().run()
@@ -253,14 +301,14 @@ class EpisodeDownloadTest {
         assertEquals("queued", JSONArray(phone.list("""{"person":"iara"}""")).getJSONObject(0).getString("progress"))
         phone.cancel()
         device.signOut()
-        device.pair("other.grant")
+        pair("other.grant")
         tasks.removeFirst().run()
         assertEquals("[]", phone().list(null))
         assertEquals(2, requests.size)
     }
 
     @Test fun restartAfterPublicationDoesNotRequireWifiToFinishTheQueue() {
-        device.pair(token)
+        pair(token)
         season.getJSONArray("episodes").remove(1)
         phone().enqueue(season, token)
         val first = Download("bruno", "Bruno", "tt9050713", "Inverno", 720, "tt9050701", 2, 1)

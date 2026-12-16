@@ -133,13 +133,91 @@ export function Login({
   )
 }
 
+export function PinPrompt({
+  profile,
+  unlock,
+  done,
+  cancel,
+  television,
+}: {
+  profile: Pick<Profile, 'person' | 'name'>
+  unlock: (person: string, pin: string) => Promise<void>
+  done: () => void
+  cancel: () => void
+  television: boolean
+}) {
+  const [pin, setPin] = useState('')
+  const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
+  return (
+    <>
+      <Text style={label}>PIN de {profile.name}</Text>
+      {status === 'failed' && (
+        <Text accessibilityRole="alert" style={label}>
+          Confira o PIN ou tente de novo em um minuto.
+        </Text>
+      )}
+      <Credential
+        television={television}
+        title="PIN de 4 dígitos"
+        secret
+        value={pin}
+        change={(value) => setPin(value.replace(/\D/g, '').slice(0, 4))}
+      />
+      {status !== 'busy' && (
+        <>
+          <Choice
+            onPress={() => {
+              setPin('')
+              setStatus('busy')
+              void unlock(profile.person, pin).then(done, () =>
+                setStatus('failed'),
+              )
+            }}
+          >
+            <Text style={label}>Desbloquear</Text>
+          </Choice>
+          <Choice onPress={cancel}>
+            <Text style={label}>Cancelar</Text>
+          </Choice>
+        </>
+      )}
+    </>
+  )
+}
+
 export function Viewers({
+  unlock,
+  television,
   profiles,
   choose,
 }: {
+  unlock: (person: string, pin: string) => Promise<void>
+  television: boolean
   profiles: Profile[]
   choose: (viewers: Profile[]) => void
 }) {
+  const [pending, setPending] = useState<Profile[]>()
+  const locked = pending?.find((p) => p.locked)
+  function start(viewers: Profile[]) {
+    if (viewers.some((p) => p.locked)) setPending(viewers)
+    else choose(viewers)
+  }
+  if (locked && pending)
+    return (
+      <PinPrompt
+        key={locked.person}
+        profile={locked}
+        unlock={unlock}
+        television={television}
+        cancel={() => setPending(undefined)}
+        done={() =>
+          start(
+            pending.map((p) => (p === locked ? { ...p, locked: false } : p)),
+          )
+        }
+      />
+    )
+
   return (
     <ProfilePicker
       profiles={profiles}
@@ -147,9 +225,12 @@ export function Viewers({
         <Choice
           key={profile.person}
           preferred={profile === profiles[0]}
-          onPress={selected === undefined ? () => choose([profile]) : toggle}
+          onPress={selected === undefined ? () => start([profile]) : toggle}
         >
-          <Text style={label}>{profile.name}</Text>
+          <Text style={label}>
+            {profile.name}
+            {profile.locked ? ' · PIN' : ''}
+          </Text>
           {selected !== undefined && (
             <Text style={{ color: '#ffcb6b' }}>
               {selected ? '✓ Presente' : 'Selecionar'}
@@ -163,7 +244,7 @@ export function Viewers({
         </Choice>
       )}
       submit={(title, group) => (
-        <Choice onPress={() => choose(group)}>
+        <Choice onPress={() => start(group)}>
           <Text style={label}>{title}</Text>
         </Choice>
       )}

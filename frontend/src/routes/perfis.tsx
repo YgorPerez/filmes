@@ -41,9 +41,11 @@ export const Route = createFileRoute('/perfis')({
     erro:
       search.erro === 'limite'
         ? 'limite'
-        : search.erro === 'entrada'
-          ? 'entrada'
-          : undefined,
+        : search.erro === 'pin'
+          ? 'pin'
+          : search.erro === 'entrada'
+            ? 'entrada'
+            : undefined,
   }),
   loaderDeps: ({ search }) => ({
     person: search.pessoa,
@@ -82,6 +84,8 @@ function Profiles() {
               ) : (
                 <ProfileShelves selected={selected} />
               )
+            ) : data.locked ? (
+              <Unlock person={data.locked.person} name={data.locked.name} />
             ) : (
               <Picker profiles={data.profiles} />
             )}
@@ -157,7 +161,7 @@ function ProfileShelves({
 }
 
 function profileChoice(
-  { person, name, avatar }: View['profiles'][number],
+  { person, name, avatar, locked }: View['profiles'][number],
   selected: boolean | undefined,
   toggle: () => void,
 ) {
@@ -167,6 +171,7 @@ function profileChoice(
         <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />
       </span>
       {name}
+      {locked ? ' · PIN' : ''}
       {selected && <span aria-hidden="true">✓</span>}
     </>
   )
@@ -214,16 +219,73 @@ function Picker({ profiles }: { profiles: View['profiles'] }) {
   )
 }
 
+function Unlock({ person, name }: { person: string; name: string }) {
+  const { erro, pessoa, explorar } = Route.useSearch()
+  return (
+    <form
+      method="post"
+      action="/api/casa/desbloquear"
+      className="mx-auto flex w-full max-w-[464px] flex-col gap-4 rounded-lg border border-line bg-raised p-6"
+    >
+      <h1 className="text-display font-stretch-condensed">
+        Desbloquear perfil
+      </h1>
+      {erro && (
+        <Alert>
+          {erro === 'limite'
+            ? 'Muitas tentativas. Tente de novo em um minuto.'
+            : 'Confira o PIN e tente de novo.'}
+        </Alert>
+      )}
+      <input type="hidden" name="pessoa" value={person} />
+      <input type="hidden" name="principal" value={pessoa} />
+      {explorar !== undefined && (
+        <input type="hidden" name="explorar" value={explorar} />
+      )}
+      <label className="flex flex-col gap-2">
+        PIN de {name}
+        <input
+          className="min-h-touch rounded-md border border-line bg-surface px-3"
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          name="pin"
+          required
+          pattern="[0-9]{4}"
+          maxLength={4}
+        />
+      </label>
+      <button type="submit" className={buttonClass({ variant: 'primary' })}>
+        Desbloquear
+      </button>
+      <AppLink
+        data-reload
+        href="/perfis"
+        className={buttonClass({ variant: 'quiet' })}
+      >
+        Trocar perfil
+      </AppLink>
+    </form>
+  )
+}
 const lookup = createServerFn({ method: 'GET' })
-  .validator((data: { field: string; query: string }) => {
-    if (typeof data?.field !== 'string' || typeof data.query !== 'string')
+  .validator((data: { person: string; field: string; query: string }) => {
+    if (
+      typeof data?.person !== 'string' ||
+      typeof data.field !== 'string' ||
+      typeof data.query !== 'string'
+    )
       throw new Error('Invalid filter search')
-    return { field: data.field, query: data.query.slice(0, 120) }
+    return {
+      person: data.person,
+      field: data.field,
+      query: data.query.slice(0, 120),
+    }
   })
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { sharedOptions } = await import('#/platform/households')
-    return sharedOptions(getRequest(), data.field, data.query)
+    return sharedOptions(getRequest(), data.person, data.field, data.query)
   })
 
 function address(person: string, filters?: Filters, film?: string) {
@@ -239,7 +301,7 @@ function Explore({ page }: { page: Discovery | null }) {
   const applied =
     query === 'todos' ? {} : Object.fromEntries(new URLSearchParams(query))
   const state = useDiscovery(applied, page, (field, query) =>
-    lookup({ data: { field, query } }),
+    lookup({ data: { person, field, query } }),
   )
   const item = page?.films.find((f) => f.id === film)
   if (item)
