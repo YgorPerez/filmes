@@ -1441,8 +1441,16 @@ const viewer = (v: unknown): v is TvViewer =>
 const strings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((a) => typeof a === 'string')
 
-const exposesKey = (value: string, key?: string) =>
-  key && (value.includes(key) || decodeURIComponent(value).includes(key))
+function exposesKey(value: string, key?: string) {
+  if (!key) return false
+  // A player may decode a nested link again. Reject deeper nesting.
+  for (let depth = 0; depth < 4; depth++) {
+    if (value.includes(key)) return true
+    if (!/%[a-f0-9]{2}/i.test(value)) return false
+    value = decodeURIComponent(value)
+  }
+  return true
+}
 
 const fixtureClip = (value: string, url: URL) =>
   /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
@@ -1455,7 +1463,7 @@ function directLink(value: unknown, key?: string) {
     const url = new URL(value)
     if (url.protocol !== 'https:' && !fixtureClip(value, url)) return null
     if (url.username || url.password || url.hash) return null
-    if (exposesKey(value, key)) return null
+    if ([value, url.href].some((link) => exposesKey(link, key))) return null
     return url.href
   } catch {
     return null

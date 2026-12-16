@@ -37,6 +37,7 @@ import {
   updateLibrary,
   type DownloadEvent,
   discoveryViewers,
+  screenNavigation,
   finderClient,
   type Episode,
   type Season,
@@ -47,6 +48,7 @@ import {
   type ShelfData,
 } from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
+import { handoffViewing, listenHandoff, type readHandoff } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -363,8 +365,27 @@ function ShowEpisodes({
   )
 }
 
-function Finder() {
+function useScreen() {
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
+  const [navigation] = useState(screenNavigation)
+  const open = useCallback(
+    async (load: (isCurrent: () => boolean) => Promise<Screen>) => {
+      const isCurrent = navigation.begin()
+      setScreen({ kind: 'start' })
+      try {
+        const result = await load(isCurrent)
+        if (isCurrent()) setScreen(result)
+      } catch {
+        if (isCurrent()) setScreen({ kind: 'error' })
+      }
+    },
+    [navigation],
+  )
+  return { screen, setScreen, open, afterDownload: navigation.afterDownload }
+}
+
+function Finder() {
+  const { screen, setScreen, open, afterDownload } = useScreen()
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -398,8 +419,9 @@ function Finder() {
       },
     )
     return () => listener.remove()
-  }, [])
+  }, [setScreen])
   const [household, setHousehold] = useState('')
+  const [target, setTarget] = useState<ReturnType<typeof readHandoff>>(null)
   const [selected, setSelected] = useState<string>()
   useEffect(() => {
     if (!device.television) return
@@ -413,7 +435,7 @@ function Finder() {
       },
     )
     return () => listener.remove()
-  }, [])
+  }, [setScreen])
   const scroll = useRef<ScrollView>(null)
   const offset = useRef(0)
   const page =
@@ -438,7 +460,7 @@ function Finder() {
           }
         : current,
     )
-  }, [screen])
+  }, [screen, setScreen])
   usePredictionRetry(
     page === 'search' &&
       screen.kind === 'shelf' &&
@@ -462,29 +484,17 @@ function Finder() {
   const cardWidth = Math.floor(
     (width - 2 * gutter - (columns - 1) * 12) / columns,
   )
-  const open = useCallback(async (load: () => Promise<Screen>) => {
-    setScreen({ kind: 'start' })
-    try {
-      setScreen(await load())
-    } catch {
-      setScreen({ kind: 'error' })
-    }
-  }, [])
   useEffect(() => {
-    let active = true
     device.updates(false)
-    void (device.television ? home() : client.startPhone()).then(
-      (result) => {
-        if (active) setScreen(result)
-      },
-      () => {
-        if (active) setScreen({ kind: 'error' })
-      },
-    )
-    return () => {
-      active = false
+    if (device.television) {
+      void open(home)
+      return
     }
-  }, [])
+    return listenHandoff(Linking, (next) => {
+      setTarget(next)
+      void open(next ? home : () => client.startPhone())
+    })
+  }, [open])
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
@@ -511,7 +521,7 @@ function Finder() {
       }
     })
     return () => subscription.remove()
-  }, [screen, open])
+  }, [screen, open, setScreen])
   async function library(person: string, name: string) {
     await open(async () => ({
       kind: 'library',
@@ -664,10 +674,12 @@ function Finder() {
             <Library
               name={screen.name}
               films={screen.films}
-              retry={async (id) => {
-                await client.retry(screen.person, id)
-                await library(screen.person, screen.name)
-              }}
+              retry={(id) =>
+                afterDownload(
+                  () => client.retry(screen.person, id),
+                  () => library(screen.person, screen.name),
+                )
+              }
               play={(film) =>
                 device.view(
                   JSON.stringify({
@@ -727,14 +739,38 @@ function Finder() {
         const url = screen.membershipUrl
         return (
           <>
+            {target && (
+              <>
+                <Text style={label}>
+                  Para continuar a reprodução do navegador, escolha seu perfil.
+                </Text>
+                <Choice onPress={() => setTarget(null)}>
+                  <Text style={label}>Cancelar reprodução</Text>
+                </Choice>
+              </>
+            )}
             <Viewers
               unlock={client.unlock}
               television={device.television}
               profiles={screen.profiles}
               choose={(viewers) =>
-                void open(async () => {
+                void open(async (isCurrent) => {
                   setHousehold(screen.household)
                   setSelected(undefined)
+                  if (target) {
+                    const viewing = await handoffViewing(
+                      target,
+                      screen.household,
+                      viewers,
+                      client,
+                    )
+                    if (!isCurrent()) return screen
+                    setTarget(null)
+                    if (viewing) device.view(JSON.stringify(viewing))
+                    else
+                      Alert.alert('Não foi possível encontrar esse episódio.')
+                    return screen
+                  }
                   const shelf =
                     viewers.length === 1
                       ? await client.shelf(viewers[0].person)
@@ -919,14 +955,17 @@ function Finder() {
                             title={title}
                             save={async (quality, cellular) => {
                               const { person, name } = viewers[0]
-                              await client.downloadEpisodes(
-                                viewers,
-                                { ...film, household },
-                                items,
-                                quality,
-                                cellular,
+                              await afterDownload(
+                                () =>
+                                  client.downloadEpisodes(
+                                    viewers,
+                                    { ...film, household },
+                                    items,
+                                    quality,
+                                    cellular,
+                                  ),
+                                () => library(person, name),
                               )
-                              await library(person, name)
                             }}
                           />
                         )
