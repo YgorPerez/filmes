@@ -24,7 +24,10 @@ import org.robolectric.shadows.util.DataSource
 @Config(sdk = [35], application = Application::class)
 class SourceTest {
     class Phone : ViewingActivity() {
-        override val token = "fixture"
+        override val store by lazy {
+            val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+            FinderStore(this) { key }.also { it.pair("fixture") }
+        }
         lateinit var answer: (JSONObject?) -> Unit
         lateinit var request: JSONObject
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
@@ -55,6 +58,79 @@ class SourceTest {
     private fun error() {
         shadowOf(video).onErrorListener.onError(MediaPlayer(), 1, 0)
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun revocationStopsPlaybackAndInvalidatesPendingSourcesAndPhoneRollback() {
+        start()
+        phone.store.revokeIfRejected("fixture", 403)
+        phone.store.revoke("old")
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(video.isPlaying)
+        switch()
+        phone.answer(source(2))
+        val lateError = shadowOf(video).onErrorListener
+        phone.store.revokeIfRejected("fixture", 410)
+        shadowOf(Looper.getMainLooper()).idle()
+        lateError.onError(MediaPlayer(), 1, 0)
+        phone.answer(source(1))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(video.isPlaying)
+        assertTrue(phone.isFinishing)
+        assertNull(shadowOf(phone).resultIntent)
+    }
+
+    @Test fun losingASecondViewerStopsTheWholeViewingBeforeALateResolution() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"]}""")
+        start()
+        switch()
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        phone.answer(source(2))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(video.isPlaying)
+        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
+        assertTrue(phone.isFinishing)
+        assertNull(shadowOf(phone).resultIntent)
+    }
+
+    @Test fun revokedTelevisionStopsAndIgnoresThePendingFallback() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        phone.answer(source(1))
+        val tv = screen.allViews.filterIsInstance<android.widget.VideoView>().single()
+        assertTrue(tv.isPlaying)
+        shadowOf(tv).onErrorListener.onError(MediaPlayer(), 1, 0)
+        phone.store.revoke("fixture")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(tv.isPlaying)
+        assertTrue(phone.isFinishing)
+        assertEquals(0, phone.request.getInt("from"))
+    }
+
+    @org.robolectric.annotation.Implements(EpisodePlayback::class)
+    class SilentEpisode {
+        @org.robolectric.annotation.Implementation
+        fun open(media: androidx.media3.common.Player, url: String) {
+            (media as androidx.media3.exoplayer.ExoPlayer).setMediaSource(
+                androidx.media3.exoplayer.source.SilenceMediaSource(60_000_000))
+            media.play()
+        }
+    }
+
+    @Config(shadows = [SilentEpisode::class])
+    @Test fun removingAnEpisodeViewerReleasesMedia3() {
+        intent.putExtra("viewing", """{"film":"tt9050701","household":"home","attendees":["bruno","iara"],
+            "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        phone.answer(source(1))
+        val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
+        assertTrue(view.player!!.playWhenReady)
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(view.player)
+        assertNull(view.parent)
+        assertTrue(phone.isFinishing)
     }
 
     @Test fun qualityAndSourceShareTheCursorAndReturnTheLastPausedFilm() {

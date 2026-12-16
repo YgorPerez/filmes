@@ -117,6 +117,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 if (action == "downloads" && !reactApplicationContext.isTelevision()) {
                     if (body == null) store.lockProfiles()
+                    if (body != null && JSONObject(body).has("pin")) {
+                        val input = JSONObject(body)
+                        check(requests.unlockDownloads(input.getString("person"), input.getString("pin")))
+                        promise.resolve("{}")
+                        return@execute
+                    }
                     requests.refreshDownloads()
                     promise.resolve(downloads.list(body))
                     return@execute
