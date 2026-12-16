@@ -14,6 +14,10 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
+    private val subtitles by lazy {
+        client.newBuilder().callTimeout(5, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
     // DeviceModule serializes requests. A pending approval never goes into
     // preferences, the JS bridge, profile unlocks or the live socket.
     private var proof: String? = null
@@ -107,7 +111,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
-        val transport = if (action == "resolver" || action == "prateleiras" || action == "sessao") recommendations else client
+        val transport = when (action) {
+            "resolver", "prateleiras", "sessao" -> recommendations
+            "legendas" -> subtitles
+            else -> client
+        }
         return transport.newCall(builder.build()).execute().use {
             store.revokeIfRejected(token, it.code)
             if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
@@ -118,6 +126,9 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     fun resolve(token: String, body: JSONObject) = post("resolver", token, body)
 
     fun position(token: String, body: JSONObject) = post("posicao", token, body)
+
+    /** The external subtitles of a file (#1942); never long enough to hold the film back. */
+    fun subtitles(token: String, body: JSONObject) = post("legendas", token, body)
 
     private fun post(action: String, token: String, body: JSONObject): JSONObject {
         val (status, source) = request(action, token, body.toString())

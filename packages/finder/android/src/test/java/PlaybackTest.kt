@@ -102,9 +102,9 @@ class PlaybackTest {
         assertEquals(0xFFFFEB3B.toInt(), RuntimeEnvironment.getApplication().getColor(plan.subtitleColor))
         assertEquals(1, plan.audioIndex(listOf("eng", "por")))
         assertEquals(0, plan.audioIndex(listOf("eng", "fra")))
-        assertEquals(1, plan.subtitleIndex("eng", listOf("eng", "por"), emptySet()))
-        assertNull(plan.subtitleIndex("por", listOf("pt"), emptySet()))
-        assertEquals(0, plan.subtitleIndex("por", listOf("pt"), setOf(0)))
+        assertEquals(1, plan.subtitleIndex("eng", listOf(Caption("eng"), Caption("por"))))
+        assertNull(plan.subtitleIndex("por", listOf(Caption("pt"))))
+        assertEquals(0, plan.subtitleIndex("por", listOf(Caption("pt", forced = true))))
     }
 
     @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedSources() = withEpisode { _, media ->

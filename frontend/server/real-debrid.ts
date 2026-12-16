@@ -230,6 +230,7 @@ export async function resolveAddon(
       url,
       next: selected.next,
       resolution: selected.resolution,
+      audio: selected.audio,
       choices,
     }
   } catch (error) {

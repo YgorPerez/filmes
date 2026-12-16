@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -55,20 +56,36 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
     private val opened = mutableSetOf<String>()
     private var base: HttpUrl? = null
 
+    /** The running engine, started for [key] (a torrent's hash, or a relay's). */
+    private fun hold(key: String): HttpUrl = synchronized(this) {
+        val running = base ?: try {
+            server.start()
+        } catch (error: Exception) {
+            throw EngineUnavailable(error)
+        }.also { base = it }
+        opened += key
+        running
+    }
+
+    /**
+     * Opens an HTTPS file (a Real-Debrid link) through the engine's `/proxy/stream`, so the app
+     * reads its bytes the same way it reads a torrent's (#1942: the subtitles' hash; the later
+     * fingerprints and syncing). Gives the URL the player reads and the key [close] takes. Blocks.
+     */
+    fun relay(link: String): Pair<String, String> {
+        require(link.toHttpUrlOrNull() != null)
+        val key = RELAY + Integer.toHexString(link.hashCode()) + "-" + link.length
+        val root = hold(key)
+        val url = root.newBuilder().addPathSegments("proxy/stream").addQueryParameter("d", link).build()
+        return url.toString() to key
+    }
+
     /** Opens the torrent the server chose and gives the URL the player reads. Blocks. */
     fun open(torrent: JSONObject): String {
         val hash = torrent.getString("infoHash").lowercase()
         require(hash.matches(Regex("[0-9a-f]{40}")))
         val index = if (torrent.isNull("fileIdx")) null else torrent.getInt("fileIdx")
-        val root = synchronized(this) {
-            val running = base ?: try {
-                server.start()
-            } catch (error: Exception) {
-                throw EngineUnavailable(error)
-            }.also { base = it }
-            opened += hash
-            running
-        }
+        val root = hold(hash)
         try {
             val file = create(root, hash, index, torrent.optJSONArray("trackers"))
             return root.newBuilder().addPathSegment(hash).addPathSegment(file.toString()).build().toString()
@@ -98,14 +115,14 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
         }
     }
 
-    /** Removes the torrent; with none left open, stops the engine. */
+    /** Removes the torrent, or forgets the relay; with none left open, stops the engine. */
     fun close(infoHash: String) {
         val hash = infoHash.lowercase()
         val root = synchronized(this) {
             if (!opened.remove(hash)) return
             base
         } ?: return
-        runCatching {
+        if (!hash.startsWith(RELAY)) runCatching {
             val url = root.newBuilder().addPathSegment(hash).addPathSegment("remove").build()
             http.newCall(Request.Builder().url(url).build()).execute().close()
         }
@@ -118,6 +135,7 @@ internal class TorrentEngine(private val server: EngineServer, client: OkHttpCli
     }
 
     companion object {
+        private const val RELAY = "relay-"
         @Volatile private var shared: TorrentEngine? = null
 
         /** The process's one engine (a c-shared Go library cannot be loaded twice); none without it. */

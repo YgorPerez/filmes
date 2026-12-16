@@ -11,6 +11,12 @@ import {
   type LocalService,
   type LocalTorrent,
 } from './local-service'
+import {
+  chooseSubtitle,
+  fileHash,
+  type ExternalSubtitle,
+  type SubtitleCandidate,
+} from './subtitles'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -28,8 +34,18 @@ function preferred<T extends { language: string }>(tracks: T[], code: string) {
   )
 }
 
-function hideSubtitles(audio: Tracks | undefined, profile: PlaybackProfile) {
-  const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
+/** The audio playing: the browser's track, or else the language the server
+ * says the source has, when it has only one. */
+function spokenLanguage(audio: Tracks | undefined, hint?: string | null) {
+  return (audio && Array.from(audio).find((t) => t.enabled)?.language) || hint
+}
+
+function hideSubtitles(
+  audio: Tracks | undefined,
+  profile: PlaybackProfile,
+  hint?: string | null,
+) {
+  const spoken = spokenLanguage(audio, hint)
   return (
     profile.subtitlesOnlyWhenAudioDiffers &&
     spoken &&
@@ -41,6 +57,8 @@ type Selection = {
   audio?: string
   subtitles?: string | null
   lastShown?: string | null
+  /** The source's one audio language, when the server knows it. */
+  hint?: string | null
 }
 
 function subtitleTracks(text: TextTrackList) {
@@ -80,12 +98,11 @@ function playbackTracks(
   function subtitles() {
     const hide =
       selection.subtitles === null ||
-      (!selection.subtitles && hideSubtitles(audio, profile))
+      (!selection.subtitles && hideSubtitles(audio, profile, selection.hint))
     const tracks = subtitleTracks(text)
-    const match = preferred(
-      tracks,
-      selection.subtitles ?? profile.subtitleLanguage,
-    )
+    const match = selection.subtitles
+      ? preferred(tracks, selection.subtitles)
+      : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
     if (hide || match)
       for (const track of tracks)
         track.mode = !hide && track === match ? 'showing' : 'disabled'
@@ -124,6 +141,78 @@ function playbackTracks(
   }
 }
 
+/** How a text track came: the external ones carry the server's match in
+ * their id (`finder-hash-0`); the rest are the file's own. */
+function candidate(track: TextTrack): SubtitleCandidate {
+  const origin = /^finder-(hash|imdb)-/.exec(track.id)?.[1]
+  return {
+    language: track.language,
+    origin: origin === 'hash' || origin === 'imdb' ? origin : 'embedded',
+    forced: /forced|forçad/i.test(track.label),
+  }
+}
+
+/** The track the choice order (subtitles.ts) starts showing. */
+function automatic(
+  tracks: TextTrack[],
+  audio: string | null | undefined,
+  profile: PlaybackProfile,
+) {
+  const index = chooseSubtitle(tracks.map(candidate), {
+    audio,
+    subtitleLanguage: profile.subtitleLanguage,
+    onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
+  })
+  return index === null ? undefined : tracks[index]
+}
+
+/** Puts the server's subtitles in the element as `<track>`s; the choice
+ * above starts the right one when each arrives. */
+export function addSubtitles(
+  video: HTMLVideoElement,
+  subtitles: readonly ExternalSubtitle[],
+) {
+  const added = subtitles.map((subtitle, index) => {
+    const track = document.createElement('track')
+    track.id = `finder-${subtitle.match}-${index}`
+    track.kind = 'subtitles'
+    track.srclang = subtitle.language
+    track.label =
+      subtitle.match === 'hash' ? 'Legenda deste arquivo' : 'Legenda do título'
+    track.src = subtitle.url
+    video.append(track)
+    return track
+  })
+  return () => {
+    for (const track of added) track.remove()
+  }
+}
+
+/** The external subtitles of the file the browser plays: by its hash when the
+ * bytes answer a range (the local engine, or a link that allows it), else by
+ * the title alone. None when the server cannot say. */
+export async function externalSubtitles(
+  props: FilmPlayerProps,
+  source: Source,
+): Promise<ExternalSubtitle[]> {
+  const file = await fileHash(source.url).catch(() => undefined)
+  try {
+    const response = await post(props, 'legendas', {
+      language: props.profile.subtitleLanguage,
+      ...file,
+    })
+    const data = (await response.json()) as { subtitles?: ExternalSubtitle[] }
+    return data.subtitles ?? []
+  } catch {
+    return []
+  }
+}
+
+/** The source's audio, when the server names one language only (a dual
+ * audio source leaves it to the browser's track). */
+export const audioHint = (source?: Source) =>
+  source?.audio?.length === 1 ? source.audio[0] : null
+
 /** The external subtitle the web player shows itself: an ASS/SSA file renders
  * through JASSUB with its styles, which no browser `<track>` keeps. */
 export type StyledSubtitle = { url: string; language: string; label?: string }
@@ -135,10 +224,11 @@ export function styledDefault(
   video: HTMLVideoElement,
   tracks: readonly StyledSubtitle[],
   profile: PlaybackProfile,
+  hint?: string | null,
 ) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
-  if (hideSubtitles(audio, profile)) return undefined
+  if (hideSubtitles(audio, profile, hint)) return undefined
   if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
     return undefined
   return preferred([...tracks], profile.subtitleLanguage)
@@ -181,6 +271,10 @@ export type Source = {
   /** Played through the engine on this computer: the media element asks it
    * with CORS, so the engine sees this site's origin. */
   local?: boolean
+  /** The source's audio languages, as the addons named them. */
+  audio?: string[]
+  /** The external subtitles the server found for this file (#1942). */
+  subtitles?: ExternalSubtitle[]
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -211,7 +305,7 @@ const problems: Record<string, string> = {
 
 async function post(
   { household, film, shared, episode, person }: FilmPlayerProps,
-  action: 'resolver' | 'posicao' | 'assistida',
+  action: 'resolver' | 'posicao' | 'assistida' | 'legendas',
   data: object,
 ) {
   const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
@@ -450,7 +544,11 @@ function useSource(
       startOnce()
     }
   }, [props.resumeNow])
-  return { source, pending, failure, play }
+  /** The server's subtitles for `shown`, while it is still the source. */
+  function found(shown: Source, subtitles: ExternalSubtitle[]) {
+    setSource((now) => (now === shown ? { ...shown, subtitles } : now))
+  }
+  return { source, pending, failure, play, found }
 }
 
 /** How many torrents a play tries before giving up: each one without peers
@@ -514,8 +612,8 @@ function useLocalEngine(props: FilmPlayerProps) {
         const url = await openLocal(local, { torrent: chosen.torrent })
         if (opened.current) closeLocal(local, opened.current)
         opened.current = { torrent: chosen.torrent }
-        const { next, sources, nextEpisode } = chosen
-        return { next, sources, nextEpisode, url, local: true }
+        const { next, sources, nextEpisode, audio } = chosen
+        return { next, sources, nextEpisode, audio, url, local: true }
       } catch (error) {
         if (
           !(error instanceof TorrentUnavailable) ||
@@ -548,6 +646,26 @@ export function usePlayer(
       rememberTracks(video, selection.current)
     }
   })
+  const { found, ...shared } = controls
+  const shown = controls.source
+  const lookUp = useEffectEvent((source: Source) => {
+    void externalSubtitles(props, source).then((list) => found(source, list))
+  })
+  // Once the source plays (its metadata in), the server's subtitles for it;
+  // a source that never opens asks nothing.
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null)
+  useEffect(() => {
+    selection.current.hint = audioHint(shown)
+    if (!video || !shown) return
+    if (shown.subtitles) return addSubtitles(video, shown.subtitles)
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      lookUp(shown)
+      return
+    }
+    const ready = () => lookUp(shown)
+    video.addEventListener('loadedmetadata', ready, { once: true })
+    return () => video.removeEventListener('loadedmetadata', ready)
+  }, [shown, video])
   const startEpisode = useEffectEvent(() => {
     if (props.episode) void controls.play(0)
   })
@@ -568,6 +686,7 @@ export function usePlayer(
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
       current.current = video
+      setVideo(video)
       if (!video) return
       const detach = playbackTracks(video, profile, selection.current)
       const exit = () => save(video, true)
@@ -581,13 +700,14 @@ export function usePlayer(
         window.removeEventListener('online', retry)
         retry()
         current.current = null
+        setVideo(null)
         detach()
       }
     },
     [profile, save],
   )
   return {
-    ...controls,
+    ...shared,
     video: () => current.current,
     finished,
     loaded(video: HTMLVideoElement) {

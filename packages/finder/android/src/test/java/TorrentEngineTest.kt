@@ -36,11 +36,24 @@ class FakeEngine : EngineServer {
                             .put("guessedFileIdx", 1).toString()
                     )
                     path.endsWith("/remove") -> MockResponse()
+                    path.startsWith("/proxy/stream") -> relay(request)
                     else -> MockResponse().setResponseCode(404)
                 }
             }
         }
         http.start()
+    }
+
+    /** rivulet-engine's `/proxy/stream?d=`: the range asked, read from the link. */
+    private fun relay(request: RecordedRequest): MockResponse {
+        val link = request.requestUrl!!.queryParameter("d")!!
+        val upstream = okhttp3.Request.Builder().url(link).apply {
+            request.getHeader("Range")?.let { header("Range", it) }
+        }.build()
+        OkHttpClient().newCall(upstream).execute().use {
+            return MockResponse().setResponseCode(it.code).setBody(okio.Buffer().write(it.body!!.bytes()))
+                .apply { it.header("Content-Range")?.let { range -> setHeader("Content-Range", range) } }
+        }
     }
 
     override fun start(): HttpUrl {
