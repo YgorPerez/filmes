@@ -35,6 +35,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   Dockerfile               a imagem: só o .output do build
   .storybook/              o Storybook: histórias das primitivas de src/ui/ds/ (ADR 0008)
   src/ui/ds/                o sistema de design do redesenho ("Sala de cinema", DESIGN.md, ADR 0013): tokens.css e uma peça por arquivo; as telas mudam para ele ticket a ticket, e as que não mudaram seguem docs/design/locadora-de-bairro.md
+  src/routes/cartao/       os cartões das prévias de link (ADR 0015): uma rota por cartão, que lê o que a página lê como visitante e desenha a peça `<tipo>-link-card.tsx` de src/ui/ds/ com o `cardResponse` de src/platform/card-image.ts; a página põe o `linkPreview` de src/ui/link-preview.ts no `head`
 config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json) e as Tags do modelo (model-tags.jsonl, ADR 0009), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/
 scripts/                   gancho de push (verify-push.ts, install-hooks.ts) e plano do CI (affected.ts)

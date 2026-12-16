@@ -3,8 +3,8 @@ import type { QueryClient } from '@tanstack/react-query'
 import { filmParam } from './catalog-search'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
 import { sessionLinkSearch, listsPage } from './paths'
-import { getRequest } from '@tanstack/react-start/server'
 import { pushAlertQuery, readPushAlert } from './operations'
+import { siteOrigin } from './site-origin'
 
 /** The credits page's sources (`CREDITS`, #292), read on the server so the
  * engine stays out of the browser's bundle. Public: no Dono needed. */
@@ -75,13 +75,6 @@ export const readSearchCovers = createServerFn({ method: 'GET' })
  * anyone opens them, logged in or not. */
 export const TITLE_HEADERS = { 'X-Robots-Tag': 'noindex' }
 
-/** The site's own address, for the page's share link (#1175): the
- * configured origin, else the request's. */
-const readSiteOrigin = createServerFn({ method: 'GET' }).handler(async () => {
-  const { serverEnv } = await import('#/platform/server-env')
-  return serverEnv().APP_ORIGIN ?? new URL(getRequest().url).origin
-})
-
 /** What a title's page reads beside the title: the admin's push strip
  * and the site's address, the browser's own once the page is there. */
 export const readTitleFrame = (
@@ -94,7 +87,7 @@ export const readTitleFrame = (
         ? queryClient.ensureQueryData(pushAlertQuery)
         : readPushAlert()
       : null,
-    typeof window === 'undefined' ? readSiteOrigin() : window.location.origin,
+    siteOrigin(),
   ])
 
 /** Coalesced title page load for `/filme/<id>`, `/serie/<id>`, and the Galeria's film sheet: runs `appFilmPage`,

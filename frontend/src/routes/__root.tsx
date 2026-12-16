@@ -18,6 +18,8 @@ import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useServiceWorker } from '#/ui/page-pending'
 import { titleOf } from '#/ui/page-pending'
+import { rootPreview } from '#/ui/link-preview'
+import { siteOrigin } from '#/content/site-origin'
 
 // The root route is never split: what it imports loads on every hydrated
 // page. The app shell (its search, menu and tabs) loads only when a
@@ -36,17 +38,29 @@ interface RouterContext {
 export const Route = createRootRouteWithContext<RouterContext>()({
   // Who is logged in: the Dono gate (`_owner.tsx`), `/entrar` and the 404
   // read it from the context. It comes from the Query client, so a
-  // navigation does not wait for the server to say it again (#995).
-  beforeLoad: async ({ context: { queryClient } }) => ({
-    owner: await queryClient.ensureQueryData(ownerQuery),
-  }),
+  // navigation does not wait for the server to say it again (#995). The
+  // site's address is every page's, for its link preview (#1994): a page's
+  // `head` reads it as `match.context.origin`.
+  beforeLoad: async ({ context: { queryClient } }) => {
+    const [owner, origin] = await Promise.all([
+      queryClient.ensureQueryData(ownerQuery),
+      siteOrigin(),
+    ])
+    return { owner, origin }
+  },
   // Each page's title, from the deepest match (`ui/page-title.ts`); an
-  // address that leads nowhere is "Página não encontrada".
-  head: ({ matches }) => ({
+  // address that leads nowhere is "Página não encontrada". The site's link
+  // preview with the default card (`ui/link-preview.ts`), which a page with
+  // a card of its own writes over.
+  head: ({ match, matches }) => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: titleOf(matches) },
+      ...rootPreview(
+        match.context.origin,
+        matches.at(-1)?.pathname ?? match.pathname,
+      ),
     ],
     // The self-hosted fonts (`platform/pwa.ts`), the same file the MCP
     // Apps view links from the app's origin.
