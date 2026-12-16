@@ -1799,7 +1799,7 @@ test('with the Motor, an MKV with DTS from Real-Debrid plays through its HLS rem
     )
       toSite.push(url.pathname)
   })
-  await page.goto('/filme/tt9000104')
+  await page.goto('/filme/tt9000302')
   const start = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(start)
   await start.click()
@@ -1820,7 +1820,7 @@ test('with the Motor, an MKV with DTS from Real-Debrid plays through its HLS rem
   expect(asked).toEqual([{ from: 0, browser: true }])
   expect(toSite).toEqual([])
   // The next play ranks every container as playable from the start.
-  await page.goto('/filme/tt9000104')
+  await page.goto('/filme/tt9000302')
   const again = page.getByRole('button', {
     name: /Assistir filme|Continuar de/,
   })
@@ -1854,7 +1854,7 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
       body: readFileSync(new URL('fixture.webm', import.meta.url)),
     }),
   )
-  await page.goto('/filme/tt9000104')
+  await page.goto('/filme/tt9000303')
   const start = page.getByRole('button', {
     name: /Assistir filme|Continuar de/,
   })

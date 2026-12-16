@@ -10,7 +10,7 @@
 # open (#1940), at the build ffmpeg.env pins and checks; FILMES_MOTOR_FFMPEG=0
 # builds without them (the service then tells the site it cannot remux).
 #
-# Needs Go >= 1.27.4, curl, sha256sum, tar with xz and unzip; no C toolchain
+# Needs Go >= 1.27.4, curl, sha256sum, tar with xz and unzip (or 7z); no C toolchain
 # (CGO is off for both programs).
 # FILMES_MOTOR_VERSION (x.y.z) versions the service and the MSI.
 # Usage: build.sh <out> <os>/<arch>...   (windows/amd64, linux/amd64, linux/arm64)
@@ -45,8 +45,12 @@ fetch_ffmpeg() {
     "https://github.com/BtbN/FFmpeg-Builds/releases/download/$FFMPEG_RELEASE/$name.$ext"
   echo "${!sum_var}  $archive" | sha256sum -c --quiet - \
     || { echo "ffmpeg $name: checksum mismatch" >&2; rm -f "$archive"; exit 1; }
-  if [ "$ext" = zip ]; then
+  if [ "$ext" = zip ] && command -v unzip > /dev/null; then
     unzip -q -o -j "$archive" "$name/bin/ffmpeg.exe" "$name/bin/ffprobe.exe" "$name/LICENSE.txt" -d "$3"
+  elif [ "$ext" = zip ]; then
+    # The Windows runner's Git Bash has no unzip; it has 7-Zip.
+    7z e -y -bso0 -o"$(cygpath -w "$3")" "$(cygpath -w "$archive")" \
+      "$name/bin/ffmpeg.exe" "$name/bin/ffprobe.exe" "$name/LICENSE.txt"
   else
     tar -xJf "$archive" -C "$3" --strip-components=2 "$name/bin/ffmpeg" "$name/bin/ffprobe"
     tar -xJf "$archive" -C "$3" --strip-components=1 "$name/LICENSE.txt"
