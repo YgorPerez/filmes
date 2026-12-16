@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
 import { FilmCard } from './home'
 import { AppLink } from './ds/button'
@@ -141,6 +143,8 @@ export function UnknownShelf() {
 }
 
 const RELEASES = {
+  search: 'Buscar pelo título em português ou original',
+  noMatch: 'Nenhum lançamento encontrado. Tente outro título.',
   title: 'Lançamentos',
   lead: 'Nos cinemas do Brasil e estreando nos próximos três meses.',
   sections: { now: 'Nos cinemas', coming: 'Chegando' },
@@ -377,9 +381,8 @@ function ReleasesFilters({
 // grid of posters in the engine's order: TMDB's popularity, the most popular first (#1971; before, the oldest date
 // first, and a film opening today was the last of 132 posters). `?ordem=data` is the dates' order (#931) and
 // `?ordem=nota` the Nota prevista's. Each card says its date where the year goes, the Brazilian one for the most
-// popular, and the original title under the title when it differs, so the browser's find on the page matches
-// either. A film the
-// Catálogo has leads to its page (#472) and carries the Dono's Nota prevista in the aisle light; one it does not is a
+// popular, and the original title under the title when it differs, and the search matches either title.
+// A film the Catálogo has leads to its page (#472) and carries the Dono's Nota prevista in the aisle light; one it does not is a
 // card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
 // sections, the filter row of #1543 with the order in its Ordenar button; a line says how many films outside the
 // Catálogo a filter about her left out.
@@ -472,6 +475,48 @@ function ReleaseSection({
 const filtered = (search: ReleasesSearch) =>
   Object.keys(search).some((key) => key !== 'ordem')
 
+const titleKey = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+
+function matchesTitle(item: Release, key: string) {
+  return (
+    titleKey(item.title).includes(key) ||
+    titleKey(item.originalTitle ?? '').includes(key)
+  )
+}
+
+function ReleaseResults({
+  page,
+  query,
+}: {
+  page: ReleasesPage
+  query: string
+}) {
+  const key = titleKey(query)
+  const matches = key
+    ? page.items.filter((item) => matchesTitle(item, key))
+    : page.items
+  if (key && !matches.length)
+    return (
+      <p role="status" className="text-body-m text-fg-2">
+        {RELEASES.noMatch}
+      </p>
+    )
+  const year = Number(page.today.slice(0, 4))
+  const now = matches.filter((item) => item.date <= page.today)
+  const coming = matches.filter((item) => item.date > page.today)
+  return (
+    <>
+      {(!key || now.length > 0) && (
+        <ReleaseSection section="now" items={now} year={year} />
+      )}
+      {(!key || coming.length > 0) && (
+        <ReleaseSection section="coming" items={coming} year={year} />
+      )}
+    </>
+  )
+}
+
 function ReleasesBody({
   page,
   search,
@@ -481,6 +526,7 @@ function ReleasesBody({
   search: ReleasesSearch
   go?: (next: ReleasesSearch) => void
 }) {
+  const [query, setQuery] = useState('')
   if (page.items.length === 0 && page.warnings.length > 0)
     return (
       <div role="alert">
@@ -489,11 +535,15 @@ function ReleasesBody({
         </EmptyState>
       </div>
     )
-  const year = Number(page.today.slice(0, 4))
-  const now = page.items.filter((item) => item.date <= page.today)
-  const coming = page.items.filter((item) => item.date > page.today)
   return (
     <>
+      <TextField
+        type="search"
+        label={RELEASES.search}
+        icon="search"
+        value={query}
+        onChange={(event) => setQuery(event.currentTarget.value)}
+      />
       <ReleasesFilters page={page} search={search} go={go} />
       {page.outside !== undefined && page.outside > 0 && (
         <p role="status" className="text-caption text-fg-2">
@@ -503,10 +553,7 @@ function ReleasesBody({
       {page.items.length === 0 && filtered(search) ? (
         <FilteredEmpty search={search} go={go} />
       ) : (
-        <>
-          <ReleaseSection section="now" items={now} year={year} />
-          <ReleaseSection section="coming" items={coming} year={year} />
-        </>
+        <ReleaseResults page={page} query={query} />
       )}
     </>
   )

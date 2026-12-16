@@ -36,6 +36,24 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
   ).toBeVisible()
   await snap(page, info, 'lancamentos')
 
+  const search = page.getByRole('searchbox', { name: /Buscar pelo título/ })
+  await reactHydrated(search)
+  for (const query of ['guardioes', 'FINAL HOUR']) {
+    await search.fill(query)
+    await expect(now.getByRole('listitem')).toHaveCount(1)
+    await expect(now.getByText('Guardians: Final Hour')).toBeVisible()
+    await expect(page.getByText('Deserto Branco', { exact: true })).toHaveCount(
+      0,
+    )
+  }
+  await snap(page, info, 'lancamentos-busca')
+  await search.fill('inexistente')
+  await expect(page.getByText(/Nenhum lançamento encontrado/)).toBeVisible()
+  await search.clear()
+  await expect(
+    now.getByRole('link', { name: 'Ventania no TMDB' }),
+  ).toBeVisible()
+
   // The order is in the Ordenar button of the filter row (#1543).
   const order = page
     .locator('details > summary')
