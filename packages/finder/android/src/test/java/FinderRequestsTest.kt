@@ -966,7 +966,7 @@ class FinderRequestsTest {
         assertTrue(toggle.isFocusable)
         assertEquals(60000, seek.max)
         assertEquals(10000, seek.keyProgressIncrement)
-        assertTrue(controls.filterIsInstance<android.widget.TextView>().any { it.text.endsWith("   /   1:00") })
+        assertTrue(controls.filterIsInstance<android.widget.TextView>().any { it.text.matches(Regex("−\\d+:\\d{2}")) })
         val replace = activity.state().put("type","replace").put("film","tt9000102").put("chooser","teo").put("title","Untrusted")
         activity.receive(replace)
         activity.receive(replace)
@@ -981,9 +981,9 @@ class FinderRequestsTest {
             assertEquals("""["bruno","iara"]""", body.getJSONArray("attendees").toString())
         }
         ready()
-        // The heading and the pause screen both name the film.
+        // The heading, the pause screen and the loading screen all name the film.
         val titles = activity.window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.text == "Maré Baixa" }.toList()
-        assertEquals(2, titles.size)
+        assertEquals(3, titles.size)
         activity.receive(activity.state().put("type", "source").put("value", 2))
         drain()
         assertEquals(1, activity.bodies.last().getInt("from"))

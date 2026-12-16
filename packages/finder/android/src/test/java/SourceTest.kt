@@ -3,7 +3,6 @@ package cloud.temestudo.finder
 import android.app.Application
 import android.content.Intent
 import android.os.Looper
-import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
@@ -77,7 +76,6 @@ class SourceTest {
     private val controller by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup() }
     private val phone by lazy { controller.get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
-    private val button by lazy { screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Fonte") && it.text.endsWith("Trocar") } }
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
     private val player get() = views.single().player!!
 
@@ -89,9 +87,9 @@ class SourceTest {
         player.seekTo(13000)
     }
 
-    /** Trocar opens the side panel on its sources; the first source not on screen is picked. */
+    /** The side panel lists the sources; the first source not on screen is picked. */
     private fun switch() {
-        button.performClick()
+        panelRow("Fechar")
         screen.allViews.filterIsInstance<Button>().first { it.isShown && it.text.matches(Regex("Fonte \\d+")) }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
@@ -112,6 +110,14 @@ class SourceTest {
     private fun qualityOnScreen(): String {
         panelRow("Fechar")
         val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.matches(Regex("✓  \\d+p")) }
+        panelRow("Fechar").performClick()
+        return row.text.removePrefix("✓  ").toString()
+    }
+
+    /** The source the panel marks as on screen; the panel is closed again after. */
+    private fun sourceOnScreen(): String {
+        panelRow("Fechar")
+        val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.matches(Regex("✓  Fonte \\d+")) }
         panelRow("Fechar").performClick()
         return row.text.removePrefix("✓  ").toString()
     }
@@ -198,7 +204,8 @@ class SourceTest {
         fun shown() = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
         player.playWhenReady = false
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
-        screen.allViews.filterIsInstance<PlayerControls>().single().show()
+        // The pause screen shows once the controls fade.
+        screen.allViews.filterIsInstance<PlayerControls>().single().hide()
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
         screen.allViews.filterIsInstance<Button>().single { it.text == "Áudio e legendas" }.performClick()
         assertTrue(shown().contains("Fechar"))
@@ -478,7 +485,7 @@ class SourceTest {
         phone.answer(clip(2, 480))
         assertEquals(17000L, player.currentPosition)
         ready()
-        assertEquals("Fonte 2 · Trocar", button.text)
+        assertEquals("Fonte 2", sourceOnScreen())
         assertEquals("480p", qualityOnScreen())
         switch()
         assertEquals(0, phone.request.getInt("from"))
@@ -520,7 +527,6 @@ class SourceTest {
         phone.answer(source(2))
         assertEquals("https://fixture.test/1", player.url)
         assertEquals("idle", phone.state().getString("type"))
-        assertEquals(View.VISIBLE, button.visibility)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -533,8 +539,7 @@ class SourceTest {
             assertSame(playing, player)
             assertTrue(player.playWhenReady)
             assertEquals("https://fixture.test/1", player.url)
-            assertEquals("Fonte 1 · Trocar", button.text)
-            assertEquals(View.VISIBLE, button.visibility)
+            assertEquals("Fonte 1", sourceOnScreen())
         }
     }
 
@@ -564,8 +569,7 @@ class SourceTest {
         assertFalse(player.playWhenReady)
         assertEquals(17000L, player.currentPosition)
         ready()
-        assertEquals("Fonte 1 · Trocar", button.text)
-        assertEquals(View.VISIBLE, button.visibility)
+        assertEquals("Fonte 1", sourceOnScreen())
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

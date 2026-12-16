@@ -41,12 +41,16 @@ class PlayerControlsTest {
         controls.update(5000, 60000, playing = true, active = true)
         assertFalse(controls.texts().contains("Uma cidade espera a maré voltar."))
         controls.update(5000, 60000, playing = false, active = true)
+        assertTrue(controls.texts().containsAll(listOf("0:05", "−0:55")))
+        assertFalse(controls.texts().contains("Você está assistindo"))
+        assertEquals("Reproduzir", controls.toggle.contentDescription)
+        // The pause screen takes the place of the controls once they fade.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
         val shown = controls.texts()
         assertTrue(shown.contains("Você está assistindo"))
         assertTrue(shown.contains("T1E2 · A Ponte"))
         assertTrue(shown.contains("Uma cidade espera a maré voltar."))
-        assertTrue(shown.contains("0:05   /   1:00"))
-        assertEquals("Reproduzir", controls.toggle.contentDescription)
+        assertFalse(shown.contains("0:05"))
     }
 
     @Test fun playingHidesTheControlsAfterAWhileAndATouchKeepsThemUp() {
@@ -54,16 +58,19 @@ class PlayerControlsTest {
         controls.describe("Maré Baixa", null, null, null)
         controls.update(0, 60000, playing = true, active = true)
         assertTrue(controls.shown)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
-        controls.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0))
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
-        assertTrue(controls.shown)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        controls.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertTrue(controls.shown)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         assertFalse(controls.shown)
+        // Paused too, the controls fade after a while and leave the pause screen.
         controls.update(1000, 60000, playing = false, active = true)
         controls.show()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertTrue(controls.shown)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertFalse(controls.shown)
     }
 
     @Test fun theSidePanelMarksThePickAndBackClosesIt() {
@@ -93,6 +100,17 @@ class PlayerControlsTest {
         controls.openPanel({ listOf(PanelSection("audio", "Áudio", note = "O vídeo ainda está abrindo.")) })
         assertTrue(controls.back())
         assertFalse(controls.back())
+    }
+
+    @Test fun backFromDetailsReturnsToTheControls() {
+        val controls = controls(true)
+        controls.describe("Maré Baixa", null, null, "Uma cidade espera a maré voltar.")
+        controls.update(5000, 60000, playing = true, active = true)
+        controls.showDetails()
+        assertTrue(controls.texts().contains("Uma cidade espera a maré voltar."))
+        assertTrue(controls.back())
+        assertTrue(controls.shown)
+        assertFalse(controls.texts().contains("Uma cidade espera a maré voltar."))
     }
 
     @Test fun theSubtitleDelayStepsByATenthAndStaysInBounds() {

@@ -47,7 +47,9 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
 
     init {
         visibility = GONE
-        setBackgroundColor(token(R.color.finder_raised).seenThrough(.97f))
+        setBackgroundColor(token(R.color.finder_raised))
+        // Above the controls' buttons, whose own elevation would draw them over the panel.
+        translationZ = dp(24).toFloat()
         isClickable = true
         addView(scroll, LayoutParams(-1, -1))
     }

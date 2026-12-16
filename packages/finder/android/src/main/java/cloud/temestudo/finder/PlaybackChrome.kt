@@ -22,8 +22,11 @@ internal fun View.cinemaFont(name: String) = fonts.getOrPut(name) { Typeface.cre
 internal fun View.shade(bottom: Boolean) = token(R.color.finder_canvas).let { canvas ->
     GradientDrawable(
         if (bottom) GradientDrawable.Orientation.BOTTOM_TOP else GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(canvas.seenThrough(.94f), canvas.seenThrough(.74f), canvas.seenThrough(.44f), Color.TRANSPARENT)
-    )
+        // The last stretch is clear, so no row at the band's edge is drawn over the video: a
+        // gradient that reaches nothing only at its very edge left a 1 px line there.
+        intArrayOf(canvas.seenThrough(.94f), canvas.seenThrough(.74f), canvas.seenThrough(.44f),
+            canvas.seenThrough(.14f), canvas.seenThrough(0f), canvas.seenThrough(0f))
+    ).apply { setDither(true) }
 }
 
 private fun pill(fill: Int, radius: Int) = GradientDrawable().apply {

@@ -79,7 +79,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         ellipsize = TextUtils.TruncateAt.END
     }
 
-    private val transport = LinearLayout(context).apply { gravity = Gravity.CENTER }
+    private val transport = Row(context).apply { gravity = Gravity.CENTER }
     private val bottom = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         background = shade(true)
@@ -88,7 +88,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private val remaining = clockText()
     private val bar = SeekBar(context)
     /** The bottom row: Áudio e legendas, Detalhes, Opções, then what the title adds. */
-    val actions = LinearLayout(context).apply { gravity = Gravity.CENTER }
+    val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER }
     lateinit var toggle: Button
         private set
     val panel = PlayerPanel(context) {
@@ -347,10 +347,16 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         panel.open(content, section)
     }
 
-    /** Back: closes the panel, then hides the controls on TV. False lets Back leave the player. */
+    /** Back: closes the panel, then leaves Detalhes, then hides the controls on TV. False lets Back leave the player. */
     fun back(): Boolean {
         if (panel.isOpen) {
             panel.close()
+            return true
+        }
+        // Detalhes was a pick from the bottom row: Back returns to it, not out of the player.
+        if (details && !shown) {
+            show()
+            focusToggle()
             return true
         }
         if (television && shown && playing) {
@@ -378,5 +384,17 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val s = ms / 1000
         return if (s < 3600) String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
         else String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    }
+}
+
+/**
+ * A row of the controls where left and right stay inside it: on TV, left from the first button
+ * of the bottom row would otherwise reach the back arrow, and one more select would leave.
+ */
+private class Row(context: Context) : LinearLayout(context) {
+    override fun focusSearch(focused: View?, direction: Int): View? {
+        val next = super.focusSearch(focused, direction)
+        val sideways = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
+        return if (sideways && focused != null && next != null && next.parent !== this) focused else next
     }
 }

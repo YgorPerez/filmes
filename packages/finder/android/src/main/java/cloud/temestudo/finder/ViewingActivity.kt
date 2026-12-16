@@ -198,7 +198,10 @@ open class ViewingActivity : Activity() {
         var initialized = false
         player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
-                if (titleView !== view || initialized || tracks.groups.isEmpty()) return
+                if (titleView !== view) return
+                // A pick in the panel applies only once Media3 reselects: its check follows here.
+                overlay.panel.refresh()
+                if (initialized || tracks.groups.isEmpty()) return
                 initialized = true
                 playback.selectTracks(player, tracks)
             }
@@ -474,7 +477,7 @@ open class ViewingActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** Back cancels the countdown, then closes the panel, then hides the controls on TV. */
+    /** Back cancels the countdown, then closes the panel or Detalhes, then hides the controls on TV. */
     private fun backHandled(): Boolean {
         if (nextEpisode.counting) {
             nextEpisode.cancelCountdown()
@@ -984,6 +987,8 @@ open class ViewingActivity : Activity() {
                     initialized = true
                     playback.selectTracks(media, tracks)
                 }
+                // A pick in the panel applies only once Media3 reselects: its check follows here.
+                overlay.panel.refresh()
                 report()
             }
 
