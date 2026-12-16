@@ -1140,6 +1140,7 @@ function Finder() {
               television={device.television}
               profiles={screen.profiles}
               last={screen.last}
+              reveal={() => scroll.current?.scrollToEnd()}
               choose={(viewers, chooser) =>
                 void open(async (isCurrent) => {
                   void client

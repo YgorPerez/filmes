@@ -36,9 +36,9 @@ async function expectGroupRestored(
     await expect(
       page.getByRole('button', { name, exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')
-  await expect(
-    page.getByRole('button', { name: 'Quem escolhe · ' + chooser }),
-  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('status')).toHaveText(
+    `${chooser} escolhe, e o filme começa de onde parou.`,
+  )
 }
 
 async function checkGroupSelection(page: Page, info: TestInfo) {
@@ -46,17 +46,24 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('link', { name: 'Iara', exact: true }),
   ).toBeFocused()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  const status = page.getByRole('status')
+  await expect(status).toHaveText('Toque primeiro em quem escolhe o filme.')
+  // The first one tapped chooses; taking them out passes it to the next.
   const iara = page.getByRole('button', { name: 'Iara', exact: true })
   await iara.click()
+  await expect(status).toHaveText(
+    'Iara escolhe. Toque em quem vai assistir junto.',
+  )
   await page.getByRole('button', { name: 'Bruno', exact: true }).click()
+  await expect(status).toHaveText(
+    'Iara escolhe, e o filme começa de onde parou.',
+  )
   await iara.click()
   await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
   await iara.click()
-  await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
-  await iara.click()
-  await iara.click()
-  await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Quem escolhe · Bruno' }).click()
+  await expect(status).toHaveText(
+    'Bruno escolhe, e o filme começa de onde parou.',
+  )
   await snap(page, info, 'picker-group')
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await expect(
@@ -343,7 +350,6 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   await page.getByRole('button', { name: 'Iara', exact: true }).click()
   await page.getByRole('button', { name: 'Teo', exact: true }).click()
-  await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Iara e Teo' }),

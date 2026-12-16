@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ShelfFrame, Identity, Title, Original, Facts } from './platform'
 import { pickerStart, type LastViewers } from './last-viewers'
 
@@ -75,25 +75,32 @@ export function HouseholdSignIn({
   )
 }
 
+/** A profile's place on the picker: `selected` is undefined outside a
+ * group; in one, the first tapped is who chooses. */
+export type PickerChoice = {
+  selected?: boolean
+  chooser: boolean
+  preferred: boolean
+  toggle: () => void
+}
+
 /** "Quem está assistindo?": the profiles, with this device's last choice
- * already marked (a group opens with its people and who chose), so one tap
- * or OK confirms. */
+ * already marked, so one tap or OK confirms. Alone, a tap goes in. In a
+ * group, the first person tapped chooses: the film starts where they
+ * stopped. */
 export function ProfilePicker<T extends { person: string; name: string }>({
   profiles,
   last,
   choice,
   mode,
+  hint,
   submit,
 }: {
   profiles: readonly T[]
   last?: LastViewers | null
-  choice: (
-    profile: T,
-    selected: boolean | undefined,
-    toggle: () => void,
-    preferred: boolean,
-  ) => ReactNode
-  mode: (title: string, toggle: () => void, active?: boolean) => ReactNode
+  choice: (profile: T, state: PickerChoice) => ReactNode
+  mode: (title: string, toggle: () => void) => ReactNode
+  hint: (text: string) => ReactNode
   submit: (
     title: string,
     group: T[],
@@ -103,12 +110,12 @@ export function ProfilePicker<T extends { person: string; name: string }>({
 }) {
   const [start] = useState(() => pickerStart(profiles, last))
   const [ids, setIds] = useState(start.ids)
-  const [who, setWho] = useState(start.who)
   const [restored, setRestored] = useState(!!start.ids)
+  // In tap order: the first, who chooses, is also whose shelves lead.
   const group = ids?.flatMap(
     (id) => profiles.find((p) => p.person === id) ?? [],
   )
-  const chooser = group?.find((p) => p.person === who)
+  const chooser = group?.[0]
   return (
     <>
       <Title as="h1">Quem está assistindo?</Title>
@@ -116,54 +123,42 @@ export function ProfilePicker<T extends { person: string; name: string }>({
         {profiles.map((profile) => {
           const id = profile.person
           const selected = ids?.includes(id)
-          return choice(
-            profile,
+          return choice(profile, {
             selected,
-            () => {
+            chooser: id === chooser?.person,
+            preferred: !ids && start.focus === id,
+            toggle: () => {
               setRestored(false)
-              if (id === who) setWho(undefined)
               if (ids)
                 setIds(
                   selected ? ids.filter((item) => item !== id) : [...ids, id],
                 )
             },
-            !ids && start.focus === id,
-          )
+          })
         })}
       </ShelfFrame>
+      {group &&
+        hint(
+          !chooser
+            ? 'Toque primeiro em quem escolhe o filme.'
+            : group.length < 2
+              ? `${chooser.name} escolhe. Toque em quem vai assistir junto.`
+              : `${chooser.name} escolhe, e o filme começa de onde parou.`,
+        )}
+      {group &&
+        chooser &&
+        group.length >= 2 &&
+        submit(
+          `Continuar com ${group.length} pessoas`,
+          group,
+          chooser,
+          restored,
+        )}
       {profiles.length > 1 &&
         mode(ids ? 'Assistir sozinho' : 'Assistir em grupo', () => {
           setRestored(false)
-          setWho(undefined)
           setIds(ids ? undefined : [])
         })}
-      {group && group.length >= 2 && (
-        <>
-          <Title as="h2">De quem é a escolha?</Title>
-          <Original>O filme começa onde essa pessoa parou.</Original>
-          <ShelfFrame>
-            {group.map(({ person, name }) => (
-              <Fragment key={person}>
-                {mode(
-                  'Quem escolhe · ' + name,
-                  () => {
-                    setRestored(false)
-                    setWho(person)
-                  },
-                  who === person,
-                )}
-              </Fragment>
-            ))}
-          </ShelfFrame>
-          {chooser &&
-            submit(
-              `Continuar com ${group.length} pessoas`,
-              group,
-              chooser,
-              restored,
-            )}
-        </>
-      )}
     </>
   )
 }
