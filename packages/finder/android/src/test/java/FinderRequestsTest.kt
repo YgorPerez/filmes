@@ -892,14 +892,14 @@ class FinderRequestsTest {
     }
 
     @Config(shadows = [SourceTest.SilentEpisode::class])
-    @Test fun senderCancelsThenTvSelectsAnotherFilm() = episodeTv(true) {
+    @Test fun senderCanReplaceAfterCancellingWithoutALocalFilmPicker() = episodeTv(true) {
         endEpisode()
         receive(state().put("type","cancel"))
         advanceClock(11000)
         assertFalse(state().getBoolean("countdown"))
         assertEquals(1,resolutions().size)
-        window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.text == "Trocar filme" }.performClick()
-        org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null,0,0)
+        assertFalse(window.decorView.allViews.filterIsInstance<android.widget.Button>().any { it.text == "Trocar filme" })
+        receive(state().put("type","replace").put("film","tt9000101"))
         drain()
         assertEquals(listOf("tt9050701","tt9000101"), resolutions().map { it.getString("film") })
     }

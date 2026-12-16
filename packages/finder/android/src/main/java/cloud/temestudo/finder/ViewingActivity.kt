@@ -259,13 +259,6 @@ open class ViewingActivity : Activity() {
         button("+10 s") { seek(10000) }.skipButton(true)
         actions.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         sourceButton = button("Fonte") { chooseSource() }.apply { visibility = View.GONE }
-        button("Trocar filme") {
-            val version = generation
-            val titles = Array(films.length()) { films.getJSONObject(it).getString("title") }
-            AlertDialog.Builder(this).setTitle("Escolha outro filme").setItems(titles) { _, i ->
-                if (version == generation) play(films.getJSONObject(i).getString("id"))
-            }.show()
-        }
         button("Opções") { playbackOptions() }
         val receiver = session.optBoolean("target")
         for (i in 4 until actions.childCount) (actions.getChildAt(i) as Button).cinemaStyle()
