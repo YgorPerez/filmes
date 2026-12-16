@@ -206,8 +206,8 @@ export function FilmPlayer({
                 ? () => props.advance?.(source.nextEpisode!.episode)
                 : undefined
             }
+            ended={player.ended}
             overlay={
-              player.ended &&
               source?.nextEpisode &&
               props.advance && (
                 <NextEpisode

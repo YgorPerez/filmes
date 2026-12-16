@@ -2959,6 +2959,38 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
   })
 })
 
+test('the resolver sends an episode its IntroDB markers, and none to an episode nobody timed', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9050703'
+  const marked = { ...direct, film, season: 1, episode: 2 }
+  const unmarked = { ...direct, film, season: 2, episode: 1 }
+  sources(marked, unmarked)
+  const resolve = async ({ season, episode }: typeof marked, more = {}) =>
+    (
+      await api('resolver', deviceToken, {
+        household: tvCasa,
+        attendees: ['bruno'],
+        film,
+        season,
+        episode,
+        ...more,
+      })
+    ).json()
+
+  expect(await resolve(marked, { successor: true })).toMatchObject({
+    nextEpisode: { code: 'T2E1' },
+    markers: {
+      recap: { start: 0, end: 8.5 },
+      intro: { start: 10, end: 30 },
+      credits: { start: 50, end: 60 },
+    },
+  })
+  expect(await resolve(unmarked, { successor: true })).not.toHaveProperty(
+    'markers',
+  )
+  expect(await resolve(marked)).not.toHaveProperty('markers')
+})
+
 test('offline playback requires a current device and membership and validates the viewing', async () => {
   const { send, read, signOut } = await offlinePlayback(useFixture())
   expect((await send({})).status).toBe(200)

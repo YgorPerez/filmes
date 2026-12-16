@@ -1559,6 +1559,61 @@ test('episode countdown cancels, then advances once across seasons on replay', a
   ])
 })
 
+test('IntroDB markers skip the recap and the intro and start the countdown at the credits; an episode without them shows nothing', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  const at = (seconds: number) =>
+    video.evaluate(async (v: HTMLVideoElement, s) => {
+      v.muted = true
+      await v.play()
+      v.currentTime = s
+    }, seconds)
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const recap = page.getByRole('button', { name: 'Pular resumo' })
+  const intro = page.getByRole('button', { name: 'Pular abertura' })
+  await at(1)
+  await snap(page, info, 'skip-recap', video.locator('..'))
+  await recap.click()
+  await expect(recap).toHaveCount(0)
+  expect(await time()).toBeGreaterThanOrEqual(8.5)
+  await at(12)
+  await intro.click()
+  await expect(intro).toHaveCount(0)
+  expect(await time()).toBeGreaterThanOrEqual(30)
+  await at(51)
+  const countdown = page
+    .getByRole('status')
+    .filter({ hasText: /Próximo episódio/u })
+  await expect(countdown).toContainText(/Próximo episódio em \d+ s/u)
+  await snap(page, info, 'credits-countdown', video.locator('..'))
+  expect(await video.evaluate((v: HTMLVideoElement) => v.ended)).toBe(false)
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await at(0)
+  await expect(countdown).toHaveCount(0)
+
+  await page.goto('/serie/tt9050703')
+  const second = page.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(second)
+  await second.click()
+  const unmarked = page.getByLabel('Reprodução de T2E1')
+  for (const seconds of [1, 12, 51]) {
+    await unmarked.evaluate(async (v: HTMLVideoElement, s) => {
+      v.muted = true
+      await v.play()
+      v.currentTime = s
+    }, seconds)
+    await expect(recap).toHaveCount(0)
+    await expect(intro).toHaveCount(0)
+  }
+  await expect(countdown).toHaveCount(0)
+})
+
 function playbackRequestsForNext(page: Page) {
   const requests: string[][] = []
   page.on('request', (r) => {

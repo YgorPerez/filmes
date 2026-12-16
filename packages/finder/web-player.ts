@@ -170,8 +170,17 @@ export type FilmPlayerProps = {
   position: number
   profile: PlaybackProfile
 }
+/** Where an episode's recap, intro and credits are, in seconds from its
+ * start (IntroDB, #1946). */
+export type EpisodeMarkers = {
+  recap?: { start: number; end: number }
+  intro?: { start: number; end: number }
+  credits?: { start: number; end: number }
+}
 export type Source = {
   manualFallback?: boolean
+  /** The episode's Marcadores, for its skip buttons; none without them. */
+  markers?: EpisodeMarkers
   /** ASS/SSA subtitles beside the file, when a source has them. */
   styledSubtitles?: StyledSubtitle[]
   nextEpisode?: { episode: string; code: string; title: string }
@@ -514,8 +523,8 @@ function useLocalEngine(props: FilmPlayerProps) {
         const url = await openLocal(local, { torrent: chosen.torrent })
         if (opened.current) closeLocal(local, opened.current)
         opened.current = { torrent: chosen.torrent }
-        const { next, sources, nextEpisode } = chosen
-        return { next, sources, nextEpisode, url, local: true }
+        const { next, sources, nextEpisode, markers } = chosen
+        return { next, sources, nextEpisode, markers, url, local: true }
       } catch (error) {
         if (
           !(error instanceof TorrentUnavailable) ||
