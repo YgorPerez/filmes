@@ -7,6 +7,8 @@ import {
   updateLibrary,
   discoveryViewers,
   screenNavigation,
+  childRating,
+  childDescription,
 } from './client.ts'
 import {
   appLink,
@@ -1260,4 +1262,20 @@ await test('Without Real-Debrid the page opens the title in the app: an intent o
     appLink(target, 'Android', page).href,
     /^intent:\/\/play\/tt9000102\/2\/7#Intent;scheme=finder;package=cloud\.temestudo\.finder;/,
   )
+})
+
+void test('a group keeps to its youngest child, and the picker says her limit (#1957)', () => {
+  const at = (age: number, maxRating: string) => ({ child: { age, maxRating } })
+  assert.equal(childRating([{}, {}]), null)
+  assert.equal(childRating([at(12, '12'), {}, at(9, 'L')]), 'L')
+  assert.equal(childRating([at(15, '14'), at(10, '10')]), '10')
+  assert.equal(
+    childDescription(at(12, '12')),
+    ', perfil infantil, classificação até 12 anos',
+  )
+  assert.equal(
+    childDescription(at(7, 'L')),
+    ', perfil infantil, classificação livre',
+  )
+  assert.equal(childDescription({}), '')
 })

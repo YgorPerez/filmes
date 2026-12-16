@@ -80,6 +80,9 @@ import {
   sessionTonight,
   audioProfileSet,
   DEFAULT_AUDIO_PROFILE,
+  childBirthYearSet,
+  childMayPlay,
+  tvSearch,
 } from '../../src/index.ts'
 import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
@@ -994,6 +997,46 @@ test('Finder TV: the home leads with a trailer where TMDB has one and lists the 
     'tt9000601',
     'tt9000701',
   ])
+})
+
+// The films of the fixture a child of 12 may see: a rating at or under 12
+// in `classificacoes.csv`, ClassInd first (#1957). Fronteira (R), Barulho
+// (15), Explosão Final (16) and Ficha Completa (ClassInd 14) are out, and
+// so is every film with no rating.
+const UP_TO_12 = new Set(
+  'tt9000101 tt9000102 tt9000103 tt9000104 tt9000105 tt9000202 tt9000203 tt9000303 tt9000403 tt9000503'.split(
+    ' ',
+  ),
+)
+
+test('Finder: a child profile is "Infantil" and sees and plays only what her age allows, the youngest in a group', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  // Born in 2013: 12 on the fixture's day (#1116).
+  await asBruno(f, childBirthYearSet({ person: 'teo', birthYear: 2013 }))
+  const { profiles } = await f.ok(tvProfiles(token))
+  const child = { age: 12, maxRating: '12' }
+  expect(profiles.find((p) => p.person === 'teo')).toMatchObject({ child })
+  expect(profiles.find((p) => p.person === 'bruno')).not.toHaveProperty('child')
+  const { shelves, unfinished } = await f.ok(tvShelves(token, 'teo'))
+  const shown = [...unfinished, ...shelves.flatMap((row) => row.films)]
+  expect(shown.length).toBeGreaterThan(0)
+  for (const film of shown) expect(UP_TO_12).toContain(film.id)
+  const found = async (person: string) =>
+    (await f.ok(tvSearch(token, person, 'Fronteira'))).films.map((m) => m.id)
+  expect(await found('bruno')).toContain('tt9000401')
+  expect(await found('teo')).not.toContain('tt9000401')
+  const group = await f.ok(tvSession(token, ['bruno', 'teo']))
+  expect(group.films.length).toBeGreaterThan(0)
+  for (const film of group.films) expect(UP_TO_12).toContain(film.id)
+  const plays = (people: string[], film: string) =>
+    f.ok(childMayPlay(people, film))
+  expect(await plays(['bruno'], 'tt9000401')).toBe(true)
+  expect(await plays(['bruno', 'teo'], 'tt9000401')).toBe(false)
+  expect(await plays(['bruno', 'teo'], 'tt9000104')).toBe(true)
+  // A younger child narrows the group: at 9 she keeps to L.
+  await asBruno(f, childBirthYearSet({ person: 'iara', birthYear: 2016 }))
+  expect(await plays(['teo', 'iara'], 'tt9000104')).toBe(false)
+  expect(await plays(['teo', 'iara'], 'tt9000101')).toBe(true)
 })
 
 async function viewingFixture(f: Fixture) {

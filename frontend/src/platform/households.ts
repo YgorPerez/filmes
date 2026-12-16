@@ -6,7 +6,10 @@ import {
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
 import { viewerFilters } from '@filmes/finder/filter-fields'
-import { discoverySearch } from '@filmes/finder/filter-query'
+import {
+  discoverySearch,
+  type GalleryAgeRating,
+} from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-options'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
@@ -109,6 +112,9 @@ import {
   readRequest,
   childAges,
   childBirthYears,
+  childMayPlay,
+  groupLimit,
+  stricterRating,
   sessionRequestEditDraft,
   type AttendeeOptions,
   type BrowseOptions,
@@ -1904,6 +1910,20 @@ async function receiverTitle(
   return catalog.output[0]?.title
 }
 
+/** The Casa's credential for who watches, refused as before, and refused
+ * when a child among them may not see the title (#1957). */
+async function allowedPlayback(
+  engine: Engine,
+  { attendees, film }: PlaybackRequest,
+  authorize: () => Promise<Outcome<PlaybackCredential>>,
+) {
+  const access = await authorize()
+  if (access.exitCode !== 0) return playbackDenied(access.output.error)
+  const allowed = await engine.run(childMayPlay(attendees, film))
+  if (allowed.exitCode !== 0) return result(allowed)
+  return allowed.output ? access : response({ error: 'age_rating' }, 403)
+}
+
 async function resolvePlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -1919,8 +1939,8 @@ async function resolvePlayback(
       playbackCredential(household, attendees, token, session),
       owner ? { owner: owner.person } : undefined,
     )
-  const access = await authorizePlayback()
-  if (access.exitCode !== 0) return playbackDenied(access.output.error)
+  const access = await allowedPlayback(engine, request, authorizePlayback)
+  if (access instanceof Response) return access
   const options = playbackSources(request, request.quality)
   if (dynamicSources() && access.output?.torrentio)
     return addonPlayback(
@@ -3213,7 +3233,11 @@ async function discovery(
   const attendees = new Set(group)
   const locked = others.find((p) => p.locked && attendees.has(p.person))
   if (locked) return { locked }
-  const search = discoverySearch(filters)
+  const search = await childSearch(
+    engine,
+    [person, ...group],
+    discoverySearch(filters),
+  )
   const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
   const results = stored
     ? groupResults(stored)
@@ -3250,6 +3274,28 @@ async function discovery(
     groups: discoveryGroups(options, others),
   }
 }
+
+/** `search` with "Classificação até" no higher than the youngest child's
+ * among `people` allows (#1957); L, the strictest, when the ages could not
+ * be read. */
+async function childSearch(
+  engine: Engine,
+  people: readonly string[],
+  search: GallerySearch,
+) {
+  const limit = await engine.run(groupLimit(people))
+  const child =
+    limit.exitCode === 0 ? limit.output : { maxRating: 'L' as const }
+  if (!child) return search
+  const { classificacao } = search
+  const current = classificacao === undefined ? undefined : badge(classificacao)
+  const rating = stricterRating(current, child.maxRating)
+  const value = (rating === 'L' ? 'L' : Number(rating)) as GalleryAgeRating
+  return { ...search, classificacao: value }
+}
+
+const badge = (rating: GalleryAgeRating) =>
+  String(rating) as Parameters<typeof stricterRating>[1]
 
 function discoveryResponse(page: Awaited<ReturnType<typeof discovery>>) {
   if (page === false) return invalid()
@@ -3381,7 +3427,14 @@ export async function sharedCount(
     return null
   const casa = await discoveryAccess(request, person)
   if (!casa) return null
-  if (!filters.grupo) return appGalleryCount(person, discoverySearch(filters))
+  if (!filters.grupo) {
+    const search = await childSearch(
+      appEngine(),
+      [person],
+      discoverySearch(filters),
+    )
+    return appGalleryCount(person, search)
+  }
   const page = await discovery(appEngine(), person, filters, casa)
   return page && 'total' in page ? (page.total ?? null) : null
 }

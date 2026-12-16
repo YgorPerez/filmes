@@ -700,6 +700,7 @@ open class ViewingActivity : Activity() {
                         "addon_unavailable" -> "As fontes de torrent não responderam. Tente novamente."
                         "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
                         "no_source" -> "Nenhuma fonte disponível para este título."
+                        "age_rating" -> "Este título passa da classificação do perfil infantil."
                         else -> if (episode == null) "Não foi possível reproduzir o filme." else "Não foi possível reproduzir o episódio."
                     }
                     sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"

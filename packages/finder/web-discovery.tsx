@@ -10,6 +10,7 @@ import {
 import { ProfilePicker, type Film } from './screens'
 import { homeRows, type HomeRow } from './home'
 import { readLastViewers, rememberedViewers } from './last-viewers'
+import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
 import {
   DiscoveryFilters,
   discoveryStatus,
@@ -107,7 +108,12 @@ function useLastViewers(household: string) {
 }
 
 export function WebProfilePicker<
-  T extends { person: string; name: string; locked?: boolean },
+  T extends {
+    person: string
+    name: string
+    locked?: boolean
+    child?: Profile['child']
+  },
 >({
   household,
   profiles,
@@ -158,6 +164,7 @@ export function WebProfilePicker<
               <span aria-hidden="true">{avatar(profile)}</span>
               {name}
               {locked ? ' · PIN' : ''}
+              {profile.child && <ChildBadge rating={profile.child.maxRating} />}
               {selected && <span aria-hidden="true">✓</span>}
             </>
           )
@@ -216,10 +223,23 @@ export function WebProfilePicker<
 
 type HomeFilm = Film & { position?: number; trailer?: string | null }
 
+/** "Infantil" by a child's name (#1957); on the picker the reader also
+ * hears her limit. */
+function ChildBadge({ rating }: { rating?: string }) {
+  return (
+    <span className="rounded-sm bg-mark px-2 text-overline text-on-mark">
+      {CHILD_BADGE}
+      {rating && (
+        <span className="sr-only">, classificação {ratingWords(rating)}</span>
+      )}
+    </span>
+  )
+}
+
 type Selection = {
   chooser: string
   session: string
-  viewers: readonly { person: string; name: string }[]
+  viewers: readonly Pick<Profile, 'person' | 'name' | 'child'>[]
   shelves: readonly { slug: string; title: string; films: readonly Film[] }[]
   /** The home's progress and, in a group, its recommendation (#1953). */
   home?: { unfinished?: readonly HomeFilm[]; group?: readonly HomeFilm[] }
@@ -243,6 +263,20 @@ export type HomeProps = {
   href: (id: string) => string
   heading: string
   empty: React.ReactNode
+}
+
+/** The line that says what a child among who watches keeps the Finder to
+ * (#1957); nothing without one. */
+function ChildLimit({ viewers }: { viewers: Selection['viewers'] }) {
+  const rating = childRating(viewers)
+  if (!rating) return null
+  return (
+    <p className="flex flex-wrap items-center gap-2">
+      <ChildBadge />
+      {viewers.length > 1 ? 'Com uma criança no grupo, só' : 'Só'} títulos com
+      classificação {ratingWords(rating)}.
+    </p>
+  )
 }
 
 type BrowserProps = {
@@ -326,6 +360,7 @@ export function createWebDiscovery({
           {back(path, page ? 'Voltar a Explorar' : 'Voltar às sugestões')}
           <Detail item={item} />
           <p>Quem está assistindo? {names}</p>
+          <ChildLimit viewers={viewers} />
           {play(item)}
         </>
       )
@@ -355,20 +390,27 @@ export function createWebDiscovery({
         </>
       )
     return (
-      <Home
-        rows={homeRows({ shelves, unfinished, group })}
-        href={(id) => path + '&filme=' + id}
-        heading={
-          session ? 'Sugestões para ' + names : 'Prateleiras de ' + names
-        }
-        empty={
-          <p>
-            {session
-              ? 'Não encontramos filmes para este grupo.'
-              : 'Ainda não há Prateleiras para este perfil.'}
-          </p>
-        }
-      />
+      <>
+        {childRating(viewers) && (
+          <div className="px-4 pb-4 sm:px-8 lg:px-12">
+            <ChildLimit viewers={viewers} />
+          </div>
+        )}
+        <Home
+          rows={homeRows({ shelves, unfinished, group })}
+          href={(id) => path + '&filme=' + id}
+          heading={
+            session ? 'Sugestões para ' + names : 'Prateleiras de ' + names
+          }
+          empty={
+            <p>
+              {session
+                ? 'Não encontramos filmes para este grupo.'
+                : 'Ainda não há Prateleiras para este perfil.'}
+            </p>
+          }
+        />
+      </>
     )
   }
 
