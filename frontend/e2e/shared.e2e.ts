@@ -178,6 +178,18 @@ async function signInDevice(
   return profiles
 }
 
+/** The Finder is the room with the lights down on a light device too, as
+ * on the phone and the TV (#1949); the sign-in page before it is not. */
+async function expectDarkRoom(page: Page) {
+  await expect(
+    page.getByRole('heading', { name: 'Quem está assistindo?' }),
+  ).toHaveCSS('color', 'rgb(246, 239, 242)')
+  await expect(page.locator('[data-theme="dark"]').first()).toHaveCSS(
+    'background-color',
+    'rgb(19, 12, 16)',
+  )
+}
+
 async function openCasaLogin(page: Page, info: TestInfo, identifier: string) {
   await page.goto('/entrar')
   await page.getByRole('link', { name: 'Entrar com uma Casa' }).click()
@@ -206,15 +218,7 @@ test(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
     ).toBeVisible()
     await snap(page, info, 'profiles')
-    // The Finder is the room with the lights down on a light device too, as
-    // on the phone and the TV (#1949); the sign-in page before it is not.
-    await expect(
-      page.getByRole('heading', { name: 'Quem está assistindo?' }),
-    ).toHaveCSS('color', 'rgb(246, 239, 242)')
-    await expect(page.locator('[data-theme="dark"]').first()).toHaveCSS(
-      'background-color',
-      'rgb(19, 12, 16)',
-    )
+    await expectDarkRoom(page)
     await checkProfileShelves(page, info)
     await expect(
       page.getByRole('heading', { name: 'Quem está assistindo?' }),
