@@ -145,6 +145,7 @@ export function RatingStrip({
   title,
   value,
   onRate,
+  onSeen,
   onSkip,
   onDetails,
   onClose,
@@ -154,6 +155,8 @@ export function RatingStrip({
   /** What the draft holds for the film already. */
   value?: number | 'seen'
   onRate: (rating: number) => void
+  /** "Vi sem nota", in the rating mode (#1977). */
+  onSeen?: () => void
   /** "Não vi", in the rating mode. */
   onSkip?: () => void
   /** Opens this film's full sheet from Dar notas. */
@@ -180,6 +183,13 @@ export function RatingStrip({
       </div>
       {onSkip && (
         <div className="flex flex-wrap gap-xs">
+          {onSeen && (
+            <Option
+              label={GALLERY_RATING.seenNoRating}
+              pressed={value === 'seen'}
+              onClick={onSeen}
+            />
+          )}
           <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
         </div>
       )}

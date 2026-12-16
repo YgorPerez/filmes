@@ -352,7 +352,7 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   // address is a plain 404.
   await expect(
     page.getByRole('link', { name: `Avaliar o que ${name} já viu` }).first(),
-  ).toHaveAttribute('href', `/galeria/avaliar?pessoa=${slug}`)
+  ).toHaveAttribute('href', `/explorar?avaliar=1&pessoa=${slug}`)
   await expect(
     page.getByRole('link', { name: `Trazer o histórico de ${name}` }),
   ).toHaveCount(0)

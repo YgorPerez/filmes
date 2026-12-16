@@ -161,13 +161,13 @@ describe('sessions', () => {
       expect(search).toEqual({ sagas: 'sim', pessoa: 'teo', q: 'cais' })
       expect(ratingModeSearch({ sagas: 'nao' })).toEqual({})
       expect(ratingModeHref({ pessoa: 'teo', sagas: 'sim' })).toBe(
-        '/galeria/avaliar?pessoa=teo&sagas=sim',
+        '/explorar?avaliar=1&pessoa=teo&sagas=sim',
       )
     })
   })
 
   describe('the mode switch (#1803)', () => {
-    it('takes Explorar to Dar notas with every filter but Já vi and Onde assistir', () => {
+    it('takes Explorar to Dar notas with Já vi and Onde assistir', () => {
       expect(
         rateModeHref({
           q: 'cais',
@@ -181,7 +181,7 @@ describe('sessions', () => {
           oferta: 'aluguel',
         }),
       ).toBe(
-        '/galeria/avaliar?q=cais&genero=Drama&sem-decada=1990&curadoria=criterion&ordem=nota',
+        '/explorar?avaliar=1&q=cais&genero=Drama&sem-decada=1990&servico=8&sem-servico=337&curadoria=criterion&oferta=aluguel&visto=sim&ordem=nota',
       )
     })
 

@@ -1,3 +1,9 @@
+import { SagaPicker } from '#/ui/film-lookup'
+import { useOwnerSagas } from '#/ui/my-taste-queries'
+import { useState } from 'react'
+import { GalleryRatingScreen } from '#/ui/ratings'
+import { useListPages } from '#/ui/social-queries'
+import { useLeaveQuestion } from '#/ui/mutation-submit'
 import { useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
@@ -7,10 +13,12 @@ import {
 } from '@tanstack/react-router'
 import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
-import { gallerySearch } from '#/content/gallery-search'
+import { exploreSearch } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/social-queries'
 import { GalleryScreen } from '#/ui/gallery'
 import {
+  ratingModeQuery,
+  GALLERY_RATING,
   galleryQuery,
   galleryViewOf,
   nominationSessionsQuery,
@@ -31,9 +39,13 @@ import { pendingShape } from '#/ui/page-pending'
 // her Casas has Serviços (#1419).
 
 export const Route = createFileRoute('/_owner/explorar')({
-  validateSearch: gallerySearch,
+  validateSearch: exploreSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ deps, context: { queryClient }, cause }) => {
+    if (deps.avaliar) {
+      await queryClient.ensureInfiniteQueryData(ratingModeQuery(deps))
+      return { arrivals: await arrivalsTab(queryClient) }
+    }
     const query = galleryQuery(deps)
     if (
       cause !== 'stay' &&
@@ -70,6 +82,14 @@ declare module '@tanstack/react-router' {
 }
 
 function ExploreRoute() {
+  const search = Route.useSearch()
+  return search.avaliar ? (
+    <RatingModeRoute key={search.pessoa} />
+  ) : (
+    <CatalogRoute />
+  )
+}
+function CatalogRoute() {
   const router = useRouter()
   const film = useLocation({ select: (location) => location.state.searchFilm })
   const search = Route.useSearch()
@@ -102,6 +122,50 @@ function ExploreRoute() {
       sendSeen={postSeen}
       sendWatchlist={postWatchlist}
       onSearch={(next, replace) => navigate({ search: next, replace })}
+    />
+  )
+}
+function RatingModeRoute() {
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const list = useListPages(ratingModeQuery(search))
+  // Leaving by one of the app's links with a draft asks first (#968); a
+  // filter stays on this page and keeps the draft.
+  const onUnsaved = useLeaveQuestion(
+    GALLERY_RATING.leave,
+    (next) => String(next.avaliar) !== '1' || next.pessoa !== search.pessoa,
+  )
+  const first = list.pages[0] ?? { kind: 'unavailable' as const }
+  // The opened saga's films, counted in the Pronto bar (#1513).
+  const [sagaPending, setSagaPending] = useState(0)
+  const sagas = useOwnerSagas(
+    first.kind === 'page' && !first.self ? first.person : undefined,
+  )
+  return (
+    <GalleryRatingScreen
+      arrivals={Route.useLoaderData().arrivals}
+      view={first}
+      gallery={galleryViewOf(
+        list.pages.map((page) => (page?.kind === 'page' ? page.gallery : null)),
+      )}
+      more={list}
+      search={search}
+      onSearch={(next, replace) =>
+        navigate({ search: { ...next, avaliar: 1 }, replace })
+      }
+      onUnsaved={onUnsaved}
+      sagas={
+        first.kind === 'page' && (
+          <SagaPicker
+            key={first.person}
+            {...sagas}
+            name={first.self ? undefined : first.name}
+            stayOnPage
+            onPending={setSagaPending}
+          />
+        )
+      }
+      sagaPending={sagaPending}
     />
   )
 }

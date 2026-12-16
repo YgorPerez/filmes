@@ -945,8 +945,6 @@ function PlainFilters({
   )
 }
 
-const asItIs = (draft: GallerySearch) => draft
-
 /** A chip's words for a filter that is no list's value (#1102). */
 function chipLabel(
   key: OtherFilter,
@@ -976,7 +974,7 @@ function listChipLabel(
 ) {
   switch (key) {
     case 'visto':
-      return search.visto === 'sim' ? GALLERY.seenYes : GALLERY.seenNo
+      return GALLERY.seenChip(search.visto === 'sim')
     case 'lista_id':
       return GALLERY.filmList
     case 'lista':
@@ -1112,9 +1110,6 @@ type GalleryFilterBarProps = {
   marks?: boolean
   /** The shelves are on the page, "Os 250 de maior nota" with them. */
   shelves?: boolean
-  /** What the count asks about a draft: the rating mode's "não vi". A
-   * module's function, so the count is not asked again each render. */
-  countOf?: (draft: GallerySearch) => GallerySearch
   noun?: { one: string; many: string; none?: string }
   /** Explorar's bar (#1478): Mais filtros first (#1558), which opens the
    * sheet in the middle with everything else, then the five quick chips. */
@@ -1186,7 +1181,9 @@ export function GalleryFilterBar(props: GalleryFilterBarProps): ReactNode {
       onFound={learn}
       noun={noun}
       on={filtersOn}
-      others={(applied) => otherChips(applied, options.topRated.size, quick)}
+      others={(applied) =>
+        otherChips(applied, options.topRated.size, quick && !props.person)
+      }
       extra={(draft, set) => (
         <>
           <Extras search={draft} set={set} marks={flags} />
@@ -1204,7 +1201,6 @@ function useGalleryFilters({
   shelves = false,
   quick = false,
   person,
-  countOf = asItIs,
 }: GalleryFilterBarProps) {
   const { learned, learn } = useLearned(galleryListState(search))
   const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
@@ -1227,9 +1223,9 @@ function useGalleryFilters({
   const count = useCallback(
     (draft: GallerySearch) =>
       readGalleryCount({
-        data: { search: countOf(draft), ...(person && { pessoa: person }) },
+        data: { search: draft, ...(person && { pessoa: person }) },
       }),
-    [person, countOf],
+    [person],
   )
   return { flags, groupsOf, namedOf, learn, count }
 }
@@ -2164,7 +2160,7 @@ function SortCaption({
 }
 
 /** What the engine said about the filters: the streaming one off. */
-function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
+export function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
   if (warnings.length === 0) return null
   return (
     <p role="status" className="font-ui text-caption text-fg-2">
@@ -2441,11 +2437,12 @@ function Results({
   )
 }
 
-function ResultsHeader({
+export function ResultsHeader({
+  hrefOf,
   gallery,
   search,
   go,
-}: Pick<ResultsProps, 'gallery' | 'search' | 'go'>) {
+}: Pick<ResultsProps, 'gallery' | 'search' | 'go'> & { hrefOf?: HrefOf }) {
   /* The count, and Ordenar at the end
           of the line (#1558), the chips' row above kept to the filters.
           Positioned: on the phone, Ordenar's menu spans this line. */
@@ -2461,7 +2458,7 @@ function ResultsHeader({
           </p>
         )}
         <div className="ml-auto min-w-0">
-          <GallerySortMenu search={search} go={go} end />
+          <GallerySortMenu search={search} go={go} hrefOf={hrefOf} end />
         </div>
       </div>
       <SortCaption gallery={gallery} search={search} />
@@ -2472,9 +2469,11 @@ function ResultsHeader({
 /** "Filmes" and "Séries" (#531): links to the same filters of the other
  * kind, from the first page; the page's own is the current one. */
 function KindSwitch({
+  hrefOf = galleryHref,
   search,
   go,
 }: {
+  hrefOf?: HrefOf
   search: GallerySearch
   go?: (next: GallerySearch) => void
 }) {
@@ -2485,14 +2484,14 @@ function KindSwitch({
   const targets = new Map(
     kinds.map(([, tipo]) => {
       const next = { ...search, tipo }
-      return [galleryHref(next), gallerySearch(next)] as const
+      return [hrefOf(next), gallerySearch(next)] as const
     }),
   )
   return (
     <SegmentedLinks
       label={GALLERY.kinds}
       options={kinds.map(([label, tipo]) => ({
-        href: galleryHref({ ...search, tipo }),
+        href: hrefOf({ ...search, tipo }),
         label,
         current: search.tipo === tipo,
       }))}
@@ -2530,12 +2529,19 @@ function CatalogTabs({
   )
 }
 
-function CatalogFilters({
+export function CatalogFilters({
+  rating,
   gallery,
   search,
   onSearch,
   arrivals,
 }: {
+  rating?: {
+    person: string
+    keep: Record<string, string>
+    hrefOf: HrefOf
+    lead: LeadShelf
+  }
   gallery: GalleryView
   search: GallerySearch
   onSearch: ((next: GallerySearch, replace?: boolean) => void) | undefined
@@ -2543,42 +2549,54 @@ function CatalogFilters({
 }) {
   return (
     <>
-      <CatalogTabs search={search} arrivals={arrivals} />
+      {!rating && <CatalogTabs search={search} arrivals={arrivals} />}
       {/* The search and Filmes · Séries on one row, also on the phone
           (#1599), so the first posters come into the first half of the
           screen. */}
-      <div className="flex items-end gap-2 min-[900px]:gap-4">
-        <GalleryTitleSearch
-          search={search}
-          go={onSearch && ((next) => onSearch(next, true))}
-        />
-        <div className="w-40 shrink-0 min-[900px]:w-64">
-          <KindSwitch search={search} go={onSearch} />
+      {!rating?.lead.current && (
+        <div className="flex items-end gap-2 min-[900px]:gap-4">
+          <GalleryTitleSearch
+            hrefOf={rating?.hrefOf}
+            search={search}
+            go={onSearch && ((next) => onSearch(next, true))}
+          />
+          <div className="w-40 shrink-0 min-[900px]:w-64">
+            <KindSwitch hrefOf={rating?.hrefOf} search={search} go={onSearch} />
+          </div>
         </div>
-      </div>
+      )}
       {/* The prizes and lists are of films: none under Séries (#1043). */}
       {search.tipo !== 'serie' && (
         <GalleryShelves
+          hrefOf={rating?.hrefOf}
+          lead={rating?.lead}
           search={search}
           topRated={gallery.options.topRated.size}
           go={onSearch}
         />
       )}
-      <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
-        <GalleryFilterBar
-          options={gallery.options}
-          search={search}
-          keep={searchOnly(search) as Record<string, string>}
-          onSearch={onSearch}
-          shelves={search.tipo !== 'serie'}
-          quick
-          noun={
-            search.tipo === 'serie'
-              ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-              : undefined
-          }
-        />
-      </div>
+      {!rating?.lead.current && (
+        <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
+          <GalleryFilterBar
+            options={gallery.options}
+            search={search}
+            keep={{
+              ...(searchOnly(search) as Record<string, string>),
+              ...rating?.keep,
+            }}
+            person={rating?.person}
+            hrefOf={rating?.hrefOf}
+            onSearch={onSearch}
+            shelves={search.tipo !== 'serie'}
+            quick
+            noun={
+              search.tipo === 'serie'
+                ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+                : undefined
+            }
+          />
+        </div>
+      )}
     </>
   )
 }
