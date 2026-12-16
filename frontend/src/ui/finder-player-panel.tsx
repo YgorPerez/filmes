@@ -1,9 +1,10 @@
 import { useId, type ReactNode } from 'react'
+import { SpinnerIcon } from '@videojs/react/icons'
 import { InlineIcon } from './ds/icons'
 import './finder-player.css'
 
-// The player's side panel (#1939, map #1932): audio, subtitles and source in one column at the right of the picture,
-// as on the Android player. It sits inside the player's container, so it stays on screen in fullscreen. It only draws:
+// The player's side panel (#1939, map #1932): what a button of the bottom row opens (#1972), in one column at the right
+// of the picture, as on the Android player: audio and subtitles, the details, or the options (source and speed). It sits inside the player's container, so it stays on screen in fullscreen. It only draws:
 // the skin hands it the choices and what each one does.
 
 export type PanelChoice = {
@@ -61,11 +62,13 @@ function Group({ group, disabled }: { group: PanelGroup; disabled: boolean }) {
 }
 
 export function PlayerPanel({
+  title,
   groups,
   busy = false,
   onClose,
   footer,
 }: {
+  title: string
   groups: readonly PanelGroup[]
   /** A source is loading: the choices wait for it. */
   busy?: boolean
@@ -86,7 +89,7 @@ export function PlayerPanel({
     >
       <div className="flex items-center justify-between">
         <h2 id={heading} className="text-title-m">
-          Áudio, legendas e fonte
+          {title}
         </h2>
         <button
           type="button"
@@ -118,14 +121,71 @@ export function PauseScreen({
   synopsis?: string | null
 }) {
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-center bg-scrim p-6 text-fg sm:p-12">
+    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-center bg-scrim p-6 text-fg @lg:p-12">
       <div className="flex max-w-[36rem] flex-col gap-2">
         <p className="text-caption text-fg-2">Você está assistindo</p>
-        <p className="text-title-l sm:text-display">{title}</p>
+        <p className="text-title-l @lg:text-display">{title}</p>
         {episode && <p className="text-title-s">{episode}</p>}
         {synopsis && (
           <p className="line-clamp-4 text-body-m text-fg-2">{synopsis}</p>
         )}
+      </div>
+    </div>
+  )
+}
+
+/** The film or episode, as the Detalhes panel tells it. */
+export function FilmFacts({
+  title,
+  episode,
+  facts,
+  synopsis,
+}: {
+  title: string
+  episode?: string
+  facts: readonly (string | number | null | undefined)[]
+  synopsis?: string | null
+}) {
+  const line = facts.filter(Boolean).join(' · ')
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-title-m">{title}</p>
+      {episode && <p className="text-title-s">{episode}</p>}
+      {line && <p className="text-caption text-fg-2">{line}</p>}
+      {synopsis && <p className="text-body-m text-fg-2">{synopsis}</p>}
+    </div>
+  )
+}
+
+/** While a source starts (#1972): the film's backdrop, dimmed, its title, a
+ * spinner in the accent and the real step, "Procurando fonte", "Conectando"
+ * or "Carregando 42%". */
+export function LoadingScreen({
+  title,
+  backdrop,
+  step,
+}: {
+  title?: string
+  backdrop?: string | null
+  step: string
+}) {
+  return (
+    <div className="absolute inset-0 z-20 grid place-items-center overflow-hidden bg-canvas text-fg">
+      {backdrop && (
+        <img
+          src={backdrop}
+          alt=""
+          className="absolute inset-0 size-full object-cover opacity-30"
+        />
+      )}
+      <div className="relative flex max-w-full flex-col items-center gap-3 px-3 text-center">
+        {title && (
+          <p className="line-clamp-4 text-title-m @lg:text-display">{title}</p>
+        )}
+        <SpinnerIcon className="size-12 animate-spin text-brand" />
+        <p role="status" className="text-body-m text-fg-2 tabular-nums">
+          {step}
+        </p>
       </div>
     </div>
   )

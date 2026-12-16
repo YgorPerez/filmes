@@ -2234,7 +2234,7 @@ function FilmPlayback({
       key={page.id}
       fullWidth={fullWidth}
       film={page.id}
-      details={page}
+      details={{ ...page, backdrop: page.details.backdrop }}
       person={viewer.person}
       {...viewer.playbackPosition}
     />

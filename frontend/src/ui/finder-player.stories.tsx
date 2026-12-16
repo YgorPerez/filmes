@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import FinderPlayer from './finder-player'
 import {
+  FilmFacts,
+  LoadingScreen,
   PauseScreen,
   PlayerPanel,
   type PanelGroup,
@@ -8,8 +10,8 @@ import {
 import { dark } from './ds/theme-decorators'
 import type { usePlayer } from '@filmes/finder/web-player'
 
-// The skin with no media behind it (the controls, the bar and the side panel's button, as before a source loads), then
-// the side panel and the pause screen on their own.
+// The skin with no media behind it (top bar, middle and bottom row, as when a file fails to load), the loading screen at
+// each step, then the side panels and the pause screen on their own.
 
 const idle = () => undefined
 const player = {
@@ -60,9 +62,27 @@ export const Film: StoryObj<typeof meta> = {
   args: { episode: undefined, details: { title: 'Sal e Ferrugem' } },
 }
 
+/** Before a source: the server is still looking for one. */
+export const Searching: StoryObj<typeof meta> = {
+  args: { source: undefined },
+}
+
+/** The source answered and its first seconds are arriving. */
+export const Loading: StoryObj<typeof meta> = {
+  decorators: [
+    dark,
+    (Story: () => React.ReactNode) => (
+      <div className="relative aspect-video w-full overflow-hidden rounded-md">
+        <Story />
+      </div>
+    ),
+  ],
+  render: () => <LoadingScreen title="Vila Serena" step="Carregando 42%" />,
+}
+
 const choose = () => undefined
 
-const groups: PanelGroup[] = [
+const tracks: PanelGroup[] = [
   {
     label: 'Áudio',
     value: 'pt',
@@ -84,12 +104,25 @@ const groups: PanelGroup[] = [
     empty: '',
     choose,
   },
+]
+
+const options: PanelGroup[] = [
   {
     label: 'Fonte',
     value: '1',
     choices: [
       { value: '1', label: 'Fonte 1', note: 'em reprodução' },
       { value: '2', label: 'Fonte 2' },
+    ],
+    empty: '',
+    choose,
+  },
+  {
+    label: 'Velocidade',
+    value: '1',
+    choices: [
+      { value: '1', label: 'Normal' },
+      { value: '1.5', label: '1,5×' },
     ],
     empty: '',
     choose,
@@ -108,7 +141,35 @@ const frame = [
 
 export const Panel: StoryObj<typeof meta> = {
   decorators: frame,
-  render: () => <PlayerPanel groups={groups} onClose={choose} />,
+  render: () => (
+    <PlayerPanel title="Áudio e legendas" groups={tracks} onClose={choose} />
+  ),
+}
+
+export const Options: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel title="Opções" groups={options} onClose={choose} />
+  ),
+}
+
+export const Details: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Detalhes"
+      groups={[]}
+      onClose={choose}
+      footer={
+        <FilmFacts
+          title="Vila Serena"
+          episode="T1E2 · A volta"
+          facts={[2019, '45 min', 'Drama']}
+          synopsis="Na cidade pequena, a chegada de uma família muda o verão."
+        />
+      }
+    />
+  ),
 }
 
 /** A browser that lists no audio track and a source with no subtitle. */
@@ -116,6 +177,7 @@ export const PanelEmpty: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel
+      title="Áudio e legendas"
       onClose={choose}
       groups={[
         {
