@@ -154,9 +154,10 @@ test('Casa controls ask this TV and follow its actual position', async ({
     tv.send({ ...state, playing: false, sample: 2 })
     await panel.getByRole('button', { name: 'Avançar 10 s' }).click()
     expect(await tv.next()).toMatchObject({ type: 'seek', position: 13100 })
-    tv.send({ ...state, playing: false, position: 12500, sample: 3 })
+    tv.send({ ...state, playing: false, position: 12500, sample: 3, source: 3 })
     await expect(panel).toContainText('0:12')
     await snap(page, info, 'remote', panel)
+    await expect(panel).toContainText('Fonte 3')
     await panel.getByRole('button', { name: 'Reproduzir' }).click()
     expect(await tv.next()).toMatchObject({ type: 'play' })
     await page.request.post('/auth/logout', { headers: { origin: baseURL! } })
@@ -632,6 +633,7 @@ async function expectPhonePlayback(
       attendees: ['bruno'],
       film,
       qualities: true,
+      sources: true,
       resolution: 96,
     },
   })
@@ -639,6 +641,8 @@ async function expectPhonePlayback(
   const playback = (await source.json()) as { url: string }
   expect(playback).toMatchObject({
     qualities: [48, 96],
+    sources: [1, 2],
+    next: 2,
     resolution: 96,
   })
   const clip = await request.get(playback.url, {

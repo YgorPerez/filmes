@@ -108,8 +108,11 @@ class PlaybackTest {
                 assertEquals(playing, media.playWhenReady)
                 assertEquals(if (attempt == 0) 0L else 12345L, media.currentPosition)
                 media.seekTo(12345L)
-                media.playWhenReady = !playing
-                playback.remember(media)
+                val current = LivePlayer(media, "tt9050701", attempt + 1, source = attempt + 2)
+                val frame = current.state()
+                assertEquals(attempt + 2, frame.getInt("source"))
+                current.applyCommand(frame.put("type", if (playing) "pause" else "play"))
+                playback.remember(current)
             } finally {
                 media.release()
             }

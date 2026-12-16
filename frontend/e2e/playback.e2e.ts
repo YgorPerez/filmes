@@ -69,6 +69,58 @@ test('a search link opens the ficha and a failed source advances to the next aut
     .toBeGreaterThan(0)
 })
 
+test('switching sources keeps a paused film, its subtitles and one viewing', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/assistida'))
+      reports.push(request.method())
+  })
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect(page.getByRole('button', { name: 'Pular nota' })).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.textTracks[1]!.mode = 'disabled'
+    v.textTracks[0]!.mode = 'showing'
+  })
+  await snap(page, info, 'before-choice', video.locator('..'))
+  await page.getByText('Trocar fonte', { exact: true }).click()
+  const choice = page.getByRole('button', { name: 'Fonte 2' })
+  await expect(choice).toBeVisible()
+  await snap(page, info, 'choices', video.locator('..'))
+  await choice.click()
+  await expect(choice).toHaveCount(0)
+  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
+    .toBe('showing')
+  expect(reports).toHaveLength(1)
+  await snap(page, info, 'switched', video.locator('..'))
+})
+
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
   page,
 }, info) => {
@@ -225,7 +277,7 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   ).toBeVisible()
 })
 
-test('a manual switch at the last working source does not offer handoff', async ({
+test('a failed manual switch keeps the working source without handoff', async ({
   page,
 }) => {
   await loginAsBruno(page)
@@ -234,18 +286,23 @@ test('a manual switch at the last working source does not offer handoff', async 
   await reactHydrated(start)
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
-  for (const height of [48, 96]) {
-    await expect
-      .poll(() =>
-        video.evaluate((v: HTMLVideoElement) =>
-          !v.paused && v.currentTime > 0 ? v.videoHeight : 0,
-        ),
-      )
-      .toBe(height)
-    await page.getByRole('button', { name: 'Trocar fonte' }).click()
-  }
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await page.route(
+    '**/api/tv/resolver',
+    (route) => route.fulfill({ status: 404 }),
+    { times: 1 },
+  )
+  await page.getByText('Trocar fonte', { exact: true }).click()
+  const choice = page.getByRole('button', { name: 'Fonte 2' })
+  await choice.click()
   await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
+  await expect(video).toHaveJSProperty('paused', false)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  await choice.click()
+  await expect(video).toHaveJSProperty('videoHeight', 96)
 })
 
 async function failBothSources(page: Page) {
@@ -268,7 +325,9 @@ test.describe('Android fallback', () => {
   }, info) => {
     await loginAsBruno(page)
     await page.goto('/filme/tt9000101')
-    const start = page.getByRole('button', { name: 'Reproduzir filme' })
+    const start = page.getByRole('button', {
+      name: /^(Reproduzir filme|Continuar de )/u,
+    })
     await reactHydrated(start)
     const attempts = await failBothSources(page)
     await start.click()
@@ -343,6 +402,147 @@ for (const [device, agent] of [
   })
 }
 
+test('a media error after playback keeps the pause and manual subtitles', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 13
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[1]?.mode))
+    .toBe('showing')
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    const changed = new Promise<void>((resolve) =>
+      v.textTracks.addEventListener('change', () => resolve(), { once: true }),
+    )
+    v.textTracks[1]!.mode = 'disabled'
+    v.textTracks[0]!.mode = 'showing'
+    await changed
+    v.src = 'data:video/webm,broken'
+  })
+  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => [
+        v.paused,
+        v.currentTime,
+        v.textTracks[0]?.mode,
+      ]),
+    )
+    .toEqual([true, 13, 'showing'])
+})
+
+function playbackTracks(page: Page) {
+  const video = page.getByLabel('Reprodução do filme')
+  async function switchSource(name: string) {
+    await page.getByText('Trocar fonte', { exact: true }).click()
+    const choice = page.getByRole('button', { name })
+    await choice.click()
+    await expect(choice).toHaveCount(0)
+    await expect(page.getByText(name, { exact: true })).toBeVisible()
+  }
+  async function addSubtitles() {
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+      .toBeGreaterThan(0)
+    await switchAudio('en')
+    return video.evaluate(async (v: HTMLVideoElement) => {
+      v.pause()
+      const changed = new Promise<void>((resolve) =>
+        v.textTracks.addEventListener('change', () => resolve(), {
+          once: true,
+        }),
+      )
+      const track = v.addTextTrack('subtitles', 'Português', 'pt-BR')
+      await changed
+      return track.mode
+    })
+  }
+  function switchAudio(code: string) {
+    return video.evaluate((v: HTMLVideoElement, language) => {
+      const audio = (
+        v as HTMLVideoElement & {
+          audioTracks: EventTarget &
+            ArrayLike<{ language: string; enabled: boolean }>
+        }
+      ).audioTracks
+      for (const track of Array.from(audio))
+        track.enabled = track.language === language
+      audio.dispatchEvent(new Event('change'))
+      return v.textTracks[0]?.mode
+    }, code)
+  }
+  return { switchSource, switchAudio, addSubtitles }
+}
+
+test('automatic subtitles follow audio across sources until manually enabled or disabled', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const lists = new WeakMap<HTMLVideoElement, EventTarget>()
+    Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
+      get(this: HTMLVideoElement) {
+        if (!lists.has(this))
+          lists.set(
+            this,
+            Object.assign(new EventTarget(), {
+              length: 2,
+              0: { language: 'en', enabled: true },
+              1: { language: 'pt', enabled: false },
+            }),
+          )
+        return lists.get(this)
+      },
+    })
+  })
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /Reproduzir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  const { switchSource, switchAudio, addSubtitles } = playbackTracks(page)
+  expect(await addSubtitles()).toBe('showing')
+  await switchSource('Fonte 2')
+  expect(await addSubtitles()).toBe('showing')
+  expect(await switchAudio('pt')).toBe('disabled')
+  expect(await switchAudio('en')).toBe('showing')
+  expect(await switchAudio('pt')).toBe('disabled')
+  for (const mode of ['showing', 'disabled'] as const) {
+    await video.evaluate(async (v: HTMLVideoElement, choice) => {
+      const changed = new Promise<void>((resolve) =>
+        v.textTracks.addEventListener('change', () => resolve(), {
+          once: true,
+        }),
+      )
+      v.textTracks[0]!.mode = choice
+      await changed
+    }, mode)
+    expect(await switchAudio('en')).toBe(mode)
+    expect(await switchAudio('pt')).toBe(mode)
+  }
+  await switchSource('Fonte 1')
+  expect(await addSubtitles()).toBe('disabled')
+})
+
 test('a search result leads to a playable episode on the series ficha', async ({
   page,
 }, info) => {
@@ -371,6 +571,17 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
+  await expect(season.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await season.getByText('Trocar fonte', { exact: true }).click()
+  const firstSource = season.getByRole('button', { name: 'Fonte 1' })
+  await firstSource.click()
+  await expect(firstSource).toHaveCount(0)
+  await expect(season.getByText('Fonte 1', { exact: true })).toBeVisible()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThan(0)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
   await snap(page, info, 'episode', season)
   const reports: string[] = []
   page.on('request', (request) => {

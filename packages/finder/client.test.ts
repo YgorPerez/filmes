@@ -468,6 +468,16 @@ await test('warm links supersede cold links and survive pairing until profile se
   close()
 })
 
+await test('a controller shows only the prepared source reported by the TV', async () => {
+  const { playbackStatus } = await import('./live.ts')
+  const state = { playing: false, position: 12000, duration: 60000 }
+  assert.equal(playbackStatus(state), 'Em pausa · 0:12 / 1:00')
+  assert.equal(
+    playbackStatus({ ...state, source: 3 }),
+    'Em pausa · 0:12 / 1:00 · Fonte 3',
+  )
+})
+
 await test('discovery combines genres, excludes one and clears the query for a fresh page', async () => {
   const { DiscoveryFilters } = await import('./discovery.ts')
   const groups = [

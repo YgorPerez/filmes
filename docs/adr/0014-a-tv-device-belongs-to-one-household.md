@@ -83,9 +83,15 @@ The shared screens in `@filmes/finder/screens` take platform renderers for the f
 
 ## Personal web playback (#1849, map #1843)
 
-The film page and the search sheet show a start or resume action to a member with a configured film. Only an explicit play request resolves a link. On media failure or manual switching, the browser sends the previous response's `next` as `from` and keeps the playhead. Native track selection depends on the browser exposing the corresponding audio and text tracks.
+The film page and the search sheet show a start or resume action to a member with a configured film. Only an explicit play request resolves a link. On media failure the browser sends the previous response's `next` as `from` and keeps the playhead. Native track selection depends on the browser exposing the corresponding audio and text tracks.
 
 A same-origin personal session can post `posicao` and `assistida` with the Casa slug in `household`, for its own Pessoa only. Membership is checked inside each write. The browser uses the TV's existing per-day viewing and its scale, reporting past 90% (#1816) and reusing the returned day when the viewer chooses a rating. An Authorization header always selects the device path.
+
+## Source choice (#1855, map #1843)
+
+With `sources: true`, the resolver includes `sources`, the one-based numbers of eligible entries in the same Casa and title (including episode coordinates). These are the same numbers as `next`, so a skipped entry can leave a gap. The provider or local decoder may still fail to play an eligible file. Only the resolved entry carries a URL.
+
+A choice of N sends `from: N - 1`. A media error sends `from: next` and exhaustion leaves the choices available for retry. Resolution checks permissions again. The prepared TV player reports its actual number as `source` with the new generation, never a URL or a provider id. This number is independent of picture resolution and is local to that title on that receiver.
 
 ## Shared Android access (#1846)
 

@@ -143,22 +143,34 @@ class DownloadTest {
         assertTrue(store.profiles().isEmpty())
     }
 
+    class OfflinePhone : ViewingActivity() {
+        override fun requestSource(body: org.json.JSONObject, done: (org.json.JSONObject?) -> Unit) {
+            fail("Local playback must never resolve a remote source")
+        }
+    }
+
     @Test fun aYearLaterThePhoneStartsOnlyTheLocalFileWithNoGrant() {
         val store = DownloadStore(app)
         store.save(film, "clip".byteInputStream(), 4) {}
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofDays(365))
-        val intent = android.content.Intent(app, ViewingActivity::class.java)
+        val intent = android.content.Intent(app, OfflinePhone::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9000102"}""")
-        val activity = org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get()
+        val activity = org.robolectric.Robolectric.buildActivity(OfflinePhone::class.java, intent).setup().get()
         assertFalse(activity.isFinishing)
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
         assertEquals(store.file("bruno", film.id)!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
+        assertTrue(content.allViews.none { it is android.widget.Button && it.text.contains("Fonte") })
         shadowOf(video).onPreparedListener.onPrepared(android.media.MediaPlayer())
         video.seekTo(13000)
         activity.finish()
         assertNull(shadowOf(activity).resultIntent)
+        assertTrue(shadowOf(video).onErrorListener.onError(android.media.MediaPlayer(), 1, 0))
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(store.file("bruno", film.id)!!.absolutePath, shadowOf(video).videoPath)
+        assertEquals("Não foi possível reproduzir o filme baixado.",
+            content.allViews.filterIsInstance<android.widget.TextView>().single { it !is android.widget.Button }.text)
     }
 
     @Test fun onlyCompleteFilmsSurviveRestartForTheirProfile() {

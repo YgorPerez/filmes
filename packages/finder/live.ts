@@ -4,6 +4,7 @@ export type Playback = {
   playing: boolean
   position: number
   duration: number
+  source?: number
   nonce: string
 }
 export type RemoteFrame =
@@ -69,4 +70,20 @@ export function playbackButtons(
         ),
     },
   ]
+}
+
+export function playbackStatus({
+  playing,
+  position,
+  duration,
+  source,
+}: Pick<Playback, 'playing' | 'position' | 'duration' | 'source'>) {
+  return (
+    (playing ? 'Em reprodução' : 'Em pausa') +
+    ' · ' +
+    clockText(position) +
+    ' / ' +
+    clockText(duration) +
+    (source ? ' · Fonte ' + source : '')
+  )
 }
