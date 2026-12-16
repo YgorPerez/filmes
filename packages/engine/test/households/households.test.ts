@@ -1253,7 +1253,10 @@ test('Casa browser binds the full group to its own session and saves every posit
   const day = '2026-11-19'
   const report = tvWatched(browser, film, viewers, day, session)
   await f.ok(report)
-  await f.ok(group(789, [2, 2]))
+  const pause = { ...browser, checkpoint: 'pause' }
+  const exit = { ...browser, previous: 'pause' }
+  await f.ok(tvPosition(pause, reversed, film, 789, [2, 2], session))
+  await refuses(f.run(tvPosition(exit, ['vera'], film, 900, [2], '')))
   await f.ok(
     tvWatched(
       browser,
@@ -1272,6 +1275,12 @@ test('Casa browser binds the full group to its own session and saves every posit
     ])
   }
   await f.ok(tvPosition(browser, ['bruno'], film, 0, [3], ''))
+  // Vera still has the pause. Bruno advanced elsewhere, so neither may change.
+  const close = (r: number) =>
+    tvPosition(exit, reversed, film, 900, [2, r], session)
+  await refuses(f.run(close(2)))
+  await refuses(f.run(close(3)))
+  expect(await f.ok(group())).toEqual(saved(789, [3, 4]))
   expect(await asBruno(f, playbackPosition(film))).toBeNull()
 })
 

@@ -1878,6 +1878,18 @@ function positionRevisions(value: unknown) {
   return Array.isArray(value) && value.every(validOffset) ? value : undefined
 }
 
+function positionAccess(
+  access: Parameters<typeof tvPosition>[0],
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  if (typeof access === 'string') return access
+  const { person, attendees, checkpoint, previous } = body
+  if (owner && (person !== owner.person || attendees !== undefined)) return null
+  if (!validCheckpoint(checkpoint) || !validCheckpoint(previous)) return null
+  return { ...access, checkpoint, previous }
+}
+
 async function reportPosition(
   engine: Engine,
   access: Parameters<typeof tvPosition>[0],
@@ -1892,7 +1904,9 @@ async function reportPosition(
   const expected = positionRevisions(revisions)
   if (position !== undefined && !(validOffset(position) && expected))
     return invalid()
-  const report = tvPosition(access, attendees, film, position, expected, target)
+  const source = positionAccess(access, body, owner)
+  if (!source) return invalid()
+  const report = tvPosition(source, attendees, film, position, expected, target)
   return result(
     await engine.run(report, owner ? { owner: owner.person } : undefined),
   )
@@ -1956,19 +1970,7 @@ async function personalPlayback(
     return season !== undefined || episode !== undefined
       ? watchEpisode(engine, body, owner, target)
       : personalWatch(engine, household, film, owner, viewers, day)
-  const access = personalPosition(household, body, owner)
-  return access ? reportPosition(engine, access, body, owner) : invalid()
-}
-
-function personalPosition(
-  household: string,
-  body: Record<string, unknown>,
-  owner: Owner,
-) {
-  const { person, attendees, checkpoint, previous } = body
-  if (person !== owner.person || attendees !== undefined) return null
-  if (!validCheckpoint(checkpoint) || !validCheckpoint(previous)) return null
-  return { household, checkpoint, previous }
+  return reportPosition(engine, { household }, body, owner)
 }
 
 const validCheckpoint = (id: unknown): id is string | undefined =>

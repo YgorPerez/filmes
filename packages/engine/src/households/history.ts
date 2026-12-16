@@ -773,8 +773,11 @@ const viewing = Effect.fnUntraced(function* (
 // A device proves its grant. A personal session only ever speaks for
 // its signed-in member. Recheck membership inside each write transaction.
 type PlaybackAccess =
-  | GroupAccess
-  | { household: string; checkpoint?: string; previous?: string }
+  | string
+  | ((BrowserAccess | { household: string }) & {
+      checkpoint?: string
+      previous?: string
+    })
 
 const groupAccess = (access: PlaybackAccess): access is GroupAccess =>
   typeof access === 'string' || 'browser' in access
@@ -874,19 +877,6 @@ function validPosition(ms: number | undefined, done = false): ms is number {
   )
 }
 
-function matchesRevisions(
-  current: number[],
-  expected: readonly number[] = [],
-  follows = false,
-) {
-  return (
-    current.length === expected.length &&
-    current.every(
-      (r, i) => r === expected[i] || (follows && r === expected[i] + 1),
-    )
-  )
-}
-
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
   access: PlaybackAccess,
@@ -898,9 +888,13 @@ export const tvPosition = Effect.fnUntraced(function* (
 ) {
   const session = typeof selection === 'string' ? selection : undefined
   const target = typeof selection === 'object' ? selection : undefined
-  const personal = groupAccess(access) ? null : access
-  const { checkpoint, previous } = personal ?? {}
   const { episode, completed } = target ?? {}
+  const ids = typeof access === 'string' ? null : access
+  const browser = ids && 'browser' in ids ? ids.browser : undefined
+  const scoped = (id?: string) =>
+    id && digest(JSON.stringify([browser, session, film, episode, id]))
+  const previous = scoped(ids?.previous)
+  const checkpoint = scoped(ids?.checkpoint)
   const { result, due } = yield* (yield* DataStore).transaction(
     { author: ENGINE_AUTHOR, message: 'TV playback position' },
     Effect.fnUntraced(function* (db: Connection) {
@@ -912,12 +906,17 @@ export const tvPosition = Effect.fnUntraced(function* (
       const [first] = saved
       const same = first?.household === h.slug && first.episode === episode
       const start = same ? first.position : 0
-      const follows = same && !!previous && previous === first.checkpoint
       if (position === undefined && !completed)
         return { result: { film, position: start, revisions }, due: undefined }
+      const matches = (offset: number) =>
+        expected?.length === revisions.length &&
+        revisions.every((r, i) => r === expected[i] + offset)
+      const follows =
+        previous &&
+        saved.every((p) => p?.household === h.slug && p.checkpoint === previous)
       if (
         !validPosition(position, completed) ||
-        !matchesRevisions(revisions, expected, follows)
+        !(matches(0) || (follows && matches(1)))
       )
         return yield* invalid()
       const next = revisions.map((r) => r + 1)
@@ -935,7 +934,7 @@ export const tvPosition = Effect.fnUntraced(function* (
       return { result: { film, position, revisions: next }, due }
     }),
   )
-  if (!personal || !due) return result
+  if (groupAccess(access) || !due) return result
   const { person, history } = due
   const warnings = yield* sendEpisodesToTrakt(person, { history, ratings: [] })
   return warnings.length ? { ...result, warnings } : result

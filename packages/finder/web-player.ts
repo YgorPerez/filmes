@@ -211,7 +211,8 @@ function checkpointWriter(
         position: sample.position,
         completed: props.episode && sample.completed,
         revisions: saved.revisions,
-        ...(props.shared ? {} : { checkpoint, previous }),
+        checkpoint,
+        previous,
       })
       const result = (await response.json()) as Checkpoint
       if (pending !== writing) return

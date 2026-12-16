@@ -413,6 +413,7 @@ async function startGroupFilm(
   await expect(prompt).toBeVisible()
   expect((await write).request().postDataJSON()).toEqual({
     ...group,
+    checkpoint: expect.any(String),
     position: expect.any(Number),
     revisions,
   })
@@ -449,6 +450,7 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await expectGroupRatings(film, null, 3.5)
 
   await replayGroup(page, film)
+  await closeGroupFilm(page, selection)
   await page.goBack()
   await expect(
     page.getByRole('button', { name: 'Assistir com · Teo' }),
@@ -1056,36 +1058,7 @@ test('closing the tab saves the last seek while the pause response is pending', 
 }) => {
   const video = await playEpisode(page)
   const origin = new URL(page.url()).origin
-  await page.evaluate(() => {
-    const request = window.fetch.bind(window)
-    window.fetch = async (input, init) => {
-      const response = await request(input, init)
-      if (
-        response.url.endsWith('/api/tv/posicao') &&
-        typeof init?.body === 'string' &&
-        (JSON.parse(init.body) as { position?: number }).position === 17000
-      )
-        await new Promise<void>(() => {})
-      return response
-    }
-  })
-  const pause = page.waitForResponse(
-    (r) =>
-      r.url().endsWith('/api/tv/posicao') &&
-      r.request().postDataJSON().position === 17000,
-  )
-  await video.evaluate((v: HTMLVideoElement) => {
-    v.pause()
-    v.currentTime = 17
-  })
-  expect((await pause).ok()).toBe(true)
-  await video.evaluate(async (v: HTMLVideoElement) => {
-    v.currentTime = 31
-    await new Promise((resolve) =>
-      v.addEventListener('seeked', resolve, { once: true }),
-    )
-  })
-  await page.close({ runBeforeUnload: true })
+  await closeDuringPause(page, video, '/api/tv/posicao')
   await expect
     .poll(async () => {
       const reply = await context.request.post(origin + '/api/tv/posicao', {
@@ -1103,3 +1076,69 @@ test('closing the tab saves the last seek while the pause response is pending', 
     })
     .toBe(31000)
 })
+
+async function closeDuringPause(page: Page, video: Locator, url: string) {
+  await page.evaluate((url) => {
+    const request = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      const response = await request(input, init)
+      if (
+        response.url.endsWith(url) &&
+        typeof init?.body === 'string' &&
+        (JSON.parse(init.body) as { position?: number }).position === 17000
+      )
+        await new Promise<void>(() => {})
+      return response
+    }
+  }, url)
+  const pause = page.waitForResponse(
+    (r) =>
+      r.url().endsWith(url) && r.request().postDataJSON().position === 17000,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 17
+  })
+  expect((await pause).ok()).toBe(true)
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.currentTime = 31
+    await new Promise((resolve) =>
+      v.addEventListener('seeked', resolve, { once: true }),
+    )
+  })
+  await page.close({ runBeforeUnload: true })
+}
+
+async function closeGroupFilm(
+  page: Page,
+  {
+    origin,
+    household,
+    film,
+    session,
+  }: Awaited<ReturnType<typeof chooseGroupFilm>>,
+) {
+  const tab = await page.context().newPage()
+  await tab.goto(page.url())
+  const play = tab.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(play)
+  await play.click()
+  const video = tab.getByLabel('Reprodução do filme')
+  await expect(video).toHaveJSProperty('paused', false)
+  const url = '/api/casa/posicao'
+  await closeDuringPause(tab, video, url)
+  for (const attendees of [
+    ['iara', 'teo'],
+    ['teo', 'iara'],
+  ]) {
+    await expect
+      .poll(async () => {
+        const reply = await page.request.post(url, {
+          headers: { origin },
+          data: { household, film, session, attendees },
+        })
+        return (await reply.json()).position
+      })
+      .toBe(31000)
+  }
+}
