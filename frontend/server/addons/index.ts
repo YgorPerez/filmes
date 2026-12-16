@@ -1,5 +1,8 @@
-// The Stremio addons source resolution asks, in order: one file each.
+// The Stremio addons source resolution asks, all at once: one file each.
+// Their streams are merged by infoHash and ranked (`../sources.ts`).
+import brazuca from './brazuca'
+import mediafusion from './mediafusion'
 import type { Addon } from './stremio'
-import torrentioLite from './torrentio-lite'
+import torrentio from './torrentio'
 
-export const addons: readonly Addon[] = [torrentioLite]
+export const addons: readonly Addon[] = [torrentio, brazuca, mediafusion]

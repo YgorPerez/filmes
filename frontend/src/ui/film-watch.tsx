@@ -10,8 +10,10 @@ import {
   mediaTracks,
   useCountdown,
   useViewing,
+  torrentLabel,
   type FilmPlayerProps,
   type Source,
+  type Torrent,
 } from '@filmes/finder/web-player'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
@@ -397,9 +399,75 @@ function SourceActions({
       ) : (
         <SourceChoices player={player} source={source} />
       )}
-      {failure?.links && <PlayerHandoff links={failure.links} />}
-      {failure?.message && <p role="alert">{failure.message}</p>}
+      {failure && <SourceFailure failure={failure} />}
     </>
+  )
+}
+
+function SourceFailure({
+  failure,
+}: {
+  failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
+}) {
+  const { links, message, torrents } = failure
+  if (torrents)
+    return (
+      <TorrentSources
+        message={message}
+        links={links ?? []}
+        torrents={torrents}
+      />
+    )
+  return (
+    <>
+      {links && <PlayerHandoff links={links} />}
+      {message && <p role="alert">{message}</p>}
+    </>
+  )
+}
+
+/** A Casa without Real-Debrid: no device of the Finder plays a torrent here
+ * yet, so the page hands off to the app and lists the ranked torrents. */
+function TorrentSources({
+  message,
+  links,
+  torrents,
+}: {
+  message?: string
+  links: ReturnType<typeof playbackLinks>
+  torrents: readonly Torrent[]
+}) {
+  return (
+    <div id="player" className="flex flex-col gap-2">
+      {message && <p role="alert">{message}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {links.map(({ label, href }) => (
+          <AppLink
+            key={label}
+            href={href}
+            rel="noreferrer"
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {label}
+          </AppLink>
+        ))}
+        <details>
+          <summary className={buttonClass({ variant: 'quiet' })}>
+            Trocar fonte
+          </summary>
+          <ol className="flex flex-col gap-1 text-caption">
+            {torrents.map((t) => (
+              <li key={t.next}>
+                <AppLink href={t.magnet} rel="noreferrer">
+                  Fonte {t.next}
+                </AppLink>{' '}
+                <span className="text-fg-2">{torrentLabel(t)}</span>
+              </li>
+            ))}
+          </ol>
+        </details>
+      </div>
+    </div>
   )
 }
 

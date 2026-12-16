@@ -2,6 +2,7 @@ import { describe, expect, it, vi, test, onTestFinished } from 'vite-plus/test'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { forgetAddonAnswers } from '../../server/sources'
 import {
   progress,
   tvPosition,
@@ -2802,6 +2803,13 @@ test('Finder playback: after completion the series page skips a Casa without an 
   })
 })
 
+test('Finder playback: a Casa without Real-Debrid still offers the film, through torrents', async () => {
+  householdRequests(useFixture(), '127.0.0.1')
+  expect(await appFilmPage('tt9000102', tvOwner)).toMatchObject({
+    viewer: { playbackPosition: { household: tvCasa } },
+  })
+})
+
 test('Finder playback: episode checkpoints bind the canonical ID to the authorized viewer and ordinals', async () => {
   const { post } = episodeReport(useFixture())
   const read = { person: 'bruno', episodeId: 'tt9050733' }
@@ -2947,6 +2955,27 @@ test('Finder TV: the resolver offers only the next authorized episode across sea
   expect(await resolve(last)).not.toHaveProperty('nextEpisode')
 })
 
+/** Torrentio lists one torrent; the other addons are down, and the list
+ * still comes. */
+function addonReply(url: URL) {
+  return url.host === 'torrentio.strem.fun'
+    ? Response.json({
+        streams: [
+          { name: 'Torrentio 1080p', infoHash: 'a'.repeat(40), fileIdx: 1 },
+        ],
+      })
+    : new Response(null, { status: 503 })
+}
+
+/** The account: Premium once valid, and no torrent held yet. */
+function accountReply(url: URL, valid: boolean) {
+  if (url.pathname.endsWith('/torrents')) return Response.json([])
+  if (url.pathname.endsWith('/user'))
+    return valid
+      ? Response.json({ type: 'premium' })
+      : new Response(null, { status: 401 })
+}
+
 function stubRealDebrid(key: string) {
   const calls: string[] = []
   const account = { valid: false }
@@ -2957,20 +2986,13 @@ function stubRealDebrid(key: string) {
     const url = new URL(input)
     calls.push(url.pathname)
     expect(url.href).not.toContain(key)
-    if (url.host === 'torrentio.strem.fun') {
-      addonHeaders = init.headers
-      return Response.json({
-        streams: [
-          { name: 'Torrentio 1080p', infoHash: 'a'.repeat(40), fileIdx: 1 },
-        ],
-      })
+    if (url.host !== 'api.real-debrid.com') {
+      addonHeaders ??= init.headers
+      return addonReply(url)
     }
-    expect(url.host).toBe('api.real-debrid.com')
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
-    if (url.pathname.endsWith('/user'))
-      return account.valid
-        ? Response.json({ type: 'premium' })
-        : new Response(null, { status: 401 })
+    const about = accountReply(url, account.valid)
+    if (about) return about
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
     if (url.pathname.endsWith('/info/ABC'))
       return Response.json({
@@ -2990,6 +3012,7 @@ function stubRealDebrid(key: string) {
     expect((init.body as URLSearchParams).get('remote')).toBe('0')
     return Response.json({ download: 'https://cdn.example/movie.mp4' })
   }
+  forgetAddonAnswers()
   vi.stubGlobal('fetch', provider)
   onTestFinished(() => {
     vi.unstubAllGlobals()
@@ -3012,7 +3035,20 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   const verify = () => post('verificar', { household, enabled: true })
   const resolve = () => post('resolver', request)
   const { calls, account, selected, addonHeaders } = stubRealDebrid(key)
-  expect((await resolve()).status).toBe(422)
+  // Before Real-Debrid is on, the Casa gets the torrents to hand off.
+  const torrents = await resolve()
+  expect(torrents.status).toBe(422)
+  expect(await torrents.json()).toEqual({
+    error: 'torrent_only',
+    torrents: [
+      {
+        next: 1,
+        magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+        resolution: 1080,
+        audio: ['en'],
+      },
+    ],
+  })
   expect(await (await verify()).json()).toEqual({ status: 'invalid_key' })
   account.valid = true
   expect(await (await verify()).json()).toEqual({ status: 'valid' })
@@ -3023,7 +3059,9 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   })
   expect(selected()).toBe('files=7')
   expect(addonHeaders()).toBeUndefined()
-  expect(calls).toContain('/lite/stream/movie/' + film + '.json')
+  expect(calls).toContainEqual(
+    expect.stringMatching(new RegExp('/stream/movie/' + film + '\\.json$')),
+  )
   expect((await resolve()).status).toBe(200)
   expect(calls.filter((path) => path.endsWith('/addMagnet'))).toHaveLength(1)
   const linked = await engine.run(pairTv(household), { owner: 'bruno' })
@@ -3048,7 +3086,9 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     400,
   )
   expect((await post('resolver', episode)).status).toBe(200)
-  expect(calls).toContain('/lite/stream/series/tt9050701:1:2.json')
+  expect(calls).toContainEqual(
+    expect.stringMatching(/\/stream\/series\/tt9050701:1:2\.json$/),
+  )
   expect((await post('verificar', { household, enabled: false })).ok).toBe(true)
   expect((await deviceRequest('resolver')).status).toBe(422)
   expect((await verify()).ok).toBe(true)

@@ -16,6 +16,36 @@ export function readHandoff(url: string): Target | null {
   return { film, season: +season, episode: +episode }
 }
 
+function playPath({ film, season, episode }: Target) {
+  return (
+    'finder://play/' + (season ? film + '/' + season + '/' + episode : film)
+  )
+}
+/** An Android intent that opens `uri` in `app`, or this page without it. */
+function intent(uri: string, app: string, page: string) {
+  const fallback = new URL(page)
+  fallback.hash = 'player'
+  const scheme = uri.slice(0, uri.indexOf(':'))
+  const data = uri.slice(scheme.length + 1)
+  const type = scheme === 'finder' ? '' : ';type=video/*'
+  return (
+    'intent:' +
+    data +
+    '#Intent;scheme=' +
+    scheme +
+    type +
+    ';package=' +
+    app +
+    ';S.browser_fallback_url=' +
+    encodeURIComponent(fallback.href) +
+    ';end'
+  )
+}
+const finderApp = (page: string) =>
+  new URL(page).hostname === 'localhost'
+    ? 'cloud.temestudo.finder.fixture'
+    : 'cloud.temestudo.finder'
+
 export function playbackLinks(
   target: Target,
   url: string,
@@ -24,39 +54,34 @@ export function playbackLinks(
 ) {
   if (!/Android/i.test(agent))
     return [{ label: 'Abrir no VLC', href: 'vlc://' + url }]
-
-  const { film, season, episode } = target
-  const path = season ? film + '/' + season + '/' + episode : film
-  const fallback = new URL(page)
-  fallback.hash = 'player'
-  const finder =
-    fallback.hostname === 'localhost'
-      ? 'cloud.temestudo.finder.fixture'
-      : 'cloud.temestudo.finder'
-  function intent(uri: string, app: string) {
-    const scheme = uri.slice(0, uri.indexOf(':'))
-    const data = uri.slice(scheme.length + 1)
-    const type = scheme === 'finder' ? '' : ';type=video/*'
-    return (
-      'intent:' +
-      data +
-      '#Intent;scheme=' +
-      scheme +
-      type +
-      ';package=' +
-      app +
-      ';S.browser_fallback_url=' +
-      encodeURIComponent(fallback.href) +
-      ';end'
-    )
+  const vlc = {
+    label: 'Abrir no VLC',
+    href: intent(url, 'org.videolan.vlc', page),
   }
-  const vlc = { label: 'Abrir no VLC', href: intent(url, 'org.videolan.vlc') }
   if (/\b(?:TV|AFT\w*|Silk)\b|SmartTV|GoogleTV|AndroidTV|FireTV/i.test(agent))
     return [vlc]
   return [
-    { label: 'Abrir no Finder', href: intent('finder://play/' + path, finder) },
+    {
+      label: 'Abrir no Finder',
+      href: intent(playPath(target), finderApp(page), page),
+    },
     vlc,
   ]
+}
+
+/** "Abrir no app": the Finder app plays the title from a torrent. Android
+ * opens it by an intent; elsewhere the `finder:` link reaches the app that
+ * registered it. */
+export function appLink(
+  target: Target,
+  agent = navigator.userAgent,
+  page = location.href,
+) {
+  const uri = playPath(target)
+  return {
+    label: 'Abrir no app',
+    href: /Android/i.test(agent) ? intent(uri, finderApp(page), page) : uri,
+  }
 }
 
 export function playbackTarget({
