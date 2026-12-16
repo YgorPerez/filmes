@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import { InlineIcon } from './ds/icons'
+import './finder-player.css'
 
 // The player's side panel (#1939, map #1932): audio, subtitles and source in one column at the right of the picture,
 // as on the Android player. It sits inside the player's container, so it stays on screen in fullscreen. It only draws:

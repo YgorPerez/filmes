@@ -54,6 +54,7 @@ import {
   type StyledSubtitle,
   type usePlayer,
 } from '@filmes/finder/web-player'
+import './finder-player.css'
 import {
   PauseScreen,
   PlayerPanel,
