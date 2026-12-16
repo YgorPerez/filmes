@@ -1,0 +1,247 @@
+import { readFileSync } from 'node:fs'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { stremioAddon } from './addons/stremio'
+import { resolveAddon, torrentSources } from './real-debrid'
+import { forgetAddonAnswers } from './sources'
+
+const recorded = (name: string) =>
+  readFileSync(
+    new URL('../../tests/fixture/gravacoes/addons/' + name, import.meta.url),
+    'utf8',
+  )
+
+beforeEach(() => {
+  forgetAddonAnswers()
+})
+
+type Answer = () => Response
+/** The three addons answer from their recordings (Brazuca's is the 500 it
+ * gave when recorded); Real-Debrid holds `held` and has any torrent cached. */
+function stub(
+  answers: Partial<
+    Record<'torrentio' | 'brazuca' | 'mediafusion', Answer>
+  > = {},
+  held: string[] = [],
+) {
+  const asked: string[] = []
+  const file =
+    (name: string, status = 200): Answer =>
+    () =>
+      new Response(recorded(name), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })
+  const reply = {
+    torrentio: file('torrentio-movie-tt0816692.json'),
+    brazuca: file('brazuca-movie-tt0816692.json', 500),
+    mediafusion: file('mediafusion-movie-tt0816692.json'),
+    ...answers,
+  }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    asked.push(url.host + url.pathname)
+    if (url.host === 'torrentio.strem.fun') return reply.torrentio()
+    if (url.host.endsWith('baby-beamup.club')) return reply.brazuca()
+    if (url.host === 'mediafusion.elfhosted.com') return reply.mediafusion()
+    expect(url.host).toBe('api.real-debrid.com')
+    if (url.pathname.endsWith('/torrents'))
+      return Response.json(held.map((hash) => ({ hash, status: 'downloaded' })))
+    if (url.pathname.endsWith('/addMagnet')) {
+      const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
+      asked.push(magnet)
+      return Response.json({ id: 'RD1' })
+    }
+    if (url.pathname.endsWith('/info/RD1'))
+      return Response.json({
+        status: 'downloaded',
+        files: Array.from({ length: 8 }, (_, id) => ({
+          id,
+          path: '/film-' + id + '.mkv',
+          selected: 1,
+        })),
+        links: Array.from(
+          { length: 8 },
+          () => 'https://real-debrid.com/d/FILM',
+        ),
+      })
+    return Response.json({ download: 'https://cdn.example/film.mkv' })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return asked
+}
+
+const allow = async () => null
+const film = { film: 'tt0816692', from: 0 }
+const pt = { language: 'pt-BR' }
+
+async function order(
+  options: Parameters<typeof resolveAddon>[2],
+  held: string[] = [],
+) {
+  stub({}, held)
+  const resolved = await resolveAddon(film, 'fake-key', options, allow)
+  if (resolved instanceof Response || !resolved.choices)
+    throw new Error(JSON.stringify(resolved))
+  return resolved.choices.map((c) => ({
+    hash: c.hash,
+    resolution: c.resolution,
+    audio: c.audio.includes('pt-BR'),
+    seeds: c.seeds,
+  }))
+}
+
+test('Portuguese audio comes first, then the highest quality up to the device cap, then seeds', async () => {
+  const ranked = await order({ ...pt, cap: 1080 })
+  expect(ranked.map((c) => [c.resolution, c.audio, c.seeds])).toEqual([
+    [1080, true, 31],
+    [1080, true, 26],
+    [720, true, 16],
+    [2160, true, 24],
+    [2160, true, 20],
+    [1080, false, 1],
+    [1080, false, 1],
+    [2160, false, 253],
+    [2160, false, 174],
+    [2160, false, 100],
+  ])
+})
+
+test('A subtitled release is not Portuguese audio, and a dubbed or dual one is', async () => {
+  stub()
+  const found = await torrentSources(film, pt)
+  if (!found.choices) throw new Error('no list')
+  const byName = (part: string) =>
+    found.choices.find((c) => c.filename?.includes(part))?.audio ?? []
+  expect(byName('Legendado')).toEqual(['en'])
+  expect(byName('Dublado - AndreTPF')).toContain('pt-BR')
+  expect(byName('DUAL-WWW.BLUDV')).toEqual(['pt-BR', 'en'])
+})
+
+test('Without a cap, 4K comes first; a release that names no language is English', async () => {
+  const ranked = await order({ language: 'en' })
+  expect(ranked.slice(0, 4).map((c) => [c.resolution, c.seeds])).toEqual([
+    [2160, 253],
+    [2160, 174],
+    [2160, 100],
+    [2160, 24],
+  ])
+  const portuguese = await order(pt)
+  expect(portuguese[0]).toMatchObject({ resolution: 2160, seeds: 24 })
+})
+
+test('A torrent Real-Debrid already holds comes before an uncached one of the same rank', async () => {
+  const plain = await order({ ...pt, cap: 1080 })
+  const cached = await order({ ...pt, cap: 1080 }, [plain[1].hash])
+  expect(cached[0].hash).toBe(plain[1].hash)
+  expect(cached[1].hash).toBe(plain[0].hash)
+})
+
+test('A browser plays an MP4 before an MKV of the same rank', async () => {
+  const ranked = await order({ ...pt, cap: 1080, browser: true })
+  stub()
+  const found = await torrentSources(film, pt)
+  if (!found.choices) throw new Error('no list')
+  const named = new Map(found.choices.map((c) => [c.hash, c.filename]))
+  expect(named.get(ranked[0].hash)).toMatch(/\.mp4$/)
+  expect(ranked[0]).toMatchObject({ resolution: 1080, audio: true })
+})
+
+test('The chosen source goes to Real-Debrid, and the next one skips the sources already tried', async () => {
+  const asked = stub()
+  // Another key: Real-Debrid jobs of the other tests stay for an hour.
+  const first = await resolveAddon(
+    film,
+    'next-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  const second = await resolveAddon(
+    { ...film, from: 1 },
+    'next-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  expect(first).toMatchObject({ url: 'https://cdn.example/film.mkv', next: 1 })
+  expect(second).toMatchObject({ next: 2 })
+  expect(asked.filter((a) => a.startsWith('magnet:'))).toHaveLength(2)
+  // Each addon was asked once: the second resolution read the cache.
+  expect(asked.filter((a) => a.startsWith('torrentio.strem.fun')).length).toBe(
+    1,
+  )
+})
+
+test('A failing or throttled addon leaves the others; only all failing fails the list', async () => {
+  stub({ torrentio: () => new Response(null, { status: 429 }) })
+  expect(await torrentSources(film, pt)).toEqual({ choices: [] })
+  const asked = stub()
+  const rested = await torrentSources(film, pt)
+  expect(rested).toEqual({ choices: [] })
+  // The throttled addon rests a minute instead of being asked again.
+  expect(asked.some((a) => a.startsWith('torrentio'))).toBe(false)
+  forgetAddonAnswers()
+  stub({
+    torrentio: () => new Response(null, { status: 503 }),
+    mediafusion: () => Promise.reject(new TypeError('offline')) as never,
+  })
+  expect(await torrentSources(film, pt)).toEqual({
+    error: 'addon_unavailable',
+  })
+})
+
+test('Two addons listing one torrent make one source, with the higher seed count', async () => {
+  const hash = 'a'.repeat(40)
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [
+          { name: 'Torrentio\n1080p', title: 'X\n👤 3', infoHash: hash },
+        ],
+      }),
+    brazuca: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Brazuca\n1080p',
+            title: 'X Dublado\n👤 40',
+            infoHash: hash.toUpperCase(),
+          },
+        ],
+      }),
+  })
+  const found = await torrentSources(film, pt, [
+    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+  ])
+  expect(found).toEqual({
+    choices: [
+      {
+        hash,
+        next: 1,
+        resolution: 1080,
+        seeds: 40,
+        audio: ['en', 'pt-BR'],
+        filename: undefined,
+        index: undefined,
+      },
+    ],
+  })
+})
+
+test('An episode asks the series path of every addon', async () => {
+  const asked = stub()
+  await torrentSources(
+    { film: 'tt9050701', season: 1, episode: 2, from: 0 },
+    pt,
+  )
+  expect(asked.sort()).toEqual([
+    '94c8cb9f702d-brazuca-torrents.baby-beamup.club/stream/series/tt9050701:1:2.json',
+    expect.stringMatching(
+      /^mediafusion\.elfhosted\.com\/D-\w[\w-]+\/stream\/series\/tt9050701:1:2\.json$/,
+    ),
+    expect.stringMatching(
+      /^torrentio\.strem\.fun\/providers=.*comando.*\/stream\/series\/tt9050701:1:2\.json$/,
+    ),
+  ])
+})

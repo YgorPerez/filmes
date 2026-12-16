@@ -683,12 +683,12 @@ open class ViewingActivity : Activity() {
                     exhausted = true
                     report()
                     status.text = when (response?.optString("error")) {
-                        "setup_required" -> "Verifique a chave e ative o Torrentio Lite na sua Casa pelo navegador."
+                        "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, que este aparelho ainda não reproduz."
                         "preparing" -> "O Real-Debrid está preparando o arquivo. Tente novamente em instantes."
                         "invalid_key" -> "A chave do Real-Debrid foi recusada. Atualize a chave na Casa."
                         "provider_denied" -> "O Real-Debrid recusou o acesso da conta ou da rede."
                         "provider_unavailable" -> "O Real-Debrid não respondeu. Tente novamente."
-                        "addon_unavailable" -> "O Torrentio Lite não respondeu. Tente novamente."
+                        "addon_unavailable" -> "As fontes de torrent não responderam. Tente novamente."
                         "no_source" -> "Nenhuma fonte disponível para este título."
                         else -> if (episode == null) "Não foi possível reproduzir o filme." else "Não foi possível reproduzir o episódio."
                     }
