@@ -1,6 +1,8 @@
 package cloud.temestudo.finder
 
 import android.app.Activity
+import android.net.ConnectivityManager
+import android.net.Network
 import android.app.AlertDialog
 import android.media.MediaPlayer
 import android.content.Intent
@@ -109,6 +111,8 @@ open class ViewingActivity : Activity() {
                 revoked = true
                 runOnUiThread { if (!isDestroyed && !isFinishing) finish() }
             } ?: return finish()
+            if (session.has("episode"))
+                getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
         }
         status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
         if (!isTelevision()) {
@@ -269,46 +273,42 @@ open class ViewingActivity : Activity() {
 
     private fun savePosition(completed: Boolean = false) {
         if (revoked || monitoring == null || !::video.isInitialized || session.optBoolean("offline")) return
-        if (episode != null) {
-            recordEpisode(completed)
-            return
-        }
         if (restoring && !completed) return
         val attendees = session.getJSONArray("attendees")
         val phone = video as? PhoneVideo
-        val body = if (phone != null) {
+        val selection = episode
+        val body = if (selection != null) {
+            selection.sample(controls.player?.currentPosition ?: return)
+        } else if (phone != null) {
             JSONObject().put("film", session.getString("film")).put("attendees", attendees)
                 .put("position", phone.resultPosition ?: return)
         } else controls.player?.positionFor(attendees) ?: return
         val current = checkpoint ?: return
         body.put("chooser", chooser)
+        val done = completed || reachedCredits()
         worker.execute {
             if (revoked) return@execute
-            if (!current.save(body, completed) { requests.position(requireNotNull(token), it) }) main.post {
+            if (!current.save(body, done) { requests.position(requireNotNull(token), it) }) main.post {
                 if (!ended) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    private fun recordEpisode(completed: Boolean = false) {
-        val selection = episode ?: return
-        val current = controls.player ?: return
-        val body = selection.watched(current.currentPosition, current.duration, completed) ?: return
+    private fun reachedCredits(): Boolean {
+        val current = controls.player ?: return false
+        return episode != null && current.duration > 0 && current.currentPosition * 10L >= current.duration * 9L
+    }
 
-        worker.execute {
-            var report = body
-            do {
-                val saved = runCatching {
-                    if (revoked) return@execute
-                    requests.save("episodio-visto", requireNotNull(token), report)
-                }.getOrDefault(false)
-                val retry = selection.reportFinished(saved)
-                if (saved) return@execute
-                if (retry == null) break
-                report = retry
-            } while (true)
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
             main.post {
-                if (!ended) Toast.makeText(this, "Não foi possível registrar o episódio.", Toast.LENGTH_LONG).show()
+                if (ended || episode == null) return@post
+                val current = checkpoint ?: return@post
+                if (controls.player != null) savePosition()
+                else worker.execute {
+                    if (revoked) return@execute
+                    current.retryCompletion { requests.position(requireNotNull(token), it) }
+                }
             }
         }
     }
@@ -436,11 +436,14 @@ open class ViewingActivity : Activity() {
             if (choices.size > 1) sourceButton.visibility = View.VISIBLE
             controls.prepared = current
             if (!isTelevision()) status.visibility = View.GONE
+            var credits = false
             main.postDelayed(object : Runnable {
                 override fun run() {
                     if (ended || controls.prepared !== current) return
                     remember()
-                    recordEpisode()
+                    val reached = reachedCredits()
+                    if (reached && !credits) savePosition()
+                    credits = reached
                     main.postDelayed(this, 1000)
                 }
             }, 1000)
@@ -500,7 +503,7 @@ open class ViewingActivity : Activity() {
 
     internal open fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
         val request = resolution
-        val restore = episode == null && checkpoint == null
+        val restore = checkpoint == null
         worker.execute {
             if (revoked) return@execute
             var saved: JSONObject? = null
@@ -513,6 +516,7 @@ open class ViewingActivity : Activity() {
                 if (ended || request != resolution) return@post
                 saved?.let {
                     position = it.getInt("position")
+                    episode?.restore(position)
                     checkpoint = PlaybackCheckpoint(it)
                 }
                 done(source)
@@ -580,6 +584,12 @@ open class ViewingActivity : Activity() {
                 fallback()
             }
 
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (!ended && episodeView === view && player.playbackState == Player.STATE_READY && !player.playWhenReady &&
+                    (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) || events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                        events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED))) savePosition()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (ended || episodeView !== view) return
                 if (state == Player.STATE_ENDED) {
@@ -587,7 +597,7 @@ open class ViewingActivity : Activity() {
                 } else if (state == Player.STATE_READY) {
                     val current = controls.episodeReady { LivePlayer(media, id, version, source.next) } ?: return
                     ready(current)
-                    recordEpisode()
+                    if (reachedCredits()) savePosition()
                     report()
                 }
             }
@@ -620,6 +630,7 @@ open class ViewingActivity : Activity() {
         monitoring?.close()
         ++generation
         main.removeCallbacksAndMessages(null)
+        runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(network) }
         socket.close()
         clearAccess()
         controls.prepared = null

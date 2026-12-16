@@ -100,13 +100,14 @@ class PlaybackTest {
 
     @Test fun episodeFallbackRestoresPositionAndPlayIntentBeforePreparation() {
         val playback = EpisodePlayback(JSONObject("""{"episode":{"episode":"tt9050713"}}"""))
+        playback.restore(23000)
         fun player() = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
         for ((attempt, playing) in listOf(true, false, true).withIndex()) {
             val media = player()
             try {
                 playback.open(media, "file:///fixture.mp4")
                 assertEquals(playing, media.playWhenReady)
-                assertEquals(if (attempt == 0) 0L else 12345L, media.currentPosition)
+                assertEquals(if (attempt == 0) 23000L else 12345L, media.currentPosition)
                 media.seekTo(12345L)
                 val current = LivePlayer(media, "tt9050701", attempt + 1, source = attempt + 2)
                 val frame = current.state()
@@ -128,32 +129,19 @@ class PlaybackTest {
         assertEquals(2, retry.getInt("season"))
         assertEquals(1, retry.getInt("episode"))
         assertEquals(3, retry.getInt("from"))
-        assertNull(playback.watched(890, 1000))
-        val report = requireNotNull(playback.watched(920, 1000))
-        assertEquals("tt9050713", report.getString("episode"))
-        assertEquals("tt9050701", report.getString("show"))
-        assertEquals("""["iara","bruno"]""", report.getJSONArray("attendees").toString())
-        assertNull(playback.watched(950, 1000))
-        assertNull(playback.reportFinished(false))
-        assertNull(playback.watched(980, 1000))
-        val retryReport = playback.watched(1000, 1000, completed = true)
-        assertEquals(report.toString(), retryReport.toString())
-        assertNull(playback.reportFinished(true))
-        assertNull(playback.watched(1000, 1000, completed = true))
-    }
-
-    @Test fun completionDuringAPendingPostRetriesOnlyOnFailure() {
-        for (saved in listOf(true, false)) {
-            val playback = EpisodePlayback(JSONObject("""{"film":"tt9050701",
-                "attendees":["iara","bruno"],"episode":{"episode":"tt9050713"}}"""))
-            val report = requireNotNull(playback.watched(900, 1000))
-            assertNull(playback.watched(1000, 1000, completed = true))
-            val retry = playback.reportFinished(saved)
-            if (saved) assertNull(retry) else {
-                assertEquals(report.toString(), retry.toString())
-                assertNull(playback.reportFinished(false))
-            }
-            assertNull(playback.watched(1000, 1000, completed = true))
+        assertEquals("tt9050713", retry.getString("episodeId"))
+        val checkpoint = PlaybackCheckpoint(JSONObject("""{"position":0,"revisions":[1,4]}"""))
+        val sent = mutableListOf<String>()
+        fun send(body: JSONObject): JSONObject {
+            assertEquals("tt9050713", body.getString("episodeId"))
+            assertEquals("""["iara","bruno"]""", body.getJSONArray("attendees").toString())
+            sent.add(body.getJSONArray("revisions").toString())
+            if (sent.size == 1) throw java.io.IOException()
+            return JSONObject().put("position", body.getInt("position")).put("revisions", org.json.JSONArray(listOf(sent.size, sent.size + 3)))
         }
+        assertFalse(checkpoint.save(playback.sample(1000), false, ::send))
+        assertTrue(checkpoint.save(playback.sample(23456), false, ::send))
+        repeat(2) { assertTrue(checkpoint.save(playback.sample(60000), true, ::send)) }
+        assertEquals(listOf("[1,4]", "[1,4]", "[2,5]"), sent)
     }
 }

@@ -49,7 +49,7 @@ export type ShelfData = {
   series?: readonly Film[]
   title: string
   films: readonly Film[]
-  unfinished?: readonly (Film & { position: number })[]
+  unfinished?: readonly (Film & { position: number; episode?: Episode })[]
 }
 
 export function discoveryViewers(

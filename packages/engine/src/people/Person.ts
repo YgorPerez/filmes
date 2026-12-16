@@ -217,6 +217,9 @@ export interface Person {
    * (`swipe_tutorial:`, #1341); absent until then. */
   readonly swipeTutorial?: string
   readonly playbackPositions?: readonly {
+    episode?: string
+    completed?: boolean
+    checkpoint?: string
     film: string
     household: string
     position: number

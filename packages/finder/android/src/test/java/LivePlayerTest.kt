@@ -14,6 +14,39 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LivePlayerTest {
+    @Test fun reconnectAfterThePlayerEndsRetriesOnlyTheUnacknowledgedEpisode() {
+        val saved = org.json.JSONObject("""{"position":23000,"revisions":[3]}""")
+        val checkpoint = PlaybackCheckpoint(saved)
+        val sample = org.json.JSONObject("""{"position":60000,"episodeId":"tt9050713"}""")
+        assertFalse(checkpoint.save(sample, true) { throw java.io.IOException() })
+        var attempts = 0
+        repeat(2) {
+            checkpoint.retryCompletion { body ->
+                attempts++
+                assertEquals(0, body.getInt("position"))
+                assertTrue(body.getBoolean("completed"))
+                assertEquals("[3]", body.getJSONArray("revisions").toString())
+                org.json.JSONObject("""{"position":0,"revisions":[4]}""")
+            }
+        }
+        assertEquals(1, attempts)
+    }
+
+    @Test fun rewindingAPausedEpisodeToZeroReopensItOnlyOnce() {
+        fun sample() = org.json.JSONObject().put("position", 0).put("episodeId", "tt9050713")
+        fun saved(revision: Int) = sample().put("revisions", org.json.JSONArray(listOf(revision)))
+        val checkpoint = PlaybackCheckpoint(saved(0))
+        val sent = mutableListOf<Boolean>()
+        for (done in listOf(false, true, true, false, false)) {
+            assertTrue(checkpoint.save(sample(), done) { body ->
+                assertEquals(sent.size, body.getJSONArray("revisions").getInt(0))
+                sent.add(body.getBoolean("completed"))
+                saved(sent.size)
+            })
+        }
+        assertEquals(listOf(true, false), sent)
+    }
+
     @Test fun completionFromZeroAndRetryUseOnlyAcknowledgedRevisions() {
         fun sample(position: Int) = org.json.JSONObject().put("position", position)
         fun saved(position: Int, revision: Int) = sample(position).put("revisions", org.json.JSONArray(listOf(revision)))

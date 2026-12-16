@@ -9,7 +9,6 @@ import {
   makeEngine,
   type Engine,
   signIn,
-  setProfilePin,
   type ErrorCode,
   type Outcome,
   computePredictions,
@@ -19,9 +18,6 @@ import {
   castVotes,
   type ErrorReason,
   type CsvPreview,
-  setHouseholdDebrid,
-  setHouseholdLogin,
-  removeHouseholdMember,
   type Vars,
 } from '@filmes/engine'
 import {
@@ -40,6 +36,7 @@ import {
   peopleDirectory,
 } from './engine'
 import { setRequestAccount, withRequestScope } from './server-env'
+import { appFilmPage } from './film-page'
 import { healthAnswer } from './operations'
 import { personActionInput } from '#/content/people-mutations'
 import { command, submitted } from '../../test/domain-command'
@@ -63,7 +60,17 @@ import {
   sources,
   personalPlayback,
   episodeReport,
-  premiumizeFixture,
+  recordedEpisode,
+  unavailableEpisodes,
+  seriesWithTwoHouses,
+  premiumizePlayback,
+  phoneResolutions,
+  deviceLogin,
+  ambiguousEpisode,
+  protectedPositions,
+  setFinderPin,
+  removeIara,
+  saveDebrid,
 } from '../../test/finder'
 import {
   ownerAuthor,
@@ -2128,11 +2135,7 @@ test('Finder TV: only a same-origin Dono member approves a code, only the pollin
     debrid: null,
   })
   const key = 'fake-debrid-key-for-tests'
-  const saved = await engine.run(
-    setHouseholdDebrid({ household: tvCasa, service: 'torbox', key }),
-    { owner: 'bruno' },
-  )
-  expect(saved.exitCode).toBe(0)
+  await saveDebrid(engine, 'torbox', key)
   expect(await (await api('debrid', deviceToken)).json()).toEqual({
     debrid: { service: 'torbox', key },
   })
@@ -2326,31 +2329,16 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
   const film = films[0]!.id
   expect((await api('hoje', token, { session })).status).toBe(400)
   expect((await api('hoje', token, { session, film })).status).toBe(200)
-  expect(
-    (await api('assistida', token, { film, viewers: [null] })).status,
-  ).toBe(400)
-  expect(
-    (await api('assistida', token, { film, viewers: [{ person: 'vera' }] }))
-      .status,
-  ).toBe(400)
-  expect(
-    (
-      await api('assistida', token, {
-        film,
-        viewers: [{ person: 'iara', rating: 8 }, { person: 'bruno' }],
-      })
-    ).status,
-  ).toBe(200)
+  const watch = (viewers: unknown[], day?: unknown) =>
+    api('assistida', token, { film, viewers, day })
+  expect((await watch([null])).status).toBe(400)
+  expect((await watch([{ person: 'vera' }])).status).toBe(400)
+  const both = [{ person: 'iara', rating: 8 }, { person: 'bruno' }]
+  expect((await watch(both)).status).toBe(200)
   const iara = [{ person: 'iara' }]
   for (const day of [20261119, '2026-11-21'])
-    expect(
-      (await api('assistida', token, { film, viewers: iara, day })).status,
-    ).toBe(400)
-  const queued = await api('assistida', token, {
-    film,
-    viewers: iara,
-    day: '2026-11-19',
-  })
+    expect((await watch(iara, day)).status).toBe(400)
+  const queued = await watch(iara, '2026-11-19')
   expect(await queued.json()).toEqual({ film, watched: '2026-11-19' })
 })
 
@@ -2366,14 +2354,7 @@ test('Finder TV: one client cannot keep requesting codes or guessing them', asyn
 
 test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
   const { api, deviceToken, engine } = await pairedDevice(useFixture())
-  await engine.run(
-    setHouseholdDebrid({
-      household: tvCasa,
-      service: 'torbox',
-      key: 'fixture-service-key',
-    }),
-    { owner: 'bruno' },
-  )
+  await saveDebrid(engine, 'torbox', 'fixture-service-key')
   sources()
   const legacy = await api('debrid', deviceToken)
   expect(legacy.status).toBe(410)
@@ -2382,21 +2363,7 @@ test('Finder playback: cutover blocks a paired device from collecting the Casa k
 
 test('Finder playback: a phone can switch between authorized resolutions of this film', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
-  const low = 'https://media.example/480.mp4'
-  sources(
-    { ...direct, resolution: 1080 },
-    { ...direct, resolution: 360, url: 'http://media.example/unsafe' },
-    { ...direct, resolution: 480, url: low },
-    { ...direct, resolution: 1080 },
-    { ...direct, resolution: 9000 },
-    {
-      ...direct,
-      resolution: 2160,
-      service: 'premiumize',
-      verifiedCrossNetwork: true,
-    },
-    { ...direct, resolution: 720, household: 'other' },
-  )
+  const { low } = phoneResolutions()
   const resolve = (resolution?: number) =>
     api('resolver', deviceToken, { ...playback, qualities: true, resolution })
   expect(await (await resolve()).json()).toMatchObject({
@@ -2469,24 +2436,13 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
 })
 
 test('Finder playback: a same-origin personal session resolves only its own profile and the requested episode', async () => {
-  const { post } = personalPlayback(useFixture())
-  sources(direct, {
-    ...direct,
-    season: 1,
-    episode: 2,
-    url: 'https://media.example/s01e02.mp4',
-  })
+  const target = { ...playback, season: 1, episode: 2 }
+  const { post } = personalPlayback(useFixture(), target)
+  const url = 'https://media.example/s01e02.mp4'
+  sources(direct, { ...direct, season: 1, episode: 2, url })
   const resolve = (owner = tvOwner, origin = tvOrigin, attendees = ['bruno']) =>
-    post(
-      'resolver',
-      { ...playback, attendees, season: 1, episode: 2 },
-      { origin },
-      owner,
-    )
-  expect(await (await resolve()).json()).toEqual({
-    url: 'https://media.example/s01e02.mp4',
-    next: 1,
-  })
+    post('resolver', { attendees }, { origin }, owner)
+  expect(await (await resolve()).json()).toEqual({ url, next: 1 })
   expect((await resolve(tvOwner, 'https://other.example')).status).toBe(403)
   expect(
     (await resolve({ ...tvOwner, person: 'vera' }, tvOrigin, ['vera'])).status,
@@ -2531,69 +2487,35 @@ test('personal playback rejects a delayed pause after completion', async () => {
 
 test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
   const film = 'tt9000102'
-  const { post, engine } = personalPlayback(useFixture(), {
-    household: tvCasa,
-    film,
-  })
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
-  expect(
-    (await engine.run(setProfilePin('bruno', '0123'), { owner: 'bruno' }))
-      .exitCode,
-  ).toBe(0)
+  const target = { household: tvCasa, film }
+  const { post, engine } = personalPlayback(useFixture(), target)
+  await setFinderPin(engine, 'bruno', '0123')
   sources({ ...direct, film })
   const position = { person: 'bruno', position: 15000, revisions: [0] }
   const report = { viewers: [{ person: 'bruno' }] }
-  expect(
-    (await post('posicao', position, { origin: 'https://other.example' }))
-      .status,
-  ).toBe(403)
-  expect(
-    (await post('assistida', report, { authorization: 'Bearer invalid' }))
-      .status,
-  ).toBe(401)
-  expect((await post('posicao', { ...position, person: 'iara' })).ok).toBe(
-    false,
-  )
-  expect(
-    (
-      await post('assistida', {
-        viewers: [...report.viewers, { person: 'iara' }],
-      })
-    ).ok,
-  ).toBe(false)
-  expect((await post('assistida', { ...report, household: 'other' })).ok).toBe(
-    false,
-  )
-  expect(await (await post('posicao', position)).json()).toEqual({
-    film,
-    position: 15000,
-    revisions: [1],
-  })
+  const origin = 'https://other.example'
+  const authorization = 'Bearer invalid'
+  expect((await post('posicao', position, { origin })).status).toBe(403)
+  expect((await post('assistida', report, { authorization })).status).toBe(401)
+  const forged = { ...position, person: 'iara' }
+  const viewers = [...report.viewers, { person: 'iara' }]
+  const other = { ...report, household: 'other' }
+  expect((await post('posicao', forged)).ok).toBe(false)
+  expect((await post('assistida', { viewers })).ok).toBe(false)
+  expect((await post('assistida', other)).ok).toBe(false)
+  const saved = { film, position: 15000, revisions: [1] }
+  const read = async () => (await post('posicao', { person: 'bruno' })).json()
+  expect(await (await post('posicao', position)).json()).toEqual(saved)
   expect((await post('posicao', position)).ok).toBe(false)
-  expect(
-    await (await post('posicao', { person: 'bruno' })).json(),
-  ).toMatchObject({ position: 15000, revisions: [1] })
-  expect(await (await post('assistida', report)).json()).toEqual({
-    film,
-    watched: '2026-11-20',
-  })
+  expect(await read()).toEqual(saved)
+  const watched = await post('assistida', report)
+  expect(await watched.json()).toEqual({ film, watched: '2026-11-20' })
   expect((await post('assistida', report)).ok).toBe(true)
-  expect(
-    await (await post('posicao', { person: 'bruno' })).json(),
-  ).toMatchObject({ position: 15000, revisions: [1] })
+  expect(await read()).toEqual(saved)
 })
 
 test('Finder playback: an ambiguous episode number cannot mark either episode', async () => {
-  const fixture = useFixture()
-  const db = new DatabaseSync(fixture.database)
-  try {
-    db.exec(
-      "INSERT INTO episodios VALUES ('tt9999876', 'tt9050703', 2, 1, 'Outra linha', 2017, 30)",
-    )
-  } finally {
-    db.close()
-  }
-  const { report } = episodeReport(fixture)
+  const { report } = ambiguousEpisode(useFixture())
   expect((await report()).ok).toBe(false)
 })
 
@@ -2628,39 +2550,15 @@ test('Finder playback: retrying an episode marks only that episode for the signe
 })
 
 test('Finder playback: only verified Premiumize files resolve, skipping links that expose the service key', async () => {
-  const { api, deviceToken, engine } = await pairedDevice(useFixture())
-  const key = 'private-fixture-key'
-  const saved = await engine.run(
-    setHouseholdDebrid({ household: tvCasa, service: 'premiumize', key }),
-    { owner: 'bruno' },
-  )
-  expect(saved.exitCode).toBe(0)
-  const file = {
-    household: tvCasa,
-    film: playback.film,
-    service: 'premiumize',
-    folder: 'folder',
-    file: 'approved',
-    verifiedCrossNetwork: true,
-  }
-  sources(
-    { ...file, service: 'torbox', url: direct.url },
-    { ...file, verifiedCrossNetwork: false },
-    { ...file, file: 'unsafe' },
-    { ...direct, url: 'https://cdn.example/%2570rivate-fixture-key' },
-    file,
-  )
-  const link = 'https://cdn.example/authorized.mp4'
-  const provider = premiumizeFixture(key, link)
+  const { api, deviceToken, engine, provider, key, link } =
+    await premiumizePlayback(useFixture())
   const resolved = await api('resolver', deviceToken, playback)
   expect(await resolved.json()).toEqual({ url: link, next: 5 })
   provider.mockRejectedValue(new Error(key))
   expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
     error: 'no_source',
   })
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
-  const pin = (value: string | null) =>
-    engine.run(setProfilePin('iara', value), { owner: 'bruno' })
+  const pin = (value: string | null) => setFinderPin(engine, 'iara', value)
   provider.mockImplementationOnce(async () => {
     await pin('0042')
     return new Response(null, { status: 503 })
@@ -2669,11 +2567,7 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
   expect((await api('perfis', deviceToken)).ok).toBe(true)
   await pin(null)
   provider.mockImplementationOnce(async () => {
-    const removed = await engine.run(
-      removeHouseholdMember({ household: tvCasa, person: 'iara' }),
-      { owner: 'bruno' },
-    )
-    expect(removed.exitCode).toBe(0)
+    await removeIara(engine)
     return Response.json({
       status: 'success',
       content: [{ id: 'unsafe', type: 'file', link }],
@@ -2691,14 +2585,7 @@ test('a stale group cannot play or report before the paired device refreshes pro
   const position = (body: object) => api('posicao', deviceToken, body)
   const saved = await position({ ...group, position: 500, revisions: [0, 0] })
   expect(await saved.json()).toMatchObject({ position: 500, revisions: [1, 1] })
-  expect(
-    (
-      await engine.run(
-        removeHouseholdMember({ household: tvCasa, person: 'iara' }),
-        { owner: 'bruno' },
-      )
-    ).exitCode,
-  ).toBe(0)
+  await removeIara(engine)
   const update = { ...group, position: 900, revisions: [1, 1] }
   const viewers = group.attendees.map((person) => ({ person }))
   for (const reply of [
@@ -2730,15 +2617,7 @@ test('a stale group cannot play or report before the paired device refreshes pro
 })
 
 test('Casa device credentials grant viewing and ratings without cookies or a legacy service key', async () => {
-  const { engine, api, act } = tvPairingSetup(useFixture())
-  const credentials = {
-    identifier: 'sala-bruno',
-    password: 'uma senha da fixture',
-  }
-  await engine.run(
-    setHouseholdLogin(tvCasa, credentials.identifier, credentials.password),
-    { owner: 'bruno' },
-  )
+  const { api, act, credentials } = await deviceLogin(useFixture())
   expect(
     (await api('entrar', undefined, { ...credentials, password: 'errada' }))
       .status,
@@ -2804,21 +2683,17 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
       expect.objectContaining({ episode: 'tt9050713', season: 2, number: 1 }),
     ]),
   })
-  const report = (attendees: string[], token = deviceToken) =>
-    api('episodio-visto', token, { show, episode: 'tt9050713', attendees })
+  const report = (
+    attendees: string[],
+    token = deviceToken,
+    episode = 'tt9050713',
+  ) => api('episodio-visto', token, { show, episode, attendees })
   expect((await report(['iara'], 'invalid')).status).toBe(401)
   expect((await report(['iara', 'vera'])).status).toBe(400)
   const series = async (person: string) =>
     (await fixture.ok(progress({ person }))).shows.find((s) => s.show === show)
-  expect(
-    (
-      await api('episodio-visto', deviceToken, {
-        show,
-        episode: 'tt9000301',
-        attendees: ['iara'],
-      })
-    ).status,
-  ).toBe(400)
+  const wrong = await report(['iara'], deviceToken, 'tt9000301')
+  expect(wrong.status).toBe(400)
   expect(await series('iara')).toBeUndefined()
   expect((await report(['iara', 'bruno'])).status).toBe(200)
   expect((await report(['iara', 'bruno'])).status).toBe(200)
@@ -2833,11 +2708,7 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
 
 test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolution or activity', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
-  expect(
-    (await engine.run(setProfilePin('iara', '0042'), { owner: 'bruno' }))
-      .exitCode,
-  ).toBe(0)
+  await setFinderPin(engine, 'iara', '0042')
   expect((await api('debrid', deviceToken)).ok).toBe(false)
   sources(direct)
   const person = 'iara'
@@ -2870,24 +2741,8 @@ test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolutio
 })
 
 test('group resume checks every PIN before reading or committing revisions', async () => {
-  const { api, protect, partial, complete } = await protectedPair(useFixture())
-  const film = 'tt9000102'
-  const attendees = ['bruno', 'iara']
-  const group = (token: string, update = {}) =>
-    api('posicao', token, { film, attendees, ...update })
-  const read = async (token: string) => {
-    const reply = await group(token)
-    expect(reply.status).toBe(200)
-    return (await reply.json()) as { position: number; revisions: number[] }
-  }
-  const locked = async (token: string, revisions: number[]) => {
-    for (const update of [{}, { position: 500, revisions }]) {
-      const reply = await group(token, update)
-      expect(reply.status).toBe(403)
-      expect(await reply.json()).toEqual({ error: 'locked' })
-    }
-    expect((await api('perfis', token)).ok).toBe(true)
-  }
+  const { api, protect, partial, complete, film, read, locked, group } =
+    await protectedPositions(useFixture())
   await locked(partial, [0, 0])
   const both = await complete('0456')
   const confirmed = await read(both)
@@ -2942,6 +2797,105 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
 })
+
+test('Finder playback: after completion the series page skips a Casa without an authorized source', async () => {
+  const { film, household } = await seriesWithTwoHouses(useFixture())
+  expect(await appFilmPage(film, tvOwner)).toMatchObject({
+    viewer: { episodePlayback: { households: { '2:1': household } } },
+  })
+})
+
+test('Finder playback: episode checkpoints bind the canonical ID to the authorized viewer and ordinals', async () => {
+  const { post } = episodeReport(useFixture())
+  const read = { person: 'bruno', episodeId: 'tt9050733' }
+  const pause = { ...read, position: 23000, revisions: [0] }
+  const send = (data: object) => post('posicao', data)
+  const current = async () => (await send(read)).json()
+  for (const change of [
+    { episodeId: 'tt9050731' },
+    { person: 'iara' },
+    { episodeId: undefined },
+    { attendees: ['bruno', 'iara'] },
+  ])
+    expect((await send({ ...pause, ...change })).ok).toBe(false)
+  const previous = crypto.randomUUID()
+  expect((await send({ ...pause, checkpoint: previous })).ok).toBe(true)
+  expect((await send({ ...pause, previous: crypto.randomUUID() })).ok).toBe(
+    false,
+  )
+  expect(await current()).toMatchObject({ position: 23000, revisions: [1] })
+  expect((await send(pause)).ok).toBe(false)
+  const other = { ...pause, position: 7000, revisions: [1] }
+  expect((await send(other)).ok).toBe(true)
+  expect((await send({ ...pause, previous })).status).toBe(400)
+  expect(await current()).toMatchObject({ position: 7000, revisions: [2] })
+})
+
+test('Finder TV: completion skips unavailable episodes and rejects a stale reconnect for the group', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9050701'
+  const target = { film, season: 1, episode: 2 }
+  const blocked = unavailableEpisodes(film)
+  sources(...blocked, { ...direct, film, season: 2, episode: 2 })
+  const group = {
+    ...target,
+    episodeId: 'tt9050712',
+    attendees: ['bruno', 'iara'],
+  }
+  const send = (body: object) =>
+    api('posicao', deviceToken, { ...group, ...body })
+  const pause = { position: 14000, revisions: [0, 0] }
+  expect((await send(pause)).ok).toBe(true)
+  const finish = {
+    position: 0,
+    completed: true,
+    revisions: [1],
+    attendees: ['iara'],
+  }
+  expect((await send(finish)).ok).toBe(true)
+  expect((await send(finish)).status).toBe(400)
+  expect(
+    (await send({ ...pause, revisions: [1, 1], position: 18000 })).status,
+  ).toBe(400)
+  expect(await (await send({})).json()).toMatchObject({
+    position: 14000,
+    revisions: [1, 2],
+  })
+  expect(await (await send({ chooser: 'iara' })).json()).toMatchObject({
+    position: 0,
+    revisions: [1, 2],
+  })
+  const shelf = await api('prateleiras', deviceToken, { person: 'iara' })
+  expect(await shelf.json()).toMatchObject({
+    unfinished: [
+      {
+        id: film,
+        position: 0,
+        episode: { episode: 'tt9050714', code: 'T2E2' },
+      },
+    ],
+  })
+  sources(...blocked)
+  const empty = await api('prateleiras', deviceToken, { person: 'iara' })
+  expect(await empty.json()).toMatchObject({ unfinished: [] })
+})
+
+test.each([true, false])(
+  'personal completion checks Trakt consent once across replay (consent %s)',
+  async (consent) => {
+    const { sample, accessToken } = recordedEpisode(useFixture(), consent)
+    for (const [revision, done] of [true, false, true].entries()) {
+      const reply = await sample(revision, done)
+      expect(await reply.json()).toEqual({
+        film: 'tt9050701',
+        position: 0,
+        revisions: [revision + 1],
+      })
+    }
+    expect(accessToken).toHaveBeenCalledTimes(1)
+    expect(accessToken).toHaveBeenCalledWith('bruno', expect.anything())
+  },
+)
 
 test('Casa administration returns only to the personal Conta and PIN destinations', () => {
   expect(loginBack('/meu-gosto/conta')).toBe('/meu-gosto/conta')

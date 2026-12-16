@@ -1552,58 +1552,75 @@ function playbackRequest(body: Record<string, unknown>) {
   return { ...target, attendees, from, season, episode }
 }
 
-function playbackSources({
-  household,
-  film,
-  season,
-  episode,
-}: {
-  household: string
-  film: string
-  season?: unknown
-  episode?: unknown
-}) {
-  return (
-    configuredSources()?.filter(
-      (s) =>
-        s.household === household &&
-        s.film === film &&
-        s.season === season &&
-        s.episode === episode,
-    ) ?? null
-  )
+function playbackSources(target: PlaybackSource) {
+  const matches = (source: PlaybackSource) =>
+    ['household', 'film', 'season', 'episode'].every(
+      (key) => source[key] === target[key],
+    )
+  return configuredSources()?.filter(matches) ?? null
 }
 
 function configuredSources(): PlaybackSource[] | null {
-  const config = process.env.FILMES_PLAYBACK_SOURCES
-  if (config === undefined) return null
-  let sources: unknown
   try {
-    sources = JSON.parse(config)
+    const sources: unknown = JSON.parse(
+      process.env.FILMES_PLAYBACK_SOURCES ?? 'null',
+    )
+    return Array.isArray(sources) ? sources.filter(object) : null
   } catch {
     return null
   }
-  if (!Array.isArray(sources)) return null
-  return sources.filter(object)
 }
 
-export function episodeHouseholds(
+export async function episodeHouseholds(
+  run: Engine['run'],
+  viewer: string,
   film: string,
   members: readonly { household: string }[],
+  preferred?: string,
 ) {
-  const houses = new Set(members.map((h) => h.household))
+  const sources = (configuredSources() ?? []).filter((s) => s.film === film)
+  const houses = new Set(sources.map((s) => s.household))
+  const credentials = new Map<string, PlaybackCredential>()
+  const load = async ({ household }: { household: string }) => {
+    if (!houses.has(household)) return
+    const grant = playbackCredential(household, [viewer], null)
+    const access = await run(grant, { owner: viewer })
+    if (access.exitCode === 0) credentials.set(household, access.output)
+  }
+  await Promise.all(members.map(load))
   const available: Record<string, string> = {}
-  for (const s of configuredSources() ?? []) {
+  for (const source of sources) {
+    const { household, season, episode } = source
     if (
-      s.film === film &&
-      typeof s.household === 'string' &&
-      houses.has(s.household) &&
-      positive(s.season) &&
-      positive(s.episode)
+      typeof household !== 'string' ||
+      !positive(season) ||
+      !positive(episode)
     )
-      available[`${s.season}:${s.episode}`] ??= s.household
+      continue
+    const credential = credentials.get(household)
+    if (credential === undefined || !authorizedSource(source, credential))
+      continue
+    const key = `${season}:${episode}`
+    if (!available[key] || household === preferred) available[key] = household
   }
   return available
+}
+
+export function episodeAvailability() {
+  const key = (...parts: unknown[]) => JSON.stringify(parts)
+  const sources = Map.groupBy(configuredSources() ?? [], (s) =>
+    key(s.household, s.film, s.season, s.episode),
+  )
+  return (
+    household: string,
+    film: string,
+    season: number,
+    episode: number,
+    credential: PlaybackCredential,
+  ) => {
+    const options = sources.get(key(household, film, season, episode)) ?? []
+    return options.some((source) => authorizedSource(source, credential))
+  }
 }
 
 export const hasFilmSource = (household: string, film: string) =>
@@ -1804,7 +1821,9 @@ const PLAY: Readonly<Record<string, Play>> = {
       : invalid(),
   prateleiras: async (engine, token, { person }) =>
     typeof person === 'string'
-      ? result(await engine.run(tvShelves(token, person)))
+      ? result(
+          await engine.run(tvShelves(token, person, episodeAvailability())),
+        )
       : invalid(),
   sessao: async (engine, token, { attendees }) =>
     strings(attendees)
@@ -1853,6 +1872,17 @@ function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   )
 }
 
+function positionSelection(body: Record<string, unknown>, session?: string) {
+  const { season, episode, episodeId, completed } = body
+  if ([season, episode, episodeId, completed].every((v) => v === undefined))
+    return session
+  if (session !== undefined) return null
+  if (!positive(season) || !positive(episode) || typeof episodeId !== 'string')
+    return null
+  if (completed !== undefined && typeof completed !== 'boolean') return null
+  return { season, number: episode, episode: episodeId, completed }
+}
+
 function positionRevisions(value: unknown) {
   return Array.isArray(value) && value.every(validOffset) ? value : undefined
 }
@@ -1867,51 +1897,58 @@ function positionViewers({
   return { attendees, chooser }
 }
 
+function positionAccess(
+  access: Parameters<typeof tvPosition>[0],
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  if (typeof access === 'string') return access
+  const { person, attendees, checkpoint, previous } = body
+  if (owner && (person !== owner.person || attendees !== undefined)) return null
+  if (!validCheckpoint(checkpoint) || !validCheckpoint(previous)) return null
+  return { ...access, checkpoint, previous }
+}
+
 async function reportPosition(
   engine: Engine,
-  access: string | BrowserAccess | { household: string },
+  access: Parameters<typeof tvPosition>[0],
   body: Record<string, unknown>,
   owner?: Owner,
   session?: string,
 ) {
-  if (body.season !== undefined || body.episode !== undefined) return invalid()
   const { film, position, revisions } = body
   const expected = positionRevisions(revisions)
+  const target = positionSelection(body, session)
   const viewers = positionViewers(body)
-  if (typeof film !== 'string' || !viewers) return invalid()
+  if (target === null || typeof film !== 'string' || !viewers) return invalid()
   const { attendees, chooser } = viewers
   if (position !== undefined && !(validOffset(position) && expected))
     return invalid()
+  const source = positionAccess(access, body, owner)
+  if (!source) return invalid()
+  const report = tvPosition(
+    source,
+    attendees,
+    film,
+    position,
+    expected,
+    target,
+    chooser,
+  )
   return result(
-    await engine.run(
-      tvPosition(access, attendees, film, position, expected, session, chooser),
-      owner ? { owner: owner.person } : undefined,
-    ),
+    await engine.run(report, owner ? { owner: owner.person } : undefined),
   )
-}
-
-function episodeTarget(body: Record<string, unknown>, owner: Owner) {
-  const target = playbackTarget(body)
-  const { season, episode, viewers } = body
-  if (
-    !target ||
-    !positive(season) ||
-    !positive(episode) ||
-    !soleViewer(viewers, owner) ||
-    !playbackSources({ ...target, season, episode })?.length
-  )
-    return null
-  return { ...target, season, episode }
 }
 
 async function watchEpisode(
   engine: Engine,
   body: Record<string, unknown>,
   owner: Owner,
+  target: { household: string; film: string },
 ) {
-  const target = episodeTarget(body, owner)
-  if (!target) return invalid()
-  const { season, episode } = target
+  const { season, episode, viewers } = body
+  if (!positive(season) || !positive(episode) || !soleViewer(viewers, owner))
+    return invalid()
   const person = owner.person
   const session = { owner: person }
   const access = await engine.run(
@@ -1952,31 +1989,20 @@ async function personalPlayback(
   owner: Owner,
 ) {
   if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
-  if (body.season !== undefined || body.episode !== undefined)
-    return action === 'assistida'
-      ? watchEpisode(engine, body, owner)
-      : invalid()
-  return personalFilmPlayback(engine, action, body, owner)
+  const target = playbackTarget(body)
+  const { season, episode, viewers, day } = body
+  if (!target || !playbackSources({ ...target, season, episode })?.length)
+    return invalid()
+  const { household, film } = target
+  if (action === 'assistida')
+    return season !== undefined || episode !== undefined
+      ? watchEpisode(engine, body, owner, target)
+      : personalWatch(engine, household, film, owner, viewers, day)
+  return reportPosition(engine, { household }, body, owner)
 }
 
-async function personalFilmPlayback(
-  engine: Engine,
-  action: string,
-  body: Record<string, unknown>,
-  owner: Owner,
-) {
-  const target = playbackTarget(body)
-  if (!target || !hasFilmSource(target.household, target.film)) return invalid()
-  const { household, film } = target
-  const { viewers, day } = body
-  if (action === 'posicao') {
-    if (body.person !== owner.person || body.attendees !== undefined)
-      return invalid()
-    return reportPosition(engine, { household }, body, owner)
-  }
-  if (action !== 'assistida') return invalid()
-  return personalWatch(engine, household, film, owner, viewers, day)
-}
+const validCheckpoint = (id: unknown): id is string | undefined =>
+  id === undefined || validId(id, /^[a-f0-9-]{36}$/)
 
 async function personalWatch(
   engine: Engine,
@@ -1986,18 +2012,13 @@ async function personalWatch(
   viewers: unknown,
   day: unknown,
 ) {
-  const session = { owner: owner.person }
   if (
-    soleViewer(viewers, owner) &&
-    (day === undefined || typeof day === 'string')
+    !soleViewer(viewers, owner) ||
+    (day !== undefined && typeof day !== 'string')
   )
-    return result(
-      await engine.run(
-        tvWatched({ household }, film, [viewers[0]], day),
-        session,
-      ),
-    )
-  return invalid()
+    return invalid()
+  const watch = tvWatched({ household }, film, viewers, day)
+  return result(await engine.run(watch, { owner: owner.person }))
 }
 
 async function deviceLogin(request: Request, engine: Engine) {
