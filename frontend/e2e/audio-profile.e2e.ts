@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, BrowserContext } from '@playwright/test'
 // Finder TV's per-Pessoa audio and subtitle preferences (#1811): edit in
 // Meu gosto, save through the page, and read the same profile from engine.
 
@@ -109,26 +109,7 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
   await checkGroupUnlock(page, submit)
-  const saved = page.url()
-  const shared = await context.cookies()
-  await context.clearCookies()
-  await context.addCookies(personal)
-  await page.goto(settings)
-  await page.getByLabel('Novo PIN').fill('0483')
-  await page.getByRole('button', { name: 'Salvar PIN' }).click()
-  await expect(page.getByText('PIN atualizado.')).toBeVisible()
-  await context.clearCookies()
-  await context.addCookies(shared)
-  await page.goto(saved)
-  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
-  await expect(page.getByText('Sugestões para Bruno e Iara')).toHaveCount(0)
-  await submit('0483')
-  await expect(page).toHaveURL(
-    (url) =>
-      url.searchParams.get('sessao') ===
-      new URL(saved).searchParams.get('sessao'),
-  )
-  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  await resetGroupPin(page, personal, settings, submit)
   const denied = await page.request.post('/api/casa/pin', {
     headers: { origin: new URL(page.url()).origin },
     form: { pessoa: 'iara', remover: 'sim' },
@@ -166,5 +147,34 @@ async function checkGroupUnlock(
     page.getByRole('button', { name: 'Assistir com · Iara' }),
   ).toBeVisible()
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+}
+
+async function resetGroupPin(
+  page: Page,
+  personal: Awaited<ReturnType<BrowserContext['cookies']>>,
+  settings: string,
+  submit: (pin: string) => Promise<void>,
+) {
+  const context = page.context()
+  const saved = page.url()
+  const shared = await context.cookies()
+  await context.clearCookies()
+  await context.addCookies(personal)
+  await page.goto(settings)
+  await page.getByLabel('Novo PIN').fill('0483')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+  await context.clearCookies()
+  await context.addCookies(shared)
+  await page.goto(saved)
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toHaveCount(0)
+  await submit('0483')
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get('sessao') ===
+      new URL(saved).searchParams.get('sessao'),
+  )
   await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
 }

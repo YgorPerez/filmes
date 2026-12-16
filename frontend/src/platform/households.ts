@@ -941,15 +941,11 @@ function householdsFromEngine(engine: Engine): Households {
             as,
           )
         case 'add':
-          return engine.run(
-            addHouseholdMember({ household, person: action.person }),
-            as,
-          )
-        case 'remove':
-          return engine.run(
-            removeHouseholdMember({ household, person: action.person }),
-            as,
-          )
+        case 'remove': {
+          const change =
+            action.kind === 'add' ? addHouseholdMember : removeHouseholdMember
+          return engine.run(change({ household, person: action.person }), as)
+        }
         case 'delete':
           return engine.run(deleteHousehold({ household }), as)
         case 'services':
@@ -2083,6 +2079,7 @@ type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>>
 type SharedSession = {
   access: BrowserAccess & { proofs: Map<string, string> }
   primary?: string
+  discovery?: { attendees: string[]; session: string }
   expires: number
   playing: Map<string, string>
   groups: Map<string, StoredGroup>
@@ -2305,6 +2302,7 @@ export async function householdView(
   const group = entry.groups.get(session)
   const attendees = group?.attendees ?? person.split(',')
   selectProfiles(entry, attendees.join(','))
+  entry.discovery = undefined
   const engine = appEngine()
   const profiles = await browserProfiles(entry)
   if (profiles.exitCode !== 0) return null
@@ -2338,6 +2336,13 @@ export async function householdView(
     const page = await discovery(engine, person, filters, casa, group)
     if (page === false) return picker
     if (page && 'locked' in page) return { ...picker, locked: page.locked }
+    entry.discovery = {
+      attendees: group?.attendees ?? [
+        person,
+        ...(filters.grupo?.split(',') ?? []),
+      ],
+      session,
+    }
     const groupShelf = group !== undefined && group.explore === undefined
     return {
       ...casa,
@@ -2514,10 +2519,9 @@ async function unlockSharedProfile(
     form.get('pin'),
     request,
   )
-  const primary = form.get('principal') ?? person
   const session = form.get('sessao')
-  const scope = sessionScope(entry, session, primary)
-  if (typeof primary !== 'string' || scope !== entry.primary) return forbidden()
+  const primary = unlockTarget(entry, session, form.get('principal') ?? person)
+  if (primary === null) return forbidden()
   const path = profilePath(primary, form.get('explorar'), session)
   if (typeof checked !== 'string') {
     const error = checked.status === 429 ? 'limite' : 'pin'
@@ -2533,13 +2537,15 @@ async function unlockSharedProfile(
   return sharedRedirect(path)
 }
 
-function sessionScope(
+function unlockTarget(
   entry: SharedSession,
   session: FormDataEntryValue | null,
   primary: FormDataEntryValue,
 ) {
+  if (typeof primary !== 'string') return null
   const group = typeof session === 'string' && entry.groups.get(session)
-  return group ? group.attendees.join(',') : primary
+  const scope = group ? group.attendees.join(',') : primary
+  return scope === entry.primary ? primary : null
 }
 
 function profilePath(
@@ -2748,15 +2754,19 @@ export async function sharedOptions(
   field: string,
   query: string,
 ) {
-  const entry = currentSession(readCookie(request, cookie))
-  if (!entry?.primary || entry.primary.split(',')[0] !== person) return []
+  const entry = sharedSession(request)
+  if (entry?.discovery?.attendees[0] !== person) return []
+  const { attendees, session } = entry.discovery
   const engine = appEngine()
   const profiles = await browserProfiles(entry)
   if (profiles.exitCode !== 0) return []
-  const viewers = selectedProfiles(
-    entry.primary.split(','),
-    profiles.output.profiles,
-  )
+  const viewers = selectedProfiles(attendees, profiles.output.profiles)
+  if (session) {
+    const current = await engine.run(
+      restoreGroup(entry.access, session, attendees),
+    )
+    if (current.exitCode !== 0) return []
+  }
   if (!viewers || viewers.some((p) => p.locked)) return []
   return discoveryOptions(engine, field, query)
 }

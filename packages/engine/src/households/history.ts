@@ -717,13 +717,16 @@ const viewing = Effect.fnUntraced(function* (
 // its signed-in member. Recheck membership inside each write transaction.
 type PlaybackAccess = GroupAccess | { household: string }
 
+const groupPlayback = (access: PlaybackAccess): access is GroupAccess =>
+  typeof access === 'string' || 'browser' in access
+
 const playbackViewers = Effect.fnUntraced(function* (
   access: PlaybackAccess,
   attendees: readonly string[],
   session: string | undefined,
   resolving = false,
 ) {
-  if (typeof access === 'string' || 'browser' in access) {
+  if (groupPlayback(access)) {
     const group = yield* groupMembers(access)
     if (attendees.some((id) => group.locked.has(id))) return yield* invalidPin()
     if (typeof access === 'string') return group

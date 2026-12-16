@@ -1072,20 +1072,21 @@ describe('episodes', () => {
     })
   })
 
-  test.each([undefined, 'show'] as const)(
-    'Cartaz exposes show metadata only for shows (kind %s)',
-    async (kind) => {
-      const f = useFixture()
-      const request = { attendees: ['dono'], count: 1, kind }
-      const { session } = await f.ok(recommendSession(request))
-      const model = await f.ok(billboardModel({ session: session.id }))
-      if (kind) expect(model.kind).toBe('show')
-      else {
-        expect(model).not.toHaveProperty('kind')
-        expect(model.films[0]).not.toHaveProperty('show')
-      }
-    },
-  )
+  async function billboardFor(f: Fixture, kind?: 'show') {
+    const request = { attendees: ['dono'], count: 1, kind }
+    const { session } = await f.ok(recommendSession(request))
+    return f.ok(billboardModel({ session: session.id }))
+  }
+
+  test('a film Cartaz omits show metadata', async () => {
+    const model = await billboardFor(useFixture())
+    expect(model).not.toHaveProperty('kind')
+    expect(model.films[0]).not.toHaveProperty('show')
+  })
+
+  test('the Cartaz of a show Sessão says its kind (#804)', async () => {
+    expect((await billboardFor(useFixture(), 'show')).kind).toBe('show')
+  })
 })
 
 // Finder TV (#1810)
@@ -1266,9 +1267,12 @@ test.each(['edited', 'removed', 'closed', 'PIN reset'])(
     )
     await f.ok(restoreGroup(browser, session, attendees))
     await f.ok(tvTonight(browser, session, film, attendees))
-    if (change === 'edited')
+    if (change === 'edited') {
       await asBruno(f, editSessionAttendees(session, ['bruno', 'teo']))
-    else if (change === 'removed')
+      await refuses(f.run(restoreGroup(browser, session, attendees)))
+      // Restoring the original viewers does not restore the saved version.
+      await asBruno(f, editSessionAttendees(session, attendees))
+    } else if (change === 'removed')
       await asBruno(f, removeHouseholdMember({ ...casa, person: 'vera' }))
     else if (change === 'PIN reset')
       await f.ok(setProfilePin('vera', '6421'), {}, AS_VERA)

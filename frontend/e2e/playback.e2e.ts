@@ -326,6 +326,22 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await expect(second).toHaveCount(0)
   await expectGroupRatings(film, null, 3.5)
 
+  await replayGroup(page, film)
+  await page.goBack()
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Teo' }),
+  ).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+
+  await rejectStaleGroup(page, origin, household, false)
+  await rejectStaleGroup(page, origin, household, true)
+})
+
+async function replayGroup(page: Page, film: string) {
+  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  const video = page.getByLabel('Reprodução do filme')
+  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
+  const second = page.getByRole('group', { name: 'Nota de Teo' })
   // Replay on the same day. The first rating must leave the second intact.
   await page.reload()
   await reactHydrated(play)
@@ -341,15 +357,7 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await second.getByRole('button', { name: 'Nota 6', exact: true }).click()
   await expect(second).toHaveCount(0)
   await expectGroupRatings(film, 4.5, 3)
-  await page.goBack()
-  await expect(
-    page.getByRole('button', { name: 'Assistir com · Teo' }),
-  ).toBeVisible()
-  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
-
-  await rejectStaleGroup(page, origin, household, false)
-  await rejectStaleGroup(page, origin, household, true)
-})
+}
 
 async function selectGroup(page: Page, names: string[], explore: boolean) {
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
