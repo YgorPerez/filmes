@@ -11,6 +11,7 @@ import {
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
+import { heading, codeStyle, body, accent } from './cinema'
 import { Choice, Credential, label } from './access'
 
 type Command = Record<string, unknown>
@@ -88,7 +89,7 @@ export function Manage({
   }
   return (
     <>
-      <Text accessibilityRole="header" style={{ ...label, fontSize: 26 }}>
+      <Text accessibilityRole="header" style={heading}>
         {personal
           ? 'Minha Conta · @' + personal
           : (data?.name ?? 'Administrar a Casa')}
@@ -100,26 +101,37 @@ export function Manage({
       )}
       {!data ? (
         <>
-          <Text style={label}>
-            Na sua Conta pessoal, abra Casas, escolha esta Casa e procure o
-            aparelho {id.slice(-4).toUpperCase()} em Finder TV. Em “
+          <Text style={body}>
+            Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Finder TV,
+            procure o aparelho {id.slice(-4).toUpperCase()}.
+          </Text>
+          <Text style={body}>
+            Em “
             {personal
               ? 'Autorizar minha Conta no aparelho'
               : 'Administrar no aparelho'}
             ”, digite o código em até 5 minutos.
           </Text>
-          <Text selectable style={{ color: '#ffcb6b', fontSize: 30 }}>
+          <Text selectable style={codeStyle}>
             {code}
           </Text>
-          {button('Já autorizei', () => void change({ action: 'open' }), true)}
+          <Choice
+            preferred
+            primary
+            onPress={() => void change({ action: 'open' })}
+          >
+            <Text style={label}>Já autorizei</Text>
+          </Choice>
         </>
       ) : (
-        <Text style={label}>
+        <Text style={body}>
           Acesso temporário · até 5 minutos sem salvar. Para mudar o PIN, use
           seu aparelho pessoal.
         </Text>
       )}
-      {button('Sair da administração', hooks.exit, !!data)}
+      <Choice quiet onPress={hooks.exit}>
+        <Text style={{ ...label, color: accent }}>Sair da administração</Text>
+      </Choice>
       {data &&
         ('person' in data ? (
           <AccountAdministration
@@ -158,9 +170,24 @@ function Settings({
   function fold(title: string, children: ReactNode) {
     return (
       <View style={{ gap: 10 }}>
-        {button((section === title ? '− ' : '+ ') + title, () =>
-          setSection(section === title ? '' : title),
-        )}
+        <Choice
+          selected={section === title}
+          onPress={() => setSection(section === title ? '' : title)}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <Text style={{ ...label, flexShrink: 1 }}>{title}</Text>
+            <Text style={{ ...body, color: accent }}>
+              {section === title ? 'Fechar' : 'Abrir'}
+            </Text>
+          </View>
+        </Choice>
         {section === title && children}
       </View>
     )

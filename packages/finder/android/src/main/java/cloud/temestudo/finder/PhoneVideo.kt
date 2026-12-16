@@ -52,6 +52,11 @@ class PhoneVideo(
         addView(this@PhoneVideo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(18), dp(12), dp(12), dp(32))
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(bar) { view, insets ->
+            val safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(dp(18) + safe.left, dp(12), dp(12) + safe.right, dp(32) + safe.bottom)
+            insets
+        }
         bar.background = shade(false)
         bar.orientation = LinearLayout.VERTICAL
         bar.addView(title, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
@@ -84,7 +89,7 @@ class PhoneVideo(
         settings.addView(quality)
         quality.setOnClickListener {
             AlertDialog.Builder(host).setTitle("Qualidade")
-                .setItems(choices.map { "${it}p" }.toTypedArray()) { _, i -> select(choices[i]) }.show()
+                .setItems(choices.map { "${it}p" }.toTypedArray()) { _, i -> select(choices[i]) }.show().styleOptions()
         }
         if (online && Build.VERSION.SDK_INT >= 26 &&
             host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {

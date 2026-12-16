@@ -22,24 +22,42 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
     fun show(code: String, autoplay: Boolean, play: () -> Unit) {
         clear()
         advance = play
-        val title = TextView(activity).apply { setTextColor(-1); textSize = 18f }
+        val title = TextView(activity).apply {
+            setTextColor(-1)
+            textSize = 22f
+            gravity = Gravity.CENTER
+            typeface = cinemaFont("archivo-condensed-latin-800")
+            setPadding(0, 0, 0, dp(14))
+        }
         val now = Button(activity).apply {
             text = "Reproduzir agora $code"
-            isAllCaps = false
+            cinemaStyle(true)
             setOnClickListener { start() }
         }
         val stop = Button(activity).apply {
             text = "Cancelar"
-            isAllCaps = false
+            cinemaStyle()
             setOnClickListener { cancelCountdown() }
         }
         panel = LinearLayout(activity).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xee130c10.toInt())
-            setPadding(24, 16, 24, 16)
+            setPadding(dp(16), dp(20), dp(16), dp(16))
             addView(title)
-            addView(LinearLayout(activity).apply { addView(stop); addView(now) })
+            addView(LinearLayout(activity).apply {
+                gravity = Gravity.CENTER
+                val config = resources.configuration
+                if (config.screenWidthDp < 480 || config.fontScale > 1.2f) {
+                    orientation = LinearLayout.VERTICAL
+                    now.setSingleLine(false)
+                    now.minHeight = dp(48)
+                    now.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) }
+                    stop.layoutParams = LinearLayout.LayoutParams(-2, dp(48))
+                }
+                addView(stop)
+                addView(now)
+            })
             root.addView(this, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }
         cancel = {

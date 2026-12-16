@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Pressable, Text, View, Switch } from 'react-native'
+import { Text, View, Switch } from 'react-native'
 import type { Download } from './client'
 
-const label = { color: 'white', fontSize: 17 }
+import { Choice, label } from './access'
+import { heading, body, accent } from './cinema'
+
 function qualityLabel(quality: number) {
   return quality ? quality + 'p' : 'Padrão'
 }
@@ -16,21 +18,12 @@ function Action({
   selected?: boolean
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={run}
-      style={{
-        padding: 14,
-        borderRadius: 12,
-        backgroundColor: selected ? '#9b1843' : '#2c1f28',
-      }}
-    >
+    <Choice selected={selected} onPress={run}>
       <Text style={label}>
         {selected && '✓ '}
         {title}
       </Text>
-    </Pressable>
+    </Choice>
   )
 }
 
@@ -48,28 +41,38 @@ export function Library({
   const [error, fail] = useState(false)
   return (
     <>
-      <Text accessibilityRole="header" style={{ ...label, fontSize: 25 }}>
+      <Text accessibilityRole="header" style={heading}>
         Downloads de {name}
       </Text>
-      <Text style={{ ...label, color: '#d8ccd0' }}>
-        Os downloads concluídos ficam disponíveis sem internet.
+      <Text style={body}>
+        {films.length
+          ? 'Assista sem internet aos títulos já baixados.'
+          : 'Você ainda não baixou nada. Abra um filme ou uma série no catálogo para baixar.'}
       </Text>
       {films.map((film) => {
         const title = film.title + ' · ' + qualityLabel(film.quality)
         const { progress } = film
         if (!progress)
           return (
-            <Action
+            <Choice
               key={film.id}
-              title={'Assistir · ' + title}
-              run={() => play(film.id)}
-            />
+              accessibilityLabel={'Assistir · ' + title}
+              onPress={() => play(film.id)}
+            >
+              <Text style={label}>{film.title}</Text>
+              <Text style={{ ...body, color: accent }}>
+                Assistir · {qualityLabel(film.quality)}
+              </Text>
+            </Choice>
           )
         const failed = progress === 'wifi' || progress === 'failed'
         return (
           <View key={film.id} style={{ gap: 8 }}>
             <Text style={label}>{title}</Text>
-            <Text style={{ ...label, color: '#ffcb6b' }}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ ...body, color: '#ffcb6b' }}
+            >
               {progress === 'wifi'
                 ? 'Conecte-se ao Wi-Fi.'
                 : failed
@@ -172,8 +175,10 @@ export function DownloadOptions({
           justifyContent: 'space-between',
         }}
       >
-        <Text style={label}>Permitir dados móveis</Text>
+        <Text style={{ ...label, flexShrink: 1 }}>Permitir dados móveis</Text>
         <Switch
+          style={{ minWidth: 48, minHeight: 48 }}
+          trackColor={{ true: accent }}
           accessibilityLabel="Permitir dados móveis"
           value={cellular}
           onValueChange={allow}

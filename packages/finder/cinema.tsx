@@ -15,8 +15,24 @@ import type { ShelfData } from './client'
 import { clockText } from './live'
 
 export const ink = { color: '#f6eff2', fontFamily: 'archivo-latin-650' }
-const muted = { fontFamily: 'archivo-latin-500', color: '#d2c5cc' }
-const accent = '#ff6f91'
+export const muted = { fontFamily: 'archivo-latin-500', color: '#d2c5cc' }
+export const accent = '#ff89a5'
+export const heading = {
+  ...ink,
+  fontSize: 30,
+  fontFamily: 'archivo-condensed-latin-800',
+}
+export const body = { ...muted, fontSize: 16, lineHeight: 23 }
+export const codeStyle = {
+  ...heading,
+  fontSize: 36,
+  letterSpacing: 3,
+  color: accent,
+}
+export const surface = '#2a1f25'
+export const canvas = '#130c10'
+export const actionColor = '#b91846'
+
 function asset(icon: string) {
   return { uri: 'asset:/' + icon + '.png' }
 }
@@ -60,7 +76,7 @@ export function Navigation({
               gap: 6,
               justifyContent: 'center',
               paddingHorizontal: 8,
-              backgroundColor: '#130c10',
+              backgroundColor: canvas,
             }
           : {
               flexDirection: 'row',
@@ -101,7 +117,12 @@ export function Navigation({
               gap: vertical ? 14 : 3,
               paddingHorizontal: vertical ? 13 : 0,
               borderRadius: 8,
-              backgroundColor: focus || pressed ? '#d42855' : 'transparent',
+              backgroundColor:
+                focus || pressed
+                  ? actionColor
+                  : vertical && here
+                    ? surface
+                    : 'transparent',
             })}
           >
             {here && !vertical && (
@@ -119,7 +140,7 @@ export function Navigation({
               source={asset(icon)}
               style={{ height: 24, width: 24, tintColor: color }}
             />
-            {(!vertical || active !== '') && (
+            {(!vertical || !current || active !== '') && (
               <Text
                 numberOfLines={1}
                 style={{ ...ink, color, fontSize: vertical ? 16 : 12 }}
@@ -205,7 +226,11 @@ function Preview({ film }: { film: Film }) {
   const uri = failed ? null : film.backdrop || film.poster
   return (
     <View
-      style={{ height: Math.max(162, height * 0.36), justifyContent: 'center' }}
+      style={{
+        minHeight: Math.max(162, height * 0.36),
+        paddingVertical: 10,
+        justifyContent: 'center',
+      }}
     >
       {uri && (
         <Image
@@ -256,10 +281,7 @@ function Preview({ film }: { film: Film }) {
           }}
         />
         {film.synopsis && (
-          <Text
-            numberOfLines={3}
-            style={{ ...muted, fontSize: 16, lineHeight: 21 }}
-          >
+          <Text numberOfLines={3} style={body}>
             {film.synopsis}
           </Text>
         )}
@@ -323,7 +345,7 @@ export function Catalog({
   }, [tv, rows])
   const current = preview ?? start
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: '#130c10' }}>
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: canvas }}>
       {tv && (
         <View
           style={{
@@ -332,30 +354,43 @@ export function Catalog({
             top: 0,
             bottom: 0,
             left: 0,
-            width: expanded || !start ? 212 : 68,
-            backgroundColor: '#130c10',
+            width: expanded || !start ? 240 : 68,
+            backgroundColor: canvas,
             justifyContent: 'center',
           }}
         >
           <Navigation
             vertical
-            current="today"
+            current={start ? 'today' : ''}
             onEnter={() => expand(true)}
             onLeave={() => expand(false)}
-            items={[{ name: 'Início', icon: 'today', go: restore }, ...menu]}
+            items={
+              start
+                ? [{ name: 'Início', icon: 'today', go: restore }, ...menu]
+                : menu
+            }
           />
         </View>
       )}
       <View
         style={{
           flex: 1,
-          marginLeft: tv ? (expanded || !start ? 226 : 78) : 0,
+          marginLeft: tv ? (!start ? 254 : 78) : 0,
           paddingRight: tv ? 28 : 0,
           paddingTop: tv ? 22 : 0,
         }}
       >
         {tv && current && <Preview key={current.id} film={current} />}
-        {!current && <Text style={ink}>{shelf.title}</Text>}
+        {!current && (
+          <View style={{ padding: 20, gap: 10 }}>
+            <Text accessibilityRole="header" style={heading}>
+              Sem títulos por aqui
+            </Text>
+            <Text style={body}>
+              Abra Explorar para buscar filmes e séries ou mude de perfil.
+            </Text>
+          </View>
+        )}
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
@@ -436,7 +471,7 @@ export function Catalog({
                           ? Math.min(width * 0.52, tv ? width * 0.235 : 265)
                           : tv
                             ? Math.min(width * 0.143, 202)
-                            : Math.min(width * 0.31, 152),
+                            : Math.max(132, Math.min(width * 0.31, 152)),
                         padding: 3,
                         borderRadius: 11,
                         borderWidth: 3,
@@ -457,12 +492,12 @@ export function Catalog({
                       <Artwork film={item} wide={continuing} />
 
                       <Text
-                        numberOfLines={1}
-                        style={{ ...ink, fontSize: tv ? 16 : 14 }}
+                        numberOfLines={2}
+                        style={{ ...ink, fontSize: tv ? 17 : 15 }}
                       >
                         {item.title}
                       </Text>
-                      {detail != null && (
+                      {!!detail && (
                         <Text
                           numberOfLines={1}
                           style={{ ...muted, fontSize: 14 }}
