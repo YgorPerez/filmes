@@ -1987,7 +1987,7 @@ function FilmPlayback({ page }: { page: FilmPage }) {
     <FilmPlayer
       key={page.id}
       film={page.id}
-      details={page}
+      details={{ ...page, backdrop: page.details.backdrop }}
       person={viewer.person}
       {...viewer.playbackPosition}
     />
