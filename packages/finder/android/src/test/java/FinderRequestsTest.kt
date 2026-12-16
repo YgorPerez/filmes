@@ -799,7 +799,8 @@ class FinderRequestsTest {
         assertEquals(listOf("tt9050713","tt9050714"), resolved.map { it.second.getString("episodeId") })
     }
 
-    @Config(shadows = [SourceTest.SilentEpisode::class])
+    // Keep the synthetic audio clock fixed between explicit seeks and remote commands.
+    @Config(shadows = [SourceTest.PausedEpisode::class])
     @Test fun reconnectAfterAdvanceOnlyRepairsHistoryBeforeTheNewPause() = episodeTv {
         completionFailures = 2
         offlineHistory = true
@@ -815,6 +816,7 @@ class FinderRequestsTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         drain()
         val history = acceptedHistory.single()
+        media.play()
         media.seekTo(17000)
         receive(state().put("type","pause"))
         drain()
@@ -844,7 +846,8 @@ class FinderRequestsTest {
         assertEquals(listOf("tt9050713","tt9050714"), resolutions().map { it.getString("episodeId") })
     }
 
-    @Config(shadows = [SourceTest.SilentEpisode::class])
+    // Keep the synthetic audio clock fixed between explicit seeks and remote commands.
+    @Config(shadows = [SourceTest.PausedEpisode::class])
     @Test fun expiryBeatsLateNextAndStaleSeek() = episodeTv(true) {
         val stale = state().put("type","seek").put("position",12000)
         endEpisode()
@@ -910,6 +913,13 @@ class FinderRequestsTest {
         org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
         media.seekTo(17000)
         org.robolectric.Shadows.shadowOf(media).invokeSeekCompleteListener()
+        val controls = activity.window.decorView.allViews
+        val seek = controls.filterIsInstance<android.widget.SeekBar>().single()
+        val toggle = controls.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Pausar" }
+        assertTrue(toggle.isFocusable)
+        assertEquals(60000, seek.max)
+        assertEquals(10000, seek.keyProgressIncrement)
+        assertTrue(controls.filterIsInstance<android.widget.TextView>().any { it.text == "0:00   /   1:00" })
         val replace = activity.state().put("type","replace").put("film","tt9000102").put("chooser","teo").put("title","Untrusted")
         activity.receive(replace)
         activity.receive(replace)

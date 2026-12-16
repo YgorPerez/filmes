@@ -56,12 +56,13 @@ open class ViewingActivity : Activity() {
     private val nextEpisode = NextEpisode(this, main, ::report)
     private val controls = ViewingControls(::savePosition) {
         remember()
+        refreshControls()
         report()
     }
     private var connected = false
     private var episode: EpisodePlayback? = null
     private lateinit var sourceButton: Button
-    private var timeline: SeekBar? = null
+    private var chrome: PlaybackChrome? = null
     private var transport: View? = null
     private val hideTransport = Runnable {
         if (controls.player?.isPlaying == true && !nextEpisode.offered) {
@@ -69,8 +70,14 @@ open class ViewingActivity : Activity() {
             status.visibility = View.INVISIBLE
         }
     }
+    private fun refreshControls() {
+        val panel = chrome ?: return
+        controls.prepared?.let { panel.update(it, controls.player != null) }
+    }
+
     private fun showTransport() {
         val panel = transport ?: return
+        refreshControls()
         panel.visibility = View.VISIBLE
         status.visibility = View.VISIBLE
         main.removeCallbacks(hideTransport)
@@ -141,6 +148,7 @@ open class ViewingActivity : Activity() {
         val current = store.libraryIfUnlocked(person)?.firstOrNull { it.id == film } ?: return finish()
         val file = store.localFile(person, current.id) ?: return finish()
         status.visibility = View.GONE
+        phone.title.text = current.title
         download = current
         lastPosition = null
         completion = null
@@ -237,29 +245,25 @@ open class ViewingActivity : Activity() {
         val layout = FrameLayout(this).apply { setBackgroundColor(0xff000000.toInt()) }
         video = VideoView(this)
         layout.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        status.setPadding(44, 22, 44, 22)
-        status.setTextColor(0xfff6eff2.toInt())
-        status.setBackgroundColor(0xb3130c10.toInt())
-        layout.addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xe6130c10.toInt())
-            setPadding(36, 12, 36, 24)
+        val panel = PlaybackChrome(this, status) { value ->
+            if (!replacing && !restoring) controls.player?.seekTo(value)
         }
+        chrome = panel
         transport = panel
-        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        val actions = panel.actions
         fun button(label: String, action: () -> Unit) = Button(this).apply {
             text = label
             isAllCaps = false
             setOnClickListener { action() }
             actions.addView(this)
         }
-        button("−10 s") { seek(-10000) }
+        button("−10 s") { seek(-10000) }.skipButton(false)
         val playPause = controls.playPauseButton(this, nextEpisode::clear) { !replacing }
-        playPause.tag = "toggle"
+        panel.attachToggle(playPause)
         actions.addView(playPause)
         playPause.requestFocus()
-        button("+10 s") { seek(10000) }
+        button("+10 s") { seek(10000) }.skipButton(true)
+        actions.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         sourceButton = button("Fonte") { chooseSource() }.apply { visibility = View.GONE }
         button("Trocar filme") {
             val version = generation
@@ -272,21 +276,7 @@ open class ViewingActivity : Activity() {
         val receiver = session.optBoolean("target")
         if (receiver) access = button("Controles") { disconnect() }
         button("Sair") { finish() }
-        timeline = SeekBar(this).apply {
-            contentDescription = "Posição de reprodução"
-            progressTintList = android.content.res.ColorStateList.valueOf(0xffff6f91.toInt())
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onStartTrackingTouch(bar: SeekBar) {}
-                override fun onStopTrackingTouch(bar: SeekBar) {}
-                override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
-                    if (user && !replacing && !restoring) controls.player?.seekTo(value)
-                }
-            })
-            thumbTintList = progressTintList
-            panel.addView(this)
-        }
-        for (i in 0 until actions.childCount) (actions.getChildAt(i) as Button).cinemaStyle()
-        panel.addView(actions)
+        for (i in 4 until actions.childCount) (actions.getChildAt(i) as Button).cinemaStyle()
         layout.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         setContentView(layout)
         if (session.has("film")) play(session.getString("film"))
@@ -319,7 +309,7 @@ open class ViewingActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Opções de reprodução")
             .setItems(options.map { it.first }.toTypedArray()) { _, index ->
                 if (controls.prepared === player && !replacing) options[index].second()
-            }.show()
+            }.show().styleOptions()
     }
 
     private fun seek(delta: Int) {
@@ -555,6 +545,7 @@ open class ViewingActivity : Activity() {
             }
         }
         titleId = id
+        chrome?.reset()
         filmTitle = if (item == null && isTelevision()) {
             (0 until films.length()).asSequence().map { films.getJSONObject(it) }
                 .firstOrNull { it.getString("id") == id }?.getString("title")
@@ -568,6 +559,7 @@ open class ViewingActivity : Activity() {
         episode = item?.let {
             EpisodePlayback(JSONObject(session.toString()).put("film", id).put("episode", it))
         }
+        (video as? PhoneVideo)?.title?.text = episode?.title ?: session.optString("title")
         resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
     }
 
@@ -634,10 +626,11 @@ open class ViewingActivity : Activity() {
         ++resolution
         position = 0
         playing = true
-        if (choices.size > 1) sourceButton.visibility = View.VISIBLE
+        if (!isTelevision() && choices.size > 1) sourceButton.visibility = View.VISIBLE
         // The offer reports the same episode immediately. An interim idle would dismiss the sender confirmation.
         showTransport()
         controls.complete(reportIdle = episode == null || successor == null)
+        refreshControls()
     }
 
     private fun stopSource() {
@@ -696,10 +689,7 @@ open class ViewingActivity : Activity() {
             main.postDelayed(object : Runnable {
                 override fun run() {
                     if (ended || controls.prepared !== current) return
-                    timeline?.let {
-                        it.max = current.duration
-                        if (!it.isPressed) it.progress = current.currentPosition
-                    }
+                    chrome?.update(current, controls.player != null)
                     remember()
                     val reached = reachedCredits()
                     if (reached && !credits) savePosition()
@@ -938,15 +928,4 @@ open class ViewingActivity : Activity() {
         if (::video.isInitialized) video.stopPlayback()
         super.onDestroy()
     }
-}
-
-
-internal fun Button.cinemaStyle() {
-    val focus = intArrayOf(android.R.attr.state_focused)
-    val pressed = intArrayOf(android.R.attr.state_pressed)
-    val colors = intArrayOf(0xffd42855.toInt(), 0xffa80f3a.toInt(), 0xf02a1f25.toInt())
-    backgroundTintList = android.content.res.ColorStateList(arrayOf(focus, pressed, intArrayOf()), colors)
-    setTextColor(-1)
-    typeface = android.graphics.Typeface.createFromAsset(context.assets, "fonts/archivo-latin-650.ttf")
-    isAllCaps = false
 }
