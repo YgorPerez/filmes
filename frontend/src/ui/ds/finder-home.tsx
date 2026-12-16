@@ -17,8 +17,7 @@ import { Avatar } from './avatar'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
 import { Icon, InlineIcon } from './icons'
-import { Poster } from './poster'
-import { TmdbImage } from './tmdb-image'
+import { TmdbImage, type ImageLoad } from './tmdb-image'
 
 // The Finder's home (#1953): a hero with the first of Para você (muted
 // trailer where there is one and the device can afford it), then the rows,
@@ -104,7 +103,110 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
-export function FinderHero({
+/** A TMDB image, or the title on the sunken ground when there is none or it
+ * does not load (the fixture has none). */
+function Still({
+  src,
+  kind,
+  title,
+  sizes,
+  load,
+}: {
+  src?: string | null
+  kind: 'poster' | 'backdrop'
+  title: string
+  sizes: string
+  load: ImageLoad
+}) {
+  const [failed, fail] = useState(false)
+  if (!src || failed)
+    return (
+      <span className="flex size-full items-end p-3 text-title-s text-fg font-stretch-condensed">
+        {title}
+      </span>
+    )
+  return (
+    <TmdbImage
+      src={src}
+      kind={kind}
+      sizes={sizes}
+      alt=""
+      load={load}
+      onError={() => fail(true)}
+      // An image that failed before hydration never calls onError.
+      ref={(img) => {
+        if (img?.complete && img.naturalWidth === 0) fail(true)
+      }}
+      className="size-full object-cover"
+    />
+  )
+}
+
+function HeroArt({ film, embed }: { film: HomeFilm; embed: string | null }) {
+  return (
+    <div
+      aria-hidden="true"
+      className="relative aspect-video w-full overflow-hidden bg-sunken md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:w-[62%] md:rounded-bl-card"
+    >
+      <Still
+        src={film.backdrop ?? film.poster}
+        kind={film.backdrop ? 'backdrop' : 'poster'}
+        title={film.title}
+        sizes="(min-width: 768px) 62vw, 100vw"
+        load="priority"
+      />
+      {embed && (
+        <iframe
+          title={'Trailer de ' + film.title}
+          src={embed}
+          tabIndex={-1}
+          allow="autoplay; encrypted-media; picture-in-picture"
+          referrerPolicy="strict-origin-when-cross-origin"
+          className="pointer-events-none absolute top-1/2 left-1/2 aspect-video h-full min-h-full w-auto min-w-full -translate-x-1/2 -translate-y-1/2 border-0"
+        />
+      )}
+    </div>
+  )
+}
+
+/** Assistir, and Ver trailer where a trailer waits to be asked for. */
+function HeroActions({
+  href,
+  trailer,
+  ask,
+}: {
+  href: string
+  trailer: boolean
+  ask: (asked: boolean) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-3 pt-2">
+      <a
+        data-reload
+        href={href}
+        data-home-row={-1}
+        data-home-col={0}
+        className={buttonClass({ variant: 'primary', className: FOCUS })}
+      >
+        <InlineIcon name="play" />
+        Assistir
+      </a>
+      {trailer && (
+        <button
+          type="button"
+          data-home-row={-1}
+          data-home-col={1}
+          onClick={() => ask(true)}
+          className={buttonClass({ variant: 'secondary', className: FOCUS })}
+        >
+          Ver trailer
+        </button>
+      )}
+    </div>
+  )
+}
+
+function FinderHero({
   film,
   href,
   trailerDevice,
@@ -117,51 +219,15 @@ export function FinderHero({
   const device = useDevice(trailerDevice)
   const [asked, ask] = useState(false)
   const embed = trailerEmbed(film.trailer)
-  const playing =
-    !!embed &&
-    (asked || (device !== null && trailerAutoplay(film.trailer, device)))
-  const [failed, fail] = useState(false)
+  const autoplay = device !== null && trailerAutoplay(film.trailer, device)
+  const playing = embed && (asked || autoplay) ? embed : null
   const line = facts(film)
   return (
     <section
       aria-labelledby="finder-hero-title"
       className="relative flex flex-col md:min-h-[min(66svh,700px)] md:justify-center"
     >
-      <div
-        aria-hidden="true"
-        className="relative aspect-video w-full overflow-hidden bg-sunken md:absolute md:inset-y-0 md:right-0 md:aspect-auto md:w-[62%] md:rounded-bl-card"
-      >
-        {film.backdrop && !failed ? (
-          <TmdbImage
-            src={film.backdrop}
-            kind="backdrop"
-            sizes="(min-width: 768px) 62vw, 100vw"
-            alt=""
-            load="priority"
-            fetchPriority="high"
-            onError={() => fail(true)}
-            className="size-full object-cover"
-          />
-        ) : (
-          <Poster
-            src={film.poster}
-            title={film.title}
-            sizes="(min-width: 768px) 30vw, 40vw"
-            priority
-            className="mx-auto h-full w-auto py-4"
-          />
-        )}
-        {playing && embed && (
-          <iframe
-            title={'Trailer de ' + film.title}
-            src={embed}
-            tabIndex={-1}
-            allow="autoplay; encrypted-media; picture-in-picture"
-            referrerPolicy="strict-origin-when-cross-origin"
-            className="pointer-events-none absolute top-1/2 left-1/2 aspect-video h-full min-h-full w-auto min-w-full -translate-x-1/2 -translate-y-1/2 border-0"
-          />
-        )}
-      </div>
+      <HeroArt film={film} embed={playing} />
       <div className="relative flex flex-col gap-3 px-4 pt-5 pb-2 sm:px-8 md:w-[38%] md:min-w-80 md:py-12 lg:pl-12">
         <p className="text-overline text-brand-ink">Para você</p>
         <h2
@@ -176,32 +242,7 @@ export function FinderHero({
             {film.synopsis}
           </p>
         )}
-        <div className="flex flex-wrap gap-3 pt-2">
-          <a
-            data-reload
-            href={href}
-            data-home-row={-1}
-            data-home-col={0}
-            className={buttonClass({ variant: 'primary', className: FOCUS })}
-          >
-            <InlineIcon name="play" />
-            Assistir
-          </a>
-          {embed && !playing && (
-            <button
-              type="button"
-              data-home-row={-1}
-              data-home-col={1}
-              onClick={() => ask(true)}
-              className={buttonClass({
-                variant: 'secondary',
-                className: FOCUS,
-              })}
-            >
-              Ver trailer
-            </button>
-          )}
-        </div>
+        <HeroActions href={href} trailer={!!embed && !playing} ask={ask} />
       </div>
     </section>
   )
@@ -213,6 +254,36 @@ function watchedPercent({ position, runtimeMinutes, episode }: HomeFilm) {
   if (!position || !runtimeMinutes || episode) return null
   const percent = Math.round((position / (runtimeMinutes * 60_000)) * 100)
   return Math.min(Math.max(percent, 2), 98)
+}
+
+/** Where she stopped: the episode and the time, for Continuar assistindo. */
+function progressText({ position, episode }: HomeFilm) {
+  if (position === undefined) return null
+  const time = position > 0 ? clockText(position) : null
+  return [episode?.code, time].filter(Boolean).join(' · ')
+}
+
+function WideStill({ film, priority }: { film: HomeFilm; priority: boolean }) {
+  const watched = watchedPercent(film)
+  return (
+    <span className="relative block aspect-video overflow-hidden rounded-md bg-sunken">
+      <Still
+        src={film.backdrop ?? film.poster}
+        kind={film.backdrop ? 'backdrop' : 'poster'}
+        title={film.title}
+        sizes="320px"
+        load={priority ? 'eager' : 'lazy'}
+      />
+      {watched !== null && (
+        <span className="absolute right-0 bottom-0 left-0 h-1 bg-line">
+          <span
+            className="block h-full bg-brand"
+            style={{ width: watched + '%' }}
+          />
+        </span>
+      )}
+    </span>
+  )
 }
 
 function Card({
@@ -230,17 +301,7 @@ function Card({
   column: number
   priority: boolean
 }) {
-  const progress =
-    film.position !== undefined
-      ? [
-          film.episode?.code,
-          film.position > 0 ? clockText(film.position) : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : null
-  const still = wide ? (film.backdrop ?? film.poster) : film.poster
-  const watched = watchedPercent(film)
+  const progress = progressText(film)
   return (
     <li
       className={cx(
@@ -262,37 +323,17 @@ function Card({
         )}
       >
         {wide ? (
-          <span className="relative block aspect-video overflow-hidden rounded-md bg-sunken">
-            {still ? (
-              <TmdbImage
-                src={still}
-                kind={film.backdrop ? 'backdrop' : 'poster'}
-                sizes="320px"
-                alt=""
-                load={priority ? 'eager' : 'lazy'}
-                className="size-full object-cover"
-              />
-            ) : (
-              <span className="flex size-full items-end p-3 text-title-s">
-                {film.title}
-              </span>
-            )}
-            {watched !== null && (
-              <span className="absolute right-0 bottom-0 left-0 h-1 bg-line">
-                <span
-                  className="block h-full bg-brand"
-                  style={{ width: watched + '%' }}
-                />
-              </span>
-            )}
-          </span>
+          <WideStill film={film} priority={priority} />
         ) : (
-          <Poster
-            src={film.poster}
-            title={film.title}
-            sizes="(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px"
-            priority={priority}
-          />
+          <span className="block aspect-[2/3] overflow-hidden rounded-md bg-sunken">
+            <Still
+              src={film.poster}
+              kind="poster"
+              title={film.title}
+              sizes="(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px"
+              load={priority ? 'eager' : 'lazy'}
+            />
+          </span>
         )}
         <span aria-hidden="true" className="line-clamp-2 text-body-m">
           {film.title}
@@ -307,7 +348,7 @@ function Card({
   )
 }
 
-export function FinderRow({
+function FinderRow({
   row,
   index,
   href,

@@ -651,7 +651,13 @@ async function resolveGroupBeforeChange(
   // Only an attending Dono can change the session in a second tab.
   await page.goto('/perfis')
   await selectGroup(page, ['Bruno', 'Teo'], explore, true)
-  await page.locator('ol a').first().click()
+  // The home leads with the group's first film; Continuar assistindo, the
+  // first row, holds Bruno's own (#1953).
+  await (
+    explore
+      ? page.locator('ol a').first()
+      : page.getByRole('link', { name: 'Assistir', exact: true })
+  ).click()
   const current = new URL(page.url()).searchParams
   const stale = {
     household,

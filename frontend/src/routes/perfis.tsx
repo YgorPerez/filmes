@@ -84,71 +84,80 @@ export const Route = createFileRoute('/perfis')({
 })
 
 function Profiles() {
-  const router = useRouter()
   const data = Route.useLoaderData()
+  const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
-  const { pessoa, explorar, filme } = Route.useSearch()
   // After the picker, the home spans the screen under its hero (#1953).
-  const home = selected && explorar === undefined && !filme
-  const links = selected && homeLinks(selected)
+  const home = selected && explorar === undefined && !filme ? selected : null
+  const frame = home ? FRAME.home : FRAME.page
   return (
-    <OutsideShell
-      dark
-      wide={!!home}
-      aside={
-        home &&
-        links && (
-          <FinderBarActions
-            explore={links.explore}
-            profiles={links.profiles}
-            viewers={selected.viewers}
-          />
-        )
-      }
-    >
-      <div
-        className={
-          home
-            ? 'flex w-full flex-col'
-            : 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8'
-        }
-      >
-        {!data ? (
-          <SharedLogin />
+    <OutsideShell dark wide={!!home} aside={home && <HomeBar home={home} />}>
+      <div className={frame.page}>
+        {data ? (
+          <Casa data={data} settings={frame.settings} />
         ) : (
-          <>
-            {home ? (
-              <div className="flex flex-col gap-4 px-4 pb-4 sm:px-8 lg:px-12">
-                <Settings data={data} />
-              </div>
-            ) : (
-              <Settings data={data} />
-            )}
-            {selected ? (
-              <Browser
-                selected={selected}
-                query={explorar}
-                person={pessoa}
-                film={filme}
-                refresh={() => router.invalidate()}
-                play={(item) => (
-                  <CasaPlayer
-                    key={selected.session + selected.chooser + item.id}
-                    household={data.household}
-                    selected={selected}
-                    item={item}
-                  />
-                )}
-              />
-            ) : data.locked ? (
-              <Unlock person={data.locked.person} name={data.locked.name} />
-            ) : (
-              <Picker household={data.household} profiles={data.profiles} />
-            )}
-          </>
+          <SharedLogin />
         )}
       </div>
     </OutsideShell>
+  )
+}
+
+/** The signed-in Casa: its settings, then the picker or what was picked. */
+function Casa({ data, settings }: { data: View; settings: string }) {
+  const router = useRouter()
+  const { pessoa, explorar, filme } = Route.useSearch()
+  const { selected } = data
+  return (
+    <>
+      <div className={settings}>
+        <Settings data={data} />
+      </div>
+      {selected ? (
+        <Browser
+          selected={selected}
+          query={explorar}
+          person={pessoa}
+          film={filme}
+          refresh={() => router.invalidate()}
+          play={(item) => (
+            <CasaPlayer
+              key={selected.session + selected.chooser + item.id}
+              household={data.household}
+              selected={selected}
+              item={item}
+            />
+          )}
+        />
+      ) : data.locked ? (
+        <Unlock person={data.locked.person} name={data.locked.name} />
+      ) : (
+        <Picker household={data.household} profiles={data.profiles} />
+      )}
+    </>
+  )
+}
+
+const FRAME = {
+  page: {
+    page: 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8',
+    settings: 'contents',
+  },
+  home: {
+    page: 'flex w-full flex-col',
+    settings: 'flex flex-col gap-4 px-4 pb-4 sm:px-8 lg:px-12',
+  },
+}
+
+/** The home's bar: Explorar and the viewers, back to the picker (#1953). */
+function HomeBar({ home }: { home: Parameters<typeof homeLinks>[0] }) {
+  const links = homeLinks(home)
+  return (
+    <FinderBarActions
+      explore={links.explore}
+      profiles={links.profiles}
+      viewers={home.viewers}
+    />
   )
 }
 

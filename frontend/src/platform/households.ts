@@ -2862,14 +2862,6 @@ export async function householdView(
     film,
   )
   const selection = { viewers, session, chooser, page: undefined, seasons }
-  if (group && explore === undefined) {
-    // The group's recommendation is its Para você; the other rows and the
-    // progress are the chooser's (#1953).
-    const own = await personalRows(entry.access, chooser, enabled)
-    const home = { group: group.films, unfinished: own?.unfinished ?? [] }
-    const shelves = [...(own?.shelves ?? []), ...rows]
-    return { ...casa, selected: { ...selection, shelves, home } }
-  }
   if (explore !== undefined) {
     const filters = Object.fromEntries(new URLSearchParams(explore))
     if (!group && filters.grupo && filters.tipo !== 'serie')
@@ -2885,11 +2877,28 @@ export async function householdView(
       selected: { ...selection, shelves: [], page, groupShelf },
     }
   }
-  const own = await personalRows(entry.access, person, enabled)
+  const own = await homeShelves(entry.access, chooser, enabled, group)
   if (!own) return null
   const shelves = [...own.shelves, ...rows]
-  const home = { unfinished: own.unfinished }
-  return { ...casa, selected: { ...selection, shelves, home } }
+  return { ...casa, selected: { ...selection, shelves, home: own.home } }
+}
+
+/** The home's rows (#1953): hers, or in a group the chooser's, with the
+ * group's recommendation as its Para você. */
+async function homeShelves(
+  access: SharedSession['access'],
+  person: string,
+  enabled: boolean,
+  group: StoredGroup | undefined,
+) {
+  const own = await personalRows(access, person, enabled)
+  if (!group)
+    return own && { shelves: own.shelves, home: { unfinished: own.unfinished } }
+  const unfinished = own?.unfinished ?? []
+  return {
+    shelves: own?.shelves ?? [],
+    home: { group: group.films, unfinished },
+  }
 }
 
 async function personalRows(
