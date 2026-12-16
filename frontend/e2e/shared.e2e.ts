@@ -346,10 +346,10 @@ test(
     const tv = await engineRun((engine) =>
       engine.run(pairTv(slug, true), { owner: 'bruno' }),
     )
-    const post = (action: string, proof?: string) =>
+    const post = (action: string, proof?: string, fields?: object) =>
       page.request.post('/api/tv/administrar', {
         headers: { authorization: 'Bearer ' + tv.deviceToken },
-        data: { action, proof },
+        data: { action, proof, ...fields },
       })
     const started = await post('start')
     expect(started.status()).toBe(200)
@@ -383,8 +383,68 @@ test(
     const current = (await opened.json()) as { proof: string }
     expect((await post('exit', current.proof)).status()).toBe(200)
     expect((await post('open', current.proof)).status()).toBe(403)
+    await checkPersonalApproval(page, info, tv.id, post)
   },
 )
+
+async function checkPersonalApproval(
+  page: Page,
+  info: TestInfo,
+  id: string,
+  post: (
+    action: string,
+    proof?: string,
+    fields?: object,
+  ) => Promise<import('@playwright/test').APIResponse>,
+) {
+  const account = (await (
+    await post('start', undefined, { personal: 'bruno' })
+  ).json()) as { proof: string; code: string }
+  const personal = page.locator('details').filter({
+    hasText: 'Autorizar minha Conta no aparelho ' + id.slice(-4).toUpperCase(),
+  })
+  await personal.locator('summary').click()
+  await snap(page, info, 'account-approval', personal)
+  await personal.getByLabel('Código da Conta').fill(account.code)
+  await personal
+    .getByRole('button', { name: 'Autorizar meu Perfil e Histórico' })
+    .click()
+  await page.waitForLoadState('domcontentloaded')
+  await expect(personal.getByLabel('Código da Conta')).toBeHidden()
+  const visibility = (await (await post('open', account.proof)).json()) as {
+    person: string
+    proof: string
+    showHistory: boolean
+  }
+  expect(visibility.person).toBe('bruno')
+  const saved = (await (
+    await post('history', visibility.proof, {
+      person: 'bruno',
+      value: !visibility.showHistory,
+    })
+  ).json()) as { proof: string; showHistory: boolean }
+  expect(saved.showHistory).toBe(!visibility.showHistory)
+  await page.goto('/meu-gosto/conta')
+  const toggle = page.getByRole('switch', {
+    name: 'Mostrar meu Histórico no Perfil',
+  })
+  await expect(toggle).toHaveAttribute(
+    'aria-checked',
+    String(saved.showHistory),
+  )
+  await toggle.click()
+  await expect(toggle).toHaveAttribute(
+    'aria-checked',
+    String(visibility.showHistory),
+  )
+  await expect(toggle).not.toHaveAttribute('aria-busy', 'true')
+  const refreshed = (await (await post('open', saved.proof)).json()) as {
+    proof: string
+    showHistory: boolean
+  }
+  expect(refreshed.showHistory).toBe(visibility.showHistory)
+  expect((await post('exit', refreshed.proof)).status()).toBe(200)
+}
 
 test('phone Conta and PIN links resume on their personal pages after login', async ({
   page,

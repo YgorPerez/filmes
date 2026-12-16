@@ -1,5 +1,10 @@
+import { ApprovalForm } from '@filmes/finder/approval'
 import { serviceGroups } from '@filmes/finder/service-ids'
-import { CasaAdministration, MemberList } from '@filmes/finder/administration'
+import {
+  DebridFields,
+  DeviceList,
+  MemberList,
+} from '@filmes/finder/administration'
 import { HouseholdLoginForm } from './login'
 import {
   playbackStatus,
@@ -937,34 +942,38 @@ function HouseholdDebridFields({ busy }: { busy: boolean }) {
     if (!busy && key.current) key.current.value = ''
   }, [busy])
   return (
-    <>
-      <label className="flex flex-col gap-xs text-meta text-ink-2">
-        <span>{copy.debridService}</span>
-        <select name="servico-debrid" required className={FIELD}>
-          {Object.entries(copy.debridServices).map(([service, label]) => (
-            <option key={service} value={service}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-xs text-meta text-ink-2">
-        <span>{copy.debridKey}</span>
-        <input
-          ref={key}
-          className={FIELD}
-          type="password"
-          name="chave"
-          required
-          maxLength={8192}
-          autoComplete="new-password"
-          placeholder={copy.debridKeyHint}
-        />
-      </label>
-      <Submit disabled={busy}>
-        {busy ? copy.debridSaving : copy.debridSave}
-      </Submit>
-    </>
+    <DebridFields
+      select={(title, options) => (
+        <label className="flex flex-col gap-xs text-meta text-ink-2">
+          <span>{title}</span>
+          <select name="servico-debrid" required className={FIELD}>
+            {options.map(([service, label]) => (
+              <option key={service} value={service}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      secret={(title, limit, hint) => (
+        <label className="flex flex-col gap-xs text-meta text-ink-2">
+          <span>{title}</span>
+          <input
+            ref={key}
+            className={FIELD}
+            type="password"
+            name="chave"
+            required
+            maxLength={limit}
+            autoComplete="new-password"
+            placeholder={hint}
+          />
+        </label>
+      )}
+      submit={(title) => (
+        <Submit disabled={busy}>{busy ? copy.debridSaving : title}</Submit>
+      )}
+    />
   )
 }
 
@@ -1576,43 +1585,34 @@ function HouseholdAdministration({
   household: HouseholdPage
 }) {
   return (
-    <CasaAdministration
-      members={<Members household={household} self={self} />}
-      login={
-        <Section id="acesso" title="Acesso compartilhado">
-          <p>
-            Para escolher um perfil e ver as Prateleiras, use um identificador
-            de 4 a 48 letras sem acentos, números ou hífens e uma senha de pelo
-            menos 12 caracteres. Salvar encerra os acessos compartilhados
-            anteriores.
-          </p>
-          <HouseholdLoginForm household={household.household} />
-        </Section>
-      }
-      devices={<HouseholdTvs household={household} self={self} />}
-      defaults={
-        defaults && (
-          <HouseholdDefaultsSection
-            slug={household.household}
-            defaults={household.defaults}
-            hasServices={household.services.chosen.length > 0}
-            {...defaults}
-          />
-        )
-      }
-      services={
-        <HouseholdServicesSection
-          household={household.household}
-          services={household.services}
+    <>
+      <Members household={household} self={self} />
+      <Section id="acesso" title="Acesso compartilhado">
+        <p>
+          Para escolher um perfil e ver as Prateleiras, use um identificador de
+          4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
+          12 caracteres. Salvar encerra os acessos compartilhados anteriores.
+        </p>
+        <HouseholdLoginForm household={household.household} />
+      </Section>
+      <HouseholdTvs household={household} self={self} />
+      {defaults && (
+        <HouseholdDefaultsSection
+          slug={household.household}
+          defaults={household.defaults}
+          hasServices={household.services.chosen.length > 0}
+          {...defaults}
         />
-      }
-      debrid={
-        <HouseholdDebridSection
-          household={household.household}
-          debrid={household.debrid}
-        />
-      }
-    />
+      )}
+      <HouseholdServicesSection
+        household={household.household}
+        services={household.services}
+      />
+      <HouseholdDebridSection
+        household={household.household}
+        debrid={household.debrid}
+      />
+    </>
   )
 }
 
@@ -2197,42 +2197,11 @@ function ControlPanel({
   )
 }
 
-function ApprovalForm({ id, slug }: { id: string; slug: string }) {
-  return (
-    <details>
-      <summary className="cursor-pointer py-sm underline">
-        Administrar no aparelho {id.slice(-4).toUpperCase()}
-      </summary>
-      <form
-        action="/api/tv/aprovar"
-        method="post"
-        className="flex flex-col gap-md"
-      >
-        <p>
-          Quem estiver com o aparelho poderá mudar o nome, os membros, os
-          aparelhos, o acesso e os serviços desta Casa. A autorização termina ao
-          sair ou após 5 minutos sem atividade.
-        </p>
-        <input type="hidden" name="device" value={id} />
-        <input type="hidden" name="household" value={slug} />
-        <label className="flex flex-col gap-xs">
-          Código de administração
-          <input
-            name="code"
-            className={FIELD}
-            placeholder="ADM-…"
-            required
-            maxLength={14}
-            autoComplete="off"
-          />
-        </label>
-        <Button type="submit" variant="secondary">
-          Autorizar administração
-        </Button>
-      </form>
-    </details>
-  )
-}
+const approvalButton = (title: string) => (
+  <Button type="submit" variant="secondary">
+    {title}
+  </Button>
+)
 
 function HouseholdTvs({
   household,
@@ -2241,41 +2210,42 @@ function HouseholdTvs({
   household: HouseholdPage
   self: string
 }) {
+  const slug = household.household
+  const approval = { slug, field: FIELD, submit: approvalButton }
   return (
     <Section id="tvs" title="Finder TV">
       {household.tvs === null ? (
         <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
       ) : (
-        household.tvs.map(({ id, pairedOn, target }) => (
-          <div key={id} className="flex flex-col gap-sm">
-            <ValidatedForm
-              action="/tv"
-              submit={tvSubmit}
-              values={{ casa: household.household, tv: id }}
-              className="flex flex-wrap items-center justify-between gap-md"
-            >
-              {(busy) => (
-                <>
-                  <p>
-                    TV {id.slice(-4).toUpperCase()} · conectada em{' '}
-                    {shortDate(pairedOn)}
-                  </p>
-                  <Button type="submit" variant="secondary" disabled={busy}>
-                    Desconectar TV
-                  </Button>
-                  {target && (
-                    <BrowserRemote
-                      household={household.household}
-                      person={self}
-                      id={id}
-                    />
-                  )}
-                </>
-              )}
-            </ValidatedForm>
-            <ApprovalForm id={id} slug={household.household} />
-          </div>
-        ))
+        <DeviceList
+          devices={household.tvs}
+          row={({ id, pairedOn, target }, suffix, command) => (
+            <div key={id} className="flex flex-col gap-sm">
+              <ValidatedForm
+                action="/tv"
+                submit={tvSubmit}
+                values={{ casa: household.household, tv: command.device }}
+                className="flex flex-wrap items-center justify-between gap-md"
+              >
+                {(busy) => (
+                  <>
+                    <p>
+                      TV {suffix} · conectada em {shortDate(pairedOn)}
+                    </p>
+                    <Button type="submit" variant="secondary" disabled={busy}>
+                      Desconectar TV
+                    </Button>
+                    {target && (
+                      <BrowserRemote household={slug} person={self} id={id} />
+                    )}
+                  </>
+                )}
+              </ValidatedForm>
+              <ApprovalForm {...approval} id={id} />
+              <ApprovalForm {...approval} id={id} personal={self} />
+            </div>
+          )}
+        />
       )}
       <AppLink
         href="/tv"

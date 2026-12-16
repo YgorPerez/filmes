@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import {
   accountLogin,
+  publicProfile,
+  setProfilePublic,
+  setShowHistory,
   accountIdByEmail,
   tvAdministration,
   revokeTv,
@@ -32,6 +35,7 @@ const strings = (value: unknown): value is string[] =>
 // know the proof. Consume it synchronously before awaiting any write.
 type Administration = {
   household: string
+  personal?: string
   code: string
   proof: string
   expires: number
@@ -43,6 +47,7 @@ const newProof = () => randomBytes(32).toString('base64url')
 function matches(entry: Administration, form: FormData | null, code: unknown) {
   return (
     entry.household === form?.get('household') &&
+    (form.get('personal') ?? undefined) === entry.personal &&
     typeof code === 'string' &&
     code.trim().toUpperCase() === entry.code
   )
@@ -64,17 +69,20 @@ async function authorize(
   if (found.exitCode !== 0 || !found.output) return null
   const account = found.output
   if (!(await signedIn(engine, account, owner))) return null
-  const grant = await engine.run(tvAdministration(household, id, active), {
-    owner: owner.person,
-    account,
-  })
+  const grant = await engine.run(
+    tvAdministration(household, id, active, account),
+    {
+      owner: owner.person,
+      account,
+    },
+  )
   if (grant.exitCode !== 0) return null
-  const { bind, shared } = grant.output
+  const { bind, shared, profile, verify } = grant.output
   const authorized: Engine = {
     ...engine,
     run: (effect, options) => engine.run(bind(effect), { ...options, account }),
   }
-  return { owner, account, authorized, shared, active }
+  return { owner, account, authorized, shared, active, profile, verify }
 }
 
 function endsAccess(
@@ -210,13 +218,25 @@ type State = {
   members: typeof householdMembers
 }
 
-function start({ sessions, now }: State, id: string, household: string) {
+function start(
+  { sessions, now }: State,
+  id: string,
+  household: string,
+  personal?: string,
+) {
   for (const [key, entry] of sessions)
     if (entry.expires <= now()) sessions.delete(key)
   if (sessions.size >= 512 && !sessions.has(id)) return response({}, 429)
-  const code = 'ADM-' + randomBytes(5).toString('hex').toUpperCase()
+  const code =
+    (personal ? 'EU-' : 'ADM-') + randomBytes(5).toString('hex').toUpperCase()
   const proof = newProof()
-  sessions.set(id, { household, code, proof, expires: now() + adminIdle })
+  sessions.set(id, {
+    household,
+    personal,
+    code,
+    proof,
+    expires: now() + adminIdle,
+  })
   return response({ code, proof })
 }
 
@@ -248,6 +268,7 @@ async function approve(
   const attempt = pending(state, form)
   if (!attempt) return forbidden()
   const { entry, device, active } = attempt
+  if (entry.personal && entry.personal !== owner.person) return forbidden()
   const approved = await authorize(
     engine,
     owner,
@@ -293,7 +314,11 @@ async function run(
   const access = await engine.run(tvProfiles(token))
   if (access.exitCode !== 0) return forbidden()
   const { household, id, profiles } = access.output
-  if (body.action === 'start') return start(state, id, household)
+  if (body.action === 'start') {
+    if (body.personal === undefined) return start(state, id, household)
+    const self = profiles.find((p) => p.person === body.personal)
+    return self ? start(state, id, household, self.person) : forbidden()
+  }
   const entry = current(state, id, household, body.proof)
   if (!entry) return forbidden()
   if (body.action === 'exit') {
@@ -316,6 +341,7 @@ async function execute(
 ) {
   const { authorized, account, owner, shared, active } = approved
   const { household } = entry
+  if (entry.personal) return personalChange(entry, approved, body, now)
   const change = adminChange(port, authorized, household, owner, body)
   if (!change) return forbidden()
   entry.proof = newProof()
@@ -335,6 +361,75 @@ async function execute(
     owner,
     id,
   )
-  if (!page || !active()) return forbidden()
-  return response({ ...page, saved, proof: entry.proof })
+  return updatedPage(page, active, saved, entry.proof)
+}
+
+function updatedPage(
+  page: Awaited<ReturnType<typeof adminPage>>,
+  active: () => boolean,
+  saved: boolean,
+  proof: string,
+) {
+  return page && active() ? response({ ...page, saved, proof }) : forbidden()
+}
+
+type Approved = NonNullable<Administration['approved']>
+function profileChange(
+  { owner, profile, authorized }: Approved,
+  body: Record<string, unknown>,
+) {
+  if (body.action === 'open') return async () => true
+  if (body.person !== owner.person || typeof body.value !== 'boolean')
+    return null
+  const by = {
+    person: owner.person,
+    author: { name: owner.name, email: owner.email },
+  }
+  const as = { owner: owner.person }
+  if (body.action === 'public') {
+    const effect = profile(setProfilePublic({ ...by, public: body.value }))
+    return async () => (await authorized.run(effect, as)).exitCode === 0
+  }
+  if (body.action === 'history') {
+    const effect = profile(setShowHistory({ ...by, show: body.value }))
+    return async () => (await authorized.run(effect, as)).exitCode === 0
+  }
+  return null
+}
+
+async function personalChange(
+  entry: Administration,
+  approved: Approved,
+  body: Record<string, unknown>,
+  now: () => number,
+) {
+  const { authorized, owner, account, active, verify } = approved
+  const change = profileChange(approved, body)
+  if (!change) return forbidden()
+  entry.proof = newProof()
+  const person = owner.person
+  const as = { owner: person, account }
+  if (!(await signedIn(authorized, account, owner)) || !active())
+    return forbidden()
+  if (!(await change())) return forbidden()
+  const result = await authorized.run(
+    publicProfile({ handle: person, viewer: person }),
+    as,
+  )
+  if (
+    result.exitCode !== 0 ||
+    (await authorized.run(verify, as)).exitCode !== 0 ||
+    !active()
+  )
+    return forbidden()
+  entry.expires = now() + adminIdle
+  const { name, public: open, showHistory } = result.output
+  return response({
+    person,
+    name,
+    public: open,
+    showHistory: showHistory ?? true,
+    saved: true,
+    proof: entry.proof,
+  })
 }

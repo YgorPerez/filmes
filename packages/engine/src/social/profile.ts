@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Context, Effect } from 'effect'
 import { isIsoDate } from '../compat/text.ts'
 import {
   existingUsers,
@@ -844,18 +844,44 @@ export const publicProfile = (
     }
   })
 
-export interface SetProfilePublicInput extends WrittenBy {
-  /** Slug, name or alias; "dono" is the Dono. */
-  readonly person: string
-  readonly public: boolean
-}
+// A temporary installation must still be authorized inside the write transaction.
+export const profileApproval = Context.Reference<
+  Effect.Effect<void, EngineError, DataStore | Environment>
+>('finder/profileApproval', { defaultValue: () => Effect.void })
 
-export interface SetProfilePublicResult {
-  readonly person: string
-  readonly public: boolean
-  /** The file changed. */
-  readonly new: boolean
-}
+const changeVisibility = (
+  input: SetProfilePublicInput | SetShowHistoryInput,
+  message: string,
+  refusal: string,
+) =>
+  writePerson(input, `pessoa perfil ${input.person}: ${message}`, (db) =>
+    Effect.gen(function* () {
+      const person = yield* resolvePerson(input.person)
+      const access = yield* AccountAccess
+      if (access !== null && access.self !== person.slug)
+        return yield* engineError('invalid_usage', refusal, 'not_self')
+      const verify = yield* profileApproval
+      yield* verify
+      const key = 'public' in input ? 'public' : 'showHistory'
+      const value = 'public' in input ? input.public : input.show
+      const changed = person.profile[key] !== value
+      if (changed)
+        yield* savePersonAndSync(db, {
+          ...person,
+          profile: { ...person.profile, [key]: value },
+        })
+      return { person: person.slug, new: changed }
+    }),
+  )
+
+type VisibilityInput = WrittenBy & { readonly person: string }
+type VisibilityResult = { readonly person: string; readonly new: boolean }
+type Public = { readonly public: boolean }
+type Show = { readonly show: boolean }
+export type SetProfilePublicInput = VisibilityInput & Public
+export type SetProfilePublicResult = VisibilityResult & Public
+export type SetShowHistoryInput = VisibilityInput & Show
+export type SetShowHistoryResult = VisibilityResult & Show
 
 /** Opens or closes her Perfil. Only her own Conta does it: a keeper never
  * makes a Pessoa public, nor hides her. Without a Conta (a script), as
@@ -863,43 +889,14 @@ export interface SetProfilePublicResult {
 export const setProfilePublic = (
   input: SetProfilePublicInput,
 ): Effect.Effect<SetProfilePublicResult, PersonWriteError, PersonServices> =>
-  writePerson(
-    input,
-    `pessoa perfil ${input.person}: ${input.public ? 'público' : 'fechado'}`,
-    (db) =>
-      Effect.gen(function* () {
-        const person = yield* resolvePerson(input.person)
-        const access = yield* AccountAccess
-        if (access !== null && access.self !== person.slug)
-          return yield* engineError(
-            'invalid_usage',
-            'só a própria Pessoa abre ou fecha o Perfil dela',
-            'not_self',
-          )
-        const result = { person: person.slug, public: input.public }
-        if (person.profile.public === input.public)
-          return { ...result, new: false }
-        yield* savePersonAndSync(db, {
-          ...person,
-          profile: { ...person.profile, public: input.public },
-        })
-        return { ...result, new: true }
-      }),
+  Effect.map(
+    changeVisibility(
+      input,
+      input.public ? 'público' : 'fechado',
+      'só a própria Pessoa abre ou fecha o Perfil dela',
+    ),
+    (result) => ({ ...result, public: input.public }),
   )
-
-export interface SetShowHistoryInput extends WrittenBy {
-  /** Slug, name or alias; "dono" is the Dono. */
-  readonly person: string
-  /** "Mostrar meu Histórico no Perfil". */
-  readonly show: boolean
-}
-
-export interface SetShowHistoryResult {
-  readonly person: string
-  readonly show: boolean
-  /** The file changed. */
-  readonly new: boolean
-}
 
 /** "Mostrar meu Histórico no Perfil" (#1743; the "Já viu" switch of #1677): off, no one else sees her Histórico, imports and
  * Diário included, nor her watched marks, on the Perfil or in the Feed; the Perfil stays open with her Listas and the rest.
@@ -907,26 +904,11 @@ export interface SetShowHistoryResult {
 export const setShowHistory = (
   input: SetShowHistoryInput,
 ): Effect.Effect<SetShowHistoryResult, PersonWriteError, PersonServices> =>
-  writePerson(
-    input,
-    `pessoa perfil ${input.person}: ${input.show ? 'mostra' : 'esconde'} o Histórico`,
-    (db) =>
-      Effect.gen(function* () {
-        const person = yield* resolvePerson(input.person)
-        const access = yield* AccountAccess
-        if (access !== null && access.self !== person.slug)
-          return yield* engineError(
-            'invalid_usage',
-            'só a própria Pessoa decide se mostra o Histórico',
-            'not_self',
-          )
-        const result = { person: person.slug, show: input.show }
-        if (person.profile.showHistory === input.show)
-          return { ...result, new: false }
-        yield* savePersonAndSync(db, {
-          ...person,
-          profile: { ...person.profile, showHistory: input.show },
-        })
-        return { ...result, new: true }
-      }),
+  Effect.map(
+    changeVisibility(
+      input,
+      `${input.show ? 'mostra' : 'esconde'} o Histórico`,
+      'só a própria Pessoa decide se mostra o Histórico',
+    ),
+    (result) => ({ ...result, show: input.show }),
   )

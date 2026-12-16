@@ -51,9 +51,24 @@ class FinderRequestsTest {
         store.signOut()
     }
 
+    @Test fun administrationCanInviteSomeoneOutsideTheCachedRoster() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        fixture(403, "/api/tv/administrar") {
+            it.request("administrar", token, """{"action":"por","person":"teo"}""")
+        }
+        store.signOut()
+    }
+
     @Test fun terminalAdministrationSuccessForgetsTheInstallation() {
         for (action in listOf("disconnect", "login")) {
             store.pair(token)
+            fixtureUnlock()
+            store.beginDownload(token, film).use {
+                it.copy("clip".byteInputStream(), 4) {}
+                it.publish()
+            }
+            store.lockProfiles()
             val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
                 okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
                     .code(200).message("OK").body("""{"saved":true,"signedOut":true}""".toResponseBody()).build()
@@ -61,6 +76,12 @@ class FinderRequestsTest {
             val response = api.request("administrar", token, """{"action":"$action"}""")
             assertTrue(JSONObject(response.second).getBoolean("signedOut"))
             assertNull(store.deviceToken())
+            assertNull(store.localFile("iara", film.id))
+            assertTrue(store.unlockLocal("iara", "0042"))
+            assertEquals("clip", store.localFile("iara", film.id)!!.readText())
+            store.logout { fail("Already revoked") }
+            assertFalse(store.unlockLocal("iara", "0042"))
+            assertTrue(DownloadStore(app).profiles().isEmpty())
         }
     }
 

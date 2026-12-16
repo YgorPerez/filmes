@@ -1,4 +1,4 @@
-import type { AdminPage } from './administration'
+import type { AccountPage, AdminPage } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
@@ -163,6 +163,7 @@ export function finderClient(request: Request) {
     challenge,
     async administer(this: void, body: Record<string, unknown>) {
       const result = (await request('administrar', body)) as
+        | AccountPage
         | AdminPage
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
@@ -373,6 +374,8 @@ export function administrationExit(exit: () => void) {
     return true
   }
   return {
+    active: () => !ended,
+    exit: leave,
     back: leave,
     timeout: leave,
     state(this: void, state: string) {

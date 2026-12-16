@@ -7,6 +7,7 @@ import {
 import type { DatabaseSync } from 'node:sqlite'
 import { Context, Effect, Redacted, Result } from 'effect'
 import {
+  accountByPerson,
   authorOf,
   DataStore,
   readAccounts,
@@ -28,7 +29,7 @@ import {
   Today,
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import { claimedSet, followAcross } from '../social/profile.ts'
+import { claimedSet, followAcross, profileApproval } from '../social/profile.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import {
   householdOffersFile,
@@ -126,6 +127,7 @@ export const tvAdministration = Effect.fnUntraced(function* (
   slug: string,
   id: string,
   active: () => boolean,
+  account: string,
 ) {
   const dono = yield* requester
   const owner = dono.slug
@@ -140,7 +142,18 @@ export const tvAdministration = Effect.fnUntraced(function* (
     current.slug === slug &&
     current.rest.get(key) === revision &&
     tvGrants(current).get(id)?.hash === grant.hash
-  return { shared: grant.shared, bind: Effect.provideService(approval, check) }
+  const bind = Effect.provideService(approval, check)
+  const verify = Effect.gen(function* () {
+    const id = yield* readAccounts((db) => accountByPerson(db, owner)?.id)
+    if (id !== account) return yield* unknown(slug)
+    yield* bind(visible(slug, dono))
+  })
+  return {
+    shared: grant.shared,
+    bind,
+    profile: Effect.provideService(profileApproval, verify),
+    verify,
+  }
 })
 
 const nameOf = (raw: string) => {

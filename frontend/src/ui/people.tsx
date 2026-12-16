@@ -1,4 +1,3 @@
-import { AccountAdministration } from '@filmes/finder/administration'
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers, ValidatedForm } from './post-form'
@@ -1655,21 +1654,17 @@ function AccountTab({
   const problem = useRefusedField('nome')
   return (
     <div className={column}>
-      <AccountAdministration
-        identity={
-          <NameSlip
-            slug={slug}
-            name={name}
-            status={<SpotStatus id="nome" />}
-            problem={problem}
-          />
-        }
-        profile={profile}
-        notifications={push !== undefined && <PushSettings initial={push} />}
-        keepers={keepers}
-        blocked={children}
-        remove={<DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />}
+      <NameSlip
+        slug={slug}
+        name={name}
+        status={<SpotStatus id="nome" />}
+        problem={problem}
       />
+      {profile}
+      {push !== undefined && <PushSettings initial={push} />}
+      {keepers}
+      {children}
+      <DeleteAccountLink href={ACCOUNT_DELETION_PAGE} />
     </div>
   )
 }

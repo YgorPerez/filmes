@@ -12,3 +12,5 @@
 @import './ui/ds/bridge.css';
 @import './ui/intro.css';
 @source '../../packages/finder/platform.tsx';
+@source '../../packages/finder/visibility.tsx';
+@source '../../packages/finder/approval.tsx';

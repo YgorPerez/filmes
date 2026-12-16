@@ -1,3 +1,4 @@
+import { VisibilitySwitch } from './visibility'
 import type { ReactNode } from 'react'
 /** "Bruno, Iara e Teo". */
 const names = (list: readonly string[]) =>
@@ -127,33 +128,6 @@ export type AdminPage = {
   saved: boolean
 }
 
-export function CasaAdministration({
-  members,
-  login,
-  devices,
-  defaults,
-  services,
-  debrid,
-}: {
-  members: ReactNode
-  login: ReactNode
-  devices: ReactNode
-  defaults?: ReactNode
-  services: ReactNode
-  debrid: ReactNode
-}) {
-  return (
-    <>
-      {members}
-      {login}
-      {devices}
-      {defaults}
-      {services}
-      {debrid}
-    </>
-  )
-}
-
 export function MemberList<T extends Member>({
   members,
   row,
@@ -167,39 +141,99 @@ export function MemberList<T extends Member>({
   )
 }
 
-export function AccountAdministration(
-  props:
-    | {
-        personalLink: (label: string, url: string) => ReactNode
-      }
-    | {
-        identity: ReactNode
-        profile: ReactNode
-        notifications: ReactNode
-        keepers: ReactNode
-        blocked: ReactNode
-        remove: ReactNode
-      },
-) {
-  if ('personalLink' in props) {
-    const link = (label: string, path: string) =>
-      props.personalLink(label, '/entrar?voltar=' + encodeURIComponent(path))
-    return (
-      <>
-        {link('Minha Conta', '/meu-gosto/conta')}
-        {link('PIN do perfil', '/meu-gosto/audio#pin')}
-      </>
-    )
+export type AccountPage = {
+  person: string
+  name: string
+  public: boolean
+  showHistory: boolean
+  saved: boolean
+}
+
+export type VisibilityChange = {
+  action: 'public' | 'history'
+  person: string
+  value: boolean
+}
+
+type Controls = {
+  web?: {
+    className: string
+    busy: Record<VisibilityChange['action'], boolean>
+    form: (command: VisibilityChange, button: ReactNode) => ReactNode
   }
-  const { identity, profile, notifications, keepers, blocked, remove } = props
+  save?: (command: VisibilityChange) => void
+}
+export type SwitchProps = Controls & {
+  person: string
+  action: VisibilityChange['action']
+  title: string
+  on: boolean
+  description: string
+}
+
+export function AccountAdministration({
+  open,
+  showHistory,
+  ...controls
+}: Controls & { person: string; open: boolean; showHistory: boolean }) {
   return (
     <>
-      {identity}
-      {profile}
-      {notifications}
-      {keepers}
-      {blocked}
-      {remove}
+      <VisibilitySwitch
+        {...controls}
+        action="public"
+        title="Perfil público"
+        on={open}
+        description="Qualquer pessoa com o link pode ver seu Perfil público."
+      />
+      <VisibilitySwitch
+        {...controls}
+        action="history"
+        title="Mostrar meu Histórico no Perfil"
+        on={showHistory}
+        description="Quando você ativa esta opção, seu Perfil e o Feed de quem segue você mostram os filmes que viu e suas notas, inclusive os importados. O que você marcou como “só eu” continua privado. Se desativar, só você vê seu Histórico. A visibilidade das Listas não muda."
+      />
+    </>
+  )
+}
+
+export function DeviceList<T extends { id: string }>({
+  devices,
+  row,
+}: {
+  devices: readonly T[]
+  row: (
+    device: T,
+    suffix: string,
+    command: { action: 'disconnect'; device: string },
+  ) => ReactNode
+}) {
+  return (
+    <>
+      {devices.map((device) =>
+        row(device, device.id.slice(-4).toUpperCase(), {
+          action: 'disconnect',
+          device: device.id,
+        }),
+      )}
+    </>
+  )
+}
+
+export function DebridFields({
+  select,
+  secret,
+  submit,
+}: {
+  select: (title: string, options: [string, string][]) => ReactNode
+  secret: (label: string, limit: number, hint: string) => ReactNode
+  submit: (title: string) => ReactNode
+}) {
+  const page = HOUSEHOLDS.page
+  return (
+    <>
+      {select(page.debridService, Object.entries(page.debridServices))}
+      {secret(page.debridKey, 8192, page.debridKeyHint)}
+      {submit(page.debridSave)}
     </>
   )
 }

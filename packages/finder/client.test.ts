@@ -974,3 +974,23 @@ await test('disconnecting this device and rotating its shared password return st
     assert.deepEqual(await client.administer({ action }), { kind: 'login' })
   }
 })
+
+await test('a delayed Conta confirmation cannot use a new grant after leaving the device screen', async () => {
+  const { administrationExit } = await import('./client.ts')
+  for (const event of ['back', 'background', 'timeout', 'exit'] as const) {
+    let exits = 0
+    const session = administrationExit(() => exits++)
+    const commands: string[] = []
+    const confirm = () => {
+      if (session.active()) commands.push('history')
+    }
+    confirm()
+    if (event === 'background') session.state('background')
+    else session[event]()
+    session.state('active')
+    confirm()
+    session.exit()
+    assert.deepEqual(commands, ['history'])
+    assert.equal(exits, 1)
+  }
+})

@@ -82,6 +82,7 @@ function approvalRequest(
     device: string,
     owner: typeof tvOwner | null = tvOwner,
     bearer?: string,
+    personal?: string,
   ) =>
     tvRequest(
       new Request(tvOrigin + '/api/tv/aprovar', {
@@ -90,7 +91,12 @@ function approvalRequest(
           origin: tvOrigin,
           ...(bearer && { authorization: 'Bearer ' + bearer }),
         },
-        body: new URLSearchParams({ code, device, household: tvCasa }),
+        body: new URLSearchParams({
+          code,
+          device,
+          household: tvCasa,
+          ...(personal && { personal }),
+        }),
       }),
       'aprovar',
       engine,
@@ -376,4 +382,25 @@ export async function rejoin(engine: ReturnType<typeof makeEngine>) {
     0,
   )
   return engine.run(addHouseholdMember(member), vera)
+}
+
+export async function administrationDevices(fixture: Fixture) {
+  const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const tv = await pair()
+  const phone = await pair()
+  await engine.run(setProfilePin('bruno', '0123'), { owner: 'bruno' })
+  const { unlock } = (await (
+    await api('desbloquear', tv.deviceToken, { person: 'bruno', pin: '0123' })
+  ).json()) as { unlock: string }
+  const send = (body: object) =>
+    api('administrar', tv.deviceToken + '.' + unlock, body)
+  const start = async (personal?: string) =>
+    (await send({ action: 'start', personal })).json() as Promise<{
+      code: string
+      proof: string
+    }>
+  const confirm = (code: string, person = 'bruno') =>
+    approve(code, tv.id, tvOwner, undefined, person)
+  return { tv, phone, api, send, start, confirm, approve, expire, engine }
 }

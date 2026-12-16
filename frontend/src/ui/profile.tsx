@@ -1,3 +1,4 @@
+import { AccountAdministration } from '@filmes/finder/administration'
 import {
   followSubmit,
   profileSwitchSubmit,
@@ -1070,6 +1071,39 @@ type ProfileSwitchProps = {
   notice?: ProfileNotice
 }
 
+function useVisibilityForms(
+  publicForm: ReturnType<typeof useMutationSubmit>,
+): NonNullable<React.ComponentProps<typeof AccountAdministration>['web']> {
+  const watchedForm = useMutationSubmit()
+  return {
+    className: buttonClass({
+      variant: 'secondary',
+      className: 'py-2 text-left',
+    }),
+    busy: {
+      public: publicForm.busy !== null,
+      history: watchedForm.busy !== null,
+    },
+    form: (change, button) => {
+      const shared = change.action === 'public'
+      const form = shared ? publicForm : watchedForm
+      return (
+        <MutationForm
+          submit={shared ? profileSwitchSubmit : showHistorySubmit}
+          values={{
+            [shared ? 'publico' : 'mostrar']: change.value ? 'sim' : 'nao',
+          }}
+          action={shared ? '/perfil/publico' : '/perfil/viu'}
+          onSubmit={form.onSubmit}
+        >
+          <PostFailed failed={form.failed} />
+          {button}
+        </MutationForm>
+      )
+    },
+  }
+}
+
 export function ProfileSwitch({
   handle,
   open,
@@ -1078,7 +1112,7 @@ export function ProfileSwitch({
 }: ProfileSwitchProps) {
   const text = PROFILE_SWITCH
   const publicForm = useMutationSubmit()
-  const watchedForm = useMutationSubmit()
+  const web = useVisibilityForms(publicForm)
   // While the post runs, the switch already shows where it goes.
   const shown = publicForm.busy === null ? open : !open
   return (
@@ -1095,23 +1129,12 @@ export function ProfileSwitch({
       ) : (
         notice && <PlainNotice>{text.notices[notice]}</PlainNotice>
       )}
-      <SwitchForm
-        action="/perfil/publico"
-        name="publico"
-        on={open}
-        form={publicForm}
-        label={text.switchLabel}
+      <AccountAdministration
+        person={handle}
+        open={open}
+        showHistory={showHistory}
+        web={web}
       />
-      <div className="flex flex-col gap-1">
-        <SwitchForm
-          action="/perfil/viu"
-          name="mostrar"
-          on={showHistory}
-          form={watchedForm}
-          label={SHOW_HISTORY.label}
-        />
-        <p className="text-body-m text-fg-2">{SHOW_HISTORY.lead}</p>
-      </div>
       <div className="flex flex-wrap items-center gap-md">
         <AppLink
           href={`/u/${handle}`}
@@ -1124,55 +1147,6 @@ export function ProfileSwitch({
         </AppLink>
       </div>
     </Panel>
-  )
-}
-
-/** One switch: a button in a plain form that posts the other value of
- * `name` (`sim` or `nao`). */
-function SwitchForm({
-  action,
-  name,
-  on,
-  form,
-  label,
-}: {
-  action: string
-  name: string
-  on: boolean
-  form: ReturnType<typeof useMutationSubmit>
-  label: string
-}) {
-  const shown = form.busy === null ? on : !on
-  return (
-    <MutationForm
-      submit={name === 'publico' ? profileSwitchSubmit : showHistorySubmit}
-      values={{ [name]: on ? 'nao' : 'sim' }}
-      action={action}
-      onSubmit={form.onSubmit}
-    >
-      <PostFailed failed={form.failed} />
-
-      <button
-        type="submit"
-        role="switch"
-        aria-checked={shown}
-        aria-busy={form.busy !== null || undefined}
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'py-2 text-left',
-        })}
-      >
-        <span
-          aria-hidden
-          className={`relative inline-block h-[22px] w-[38px] shrink-0 rounded-pill border-(length:--border-width-stroke) transition-colors duration-(--duration-state) ${shown ? 'border-ink bg-ink' : 'border-rule bg-surface-2'}`}
-        >
-          <span
-            className={`absolute top-[2px] size-[14px] rounded-pill transition-[left] duration-(--duration-state) ${shown ? 'left-[19px] bg-surface' : 'left-[2px] bg-ink-2'}`}
-          />
-        </span>
-        {label}
-      </button>
-    </MutationForm>
   )
 }
 

@@ -55,6 +55,7 @@ import type { Owner } from './owners'
 import {
   tvOrigin,
   approvedDevice,
+  administrationDevices,
   withRecordings,
   rejoin,
   pausePassword,
@@ -3050,3 +3051,70 @@ test.each(['device', 'membership'])(
     expect(login.exitCode).not.toBe(0)
   },
 )
+
+test('Conta visibility requires the requested self, scope and installation, even with an unlocked profile', async () => {
+  const { tv, phone, api, send, start, confirm, approve, expire } =
+    await administrationDevices(useFixture())
+  const publish = { action: 'public', value: true, person: 'bruno' }
+  const casa = await start()
+  expect((await confirm(casa.code)).status).toBe(403)
+  expect((await approve(casa.code, tv.id)).status).toBe(303)
+  expect((await send({ ...publish, proof: casa.proof })).status).toBe(403)
+  const kept = await start('iara')
+  expect((await confirm(kept.code, 'iara')).status).toBe(403)
+  const { code, proof } = await start('bruno')
+  expect(code).toMatch(/^EU-/)
+  expect((await approve(code, tv.id)).status).toBe(403)
+  expect((await send({ ...publish, proof })).status).toBe(403)
+  expect((await confirm(code)).status).toBe(303)
+  expect((await confirm(code)).status).toBe(403)
+  expect(
+    (await api('administrar', phone.deviceToken, { ...publish, proof })).status,
+  ).toBe(403)
+  for (const action of [
+    { action: 'tirar', person: 'iara' },
+    { action: 'pin', person: 'bruno' },
+    { ...publish, person: 'iara' },
+    { ...publish, value: 'false' },
+  ])
+    expect((await send({ ...action, proof })).status).toBe(403)
+  const page = (await (await send({ ...publish, proof })).json()) as {
+    proof: string
+  }
+  expect(page).toMatchObject({ public: true, person: 'bruno', saved: true })
+  expect(page).not.toHaveProperty('members')
+  expect((await send({ ...publish, proof })).status).toBe(403)
+  const hidden = (await (
+    await send({
+      action: 'history',
+      person: 'bruno',
+      value: false,
+      proof: page.proof,
+    })
+  ).json()) as { proof: string }
+  expect(hidden).toMatchObject({ showHistory: false, saved: true })
+  expect((await send({ action: 'exit', proof: hidden.proof })).status).toBe(200)
+  expect((await send({ ...publish, proof: hidden.proof })).status).toBe(403)
+  const next = await start('bruno')
+  await confirm(next.code)
+  expire()
+  expect((await send({ ...publish, proof: next.proof })).status).toBe(403)
+})
+
+test('readmission cannot revive a personal grant or change the stored visibility', async () => {
+  const { engine, start, confirm, send } =
+    await administrationDevices(useFixture())
+  async function open() {
+    const { code, proof } = await start('bruno')
+    expect((await confirm(code)).status).toBe(303)
+    return (await send({ action: 'open', proof })).json() as Promise<{
+      proof: string
+      public: boolean
+    }>
+  }
+  const first = await open()
+  expect((await rejoin(engine)).exitCode).toBe(0)
+  const change = { action: 'public', person: 'bruno', value: !first.public }
+  expect((await send({ ...change, proof: first.proof })).status).toBe(403)
+  expect((await open()).public).toBe(first.public)
+})
