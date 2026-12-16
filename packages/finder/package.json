@@ -11,6 +11,7 @@
     "./administration": "./administration.tsx",
     "./screens": "./screens.tsx",
     "./live": "./live.ts",
+    "./handoff": "./handoff.ts",
     "./web-player": "./web-player.ts",
     "./client": "./client.ts"
   },
