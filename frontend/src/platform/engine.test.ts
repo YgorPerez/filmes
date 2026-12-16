@@ -2957,11 +2957,17 @@ test('Finder TV: the resolver offers only the next authorized episode across sea
 
 /** Torrentio lists one torrent; the other addons are down, and the list
  * still comes. */
+const addonTracker = 'udp://tracker.opentrackr.org:1337/announce'
 function addonReply(url: URL) {
   return url.host === 'torrentio.strem.fun'
     ? Response.json({
         streams: [
-          { name: 'Torrentio 1080p', infoHash: 'a'.repeat(40), fileIdx: 1 },
+          {
+            name: 'Torrentio 1080p',
+            infoHash: 'a'.repeat(40),
+            fileIdx: 1,
+            sources: ['tracker:' + addonTracker, 'dht:' + 'a'.repeat(40)],
+          },
         ],
       })
     : new Response(null, { status: 503 })
@@ -3043,12 +3049,29 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     torrents: [
       {
         next: 1,
-        magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+        magnet:
+          'magnet:?xt=urn:btih:' +
+          'a'.repeat(40) +
+          '&tr=' +
+          encodeURIComponent(addonTracker),
         resolution: 1080,
         audio: ['en'],
       },
     ],
   })
+  // The app, with its own torrent engine, gets the torrent to play.
+  const engineReply = await post('resolver', { ...request, torrents: true })
+  expect(engineReply.status).toBe(200)
+  expect(await engineReply.json()).toEqual({
+    torrent: { infoHash: 'a'.repeat(40), fileIdx: 1, trackers: [addonTracker] },
+    next: 1,
+  })
+  const exhausted = await post('resolver', {
+    ...request,
+    torrents: true,
+    from: 1,
+  })
+  expect(exhausted.status).toBe(404)
   expect(await (await verify()).json()).toEqual({ status: 'invalid_key' })
   account.valid = true
   expect(await (await verify()).json()).toEqual({ status: 'valid' })

@@ -3,6 +3,7 @@
 import { addons as listed } from './addons/index'
 import {
   AddonFailure,
+  MAX_TRACKERS,
   resource,
   type Addon,
   type Media,
@@ -39,6 +40,11 @@ async function ask(addon: Addon, media: Media, signal: AbortSignal) {
   }
 }
 
+function mergedTrackers(a?: string[], b?: string[]) {
+  if (!a || !b) return a ?? b
+  return [...new Set([...a, ...b])].slice(0, MAX_TRACKERS)
+}
+
 /** Every addon's streams, one per infoHash: the first addon to list a torrent
  * keeps it, and the others add their seeds and audio languages to it. Only
  * every addon failing fails the list. */
@@ -65,6 +71,7 @@ export async function discover(
           seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
           audio: [...new Set([...known.audio, ...stream.audio])],
           resolution: known.resolution ?? stream.resolution,
+          trackers: mergedTrackers(known.trackers, stream.trackers),
         })
     }
   }
@@ -82,13 +89,15 @@ export type Ranking = {
   browser?: boolean
   /** The Casa resolves through Real-Debrid. */
   debrid: boolean
+  /** The device plays a bare torrent itself (the Android app's engine). */
+  torrents?: boolean
   /** Torrents Real-Debrid already holds for the Casa's account. */
   cached?: ReadonlySet<string>
 }
 
-function plays(stream: Stream, { debrid, browser }: Ranking) {
-  // No device of the Finder plays a bare torrent yet.
-  if (!debrid) return false
+function plays(stream: Stream, { debrid, browser, torrents }: Ranking) {
+  // Without Real-Debrid, only a device with its own torrent engine plays.
+  if (!debrid) return torrents === true && !browser
   return (
     !browser ||
     !stream.filename ||
