@@ -67,6 +67,7 @@ class PhoneDownloads(
         check(device.deviceToken() == token)
         val jobs = store.jobs()
         val person = data.getString("person")
+        check(device.member(person))
         val ids = device.library(person).mapTo(mutableSetOf()) { it.id }
         val existing = jobs.filter { it.getString("person") == person }.associateBy { it.getString("id") }
         val episodes = data.getJSONArray("episodes")
@@ -90,7 +91,7 @@ class PhoneDownloads(
 
     fun retry(person: String, id: String, token: String) = synchronized(lock) {
         check(device.deviceToken() == token)
-        check(!device.locked(person))
+        check(device.member(person) && !device.locked(person))
         val jobs = store.jobs()
         val job = jobs.firstOrNull { it.getString("person") == person && it.getString("id") == id }
             ?: return@synchronized
@@ -141,7 +142,7 @@ class PhoneDownloads(
                         return@execute
                     }
                     val jobs = store.jobs()
-                    val entry = jobs.firstOrNull { same(it, job) } ?: return@execute
+                    val entry = jobs.firstOrNull { same(it, job) } ?: return@synchronized
                     if (failure == null) jobs.remove(entry) else entry.put("progress", failure)
                     val event = film.json().put("progress", failure)
                     try {
@@ -173,6 +174,7 @@ class PhoneDownloads(
     }
 
     fun start(data: JSONObject, token: String, promise: Promise): Unit = synchronized(lock) {
+        check(device.deviceToken() == token && device.member(data.getString("person")))
         if (active != null || store.jobs().any { it.optString("progress") == "queued" })
             return promise.reject("busy", "Download in progress")
         val client = connect(data.optBoolean("cellular")) ?: return promise.reject("wifi", "Wi-Fi required")

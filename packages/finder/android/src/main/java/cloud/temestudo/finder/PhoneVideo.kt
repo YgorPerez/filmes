@@ -14,6 +14,7 @@ import org.json.JSONObject
 
 class PhoneVideo(
     private val host: Activity,
+    private val allowed: () -> Boolean = { true },
     private val changed: (PhoneVideo) -> Unit = {},
     private val save: (Boolean) -> Unit = {}
 ) : VideoView(host) {
@@ -93,12 +94,14 @@ class PhoneVideo(
     val switchTarget: Int? get() = playbackVersion.takeIf { canSwitch }
 
     override fun pause() {
+        if (!allowed()) return
         super.pause()
         if (!isPlaying && !completed) save(false)
         changed(this)
     }
 
     override fun start() {
+        if (!allowed()) return
         super.start()
         changed(this)
         if (completed) {
@@ -127,6 +130,7 @@ class PhoneVideo(
         fun load(playback: Playback, fallback: Playback? = null) {
             val source = playback.source
             setOnErrorListener { _, _, _ ->
+                if (!allowed()) return@setOnErrorListener true
                 prepared = null
                 if (fallback != null && previous != null) {
                     restoring()
@@ -139,16 +143,17 @@ class PhoneVideo(
                 true
             }
             setOnPreparedListener {
+                if (!allowed()) return@setOnPreparedListener
                 playbackVersion++
                 prepared = source
                 restoringPosition = playback.position.takeIf { it > 0 }
                 it.setOnSeekCompleteListener {
-                    if (prepared !== source) return@setOnSeekCompleteListener
+                    if (!allowed() || prepared !== source) return@setOnSeekCompleteListener
                     restoringPosition = null
                     if (!isPlaying && !completed) save(false)
                 }
                 it.setOnInfoListener { _, what, _ ->
-                    if (what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) previous = null
+                    if (allowed() && what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) previous = null
                     false
                 }
                 ready(source, it)
@@ -161,6 +166,7 @@ class PhoneVideo(
                 post { refreshAction() }
             }
             setOnCompletionListener {
+                if (!allowed()) return@setOnCompletionListener
                 restoringPosition = null
                 completed = true
                 showBar()
@@ -173,7 +179,7 @@ class PhoneVideo(
     }
 
     private fun refreshAction() {
-        if (floating && Build.VERSION.SDK_INT >= 26) host.setPictureInPictureParams(params())
+        if (allowed() && floating && Build.VERSION.SDK_INT >= 26) host.setPictureInPictureParams(params())
     }
 
     fun replaceSource(url: String, position: Int = currentPosition, playing: Boolean = isPlaying) {

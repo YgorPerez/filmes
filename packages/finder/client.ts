@@ -167,6 +167,9 @@ export function finderClient(request: Request) {
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
     },
+    async unlockDownloads(this: void, person: string, pin: string) {
+      await request('downloads', { person, pin })
+    },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
     },
