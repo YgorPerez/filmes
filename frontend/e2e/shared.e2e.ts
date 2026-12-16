@@ -5,7 +5,15 @@ import {
   pairTv,
   setHouseholdLogin,
 } from '@filmes/engine'
-import { engineRun, expect, notice, snap, test, loginAsBruno } from './support'
+import {
+  engineRun,
+  expect,
+  notice,
+  snap,
+  test,
+  loginAsBruno,
+  reactHydrated,
+} from './support'
 
 async function checkMembershipChanges(page: Page, info: TestInfo) {
   const roster = page.getByRole('region', { name: 'Quem está' })
@@ -622,4 +630,69 @@ test('phone Conta and PIN links resume on their personal pages after login', asy
     await expect(page).toHaveURL(path)
     await snap(page, info, path.endsWith('conta') ? 'account' : 'pin')
   }
+})
+
+test('Continuar assistindo is the first row of title cards: a tap resumes and Remover takes the film out', async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name === 'mobile',
+    'The mobile Casa and its sign-in are the shared-browser test’s',
+  )
+  const setup = await configureCasa(page, info)
+  const login = await page.request.post('/api/tv/entrar', { data: setup })
+  const { deviceToken } = await login.json()
+  const headers = { authorization: 'Bearer ' + deviceToken }
+  const shelf = await page.request.post('/api/tv/prateleiras', {
+    headers,
+    data: { person: 'iara' },
+  })
+  const { shelves } = await shelf.json()
+  const [first, second] = shelves[0].films as { id: string; title: string }[]
+  for (const { id: film } of [first!, second!]) {
+    const save = await page.request.post('/api/tv/posicao', {
+      headers,
+      data: {
+        person: 'iara',
+        attendees: ['iara'],
+        film,
+        position: 2_400_000,
+        duration: 5_400_000,
+        revisions: [0],
+      },
+    })
+    expect(save.status()).toBe(200)
+  }
+  const enter = await openCasaLogin(page, info, setup.identifier)
+  await enter(setup.password)
+  await page.getByRole('link', { name: 'Iara', exact: true }).click()
+  // The hero, then the rows: Continuar assistindo leads them.
+  const rows = page.locator('section[aria-labelledby^="finder-row-"]')
+  await expect(rows.first().getByRole('heading')).toHaveText(
+    'Continuar assistindo',
+  )
+  const row = page.getByRole('region', { name: 'Continuar assistindo' })
+  const card = row.getByRole('link', {
+    name: new RegExp('^' + first!.title + '.*visto 44%, continuar assistindo$'),
+  })
+  await expect(card).toBeVisible()
+  await snap(page, info, 'continue-row')
+  const resolver = page.waitForRequest('**/api/casa/resolver')
+  await card.click()
+  expect((await resolver).postDataJSON()).toMatchObject({ film: first!.id })
+  await page.goBack()
+  await row
+    .getByRole('link', { name: 'Detalhes e remover: ' + second!.title })
+    .click()
+  const remove = page.getByRole('button', {
+    name: 'Remover de Continuar assistindo',
+  })
+  await reactHydrated(remove)
+  await remove.click()
+  await expect(
+    row.getByRole('link', { name: new RegExp('^' + second!.title) }),
+  ).toHaveCount(0)
+  await expect(
+    row.getByRole('link', { name: new RegExp('^' + first!.title) }),
+  ).toBeVisible()
 })

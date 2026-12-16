@@ -64,6 +64,8 @@ import {
   nameDevice,
   tvProfiles,
   tvPosition,
+  dismissPlayback,
+  sharedProgress,
   tvSync,
   tvDebrid,
   playbackCredential,
@@ -2136,6 +2138,10 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof person === 'string' && validLookupQuery(query)
       ? result(await engine.run(tvSearch(token, person, query)))
       : invalid(),
+  remover: async (engine, token, { person, film }) =>
+    typeof person === 'string' && typeof film === 'string'
+      ? result(await engine.run(dismissPlayback(token, person, film)))
+      : invalid(),
   prateleiras: async (engine, token, { person }) =>
     typeof person === 'string'
       ? result(
@@ -2230,6 +2236,19 @@ function positionAccess(
   return { ...access, checkpoint, previous }
 }
 
+/** A position needs the revisions it saw, and a length (#1973) is a
+ * positive number of ms; null when either is wrong. */
+function validProgress(
+  position: unknown,
+  expected: unknown,
+  duration: unknown,
+) {
+  if (position !== undefined && !(validOffset(position) && expected))
+    return null
+  if (duration !== undefined && !positive(duration)) return null
+  return { position, duration }
+}
+
 async function reportPosition(
   engine: Engine,
   access: Parameters<typeof tvPosition>[0],
@@ -2237,24 +2256,25 @@ async function reportPosition(
   owner?: Owner,
   session?: string,
 ) {
-  const { film, position, revisions } = body
+  const { film, position, revisions, duration } = body
   const expected = positionRevisions(revisions)
   const target = positionSelection(body, session)
   const viewers = positionViewers(body)
   if (target === null || typeof film !== 'string' || !viewers) return invalid()
   const { attendees, chooser } = viewers
-  if (position !== undefined && !(validOffset(position) && expected))
-    return invalid()
+  const progress = validProgress(position, expected, duration)
+  if (!progress) return invalid()
   const source = positionAccess(access, body, owner)
   if (!source) return invalid()
   const report = tvPosition(
     source,
     attendees,
     film,
-    position,
+    progress.position,
     expected,
     target,
     chooser,
+    progress.duration,
   )
   return result(
     await engine.run(report, owner ? { owner: owner.person } : undefined),
@@ -2848,6 +2868,43 @@ async function browserSeries(
   return { rows, seasons, enabled: false }
 }
 
+/** Explorar on a shared browser: the page of the filters, with what the
+ * chooser left half watched for the cards (#1973). */
+async function exploreView<
+  C extends Parameters<typeof discovery>[3],
+  S extends object,
+>(
+  entry: SharedSession,
+  ask: { person: string; session: string; explore: string; chooser: string },
+  casa: C,
+  { group, selection }: { group: StoredGroup | undefined; selection: S },
+) {
+  const engine = appEngine()
+  const picker = { ...casa, selected: null }
+  const filters = Object.fromEntries(new URLSearchParams(ask.explore))
+  if (!group && filters.grupo && filters.tipo !== 'serie') return picker
+  const page = await discovery(engine, ask.person, filters, casa, group)
+  if (page === false) return picker
+  if (page && 'locked' in page) return { ...picker, locked: page.locked }
+  const ids = discoveryAttendees(group, ask.person, filters.grupo)
+  entry.discovery = { attendees: ids, session: ask.session }
+  const groupShelf = group !== undefined && group.explore === undefined
+  const progress = await engine.run(
+    sharedProgress(entry.access, ask.chooser, episodeAvailability()),
+  )
+  const unfinished = progress.exitCode === 0 ? progress.output : []
+  return {
+    ...casa,
+    selected: {
+      ...selection,
+      shelves: [],
+      page,
+      groupShelf,
+      home: { unfinished },
+    },
+  }
+}
+
 export async function householdView(
   request: Request,
   person: string,
@@ -2882,21 +2939,11 @@ export async function householdView(
     film,
   )
   const selection = { viewers, session, chooser, page: undefined, seasons }
-  if (explore !== undefined) {
-    const filters = Object.fromEntries(new URLSearchParams(explore))
-    if (!group && filters.grupo && filters.tipo !== 'serie')
-      return { ...casa, selected: null }
-    const page = await discovery(engine, person, filters, casa, group)
-    if (page === false) return picker
-    if (page && 'locked' in page) return { ...picker, locked: page.locked }
-    const ids = discoveryAttendees(group, person, filters.grupo)
-    entry.discovery = { attendees: ids, session }
-    const groupShelf = group !== undefined && group.explore === undefined
-    return {
-      ...casa,
-      selected: { ...selection, shelves: [], page, groupShelf },
-    }
-  }
+  if (explore !== undefined)
+    return exploreView(entry, { person, session, explore, chooser }, casa, {
+      group,
+      selection,
+    })
   const own = await homeShelves(entry.access, chooser, enabled, group)
   if (!own) return null
   const shelves = [...own.shelves, ...rows]
@@ -2927,7 +2974,12 @@ async function personalRows(
   enabled: boolean,
 ) {
   const result = await appEngine().run(
-    sharedShelves(access, person, access.proofs.get(person)),
+    sharedShelves(
+      access,
+      person,
+      access.proofs.get(person),
+      episodeAvailability(),
+    ),
   )
   if (result.exitCode !== 0) return null
   const { shelves, unfinished } = result.output
@@ -3012,6 +3064,39 @@ function sharedSelection(entry: SharedSession, body: Record<string, unknown>) {
   return { ...audience, binding, episode }
 }
 
+/** Where the shared browser stopped, bound to what it resolved, or
+ * Remover de Continuar assistindo, which needs no playing title. */
+function sharedPosition(
+  entry: SharedSession,
+  body: Record<string, unknown>,
+  selection: NonNullable<ReturnType<typeof sharedSelection>>,
+) {
+  if (body.dismiss === true) return dismissShared(entry, selection)
+  if (entry.playing.get(selection.key) !== selection.binding) return invalid()
+  return reportPosition(
+    appEngine(),
+    entry.access,
+    { ...body, chooser: entry.groups.get(selection.session)?.chooser },
+    undefined,
+    selection.session,
+  )
+}
+
+/** Remover de Continuar assistindo (#1973), for the chooser of the group
+ * or the one watching. */
+async function dismissShared(
+  entry: SharedSession,
+  selection: NonNullable<ReturnType<typeof sharedSelection>>,
+) {
+  const group = entry.groups.get(selection.session)
+  const person = group?.chooser ?? selection.attendees[0]!
+  return result(
+    await appEngine().run(
+      dismissPlayback(entry.access, person, selection.film),
+    ),
+  )
+}
+
 // Bind reports to the film or episode resolved by this browser for this selection.
 // The Casa cookie never authenticates the personal or device endpoints.
 async function sharedPlayback(request: Request, action: string) {
@@ -3024,15 +3109,8 @@ async function sharedPlayback(request: Request, action: string) {
   const { key, binding } = selection
   if (action === 'resolver')
     return resolveShared(request, entry, body, selection)
+  if (action === 'posicao') return sharedPosition(entry, body, selection)
   if (entry.playing.get(key) !== binding) return invalid()
-  if (action === 'posicao')
-    return reportPosition(
-      appEngine(),
-      entry.access,
-      { ...body, chooser: entry.groups.get(selection.session)?.chooser },
-      undefined,
-      selection.session,
-    )
   if (typeof selection.episode === 'object') return invalid()
   return sharedWatch(entry.access, selection, body)
 }

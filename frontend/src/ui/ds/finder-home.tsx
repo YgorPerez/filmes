@@ -5,7 +5,7 @@ import {
   type HomeRow,
   type TrailerDevice,
 } from '@filmes/finder/home'
-import { clockText } from '@filmes/finder/live'
+import { cardInfo, cardLabel, type CardProgress } from '@filmes/finder/home'
 import {
   useEffect,
   useRef,
@@ -25,7 +25,7 @@ import { TmdbImage, type ImageLoad } from './tmdb-image'
 // TV's D-pad does: left and right in a row, up and down between rows, and
 // up from the first row to the hero's buttons.
 
-export type HomeFilm = {
+export type HomeFilm = CardProgress & {
   id: string
   title: string
   year?: number | null
@@ -248,103 +248,72 @@ function FinderHero({
   )
 }
 
-/** How much of the film she saw, for the bar under a Continuar assistindo
- * still; none for an episode or a film without its runtime. */
-function watchedPercent({ position, runtimeMinutes, episode }: HomeFilm) {
-  if (!position || !runtimeMinutes || episode) return null
-  const percent = Math.round((position / (runtimeMinutes * 60_000)) * 100)
-  return Math.min(Math.max(percent, 2), 98)
-}
-
-/** Where she stopped: the episode and the time, for Continuar assistindo. */
-function progressText({ position, episode }: HomeFilm) {
-  if (position === undefined) return null
-  const time = position > 0 ? clockText(position) : null
-  return [episode?.code, time].filter(Boolean).join(' · ')
-}
-
-function WideStill({ film, priority }: { film: HomeFilm; priority: boolean }) {
-  const watched = watchedPercent(film)
+/** The Finder's one title card (#1973): the poster with a thin bar along its
+ * bottom edge for what she saw and the episode tag of a series, then the
+ * title and the year with the previsto. The link around it carries the
+ * words (`cardLabel`). A page whose heading already names the title
+ * draws it without the caption. */
+export function FinderCard({
+  film,
+  priority = false,
+  caption = true,
+}: {
+  film: HomeFilm
+  priority?: boolean
+  caption?: boolean
+}) {
+  const { percent, detail } = cardInfo(film)
   return (
-    <span className="relative block aspect-video overflow-hidden rounded-md bg-sunken">
-      <Still
-        src={film.backdrop ?? film.poster}
-        kind={film.backdrop ? 'backdrop' : 'poster'}
-        title={film.title}
-        sizes="320px"
-        load={priority ? 'eager' : 'lazy'}
-      />
-      {watched !== null && (
-        <span className="absolute right-0 bottom-0 left-0 h-1 bg-line">
-          <span
-            className="block h-full bg-brand"
-            style={{ width: watched + '%' }}
-          />
-        </span>
+    <span aria-hidden="true" className="flex flex-col gap-1.5">
+      <span className="relative block aspect-[2/3] overflow-hidden rounded-md bg-sunken">
+        <Still
+          src={film.poster}
+          kind="poster"
+          title={film.title}
+          sizes="(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px"
+          load={priority ? 'eager' : 'lazy'}
+        />
+        {film.episode && (
+          <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums">
+            {film.episode.code}
+          </span>
+        )}
+        {(percent > 0 || film.episode) && (
+          <span className="absolute right-0 bottom-0 left-0 h-1 bg-line">
+            <span
+              className="block h-full bg-brand"
+              style={{ width: percent + '%' }}
+            />
+          </span>
+        )}
+      </span>
+      {caption && (
+        <span className="line-clamp-2 text-body-m text-fg">{film.title}</span>
+      )}
+      {caption && detail && (
+        <span className="text-caption text-fg-2">{detail}</span>
       )}
     </span>
   )
 }
 
-function Card({
-  film,
-  href,
-  wide,
-  row,
-  column,
-  priority,
-}: {
-  film: HomeFilm
-  href: string
-  wide?: boolean
-  row: number
-  column: number
-  priority: boolean
-}) {
-  const progress = progressText(film)
+/** The ⋯ of a Continuar assistindo card, on a 44px target: the title's
+ * page, where Remover lives. */
+function MoreButton({ href, title }: { href: string; title: string }) {
   return (
-    <li
+    <a
+      data-reload
       className={cx(
-        'shrink-0 snap-start',
-        wide ? 'w-64 sm:w-72 lg:w-80' : 'w-28 sm:w-36 lg:w-40',
+        'absolute top-0 right-0 grid size-11 place-items-center rounded-round text-fg no-underline',
+        FOCUS,
       )}
+      href={href}
+      aria-label={'Detalhes e remover: ' + title}
     >
-      <a
-        data-reload
-        href={href}
-        data-home-row={row}
-        data-home-col={column}
-        aria-label={[film.title, film.year, progress]
-          .filter(Boolean)
-          .join(', ')}
-        className={cx(
-          'group flex flex-col gap-2 rounded-md text-fg no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
-          FOCUS,
-        )}
-      >
-        {wide ? (
-          <WideStill film={film} priority={priority} />
-        ) : (
-          <span className="block aspect-[2/3] overflow-hidden rounded-md bg-sunken">
-            <Still
-              src={film.poster}
-              kind="poster"
-              title={film.title}
-              sizes="(min-width: 1024px) 160px, (min-width: 640px) 144px, 112px"
-              load={priority ? 'eager' : 'lazy'}
-            />
-          </span>
-        )}
-        <span aria-hidden="true" className="line-clamp-2 text-body-m">
-          {film.title}
-        </span>
-        {progress && (
-          <span aria-hidden="true" className="text-caption text-fg-2">
-            {progress}
-          </span>
-        )}
-      </a>
-    </li>
+      <span className="grid size-8 place-items-center rounded-round bg-canvas hover:bg-sunken">
+        <Icon name="more" size={20} />
+      </span>
+    </a>
   )
 }
 
@@ -365,15 +334,33 @@ function FinderRow({
       </h2>
       <ol className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:scroll-px-8 sm:px-8 lg:scroll-px-12 lg:px-12">
         {row.films.map((film, column) => (
-          <Card
+          <li
             key={film.id}
-            film={film}
-            href={href(film.id)}
-            wide={row.wide}
-            row={index}
-            column={column}
-            priority={index < 2 && column < 6}
-          />
+            className="relative w-28 shrink-0 snap-start sm:w-36 lg:w-40"
+          >
+            <a
+              data-reload
+              href={
+                href(film.id) +
+                (row.key === 'continuar' ? '&continuar=sim' : '')
+              }
+              data-home-row={index}
+              data-home-col={column}
+              aria-label={
+                cardLabel(film) +
+                (row.key === 'continuar' ? ', continuar assistindo' : '')
+              }
+              className={cx(
+                'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
+                FOCUS,
+              )}
+            >
+              <FinderCard film={film} priority={index < 2 && column < 6} />
+            </a>
+            {row.key === 'continuar' && (
+              <MoreButton href={href(film.id)} title={film.title} />
+            )}
+          </li>
         ))}
       </ol>
     </section>

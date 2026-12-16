@@ -83,6 +83,7 @@ import {
   childBirthYearSet,
   childMayPlay,
   tvSearch,
+  dismissPlayback,
 } from '../../src/index.ts'
 import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
@@ -1120,6 +1121,45 @@ test('playback position follows the group and rejects replay after completion', 
   expect(await position()).toBeNull()
   expect((await f.ok(tvShelves(tv, 'iara'))).unfinished).toHaveLength(1)
   expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
+})
+
+test('Continuar assistindo keeps the length she played, Remover hides a title until she plays it again, and a series comes from her episodes', async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const length = 5_400_000
+  const play = (position: number, revision: number, duration?: number) =>
+    tvPosition(
+      token,
+      ['iara'],
+      film,
+      position,
+      [revision],
+      '',
+      'iara',
+      duration,
+    )
+  const unfinished = async () =>
+    (await f.ok(tvShelves(token, 'iara'))).unfinished
+  await refuses(f.run(play(1000, 0, 0)))
+  await f.ok(play(2_400_000, 0, length))
+  expect(await unfinished()).toMatchObject([
+    { id: film, position: 2_400_000, lengthMs: length },
+  ])
+  await f.ok(dismissPlayback(token, 'iara', film))
+  expect((await unfinished()).find((t) => t.id === film)).toMatchObject({
+    dismissed: true,
+  })
+  await f.ok(play(2_500_000, 1, length))
+  expect(
+    (await unfinished()).find((t) => t.id === film)?.dismissed,
+  ).toBeUndefined()
+  await f.ok(
+    markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
+  )
+  expect((await unfinished()).find((t) => t.id === VILA)).toMatchObject({
+    episode: { code: 'T1E2' },
+  })
+  await f.ok(dismissPlayback(token, 'iara', VILA))
+  expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
 })
 
 test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {

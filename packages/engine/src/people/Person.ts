@@ -158,6 +158,8 @@ export interface Person {
     episode?: string
     completed?: boolean
     at?: number
+    duration?: number
+    dismissed?: boolean
     checkpoint?: string
     film: string
     household: string

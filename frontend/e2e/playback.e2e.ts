@@ -58,6 +58,35 @@ async function startPersonalFilm(page: Page, start: Locator) {
   return { personal, revisions, completion }
 }
 
+/** Completion must invalidate a delayed first pause even if history is
+ * offline. */
+async function finishFilm(
+  video: Locator,
+  {
+    personal,
+    revisions,
+    completion,
+  }: Awaited<ReturnType<typeof startPersonalFilm>>,
+) {
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = v.duration
+  })
+  expect((await completion).request().postDataJSON()).toEqual({
+    ...personal,
+    position: 0,
+    revisions,
+    checkpoint: expect.any(String),
+    // The length it played, for the bar on its card (#1973).
+    duration: 60000,
+  })
+  const completed = await (await completion).json()
+  expect(completed).toMatchObject({
+    position: 0,
+    revisions: [revisions[0] + 1],
+  })
+  return completed
+}
+
 test('a personal Conta can start a film from the server-rendered ficha', async ({
   page,
 }, info) => {
@@ -70,31 +99,14 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   expect(html).not.toContain('fixture.webm')
   const start = page.getByRole('button', { name: label })
   await reactHydrated(start)
-  const { personal, revisions, completion } = await startPersonalFilm(
-    page,
-    start,
-  )
+  const started = await startPersonalFilm(page, start)
   const video = page.getByLabel('Reprodução do filme')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
   await snap(page, info, 'playing', video)
   await snap(page, info, 'player-page')
-  // Completion must invalidate a delayed first pause even if history is offline.
-  await video.evaluate((v: HTMLVideoElement) => {
-    v.currentTime = v.duration
-  })
-  expect((await completion).request().postDataJSON()).toEqual({
-    ...personal,
-    position: 0,
-    revisions,
-    checkpoint: expect.any(String),
-  })
-  const completed = await (await completion).json()
-  expect(completed).toMatchObject({
-    position: 0,
-    revisions: [revisions[0] + 1],
-  })
+  const completed = await finishFilm(video, started)
   const film = 'tt9000102'
   const pause = await page.request.post('/api/tv/posicao', {
     headers: { origin: new URL(page.url()).origin },
@@ -495,6 +507,7 @@ async function startGroupFilm(
     ...group,
     checkpoint: expect.any(String),
     position: expect.any(Number),
+    duration: 60000,
     revisions,
   })
   expect((await write).ok()).toBe(true)

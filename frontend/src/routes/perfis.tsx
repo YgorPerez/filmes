@@ -16,6 +16,8 @@ import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
+import { type ComponentProps, useState } from 'react'
+import { cardInfo } from '@filmes/finder/home'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import { EpisodeAction, FilmPlayer } from '#/ui/film-watch'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
@@ -66,6 +68,7 @@ export const Route = createFileRoute('/perfis')({
     pessoa: searchText(search.pessoa) ?? '',
     explorar: searchText(search.explorar),
     filme: searchText(search.filme),
+    continuar: searchText(search.continuar),
     erro: ['perfis', 'limite', 'pin', 'entrada'].find(
       (error) => error === search.erro,
     ),
@@ -215,9 +218,16 @@ function CasaPlayer({
   selected: NonNullable<View['selected']>
   item: Film
 }) {
+  const { continuar } = Route.useSearch()
   const chooser = selected.viewers.find((p) => p.person === selected.chooser)
   if (!chooser) return null
+  const continuing = cardInfo(item).continuing
+  const resumeNow = continuar === 'sim' && continuing
+  const remove = continuing && (
+    <RemoveFromContinue household={household} selected={selected} item={item} />
+  )
   const playback = {
+    resumeNow,
     household,
     shared: selected,
     person: chooser.person,
@@ -226,12 +236,100 @@ function CasaPlayer({
     position: 0,
     profile: chooser.playbackProfile,
   }
-  if (item.kind !== 'show') return <FilmPlayer {...playback} />
+  if (item.kind !== 'show')
+    return (
+      <>
+        <FilmPlayer {...playback} />
+        {remove}
+      </>
+    )
   if (!selected.seasons.length)
-    return <p>Nenhum episódio disponível nesta Casa.</p>
+    return (
+      <>
+        <p>Nenhum episódio disponível nesta Casa.</p>
+        {remove}
+      </>
+    )
+  return (
+    <>
+      {remove}
+      <CasaEpisodes
+        playback={playback}
+        seasons={selected.seasons}
+        resume={resumeNow ? item.episode?.episode : undefined}
+      />
+    </>
+  )
+}
+
+/** Takes the title out of Continuar assistindo and goes back to the home,
+ * whose row no longer has it (#1973). */
+function RemoveFromContinue({
+  household,
+  selected,
+  item,
+}: {
+  household: string
+  selected: NonNullable<View['selected']>
+  item: Film
+}) {
+  const [failed, fail] = useState(false)
+  async function dismiss() {
+    const response = await fetch('/api/casa/posicao', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        household,
+        film: item.id,
+        session: selected.session,
+        attendees: selected.viewers.map((v) => v.person),
+        dismiss: true,
+      }),
+    }).catch(() => null)
+    if (!response?.ok) {
+      fail(true)
+      return
+    }
+    const home = new URL(window.location.href)
+    home.searchParams.delete('filme')
+    home.searchParams.delete('continuar')
+    window.location.assign(home)
+  }
+  return (
+    <>
+      <button
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
+        onClick={() => void dismiss()}
+      >
+        Remover de Continuar assistindo
+      </button>
+      {failed && <p role="alert">Não foi possível remover. Tente novamente.</p>}
+    </>
+  )
+}
+
+/** A series' seasons, each episode with its play button. */
+function CasaEpisodes({
+  playback,
+  seasons,
+  resume,
+}: {
+  playback: Omit<
+    ComponentProps<typeof EpisodeAction>,
+    'playing' | 'select' | 'episode' | 'advance'
+  > & {
+    details: Film
+  }
+  seasons: NonNullable<View['selected']>['seasons']
+  resume: string | undefined
+}) {
   return (
     <EpisodePicker
-      seasons={selected.seasons}
+      resume={resume}
+      seasons={seasons}
       season={(number, children) => (
         <section key={number} className="flex flex-col gap-3">
           <h2 className="text-title-m">Temporada {number}</h2>
@@ -246,7 +344,7 @@ function CasaPlayer({
           <div>
             <EpisodeAction
               {...playback}
-              details={{ ...item, episodeTitle: episode.title }}
+              details={{ ...playback.details, episodeTitle: episode.title }}
               playing={playing}
               select={select}
               episode={{
@@ -255,7 +353,7 @@ function CasaPlayer({
                 episode: episode.number,
                 code: episode.code,
               }}
-              advance={(id) => advance(id, household)}
+              advance={(id) => advance(id, playback.household)}
             />
           </div>
         </li>

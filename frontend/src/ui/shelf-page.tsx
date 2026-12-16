@@ -15,7 +15,9 @@ import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
-import { Poster, PosterCard, PosterCardSkeleton } from './ds/poster'
+import { cardLabel } from '@filmes/finder/home'
+import { FinderCard } from './ds/finder-home'
+import { PosterCard, PosterCardSkeleton } from './ds/poster'
 import { SkeletonText } from './ds/skeleton'
 import { type MorePages, SocialPage } from './feed'
 import { SHELF_PAGE } from './session-actions'
@@ -635,11 +637,9 @@ export function ProfileFilm({ item }: { item: Film }) {
   return (
     <>
       <div className="flex gap-4">
-        <Poster
-          src={item.poster}
-          title={item.title}
-          className="w-1/3 max-w-56"
-        />
+        <div className="w-1/3 max-w-56">
+          <FinderCard film={item} priority caption={false} />
+        </div>
         <FilmIdentity
           heading="h1"
           film={{
@@ -674,15 +674,8 @@ export function ProfileShelf({
       )}
       card={(f, priority) =>
         href ? (
-          <a
-            data-reload
-            href={href(f.id)}
-            aria-label={f.title + (f.year ? ' (' + f.year + ')' : '')}
-          >
-            <PosterCard
-              film={{ ...f, posterUrl: f.poster }}
-              priority={priority}
-            />
+          <a data-reload href={href(f.id)} aria-label={cardLabel(f)}>
+            <FinderCard film={f} priority={priority} />
           </a>
         ) : (
           <FilmCard

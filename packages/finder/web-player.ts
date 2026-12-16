@@ -145,6 +145,7 @@ export function styledDefault(
 }
 
 export type FilmPlayerProps = {
+  resumeNow?: boolean
   details?: {
     title: string
     year?: number | null
@@ -271,7 +272,7 @@ async function reportViewing(
 
 type Checkpoint = { position: number; revisions: number[]; completed?: boolean }
 
-type Sample = { position: number; completed: boolean }
+type Sample = { duration?: number; position: number; completed: boolean }
 
 function samePoint(a: Sample, b: Sample | Checkpoint) {
   return a.position === b.position && a.completed === Boolean(b.completed)
@@ -297,6 +298,7 @@ function checkpointWriter(
     try {
       const response = await post(props, 'posicao', {
         position: sample.position,
+        duration: sample.duration,
         completed: props.episode && sample.completed,
         revisions: saved.revisions,
         checkpoint,
@@ -353,7 +355,16 @@ function useCheckpoint(props: FilmPlayerProps) {
     }
     const completed = video.ended || watched(video)
     const ms = completed ? 0 : Math.round(video.currentTime * 1000)
-    write.current?.({ position: ms, completed }, exiting)
+    const duration = Math.round(video.duration * 1000)
+    write.current?.(
+      {
+        position: ms,
+        completed,
+        duration:
+          Number.isSafeInteger(duration) && duration > 0 ? duration : undefined,
+      },
+      exiting,
+    )
   }, [])
   function rememberPosition(video: HTMLVideoElement) {
     position.current = video.currentTime
@@ -429,6 +440,16 @@ function useSource(
     }
     setPending(false)
   }
+  const startOnce = useEffectEvent(() => {
+    void play(0)
+  })
+  const started = useRef(false)
+  useEffect(() => {
+    if (props.resumeNow && !started.current) {
+      started.current = true
+      startOnce()
+    }
+  }, [props.resumeNow])
   return { source, pending, failure, play }
 }
 

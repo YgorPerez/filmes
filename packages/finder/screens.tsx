@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ShelfFrame, Identity, Title, Original, Facts } from './platform'
 import { pickerStart, type LastViewers } from './last-viewers'
 
-export type Film = {
+export type Film = import('./home').CardProgress & {
   kind?: 'film' | 'show'
   seasons?: number
   id: string

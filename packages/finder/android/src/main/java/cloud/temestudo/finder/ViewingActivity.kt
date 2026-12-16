@@ -597,6 +597,7 @@ open class ViewingActivity : Activity() {
         if (monitoring == null) return
         val current = controls.player ?: return
         val body = episode?.sample(current.currentPosition) ?: current.positionFor(session.getJSONArray("attendees"))
+        if (current.duration > 0) body.put("duration", current.duration)
         val saving = checkpoint ?: return
         body.put("chooser", chooser)
         val done = completed || reachedCredits()

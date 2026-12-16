@@ -4,6 +4,7 @@ import { homeRows } from '@filmes/finder/home'
 import {
   FINDER_MENU_ITEM,
   FinderBarActions,
+  FinderCard,
   FinderHome,
   type HomeFilm,
 } from './finder-home'
@@ -72,7 +73,9 @@ export const Home: Story = {
     ).toHaveFocus()
     await userEvent.keyboard('{ArrowRight}')
     await expect(
-      page.getAllByRole('link', { name: /^Central do Brasil, 1998$/ })[0],
+      page.getAllByRole('link', {
+        name: /^Central do Brasil \(1998\), visto 38%$/,
+      })[0],
     ).toHaveFocus()
   },
 }
@@ -117,6 +120,63 @@ export const Group: Story = {
       page.getByRole('heading', { level: 2, name: films[2]!.title }),
     ).toBeVisible()
   },
+}
+
+/** Continuar assistindo (#1973): a film at 37% with its bar, a series with
+ * the episode tag, and a film past the credits that left the row but keeps
+ * its bar on the others. Each card has the details and Remover button. */
+export const ContinueWatching: Story = {
+  args: {
+    rows: homeRows({
+      shelves,
+      unfinished: [
+        { ...films[1]!, position: 45 * 60_000 },
+        {
+          ...films[2]!,
+          kind: 'show',
+          position: 12 * 60_000,
+          lengthMs: 40 * 60_000,
+          episode: { code: 'T2E5' },
+        },
+        { ...films[0]!, position: 118 * 60_000 },
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const row = within(
+      page.getByRole('heading', { name: 'Continuar assistindo' })
+        .parentElement!,
+    )
+    await expect(
+      row.getByRole('link', { name: /visto 38%, continuar assistindo$/ }),
+    ).toBeVisible()
+    await expect(
+      row.getByRole('link', { name: /T2E5, visto 30%/ }),
+    ).toBeVisible()
+    await expect(
+      row.getAllByRole('link', { name: /^Detalhes e remover/ }),
+    ).toHaveLength(2)
+    await expect(
+      row.queryByRole('link', { name: new RegExp('^' + films[0]!.title) }),
+    ).toBeNull()
+  },
+}
+
+/** The card alone, as Explorar, search and the film page use it. */
+export const Card: StoryObj<typeof FinderCard> = {
+  render: () => (
+    <ul className="grid w-80 grid-cols-2 gap-3 p-4">
+      <li>
+        <FinderCard film={{ ...films[0]!, predicted: 8.4 }} />
+      </li>
+      <li>
+        <FinderCard
+          film={{ ...films[1]!, position: 30 * 60_000, predicted: 7 }}
+        />
+      </li>
+    </ul>
+  ),
 }
 
 /** Nothing yet. */

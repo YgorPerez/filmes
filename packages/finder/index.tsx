@@ -1,8 +1,9 @@
+import { cardInfo, withProgress } from './home'
 import {
   Catalog,
   Brand,
   Navigation,
-  Artwork,
+  TitleCard,
   heading,
   body,
   codeStyle,
@@ -1302,6 +1303,7 @@ function Finder() {
           id?: string,
           episode?: Episode,
           participants = attendees,
+          viewing = film,
         ) => {
           const selected = playbackChooser(
             participants,
@@ -1317,9 +1319,11 @@ function Finder() {
               chooser: selected.person,
               playbackProfile: selected.playbackProfile,
               film: id,
-              title: film?.id === id ? film?.title : undefined,
+              title: viewing?.id === id ? viewing?.title : undefined,
               details:
-                film && film.id === id ? playbackDetails(film) : undefined,
+                viewing && viewing.id === id
+                  ? playbackDetails(viewing)
+                  : undefined,
               resolution:
                 playback &&
                 playback.person === selected.person &&
@@ -1352,18 +1356,20 @@ function Finder() {
                 </Choice>
               )}
               <View style={{ flexDirection: 'row', gap: 16 }}>
-                {(film.poster || device.television) && (
-                  <View
-                    style={{
-                      width: Math.min(
-                        220,
-                        width * (device.television ? 0.24 : 0.28),
-                      ),
-                    }}
-                  >
-                    <Artwork film={film} />
-                  </View>
-                )}
+                <View
+                  style={{
+                    width: Math.min(
+                      220,
+                      width * (device.television ? 0.24 : 0.28),
+                    ),
+                  }}
+                >
+                  <TitleCard
+                    film={withProgress(film, shelf.unfinished ?? [])}
+                    tv={device.television}
+                    caption={false}
+                  />
+                </View>
                 <FilmIdentity
                   heading="h1"
                   film={{
@@ -1431,6 +1437,34 @@ function Finder() {
                   )}
                 </FilmIdentity>
               </View>
+              {resume && cardInfo(resume).continuing && (
+                <Choice
+                  onPress={() => {
+                    request('remover', {
+                      person: chooser.person,
+                      film: film.id,
+                    }).then(
+                      () =>
+                        setScreen({
+                          ...screen,
+                          film: undefined,
+                          shelf: {
+                            ...shelf,
+                            unfinished: shelf.unfinished?.map((p) =>
+                              p.id === film.id ? { ...p, dismissed: true } : p,
+                            ),
+                          },
+                        }),
+                      () =>
+                        Alert.alert(
+                          'Não foi possível remover. Tente novamente.',
+                        ),
+                    )
+                  }}
+                >
+                  <Text style={label}>Remover de Continuar assistindo</Text>
+                </Choice>
+              )}
               {film.kind === 'show' && (
                 <ShowEpisodes
                   show={film.id}
@@ -1524,6 +1558,14 @@ function Finder() {
         if (!search)
           return (
             <Catalog
+              resume={(item) =>
+                view(
+                  item.id,
+                  shelf.unfinished?.find((f) => f.id === item.id)?.episode,
+                  attendees,
+                  item,
+                )
+              }
               shelf={shelf}
               selected={selected}
               tv={device.television}
@@ -1657,22 +1699,10 @@ function Finder() {
                     setScreen({ ...screen, film: item })
                   }}
                 >
-                  <Artwork film={item} />
-                  <Text numberOfLines={2} style={label}>
-                    {item.title}
-                  </Text>
-                  {(search || item.kind === 'show' || item.year != null) && (
-                    <Text
-                      style={{ ...theme.text.bodyM, color: theme.color.fg2 }}
-                    >
-                      {(search || item.kind === 'show') &&
-                        (item.kind === 'show' ? 'Série' : 'Filme')}
-                      {(search || item.kind === 'show') &&
-                        item.year != null &&
-                        ' · '}
-                      {item.year}
-                    </Text>
-                  )}
+                  <TitleCard
+                    film={withProgress(item, shelf.unfinished ?? [])}
+                    tv={device.television}
+                  />
                 </Choice>
               )}
             />
