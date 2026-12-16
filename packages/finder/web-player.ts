@@ -235,7 +235,11 @@ function checkpointWriter(
     if (next && !samePoint(next, saved)) void send(next)
   }
 
-  return (sample: Sample, exiting: boolean) => {
+  return (sample: Sample | undefined, exiting: boolean) => {
+    // On exit Chrome can already have detached the media. Flush the last
+    // confirmed seek even if the element can no longer supply a fresh sample.
+    sample ??= queued
+    if (!sample) return
     if (pending) {
       queued = undefined
       if (samePoint(sample, pending)) return
@@ -261,7 +265,10 @@ function useCheckpoint(props: FilmPlayerProps) {
     write.current = checkpointWriter(props, current, setFinished)
   }
   const save = useCallback((video: HTMLVideoElement, exiting = false) => {
-    if (!video.readyState || video.error || video.seeking) return
+    if (!video.readyState || video.error || video.seeking) {
+      if (exiting) write.current?.(undefined, true)
+      return
+    }
     const completed = video.ended || watched(video)
     const ms = completed ? 0 : Math.round(video.currentTime * 1000)
     write.current?.({ position: ms, completed }, exiting)

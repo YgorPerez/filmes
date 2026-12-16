@@ -54,7 +54,7 @@ import {
   householdRequests,
   tvPairingSetup,
   pairedDevice,
-  saveNextPosition,
+  pairedEpisodes,
   protectedPair,
   playback,
   direct,
@@ -62,7 +62,8 @@ import {
   personalPlayback,
   episodeReport,
   recordedEpisode,
-  unavailableEpisodes,
+  offlinePlayback,
+  groupEpisode,
   episodeResolver,
   seriesWithTwoHouses,
   premiumizePlayback,
@@ -2452,6 +2453,11 @@ test('Finder playback: a same-origin personal session resolves only its own prof
   expect((await resolve(tvOwner, tvOrigin, ['iara'])).status).toBe(401)
 })
 
+const point = (position: number, ...revisions: number[]) => ({
+  position,
+  revisions,
+})
+
 test('Finder playback: a TV saves pause and completion for every viewer in either order', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const film = 'tt9000102'
@@ -2459,14 +2465,8 @@ test('Finder playback: a TV saves pause and completion for every viewer in eithe
     (await api('posicao', deviceToken, { film, attendees, ...update })).json()
   const group = ['bruno', 'iara']
   await position(['bruno'], { position: 500, revisions: [0] })
-  expect(await position(group)).toMatchObject({
-    position: 500,
-    revisions: [1, 0],
-  })
-  expect(await position([...group].reverse())).toMatchObject({
-    position: 0,
-    revisions: [0, 1],
-  })
+  expect(await position(group)).toMatchObject(point(500, 1, 0))
+  expect(await position([...group].reverse())).toMatchObject(point(0, 0, 1))
   await position([...group].reverse(), { position: 7500, revisions: [0, 1] })
   for (const viewer of group)
     expect(await position([viewer])).toMatchObject({ position: 7500 })
@@ -2586,7 +2586,7 @@ test('a stale group cannot play or report before the paired device refreshes pro
   sources({ ...direct, film: group.film })
   const position = (body: object) => api('posicao', deviceToken, body)
   const saved = await position({ ...group, position: 500, revisions: [0, 0] })
-  expect(await saved.json()).toMatchObject({ position: 500, revisions: [1, 1] })
+  expect(await saved.json()).toMatchObject(point(500, 1, 1))
   await removeIara(engine)
   const update = { ...group, position: 900, revisions: [1, 1] }
   const viewers = group.attendees.map((person) => ({ person }))
@@ -2600,15 +2600,9 @@ test('a stale group cannot play or report before the paired device refreshes pro
     expect(await reply.json()).toEqual({ error: 'invalid_request' })
   }
   const solo = { ...group, attendees: ['bruno'] }
-  expect(await (await position(solo)).json()).toMatchObject({
-    position: 500,
-    revisions: [1],
-  })
+  expect(await (await position(solo)).json()).toMatchObject(point(500, 1))
   const resume = { ...solo, position: 900, revisions: [1] }
-  expect(await (await position(resume)).json()).toMatchObject({
-    position: 900,
-    revisions: [2],
-  })
+  expect(await (await position(resume)).json()).toMatchObject(point(900, 2))
   expect(await (await api('resolver', deviceToken, solo)).json()).toMatchObject(
     { url: direct.url },
   )
@@ -2643,10 +2637,9 @@ test('Casa device credentials grant viewing and ratings without cookies or a leg
   const progress = { film: viewing.film, attendees: ['iara', 'bruno'] }
   const pause = { ...progress, position: 8000, revisions: [0, 0] }
   expect((await api('posicao', token, pause)).ok).toBe(true)
-  expect(await (await api('posicao', token, progress)).json()).toMatchObject({
-    position: 8000,
-    revisions: [1, 1],
-  })
+  expect(await (await api('posicao', token, progress)).json()).toMatchObject(
+    point(8000, 1, 1),
+  )
   const other = (await (
     await api('entrar', undefined, credentials)
   ).json()) as typeof grant
@@ -2661,22 +2654,14 @@ test('Casa device credentials grant viewing and ratings without cookies or a leg
 })
 
 test('Finder TV: only a paired member can list and report episodes', async () => {
-  const fixture = useFixture()
-  const { api, deviceToken } = await pairedDevice(fixture)
-  const show = 'tt9050701'
-  const shelves = await api('prateleiras', deviceToken, { person: 'iara' })
+  const { deviceToken, show, shelves, list, report, series, saveNext } =
+    await pairedEpisodes(useFixture())
+  const film = expect.objectContaining({ id: show, kind: 'show' })
+  const films = expect.arrayContaining([film])
+  const row = expect.objectContaining({ slug: 'series', films })
   expect(await shelves.json()).toMatchObject({
-    shelves: expect.arrayContaining([
-      expect.objectContaining({
-        slug: 'series',
-        films: expect.arrayContaining([
-          expect.objectContaining({ id: show, kind: 'show' }),
-        ]),
-      }),
-    ]),
+    shelves: expect.arrayContaining([row]),
   })
-  const list = (person: string, token = deviceToken) =>
-    api('episodios', token, { show, person })
   expect((await list('iara', 'invalid')).status).toBe(401)
   expect((await list('vera')).status).toBe(400)
   expect(await (await list('iara')).json()).toMatchObject({
@@ -2685,19 +2670,12 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
       expect.objectContaining({ episode: 'tt9050713', season: 2, number: 1 }),
     ]),
   })
-  const report = (
-    attendees: string[],
-    token = deviceToken,
-    episode = 'tt9050713',
-  ) => api('episodio-visto', token, { show, episode, attendees })
   expect((await report(['iara'], 'invalid')).status).toBe(401)
   expect((await report(['iara', 'vera'])).status).toBe(400)
-  const series = async (person: string) =>
-    (await fixture.ok(progress({ person }))).shows.find((s) => s.show === show)
   const wrong = await report(['iara'], deviceToken, 'tt9000301')
   expect(wrong.status).toBe(400)
   expect(await series('iara')).toBeUndefined()
-  const checkPosition = await saveNextPosition(fixture, deviceToken, show)
+  const checkPosition = await saveNext()
   for (let i = 0; i < 2; i++)
     expect((await report(['iara', 'bruno'])).status).toBe(200)
   await checkPosition()
@@ -2750,7 +2728,7 @@ test('group resume checks every PIN before reading or committing revisions', asy
   await locked(partial, [0, 0])
   const both = await complete('0456')
   const confirmed = await read(both)
-  expect(confirmed).toMatchObject({ position: 0, revisions: [0, 0] })
+  expect(confirmed).toMatchObject(point(0, 0, 0))
   await protect('iara', '9876')
   await locked(both, confirmed.revisions)
   const renewed = await complete('9876')
@@ -2758,26 +2736,19 @@ test('group resume checks every PIN before reading or committing revisions', asy
   const retry = { position: 500, revisions: confirmed.revisions }
   expect((await group(renewed, retry)).status).toBe(200)
   const saved = await read(renewed)
-  expect(saved).toMatchObject({ position: 500, revisions: [1, 1] })
+  expect(saved).toMatchObject(point(500, 1, 1))
   const solo = { film, person: 'iara' }
   const competing = { ...solo, position: 900, revisions: [1] }
   expect((await api('posicao', renewed, competing)).status).toBe(200)
   const second = await group(renewed, { chooser: 'iara' })
-  expect(await second.json()).toMatchObject({
-    position: 900,
-    revisions: [1, 2],
-  })
+  expect(await second.json()).toMatchObject(point(900, 1, 2))
   expect((await group(renewed, { chooser: 'vera' })).status).toBe(400)
   const stale = { position: 0, revisions: saved.revisions }
   expect((await group(renewed, stale)).status).toBe(400)
-  expect(await read(renewed)).toMatchObject({
-    position: 500,
-    revisions: [1, 2],
-  })
-  expect(await (await api('posicao', renewed, solo)).json()).toMatchObject({
-    position: 900,
-    revisions: [2],
-  })
+  expect(await read(renewed)).toMatchObject(point(500, 1, 2))
+  expect(await (await api('posicao', renewed, solo)).json()).toMatchObject(
+    point(900, 2),
+  )
 })
 
 test('Finder discovery checks each profile proof on every filter and lookup', async () => {
@@ -2827,27 +2798,16 @@ test('Finder playback: episode checkpoints bind the canonical ID to the authoriz
   expect((await send({ ...pause, previous: crypto.randomUUID() })).ok).toBe(
     false,
   )
-  expect(await current()).toMatchObject({ position: 23000, revisions: [1] })
+  expect(await current()).toMatchObject(point(23000, 1))
   expect((await send(pause)).ok).toBe(false)
   const other = { ...pause, position: 7000, revisions: [1] }
   expect((await send(other)).ok).toBe(true)
   expect((await send({ ...pause, previous })).status).toBe(400)
-  expect(await current()).toMatchObject({ position: 7000, revisions: [2] })
+  expect(await current()).toMatchObject(point(7000, 2))
 })
 
 test('Finder TV: completion skips unavailable episodes and rejects a stale reconnect for the group', async () => {
-  const { api, deviceToken } = await pairedDevice(useFixture())
-  const film = 'tt9050701'
-  const target = { film, season: 1, episode: 2 }
-  const blocked = unavailableEpisodes(film)
-  sources(...blocked, { ...direct, film, season: 2, episode: 2 })
-  const group = {
-    ...target,
-    episodeId: 'tt9050712',
-    attendees: ['bruno', 'iara'],
-  }
-  const send = (body: object) =>
-    api('posicao', deviceToken, { ...group, ...body })
+  const { film, send, shelf, removeSource } = await groupEpisode(useFixture())
   const pause = { position: 14000, revisions: [0, 0] }
   expect((await send(pause)).ok).toBe(true)
   const finish = {
@@ -2861,27 +2821,15 @@ test('Finder TV: completion skips unavailable episodes and rejects a stale recon
   expect(
     (await send({ ...pause, revisions: [1, 1], position: 18000 })).status,
   ).toBe(400)
-  expect(await (await send({})).json()).toMatchObject({
-    position: 14000,
-    revisions: [1, 2],
-  })
-  expect(await (await send({ chooser: 'iara' })).json()).toMatchObject({
-    position: 0,
-    revisions: [1, 2],
-  })
-  const shelf = await api('prateleiras', deviceToken, { person: 'iara' })
-  expect(await shelf.json()).toMatchObject({
-    unfinished: [
-      {
-        id: film,
-        position: 0,
-        episode: { episode: 'tt9050714', code: 'T2E2' },
-      },
-    ],
-  })
-  sources(...blocked)
-  const empty = await api('prateleiras', deviceToken, { person: 'iara' })
-  expect(await empty.json()).toMatchObject({ unfinished: [] })
+  expect(await (await send({})).json()).toMatchObject(point(14000, 1, 2))
+  expect(await (await send({ chooser: 'iara' })).json()).toMatchObject(
+    point(0, 1, 2),
+  )
+  const episode = { episode: 'tt9050714', code: 'T2E2' }
+  const unfinished = [{ id: film, position: 0, episode }]
+  expect(await shelf()).toMatchObject({ unfinished })
+  removeSource()
+  expect(await shelf()).toMatchObject({ unfinished: [] })
 })
 
 test.each([true, false])(
@@ -2948,6 +2896,25 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
     next: 1,
     nextEpisode,
   })
+})
+
+test('offline playback requires a current device and membership and validates the viewing', async () => {
+  const { send, read, signOut } = await offlinePlayback(useFixture())
+  expect((await send({})).status).toBe(200)
+  expect((await send({})).status).toBe(200)
+  for (const change of [
+    { day: '2026-11-21' },
+    { day: '2026-13-12' },
+    { id: 'broken' },
+    { membership: 'removed' },
+    { person: 'vera' },
+    { episodeId: 'tt9050712' },
+    { rating: 9 },
+  ])
+    expect((await send(change)).status).toBe(400)
+  expect(await read()).toMatchObject(point(2480, 1))
+  expect((await signOut()).ok).toBe(true)
+  expect((await send({})).status).toBe(401)
 })
 
 test('Finder TV: the resolver offers only the next authorized episode across seasons', async () => {

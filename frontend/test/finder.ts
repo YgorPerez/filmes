@@ -6,6 +6,7 @@ import {
   type TraktConnection,
   type Engine,
   tvPosition,
+  progress,
   createHousehold,
   addHouseholdMember,
   setHouseholdLogin,
@@ -328,7 +329,7 @@ export function recordedEpisode(fixture: Fixture, consent: boolean) {
   return { sample, accessToken }
 }
 
-export function unavailableEpisodes(film: string) {
+function unavailableEpisodes(film: string) {
   const next = { ...direct, film, season: 2, episode: 1 }
   return [
     { ...next, url: 'http://unsafe.example/episode' },
@@ -624,14 +625,67 @@ export async function episodeResolver(fixture: Fixture) {
   return { resolve, first, last }
 }
 
-export async function saveNextPosition(
-  f: Fixture,
-  token: string,
-  show: string,
-) {
+async function saveNextPosition(f: Fixture, token: string, show: string) {
   const both = ['iara', 'bruno']
   const next = { episode: 'tt9050714', season: 2, number: 2 }
   const saved = await f.ok(tvPosition(token, both, show, 23000, [0, 0], next))
   const read = tvPosition(token, both, show, undefined, undefined, next)
   return async () => expect(await f.ok(read)).toEqual(saved)
+}
+
+export async function offlinePlayback(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const person = 'iara'
+  const film = 'tt9000301'
+  const day = '2026-09-14'
+  const sample = {
+    id: crypto.randomUUID(),
+    person,
+    film,
+    day,
+    at: Date.parse(day + 'T17:00Z'),
+    position: 2480,
+  }
+  const send = (body: object) =>
+    api('sincronizar', deviceToken, { ...sample, ...body })
+  const read = async () =>
+    (await api('posicao', deviceToken, { person, film })).json()
+  const signOut = () => api('sair', deviceToken, {})
+  return { send, read, signOut }
+}
+
+export async function groupEpisode(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const film = 'tt9050701'
+  const target = { film, season: 1, episode: 2 }
+  const blocked = unavailableEpisodes(film)
+  sources(...blocked, { ...direct, film, season: 2, episode: 2 })
+  const group = {
+    ...target,
+    episodeId: 'tt9050712',
+    attendees: ['bruno', 'iara'],
+  }
+  const send = (body: object) =>
+    api('posicao', deviceToken, { ...group, ...body })
+  const shelf = async () =>
+    (await api('prateleiras', deviceToken, { person: 'iara' })).json()
+  const removeSource = () => sources(...blocked)
+  return { film, send, shelf, removeSource }
+}
+
+export async function pairedEpisodes(fixture: Fixture) {
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const show = 'tt9050701'
+  const shelves = await api('prateleiras', deviceToken, { person: 'iara' })
+  const list = (person: string, token = deviceToken) =>
+    api('episodios', token, { show, person })
+  const report = (
+    attendees: string[],
+    token = deviceToken,
+    episode = 'tt9050713',
+  ) => api('episodio-visto', token, { show, episode, attendees })
+  const series = async (person: string) =>
+    (await fixture.ok(progress({ person }))).shows.find((s) => s.show === show)
+  const saveNext = () => saveNextPosition(fixture, deviceToken, show)
+  return { deviceToken, show, shelves, list, report, series, saveNext }
 }

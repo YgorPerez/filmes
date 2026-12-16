@@ -103,33 +103,66 @@ class ReadyPlayer(private val now: () -> Long = SystemClock::elapsedRealtime) {
     }
 }
 
-/** Keep the last acknowledgement on failure. A retry cannot claim a newer revision. */
-class PlaybackCheckpoint(private var saved: JSONObject) {
-    private var finished = false
-    private var pendingCompletion: JSONObject? = null
+/** One worker and grant per viewing activity, across title replacements. */
+class PlaybackRetries {
+    private val pending = mutableSetOf<PlaybackCheckpoint>()
+    private val pendingHistory = mutableListOf<JSONObject>()
 
-    // Once another episode owns the position, only its predecessor's history is due.
-    fun pendingHistory(): JSONObject? = pendingCompletion?.let {
+    fun track(player: PlaybackCheckpoint, saved: Boolean) {
+        if (saved) pending.remove(player) else pending.add(player)
+    }
+
+    fun retire(player: PlaybackCheckpoint) {
+        if (pending.remove(player)) player.pendingHistory()?.let { pendingHistory.add(it) }
+    }
+
+    fun retry(history: (JSONObject) -> Boolean = { false }, post: (JSONObject) -> JSONObject) {
+        pendingHistory.removeAll { runCatching { history(it) }.getOrDefault(false) }
+        for (player in pending.toList()) player.flush(post)
+    }
+}
+
+/** A replay can replace a pause, but must follow the group's unacknowledged completion. */
+class PlaybackCheckpoint(private var saved: JSONObject, private val retries: PlaybackRetries = PlaybackRetries()) {
+    private var finished = false
+    private var completion: JSONObject? = null
+    private var pause: JSONObject? = null
+
+    // Another episode owns progress after replacement. Only history can still be sent.
+    fun pendingHistory(): JSONObject? = completion?.takeIf { it.has("episodeId") }?.let {
         JSONObject().put("show", it.getString("film")).put("episode", it.getString("episodeId"))
             .put("attendees", it.getJSONArray("attendees"))
     }
 
-    fun retryCompletion(post: (JSONObject) -> JSONObject) {
-        pendingCompletion?.let { save(it, true, post) }
+    fun save(body: JSONObject, completed: Boolean, post: (JSONObject) -> JSONObject): Boolean {
+        if (body.has("episodeId")) body.put("completed", completed)
+        if (completed) {
+            pause = null
+            if (body.has("episodeId") && finished) return true
+            completion = body.put("position", 0)
+        } else pause = body
+        return flush(post)
     }
 
-    fun save(body: JSONObject, completed: Boolean, post: (JSONObject) -> JSONObject): Boolean {
-        if (body.has("episodeId")) {
-            if (completed && finished) return true
-            pendingCompletion = body.takeIf { completed }
-            body.put("completed", completed)
-        }
-        if (completed) body.put("position", 0)
-        else if ((!body.has("episodeId") || !finished) && saved.getInt("position") == body.getInt("position")) return true
-        return runCatching {
+    fun flush(post: (JSONObject) -> JSONObject): Boolean {
+        fun send(body: JSONObject) {
             saved = post(body.put("revisions", saved.getJSONArray("revisions")))
-            pendingCompletion = null
-            finished = completed
+        }
+        val success = runCatching {
+            completion?.let {
+                send(it)
+                finished = true
+                completion = null
+            }
+            pause?.let {
+                if ((finished && it.has("episodeId")) || saved.getInt("position") != it.getInt("position")) {
+                    send(it)
+                    finished = false
+                }
+                pause = null
+            }
         }.isSuccess
+        retries.track(this, success)
+        return success
     }
 }

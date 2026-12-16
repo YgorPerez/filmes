@@ -2,6 +2,8 @@ package cloud.temestudo.finder
 
 import android.app.Activity
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -14,7 +16,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-internal class ViewingLauncher(private val returned: (String) -> Unit) : BaseActivityEventListener() {
+internal class ViewingLauncher(private val resume: () -> Unit = {}, private val returned: (String) -> Unit) : BaseActivityEventListener() {
     private var viewing = false
 
     fun open(activity: Activity, body: String) {
@@ -37,6 +39,7 @@ internal class ViewingLauncher(private val returned: (String) -> Unit) : BaseAct
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != 1857) return
         viewing = false
+        resume()
         if (resultCode == Activity.RESULT_OK) data?.getStringExtra("playback")?.let(returned)
     }
 }
@@ -58,11 +61,24 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val remote = LiveSocket(store) { frame ->
         reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
     }
-    private val playback = ViewingLauncher { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
-    init { context.addActivityEventListener(playback) }
+    private fun reconnect() {
+        if (!worker.isShutdown) worker.execute {
+            runCatching { if (store.hasEvents()) requests.refreshDownloads() }
+        }
+    }
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = reconnect()
+    }
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
+    init {
+        context.addActivityEventListener(playback)
+        if (!context.isTelevision()) connectivity?.registerDefaultNetworkCallback(network)
+    }
 
     override fun invalidate() {
         reactApplicationContext.removeActivityEventListener(playback)
+        if (!reactApplicationContext.isTelevision()) connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()
         worker.shutdownNow()
