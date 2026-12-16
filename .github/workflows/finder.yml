@@ -4,18 +4,35 @@ name: Finder client
     paths:
       - 'packages/finder/**'
       - '.github/workflows/finder.yml'
+  # A push to master or a spec saves the Gradle cache there, which a PR into
+  # that branch can read: GitHub lets a PR read only its own and its base's.
+  push:
+    branches: [master, 'spec/**']
+    paths:
+      - 'packages/finder/**'
+      - '.github/workflows/finder.yml'
 permissions:
   contents: read
 jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Maven Central throttles GitHub's runners (429) when many PRs build at
+    # once: retry with backoff, and download little thanks to the cache.
+    env:
+      GRADLE_OPTS: >-
+        -Dorg.gradle.internal.repository.max.retries=5
+        -Dorg.gradle.internal.repository.initial.backoff=2000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+      # ~/.gradle (dependencies and the wrapper), keyed by the build files.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -25,6 +42,7 @@ jobs:
       - run: pnpm --filter @filmes/finder typecheck
       - run: pnpm --filter @filmes/finder apk
   screens:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

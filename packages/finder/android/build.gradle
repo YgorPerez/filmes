@@ -8,6 +8,11 @@ android {
     compileSdk 36
     buildFeatures { buildConfig true }
     testOptions.unitTests.includeAndroidResources = true
+    // Robolectric fetches android-all itself; send it to the same mirror as settings.gradle.
+    testOptions.unitTests.all {
+        systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+        systemProperty 'robolectric.dependency.repo.id', 'central-mirror'
+    }
     defaultConfig {
         applicationId 'cloud.temestudo.finder'
         minSdk 24
