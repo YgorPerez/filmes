@@ -673,12 +673,11 @@ export const sharedShelves = Effect.fnUntraced(function* (
 
 /** The home's rows after her shelves (#1953): Para você with its
  * trailer, the Lançamentos her age allows (#1957) and the Séries. */
-const homeSections = Effect.fnUntraced(function* <
-  T extends { id: string },
-  S extends { id: string },
->(
-  rows: readonly { slug: string; title: string; films: readonly T[] }[],
-  shows: readonly S[],
+type Card = ReturnType<typeof card>
+
+const homeSections = Effect.fnUntraced(function* (
+  rows: readonly { slug: string; title: string; films: readonly Card[] }[],
+  shows: readonly (Card & { kind: 'show' })[],
   maxRating: ClassIndRating | undefined,
 ) {
   const releasing = yield* homeReleases
