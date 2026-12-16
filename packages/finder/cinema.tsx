@@ -14,6 +14,7 @@ import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
 import { clockText } from './live'
+import { homeHero, homeRows } from './home'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the web.
 const { color } = theme
@@ -299,6 +300,59 @@ function Preview({ film }: { film: Film }) {
   )
 }
 
+/** The phone's hero (#1953): the first of Para você, its still, what it
+ * is and Assistir. The TV's is the preview of the focused card. */
+function Hero({ film, play }: { film: Film; play: () => void }) {
+  const facts = [
+    film.kind === 'show' ? 'Série' : null,
+    film.year,
+    film.runtimeMinutes ? film.runtimeMinutes + ' min' : null,
+  ]
+    .filter(Boolean)
+    .join('  ·  ')
+  return (
+    <View style={{ gap: 10 }}>
+      <Artwork film={film} wide />
+      <View style={{ paddingHorizontal: 18, gap: 6 }}>
+        <Text style={{ ...muted, ...theme.text.caption, color: accent }}>
+          Para você
+        </Text>
+        <Text
+          accessibilityRole="header"
+          style={{ ...ink, ...theme.text.display }}
+        >
+          {film.title}
+        </Text>
+        {!!facts && <Text style={muted}>{facts}</Text>}
+        {film.synopsis && (
+          <Text numberOfLines={3} style={body}>
+            {film.synopsis}
+          </Text>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={'Assistir ' + film.title}
+          onPress={play}
+          style={({ pressed }) => ({
+            alignSelf: 'flex-start',
+            minHeight: 48,
+            paddingHorizontal: 22,
+            justifyContent: 'center',
+            borderRadius: theme.radius.md,
+            backgroundColor: actionColor,
+            opacity: pressed ? 0.8 : 1,
+            marginTop: 6,
+          })}
+        >
+          <Text style={{ ...ink, color: color.onBrand, ...theme.text.titleS }}>
+            Assistir
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  )
+}
+
 export function Catalog({
   shelf,
   tv,
@@ -319,18 +373,31 @@ export function Catalog({
     ...(shelf.series ?? []),
   ]
   const progress = shelf.unfinished ?? []
-  const rows = [
-    {
-      title: 'Continuar assistindo',
-      films: progress.map((f) => ({
-        ...films.find((item) => item.id === f.id),
-        ...f,
-      })),
-    },
-    { title: shelf.title, films: shelf.films },
-    ...(shelf.rows ?? []),
-    { title: 'Séries para você', films: shelf.series ?? [] },
-  ].filter((row) => row.films.length)
+  const continuing = progress.map((f) => ({
+    ...films.find((item) => item.id === f.id),
+    ...f,
+  }))
+  // The map's order (#1953): Continuar assistindo, Para você (the group's
+  // in a group), the moods, Da sua lista, Lançamentos and Aposta.
+  const rows = shelf.home
+    ? homeRows({
+        shelves: shelf.home.shelves,
+        unfinished: continuing,
+        group: shelf.home.group,
+      })
+    : homeRows({
+        shelves: [
+          { slug: 'para-voce', title: shelf.title, films: shelf.films },
+          ...(shelf.rows ?? []),
+          {
+            slug: 'series',
+            title: 'Séries para você',
+            films: shelf.series ?? [],
+          },
+        ],
+        unfinished: continuing,
+      })
+  const hero = homeHero(rows)
   const initial =
     rows.find((row) => row.films.some((item) => item.id === selected)) ??
     rows[0]
@@ -404,11 +471,12 @@ export function Catalog({
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
         >
+          {!tv && hero && <Hero film={hero} play={() => select(hero)} />}
           {rows.map((row, index) => {
-            const continuing = index === 0 && progress.length > 0
+            const continuing = !!row.wide
             return (
               <CinemaRow
-                key={index + row.title}
+                key={row.key}
                 title={row.title}
                 frame={(content) => <View style={{ gap: 6 }}>{content}</View>}
                 heading={(heading, actions) => (
