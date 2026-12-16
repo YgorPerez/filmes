@@ -445,19 +445,7 @@ test('Casa series playback resumes for each viewer and binds progress to the res
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
-  const saved = page.waitForResponse(
-    (r) =>
-      r.url().endsWith('/api/casa/posicao') &&
-      r.request().postDataJSON().position === 17000,
-  )
-  await video.evaluate((v: HTMLVideoElement) => {
-    v.pause()
-    v.currentTime = 17
-  })
-  expect((await saved).ok()).toBe(true)
-  expect(
-    await video.evaluate((v) => v.clientWidth / v.closest('li')!.clientWidth),
-  ).toBeGreaterThan(0.95)
+  await pauseSharedEpisode(page, video)
   await snap(page, info, 'casa-player')
   const wrong = await page.request.post('/api/casa/posicao', {
     headers: { origin },
@@ -476,6 +464,22 @@ test('Casa series playback resumes for each viewer and binds progress to the res
   expect(stale.status()).toBe(400)
   await resumeForEachViewer(page, start, video)
 })
+
+async function pauseSharedEpisode(page: Page, video: Locator) {
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/casa/posicao') &&
+      r.request().postDataJSON().position === 17000,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 17
+  })
+  expect((await saved).ok()).toBe(true)
+  expect(
+    await video.evaluate((v) => v.clientWidth / v.closest('li')!.clientWidth),
+  ).toBeGreaterThan(0.95)
+}
 
 async function resumeForEachViewer(page: Page, start: Locator, video: Locator) {
   for (const person of ['bruno', 'teo']) {
