@@ -71,6 +71,7 @@ import {
   visible,
 } from './households.ts'
 import { displayTitlesOf, displayTitleSql } from '../catalog/title.ts'
+import type { ClassIndRating } from '../catalog/credits.ts'
 import {
   allowedTitles,
   forChildren,
@@ -670,6 +671,33 @@ export const sharedShelves = Effect.fnUntraced(function* (
   return yield* memberShelves(h, members, person)
 })
 
+/** The home's rows after her shelves (#1953): Para você with its
+ * trailer, the Lançamentos her age allows (#1957) and the Séries. */
+const homeSections = Effect.fnUntraced(function* <
+  T extends { id: string },
+  S extends { id: string },
+>(
+  rows: readonly { slug: string; title: string; films: readonly T[] }[],
+  shows: readonly S[],
+  maxRating: ClassIndRating | undefined,
+) {
+  const releasing = yield* homeReleases
+  const kept =
+    maxRating &&
+    (yield* allowedTitles(
+      releasing.map((f) => f.id),
+      maxRating,
+    ))
+  const launches = kept ? releasing.filter((f) => kept.has(f.id)) : releasing
+  const lead = rows.find((row) => row.slug === 'para-voce')
+  const trailed = lead && { ...lead, films: yield* withTrailer(lead.films) }
+  return [
+    ...rows.map((row) => (row === lead && trailed ? trailed : row)),
+    { slug: 'lancamentos', title: 'Lançamentos', films: launches },
+    { slug: 'series', title: 'Séries para você', films: shows },
+  ]
+})
+
 const memberShelves = Effect.fnUntraced(function* (
   h: Household,
   members: readonly Person[],
@@ -698,22 +726,7 @@ const memberShelves = Effect.fnUntraced(function* (
   }
   const shows = yield* recommend({ ...options, kind: 'show' })
   const films = shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
-  // Her age's limit holds for the Lançamentos too (#1957).
-  const releasing = yield* homeReleases
-  const kept =
-    limit &&
-    (yield* allowedTitles(
-      releasing.map((f) => f.id),
-      limit.maxRating,
-    ))
-  const launches = kept ? releasing.filter((f) => kept.has(f.id)) : releasing
-  const lead = rows.find((row) => row.slug === 'para-voce')
-  const trailed = lead && { ...lead, films: yield* withTrailer(lead.films) }
-  const sections = [
-    ...rows.map((row) => (row === lead && trailed ? trailed : row)),
-    { slug: 'lancamentos', title: 'Lançamentos', films: launches },
-    { slug: 'series', title: 'Séries para você', films },
-  ]
+  const sections = yield* homeSections(rows, films, limit?.maxRating)
   const progress = yield* forChildren(
     [person],
     yield* unfinished(viewer, new Set([h.slug]), available),
