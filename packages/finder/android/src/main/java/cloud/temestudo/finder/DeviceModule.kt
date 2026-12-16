@@ -214,6 +214,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (action == "perfis") {
                     runCatching { requests.drain(requireNotNull(token)) }
                 }
+            } catch (_: java.net.SocketTimeoutException) {
+                promise.reject("timeout", "Device request timed out")
             } catch (_: Exception) {
                 promise.reject("offline", "Unable to read device data")
             }

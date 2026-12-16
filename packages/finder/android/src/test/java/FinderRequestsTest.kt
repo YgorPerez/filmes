@@ -29,6 +29,23 @@ class FinderRequestsTest {
     private val store get() = FinderStore(app) { key }
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
 
+    @Test fun onlyRecommendationsWaitForColdShelves() {
+        store.pair(token)
+        val budgets = mutableMapOf<String, Int>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            budgets[req.url.pathSegments.last()] = chain.readTimeoutMillis()
+            assertEquals("Bearer $token", req.header("Authorization"))
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body("{}".toResponseBody()).build()
+        }.build()
+        val api = FinderRequests(client, store)
+        api.request("prateleiras", token, """{"person":"iara"}""")
+        api.request("sessao", token, """{"attendees":["iara","bruno"]}""")
+        api.request("buscar", token, """{"person":"iara","query":"Sal"}""")
+        assertEquals(mapOf("prateleiras" to 60000, "sessao" to 60000, "buscar" to client.readTimeoutMillis), budgets)
+    }
+
     @Test fun disabledAutoplaySurvivesOfflineRecordingRestartAndReconnect() {
         store.pair(token)
         val roster = JSONObject("""{"profiles":[{"person":"iara","playbackProfile":{"autoplay":false}}]}""")

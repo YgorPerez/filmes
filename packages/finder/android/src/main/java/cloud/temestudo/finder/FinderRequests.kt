@@ -7,6 +7,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore) {
+    // A cold recommendation query can outlast OkHttp's default ten-second read.
+    private val recommendations by lazy {
+        client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
     // DeviceModule serializes requests. A pending approval never goes into
     // preferences, the JS bridge, profile unlocks or the live socket.
     private var proof: String? = null
@@ -100,7 +105,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
         if (action != "perfis") builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
-        return client.newCall(builder.build()).execute().use {
+        val transport = if (action == "prateleiras" || action == "sessao") recommendations else client
+        return transport.newCall(builder.build()).execute().use {
             store.revokeIfRejected(token, it.code)
             if (it.isSuccessful && action != "sair" && !store.authorized(token, input)) return 403 to ""
             it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""

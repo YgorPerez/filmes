@@ -93,10 +93,10 @@ type Search = {
   status?: 'pending' | 'failed' | 'short'
 }
 type Screen =
-  | { kind: 'start' }
+  | { kind: 'start'; shelves?: boolean }
   | { kind: 'accounts'; id: string; profiles: Profile[] }
   | { kind: 'administration'; id: string; code: string; personal?: string }
-  | { kind: 'error' }
+  | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean }
   | Awaited<ReturnType<typeof client.startPhone>>
   | { kind: 'unlock'; person: string; name: string }
   | { kind: 'library'; person: string; name: string; films: Download[] }
@@ -448,18 +448,31 @@ function ShowEpisodes({
   )
 }
 
+type ScreenLoader = (isCurrent: () => boolean) => Promise<Screen>
+
 function useScreen() {
   const [screen, setScreen] = useState<Screen>({ kind: 'start' })
   const [navigation] = useState(screenNavigation)
   const open = useCallback(
-    async (load: (isCurrent: () => boolean) => Promise<Screen>) => {
+    async (load: ScreenLoader, shelves = false) => {
       const isCurrent = navigation.begin()
-      setScreen({ kind: 'start' })
+      setScreen({ kind: 'start', shelves })
       try {
         const result = await load(isCurrent)
         if (isCurrent()) setScreen(result)
-      } catch {
-        if (isCurrent()) setScreen({ kind: 'error' })
+      } catch (error) {
+        if (!isCurrent()) return
+        const code =
+          error instanceof Object && 'code' in error ? error.code : undefined
+        if (shelves && code === 'pair') {
+          setScreen({ kind: 'login' })
+          return
+        }
+        setScreen({
+          kind: 'error',
+          retry: shelves ? load : undefined,
+          timeout: code === 'timeout',
+        })
       }
     },
     [navigation],
@@ -621,6 +634,10 @@ function Finder() {
     void open(home)
   }, [open])
   function back() {
+    if (screen.kind === 'error' && screen.retry) {
+      void open(home)
+      return true
+    }
     if (screen.kind === 'accounts') {
       void open(home)
       return true
@@ -715,6 +732,11 @@ function Finder() {
       case 'start':
         return (
           <View accessibilityState={{ busy: true }} style={{ gap: 16 }}>
+            {screen.shelves && (
+              <Text accessibilityLiveRegion="polite" style={body}>
+                Preparando suas prateleiras…
+              </Text>
+            )}
             <View
               style={{
                 width: '60%',
@@ -761,12 +783,27 @@ function Finder() {
         return (
           <>
             <Text accessibilityRole="alert" style={heading}>
-              Não foi possível abrir o Finder
+              {screen.retry
+                ? 'Não foi possível abrir as prateleiras'
+                : 'Não foi possível abrir o Finder'}
             </Text>
-            <Text style={body}>Confira sua conexão e tente de novo.</Text>
-            <Choice primary preferred onPress={() => void open(home)}>
+            <Text style={body}>
+              {screen.retry
+                ? screen.timeout
+                  ? 'O servidor demorou para responder. Tente de novo com a mesma seleção.'
+                  : 'Tente de novo ou volte para escolher outro perfil.'
+                : 'Confira sua conexão e tente de novo.'}
+            </Text>
+            <Choice
+              primary
+              preferred
+              onPress={() =>
+                screen.retry ? void open(screen.retry, true) : void open(home)
+              }
+            >
               <Text style={label}>Tentar novamente</Text>
             </Choice>
+            {screen.retry && button('Voltar aos perfis', () => void open(home))}
             {!device.television && button('Downloads', downloads)}
           </>
         )
@@ -1004,7 +1041,7 @@ function Finder() {
                     chooser,
                     profiles: screen.profiles,
                   }
-                })
+                }, !target)
               }
             />
             {screen.id && (
