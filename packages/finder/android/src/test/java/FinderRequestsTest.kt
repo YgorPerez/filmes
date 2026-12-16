@@ -28,6 +28,147 @@ class FinderRequestsTest {
     private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
     private val store get() = FinderStore(app) { key }
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+
+    @Test fun disabledAutoplaySurvivesOfflineRecordingRestartAndReconnect() {
+        store.pair(token)
+        val roster = JSONObject("""{"profiles":[{"person":"iara","playbackProfile":{"autoplay":false}}]}""")
+        store.rememberLocks(token, token, roster)
+        assertFalse(store.autoplay(film.person))
+        assertFalse(store.hasEvents())
+        store.record(film, 4500)
+        val positions = mutableListOf<Int>()
+        store.sync(token) { positions.add(it.getInt("position")); 200 }
+        assertEquals(listOf(4500), positions)
+        assertFalse(store.hasEvents())
+        assertFalse(store.autoplay(film.person))
+        store.signOut()
+    }
+
+    @Test fun removedEpisodeDoesNotBlockFilmAfterLostAcknowledgement() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        store.record(film.copy(show = "tt9050701", id = "tt9050712", season = 1, number = 2), 0, true)
+        var lost = ""
+        store.sync(token) { lost = it.getString("id"); 503 }
+        store.record(film, 4500)
+        val sent = mutableListOf<String>()
+        store.sync(token) {
+            sent.add(it.getString("film"))
+            if (it.getString("id") == lost) 400 else 503
+        }
+        assertEquals(listOf("tt9050701", film.id), sent)
+        store.sync(token) { assertEquals(4500, it.getInt("position")); 200 }
+        assertFalse(store.hasEvents())
+        store.signOut()
+    }
+
+    @Test fun downloadedPlaybackRecordsAPauseCompletionAndOptionalRating() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        val intent = android.content.Intent().putExtra("viewing",
+            """{"offline":true,"person":"iara","film":"tt9000102"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(LocalPlayer::class.java, intent)
+        controller.get().store = store
+        val activity = controller.setup().get()
+        val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
+        val media = org.robolectric.Shadows.shadowOf(video)
+        val player = android.media.MediaPlayer()
+        media.onPreparedListener.onPrepared(player)
+        video.seekTo(18000)
+        video.pause()
+        video.start()
+        media.onCompletionListener.onCompletion(player)
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull(dialog)
+        org.robolectric.Shadows.shadowOf(dialog).clickOnItem(8)
+        controller.pause().stop().destroy()
+        val reports = mutableListOf<JSONObject>()
+        store.sync(token) { reports.add(it); 200 }
+        assertEquals(listOf(18000, 0, 0), reports.map { it.getInt("position") })
+        assertTrue(reports[1].getBoolean("completed"))
+        assertEquals(9, reports.last().getInt("rating"))
+        assertEquals(reports[1].getLong("at"), reports.last().getLong("at"))
+        store.signOut()
+    }
+
+    @Test fun aLocalPinNeverSendsHistoryWithoutAnOnlineUnlock() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara","locked":true}]}"""))
+        fixtureUnlock()
+        store.lockProfiles()
+        assertTrue(store.unlockLocal("iara", "0042"))
+        store.record(film, 3400)
+        assertTrue(store.hasEvents())
+        store.sync(token) { error("Local PIN sent a position") }
+        store.unlock(token, "iara", proof, "0042")
+        store.sync(token) { 200 }
+        assertFalse(store.hasEvents())
+        store.signOut()
+    }
+
+    @Test fun aRejectedRosterNeverReceivesThePendingViewingAndKeepsTheFile() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        store.record(film, 0, true, 9)
+        fixture(401, "/api/tv/perfis") { it.refreshDownloads() }
+        assertNull(store.deviceToken())
+        assertFalse(store.hasEvents())
+        assertEquals("clip", store.localFile(film.person, film.id)!!.readText())
+        store.signOut()
+    }
+
+    @Test fun offlineRetriesSurviveRestartAndValidateTheRosterBeforePosting() {
+        val instant = java.time.Instant.parse("2026-09-14T18:00:00Z").toEpochMilli()
+        val phone = FinderStore(app, { instant }) { key }
+        phone.pair(token)
+        var roster = """{"profiles":[{"person":"iara","membership":"one"}]}"""
+        phone.rememberLocks(token, token, JSONObject(roster))
+        phone.record(film, 2300)
+        val episode = film.copy(show = "tt9050701", id = "tt9050712", season = 1, number = 2)
+        phone.record(episode, 0, true, 9)
+        val sent = mutableListOf<JSONObject>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val req = chain.request()
+            val profiles = req.url.encodedPath.endsWith("/perfis")
+            if (!profiles) {
+                assertEquals("/api/tv/sincronizar", req.url.encodedPath)
+                val buffer = okio.Buffer()
+                req.body!!.writeTo(buffer)
+                sent.add(JSONObject(buffer.readUtf8()))
+                if (sent.size == 1) throw java.io.IOException("lost acknowledgement")
+            }
+            okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body((if (profiles) roster else "{}").toResponseBody()).build()
+        }.build()
+        fun reconnect() = FinderRequests(client, store).refreshDownloads()
+        reconnect()
+        reconnect()
+        reconnect()
+        assertEquals(3, sent.size)
+        assertEquals(sent.first().getString("id"), sent[1].getString("id"))
+        assertNotEquals(sent.first().getString("id"), sent.last().getString("id"))
+        assertEquals("2026-09-14",sent.last().getString("day"))
+        assertEquals(2300, sent.first().getInt("position"))
+        assertEquals(episode.id, sent.last().getString("episodeId"))
+        assertEquals(9, sent.last().getInt("rating"))
+        phone.record(film, 3400)
+        roster = roster.replace("one", "two")
+        reconnect()
+        phone.revoke(token)
+        phone.record(film, 5000)
+        reconnect()
+        assertEquals(3, sent.size)
+        phone.signOut()
+    }
+
     @Test fun administrationKeepsRotatingProofsOffTheBridgeAndDropsThemOnExit() {
         store.pair(token)
         store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))

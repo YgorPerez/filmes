@@ -358,6 +358,17 @@ class EpisodeDownloadTest {
         assertFalse(now.isShown)
         assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
+        if (paired) {
+            content.allViews.filterIsInstance<android.widget.Button>()
+                .single { it.text == "Avaliar episódio anterior" }.performClick()
+            val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+            shadowOf(dialog).clickOnItem(7)
+            val events = mutableListOf<JSONObject>()
+            device.sync(token) { events.add(it); 200 }
+            assertEquals(listOf(13000, 0, 0), events.map { it.getInt("position") })
+            assertTrue(events.all { it.getString("episodeId") == "tt9050713" })
+            assertEquals(8, events.last().getInt("rating"))
+        }
         controller.pause().stop().destroy()
         assertFalse(activity.worker.hasQueuedTasks())
         assertTrue(activity.paths.isEmpty())

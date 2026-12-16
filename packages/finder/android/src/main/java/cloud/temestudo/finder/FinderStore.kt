@@ -18,6 +18,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     // Activities and the bridge share proofs in memory only, scoped to this pairing.
     private companion object {
+        const val PLAYBACK_EVENTS = 5
         val proofs = mutableMapOf<String, String>()
         var pairing: String? = null
         var localProfile: String? = null
@@ -110,7 +111,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         for (i in 0 until profiles.length()) {
             val profile = profiles.getJSONObject(i)
             val person = profile.getString("person")
-            members.put(person, true)
+            members.put(person, profile.optString("membership"))
             autoplay.put(person, profile.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
             if (profile.optBoolean("locked")) proofs.remove(person)
             if (!profile.optBoolean("locked") && person !in proofs) flags.put(person, false)
@@ -181,6 +182,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         if (token == deviceToken()) {
             proofs.clear()
             pairing = null
+            preferences.write(PLAYBACK_EVENTS, null)
             preferences.write(0, null)
             stopRevoked()
             downloads.saveJobs(emptyList())
@@ -205,6 +207,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         downloads.saveJobs(emptyList())
         lockProfiles()
         preferences.write(2, null)
+        preferences.write(PLAYBACK_EVENTS, null)
         preferences.write(3, null)
         preferences.write(4, null)
         preferences.write(0, token)
@@ -225,6 +228,61 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     }
 
     fun quality() = settings.read()
+
+    private fun membership(person: String): String? {
+        val roster = preferences.read(3)?.let(::JSONObject) ?: return null
+        if (!roster.has(person)) return null
+        return roster.opt(person) as? String ?: ""
+    }
+
+    fun hasEvents() = preferences.read(PLAYBACK_EVENTS) != null
+
+    private fun events() = preferences.read(PLAYBACK_EVENTS)?.let(::JSONObject) ?: JSONObject()
+
+    fun record(item: Download, position: Int, completed: Boolean = false, rating: Int? = null,
+               at: Long = now()) = synchronized(DownloadStore.lock) {
+        val person = item.person
+        val revision = membership(person) ?: return@synchronized
+        if (deviceToken() == null || locked(person)) return@synchronized
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(at))
+        val id = java.util.UUID.randomUUID().toString()
+        val entry = JSONObject().put("id", id).put("person", person).put("membership", revision)
+            .put("film", item.show ?: item.id).put("position", position).put("completed", completed)
+            .put("at", at).put("day", day).put("rating", rating)
+        if (item.show != null) entry.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
+        preferences.write(PLAYBACK_EVENTS, events().put(id, entry).toString())
+    }
+
+    // Acknowledge only the submitted event. The player may append while the request is in flight.
+    fun sync(token: String, post: (JSONObject) -> Int) {
+        val batch = synchronized(DownloadStore.lock) { events() }
+        val blocked = mutableSetOf<String>()
+        for (id in batch.keys()) {
+            val entry = batch.getJSONObject(id)
+            val person = entry.getString("person")
+            val current = synchronized(DownloadStore.lock) {
+                if (deviceToken() != token) return
+                expireProofs()
+                val protected = preferences.read(2)?.let(::JSONObject)?.optBoolean(person, true) != false
+                if (protected && person !in proofs) blocked.add(person)
+                membership(person) == entry.getString("membership")
+            }
+            if (current) {
+                if (person in blocked) continue
+                when (post(entry)) {
+                    in 200..299, 400 -> Unit
+                    403 -> { blocked.add(person); continue }
+                    else -> return
+                }
+            }
+            synchronized(DownloadStore.lock) {
+                if (deviceToken() != token) return
+                val pending = events()
+                pending.remove(id)
+                preferences.write(PLAYBACK_EVENTS, pending.takeIf { it.length() > 0 }?.toString())
+            }
+        }
+    }
 
     // The 1085 WatchDelivery envelope. Never send one Casa's activity to another.
     // Leave even a rejected entry in place for recovery. The server deduplicates

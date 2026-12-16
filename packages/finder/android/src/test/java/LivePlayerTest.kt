@@ -14,14 +14,60 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LivePlayerTest {
+    @Test fun replayAtTheLastAcknowledgedPositionKeepsGroupCompletionBeforeTheLatestPause() {
+        val pending = PlaybackRetries()
+        fun saved(position: Int, revision: Int) = org.json.JSONObject()
+            .put("position", position).put("revisions", org.json.JSONArray(listOf(revision, revision + 2)))
+        fun sample(position: Int) = org.json.JSONObject("""{"episodeId":"tt9050713","attendees":["ana","bruno"],"chooser":"bruno"}""")
+            .put("position", position)
+        val checkpoint = PlaybackCheckpoint(saved(23000, 3), pending)
+        assertFalse(checkpoint.save(sample(60000), true) { throw java.io.IOException() })
+        checkpoint.save(sample(23000), false) { throw java.io.IOException() }
+        val sent = mutableListOf<Int>()
+        repeat(2) {
+            pending.retry {
+                assertEquals("""["ana","bruno"]""", it.getJSONArray("attendees").toString())
+                assertEquals("bruno", it.getString("chooser"))
+                assertEquals("[${3 + sent.size},${5 + sent.size}]", it.getJSONArray("revisions").toString())
+                assertEquals(sent.isEmpty(), it.getBoolean("completed"))
+                sent.add(it.getInt("position"))
+                saved(sent.last(), 3 + sent.size)
+            }
+        }
+        assertEquals(listOf(0, 23000), sent)
+    }
+
+    @Test fun replacedEpisodeRetriesOnlyGroupHistoryAndNeverMovesTheNewPosition() {
+        val pending = PlaybackRetries()
+        val saved = org.json.JSONObject("""{"position":23000,"revisions":[7,2]}""")
+        val sample = org.json.JSONObject("""{"film":"tt9050701","episodeId":"tt9050713","attendees":["ana","bruno"],"chooser":"bruno"}""")
+        val first = PlaybackCheckpoint(saved, pending)
+        repeat(2) { assertFalse(first.save(sample, true) { throw java.io.IOException() }) }
+        pending.retire(first)
+        val replacement = PlaybackCheckpoint(saved, pending)
+        assertTrue(replacement.save(org.json.JSONObject().put("position", 500), false) { it })
+        val sent = mutableListOf<String>()
+        repeat(3) {
+            pending.retry(history = { body ->
+                assertFalse(body.has("position"))
+                assertEquals("tt9050701", body.getString("show"))
+                assertEquals("""["ana","bruno"]""", body.getJSONArray("attendees").toString())
+                sent.add(body.getString("episode"))
+                sent.size > 1
+            }) { error("Replaced episode overwrote the new position") }
+        }
+        assertEquals(listOf("tt9050713", "tt9050713"), sent)
+    }
+
     @Test fun reconnectAfterThePlayerEndsRetriesOnlyTheUnacknowledgedEpisode() {
         val saved = org.json.JSONObject("""{"position":23000,"revisions":[3]}""")
-        val checkpoint = PlaybackCheckpoint(saved)
+        val pending = PlaybackRetries()
+        val checkpoint = PlaybackCheckpoint(saved, pending)
         val sample = org.json.JSONObject("""{"position":60000,"episodeId":"tt9050713"}""")
         assertFalse(checkpoint.save(sample, true) { throw java.io.IOException() })
         var attempts = 0
         repeat(2) {
-            checkpoint.retryCompletion { body ->
+            pending.retry { body ->
                 attempts++
                 assertEquals(0, body.getInt("position"))
                 assertTrue(body.getBoolean("completed"))

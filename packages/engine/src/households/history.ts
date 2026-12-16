@@ -26,9 +26,16 @@ import { savePersonAndSync } from '../people/actions.ts'
 import { DEFAULT_AUDIO_PROFILE } from '../people/audio-profile.ts'
 import { personColors } from '../people/colors.ts'
 import { targetLabel } from '../people/facts.ts'
-import { addItem, items, replaceItem, type Person } from '../people/Person.ts'
+import {
+  finderSource as source,
+  onlineRating,
+  addItem,
+  items,
+  replaceItem,
+  type Person,
+} from '../people/Person.ts'
 import { readPeople, savePerson } from '../people/people.ts'
-import { pyRound } from '../compat/text.ts'
+import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
 import { shelves } from '../recommendation/shelves.ts'
@@ -84,9 +91,7 @@ export interface MemberSatisfaction {
 
 export interface HouseholdHistory {
   readonly household: string
-  /** The latest first, as the Sessions list. */
   readonly sessions: ReadonlyArray<HouseholdSession>
-  /** In the members' order. */
   readonly satisfaction: ReadonlyArray<MemberSatisfaction>
   /** The years of its Retrospectivas on offer (#625), the latest first. */
   readonly reviewYears: ReadonlyArray<number>
@@ -141,9 +146,7 @@ export const householdHistory = Effect.fnUntraced(function* (input: {
   } satisfies HouseholdHistory
 })
 
-// Finder TV (#1810): a TV paired with the Casa, by the SHA-256 of its device token, and what it reads and
-// records with that token: the members' profiles, one member's Prateleiras, a Sessão it opens and confirms, the
-// Assistidas, and the Casa's debrid service and key (#1812).
+// Device grants and playback contracts are documented in ADR 0014.
 
 export interface TvDevice {
   readonly target?: boolean
@@ -382,6 +385,11 @@ export const sharedProfiles = Effect.fnUntraced(function* (
   return profileList(h, all, locked)
 })
 
+function membershipOf(h: Household, person: string) {
+  const value = h.rest.get('membership_' + person)
+  return typeof value === 'string' ? value : ''
+}
+
 function profileList(
   h: Household,
   members: readonly Person[],
@@ -394,6 +402,7 @@ function profileList(
     profiles: members.map(({ slug, name, audioProfile }) => ({
       ...(locked.has(slug) && { locked: true }),
       person: slug,
+      membership: membershipOf(h, slug),
       name,
       avatar: {
         initial: name.slice(0, 1).toUpperCase(),
@@ -706,11 +715,8 @@ export const tvTonight = Effect.fnUntraced(function* (
     () =>
       Effect.gen(function* () {
         if (typeof token !== 'string' && !attendees) return yield* invalid()
-        const open = yield* openGroup(
-          yield* groupMembers(token),
-          session,
-          attendees,
-        )
+        const group = yield* groupMembers(token)
+        const open = yield* openGroup(group, session, attendees)
         yield* confirmOpenTonight({ session, film }, open, 'tv')
         return { session, film }
       }),
@@ -722,27 +728,13 @@ export interface TvViewer {
   readonly rating?: number
 }
 
-const source = 'Finder TV'
-
-/** How far back the TV may date a viewing: its queue of offline reports. */
 const TV_DAYS_BACK = 7
+const validDay = (day: string, today: string) =>
+  day <= today && pyIsoDate(day) === day
+const validRating = ({ rating: n }: TvViewer) =>
+  n === undefined || (Number.isInteger(n) && n >= 1 && n <= 10)
 
-/** The day a TV report says she watched, or null when it is no day at all,
- * after Hoje, or more than `TV_DAYS_BACK` days before it. */
-const reportedDay = (day: string | undefined, today: string) => {
-  if (day === undefined) return today
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
-  const at = Date.parse(`${day}T00:00:00Z`)
-  const back = (Date.parse(`${today}T00:00:00Z`) - at) / 86_400_000
-  return new Date(at).toISOString().slice(0, 10) === day &&
-    back >= 0 &&
-    back <= TV_DAYS_BACK
-    ? day
-    : null
-}
-
-/** A later Nota edits the same day's Assistida. A retry without the Nota
- * cannot erase it. */
+/** A later Nota edits the day's Assistida. A retry without it preserves it. */
 const viewing = Effect.fnUntraced(function* (
   person: Person,
   film: string,
@@ -758,16 +750,8 @@ const viewing = Effect.fnUntraced(function* (
     return rating === null || previous.rating === rating
       ? null
       : yield* replaceItem(person, 'seen', previous, { ...previous, rating })
-  // History may arrive after another device has paused. Only tvPosition
-  // can complete playback against the revisions the player observed.
-  return (yield* addItem(person, 'seen', {
-    date: day,
-    watched: day,
-    source,
-    target: film,
-    label,
-    rating,
-  })).person
+  const seen = { date: day, watched: day, source, target: film, label, rating }
+  return (yield* addItem(person, 'seen', seen)).person
 })
 
 // A device proves its grant. A personal session only ever speaks for
@@ -817,27 +801,22 @@ export const tvWatched = Effect.fnUntraced(function* (
       Effect.gen(function* () {
         const attendees = viewers.map((v) => v.person)
         const { members } = yield* playbackGroup(access, attendees, session)
-        const watched = reportedDay(day, today)
-        if (watched === null)
-          return yield* engineError(
-            'invalid_usage',
-            `O dia vai de ${TV_DAYS_BACK} dias atrás até hoje, como AAAA-MM-DD.`,
-          )
-        if (
-          !/^tt\d+$/.test(film) ||
-          viewers.some(
-            ({ rating }) =>
-              rating !== undefined &&
-              (!Number.isInteger(rating) || rating < 1 || rating > 10),
-          )
-        )
+        const watched = day ?? today
+        const age = (Date.parse(today) - Date.parse(watched)) / 86400000
+        if (!validDay(watched, today) || age > TV_DAYS_BACK)
           return yield* invalid()
+        if (!/^tt\d+$/.test(film)) return yield* invalid()
+        if (!viewers.every(validRating)) return yield* invalid()
         const label = yield* targetLabel(db, film)
         for (const { person, rating } of viewers) {
-          const member = members.find((p) => p.slug === person)
-          if (!member) return yield* invalid()
+          const member = members.find((p) => p.slug === person)!
           const updated = yield* viewing(member, film, label, watched, rating)
-          if (updated) yield* savePersonAndSync(db, updated)
+          if (!updated) continue
+          const saved =
+            rating === undefined
+              ? updated
+              : yield* onlineRating(updated, film + ':' + watched)
+          yield* savePersonAndSync(db, saved)
         }
         return { film, watched }
       }),
@@ -863,6 +842,12 @@ const positionTarget = Effect.fnUntraced(function* (
   return item
 })
 
+type Point = NonNullable<Person['playbackPositions']>[number]
+function withPoint(viewer: Person, point: Point) {
+  const rest =
+    viewer.playbackPositions?.filter((p) => p.film !== point.film) ?? []
+  return { ...viewer, playbackPositions: [point, ...rest] }
+}
 const positionOf = (p: Person, film: string) =>
   p.playbackPositions?.find((e) => e.film === film)
 
@@ -891,47 +876,45 @@ export const tvPosition = Effect.fnUntraced(function* (
     id && digest(JSON.stringify([browser, session, film, episode, id]))
   const previous = scoped(ids?.previous)
   const checkpoint = scoped(ids?.checkpoint)
-  const { result, due } = yield* (yield* DataStore).transaction(
-    { author: ENGINE_AUTHOR, message: 'TV playback position' },
-    Effect.fnUntraced(function* (db: Connection) {
-      const { h, members } = yield* playbackGroup(access, attendees, session)
-      const item = yield* positionTarget(db, film, target)
-      const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
-      const saved = viewers.map((p) => positionOf(p, film))
-      const revisions = saved.map((p) => p?.revision ?? 0)
-      const index = attendees.indexOf(chooser)
-      if (index < 0) return yield* invalid()
-      const prior = saved[index]
-      const same = prior?.household === h.slug && prior.episode === episode
-      const start = same ? prior.position : 0
-      if (position === undefined && !completed)
-        return { result: { film, position: start, revisions }, due: undefined }
-      const matches = (offset: number) =>
-        expected?.length === revisions.length &&
-        revisions.every((r, i) => r === expected[i] + offset)
-      const follows =
-        previous &&
-        saved.every((p) => p?.household === h.slug && p.checkpoint === previous)
-      if (
-        !validPosition(position, completed) ||
-        !(matches(0) || (follows && matches(1)))
-      )
-        return yield* invalid()
-      const next = revisions.map((r) => r + 1)
-      const progress = { episode, completed, checkpoint }
-      const point = { film, household: h.slug, position, ...progress }
-      for (const [i, viewer] of viewers.entries()) {
-        const rest =
-          viewer.playbackPositions?.filter((e) => e.film !== film) ?? []
-        const playbackPositions = [{ ...point, revision: next[i] }, ...rest]
-        yield* savePerson({ ...viewer, playbackPositions })
-      }
-      const added =
-        completed && (yield* recordEpisode(db, attendees, film, item))
-      const due = added ? { person: viewers[0], history: [added] } : undefined
-      return { result: { film, position, revisions: next }, due }
-    }),
-  )
+  const reading = position === undefined && !completed
+  const run = Effect.fnUntraced(function* (db: Connection) {
+    const { h, members } = yield* playbackGroup(access, attendees, session)
+    const item = yield* positionTarget(db, film, target)
+    const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
+    const saved = viewers.map((p) => positionOf(p, film))
+    const revisions = saved.map((p) => p?.revision ?? 0)
+    const index = attendees.indexOf(chooser)
+    if (index < 0) return yield* invalid()
+    const prior = saved[index]
+    const same = prior?.household === h.slug && prior.episode === episode
+    const start = same ? prior.position : 0
+    if (reading)
+      return { result: { film, position: start, revisions }, due: undefined }
+    const matches = (offset: number) =>
+      expected?.length === revisions.length &&
+      revisions.every((r, i) => r === expected[i] + offset)
+    const follows =
+      previous &&
+      saved.every((p) => p?.household === h.slug && p.checkpoint === previous)
+    if (
+      !validPosition(position, completed) ||
+      !(matches(0) || (follows && matches(1)))
+    )
+      return yield* invalid()
+    const next = revisions.map((r) => r + 1)
+    const at = yield* Clock.currentTimeMillis
+    const progress = { episode, completed, checkpoint, at }
+    const point = { film, household: h.slug, position, ...progress }
+    for (const [i, viewer] of viewers.entries())
+      yield* savePerson(withPoint(viewer, { ...point, revision: next[i] }))
+    const added = completed && (yield* recordEpisode(db, attendees, film, item))
+    const due = added ? { person: viewers[0], history: [added] } : undefined
+    return { result: { film, position, revisions: next }, due }
+  })
+  const write = { author: ENGINE_AUTHOR, message: 'TV playback position' }
+  const { result, due } = yield* reading
+    ? (yield* Sqlite).read(run)
+    : (yield* DataStore).transaction(write, run)
   if (groupAccess(access) || !due) return result
   const { person, history } = due
   const warnings = yield* sendEpisodesToTrakt(person, { history, ratings: [] })
@@ -954,13 +937,15 @@ const recordEpisode = Effect.fnUntraced(function* (
   attendees: readonly string[],
   show: string,
   item?: EpisodeJson,
+  date?: string,
+  rating: number | null = null,
 ) {
   if (!item) return null
   const showLabel = yield* targetLabel(db, show)
-  const date = yield* requestToday
+  date ??= yield* requestToday
   const episodeLabel = item.code + ' ' + item.title
   const { episode } = item
-  const line = { date, show, showLabel, episode, episodeLabel, rating: null }
+  const line = { date, show, showLabel, episode, episodeLabel, rating }
   let added = false
   for (const person of attendees) {
     const out = yield* mergeImportedEpisodes(db, person, source, [line])
@@ -1096,3 +1081,87 @@ export const unlockProfile = Effect.fnUntraced(function* (
       : access.session
   return { unlock: expires + proof(binding, row.salt, expires) }
 })
+
+interface PlaybackEvent extends TvViewer {
+  membership?: string
+  target?: EpisodeTarget
+  id: string
+  film: string
+  day: string
+  at?: number
+  completed?: boolean
+  position: number
+}
+
+export const tvSync = Effect.fnUntraced(function* (
+  token: string,
+  event: PlaybackEvent,
+) {
+  const { id, person, film, completed, day } = event
+  const revision = event.membership ?? ''
+  if (!validDay(day, yield* requestToday) || !validEvent(event))
+    return yield* invalid()
+  return yield* (yield* DataStore).transaction(
+    { author: ENGINE_AUTHOR, message: 'sync playback' },
+    Effect.fnUntraced(function* (db: Connection) {
+      const { h, members } = yield* playbackGroup(token, [person], undefined)
+      if (revision !== membershipOf(h, person)) return yield* invalid()
+      const viewer = members.find((p) => p.slug === person)!
+      const events = viewer.playbackEvents ?? []
+      if (events.includes(id)) return { saved: true }
+      const item = yield* positionTarget(db, film, event.target)
+      const at = viewingTime(event, yield* Clock.currentTimeMillis)
+      const next = reconcile(viewer, event, h.slug, at)
+      const playbackEvents = [...events, id]
+      const { rating, playbackRatings } = rate(viewer, event, at)
+      const updated = { ...next, playbackRatings, playbackEvents }
+      let history
+      if (completed) {
+        if (item) yield* recordEpisode(db, [person], film, item, day, rating)
+        else {
+          const label = yield* targetLabel(db, film)
+          history = yield* viewing(updated, film, label, day, rating)
+        }
+      }
+      if (history) yield* savePersonAndSync(db, history)
+      else yield* savePerson(updated)
+      return { saved: true }
+    }),
+  )
+})
+
+function rate(p: Person, event: PlaybackEvent, at?: number) {
+  const playbackRatings = new Map(p.playbackRatings)
+  const key = event.target?.episode ?? event.film + ':' + event.day
+  const last = playbackRatings.get(key)
+  const stale = last !== undefined && (at === undefined || at <= last)
+  const rating = stale ? undefined : event.rating
+  if (rating !== undefined && at !== undefined) playbackRatings.set(key, at)
+  return { rating, playbackRatings }
+}
+
+function reconcile(p: Person, event: PlaybackEvent, h: string, at?: number) {
+  const { film, position, completed, target } = event
+  const previous = positionOf(p, film)
+  if (at === undefined || (previous && (previous.at ?? Infinity) >= at))
+    return p
+  const revision = (previous?.revision ?? 0) + 1
+  const point = { film, position, at, revision, household: h, completed }
+  return withPoint(p, { ...point, episode: target?.episode })
+}
+
+function validEvent(event: PlaybackEvent) {
+  const { id, position, completed, rating } = event
+  return (
+    /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id) &&
+    validPosition(position, completed) &&
+    (rating === undefined || (completed && validRating(event)))
+  )
+}
+
+// A local calendar day can span UTC+14 through UTC-12.
+function viewingTime({ day, at }: PlaybackEvent, now: number) {
+  if (at === undefined || !Number.isSafeInteger(at) || at > now) return
+  const hours = (at - Date.parse(day)) / 3600000
+  return hours >= -14 && hours < 36 ? at : undefined
+}

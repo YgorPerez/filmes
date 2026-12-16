@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Clock, Effect } from 'effect'
 import {
   pyFormatG,
   isIsoDate,
@@ -18,53 +18,12 @@ import type { TraktEdit } from './trakt-edits.ts'
 import type { PlaybackProfile } from './audio-profile.ts'
 import type { WatchlistEntry } from './people.ts'
 
-// A Pessoa [Person] as her file `people/<slug>.md` holds her (`filmes/dados/pessoas.py`). The frontmatter has her
-// name, aliases, `owner: true` on a Dono, `email` and `admin` for the online login, her Vetos, Como o app escolhe
-// (`settings:`), open questions, imports and the setup guide's skipped steps, and the birth year of a Pessoa who is
-// a child (`birth_year`, #1116). The body has the sections `## Declarados` (what she said of her own taste) and `##
-// Relatos` (what the Dono told of her), one item per line:
-//
-//     - 2026-11-20 · questionário · específico · gosta de Sofia Rangel (Q9000018) · "adoro os filmes dela"
-//     - 2026-11-20 · descrição do Dono · genérico · "odeia filme lento"
-//
-// that is: date, Fonte, específico or genérico, the reaction to the target (ama, gosta de, não gosta de, odeia, or
-// just "sobre") with its id in parentheses, and what was said. The target is optional. `## Já vistos` keeps what
-// she said she has seen, with her Nota (0,5 to 5) when she gave one:
-//
-//     - 2026-11-21 · conversa com o Dono · Casa Cheia (tt9000602) · nota 4
-//
-// A watch given in the app since the Histórico (#1742, map #1740) can say more, each part only when it holds: the day she
-// watched it (`visto em`; none is "não lembro"), that she had seen it before (`já tinha visto`), that only she sees it (`só
-// eu`), that what she wrote has a spoiler, and what she thought, as a JSON string so it keeps its line breaks:
-//
-//     - 2026-12-13 · página do filme · Casa Cheia (tt9000602) · nota 4 · visto em 2026-12-10 · já tinha visto · só eu · spoiler · achou "Lindo.\nO fim!"
-//
-// None of them enters the fato_id: editing them keeps the watch's id.
-//
-// A watch that was an entry of the Diário (#1744) ends with the entry's id, `· diário 2026-11-20-1`: its fato_id is the
-// entry's (`diario:`), so the Fato and what a Curtida or a comment names (`diary:<id>`) stay.
-//
-// An item corrected on the Pessoa's page (#330) keeps its date and ends with `· editado AAAA-MM-DD`, the day of the
-// last edit; a Veto has `edited:` in the frontmatter. The edit date is not part of the fato_id.
-//
-// A Nota from an answer to the Perguntas par a par ends with `· par a par`, whatever its Fonte says: the ruler
-// keeps it weak and her scale leaves it out.
-//
-// `## Escolhas de grupo` keeps the groups of `config/film_groups.toml` she picked on the Link da Sessão (#415),
-// each with its 3 films as they were:
-//
-//     - 2026-11-20 · escolha de grupo 2026-11-20-teo · Comoventes (bittersweet) · tt1049413, tt0211915, tt0118799
-//
-// Those films are weak seeds of the MovieLens neighbourhood; they are no Nota and no Já visto.
-//
-// The body stays in Portuguese (ADR 0002); the rest of it is free text and is kept as written.
-//
-// `SECTIONS` says where each kind of item lives: Vetos and open questions in the frontmatter, the rest in a body
-// section. `items`, `addItem` and `removeItem` go through it.
+// people/<slug>.md has English frontmatter and a Portuguese body (ADR 0002).
+// SECTIONS preserves free text alongside the structured lines. Editing a
+// watch keeps its fato_id, including a migrated Diário entry's original id.
+// Pairwise Notas stay weak and outside her scale. Group picks seed MovieLens.
 
-/** An old Ajuste's elo [link], in the order of the file's error message
- * (#1300: the Ajuste is folded into the elo weights of Como o app
- * escolhe). */
+/** Legacy Ajuste links in error message order (#1300). */
 export const LINKS = [
   'director',
   'writer',
@@ -102,13 +61,10 @@ export interface Veto {
   readonly target: string
   readonly label: string
   readonly date: string
-  /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
 }
 
-/** An old Ajuste (`adjustments:`), read from a file not saved since #1300:
- * `foldAdjustments` turns it into her elo weight, and the next save of her
- * file writes it there. */
+/** Folded into her link weights on the next save (#1300). */
 export interface Adjustment {
   readonly link: Link
   readonly level: Exclude<Level, 'normal'>
@@ -135,7 +91,6 @@ export interface Statement {
   /** A film (tt...) or an entity (Q...). */
   readonly target: string | null
   readonly label: string | null
-  /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
 }
 
@@ -163,13 +118,10 @@ export interface Seen {
   readonly text?: string
   /** The Diário entry it was (#1744): its fato_id and target are the entry's. */
   readonly entry?: string
-  /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
 }
 
-/** An Escolha de grupo [group pick] (#415): a group of
- * `config/film_groups.toml` she said is most like her, with its films as
- * the file had them. A line of `## Escolhas de grupo`. */
+/** A snapshot of a group from film_groups.toml. */
 export interface GroupPick {
   readonly date: string
   readonly source: string
@@ -182,59 +134,51 @@ export interface GroupPick {
 }
 
 export interface Person {
-  /** The file name without `.md`. */
   readonly slug: string
   readonly name: string
   readonly aliases: readonly string[]
   readonly owner: boolean
-  /** For the online login (map #72): the engine only keeps it on rewrite. */
   readonly email: string | null
   readonly admin: boolean
   readonly vetoes: readonly Veto[]
-  /** Her old Ajustes, until her file is next saved (#1300). */
   readonly adjustments: readonly Adjustment[]
   readonly openQuestions: readonly OpenQuestion[]
-  /** The imports' records, as read: the import tickets give them a type. */
   readonly imports: readonly YamlValue[]
-  /** The setup guide's steps she skipped (`skipped_setup:`), in the order
-   * she skipped them. */
   readonly skippedSetup: readonly SetupStep[]
-  /** Her Lista do Finder (`watchlist:`, #564), in the order added. */
   readonly watchlist: readonly WatchlistEntry[]
-  /** Her Perfil (#591): public unless she turned it off
-   * (`profile: { public: false }`); only a Pessoa with her own Conta has
-   * one (`social/visibility.ts`). */
   readonly profile: Profile
-  /** Como o app escolhe (#1000): her values off the default
-   * (`settings:`); absent when she set none. */
   readonly settings?: ChoiceSettings
-  /** Finder TV audio and subtitle preferences (`audio_profile:`, #1811). */
   readonly audioProfile?: PlaybackProfile
-  /** The year she was born (`birth_year:`, #1116), set for a child by
-   * who cares for her; absent on everyone else. */
   readonly birthYear?: number
-  /** The day she finished or skipped the swipe's first-time tutorial
-   * (`swipe_tutorial:`, #1341); absent until then. */
   readonly swipeTutorial?: string
+  /** Receipts and progress commit with her history (ADR 0014). */
+  readonly playbackRatings?: ReadonlyMap<string, number>
+  readonly playbackEvents?: readonly string[]
   readonly playbackPositions?: readonly {
     episode?: string
     completed?: boolean
+    at?: number
     checkpoint?: string
     film: string
     household: string
     position: number
     revision: number
   }[]
-  /** What she changed of the watches her Trakt gave (`trakt_edits:`, #1745), in order; absent when none. */
   readonly traktEdits?: readonly TraktEdit[]
-  /** The Sessões whose watch she marked "só eu" (`hidden_sessions:`, map #1740), by id: only she sees it, and she leaves the
-   * others' "com quem". Kept here, never in the Sessão's file; absent when none. */
+  /** Private to this viewer, never written to the shared session. */
   readonly hiddenSessions?: readonly string[]
   readonly body: string
 }
 
 /** The oldest child the `child` Restrição takes (its `MAX_CHILD_AGE`). */
 export const CHILD_AGE_MAX = 17
+
+export const finderSource = 'Finder TV'
+export const onlineRating = (person: Person, key: string) =>
+  Effect.map(Clock.currentTimeMillis, (at) => ({
+    ...person,
+    playbackRatings: new Map(person.playbackRatings).set(key, at),
+  }))
 
 /** The age she has surely turned by `today`; null from 18 on, or with no
  * year. */

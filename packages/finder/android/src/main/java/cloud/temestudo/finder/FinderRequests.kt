@@ -39,10 +39,18 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val response = send(action, token, bearer, body)
         val (status, data) = response
         if (status !in 200..299) return response
-        if (action == "perfis") store.rememberLocks(token, bearer, JSONObject(data))
+        if (action == "perfis") {
+            store.rememberLocks(token, bearer, JSONObject(data))
+            runCatching { sync(token) }
+            if (store.deviceToken() != token) return 401 to ""
+        }
         if (action != "desbloquear") return response
         val input = JSONObject(requireNotNull(body))
         store.unlock(token, input.getString("person"), JSONObject(data).getString("unlock"), input.getString("pin"))
+        if (store.hasEvents()) {
+            refreshDownloads()
+            if (store.deviceToken() != token) return 401 to ""
+        }
         runCatching { drain(token) }
         return status to "{}"
     }
@@ -64,7 +72,10 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         } catch (_: java.io.IOException) {
             return
         }
-        if (status in 200..299) store.rememberLocks(token, bearer, JSONObject(data))
+        if (status in 200..299) {
+            store.rememberLocks(token, bearer, JSONObject(data))
+            runCatching { sync(token) }
+        }
     }
 
     private fun send(action: String, token: String, bearer: String, body: String?): Pair<Int, String> {
@@ -95,6 +106,10 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     fun save(action: String, token: String, body: JSONObject) =
         request(action, token, body.toString()).first in 200..299
+
+    private fun sync(token: String) {
+        store.sync(token) { entry -> request("sincronizar", token, entry.toString()).first }
+    }
 
     fun drain(token: String) {
         store.drain(token) { entry -> request("assistida", token, entry.toString()).first }

@@ -85,6 +85,27 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    private var download: Download? = null
+    private var completion: Long? = null
+    private var lastPosition: Int? = null
+    private var ratePrevious: Button? = null
+
+    private fun saveDownload(phone: PhoneVideo, done: Boolean) {
+        val item = download ?: return
+        val ms = phone.resultPosition ?: return
+        if (done || (phone.duration > 0 && ms * 10L >= phone.duration * 9L)) {
+            if (completion != null) return
+            val at = System.currentTimeMillis()
+            lastPosition = null
+            completion = at
+            store.record(item, 0, true, at = at)
+        } else if (phone.canSwitch && ms != lastPosition) {
+            completion = null
+            lastPosition = ms
+            store.record(item, ms)
+        }
+    }
+
     private fun offerDownload(phone: PhoneVideo, person: String, current: Download) {
         val library = store.libraryIfUnlocked(person) ?: return finish()
         val next = library.filter { it.show == current.show &&
@@ -99,8 +120,34 @@ open class ViewingActivity : Activity() {
         val current = store.libraryIfUnlocked(person)?.firstOrNull { it.id == film } ?: return finish()
         val file = store.localFile(person, current.id) ?: return finish()
         status.visibility = View.GONE
+        download = current
+        lastPosition = null
+        completion = null
         phone.prepare(JSONObject().put("url", file.absolutePath), 0, complete = {
+            saveDownload(phone, true)
+            val at = completion
             if (!ended && current.show != null) offerDownload(phone, person, current)
+            if (at != null && !ended && store.deviceToken() != null && store.member(person)) {
+                fun rate() {
+                    AlertDialog.Builder(this).setTitle("Sua nota · ${current.title}")
+                        .setItems(Array(10) { "Nota ${it + 1}" }) { _, i ->
+                            store.record(current, 0, true, i + 1, at)
+                            ratePrevious?.visibility = View.GONE
+                        }
+                        .setNegativeButton("Sem nota", null).show()
+                }
+                if (!nextEpisode.offered) rate()
+                else {
+                    val button = ratePrevious ?: Button(this).also {
+                        ratePrevious = it
+                        phone.addSourceButton(it)
+                    }
+                    button.text = "Avaliar episódio anterior"
+                    button.isAllCaps = false
+                    button.visibility = View.VISIBLE
+                    button.setOnClickListener { nextEpisode.cancelCountdown(); phone.pause(); rate() }
+                }
+            }
         }) {
             status.text = "Não foi possível reproduzir o filme baixado."
             status.visibility = View.VISIBLE
@@ -116,8 +163,7 @@ open class ViewingActivity : Activity() {
                 revoked = true
                 runOnUiThread { if (!isDestroyed && !isFinishing) finish() }
             } ?: return finish()
-            if (session.has("episode"))
-                getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
+            getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
         }
         status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
         if (!isTelevision()) {
@@ -296,11 +342,14 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    private val retries = PlaybackRetries()
     private var checkpoint: PlaybackCheckpoint? = null
     private var restoring = false
 
     private fun savePosition(completed: Boolean = false) {
-        if (revoked || monitoring == null || !::video.isInitialized || session.optBoolean("offline")) return
+        if (revoked || !::video.isInitialized) return
+        if (session.optBoolean("offline")) return saveDownload(video as PhoneVideo, completed)
+        if (monitoring == null) return
         if (restoring && !completed) return
         val attendees = session.getJSONArray("attendees")
         val phone = video as? PhoneVideo
@@ -327,39 +376,29 @@ open class ViewingActivity : Activity() {
         return episode != null && current.duration > 0 && current.currentPosition * 10L >= current.duration * 9L
     }
 
-    // Accessed on the serial worker, after all writes for the previous episode.
-    private val pendingHistory = mutableListOf<JSONObject>()
-
-    private fun retryHistory() {
-        pendingHistory.removeAll { body ->
-            !revoked && runCatching { requests.save("episodio-visto", requireNotNull(token), body) }.getOrDefault(false)
-        }
-    }
-
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             main.post {
                 if (ended) return@post
-                worker.execute(::retryHistory)
-                if (episode == null) return@post
-                val current = checkpoint ?: return@post
-                if (controls.player != null) savePosition()
-                else worker.execute {
-                    if (revoked) return@execute
-                    current.retryCompletion { requests.position(requireNotNull(token), it) }
-                }
+                if (episode != null && controls.player != null) savePosition()
+                worker.execute { retryPositions() }
             }
+        }
+    }
+
+    private fun retryPositions() {
+        if (!revoked) retries.retry(history = {
+            !revoked && requests.save("episodio-visto", requireNotNull(token), it)
+        }) {
+            check(!revoked)
+            requests.position(requireNotNull(token), it)
         }
     }
 
     private fun play(id: String) {
         if (ended) return
         savePosition()
-        checkpoint?.let { previous ->
-            worker.execute {
-                previous.pendingHistory()?.let { pendingHistory.add(it) }
-            }
-        }
+        checkpoint?.let { previous -> worker.execute { retries.retire(previous) } }
         titleId = id
         controls.prepared = null
         checkpoint = null
@@ -555,6 +594,7 @@ open class ViewingActivity : Activity() {
             var saved: JSONObject? = null
             val source = runCatching {
                 val resolved = requests.resolve(requireNotNull(token), body)
+                if (restore) retryPositions()
                 if (restore && !revoked) saved = requests.position(requireNotNull(token), body)
                 resolved
             }.getOrNull()
@@ -563,11 +603,10 @@ open class ViewingActivity : Activity() {
                 saved?.let {
                     position = it.getInt("position")
                     episode?.restore(position)
-                    checkpoint = PlaybackCheckpoint(it)
+                    checkpoint = PlaybackCheckpoint(it, retries)
                 }
                 done(source)
             }
-            if (source != null) retryHistory()
         }
     }
 
@@ -586,6 +625,7 @@ open class ViewingActivity : Activity() {
             if (phone.resolution > 0) state.put("resolution", phone.resolution)
             setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))
         }
+        if (download != null && !paused) savePosition()
         if (monitoring != null) {
             if (!paused) savePosition()
             monitoring?.close()

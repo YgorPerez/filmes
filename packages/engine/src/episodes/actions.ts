@@ -26,7 +26,8 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from '../people/actions.ts'
-import { resolvePerson } from '../people/people.ts'
+import { onlineRating, finderSource } from '../people/Person.ts'
+import { resolvePerson, savePerson } from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -338,6 +339,12 @@ export const markEpisodes = (
     return warnings.length > 0 ? { ...result, warnings } : result
   })
 
+const changesRating = (line: WatchedEpisode, rating: number | null) =>
+  rating !== null && rating !== line.rating
+
+const episodeLabel = (e: EpisodeJson) =>
+  e.code === null ? e.title : `${e.code} ${e.title}`
+
 const writeMarking = (input: MarkEpisodesInput) =>
   writePerson(input, `episódios ${input.person}: ${input.show}`, (maybeDb) =>
     Effect.gen(function* () {
@@ -349,47 +356,39 @@ const writeMarking = (input: MarkEpisodesInput) =>
       const source = yield* sourceOf(input.source ?? 'conversa com o Dono')
       const date = yield* dateOf(input.date)
       const lines = [...(yield* readHistory(person.slug))]
+      const show = input.show
+      const undated = input.date === undefined
       const marked: EpisodeJson[] = []
       const already: EpisodeJson[] = []
       const history: WatchedEpisode[] = []
       const ratings: WatchedEpisode[] = []
       for (const e of episodes) {
         const at = lines.findIndex((h) => h.episode === e.episode)
-        const line: WatchedEpisode = {
-          date,
-          undated: input.date === undefined,
-          source,
-          show: input.show,
-          showLabel,
-          episode: e.episode,
-          episodeLabel: e.code === null ? e.title : `${e.code} ${e.title}`,
-          rating,
-        }
+        let line: WatchedEpisode
         if (at === -1) {
+          const entry = { date, undated, source, show, showLabel, rating }
+          line = { ...entry, episode: e.episode, episodeLabel: episodeLabel(e) }
           lines.push(line)
           marked.push(e)
           history.push(line)
-          if (rating !== null) ratings.push(line)
-          continue
+        } else {
+          already.push(e)
+          const before = lines[at]!
+          if (!changesRating(before, rating)) continue
+          line = { ...before, rating }
+          lines[at] = line
         }
-        already.push(e)
-        const before = lines[at]!
-        if (rating === null || before.rating === rating) continue
-        lines[at] = { ...before, rating }
-        ratings.push(lines[at]!)
+        if (rating !== null) ratings.push(line)
       }
+      const [rated] = ratings
+      if (rated?.source === finderSource)
+        yield* savePerson(yield* onlineRating(person, rated.episode))
       yield* writeHistory(person.slug, lines)
       yield* syncEpisodes(db, person.slug)
       const { shows } = yield* progressIn(db, person.slug)
-      const result: MarkEpisodesResult = {
-        person: person.slug,
-        show: input.show,
-        marked,
-        already,
-        progress: shows.find((s) => s.show === input.show) ?? null,
-      }
-      const due: EpisodesDue = { history, ratings }
-      return { result, person, due }
+      const progress = shows.find((s) => s.show === show) ?? null
+      const result = { person: person.slug, show, marked, already, progress }
+      return { result, person, due: { history, ratings } }
     }),
   )
 

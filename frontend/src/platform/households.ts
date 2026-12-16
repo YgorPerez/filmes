@@ -53,6 +53,7 @@ import {
   revokeTv,
   tvProfiles,
   tvPosition,
+  tvSync,
   tvDebrid,
   playbackCredential,
   showEpisodes,
@@ -1815,6 +1816,15 @@ type Play = (
   body: Record<string, unknown>,
 ) => Promise<Response>
 
+function syncDetails(body: Record<string, unknown>) {
+  const { at, completed, rating, membership } = body
+  if (at !== undefined && typeof at !== 'number') return null
+  if (membership !== undefined && typeof membership !== 'string') return null
+  if (rating !== undefined && typeof rating !== 'number') return null
+  if (completed !== undefined && typeof completed !== 'boolean') return null
+  return { at, completed, rating, membership }
+}
+
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
   resolver: resolvePlayback,
@@ -1830,6 +1840,24 @@ const PLAY: Readonly<Record<string, Play>> = {
           await engine.run(tvWatchedEpisode(token, show, episode, attendees)),
         )
       : invalid(),
+  sincronizar: async (engine, token, body) => {
+    const { id, person, film, day, position } = body
+    const details = syncDetails(body)
+    if (
+      typeof id !== 'string' ||
+      typeof person !== 'string' ||
+      typeof film !== 'string' ||
+      typeof day !== 'string' ||
+      !validOffset(position)
+    )
+      return invalid()
+    if (!details) return invalid()
+    const target = positionSelection({ ...body, completed: undefined })
+    if (target === null || typeof target === 'string') return invalid()
+    const data = { id, person, film, day, position }
+    const event = { ...data, ...details, target }
+    return result(await engine.run(tvSync(token, event)))
+  },
   posicao: (engine, token, body) => reportPosition(engine, token, body),
   explorar: async (engine, token, { person, filters, field, query }) => {
     if (typeof person !== 'string') return invalid()
