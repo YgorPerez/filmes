@@ -62,7 +62,6 @@ describe('measureBundle', () => {
           gzipSync(entryBuf).length +
           gzipSync(largeBuf).length +
           gzipSync(smallBuf).length,
-        totalCssRaw: cssBuf.length,
         totalCssGzip: gzipSync(cssBuf).length,
         entryJsRaw: entryBuf.length,
         entryJsGzip: gzipSync(entryBuf).length,
@@ -93,7 +92,6 @@ describe('measureBundle', () => {
 const BASELINE: BundleMetrics = {
   totalJsRaw: 1_000_000,
   totalJsGzip: 300_000,
-  totalCssRaw: 100_000,
   totalCssGzip: 20_000,
   entryJsRaw: 200_000,
   entryJsGzip: 60_000,
@@ -107,7 +105,7 @@ describe('judgeBundle', () => {
     const measured: BundleMetrics = {
       ...BASELINE,
       totalJsRaw: 1_025_000, // +2.5%
-      totalCssRaw: 92_000, // -8%
+      totalCssGzip: 18_400, // -8%
       jsChunkCount: 41, // +2.5%
     }
     const verdict = judgeBundle(measured, BASELINE)
@@ -141,13 +139,11 @@ describe('judgeBundle', () => {
   it('does not require tightening when ceiling is already tiny or zero', () => {
     const tinyCeiling: BundleMetrics = {
       ...BASELINE,
-      totalCssRaw: 512,
       totalCssGzip: 200,
       jsChunkCount: 3,
     }
     const measured: BundleMetrics = {
       ...BASELINE,
-      totalCssRaw: 0,
       totalCssGzip: 0,
       jsChunkCount: 1,
     }
@@ -192,7 +188,7 @@ describe('formatBundleReport & runBundleBudget', () => {
     const measured: BundleMetrics = {
       ...BASELINE,
       entryJsRaw: 220_000,
-      totalCssRaw: 80_000,
+      totalCssGzip: 16_000,
     }
     const verdict = judgeBundle(measured, BASELINE)
     const report = formatBundleReport(measured, BASELINE, verdict)
