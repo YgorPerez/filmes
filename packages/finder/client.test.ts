@@ -9,6 +9,7 @@ import {
   screenNavigation,
 } from './client.ts'
 import {
+  appLink,
   playbackLinks,
   readHandoff,
   handoffViewing,
@@ -1240,4 +1241,17 @@ await test('stale buttons leave the same episode’s new controls usable', async
   next!.run()
   buttons[1]!.run()
   assert.deepEqual(sent.slice(2), [{ type: 'pause', nonce: 'resumed' }])
+})
+
+await test('Without Real-Debrid the page opens the title in the app: an intent on Android, the finder link elsewhere', () => {
+  const target = { film: 'tt9000102', season: 2, episode: 7 } as const
+  const page = 'https://finder.temestudo.cloud/filme/tt9000102'
+  assert.deepEqual(appLink(target, 'Windows', page), {
+    label: 'Abrir no app',
+    href: 'finder://play/tt9000102/2/7',
+  })
+  assert.match(
+    appLink(target, 'Android', page).href,
+    /^intent:\/\/play\/tt9000102\/2\/7#Intent;scheme=finder;package=cloud\.temestudo\.finder;/,
+  )
 })

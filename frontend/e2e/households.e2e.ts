@@ -141,7 +141,7 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
     route.fulfill({ json: { status: 'valid' } }),
   )
   await section
-    .getByRole('button', { name: 'Verificar chave e ativar Torrentio Lite' })
+    .getByRole('button', { name: 'Verificar chave e ativar o Real-Debrid' })
     .click()
   await expect(section).toContainText('Conta Premium confirmada')
   await expect(section).not.toContainText('fixture-token')

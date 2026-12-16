@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
-import { playbackLinks, playbackTarget } from './handoff'
+import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
 
 type PlaybackProfile = Profile['playbackProfile']
@@ -211,16 +211,29 @@ export type Source = {
   sources: number[]
 }
 
+/** A torrent the server ranked for a Casa without Real-Debrid. */
+export type Torrent = {
+  next: number
+  magnet: string
+  resolution?: number
+  seeds?: number
+  audio: string[]
+  filename?: string
+}
 class NoSource extends Error {}
 class PlaybackProblem extends Error {}
+class TorrentOnly extends Error {
+  constructor(readonly torrents: Torrent[]) {
+    super('torrent_only')
+  }
+}
 const problems: Record<string, string> = {
   preparing:
     'O Real-Debrid está preparando o arquivo. Tente novamente em instantes.',
-  setup_required: 'Verifique a chave e ative o Torrentio Lite na sua Casa.',
   provider_denied: 'O Real-Debrid recusou o acesso da conta ou da rede.',
   provider_unavailable: 'O Real-Debrid não respondeu. Tente novamente.',
   invalid_key: 'A chave do Real-Debrid foi recusada. Atualize a chave na Casa.',
-  addon_unavailable: 'O Torrentio Lite não respondeu. Tente novamente.',
+  addon_unavailable: 'As fontes de torrent não responderam. Tente novamente.',
 }
 
 async function post(
@@ -251,7 +264,10 @@ async function post(
   if (!response.ok && action === 'resolver') {
     const data = (await response.json().catch(() => null)) as {
       error: string
+      torrents?: Torrent[]
     } | null
+    if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
+      throw new TorrentOnly(data.torrents)
     if (data && Object.hasOwn(problems, data.error))
       throw new PlaybackProblem(problems[data.error])
   }
@@ -383,6 +399,7 @@ function useSource(
     mediaFailed: boolean
     message?: string
     links?: ReturnType<typeof playbackLinks>
+    torrents?: Torrent[]
   }>()
   const [pending, setPending] = useState(false)
   async function play(from: number, mediaFailed = false) {
@@ -402,6 +419,8 @@ function useSource(
       const response = await post(props, 'resolver', {
         from,
         sources: true,
+        audio: props.profile.preferredAudioLanguage,
+        browser: true,
         successor: props.episode ? true : undefined,
       })
       const next = (await response.json()) as Source
@@ -409,7 +428,15 @@ function useSource(
       remember()
       setSource(next)
     } catch (error) {
-      if (error instanceof NoSource && mediaFailed && source)
+      if (error instanceof TorrentOnly)
+        setFailure({
+          mediaFailed,
+          message:
+            'Sem Real-Debrid na Casa, este título toca por torrent no app.',
+          links: [appLink(playbackTarget(props))],
+          torrents: error.torrents,
+        })
+      else if (error instanceof NoSource && mediaFailed && source)
         setFailure({
           mediaFailed,
           links: playbackLinks(playbackTarget(props), source.url),
@@ -599,4 +626,31 @@ export function useCountdown(
     }
   }, [running, cancel])
   return { seconds, cancel, start }
+}
+
+const languageNames: Record<string, string> = {
+  'pt-BR': 'português',
+  en: 'inglês',
+  es: 'espanhol',
+  fr: 'francês',
+  de: 'alemão',
+  it: 'italiano',
+  ja: 'japonês',
+  ko: 'coreano',
+  zh: 'chinês',
+  ru: 'russo',
+  hi: 'hindi',
+}
+/** "1080p · áudio em português e inglês · 31 seeds". */
+export function torrentLabel({ resolution, audio, seeds }: Torrent) {
+  const names = audio.flatMap((a) => languageNames[a] ?? [])
+  const last = names.pop()
+  return [
+    resolution === 2160 ? '4K' : resolution ? resolution + 'p' : undefined,
+    last &&
+      'áudio em ' + (names.length ? names.join(', ') + ' e ' + last : last),
+    seeds !== undefined && seeds + (seeds === 1 ? ' seed' : ' seeds'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
