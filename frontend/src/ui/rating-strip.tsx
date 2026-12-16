@@ -141,6 +141,30 @@ function Option({
   )
 }
 
+/** Rating mode's "Vi sem nota" and "Não vi", under the digits (#1977). */
+function SeenOptions({
+  value,
+  onSeen,
+  onSkip,
+}: {
+  value?: number | 'seen'
+  onSeen?: () => void
+  onSkip: () => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-xs">
+      {onSeen && (
+        <Option
+          label={GALLERY_RATING.seenNoRating}
+          pressed={value === 'seen'}
+          onClick={onSeen}
+        />
+      )}
+      <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
+    </div>
+  )
+}
+
 export function RatingStrip({
   title,
   value,
@@ -181,18 +205,7 @@ export function RatingStrip({
         <Digits value={value} onRate={onRate} />
         <RatingEnds />
       </div>
-      {onSkip && (
-        <div className="flex flex-wrap gap-xs">
-          {onSeen && (
-            <Option
-              label={GALLERY_RATING.seenNoRating}
-              pressed={value === 'seen'}
-              onClick={onSeen}
-            />
-          )}
-          <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
-        </div>
-      )}
+      {onSkip && <SeenOptions value={value} onSeen={onSeen} onSkip={onSkip} />}
       {onDetails && (
         <button
           type="button"
