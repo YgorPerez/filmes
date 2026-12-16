@@ -2863,8 +2863,12 @@ export async function householdView(
   )
   const selection = { viewers, session, chooser, page: undefined, seasons }
   if (group && explore === undefined) {
-    const row = { slug: 'grupo', title: 'Para ver juntos', films: group.films }
-    return { ...casa, selected: { ...selection, shelves: [row, ...rows] } }
+    // The group's recommendation is its Para você; the other rows and the
+    // progress are the chooser's (#1953).
+    const own = await personalRows(entry.access, chooser, enabled)
+    const home = { group: group.films, unfinished: own?.unfinished ?? [] }
+    const shelves = [...(own?.shelves ?? []), ...rows]
+    return { ...casa, selected: { ...selection, shelves, home } }
   }
   if (explore !== undefined) {
     const filters = Object.fromEntries(new URLSearchParams(explore))
@@ -2881,9 +2885,11 @@ export async function householdView(
       selected: { ...selection, shelves: [], page, groupShelf },
     }
   }
-  const shelves = await personalRows(entry.access, person, enabled)
-  if (!shelves) return null
-  return { ...casa, selected: { ...selection, shelves: [...shelves, ...rows] } }
+  const own = await personalRows(entry.access, person, enabled)
+  if (!own) return null
+  const shelves = [...own.shelves, ...rows]
+  const home = { unfinished: own.unfinished }
+  return { ...casa, selected: { ...selection, shelves, home } }
 }
 
 async function personalRows(
@@ -2894,9 +2900,12 @@ async function personalRows(
   const result = await appEngine().run(
     sharedShelves(access, person, access.proofs.get(person)),
   )
-  return result.exitCode === 0
-    ? result.output.shelves.filter((row) => enabled || row.slug !== 'series')
-    : null
+  if (result.exitCode !== 0) return null
+  const { shelves, unfinished } = result.output
+  return {
+    shelves: shelves.filter((row) => enabled || row.slug !== 'series'),
+    unfinished,
+  }
 }
 
 async function validGroup(

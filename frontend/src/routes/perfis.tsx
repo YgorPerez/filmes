@@ -1,8 +1,10 @@
 import {
   createWebDiscovery,
   forgetLastViewers,
+  homeLinks,
   WebProfilePicker,
 } from '@filmes/finder/web-discovery'
+import { FinderBarActions, FinderHome } from '#/ui/ds/finder-home'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
@@ -77,17 +79,41 @@ function Profiles() {
   const data = Route.useLoaderData()
   const selected = data?.selected
   const { pessoa, explorar, filme } = Route.useSearch()
+  // After the picker, the home spans the screen under its hero (#1953).
+  const home = selected && explorar === undefined && !filme
+  const links = selected && homeLinks(selected)
   return (
-    <OutsideShell dark>
-      <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
+    <OutsideShell
+      dark
+      wide={!!home}
+      aside={
+        home &&
+        links && (
+          <FinderBarActions
+            explore={links.explore}
+            profiles={links.profiles}
+            viewers={selected.viewers}
+          />
+        )
+      }
+    >
+      <div
+        className={
+          home
+            ? 'flex w-full flex-col'
+            : 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8'
+        }
+      >
         {!data ? (
           <SharedLogin />
         ) : (
           <>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-title-m">{data.name}</p>
-              {selected && <SignOut />}
-            </div>
+            {!home && (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-title-m">{data.name}</p>
+                {selected && <SignOut />}
+              </div>
+            )}
             {selected ? (
               <Browser
                 selected={selected}
@@ -338,6 +364,7 @@ const count = createServerFn({ method: 'GET' })
 const countDraft = (data: Parameters<typeof count>[0]['data']) =>
   count({ data })
 const Browser = createWebDiscovery({
+  Home: FinderHome,
   TriChip,
   useTotal: (person, filters) =>
     useCount(

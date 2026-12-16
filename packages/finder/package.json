@@ -17,11 +17,12 @@
     "./live": "./live.ts",
     "./casting": "./casting.tsx",
     "./handoff": "./handoff.ts",
+    "./home": "./home.ts",
     "./web-player": "./web-player.ts",
     "./client": "./client.ts"
   },
   "scripts": {
-    "test": "node --test client.test.ts last-viewers.test.ts theme.test.ts",
+    "test": "node --test client.test.ts home.test.ts last-viewers.test.ts theme.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
   },

@@ -1120,7 +1120,10 @@ function Finder() {
                   const shelf =
                     viewers.length === 1
                       ? await client.shelf(viewers[0].person)
-                      : await client.group(viewers.map((v) => v.person))
+                      : await groupHome(
+                          viewers.map((v) => v.person),
+                          chooser.person,
+                        )
                   return {
                     kind: 'shelf',
                     shelf: shelf ?? {
@@ -1770,6 +1773,22 @@ function Finder() {
     </View>
   )
 }
+/** A group's home (#1953): its recommendation is Para você, and the other
+ * rows and the progress are the chooser's. */
+async function groupHome(attendees: string[], chooser: string) {
+  const [group, own] = await Promise.all([
+    client.group(attendees),
+    client.shelf(chooser).catch(() => null),
+  ])
+  if (!own) return group
+  return {
+    ...own,
+    title: group.title,
+    films: group.films,
+    home: { shelves: own.home?.shelves ?? [], group: group.films },
+  }
+}
+
 function playbackDetails({
   id,
   title,

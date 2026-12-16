@@ -55,6 +55,12 @@ export type Episode = {
 }
 export type Season = { number: number; episodes: readonly Episode[] }
 export type ShelfData = {
+  /** The home's rows as the server ordered them, with their slugs, and in
+   * a group its recommendation (#1953). */
+  home?: {
+    shelves: readonly { slug?: string; title: string; films: readonly Film[] }[]
+    group?: readonly Film[]
+  }
   rows?: readonly Pick<ShelfData, 'title' | 'films'>[]
   series?: readonly Film[]
   title: string
@@ -301,7 +307,7 @@ export function finderClient(request: Request) {
     },
     async group(attendees: string[]): Promise<ShelfData> {
       const { films } = (await request('sessao', { attendees })) as ShelfData
-      return { title: 'Para o grupo', films }
+      return { title: 'Para você', films }
     },
     async watched(
       film: string,
@@ -356,6 +362,7 @@ export function finderClient(request: Request) {
         films: shelf?.films ?? [],
         ...(series && series !== shelf && { series: series.films }),
         ...(unfinished && { unfinished }),
+        home: { shelves },
       }
     },
   }

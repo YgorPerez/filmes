@@ -49,6 +49,12 @@ await test('a paired viewer opens their first populated shelf with their playbac
   assert.deepEqual(await client.shelf(viewer.person), {
     title: 'Para você',
     films: [film],
+    home: {
+      shelves: [
+        { title: 'Vazia', films: [] },
+        { title: 'Para você', films: [film] },
+      ],
+    },
   })
 })
 
