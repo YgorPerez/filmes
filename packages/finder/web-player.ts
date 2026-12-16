@@ -235,6 +235,7 @@ const problems: Record<string, string> = {
   provider_unavailable: 'O Real-Debrid não respondeu. Tente novamente.',
   invalid_key: 'A chave do Real-Debrid foi recusada. Atualize a chave na Casa.',
   addon_unavailable: 'As fontes de torrent não responderam. Tente novamente.',
+  age_rating: 'Este título passa da classificação do perfil infantil.',
 }
 
 async function post(
