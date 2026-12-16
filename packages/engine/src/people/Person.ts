@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Clock, Effect } from 'effect'
 import {
   pyFormatG,
   isIsoDate,
@@ -172,6 +172,13 @@ export interface Person {
 
 /** The oldest child the `child` Restrição takes (its `MAX_CHILD_AGE`). */
 export const CHILD_AGE_MAX = 17
+
+export const finderSource = 'Finder TV'
+export const onlineRating = (person: Person, key: string) =>
+  Effect.map(Clock.currentTimeMillis, (at) => ({
+    ...person,
+    playbackRatings: new Map(person.playbackRatings).set(key, at),
+  }))
 
 /** The age she has surely turned by `today`; null from 18 on, or with no
  * year. */

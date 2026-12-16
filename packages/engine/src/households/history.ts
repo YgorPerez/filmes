@@ -26,7 +26,14 @@ import { savePersonAndSync } from '../people/actions.ts'
 import { DEFAULT_AUDIO_PROFILE } from '../people/audio-profile.ts'
 import { personColors } from '../people/colors.ts'
 import { targetLabel } from '../people/facts.ts'
-import { addItem, items, replaceItem, type Person } from '../people/Person.ts'
+import {
+  finderSource as source,
+  onlineRating,
+  addItem,
+  items,
+  replaceItem,
+  type Person,
+} from '../people/Person.ts'
 import { readPeople, savePerson } from '../people/people.ts'
 import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
@@ -721,8 +728,6 @@ export interface TvViewer {
   readonly rating?: number
 }
 
-const source = 'Finder TV'
-
 const TV_DAYS_BACK = 7
 const validDay = (day: string, today: string) =>
   day <= today && pyIsoDate(day) === day
@@ -745,14 +750,8 @@ const viewing = Effect.fnUntraced(function* (
     return rating === null || previous.rating === rating
       ? null
       : yield* replaceItem(person, 'seen', previous, { ...previous, rating })
-  return (yield* addItem(person, 'seen', {
-    date: day,
-    watched: day,
-    source,
-    target: film,
-    label,
-    rating,
-  })).person
+  const seen = { date: day, watched: day, source, target: film, label, rating }
+  return (yield* addItem(person, 'seen', seen)).person
 })
 
 // A device proves its grant. A personal session only ever speaks for
@@ -812,7 +811,12 @@ export const tvWatched = Effect.fnUntraced(function* (
         for (const { person, rating } of viewers) {
           const member = members.find((p) => p.slug === person)!
           const updated = yield* viewing(member, film, label, watched, rating)
-          if (updated) yield* savePersonAndSync(db, updated)
+          if (!updated) continue
+          const saved =
+            rating === undefined
+              ? updated
+              : yield* onlineRating(updated, film + ':' + watched)
+          yield* savePersonAndSync(db, saved)
         }
         return { film, watched }
       }),

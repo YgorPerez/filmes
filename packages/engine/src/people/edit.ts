@@ -2,6 +2,8 @@ import { Effect } from 'effect'
 import { requestToday, Run, Owner } from '../runtime/Run.ts'
 import {
   childAgeOn,
+  finderSource,
+  onlineRating,
   type Person,
   addItem,
   skipQuestion,
@@ -800,24 +802,17 @@ const editSeen = (person: Person, input: EditInput, today: string) =>
       item,
       json: seenJson(person.slug, item),
     }))
-    const { item } = yield* pick(
-      person,
-      'seen',
-      input.id,
-      entries,
-      (s) => s.target,
-    )
+    const target = (s: Seen) => s.target
+    const { item } = yield* pick(person, 'seen', input.id, entries, target)
     if (input.target != null && input.target !== item.target)
       return yield* engineError(
         'invalid_usage',
         'o filme de um Já visto não muda: tire este e acrescente o outro',
       )
-    const rating =
-      input.rating === undefined
-        ? item.rating
-        : input.rating === null
-          ? null
-          : (yield* readRating(input.rating)).rating
+    let rating = item.rating
+    if (input.rating !== undefined)
+      rating =
+        input.rating === null ? null : (yield* readRating(input.rating)).rating
     const { pairwise: _pairwise, edited: _edited, ...rest } = withoutWatch(item)
     const next: Seen = {
       ...rest,
@@ -835,14 +830,13 @@ const editSeen = (person: Person, input: EditInput, today: string) =>
     }
     if (sameContent(next, item))
       return { json: seenJson(person.slug, item), changed: false, person }
-    const id = seenJson(person.slug, next).factId
-    if (entries.some((e) => e.item !== item && e.json.factId === id))
+    const json = seenJson(person.slug, next)
+    if (entries.some((e) => e.item !== item && e.json.factId === json.factId))
       return yield* duplicate(person, 'seen')
-    return {
-      json: seenJson(person.slug, next),
-      changed: true,
-      person: yield* replaceItem(person, 'seen', item, next),
-    }
+    let updated = yield* replaceItem(person, 'seen', item, next)
+    if (next.source === finderSource && next.watched && rating !== item.rating)
+      updated = yield* onlineRating(updated, next.target + ':' + next.watched)
+    return { json, changed: true, person: updated }
   })
 
 const edit = (

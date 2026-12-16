@@ -1,3 +1,5 @@
+import { Effect } from 'effect'
+import { TestClock } from 'effect/testing'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
@@ -43,6 +45,7 @@ import {
   removeFromHouseholdList,
   personSeen,
   personView,
+  personEdit,
   recommend,
   showEpisodes,
   unmarkEpisode,
@@ -78,7 +81,6 @@ import {
 } from '../../src/index.ts'
 import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
-import { type Effect } from 'effect'
 import { DatabaseSync } from 'node:sqlite'
 import { writeFileSync } from 'node:fs'
 import { engineRecommendation, titles } from '../recommendation/support.ts'
@@ -232,71 +234,51 @@ describe('collection', () => {
     expect((await asBruno(fixture, readHousehold(casa))).services).toEqual([])
   })
 
-  // The Progresso da Casa (#526): where a Casa stopped in each Série de TV.
-  // A show Sessão with every member advances it; one with a member missing
-  // does not. Marking "pela Casa" advances it and marks the episodes in each
-  // member's own history too, and its undo takes both back.
-
   // Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713,
   // T2E2 tt9050714, T3E1 tt9050715, special T0E1 tt9050716.
 
-  const night = async (fixture: Fixture, attendees: string[], upTo: string) => {
-    const opened = await fixture.ok(
+  const night = async (f: Fixture, attendees: string[], upTo: string) => {
+    const opened = await f.ok(
       recommendSession({ attendees, count: 2, kind: 'show' }),
     )
     const id = opened.session.id
-    await fixture.ok(recordFeedback({ session: id, film: VILA, upTo }))
+    await f.ok(recordFeedback({ session: id, film: VILA, upTo }))
     return id
   }
 
-  const progressOfCasa = (fixture: Fixture) =>
-    asBruno(fixture, householdProgress(casa))
+  const progressOfCasa = (f: Fixture) => asBruno(f, householdProgress(casa))
 
-  const nextOf = async (fixture: Fixture, person: string) =>
-    (await fixture.ok(progress({ person }))).shows.find((s) => s.show === VILA)
-      ?.next.code
+  const nextOf = async (f: Fixture, person: string) =>
+    (await f.ok(progress({ person }))).shows.find((s) => s.show === VILA)?.next
+      .code
 
   test('a Sessão with a member missing leaves the Casa where it was', async () => {
-    const fixture = useFixture()
-    await night(fixture, ['dono', 'iara'], 'tt9050712')
-
-    expect((await progressOfCasa(fixture)).shows).toEqual([])
-    expect(fixture.docs.read(`households/${CASA}.md`)).not.toContain(
-      'episodes:',
-    )
+    const f = useFixture()
+    await night(f, ['dono', 'iara'], 'tt9050712')
+    expect((await progressOfCasa(f)).shows).toEqual([])
+    expect(f.docs.read(`households/${CASA}.md`)).not.toContain('episodes:')
   })
 
   test('correcting the Sessão moves the Casa with it', async () => {
-    const fixture = useFixture()
-    const id = await night(fixture, ['dono', 'iara', 'teo'], 'tt9050713')
-
-    await asBruno(
-      fixture,
-      recordFeedback({
-        session: id,
-        film: VILA,
-        upTo: 'tt9050711',
-        attendees: ['dono', 'iara', 'teo'],
-        correct: true,
-      }),
-    )
-
-    expect(
-      (await progressOfCasa(fixture)).shows.map((s) => s.last.code),
-    ).toEqual(['T1E1'])
+    const f = useFixture()
+    const attendees = ['dono', 'iara', 'teo']
+    const session = await night(f, attendees, 'tt9050713')
+    const input = { session, film: VILA, upTo: 'tt9050711', attendees }
+    await asBruno(f, recordFeedback({ ...input, correct: true }))
+    expect((await progressOfCasa(f)).shows.map((s) => s.last.code)).toEqual([
+      'T1E1',
+    ])
   })
 
   test('marking "pela Casa" marks every member, and the undo takes it back', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
+    const f = useFixture()
+    await f.ok(
       markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
     )
-
     const marked = await asBruno(
-      fixture,
+      f,
       markHouseholdEpisodes({ ...casa, show: VILA, upTo: 'tt9050713' }),
     )
-
     expect(marked.marked.map((e) => e.code)).toEqual(['T1E1', 'T1E2', 'T2E1'])
     expect(marked.progress).toMatchObject({
       last: { code: 'T2E1' },
@@ -305,30 +287,28 @@ describe('collection', () => {
       by: 'bruno',
     })
     for (const person of ['bruno', 'iara', 'teo'])
-      expect(await nextOf(fixture, person)).toBe('T2E2')
+      expect(await nextOf(f, person)).toBe('T2E2')
     // Hers from before keeps its line; the new ones say the Casa marked them.
-    const iara = fixture.docs.read('episodes/iara.md')
+    const iara = f.docs.read('episodes/iara.md')
     expect(iara).toContain(
       'conversa com o Dono · Vila Serena (tt9050701) · T1E1',
     )
     expect(iara).toContain(
       '- 2026-11-20 · pela Casa casa-do-bruno · Vila Serena (tt9050701) · T1E2 A Maré Volta (tt9050712) · sem data\n',
     )
-
     const undone = await asBruno(
-      fixture,
+      f,
       unmarkHouseholdEpisodes({
         household: CASA,
         show: VILA,
         episodes: marked.marked.map((e) => e.episode),
       }),
     )
-
     expect(undone.progress).toBeNull()
-    expect((await progressOfCasa(fixture)).shows).toEqual([])
-    expect(await nextOf(fixture, 'bruno')).toBeUndefined()
+    expect((await progressOfCasa(f)).shows).toEqual([])
+    expect(await nextOf(f, 'bruno')).toBeUndefined()
     // Only the Casa's lines go: hers from before stays.
-    expect(await nextOf(fixture, 'iara')).toBe('T1E2')
+    expect(await nextOf(f, 'iara')).toBe('T1E2')
   })
 })
 
@@ -727,9 +707,7 @@ describe('episodes', () => {
         (f) => f.id,
       )
     expect(await ids()).toContain(VILA)
-
     await f.ok(single('tt9050711'))
-
     expect(await ids()).not.toContain(VILA)
     const out = await f.ok(recommend(request))
     const vila = out.films.find((f) => f.id === VILA)
@@ -815,8 +793,8 @@ describe('episodes', () => {
   const SHOWS = ['Vila Serena', 'O Vale Calado', 'Estação Norte']
 
   test('kind show returns only shows, with the Evidência for them', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
+    const f = useFixture()
+    await f.ok(
       personState({
         person: 'bruno',
         text: 'adora Vila Serena',
@@ -824,13 +802,11 @@ describe('episodes', () => {
         reaction: 'love',
       }),
     )
-
-    const out = await engineRecommendation(fixture, {
+    const out = await engineRecommendation(f, {
       attendees: ['dono'],
       count: 10,
       kind: 'show',
     })
-
     expect(titles(out).toSorted()).toEqual(SHOWS.toSorted())
     const evidence = (title: string) =>
       out.films
@@ -857,44 +833,39 @@ describe('episodes', () => {
       attendees: ['dono'],
       count: 200,
     })
-
     expect(titles(out)).not.toContain('Vila Serena')
     expect(out.films.length).toBeGreaterThan(10)
   })
 
   test('the version keeps the kind, and a refazer inherits it', async () => {
-    const fixture = useFixture()
-    const opened = await fixture.ok(
+    const f = useFixture()
+    const opened = await f.ok(
       recommendSession({ attendees: ['dono'], count: 2, kind: 'show' }),
     )
     const id = opened.session.id
-    const file = fixture.docs.read(`sessions/${id}.md`)
-
-    const redone = await fixture.ok(
+    const file = f.docs.read(`sessions/${id}.md`)
+    const redone = await f.ok(
       recommendSession({ attendees: ['dono'], session: id, swap: [] }),
     )
-
     expect(opened.kind).toBe('show')
     expect(file).toContain('kind: show')
     expect(titles(redone).every((t) => SHOWS.includes(t))).toBe(true)
     expect(redone.kind).toBe('show')
-    expect(await fixture.ok(sessionRedoRequest(id))).toMatchObject({
+    expect(await f.ok(sessionRedoRequest(id))).toMatchObject({
       kind: 'show',
     })
   })
 
   test('a refazer cannot change the kind: the other kind is another Sessão', async () => {
-    const fixture = useFixture()
+    const f = useFixture()
     const attendees = ['dono']
-    const { session } = await fixture.ok(
-      recommendSession({ attendees, count: 2 }),
-    )
+    const { session } = await f.ok(recommendSession({ attendees, count: 2 }))
     const redo = recommendSession({
       attendees,
       session: session.id,
       kind: 'show',
     })
-    const outcome = await fixture.run(redo)
+    const outcome = await f.run(redo)
     expect(outcome).toMatchObject({
       exitCode: 2,
       output: { error: { code: 'invalid_usage' } },
@@ -1423,17 +1394,45 @@ test('offline episode advances once and its receipt survives catalog removal', a
   expect((await f.ok(tvPosition(token, [person], movie))).position).toBe(300)
 })
 
-test.each([true, false])(
-  'offline ratings follow viewing time, newer first %s',
-  async (first) => {
-    const { f, token, film, watched } = await viewingFixture(useFixture())
-    for (const rating of first ? [3, 9, 1] : [9, 3, 1]) {
-      const time = rating === 1 ? undefined : at - rating
-      const score = { position: 0, completed: true, rating, at: time }
-      await f.ok(tvSync(token, { ...offline(film), ...score }))
-      await f.ok(tvSync(token, { ...offline(VILA), target, ...score }))
+test.each(['older first', 'newer first', 'TV', 'history'])(
+  'offline ratings follow viewing time after %s',
+  async (order) => {
+    const { f, token, film, watched, report } =
+      await viewingFixture(useFixture())
+    const day = FIXTURE_TODAY
+    const now = Date.parse(day + 'T15:00Z')
+    const person = 'iara'
+    const sync = async (rating: number, at?: number) => {
+      const done = { day, position: 0, completed: true, rating, at }
+      await f.ok(tvSync(token, { ...offline(film), ...done }))
+      await f.ok(tvSync(token, { ...offline(VILA), target, ...done }))
     }
-    expect.soft(await watched()).toMatchObject([{ rating: 1.5 }])
-    expect(f.docs.read('episodes/iara.md')).toContain('(tt9050712) · nota 3')
+    const older = () => sync(3, Date.parse(day + 'T10:00Z'))
+    if (order === 'older first') await older()
+    if (order === 'TV' || order === 'history') {
+      await sync(4, now - 21600000)
+      const edit = { person, kind: 'seen', id: film, rating: '9/10' } as const
+      const mark = { person, show: VILA, episodes: [target.episode], rating: 9 }
+      await f.ok(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(now)
+          if (order === 'TV') yield* report(day, 9)
+          else yield* personEdit(edit)
+          yield* markEpisodes(mark)
+        }).pipe(Effect.provide(TestClock.layer())),
+      )
+    } else await sync(9, now)
+    if (order !== 'older first') await older()
+    await sync(2)
+    await sync(1, now)
+    const check = async (score: number) => {
+      const entry = { watched: day, rating: score / 2 }
+      expect.soft(await watched()).toMatchObject([entry])
+      const history = f.docs.read('episodes/iara.md')
+      expect.soft(history).toContain('(tt9050712) · nota ' + score)
+    }
+    await check(9)
+    await sync(7, now + 1000)
+    await check(7)
   },
 )
