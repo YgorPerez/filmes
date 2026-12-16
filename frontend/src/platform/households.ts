@@ -1,4 +1,8 @@
-import { resolveAddon, validateAccount } from '../../server/real-debrid'
+import {
+  resolveAddon,
+  torrentSources,
+  validateAccount,
+} from '../../server/real-debrid'
 import { administration } from '../../server/administration'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import { discoverySearch } from '@filmes/finder/filter-query'
@@ -22,6 +26,7 @@ import {
   failureOf,
 } from './form-post'
 import {
+  AUDIO_LANGUAGES,
   setHouseholdLogin,
   unlockProfile,
   setProfilePin,
@@ -1645,17 +1650,23 @@ export async function addonHousehold(
   preferred?: string,
 ) {
   if (!dynamicSources()) return
-  const active = await Promise.all(
+  // Every Casa she reads gets sources: torrents, or Real-Debrid where it is on.
+  const read = await Promise.all(
     members.map(async ({ household }) => {
       const status = await run(readHouseholdDebrid({ household }), {
         owner: viewer,
       })
-      return status.exitCode === 0 && status.output?.torrentio
-        ? household
+      return status.exitCode === 0
+        ? { household, debrid: Boolean(status.output?.torrentio) }
         : undefined
     }),
   )
-  return active.find((h) => h && h === preferred) ?? active.find(Boolean)
+  const open = read.filter((h) => h !== undefined)
+  return (
+    open.find((h) => h.household === preferred) ??
+    open.find((h) => h.debrid) ??
+    open[0]
+  )?.household
 }
 async function accountStatus(
   engine: Engine,
@@ -1737,7 +1748,7 @@ async function addonPlayback(
       ? null
       : forbidden()
   }
-  const resolved = await resolveAddon(request, key, body.resolution, check)
+  const resolved = await resolveAddon(request, key, sourceOptions(body), check)
   if (resolved instanceof Response) return resolved
   if (resolved.error !== undefined) return addonFailure(resolved.error)
   const url = directLink(resolved.url, key)
@@ -1760,6 +1771,37 @@ async function addonPlayback(
     nextEpisode,
     ...playbackOptions(resolved.choices, body, resolved.resolution),
   })
+}
+
+function sourceOptions(body: Record<string, unknown>) {
+  const { audio, maxResolution } = body
+  return {
+    resolution: body.resolution,
+    language: AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR',
+    cap: validResolution(maxResolution) ? maxResolution : undefined,
+    browser: body.browser === true,
+  }
+}
+/** A Casa without Real-Debrid: no device plays a bare torrent yet, so the
+ * ranked torrents go back for "Trocar fonte" and the hand-off to the app. */
+async function torrentPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+) {
+  if (!(await addonTitle(engine, request, body))) return invalid()
+  const found = await torrentSources(request, sourceOptions(body))
+  if (found.error !== undefined) return addonFailure(found.error)
+  if (!found.choices.length) return response({ error: 'no_source' }, 404)
+  const torrents = found.choices.map((c) => ({
+    next: c.next,
+    magnet: 'magnet:?xt=urn:btih:' + c.hash,
+    resolution: c.resolution,
+    seeds: c.seeds,
+    audio: c.audio,
+    filename: c.filename,
+  }))
+  return response({ error: 'torrent_only', torrents }, 422)
 }
 
 function authorizedSource(
@@ -1850,7 +1892,7 @@ async function resolvePlayback(
       access.output.key,
       authorizePlayback,
     )
-  if (dynamicSources()) return response({ error: 'setup_required' }, 422)
+  if (dynamicSources()) return torrentPlayback(engine, request, body)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(
     engine,

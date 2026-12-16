@@ -1,21 +1,17 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
+import { addons as listed } from './addons/index'
+import {
+  AddonFailure,
+  type Addon,
+  type Media,
+  type Stream,
+} from './addons/stremio'
+import { discover, rank, type Ranking } from './sources'
 const api = 'https://api.real-debrid.com/rest/1.0/'
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
-type Media = {
-  film: string
-  season?: unknown
-  episode?: unknown
-  from: number
-  quality?: number
-}
 type FileRow = { id: number; path: string; selected: number }
-type Link = {
-  hash: string
-  index?: number
-  resolution?: number
-  filename?: string
-}
+type Link = Stream
 class Failure extends Error {}
 function fail(reason: string): never {
   throw new Failure(reason)
@@ -52,54 +48,9 @@ export async function validateAccount(key: string) {
   }
 }
 function reason(error: unknown) {
-  return error instanceof Failure ? error.message : 'provider_unavailable'
-}
-function fileName(hints: unknown) {
-  return record(hints) && typeof hints.filename === 'string'
-    ? hints.filename
-    : undefined
-}
-function height(label: unknown) {
-  if (typeof label !== 'string') return
-  return /4k/i.test(label)
-    ? 2160
-    : Number(/(2160|1080|720|480|360)p/i.exec(label)?.[1]) || undefined
-}
-function parse(value: unknown): Link[] {
-  if (
-    !record(value) ||
-    typeof value.infoHash !== 'string' ||
-    !/^([a-f0-9]{40})$/i.test(value.infoHash)
-  )
-    return []
-  const index = value.fileIdx
-  if (
-    index !== undefined &&
-    !(typeof index === 'number' && Number.isSafeInteger(index) && index >= 0)
-  )
-    return []
-  const filename = fileName(value.behaviorHints)
-  const resolution = height(value.name)
-  return [{ hash: value.infoHash.toLowerCase(), index, filename, resolution }]
-}
-async function discover(media: Media, signal: AbortSignal) {
-  const path =
-    media.season === undefined
-      ? 'movie/' + media.film
-      : 'series/' +
-        media.film +
-        ':' +
-        String(Number(media.season)) +
-        ':' +
-        String(Number(media.episode))
-  const reply = await fetch(
-    'https://torrentio.strem.fun/lite/stream/' + path + '.json',
-    { redirect: 'error', signal },
-  )
-  if (!reply.ok) throw new Failure('addon_unavailable')
-  const data: unknown = await reply.json()
-  if (!record(data) || !Array.isArray(data.streams)) fail('addon_unavailable')
-  return data.streams.slice(0, 30).flatMap(parse)
+  return error instanceof Failure || error instanceof AddonFailure
+    ? error.message
+    : 'provider_unavailable'
 }
 function chooseFile(files: FileRow[], source: Link) {
   const videos = files.filter((f) =>
@@ -205,16 +156,66 @@ async function readLink(source: Link, key: string, signal: AbortSignal) {
   }
   return fail('preparing')
 }
+/** The hashes of the torrents the account already downloaded: Real-Debrid
+ * answers them at once. Nothing is known when the list does not come. */
+async function held(key: string, signal: AbortSignal) {
+  try {
+    const reply = await fetch(api + 'torrents?limit=100', {
+      signal,
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + key },
+    })
+    const rows: unknown = reply.ok ? await reply.json() : []
+    if (!Array.isArray(rows)) return new Set<string>()
+    return new Set(
+      rows.flatMap((row) =>
+        record(row) &&
+        row.status === 'downloaded' &&
+        typeof row.hash === 'string'
+          ? [row.hash.toLowerCase()]
+          : [],
+      ),
+    )
+  } catch {
+    return new Set<string>()
+  }
+}
+export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
+  resolution?: unknown
+}
+const numbered = (streams: Stream[]) =>
+  streams.map((s, i) => ({ ...s, next: i + 1 }))
+/** The torrents of a Casa without Real-Debrid, best first, for a device that
+ * plays torrents or to hand off to one. */
+export async function torrentSources(
+  media: Media,
+  options: SourceOptions,
+  from: readonly Addon[] = listed,
+) {
+  try {
+    const streams = await discover(media, AbortSignal.timeout(15000), from)
+    return { choices: numbered(rank(streams, { ...options, debrid: false })) }
+  } catch (error) {
+    return { error: reason(error) }
+  }
+}
 export async function resolveAddon(
   media: Media,
   key: string,
-  resolution: unknown,
+  options: SourceOptions,
   authorize: () => Promise<Response | null>,
+  from: readonly Addon[] = listed,
 ) {
   try {
     const signal = AbortSignal.timeout(15000)
-    const streams = await discover(media, signal)
-    const choices = streams.map((s, i) => ({ ...s, next: i + 1 }))
+    const [streams, cached] = await Promise.all([
+      discover(media, signal, from),
+      held(key, signal),
+    ])
+    const choices = numbered(
+      rank(streams, { ...options, debrid: true, cached }),
+    )
+    const { resolution } = options
     const selected = choices.find(
       (s) =>
         s.next > media.from &&

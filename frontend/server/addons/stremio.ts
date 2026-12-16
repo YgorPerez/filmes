@@ -1,0 +1,153 @@
+// A Stremio addon, as source resolution reads it: it lists the torrents of a
+// film or an episode, and Real-Debrid turns the chosen one into a link. Each
+// addon is a file in this folder, listed in `index.ts`.
+export type Media = {
+  film: string
+  season?: unknown
+  episode?: unknown
+  from: number
+  quality?: number
+}
+export type Stream = {
+  hash: string
+  index?: number
+  resolution?: number
+  filename?: string
+  /** Seeders the addon reported, when it did. */
+  seeds?: number
+  /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
+  audio: string[]
+}
+export type Addon = {
+  name: string
+  /** The streams the addon offers, best first. A failure throws. */
+  streams: (media: Media, signal: AbortSignal) => Promise<Stream[]>
+}
+export class AddonFailure extends Error {}
+
+const record = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function fileName(hints: unknown) {
+  return record(hints) && typeof hints.filename === 'string'
+    ? hints.filename
+    : undefined
+}
+function height(label: string) {
+  return /\b4k\b|2160p/i.test(label)
+    ? 2160
+    : Number(/\b(1080|720|576|480|360)p\b/i.exec(label)?.[1]) || undefined
+}
+// The flags Torrentio and MediaFusion print; Portugal's flag is how they mark
+// Portuguese, Brazilian releases included.
+const flags: Record<string, string> = {
+  '🇵🇹': 'pt-BR',
+  '🇧🇷': 'pt-BR',
+  '🇬🇧': 'en',
+  '🇺🇸': 'en',
+  '🇪🇸': 'es',
+  '🇲🇽': 'es',
+  '🇫🇷': 'fr',
+  '🇩🇪': 'de',
+  '🇮🇹': 'it',
+  '🇯🇵': 'ja',
+  '🇰🇷': 'ko',
+  '🇨🇳': 'zh',
+  '🇷🇺': 'ru',
+  '🇮🇳': 'hi',
+}
+const words: [RegExp, string][] = [
+  [/\bportugu[eê]se?\b|\bpt-?br\b|\bdublad[oa]\b|\bnacional\b/i, 'pt-BR'],
+  [/\benglish\b/i, 'en'],
+  [/\bspanish\b|\blatino\b/i, 'es'],
+]
+/** The audio languages a stream's text names. A Portuguese release marked
+ * "legendado" only has Portuguese subtitles, unless it is also
+ * dubbed or dual audio. */
+function audioOf(text: string) {
+  const found = new Set<string>()
+  for (const [flag, code] of Object.entries(flags))
+    if (text.includes(flag)) found.add(code)
+  for (const [pattern, code] of words) if (pattern.test(text)) found.add(code)
+  if (/legendad[oa]/i.test(text) && !/\bdublad[oa]\b|\bdual\b/i.test(text))
+    found.delete('pt-BR')
+  // Torrentio flags only the languages besides English; a subtitled
+  // Portuguese release keeps the original audio.
+  if (!found.size) found.add('en')
+  return [...found]
+}
+function seedsOf(text: string) {
+  const seeds = /👤\s*(\d+)/u.exec(text)?.[1]
+  return seeds === undefined ? undefined : Number(seeds)
+}
+const text = (v: unknown) => (typeof v === 'string' ? v : '')
+const validIndex = (index: unknown) =>
+  index === undefined ||
+  (typeof index === 'number' && Number.isSafeInteger(index) && index >= 0)
+/** The infoHash and file index of a torrent stream; none for anything else. */
+function torrentOf(value: unknown) {
+  if (!record(value) || !validIndex(value.fileIdx)) return
+  const hash = value.infoHash
+  if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash)) return
+  return { value, hash, index: value.fileIdx as number | undefined }
+}
+function parse(stream: unknown): Stream[] {
+  const torrent = torrentOf(stream)
+  if (!torrent) return []
+  const { value, index } = torrent
+  const filename = fileName(value.behaviorHints)
+  const label = text(value.name)
+  const about = [text(value.title), text(value.description), filename ?? '']
+  const all = [label, ...about].join('\n')
+  return [
+    {
+      hash: torrent.hash.toLowerCase(),
+      index,
+      filename,
+      resolution: height(label) ?? height(all),
+      seeds: seedsOf(all),
+      audio: audioOf(all),
+    },
+  ]
+}
+/** The Stremio resource path of a film (`movie/tt1`) or an episode
+ * (`series/tt1:1:2`). */
+export function resource(media: Media) {
+  return media.season === undefined
+    ? 'movie/' + media.film
+    : 'series/' +
+        media.film +
+        ':' +
+        String(Number(media.season)) +
+        ':' +
+        String(Number(media.episode))
+}
+/** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
+ * It sees only the catalog id: no key ever reaches it. Any failure, a slow
+ * answer or a throttle included, is an `AddonFailure` of this addon alone. */
+export function stremioAddon(name: string, base: string): Addon {
+  return {
+    name,
+    async streams(media, signal) {
+      try {
+        const reply = await fetch(
+          base + 'stream/' + resource(media) + '.json',
+          {
+            redirect: 'error',
+            signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+          },
+        )
+        if (reply.status === 429) throw new AddonFailure('addon_throttled')
+        if (!reply.ok) throw new AddonFailure('addon_unavailable')
+        const data: unknown = await reply.json()
+        if (!record(data) || !Array.isArray(data.streams))
+          throw new AddonFailure('addon_unavailable')
+        return data.streams.slice(0, 100).flatMap(parse)
+      } catch (error) {
+        throw error instanceof AddonFailure
+          ? error
+          : new AddonFailure('addon_unavailable')
+      }
+    },
+  }
+}
