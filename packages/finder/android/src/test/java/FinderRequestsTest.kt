@@ -371,6 +371,19 @@ class FinderRequestsTest {
         }
     }
 
+    @Test fun rejectionAlreadyInFlightCannotRevokeAReplacementPairing() {
+        store.pair(token)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            store.signOut()
+            store.pair("new.grant")
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(410).message("Gone").body("{}".toResponseBody()).build()
+        }.build()
+        assertFalse(FinderRequests(client, store).save("posicao", token, JSONObject()))
+        assertEquals("new.grant", store.deviceToken())
+        store.signOut()
+    }
+
     @Test fun staleResolutionNeverLeavesThePhoneOrDisturbsANewTransfer() {
         store.pair("new.grant")
         store.beginDownload("new.grant", film).use { pending ->

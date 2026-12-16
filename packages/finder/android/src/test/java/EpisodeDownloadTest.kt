@@ -254,9 +254,14 @@ class EpisodeDownloadTest {
     @Config(shadows = [OfflinePreferences::class])
     @Test fun offlinePlaybackChecksTheLockAgainBeforeAdvancing() = playSeason(lockDuringPlayback = true)
 
-    private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false) {
+    @Config(shadows = [OfflinePreferences::class])
+    @Test fun protectedSeasonRequiresItsOwnPinAfterRemovalAndRestart() = playSeason(protectedSeason = true)
+
+    private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
+                           protectedSeason: Boolean = false) {
         OfflinePreferences.slots.clear()
         pair(token)
+        if (protectedSeason) device.unlock(token, "bruno", "9999999999999" + "a".repeat(43), "0802")
         val first = JSONObject(season.toString())
         if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
         phone().enqueue(first, token)
@@ -265,6 +270,12 @@ class EpisodeDownloadTest {
         val store = DownloadStore(app)
         val intent = android.content.Intent(app, ViewingActivity::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
+        if (protectedSeason) {
+            val restarted = FinderStore(app)
+            assertFalse(restarted.unlockLocal("bruno", "0803"))
+            assertTrue(org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get().isFinishing)
+            assertTrue(restarted.unlockLocal("bruno", "0802"))
+        }
         val activity = org.robolectric.Robolectric.buildActivity(ViewingActivity::class.java, intent).setup().get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
