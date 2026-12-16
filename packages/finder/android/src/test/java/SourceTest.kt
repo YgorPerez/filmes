@@ -322,7 +322,7 @@ class SourceTest {
         finishEpisode()
         val main = shadowOf(Looper.getMainLooper())
         main.idleFor(java.time.Duration.ofMillis(9999))
-        screen.allViews.filterIsInstance<Button>().single { it.text == "Reproduzir / pausar" }.performClick()
+        screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Reproduzir" }.performClick()
         assertFalse(phone.state().has("countdown"))
         main.idleFor(java.time.Duration.ofSeconds(1))
         assertEquals(1, phone.resolutions)

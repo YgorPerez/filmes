@@ -40,6 +40,8 @@ class PlaybackTest {
         val view = PlayerView(RuntimeEnvironment.getApplication())
         val media = view.createEpisodePlayer()
         try {
+            // Keep the synthetic stream active until the test explicitly pauses or stops it.
+            media.repeatMode = Player.REPEAT_MODE_ONE
             media.setMediaSource(SilenceMediaSource(60_000_000))
             media.play()
             media.prepare()
@@ -50,9 +52,16 @@ class PlaybackTest {
         }
     }
 
+    private fun ExoPlayer.drainPlayback() {
+        val done = CountDownLatch(1)
+        Handler(playbackLooper).post { done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     @Test fun episodeScreenStaysAwakeOnlyWhilePlayingOrBuffering() = withEpisode { view, media ->
         fun checkScreen(expected: Boolean) {
-            shadowOf(Looper.getMainLooper()).idle()
+            media.drainPlayback()
             assertEquals(expected, view.keepScreenOn)
         }
         checkScreen(true)
@@ -66,20 +75,14 @@ class PlaybackTest {
 
     @Test fun episodeAudioYieldsToAnInterruptionAndResumesOnGain() = withEpisode { view, media ->
         val audio = shadowOf(view.context.getSystemService(AudioManager::class.java))
-        fun drainPlayback() {
-            val done = CountDownLatch(1)
-            Handler(media.playbackLooper).post { done.countDown() }
-            assertTrue(done.await(5, TimeUnit.SECONDS))
-            shadowOf(Looper.getMainLooper()).idle()
-        }
-        drainPlayback()
+        media.drainPlayback()
         val focus = requireNotNull(audio.lastAudioFocusRequest).listener
         focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
-        drainPlayback()
+        media.drainPlayback()
         assertEquals(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS, media.playbackSuppressionReason)
         assertFalse(view.keepScreenOn)
         focus.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
-        drainPlayback()
+        media.drainPlayback()
         assertEquals(Player.PLAYBACK_SUPPRESSION_REASON_NONE, media.playbackSuppressionReason)
         assertTrue(view.keepScreenOn)
     }

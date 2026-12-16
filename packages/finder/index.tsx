@@ -1043,6 +1043,7 @@ function Finder() {
               chooser: selected.person,
               playbackProfile: selected.playbackProfile,
               film: id,
+              title: film?.id === id ? film?.title : undefined,
               resolution:
                 playback &&
                 playback.person === selected.person &&
