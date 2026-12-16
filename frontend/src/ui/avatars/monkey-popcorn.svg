@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Macaquinho comendo pipoca no cinema</title>
+
+  <path fill="#ffb547" d="M0 0h256v256H0z"/>
+  <path fill="#ffffff" d="M38 28q2 13 12 15-10 2-12 15-2-13-12-15 10-2 12-15Zm170-8q1 9 9 11-8 2-9 11-1-9-9-11 8-2 9-11Z"/>
+  <path fill="#a80f3a" d="M0 159q33-8 51 15 9-30 41-30h72q32 0 41 30 18-23 51-15v97H0Z"/>
+  <path fill="#d42855" d="M0 168q42-9 46 39l4 49H0Zm256 0q-42-9-46 39l-4 49h50Z"/>
+
+  <path fill="#382a32" d="M36 256q4-87 92-87t92 87Z"/>
+  <g transform="rotate(-6 128 110)">
+    <g fill="#46363f">
+      <circle cx="41" cy="108" r="34"/>
+      <circle cx="215" cy="108" r="34"/>
+    </g>
+    <g fill="#ff6f91">
+      <circle cx="41" cy="108" r="20"/>
+      <circle cx="215" cy="108" r="20"/>
+    </g>
+    <path fill="#46363f" d="M37 115C37 64 70 29 115 24Q109 15 94 16Q111 2 131 19Q139 9 155 13Q146 17 144 25C189 31 219 67 219 115C219 169 177 200 128 200S37 169 37 115Z"/>
+    <path fill="#f8e3e9" d="M128 76C96 38 47 73 62 119C40 151 80 186 128 186S216 151 194 119C209 73 160 38 128 76Z"/>
+    <g fill="#ff6f91">
+      <ellipse cx="77" cy="136" rx="13" ry="8"/>
+      <ellipse cx="179" cy="136" rx="13" ry="8"/>
+    </g>
+    <g fill="#1a1216">
+      <ellipse cx="93" cy="110" rx="15" ry="18"/>
+      <ellipse cx="163" cy="110" rx="15" ry="18"/>
+      <path d="M119 128c0-7 18-7 18 0 0 4-6 8-9 8s-9-4-9-8Z"/>
+      <path d="M106 143q22 5 44 0c3 0 4 2 3 5-8 29-42 29-50 0-1-3 0-5 3-5Z"/>
+    </g>
+    <g fill="#ffffff">
+      <circle cx="98" cy="103" r="5.5"/>
+      <circle cx="168" cy="103" r="5.5"/>
+      <circle cx="87" cy="116" r="2.5"/>
+      <circle cx="157" cy="116" r="2.5"/>
+    </g>
+    <path fill="#ff6f91" d="M114 162q14-13 28 0-14 13-28 0Z"/>
+  </g>
+
+  <!-- A kernel on its way to the mouth. -->
+  <path fill="#46363f" d="M67 260C20 256 18 213 58 187L79 175L109 199Q98 247 67 260Z"/>
+  <path fill="#ffffff" stroke="#f0a020" stroke-width="4" d="M91 171c-11-3-8-16 1-16 1-11 17-12 19-1 13-2 14 15 4 17-2 10-16 10-18 3Z"/>
+  <path fill="#ffb547" d="M97 165q3-6 9-5l3 6-6 5Z"/>
+  <path fill="#f8e3e9" stroke="#46363f" stroke-width="5" stroke-linejoin="round" d="M57 194c-4-13 2-23 13-26 9-3 19-3 20 5 1 4-3 7-8 9l13-4c11-3 15 10 6 14 7 6 1 15-8 18-15 6-31-1-36-16Z"/>
+
+  <!-- Popcorn and striped tub. -->
+  <g transform="translate(-4 4) rotate(5 171 217)">
+    <path fill="#ffb547" d="M118 211q-7-19 12-23-1-16 18-14 10-20 27-7 17-10 25 9 18-4 19 14 15 4 6 21Z"/>
+    <path fill="#ffffff" d="M119 210c-9-7-1-21 9-17-1-10 10-16 17-10 0-16 22-20 27-5 8-10 23-3 21 8 8-9 24-3 22 8 12-3 18 11 10 17Z"/>
+    <path fill="#ffb547" d="M135 203q1-15 16-11-8 1-8 11Zm39-10q0-11 11-10-6 3-5 10Zm16 10q6-12 17-5-9-1-10 5Z"/>
+    <path fill="#d42855" d="M114 209h114l-9 63h-96Z"/>
+    <path fill="#ffffff" d="M130 209h16l4 63h-14Zm33 0h16l-1 63h-14Zm33 0h16l-6 63h-14Z"/>
+    <rect x="110" y="204" width="122" height="12" rx="6" fill="#a80f3a"/>
+    <path fill="#46363f" d="M219 264Q216 218 232 207Q260 215 258 260Z"/>
+    <path fill="#f8e3e9" stroke="#46363f" stroke-width="4" d="M235 209c-7-4-23-4-26 2-2 4 0 7 3 9-8 4-6 12 0 14-1 10 13 13 21 8 12-7 13-27 2-33Z"/>
+  </g>
+</svg>
