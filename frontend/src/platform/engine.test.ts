@@ -2967,6 +2967,15 @@ function addonReply(url: URL) {
     : new Response(null, { status: 503 })
 }
 
+/** The account: Premium once valid, and no torrent held yet. */
+function accountReply(url: URL, valid: boolean) {
+  if (url.pathname.endsWith('/torrents')) return Response.json([])
+  if (url.pathname.endsWith('/user'))
+    return valid
+      ? Response.json({ type: 'premium' })
+      : new Response(null, { status: 401 })
+}
+
 function stubRealDebrid(key: string) {
   const calls: string[] = []
   const account = { valid: false }
@@ -2982,11 +2991,8 @@ function stubRealDebrid(key: string) {
       return addonReply(url)
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
-    if (url.pathname.endsWith('/torrents')) return Response.json([])
-    if (url.pathname.endsWith('/user'))
-      return account.valid
-        ? Response.json({ type: 'premium' })
-        : new Response(null, { status: 401 })
+    const about = accountReply(url, account.valid)
+    if (about) return about
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
     if (url.pathname.endsWith('/info/ABC'))
       return Response.json({
