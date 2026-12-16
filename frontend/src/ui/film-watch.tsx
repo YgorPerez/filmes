@@ -264,13 +264,14 @@ function SourceFailure({
 }: {
   failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
 }) {
-  const { links, message, torrents } = failure
+  const { links, message, torrents, installers } = failure
   if (torrents)
     return (
       <TorrentSources
         message={message}
         links={links ?? []}
         torrents={torrents}
+        installers={installers ?? []}
       />
     )
   return (
@@ -281,20 +282,43 @@ function SourceFailure({
   )
 }
 
-/** A Casa without Real-Debrid: no device of the Finder plays a torrent here
- * yet, so the page hands off to the app and lists the ranked torrents. */
+/** A Casa without Real-Debrid, and no torrent engine on this computer: the
+ * page offers the Motor do filmes (#1938), hands off to the app and lists the
+ * ranked torrents. */
 function TorrentSources({
   message,
   links,
   torrents,
+  installers,
 }: {
   message?: string
   links: ReturnType<typeof playbackLinks>
   torrents: readonly Torrent[]
+  installers: readonly { label: string; href: string }[]
 }) {
   return (
     <div id="player" className="flex flex-col gap-2">
       {message && <p role="alert">{message}</p>}
+      {installers.length > 0 && (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            {installers.map(({ label, href }, i) => (
+              <AppLink
+                key={label}
+                href={href}
+                className={buttonClass({ variant: i ? 'quiet' : 'secondary' })}
+              >
+                {label}
+              </AppLink>
+            ))}
+          </div>
+          <p className="text-caption text-fg-2">
+            O Motor fica ao lado do relógio e abre quando você entra no
+            computador. Se o navegador perguntar, permita o acesso aos apps
+            deste aparelho.
+          </p>
+        </>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {links.map(({ label, href }) => (
           <AppLink
