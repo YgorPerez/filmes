@@ -772,12 +772,10 @@ const viewing = Effect.fnUntraced(function* (
 
 // A device proves its grant. A personal session only ever speaks for
 // its signed-in member. Recheck membership inside each write transaction.
+type Checkpoints = { checkpoint?: string; previous?: string }
 type PlaybackAccess =
   | string
-  | ((BrowserAccess | { household: string }) & {
-      checkpoint?: string
-      previous?: string
-    })
+  | ((BrowserAccess | { household: string }) & Checkpoints)
 
 const groupAccess = (access: PlaybackAccess): access is GroupAccess =>
   typeof access === 'string' || 'browser' in access

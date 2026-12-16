@@ -1,3 +1,5 @@
+import crypto from 'node:crypto'
+import { syncBuiltinESMExports } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -5,6 +7,7 @@ import {
   type Engine,
   tvPosition,
   createHousehold,
+  addHouseholdMember,
   setHouseholdLogin,
   setHouseholdDebrid,
   removeHouseholdMember,
@@ -76,14 +79,44 @@ function tvEngine(
   return engine
 }
 
-export function tvPairingSetup(
-  fixture: Fixture,
-  options?: Parameters<typeof makeEngine>[1],
+function approvalRequest(
+  engine: ReturnType<typeof makeEngine>,
+  pairing: ReturnType<typeof tvPairing>,
 ) {
-  const engine = tvEngine(fixture, options)
-  let now = 0
-  const pairing = tvPairing(() => now)
-  const api = (action: string, token?: string, body?: object) => {
+  return (
+    code: string,
+    device: string,
+    owner: typeof tvOwner | null = tvOwner,
+    bearer?: string,
+    personal?: string,
+  ) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/aprovar', {
+        method: 'POST',
+        headers: {
+          origin: tvOrigin,
+          ...(bearer && { authorization: 'Bearer ' + bearer }),
+        },
+        body: new URLSearchParams({
+          code,
+          device,
+          household: tvCasa,
+          ...(personal && { personal }),
+        }),
+      }),
+      'aprovar',
+      engine,
+      pairing,
+      tvOrigin,
+      owner,
+    )
+}
+
+function deviceApi(
+  engine: ReturnType<typeof makeEngine>,
+  pairing: ReturnType<typeof tvPairing>,
+) {
+  return (action: string, token?: string, body?: object) => {
     const req = new Request(tvOrigin + '/api/tv/' + action, {
       method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
       headers: {
@@ -94,6 +127,16 @@ export function tvPairingSetup(
     })
     return tvRequest(req, action, engine, pairing, tvOrigin)
   }
+}
+
+export function tvPairingSetup(
+  fixture: Fixture,
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = tvEngine(fixture, options)
+  let now = 0
+  const pairing = tvPairing(() => now)
+  const api = deviceApi(engine, pairing)
   const start = async () => {
     const response = await api('codigo')
     expect(response.headers.get('cache-control')).toContain('no-store')
@@ -125,6 +168,14 @@ export function tvPairingSetup(
     api,
     start,
     act,
+    approve: approvalRequest(engine, pairing),
+    async pair(this: void) {
+      const { code, pollToken } = await start()
+      await act(code)
+      const reply = await api('token', pollToken)
+      expect(reply.status).toBe(200)
+      return (await reply.json()) as { deviceToken: string; id: string }
+    },
     expire: () => {
       now += 600_001
     },
@@ -135,15 +186,8 @@ export async function pairedDevice(
   fixture: Fixture,
   options?: Parameters<typeof makeEngine>[1],
 ) {
-  const { engine, api, start, act } = tvPairingSetup(fixture, options)
-  const { code, pollToken } = await start()
-  await act(code)
-  const grant = await api('token', pollToken)
-  expect(grant.status).toBe(200)
-  const { deviceToken, id } = (await grant.json()) as {
-    deviceToken: string
-    id: string
-  }
+  const { engine, api, pair, act } = tvPairingSetup(fixture, options)
+  const { deviceToken, id } = await pair()
   const explore = (filters: object, person = 'bruno') =>
     api('explorar', deviceToken, { person, filters })
   return { engine, api, act, id, deviceToken, explore }
@@ -446,4 +490,116 @@ export async function saveDebrid(
     { owner: 'bruno' },
   )
   expect(saved.exitCode).toBe(0)
+}
+
+export const credentials = {
+  identifier: 'sala-fixture',
+  password: 'uma senha da fixture',
+}
+export async function approvedDevice(fixture: Fixture, shared = false) {
+  const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  if (shared)
+    await engine.run(
+      setHouseholdLogin(tvCasa, credentials.identifier, credentials.password),
+      { owner: 'bruno' },
+    )
+  const tv = shared
+    ? ((await (await api('entrar', undefined, credentials)).json()) as Awaited<
+        ReturnType<typeof pair>
+      >)
+    : await pair()
+  const send = (body: object) => api('administrar', tv.deviceToken, body)
+  const { code, proof } = (await (await send({ action: 'start' })).json()) as {
+    code: string
+    proof: string
+  }
+  expect((await approve(code, tv.id)).status).toBe(303)
+  return {
+    engine,
+    api,
+    tv,
+    pair,
+    expire,
+    send,
+    proof,
+    post: (body: object) => send({ ...body, proof }),
+  }
+}
+
+export async function pausePassword(send: () => Promise<Response>) {
+  const paused = Promise.withResolvers<() => void>()
+  const derive = crypto.scrypt
+  const spy = vi
+    .spyOn(crypto, 'scrypt')
+    .mockImplementationOnce((password, salt, length, options, callback) => {
+      derive(password, salt, length, options, (error, key) =>
+        paused.resolve(() => callback(error, key)),
+      )
+    })
+  syncBuiltinESMExports()
+  try {
+    const result = send()
+    const release = await Promise.race([
+      paused.promise,
+      result.then(() => {
+        throw new Error('Expected password derivation')
+      }),
+    ])
+    return () => {
+      release()
+      return result
+    }
+  } finally {
+    spy.mockRestore()
+    syncBuiltinESMExports()
+  }
+}
+
+export function withRecordings(fixture: Fixture, recordings: string) {
+  return {
+    ...fixture,
+    vars: {
+      ...fixture.vars,
+      FILMES_GRAVACOES: recordings,
+      FILMES_TMDB_CHAVE: 'chave-de-teste',
+    },
+  }
+}
+
+export async function rejoin(engine: ReturnType<typeof makeEngine>) {
+  const member = { household: tvCasa, person: 'bruno' }
+  expect(
+    (
+      await engine.run(addHouseholdMember({ ...member, person: 'vera' }), {
+        owner: 'bruno',
+      })
+    ).exitCode,
+  ).toBe(0)
+  const vera = { owner: 'vera' }
+  expect((await engine.run(removeHouseholdMember(member), vera)).exitCode).toBe(
+    0,
+  )
+  return engine.run(addHouseholdMember(member), vera)
+}
+
+export async function administrationDevices(fixture: Fixture) {
+  const { engine, api, pair, approve, expire } = tvPairingSetup(fixture)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const tv = await pair()
+  const phone = await pair()
+  await engine.run(setProfilePin('bruno', '0123'), { owner: 'bruno' })
+  const { unlock } = (await (
+    await api('desbloquear', tv.deviceToken, { person: 'bruno', pin: '0123' })
+  ).json()) as { unlock: string }
+  const send = (body: object) =>
+    api('administrar', tv.deviceToken + '.' + unlock, body)
+  const start = async (personal?: string) =>
+    (await send({ action: 'start', personal })).json() as Promise<{
+      code: string
+      proof: string
+    }>
+  const confirm = (code: string, person = 'bruno') =>
+    approve(code, tv.id, tvOwner, undefined, person)
+  return { tv, phone, api, send, start, confirm, approve, expire, engine }
 }

@@ -34,13 +34,15 @@ export function Choice({
   )
 }
 export const label = { color: 'white', fontSize: 18 }
-function Credential({
+export function Credential({
+  limit,
   title,
   value,
   change,
   secret,
   television,
 }: {
+  limit?: number
   title: string
   value: string
   change: (value: string) => void
@@ -65,7 +67,7 @@ function Credential({
       secureTextEntry={secret}
       autoCapitalize="none"
       autoCorrect={false}
-      maxLength={secret ? 128 : 48}
+      maxLength={limit ?? (secret ? 128 : 48)}
       value={value}
       onChangeText={change}
       onBlur={() => setEditing(false)}

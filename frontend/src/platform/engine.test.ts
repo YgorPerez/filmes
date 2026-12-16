@@ -1017,12 +1017,10 @@ describe('people', () => {
   })
 })
 
-describe('setup-guide', () => {
-  const RECORDINGS = new URL(
-    '../../../tests/fixture/gravacoes',
-    import.meta.url,
-  ).pathname
+const RECORDINGS = new URL('../../../tests/fixture/gravacoes', import.meta.url)
+  .pathname
 
+describe('setup-guide', () => {
   async function withEngine<A>(
     vars: Record<string, string | undefined>,
     task: (engine: Engine) => Promise<A>,
@@ -2888,3 +2886,9 @@ test.each([true, false])(
     expect(accessToken).toHaveBeenCalledWith('bruno', expect.anything())
   },
 )
+
+test('Casa administration returns only to the personal Conta and PIN destinations', () => {
+  expect(loginBack('/meu-gosto/conta')).toBe('/meu-gosto/conta')
+  expect(loginBack('/meu-gosto/audio#pin')).toBe('/meu-gosto/audio#pin')
+  expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
+})

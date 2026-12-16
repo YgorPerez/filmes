@@ -1,3 +1,10 @@
+import { ApprovalForm } from '@filmes/finder/approval'
+import { serviceGroups } from '@filmes/finder/service-ids'
+import {
+  DebridFields,
+  DeviceList,
+  MemberList,
+} from '@filmes/finder/administration'
 import { HouseholdLoginForm } from './login'
 import {
   playbackStatus,
@@ -32,7 +39,7 @@ import {
   NEW_HOUSEHOLD_POST,
   householdPath,
 } from '#/content/session-request'
-import { WATCH, asHeld } from './service-ids'
+import { WATCH } from './service-ids'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
@@ -713,9 +720,6 @@ function HouseholdListPanel({
 // them. Folded by default (#938): a Casa sets them once, and its summary names
 // the ones it has; it opens when its form came back.
 
-/** How many of the list are toggles; the rest are found by name. */
-const COMMON_SERVICES = 12
-
 /** At most this many search results show at once. */
 const MATCHES = 8
 
@@ -938,34 +942,38 @@ function HouseholdDebridFields({ busy }: { busy: boolean }) {
     if (!busy && key.current) key.current.value = ''
   }, [busy])
   return (
-    <>
-      <label className="flex flex-col gap-xs text-meta text-ink-2">
-        <span>{copy.debridService}</span>
-        <select name="servico-debrid" required className={FIELD}>
-          {Object.entries(copy.debridServices).map(([service, label]) => (
-            <option key={service} value={service}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col gap-xs text-meta text-ink-2">
-        <span>{copy.debridKey}</span>
-        <input
-          ref={key}
-          className={FIELD}
-          type="password"
-          name="chave"
-          required
-          maxLength={8192}
-          autoComplete="new-password"
-          placeholder={copy.debridKeyHint}
-        />
-      </label>
-      <Submit disabled={busy}>
-        {busy ? copy.debridSaving : copy.debridSave}
-      </Submit>
-    </>
+    <DebridFields
+      select={(title, options) => (
+        <label className="flex flex-col gap-xs text-meta text-ink-2">
+          <span>{title}</span>
+          <select name="servico-debrid" required className={FIELD}>
+            {options.map(([service, label]) => (
+              <option key={service} value={service}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      secret={(title, limit, hint) => (
+        <label className="flex flex-col gap-xs text-meta text-ink-2">
+          <span>{title}</span>
+          <input
+            ref={key}
+            className={FIELD}
+            type="password"
+            name="chave"
+            required
+            maxLength={limit}
+            autoComplete="new-password"
+            placeholder={hint}
+          />
+        </label>
+      )}
+      submit={(title) => (
+        <Submit disabled={busy}>{busy ? copy.debridSaving : title}</Submit>
+      )}
+    />
   )
 }
 
@@ -1018,19 +1026,6 @@ function HouseholdDebridSection({
       </div>
     </Section>
   )
-}
-
-function serviceGroups(services: HouseholdServices) {
-  // A service TMDB lists under another id shows under the Casa's (#938).
-  const held = new Set(services.chosen.map((s) => s.id))
-  const offered =
-    services.offered === null ? null : asHeld(services.offered, held)
-  const common = offered?.slice(0, COMMON_SERVICES) ?? []
-  const rest = offered?.slice(COMMON_SERVICES) ?? []
-  // The Casa's that the list does not give (or all, without it).
-  const listed = new Set(offered?.map((s) => s.id))
-  const unlisted = services.chosen.filter((s) => !listed.has(s.id))
-  return { offered, common, rest, unlisted }
 }
 
 function ServiceChoices({
@@ -1315,7 +1310,6 @@ type MembersProps = {
 
 /** Who is in the Casa, and the form that puts one more in. */
 function Members({ household, self }: MembersProps) {
-  const owners = household.members.filter((m) => m.owner).length
   const colors = personColors(household.members.map((m) => m.person))
   return (
     <Section id="membros" title={page.members}>
@@ -1324,16 +1318,19 @@ function Members({ household, self }: MembersProps) {
         o perfil e o histórico.
       </p>
       <ul className="flex flex-col">
-        {household.members.map((member) => (
-          <MemberRow
-            key={member.person}
-            slug={household.household}
-            member={member}
-            color={colors.get(member.person) ?? 1}
-            self={member.person === self}
-            last={member.owner && owners === 1}
-          />
-        ))}
+        <MemberList
+          members={household.members}
+          row={(member, last) => (
+            <MemberRow
+              key={member.person}
+              slug={household.household}
+              member={member}
+              color={colors.get(member.person) ?? 1}
+              self={member.person === self}
+              last={last}
+            />
+          )}
+        />
       </ul>
       {household.others.length === 0 ? (
         <p className="text-meta text-ink-2">{page.everyone}</p>
@@ -1580,20 +1577,15 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
   )
 }
 
-function HouseholdSections({
+function HouseholdAdministration({
   household,
   self,
-  notice,
-  refusal,
   defaults,
-  collection,
-  list,
-  stats,
-  shows,
-}: HouseholdScreenProps & { household: HouseholdPage }) {
+}: Pick<HouseholdScreenProps, 'self' | 'defaults'> & {
+  household: HouseholdPage
+}) {
   return (
     <>
-      <HouseholdHead notice={notice} refusal={refusal} />
       <Members household={household} self={self} />
       <Section id="acesso" title="Acesso compartilhado">
         <p>
@@ -1619,6 +1611,29 @@ function HouseholdSections({
       <HouseholdDebridSection
         household={household.household}
         debrid={household.debrid}
+      />
+    </>
+  )
+}
+
+function HouseholdSections({
+  household,
+  self,
+  notice,
+  refusal,
+  defaults,
+  collection,
+  list,
+  stats,
+  shows,
+}: HouseholdScreenProps & { household: HouseholdPage }) {
+  return (
+    <>
+      <HouseholdHead notice={notice} refusal={refusal} />
+      <HouseholdAdministration
+        household={household}
+        self={self}
+        defaults={defaults}
       />
       {collection && (
         <HouseholdCollectionSection
@@ -2182,6 +2197,12 @@ function ControlPanel({
   )
 }
 
+const approvalButton = (title: string) => (
+  <Button type="submit" variant="secondary">
+    {title}
+  </Button>
+)
+
 function HouseholdTvs({
   household,
   self,
@@ -2189,39 +2210,42 @@ function HouseholdTvs({
   household: HouseholdPage
   self: string
 }) {
+  const slug = household.household
+  const approval = { slug, field: FIELD, submit: approvalButton }
   return (
     <Section id="tvs" title="Finder TV">
       {household.tvs === null ? (
         <Alert>Não foi possível consultar as TVs desta Casa.</Alert>
       ) : (
-        household.tvs.map(({ id, pairedOn, target }) => (
-          <ValidatedForm
-            key={id}
-            action="/tv"
-            submit={tvSubmit}
-            values={{ casa: household.household, tv: id }}
-            className="flex flex-wrap items-center justify-between gap-md"
-          >
-            {(busy) => (
-              <>
-                <p>
-                  TV {id.slice(-4).toUpperCase()} · conectada em{' '}
-                  {shortDate(pairedOn)}
-                </p>
-                <Button type="submit" variant="secondary" disabled={busy}>
-                  Desconectar TV
-                </Button>
-                {target && (
-                  <BrowserRemote
-                    household={household.household}
-                    person={self}
-                    id={id}
-                  />
+        <DeviceList
+          devices={household.tvs}
+          row={({ id, pairedOn, target }, suffix, command) => (
+            <div key={id} className="flex flex-col gap-sm">
+              <ValidatedForm
+                action="/tv"
+                submit={tvSubmit}
+                values={{ casa: household.household, tv: command.device }}
+                className="flex flex-wrap items-center justify-between gap-md"
+              >
+                {(busy) => (
+                  <>
+                    <p>
+                      TV {suffix} · conectada em {shortDate(pairedOn)}
+                    </p>
+                    <Button type="submit" variant="secondary" disabled={busy}>
+                      Desconectar TV
+                    </Button>
+                    {target && (
+                      <BrowserRemote household={slug} person={self} id={id} />
+                    )}
+                  </>
                 )}
-              </>
-            )}
-          </ValidatedForm>
-        ))
+              </ValidatedForm>
+              <ApprovalForm {...approval} id={id} />
+              <ApprovalForm {...approval} id={id} personal={self} />
+            </div>
+          )}
+        />
       )}
       <AppLink
         href="/tv"
