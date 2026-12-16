@@ -710,8 +710,15 @@ class FinderRequestsTest {
                         revisions[i]++
                     }
                 }
-                val body = if (request.url.encodedPath.endsWith("resolver")) """{"url":"https://fixture.test/movie","next":1,
-                    "nextEpisode":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}}"""
+                val body = if (request.url.encodedPath.endsWith("resolver")) {
+                    val source = JSONObject("""{"url":"https://fixture.test/movie","next":1,
+                        "nextEpisode":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}}""")
+                    if (input.optString("film") == "tt9000102") {
+                        source.put("sources", org.json.JSONArray("[1,2]")).put("next", input.optInt("from") + 1)
+                        if (input.optBoolean("title") && input.optInt("from") == 0) source.put("title", "Maré Baixa")
+                    }
+                    source.toString()
+                }
                     else """{"position":${input.optInt("position")},"revisions":$revisions}"""
                 okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
                     .code(if (stale) 400 else 200).message("OK").body(body.toResponseBody()).build()
@@ -887,7 +894,7 @@ class FinderRequestsTest {
         org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
         store.pair(token)
         val intent = android.content.Intent().putExtra("viewing",
-            """{"film":"tt9000102","films":[],"household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
+            """{"film":"tt9000104","films":[{"id":"tt9000104","title":"As Horas Lentas"}],"household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
         val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
         controller.get().store = store
         val activity = controller.setup().get()
@@ -903,19 +910,26 @@ class FinderRequestsTest {
         org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
         media.seekTo(17000)
         org.robolectric.Shadows.shadowOf(media).invokeSeekCompleteListener()
-        val replace = activity.state().put("type","replace").put("film","tt9000101").put("chooser","teo")
+        val replace = activity.state().put("type","replace").put("film","tt9000102").put("chooser","teo").put("title","Untrusted")
         activity.receive(replace)
         activity.receive(replace)
         drain()
         drain()
         assertEquals(listOf("resolver","posicao","posicao","resolver","posicao"), activity.paths.map { it.substringAfterLast('/') })
         assertEquals(17000, activity.bodies[2].getInt("position"))
-        assertEquals("tt9000102", activity.bodies[2].getString("film"))
-        assertEquals("tt9000101", activity.bodies[3].getString("film"))
+        assertEquals("tt9000104", activity.bodies[2].getString("film"))
+        assertEquals("tt9000102", activity.bodies[3].getString("film"))
         for (body in activity.bodies) {
             assertEquals("iara", body.getString("chooser"))
             assertEquals("""["bruno","iara"]""", body.getJSONArray("attendees").toString())
         }
+        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        val title = activity.window.decorView.allViews.filterIsInstance<android.widget.TextView>().single { it.text == "Maré Baixa" }
+        activity.receive(activity.state().put("type", "source").put("value", 2))
+        drain()
+        assertEquals(1, activity.bodies.last().getInt("from"))
+        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        assertEquals("Maré Baixa", title.text)
         media.release()
         controller.pause().stop().destroy()
         store.signOut()

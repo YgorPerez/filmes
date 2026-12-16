@@ -1544,20 +1544,17 @@ function playbackTarget({ household, film }: Record<string, unknown>) {
 }
 
 function playbackRequest(body: Record<string, unknown>) {
-  const { season, episode } = body
-  if (
-    (season !== undefined || episode !== undefined) &&
-    !(positive(season) && positive(episode))
-  )
+  const { season, episode, quality, attendees, from = 0 } = body
+  if (castCode(body) === undefined || !validDownloadQuality(quality))
     return null
   const target = playbackTarget(body)
-  const { attendees, from = 0 } = body
   if (!target || !strings(attendees) || !validOffset(from)) return null
-  return { ...target, attendees, from, season, episode }
+  return { ...target, attendees, from, season, episode, quality }
 }
 
-function playbackSources(target: PlaybackSource) {
+function playbackSources(target: PlaybackSource, quality?: number) {
   const matches = (source: PlaybackSource) =>
+    (quality === undefined || source.quality === quality) &&
     ['household', 'film', 'season', 'episode'].every(
       (key) => source[key] === target[key],
     )
@@ -1654,19 +1651,11 @@ const sameService = (
   key: string,
 ) => credential?.service === 'premiumize' && credential.key === key
 
-const validDownloadQuality = (
-  quality: unknown,
-): quality is number | undefined => quality === undefined || positive(quality)
-
-function sourcesForQuality(sources: PlaybackSource[], quality?: number) {
-  return quality === undefined
-    ? sources
-    : sources.filter((source) => source.quality === quality)
-}
+type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>>
 
 async function successor(
   engine: Engine,
-  request: NonNullable<ReturnType<typeof playbackRequest>>,
+  request: PlaybackRequest,
   credential: PlaybackCredential,
 ) {
   const { film, household, season, episode } = request
@@ -1687,6 +1676,21 @@ async function successor(
     )
 }
 
+async function receiverTitle(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  { household, attendees, season }: PlaybackRequest,
+  options: PlaybackSource[],
+) {
+  if (typeof token !== 'string' || season !== undefined) return
+  const available = availableTitles(household, options)
+  const catalog = await engine.run(
+    castTitles(household, attendees, token, available),
+  )
+  if (catalog.exitCode !== 0) return playbackDenied(catalog.output.error)
+  return catalog.output[0]?.title
+}
+
 async function resolvePlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -1694,34 +1698,27 @@ async function resolvePlayback(
   owner?: Owner,
 ) {
   const request = playbackRequest(body)
-  const { quality } = body
-  if (!request || !validDownloadQuality(quality)) return invalid()
+  if (!request) return invalid()
+  const session = typeof body.session === 'string' ? body.session : undefined
   const { household, attendees, from } = request
   const authorizePlayback = () =>
     engine.run(
-      playbackCredential(
-        household,
-        attendees,
-        token,
-        typeof body.session === 'string' ? body.session : undefined,
-      ),
+      playbackCredential(household, attendees, token, session),
       owner ? { owner: owner.person } : undefined,
     )
   const access = await authorizePlayback()
   if (access.exitCode !== 0) return playbackDenied(access.output.error)
-  const sources = playbackSources(request)
-  if (!sources) return response({ error: 'unavailable' }, 503)
-  const options = sourcesForQuality(sources, quality)
-  const { resolution } = body
-  if (resolution !== undefined && !validResolution(resolution)) return invalid()
+  const options = playbackSources(request, request.quality)
+  if (!options) return response({ error: 'unavailable' }, 503)
   const choices = playbackChoices(options, access.output)
-  return nextSource(
-    choices,
-    from,
-    playbackSelection(choices, body, resolution),
+  const nextEpisode =
     body.successor === true
       ? await successor(engine, request, access.output)
-      : undefined,
+      : undefined
+  const selected = await nextSource(
+    choices,
+    from,
+    body.resolution,
     async (key) => {
       const current = await authorizePlayback()
       if (current.exitCode !== 0) return playbackDenied(current.output.error)
@@ -1730,6 +1727,33 @@ async function resolvePlayback(
         : response({ error: 'unauthorized' }, 401)
     },
   )
+  if (selected instanceof Response) return selected
+  const title =
+    body.title === true
+      ? await receiverTitle(engine, token, request, options)
+      : undefined
+  if (title instanceof Response) return title
+  const { url, next } = selected
+  const info = playbackOptions(choices, body, selected.resolution)
+  return response({ url, next, title, nextEpisode, ...info })
+}
+
+const validDownloadQuality = (value: unknown): value is number | undefined =>
+  value === undefined || positive(value)
+
+function playbackOptions(
+  choices: ReturnType<typeof playbackChoices>,
+  body: Record<string, unknown>,
+  resolution: unknown,
+) {
+  const sources = body.sources === true ? choices.map((c) => c.next) : undefined
+  if (body.qualities !== true) return { sources }
+  const heights = choices.map((c) => c.resolution).filter(validResolution)
+  return {
+    sources,
+    qualities: [...new Set(heights)],
+    resolution: validResolution(resolution) ? resolution : undefined,
+  }
 }
 
 function playbackDenied({ code, reason }: { code: string; reason?: string }) {
@@ -1755,31 +1779,13 @@ function playbackChoices(
   })
 }
 
-type PlaybackChoices = ReturnType<typeof playbackChoices>
-
-function playbackSelection(
-  choices: PlaybackChoices,
-  body: Record<string, unknown>,
-  resolution: number | undefined,
-) {
-  const heights = choices
-    .map((choice) => choice.resolution)
-    .filter(validResolution)
-  return {
-    resolution,
-    sources:
-      body.sources === true ? choices.map((choice) => choice.next) : undefined,
-    qualities: body.qualities === true ? [...new Set(heights)] : undefined,
-  }
-}
-
 async function nextSource(
-  choices: PlaybackChoices,
+  choices: ReturnType<typeof playbackChoices>,
   from: number,
-  { resolution, sources, qualities }: ReturnType<typeof playbackSelection>,
-  nextEpisode: Awaited<ReturnType<typeof successor>>,
+  resolution: unknown,
   revalidate: (key: string) => Promise<Response | null>,
 ) {
+  if (resolution !== undefined && !validResolution(resolution)) return invalid()
   const signal = AbortSignal.timeout(8000)
   const candidates = choices.filter(
     (choice) =>
@@ -1796,18 +1802,7 @@ async function nextSource(
       const denied = await revalidate(authorized.key)
       if (denied) return denied
     } else url = authorized.url
-    if (url)
-      return response({
-        url,
-        next: source.next,
-        nextEpisode,
-        sources,
-        qualities,
-        resolution:
-          qualities && validResolution(source.resolution)
-            ? source.resolution
-            : undefined,
-      })
+    if (url) return { url, next: source.next, resolution: source.resolution }
   }
   return response({ error: 'no_source' }, 404)
 }
@@ -2978,10 +2973,10 @@ function castCode({ season, episode }: PlaybackSource) {
   if (positive(season) && positive(episode)) return `T${season}E${episode}`
   if (season === undefined && episode === undefined) return ''
 }
-function availableTitles(household: string) {
+function availableTitles(household: string, sources = configuredSources()) {
   return (credential: PlaybackCredential) => {
     const titles = new Map<string, Set<string>>()
-    for (const source of configuredSources() ?? []) {
+    for (const source of sources ?? []) {
       const { film } = source
       if (source.household !== household || typeof film !== 'string') continue
       const code = castCode(source)

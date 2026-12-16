@@ -174,6 +174,8 @@ An approved phone or browser browses the Casa's eligible titles through `POST /a
 
 A ready TV accepts `start`. During playback the sender asks for confirmation before sending `replace`. Both carry the film id and, for an episode, the series id in `film` plus `episodeId`, `season` and `episode`. A confirmation stays bound to the displayed media generation. The first accepted command spends the sample across all controllers. Track and source choices are one-based numbers from the prepared player. Subtitle zero disables captions. The receiver determines the successor for `next`. A next-episode offer allows replacement as well as advancing.
 
+For a film outside its local results the TV requests `title: true` from the resolver. Only a successful device resolution can include the catalog title, under the TV's own grant and viewers. The prepared player passes the film id and title to the detail screen. A controller cannot supply the display name.
+
 The same viewing retains the TV's chooser, group and controller approvals. Pause the outgoing player and wait for the revision-checked checkpoint before opening the replacement. A failed pause write keeps the old player. Before reading the next position, the serial worker retries a failed completion with the original revisions. After that point it retries only the missing history, so the new episode keeps its revisions.
 
 ## Next episode (#1861)

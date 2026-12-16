@@ -22,6 +22,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
+import com.facebook.react.bridge.Arguments
 import java.util.concurrent.Executors
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
@@ -32,7 +33,7 @@ open class ViewingActivity : Activity() {
     internal open val worker = Executors.newSingleThreadExecutor()
     private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
     private val chooser by lazy { session.optString("chooser", session.getJSONArray("attendees").getString(0)) }
-    private val films by lazy { session.getJSONArray("films") }
+    private val films by lazy { session.optJSONArray("films") ?: org.json.JSONArray() }
     internal open val store by lazy { FinderStore(this) }
     private val token: String? by lazy { store.deviceToken() }
     internal open val requests by lazy { FinderRequests(LiveSocket.http, store) }
@@ -65,6 +66,7 @@ open class ViewingActivity : Activity() {
     private var position = 0
     private var playing = true
     private var titleId = ""
+    private var filmTitle: String? = null
     private val plan by lazy { session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) } }
 
     private fun chooseSource() {
@@ -489,6 +491,10 @@ open class ViewingActivity : Activity() {
             }
         }
         titleId = id
+        filmTitle = if (item == null && isTelevision()) {
+            (0 until films.length()).asSequence().map { films.getJSONObject(it) }
+                .firstOrNull { it.getString("id") == id }?.getString("title")
+        } else null
         controls.prepared = null
         checkpoint = null
         position = 0
@@ -518,6 +524,7 @@ open class ViewingActivity : Activity() {
             .put("from", from)
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
+        else if (phone == null && filmTitle == null) body.put("title", true)
         if (phone != null) {
             body.put("qualities", true)
             if (choice != null) body.put("resolution", choice)
@@ -663,10 +670,13 @@ open class ViewingActivity : Activity() {
                 false
             }
             ready(LivePlayer(media, id, version, next))
-            status.text = (0 until films.length()).map { films.getJSONObject(it) }
-                .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
+            if (filmTitle == null) filmTitle = source.data.optString("title").takeIf { it.isNotBlank() }
+            status.text = filmTitle ?: id
             (application as? FinderApplication)?.reactNativeHost?.reactInstanceManager
-                ?.currentReactContext?.emitDeviceEvent("FinderPlaying", id)
+                ?.currentReactContext?.emitDeviceEvent("FinderPlaying", Arguments.createMap().apply {
+                    putString("id", id)
+                    putString("title", filmTitle)
+                })
             restoring = position > 0
             media.setOnSeekCompleteListener {
                 if (ended || version != generation) return@setOnSeekCompleteListener

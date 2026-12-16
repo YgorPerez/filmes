@@ -2583,6 +2583,8 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
 test('a stale group cannot play or report before the paired device refreshes profiles', async () => {
   const { engine, api, deviceToken, act, id } = await pairedDevice(useFixture())
   const group = { ...playback, film: 'tt9000102' }
+  const resolve = (body: object) =>
+    api('resolver', deviceToken, { ...body, title: true })
   sources({ ...direct, film: group.film })
   const position = (body: object) => api('posicao', deviceToken, body)
   const saved = await position({ ...group, position: 500, revisions: [0, 0] })
@@ -2593,7 +2595,7 @@ test('a stale group cannot play or report before the paired device refreshes pro
   for (const reply of [
     await position(group),
     await position(update),
-    await api('resolver', deviceToken, group),
+    await resolve(group),
     await api('assistida', deviceToken, { film: group.film, viewers }),
   ]) {
     expect(reply.status).toBe(400)
@@ -2603,13 +2605,14 @@ test('a stale group cannot play or report before the paired device refreshes pro
   expect(await (await position(solo)).json()).toMatchObject(point(500, 1))
   const resume = { ...solo, position: 900, revisions: [1] }
   expect(await (await position(resume)).json()).toMatchObject(point(900, 2))
-  expect(await (await api('resolver', deviceToken, solo)).json()).toMatchObject(
-    { url: direct.url },
-  )
+  expect(await (await resolve(solo)).json()).toMatchObject({
+    url: direct.url,
+    title: 'Maré Baixa',
+  })
   await act('', tvOwner, tvOrigin, id)
   expect((await position(group)).status).toBe(401)
   expect((await position(update)).status).toBe(401)
-  expect((await api('resolver', deviceToken, solo)).status).toBe(401)
+  expect((await resolve(solo)).status).toBe(401)
 })
 
 test('Casa device credentials grant viewing and ratings without cookies or a legacy service key', async () => {
