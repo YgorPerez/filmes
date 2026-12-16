@@ -1,7 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { homeRows } from '@filmes/finder/home'
-import { FinderBarActions, FinderHome, type HomeFilm } from './finder-home'
+import {
+  FINDER_MENU_ITEM,
+  FinderBarActions,
+  FinderHome,
+  type HomeFilm,
+} from './finder-home'
 import { dark, SAMPLE_FILMS } from './theme-decorators'
 
 const films: HomeFilm[] = SAMPLE_FILMS.map((film) => ({
@@ -119,23 +124,37 @@ export const Empty: Story = {
   args: { rows: [] },
 }
 
-/** The bar's search and the viewers, back to the picker. */
+/** The bar's search and the avatars, whose menu holds Trocar perfis and the
+ * settings: they show only once the avatars are tapped. */
 export const BarActions: StoryObj<typeof FinderBarActions> = {
   render: () => (
-    <FinderBarActions
-      explore="#explorar"
-      profiles="#perfis"
-      viewers={[
-        { name: 'Iara', avatar: { initial: 'I', color: 2 } },
-        { name: 'Teo', avatar: { initial: 'T', color: 4 } },
-      ]}
-    />
+    <div className="flex justify-end pb-48">
+      <FinderBarActions
+        explore="#explorar"
+        label="Menu do perfil"
+        viewers={[
+          { name: 'Iara', avatar: { initial: 'I', color: 2 } },
+          { name: 'Teo', avatar: { initial: 'T', color: 4 } },
+        ]}
+      >
+        <p className="px-3 pt-1 pb-2 text-caption text-fg-2">Casa do Bruno</p>
+        <a href="#perfis" className={FINDER_MENU_ITEM}>
+          Trocar perfis
+        </a>
+        <a href="#perfil" className={FINDER_MENU_ITEM}>
+          Perfil
+        </a>
+      </FinderBarActions>
+    </div>
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByRole('link', { name: 'Explorar' })).toBeVisible()
-    await expect(
-      page.getByRole('link', { name: 'Trocar perfis' }),
-    ).toBeVisible()
+    const perfil = page.getByRole('link', { name: 'Perfil', hidden: true })
+    await expect(perfil).not.toBeVisible()
+    await userEvent.click(page.getByLabelText('Menu do perfil'))
+    await expect(perfil).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(perfil).not.toBeVisible()
   },
 }

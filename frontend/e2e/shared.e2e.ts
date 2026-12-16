@@ -72,6 +72,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
+  await page.getByLabel('Menu do perfil').click()
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
   await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
@@ -256,6 +257,7 @@ test(
     await checkSettings(page, info)
     await page.goto('/perfis')
     const shared = await context.cookies()
+    await openProfileMenu(page)
     await page.getByRole('link', { name: 'Conta e aparelho' }).click()
     await page
       .getByRole('button', { name: 'Sair da Casa neste navegador' })
@@ -283,11 +285,20 @@ test(
   },
 )
 
+/** The settings live behind the avatars in the bar (#1953). */
+async function openProfileMenu(page: Page) {
+  await page.getByLabel('Menu do perfil').click()
+}
+
 /** The avatar menu's two areas (#1952): her preferences, read from the
  * Casa, and this browser's maximum quality, kept across a reload. */
 async function checkSettings(page: Page, info: TestInfo) {
   await page.goto('/perfis?pessoa=iara')
   const menu = page.getByRole('navigation', { name: 'Configurações' })
+  await expect(menu).toBeHidden()
+  await openProfileMenu(page)
+  await expect(menu).toBeVisible()
+  await snap(page, info, 'profile-menu')
   await menu.getByRole('link', { name: 'Perfil' }).click()
   const profile = page.getByRole('region', { name: 'Perfil · Iara' })
   await expect(profile).toContainText('Idioma de áudio preferido')
@@ -295,6 +306,7 @@ async function checkSettings(page: Page, info: TestInfo) {
     profile.getByRole('link', { name: 'Mudar com a minha Conta' }),
   ).toBeVisible()
   await snap(page, info, 'settings-profile', profile)
+  await openProfileMenu(page)
   await menu.getByRole('link', { name: 'Conta e aparelho' }).click()
   const device = page.getByRole('region', { name: 'Conta e aparelho' })
   await device.getByRole('radio', { name: 'HD (720p)' }).check()
@@ -349,6 +361,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await snap(page, info, 'film')
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+  await page.getByLabel('Menu do perfil').click()
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
   await expectGroupRestored(page, ['Iara', 'Teo'], 'Iara')
   await snap(page, info, 'picker-restored')
@@ -356,6 +369,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'Iara', exact: true }).click()
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
+  await page.getByLabel('Menu do perfil').click()
   await page.getByRole('link', { name: 'Trocar perfis' }).click()
 }
 

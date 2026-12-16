@@ -4,7 +4,11 @@ import {
   homeLinks,
   WebProfilePicker,
 } from '@filmes/finder/web-discovery'
-import { FinderBarActions, FinderHome } from '#/ui/ds/finder-home'
+import {
+  FINDER_MENU_ITEM,
+  FinderBarActions,
+  FinderHome,
+} from '#/ui/ds/finder-home'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
@@ -91,7 +95,11 @@ function Profiles() {
   const home = selected && explorar === undefined && !filme ? selected : null
   const frame = home ? FRAME.home : FRAME.page
   return (
-    <OutsideShell dark wide={!!home} aside={home && <HomeBar home={home} />}>
+    <OutsideShell
+      dark
+      wide={!!home}
+      aside={data && <Bar data={data} home={!!home} />}
+    >
       <div className={frame.page}>
         {data ? (
           <Casa data={data} settings={frame.settings} />
@@ -110,9 +118,7 @@ function Casa({ data, settings }: { data: View; settings: string }) {
   const { selected } = data
   return (
     <>
-      <div className={settings}>
-        <Settings data={data} />
-      </div>
+      <Settings data={data} className={settings} />
       {selected ? (
         <Browser
           selected={selected}
@@ -149,48 +155,54 @@ const FRAME = {
   },
 }
 
-/** The home's bar: Explorar and the viewers, back to the picker (#1953). */
-function HomeBar({ home }: { home: Parameters<typeof homeLinks>[0] }) {
-  const links = homeLinks(home)
+/** The bar on every screen of the Casa (#1953): Explorar on the home, and
+ * the avatars, whose menu has the Casa, Trocar perfis and the settings. */
+function Bar({ data, home }: { data: View; home: boolean }) {
+  const search = Route.useSearch()
+  const { selected } = data
   return (
     <FinderBarActions
-      explore={links.explore}
-      profiles={links.profiles}
-      viewers={home.viewers}
-    />
+      explore={home && selected ? homeLinks(selected).explore : undefined}
+      viewers={selected?.viewers ?? []}
+      label="Menu do perfil"
+    >
+      <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
+      {selected && (
+        <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
+          Trocar perfis
+        </AppLink>
+      )}
+      <SettingsMenu
+        current={search.ajustes}
+        href={(area) => settingsPath(search, area)}
+      />
+    </FinderBarActions>
   )
 }
 
 type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
 
-/** The Casa's name and the avatar menu's two areas (#1952). */
-function Settings({ data }: { data: View }) {
-  const search = Route.useSearch()
+/** The settings area the avatar menu opened (#1952), if any. */
+function Settings({ data, className }: { data: View; className: string }) {
+  const { ajustes } = Route.useSearch()
   const { selected } = data
   const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  if (!ajustes) return null
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-title-m">{data.name}</p>
-        <SettingsMenu
-          current={search.ajustes}
-          href={(area) => settingsPath(search, area)}
-        />
-      </div>
-      {search.ajustes === 'perfil' && (
+    <div className={className}>
+      {ajustes === 'perfil' ? (
         <ProfileSettings
           name={chooser?.name}
           playback={chooser?.playbackProfile}
         />
-      )}
-      {search.ajustes === 'aparelho' && (
+      ) : (
         <DeviceSettings
           name={data.name}
           household={data.household}
           signOut={forgetLastViewers}
         />
       )}
-    </>
+    </div>
   )
 }
 

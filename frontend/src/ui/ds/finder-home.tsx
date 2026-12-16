@@ -380,57 +380,113 @@ function FinderRow({
   )
 }
 
-/** The bar's actions: Explorar (search and filters) and the viewers'
- * avatars, which go back to "Quem está assistindo?". */
+type BarViewer = {
+  name: string
+  avatar?: { initial: string; color?: number }
+}
+
+/** Whether a click leaves the menu: outside it, or on a choice in it. */
+function leaves(menu: HTMLElement, target: EventTarget | null) {
+  if (!(target instanceof Element) || !menu.contains(target)) return true
+  return target.closest('a') !== null
+}
+
+/** Closes the menu on Escape, a tap outside it or a choice inside it. */
+function useMenuClose() {
+  const menu = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const click = (event: MouseEvent) => {
+      const node = menu.current
+      if (node?.open && leaves(node, event.target)) node.open = false
+    }
+    const key = (event: KeyboardEvent) => {
+      const node = menu.current
+      if (event.key !== 'Escape' || !node?.open) return
+      node.open = false
+      node.querySelector('summary')?.focus()
+    }
+    document.addEventListener('click', click)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('click', click)
+      document.removeEventListener('keydown', key)
+    }
+  }, [])
+  return menu
+}
+
+/** The avatars that open the menu; a person on the picker, before anyone
+ * is chosen. */
+function MenuFace({ viewers }: { viewers: readonly BarViewer[] }) {
+  if (!viewers.length) return <Icon name="you" />
+  return (
+    <span className="flex -space-x-1.5">
+      {viewers.slice(0, 3).map((viewer) => (
+        <Avatar
+          key={viewer.name}
+          person={{
+            name: viewer.name,
+            initial: viewer.avatar?.initial ?? viewer.name.slice(0, 1),
+            color: viewer.avatar?.color ?? 1,
+          }}
+        />
+      ))}
+    </span>
+  )
+}
+
+/** A row of the avatar menu. */
+export const FINDER_MENU_ITEM =
+  'flex min-h-11 items-center rounded-md px-3 text-body-m text-fg no-underline hover:bg-sunken aria-[current=page]:text-brand-ink ' +
+  FOCUS
+
+/** The bar's actions: Explorar (search and filters) on the home, and the
+ * viewers' avatars, which open the menu with what the caller puts in it:
+ * Trocar perfis and the settings. */
 export function FinderBarActions({
   explore,
-  profiles,
   viewers,
+  label,
+  children,
 }: {
-  explore: string
-  profiles: string
-  viewers: readonly {
-    name: string
-    avatar?: { initial: string; color?: number }
-  }[]
+  explore?: string
+  viewers: readonly BarViewer[]
+  /** The menu's name for a screen reader. */
+  label: string
+  children: ReactNode
 }) {
+  const menu = useMenuClose()
   return (
-    <nav aria-label="Ações" className="flex items-center gap-1">
-      <a
-        data-reload
-        href={explore}
-        aria-label="Explorar"
-        className={cx(
-          'inline-flex size-11 items-center justify-center rounded-round text-fg hover:bg-sunken',
-          FOCUS,
-        )}
-      >
-        <Icon name="search" />
-      </a>
-      <a
-        data-reload
-        href={profiles}
-        aria-label="Trocar perfis"
-        className={cx(
-          'inline-flex min-h-11 items-center gap-1 rounded-round px-2 hover:bg-sunken',
-          FOCUS,
-        )}
-      >
-        <span className="flex -space-x-1.5">
-          {viewers.slice(0, 3).map((viewer) => (
-            <Avatar
-              key={viewer.name}
-              person={{
-                name: viewer.name,
-                initial: viewer.avatar?.initial ?? viewer.name.slice(0, 1),
-                color: viewer.avatar?.color ?? 1,
-              }}
-            />
-          ))}
-        </span>
-        <Icon name="chevronDown" size={16} className="text-fg-2" />
-      </a>
-    </nav>
+    <div className="flex items-center gap-1">
+      {explore && (
+        <a
+          data-reload
+          href={explore}
+          aria-label="Explorar"
+          className={cx(
+            'inline-flex size-11 items-center justify-center rounded-round text-fg hover:bg-sunken',
+            FOCUS,
+          )}
+        >
+          <Icon name="search" />
+        </a>
+      )}
+      <details ref={menu} className="relative">
+        <summary
+          aria-label={label}
+          className={cx(
+            'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-round px-2 text-fg hover:bg-sunken [&::-webkit-details-marker]:hidden',
+            FOCUS,
+          )}
+        >
+          <MenuFace viewers={viewers} />
+          <Icon name="chevronDown" size={16} className="text-fg-2" />
+        </summary>
+        <div className="absolute top-full right-0 z-20 mt-2 flex w-64 flex-col rounded-lg border border-line bg-raised p-2 text-fg">
+          {children}
+        </div>
+      </details>
+    </div>
   )
 }
 
