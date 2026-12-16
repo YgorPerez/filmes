@@ -523,6 +523,10 @@ _Evitar_: preferido, top 4
 O que um Presente diz de um filme que já viu e veria de novo: no Cartaz, por Presente, e na ficha do filme do swipe. Grava um Já visto sem Nota e um Declarado específico dele sobre o filme, "já vi, mas reveria", sem reação: não soma nada a favor, só tira o peso contra do Já visto. Enquanto esse Declarado existe, os Já vistos dele daquele filme não pesam contra, não tiram o filme com "Só filmes que ninguém viu" e não contam como Já vi na Sessão: o filme fica na lista. Sem Nota, não é fracasso no Histórico de apostas. No swipe vai junto com o Voto dele, e o de um convidado espera o sim do Dono como o Vi e gostei (#401).
 _Evitar_: rever, revisto
 
+**Posição de reprodução** [`playbackPosition`]:
+
+O ponto em milissegundos onde uma Pessoa parou um filme. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização avança a revisão da Pessoa naquele filme, inclusive ao concluir.
+
 **Assistida** [viewing, `viewing`, a view `assistidas`]:
 O Já visto com a data em que a Pessoa viu o filme: o diário, as reviews e o RSS do Letterboxd (Watched Date), o histórico do Trakt, o TV Time e o Simkl com a data de assistido e o Filme escolhido de uma Sessão, no dia da Sessão. watched.csv, ratings.csv, o Já vi do Cartaz, a tela de Notas, as Perguntas par a par, o Declarado e o Relato são Já vistos sem data: contam nos totais de sempre, mas nunca caem num ano nem no calendário. Uma por Pessoa, filme e dia (#609, mapa #586).
 _Evitar_: sessão, visualização, assistido

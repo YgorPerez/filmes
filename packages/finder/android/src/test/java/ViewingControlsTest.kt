@@ -28,7 +28,7 @@ class ViewingControlsTest {
         controls = ViewingControls({ completed ->
             val current = requireNotNull(controls.player)
             if (episode == null) {
-                positions.add(if (completed) 0 else current.positionFor("bruno").getInt("position"))
+                positions.add(if (completed) 0 else current.currentPosition)
             } else {
                 episode.watched(current.currentPosition, current.duration, completed)?.let {
                     history.add(it)

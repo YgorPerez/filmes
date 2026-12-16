@@ -1419,6 +1419,8 @@ export async function serveTvAction(request: TvCommand) {
 
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
+  if (done.output.error.reason === 'profile_locked')
+    return playbackDenied(done.output.error)
   switch (done.output.error.code) {
     case 'unknown_household':
     case 'not_found':
@@ -1773,12 +1775,7 @@ const PLAY: Readonly<Record<string, Play>> = {
           await engine.run(tvWatchedEpisode(token, show, episode, attendees)),
         )
       : invalid(),
-  posicao: async (engine, token, { person, film, position }) =>
-    typeof person === 'string' &&
-    typeof film === 'string' &&
-    validOffset(position)
-      ? result(await engine.run(tvPosition(token, person, film, position)))
-      : invalid(),
+  posicao: (engine, token, body) => reportPosition(engine, token, body),
   explorar: async (engine, token, { person, filters, field, query }) => {
     if (typeof person !== 'string') return invalid()
     const access = await engine.run(tvProfiles(token))
@@ -1842,6 +1839,29 @@ function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
     viewers.length === 1 &&
     viewer(viewers[0]) &&
     viewers[0].person === owner.person
+  )
+}
+
+function positionRevisions(value: unknown) {
+  return Array.isArray(value) && value.every(validOffset) ? value : undefined
+}
+
+async function reportPosition(
+  engine: Engine,
+  access: string | { household: string },
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
+  const { film, position, revisions, person, attendees = [person] } = body
+  const expected = positionRevisions(revisions)
+  if (typeof film !== 'string' || !strings(attendees)) return invalid()
+  if (position !== undefined && !(validOffset(position) && expected))
+    return invalid()
+  return result(
+    await engine.run(
+      tvPosition(access, attendees, film, position, expected),
+      owner ? { owner: owner.person } : undefined,
+    ),
   )
 }
 
@@ -1923,15 +1943,12 @@ async function personalFilmPlayback(
   const target = playbackTarget(body)
   if (!target || !hasFilmSource(target.household, target.film)) return invalid()
   const { household, film } = target
-  const { viewers, day, person, position } = body
-  const session = { owner: owner.person }
-  if (action === 'posicao' && person === owner.person && validOffset(position))
-    return result(
-      await engine.run(
-        tvPosition({ household }, person, film, position),
-        session,
-      ),
-    )
+  const { viewers, day } = body
+  if (action === 'posicao') {
+    if (body.person !== owner.person || body.attendees !== undefined)
+      return invalid()
+    return reportPosition(engine, { household }, body, owner)
+  }
   if (action !== 'assistida') return invalid()
   return personalWatch(engine, household, film, owner, viewers, day)
 }

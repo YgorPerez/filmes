@@ -12,7 +12,11 @@ import androidx.core.content.ContextCompat
 import java.util.UUID
 import org.json.JSONObject
 
-class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -> Unit = {}) : VideoView(host) {
+class PhoneVideo(
+    private val host: Activity,
+    private val changed: (PhoneVideo) -> Unit = {},
+    private val save: (Boolean) -> Unit = {}
+) : VideoView(host) {
     private val transport = MediaController(host)
     private val bar = LinearLayout(host)
     private val quality = Button(host)
@@ -83,12 +87,14 @@ class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -
 
     private var prepared: JSONObject? = null
     private var previous: Playback? = null
+    private var restoringPosition: Int? = null
     private var completed = false
     private var playbackVersion = 0
     val switchTarget: Int? get() = playbackVersion.takeIf { canSwitch }
 
     override fun pause() {
         super.pause()
+        if (!isPlaying && !completed) save(false)
         changed(this)
     }
 
@@ -107,15 +113,15 @@ class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -
         get() = when {
             prepared == null -> previous?.position
             completed -> 0
-            else -> currentPosition.coerceAtLeast(0)
+            else -> restoringPosition ?: currentPosition.coerceAtLeast(0)
         }
 
     fun prepare(
         source: JSONObject, resume: Int, playing: Boolean = true,
         ready: (JSONObject, android.media.MediaPlayer) -> Unit = { _, _ -> },
-        complete: () -> Unit = {}, restoring: () -> Unit = {}, failed: () -> Unit
+        complete: () -> Unit = { save(true) }, restoring: () -> Unit = {}, failed: () -> Unit
     ) {
-        previous = prepared?.takeUnless { completed }?.let { Playback(it, currentPosition.coerceAtLeast(0), isPlaying) }
+        previous = prepared?.takeUnless { completed }?.let { Playback(it, requireNotNull(resultPosition), isPlaying) }
         prepared = null
         val last = previous
         fun load(playback: Playback, fallback: Playback? = null) {
@@ -135,6 +141,12 @@ class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -
             setOnPreparedListener {
                 playbackVersion++
                 prepared = source
+                restoringPosition = playback.position.takeIf { it > 0 }
+                it.setOnSeekCompleteListener {
+                    if (prepared !== source) return@setOnSeekCompleteListener
+                    restoringPosition = null
+                    if (!isPlaying && !completed) save(false)
+                }
                 it.setOnInfoListener { _, what, _ ->
                     if (what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) previous = null
                     false
@@ -149,6 +161,7 @@ class PhoneVideo(private val host: Activity, private val changed: (PhoneVideo) -
                 post { refreshAction() }
             }
             setOnCompletionListener {
+                restoringPosition = null
                 completed = true
                 showBar()
                 complete()

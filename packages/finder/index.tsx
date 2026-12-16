@@ -9,6 +9,7 @@ import {
   type Discovery,
 } from './discovery'
 import {
+  clockText,
   playbackStatus,
   liveController,
   playbackButtons,
@@ -499,17 +500,32 @@ function Finder() {
     })
   }, [open])
   useEffect(() => {
-    if (
-      device.television ||
-      (screen.kind !== 'pair' && screen.kind !== 'profiles')
-    )
-      return
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active')
-        void open(screen.kind === 'pair' ? () => client.resume(screen) : home)
+      if (state !== 'active') return
+      if (screen.kind === 'profiles' && !device.television) void open(home)
+      if (screen.kind === 'pair' && !device.television)
+        void open(() => client.resume(screen))
+      if (screen.kind === 'shelf' && screen.viewers.length === 1) {
+        void client
+          .shelf(screen.viewers[0].person)
+          .then((shelf) => {
+            setScreen((current) =>
+              current.kind === 'shelf' && current.viewers === screen.viewers
+                ? {
+                    ...current,
+                    shelf: shelf ?? {
+                      title: 'Sem filmes nas Prateleiras',
+                      films: [],
+                    },
+                  }
+                : current,
+            )
+          })
+          .catch(() => undefined)
+      }
     })
     return () => subscription.remove()
-  }, [screen, open])
+  }, [screen, open, setScreen])
   async function library(person: string, name: string) {
     await open(async () => ({
       kind: 'library',
@@ -913,6 +929,8 @@ function Finder() {
             () => finish({ query, status: 'failed' }),
           )
         }
+        const unfinished = search ? [] : (shelf.unfinished ?? [])
+        const first = unfinished[0] ?? films[0]
         const view = (
           id?: string,
           episode?: Episode,
@@ -926,15 +944,20 @@ function Finder() {
               episode,
               playbackProfile: viewers[0].playbackProfile,
               film: id,
-              resume:
+              resolution:
                 playback &&
                 playback.person === participants[0] &&
                 playback.film === id &&
                 playback.position > 0
-                  ? playback
+                  ? playback.resolution
                   : undefined,
               films: device.television
-                ? films
+                ? [
+                    ...unfinished.filter(
+                      (f) => !films.some((item) => item.id === f.id),
+                    ),
+                    ...films,
+                  ]
                     .filter((item) => item.kind !== 'show')
                     .map(({ id, title }) => ({ id, title }))
                 : [],
@@ -943,7 +966,7 @@ function Finder() {
         if (film)
           return (
             <>
-              {button('Voltar para ' + title, back)}
+              {button('Voltar para ' + (title || 'Continuar assistindo'), back)}
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 {film.poster && (
                   <View style={{ width: Math.min(180, width / 3) }}>
@@ -1010,7 +1033,12 @@ function Finder() {
                   <Text style={label}>
                     {device.television
                       ? 'Assistir nesta TV'
-                      : phoneAction(playback, attendees[0], film.id)}
+                      : phoneAction(
+                          playback,
+                          attendees[0],
+                          film.id,
+                          shelf.unfinished,
+                        )}
                   </Text>
                 </Choice>
               )}
@@ -1144,7 +1172,7 @@ function Finder() {
             ) : (
               <>
                 <Choice
-                  preferred={!films.length}
+                  preferred={!first}
                   onPress={() => {
                     setSelected(undefined)
                     setScreen({ ...screen, search: { query: '' } })
@@ -1163,9 +1191,32 @@ function Finder() {
                 >
                   <Text style={label}>Explorar</Text>
                 </Choice>
-                <Text accessibilityRole="header" style={label}>
-                  {title}
-                </Text>
+                {unfinished.length > 0 && (
+                  <>
+                    <Text accessibilityRole="header" style={label}>
+                      Continuar assistindo
+                    </Text>
+                    {unfinished.map((item) => (
+                      <Choice
+                        key={item.id}
+                        preferred={item.id === (selected ?? first.id)}
+                        onPress={() => {
+                          setSelected(item.id)
+                          setScreen({ ...screen, film: item })
+                        }}
+                      >
+                        <Text style={label}>
+                          {item.title} · {clockText(item.position)}
+                        </Text>
+                      </Choice>
+                    ))}
+                  </>
+                )}
+                {title && (
+                  <Text accessibilityRole="header" style={label}>
+                    {title}
+                  </Text>
+                )}
                 {device.television && screen.target && (
                   <Choice onPress={() => view()}>
                     <Text style={label}>Receber do celular</Text>
@@ -1195,7 +1246,10 @@ function Finder() {
                 <Choice
                   key={item.id}
                   width={cardWidth}
-                  preferred={item.id === (selected ?? films[0]?.id)}
+                  preferred={
+                    item.id === (selected ?? first?.id) &&
+                    !unfinished.some((film) => film.id === item.id)
+                  }
                   onPress={() => {
                     setSelected(item.id)
                     setScreen({ ...screen, film: item })
