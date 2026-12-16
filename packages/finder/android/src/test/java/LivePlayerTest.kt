@@ -14,14 +14,37 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class LivePlayerTest {
+    @Test fun replacingTheGroupPlayerKeepsUnacknowledgedCompletionUntilReconnect() {
+        val pending = PlaybackRetries()
+        val saved = org.json.JSONObject("""{"position":23000,"revisions":[7,2]}""")
+        val sample = org.json.JSONObject("""{"episodeId":"tt9050713","attendees":["ana","bruno"],"chooser":"bruno"}""")
+        val first = PlaybackCheckpoint(saved, pending)
+        repeat(2) { assertFalse(first.save(sample, true) { throw java.io.IOException() }) }
+        val replacement = PlaybackCheckpoint(saved, pending)
+        assertTrue(replacement.save(org.json.JSONObject().put("position", 500), false) { it })
+        val sent = mutableListOf<String>()
+        repeat(2) {
+            pending.retry {
+                sent.add(it.getString("episodeId"))
+                assertEquals("[7,2]", it.getJSONArray("revisions").toString())
+                assertEquals("""["ana","bruno"]""", it.getJSONArray("attendees").toString())
+                assertEquals("bruno", it.getString("chooser"))
+                assertTrue(it.getBoolean("completed"))
+                it
+            }
+        }
+        assertEquals(listOf("tt9050713"), sent)
+    }
+
     @Test fun reconnectAfterThePlayerEndsRetriesOnlyTheUnacknowledgedEpisode() {
         val saved = org.json.JSONObject("""{"position":23000,"revisions":[3]}""")
-        val checkpoint = PlaybackCheckpoint(saved)
+        val pending = PlaybackRetries()
+        val checkpoint = PlaybackCheckpoint(saved, pending)
         val sample = org.json.JSONObject("""{"position":60000,"episodeId":"tt9050713"}""")
         assertFalse(checkpoint.save(sample, true) { throw java.io.IOException() })
         var attempts = 0
         repeat(2) {
-            checkpoint.retryCompletion { body ->
+            pending.retry { body ->
                 attempts++
                 assertEquals(0, body.getInt("position"))
                 assertTrue(body.getBoolean("completed"))

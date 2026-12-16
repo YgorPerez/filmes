@@ -158,8 +158,7 @@ open class ViewingActivity : Activity() {
                 revoked = true
                 runOnUiThread { if (!isDestroyed && !isFinishing) finish() }
             } ?: return finish()
-            if (session.has("episode"))
-                getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
+            getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
         }
         status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
         if (!isTelevision()) {
@@ -315,6 +314,7 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    private val retries = PlaybackRetries()
     private var checkpoint: PlaybackCheckpoint? = null
     private var restoring = false
 
@@ -351,14 +351,17 @@ open class ViewingActivity : Activity() {
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             main.post {
-                if (ended || episode == null) return@post
-                val current = checkpoint ?: return@post
-                if (controls.player != null) savePosition()
-                else worker.execute {
-                    if (revoked) return@execute
-                    current.retryCompletion { requests.position(requireNotNull(token), it) }
-                }
+                if (ended) return@post
+                if (episode != null && controls.player != null) savePosition()
+                worker.execute { retryPositions() }
             }
+        }
+    }
+
+    private fun retryPositions() {
+        if (!revoked) retries.retry {
+            check(!revoked)
+            requests.position(requireNotNull(token), it)
         }
     }
 
@@ -558,6 +561,7 @@ open class ViewingActivity : Activity() {
             var saved: JSONObject? = null
             val source = runCatching {
                 val resolved = requests.resolve(requireNotNull(token), body)
+                if (restore) retryPositions()
                 if (restore && !revoked) saved = requests.position(requireNotNull(token), body)
                 resolved
             }.getOrNull()
@@ -566,7 +570,7 @@ open class ViewingActivity : Activity() {
                 saved?.let {
                     position = it.getInt("position")
                     episode?.restore(position)
-                    checkpoint = PlaybackCheckpoint(it)
+                    checkpoint = PlaybackCheckpoint(it, retries)
                 }
                 done(source)
             }

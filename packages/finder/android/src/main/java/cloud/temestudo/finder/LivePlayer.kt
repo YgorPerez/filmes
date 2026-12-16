@@ -81,27 +81,36 @@ class ReadyPlayer(private val now: () -> Long = SystemClock::elapsedRealtime) {
     }
 }
 
-/** Keep the last acknowledgement on failure. A retry cannot claim a newer revision. */
-class PlaybackCheckpoint(private var saved: JSONObject) {
-    private var finished = false
-    private var pendingCompletion: JSONObject? = null
+/** One worker and grant per viewing activity, across title replacements. */
+class PlaybackRetries {
+    private val pending = mutableMapOf<PlaybackCheckpoint, Pair<JSONObject, Boolean>>()
 
-    fun retryCompletion(post: (JSONObject) -> JSONObject) {
-        pendingCompletion?.let { save(it, true, post) }
+    fun forget(player: PlaybackCheckpoint) { pending.remove(player) }
+
+    fun remember(player: PlaybackCheckpoint, body: JSONObject, completed: Boolean) {
+        pending[player] = body to completed
     }
 
+    fun retry(post: (JSONObject) -> JSONObject) {
+        for ((player, sample) in pending.toMap()) player.save(sample.first, sample.second, post)
+    }
+}
+
+/** Keep the last acknowledgement on failure. A retry cannot claim a newer revision. */
+class PlaybackCheckpoint(private var saved: JSONObject, private val retries: PlaybackRetries = PlaybackRetries()) {
+    private var finished = false
+
     fun save(body: JSONObject, completed: Boolean, post: (JSONObject) -> JSONObject): Boolean {
+        retries.forget(this)
         if (body.has("episodeId")) {
             if (completed && finished) return true
-            pendingCompletion = body.takeIf { completed }
             body.put("completed", completed)
         }
         if (completed) body.put("position", 0)
         else if ((!body.has("episodeId") || !finished) && saved.getInt("position") == body.getInt("position")) return true
         return runCatching {
             saved = post(body.put("revisions", saved.getJSONArray("revisions")))
-            pendingCompletion = null
             finished = completed
-        }.isSuccess
+        }.onFailure { retries.remember(this, body, completed) }.isSuccess
     }
 }
