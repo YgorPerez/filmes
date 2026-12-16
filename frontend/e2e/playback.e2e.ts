@@ -1,5 +1,14 @@
-import type { Page } from '@playwright/test'
-import { personRate, personView } from '@filmes/engine'
+import type { Locator, Page } from '@playwright/test'
+import {
+  editSessionAttendees,
+  removeHouseholdMember,
+  pairTv,
+  tvPosition,
+  personRate,
+  personView,
+  setHouseholdLogin,
+  sessionTonight,
+} from '@filmes/engine'
 import {
   engineRun,
   expect,
@@ -24,6 +33,29 @@ function playbackRequests(page: Page, action: 'assistida' | 'posicao') {
   return methods
 }
 
+async function startPersonalFilm(page: Page, start: Locator) {
+  const resolver = page.waitForRequest('**/api/tv/resolver')
+  const read = page.waitForResponse('**/api/tv/posicao')
+  await page.route('/api/tv/assistida', (route) => route.abort(), { times: 1 })
+  const completion = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/tv/posicao') &&
+      response.request().postDataJSON().position === 0,
+  )
+  await start.click()
+  const personal = {
+    household: 'casa-do-bruno',
+    film: 'tt9000102',
+    person: 'bruno',
+  }
+  expect((await resolver).postDataJSON().attendees).toEqual(['bruno'])
+  const initial = await read
+  expect(initial.request().postDataJSON()).toEqual(personal)
+  const { revisions } = await initial.json()
+  expect(revisions).toEqual([expect.any(Number)])
+  return { personal, revisions, completion }
+}
+
 test('a personal Conta can start a film from the server-rendered ficha', async ({
   page,
 }, info) => {
@@ -31,11 +63,15 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   const response = await page.goto('/filme/tt9000102')
   await snap(page, info, 'ficha')
   const html = await response!.text()
-  expect(html.includes('Reproduzir filme')).toBe(true)
+  const label = /Reproduzir filme|Continuar de \d+:\d{2}/
+  expect(html).toMatch(label)
   expect(html).not.toContain('fixture.webm')
-  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  const start = page.getByRole('button', { name: label })
   await reactHydrated(start)
-  await start.click()
+  const { personal, revisions, completion } = await startPersonalFilm(
+    page,
+    start,
+  )
   const video = page.getByLabel('Reprodução do filme')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
@@ -43,16 +79,19 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
   await snap(page, info, 'playing', video)
   await snap(page, info, 'player-page')
   // Completion must invalidate a delayed first pause even if history is offline.
-  await page.route('/api/tv/assistida', (route) => route.abort(), { times: 1 })
-  const completion = page.waitForResponse((response) =>
-    response.url().endsWith('/api/tv/posicao'),
-  )
   await video.evaluate((v: HTMLVideoElement) => {
     v.currentTime = v.duration
   })
-  expect(await (await completion).json()).toMatchObject({
+  expect((await completion).request().postDataJSON()).toEqual({
+    ...personal,
     position: 0,
-    revisions: [1],
+    revisions,
+    checkpoint: expect.any(String),
+  })
+  const completed = await (await completion).json()
+  expect(completed).toMatchObject({
+    position: 0,
+    revisions: [revisions[0] + 1],
   })
   const film = 'tt9000102'
   const pause = await page.request.post('/api/tv/posicao', {
@@ -62,7 +101,7 @@ test('a personal Conta can start a film from the server-rendered ficha', async (
       film,
       person: 'bruno',
       position: 18000,
-      revisions: [1],
+      revisions: completed.revisions,
     },
   })
   expect(pause.ok()).toBe(true)
@@ -327,6 +366,275 @@ test('an unplayable last source offers an external player and a fresh attempt', 
     page.getByRole('button', { name: /Continuar de 0:1[2-5]/ }),
   ).toBeVisible()
 })
+
+async function startGroupFilm(
+  page: Page,
+  selection: Awaited<ReturnType<typeof chooseGroupFilm>>,
+) {
+  const { origin, household, film, session, play } = selection
+  const { deviceToken } = await engineRun((engine) =>
+    engine.run(pairTv(household), { owner: 'bruno' }),
+  )
+  await engineRun((engine) =>
+    engine.run(tvPosition(deviceToken, ['iara'], film, 12000, [0])),
+  )
+  const group = { household, film, session, attendees: ['iara', 'teo'] }
+  const unresolved = await page.request.post('/api/casa/posicao', {
+    headers: { origin },
+    data: group,
+  })
+  expect(unresolved.status()).toBe(400)
+  const resolver = page.waitForRequest('**/api/casa/resolver')
+  const read = page.waitForResponse('**/api/casa/posicao')
+  await play.click()
+  expect((await resolver).postDataJSON()).toMatchObject(group)
+  expect((await read).request().postDataJSON()).toEqual(group)
+  const revisions = [1, 0]
+  expect(await (await read).json()).toEqual({
+    film,
+    position: 12000,
+    revisions,
+  })
+  const write = page.waitForResponse('**/api/casa/posicao')
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toBeVisible()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(12)
+  expect(
+    await engineRun((engine) => engine.run(sessionTonight(session))),
+  ).toMatchObject({ film })
+  await rejectForgedViewers(page, origin, household, film, session)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+  })
+  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
+  await expect(prompt).toBeVisible()
+  expect((await write).request().postDataJSON()).toEqual({
+    ...group,
+    position: expect.any(Number),
+    revisions,
+  })
+  expect((await write).ok()).toBe(true)
+  return video
+}
+
+test('a Casa browser confirms the film and records only the selected viewers, each with an optional Nota', async ({
+  page,
+}, info) => {
+  const selection = await chooseGroupFilm(page)
+  const { origin, household, film, session } = selection
+  const reports: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/casa/assistida'))
+      reports.push(request.method())
+  })
+  const video = await startGroupFilm(page, selection)
+  await snap(page, info, 'group-rating')
+  const second = page.getByRole('group', { name: 'Nota de Teo' })
+  await page.getByRole('button', { name: 'Pular nota' }).click()
+  await page.getByText('Trocar fonte', { exact: true }).click()
+  await page.getByRole('button', { name: 'Fonte 2' }).click()
+  await expect(page.getByText('Fonte 2', { exact: true })).toBeVisible()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await expect(second).toBeVisible()
+  expect(reports).toHaveLength(1)
+  await second.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await expect(second).toHaveCount(0)
+  await expectGroupRatings(film, null, 3.5)
+
+  await replayGroup(page, film)
+  await page.goBack()
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Teo' }),
+  ).toBeVisible()
+  expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
+
+  await rejectStaleGroup(page, origin, household, false)
+  await rejectStaleGroup(page, origin, household, true)
+})
+
+async function replayGroup(page: Page, film: string) {
+  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  const video = page.getByLabel('Reprodução do filme')
+  const prompt = page.getByRole('group', { name: 'Nota de Iara' })
+  const second = page.getByRole('group', { name: 'Nota de Teo' })
+  // Replay on the same day. The first rating must leave the second intact.
+  await page.reload()
+  await reactHydrated(play)
+  await play.click()
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.pause()
+    v.currentTime = 56
+  })
+  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await expect(second).toBeVisible()
+  await expectGroupRatings(film, 4.5, 3.5)
+  await second.getByRole('button', { name: 'Nota 6', exact: true }).click()
+  await expect(second).toHaveCount(0)
+  await expectGroupRatings(film, 4.5, 3)
+}
+
+async function selectGroup(page: Page, names: string[], explore: boolean) {
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  for (const name of names)
+    await page.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
+  if (explore) {
+    await page.getByRole('link', { name: 'Explorar' }).click()
+    await page.getByRole('button', { name: 'Aplicar filtros' }).click()
+  }
+}
+
+async function chooseGroupFilm(page: Page) {
+  const household = 'casa-do-bruno'
+  const password = 'uma senha da fixture'
+  await engineRun((engine) =>
+    engine.run(setHouseholdLogin(household, 'sala-azul', password), {
+      owner: 'bruno',
+    }),
+  )
+  await page.goto('/perfis')
+  const origin = new URL(page.url()).origin
+  await page.request.post('/api/casa/entrar', {
+    headers: { origin },
+    form: { identificador: 'sala-azul', senha: password },
+  })
+  await page.reload()
+  await selectGroup(page, ['Iara', 'Teo'], true)
+  await expect(
+    page.getByRole('button', { name: 'Assistir com · Teo' }),
+  ).toBeVisible()
+  await page.locator('ol a').first().click()
+  const play = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(play)
+  const params = new URL(page.url()).searchParams
+  const film = params.get('filme')!
+  const session = params.get('sessao')!
+  return { origin, household, film, session, play }
+}
+
+async function rejectForgedViewers(
+  page: Page,
+  origin: string,
+  household: string,
+  film: string,
+  session: string,
+) {
+  for (const person of ['vera', 'bruno', 'teo']) {
+    const forged = await page.request.post('/api/casa/assistida', {
+      headers: { origin },
+      data: {
+        household,
+        film,
+        session,
+        attendees: ['iara', 'teo'],
+        viewers: [{ person, rating: 10 }, { person: 'teo' }],
+      },
+    })
+    expect(forged.status()).toBe(400)
+  }
+}
+
+async function resolveGroupBeforeChange(
+  page: Page,
+  origin: string,
+  household: string,
+  explore: boolean,
+) {
+  // Only an attending Dono can change the session in a second tab.
+  await page.goto('/perfis')
+  await selectGroup(page, ['Bruno', 'Teo'], explore)
+  await page.locator('ol a').first().click()
+  const current = new URL(page.url()).searchParams
+  const stale = {
+    household,
+    film: current.get('filme')!,
+    session: current.get('sessao')!,
+    attendees: ['bruno', 'teo'],
+  }
+  const resolved = await page.request.post('/api/casa/resolver', {
+    headers: { origin },
+    data: stale,
+  })
+  expect(resolved.ok()).toBe(true)
+  const read = await page.request.post('/api/casa/posicao', {
+    headers: { origin },
+    data: stale,
+  })
+  expect(read.ok()).toBe(true)
+  const { revisions } = await read.json()
+  expect(revisions).toHaveLength(2)
+  return { stale, revisions }
+}
+
+async function rejectStaleGroup(
+  page: Page,
+  origin: string,
+  household: string,
+  remove: boolean,
+) {
+  const { stale, revisions } = await resolveGroupBeforeChange(
+    page,
+    origin,
+    household,
+    remove,
+  )
+  if (remove)
+    await engineRun((engine) =>
+      engine.run(removeHouseholdMember({ household, person: 'teo' }), {
+        owner: 'bruno',
+      }),
+    )
+  else
+    await engineRun((engine) =>
+      engine.run(editSessionAttendees(stale.session, ['bruno', 'iara']), {
+        owner: 'bruno',
+      }),
+    )
+  for (const [action, report] of [
+    ['posicao', { position: 14000, revisions }],
+    ['assistida', { viewers: [{ person: 'bruno' }, { person: 'teo' }] }],
+    ['resolver', { from: 1, sources: true }],
+  ] as const) {
+    const response = await page.request.post('/api/casa/' + action, {
+      headers: { origin },
+      data: { ...stale, ...report },
+    })
+    expect(response.status(), action).toBe(
+      remove && action === 'resolver' ? 401 : 400,
+    )
+  }
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Quem está assistindo?' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir filme' }),
+  ).toHaveCount(0)
+}
+
+async function expectGroupRatings(
+  film: string,
+  iara: number | null,
+  teo: number,
+) {
+  for (const person of ['iara', 'teo', 'bruno', 'vera']) {
+    const { seen } = await engineRun((engine) => engine.run(personView(person)))
+    const records = seen.filter(
+      (s) => s.source === 'Finder TV' && s.film === film,
+    )
+    expect(records.map((r) => r.rating)).toEqual(
+      person === 'iara' ? [iara] : person === 'teo' ? [teo] : [],
+    )
+  }
+}
 
 test('a failed manual switch keeps the working source without handoff', async ({
   page,

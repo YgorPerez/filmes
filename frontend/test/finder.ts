@@ -1,6 +1,13 @@
+import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, vi } from 'vite-plus/test'
 import {
   type TraktConnection,
+  type Engine,
+  tvPosition,
+  createHousehold,
+  setHouseholdLogin,
+  setHouseholdDebrid,
+  removeHouseholdMember,
   makeEngine,
   signIn,
   setProfilePin,
@@ -197,10 +204,10 @@ export function episodeReport(fixture: Fixture) {
       {},
       owner,
     )
-  return { report, engine, target }
+  return { post, report, engine, target }
 }
 
-export function premiumizeFixture(key: string, link: string) {
+function premiumizeFixture(key: string, link: string) {
   const provider = vi.fn<(input: URL, init: RequestInit) => Promise<Response>>(
     async (input, init) => {
       if (
@@ -290,4 +297,153 @@ export function unavailableEpisodes(film: string) {
     },
     { ...next, household: 'other' },
   ]
+}
+
+export async function seriesWithTwoHouses(fixture: Fixture) {
+  const owner = { owner: tvOwner.person }
+  const { household } = await fixture.ok(
+    createHousehold({ name: 'Sala' }),
+    undefined,
+    owner,
+  )
+  const film = 'tt9050701'
+  const first = { season: 1, number: 2, episode: 'tt9050712', completed: true }
+  await fixture.ok(
+    tvPosition({ household: tvCasa }, [tvOwner.person], film, 0, [0], first),
+    undefined,
+    owner,
+  )
+  householdRequests(fixture, '127.0.0.1')
+  sources(...unavailableEpisodes(film), {
+    ...direct,
+    household,
+    film,
+    season: 2,
+    episode: 1,
+  })
+  return { film, household }
+}
+
+export async function premiumizePlayback(fixture: Fixture) {
+  const { api, deviceToken, engine } = await pairedDevice(fixture)
+  const key = 'private-fixture-key'
+  await saveDebrid(engine, 'premiumize', key)
+  const file = {
+    household: tvCasa,
+    film: playback.film,
+    service: 'premiumize',
+    folder: 'folder',
+    file: 'approved',
+    verifiedCrossNetwork: true,
+  }
+  sources(
+    { ...file, service: 'torbox', url: direct.url },
+    { ...file, verifiedCrossNetwork: false },
+    { ...file, file: 'unsafe' },
+    { ...direct, url: 'https://cdn.example/%2570rivate-fixture-key' },
+    file,
+  )
+  const link = 'https://cdn.example/authorized.mp4'
+  const provider = premiumizeFixture(key, link)
+  return { api, deviceToken, engine, provider, key, link }
+}
+
+export function phoneResolutions() {
+  const low = 'https://media.example/480.mp4'
+  sources(
+    { ...direct, resolution: 1080 },
+    { ...direct, resolution: 360, url: 'http://media.example/unsafe' },
+    { ...direct, resolution: 480, url: low },
+    { ...direct, resolution: 1080 },
+    { ...direct, resolution: 9000 },
+    {
+      ...direct,
+      resolution: 2160,
+      service: 'premiumize',
+      verifiedCrossNetwork: true,
+    },
+    { ...direct, resolution: 720, household: 'other' },
+  )
+  return { low }
+}
+
+export async function deviceLogin(fixture: Fixture) {
+  const { engine, api, act } = tvPairingSetup(fixture)
+  const credentials = {
+    identifier: 'sala-bruno',
+    password: 'uma senha da fixture',
+  }
+  await engine.run(
+    setHouseholdLogin(tvCasa, credentials.identifier, credentials.password),
+    { owner: 'bruno' },
+  )
+  return { api, act, credentials }
+}
+
+export function ambiguousEpisode(fixture: Fixture) {
+  const db = new DatabaseSync(fixture.database)
+  try {
+    db.exec(
+      "INSERT INTO episodios VALUES ('tt9999876', 'tt9050703', 2, 1, 'Outra linha', 2017, 30)",
+    )
+  } finally {
+    db.close()
+  }
+  const { report } = episodeReport(fixture)
+  return { report }
+}
+
+export async function protectedPositions(fixture: Fixture) {
+  const pair = await protectedPair(fixture)
+  const { api } = pair
+  const film = 'tt9000102'
+  const attendees = ['bruno', 'iara']
+  const group = (token: string, update = {}) =>
+    api('posicao', token, { film, attendees, ...update })
+  const read = async (token: string) => {
+    const reply = await group(token)
+    expect(reply.status).toBe(200)
+    return (await reply.json()) as { position: number; revisions: number[] }
+  }
+  const locked = async (token: string, revisions: number[]) => {
+    for (const update of [{}, { position: 500, revisions }]) {
+      const reply = await group(token, update)
+      expect(reply.status).toBe(403)
+      expect(await reply.json()).toEqual({ error: 'locked' })
+    }
+    expect((await api('perfis', token)).ok).toBe(true)
+  }
+  return { ...pair, film, read, locked, group }
+}
+
+export async function setFinderPin(
+  engine: Engine,
+  person: string,
+  pin: string | null,
+) {
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const result = await engine.run(setProfilePin(person, pin), {
+    owner: 'bruno',
+  })
+  expect(result.exitCode).toBe(0)
+}
+
+export async function removeIara(engine: Engine) {
+  const result = await engine.run(
+    removeHouseholdMember({ household: tvCasa, person: 'iara' }),
+    { owner: 'bruno' },
+  )
+  expect(result.exitCode).toBe(0)
+}
+
+export async function saveDebrid(
+  engine: Engine,
+  service: 'torbox' | 'premiumize',
+  key: string,
+) {
+  const saved = await engine.run(
+    setHouseholdDebrid({ household: tvCasa, service, key }),
+    { owner: 'bruno' },
+  )
+  expect(saved.exitCode).toBe(0)
 }

@@ -415,7 +415,13 @@ async function showPlayback(
   const context = await playbackContext(run, page.id, viewer)
   if (!page.viewer || !context) return page
   const { members, saved, profile } = context
-  const households = episodeHouseholds(page.id, members, saved?.household)
+  const households = await episodeHouseholds(
+    run,
+    viewer,
+    page.id,
+    members,
+    saved?.household,
+  )
   excludeAmbiguousEpisodes(page, households)
   if (!Object.keys(households).length) return page
   const episodePlayback = { households, profile }

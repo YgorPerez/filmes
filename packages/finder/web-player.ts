@@ -115,6 +115,10 @@ function playbackTracks(
 }
 
 export type FilmPlayerProps = {
+  shared?: {
+    session: string
+    viewers: readonly { person: string; name: string }[]
+  }
   episode?: { episodeId: string; season: number; episode: number; code: string }
   household: string
   person: string
@@ -127,15 +131,11 @@ export type Source = { url: string; next: number; sources: number[] }
 class NoSource extends Error {}
 
 async function post(
-  {
-    household,
-    film,
-    episode,
-  }: Pick<FilmPlayerProps, 'household' | 'film' | 'episode'>,
-  action: string,
+  { household, film, shared, episode, person }: FilmPlayerProps,
+  action: 'resolver' | 'posicao' | 'assistida',
   data: object,
 ) {
-  const response = await fetch('/api/tv/' + action, {
+  const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -145,6 +145,12 @@ async function post(
       season: episode?.season,
       episode: episode?.episode,
       ...data,
+      ...(action === 'posicao' && !shared
+        ? { person }
+        : {
+            session: shared?.session,
+            attendees: shared?.viewers.map((v) => v.person) ?? [person],
+          }),
     }),
     keepalive: action === 'posicao',
   })
@@ -153,20 +159,26 @@ async function post(
   return response
 }
 
-export function watched(video: HTMLVideoElement) {
+function watched(video: HTMLVideoElement) {
   return video.duration > 0 && video.currentTime > video.duration * 0.9
 }
 
-export async function reportViewing(
+async function reportViewing(
   props: FilmPlayerProps,
+  viewers: readonly { person: string }[],
+  index: number,
   day?: string,
   rating?: number,
-): Promise<{ watched: string }> {
+) {
   const response = await post(props, 'assistida', {
-    viewers: [{ person: props.person, rating }],
+    viewers: viewers.map(({ person }, i) => ({
+      person,
+      rating: i === index ? rating : undefined,
+    })),
     day,
   })
-  return (await response.json()) as { watched: string }
+  const { watched } = (await response.json()) as { watched: string }
+  return watched
 }
 
 type Checkpoint = { position: number; revisions: number[]; completed?: boolean }
@@ -196,12 +208,10 @@ function checkpointWriter(
     pending = writing
     try {
       const response = await post(props, 'posicao', {
-        person: props.person,
         position: sample.position,
         completed: props.episode && sample.completed,
         revisions: saved.revisions,
-        checkpoint,
-        previous,
+        ...(props.shared ? {} : { checkpoint, previous }),
       })
       const result = (await response.json()) as Checkpoint
       if (pending !== writing) return
@@ -238,7 +248,7 @@ function useCheckpoint(props: FilmPlayerProps) {
   )
   async function restore() {
     if (write.current) return
-    const saved = await post(props, 'posicao', { person: props.person })
+    const saved = await post(props, 'posicao', {})
     const current = (await saved.json()) as Checkpoint
     position.current = current.position / 1000
     write.current = checkpointWriter(props, current, setFinished)
@@ -274,7 +284,6 @@ function useSource(
     if (failure?.mediaFailed) setSource(undefined)
     try {
       const response = await post(props, 'resolver', {
-        attendees: [props.person],
         from,
         sources: true,
       })
@@ -363,5 +372,51 @@ export function usePlayer(
     track,
     save: pause,
     attach,
+  }
+}
+
+export function useViewing(props: FilmPlayerProps) {
+  const reported = useRef(false)
+  const [day, setDay] = useState<string>()
+  const [index, setIndex] = useState(0)
+  const viewers = props.shared?.viewers ?? [{ person: props.person, name: '' }]
+  const [saving, setSaving] = useState(false)
+  const [retry, setRetry] = useState(false)
+  const [message, setMessage] = useState('')
+  async function record(rating?: number) {
+    setSaving(true)
+    setRetry(false)
+    try {
+      const watched = await reportViewing(props, viewers, index, day, rating)
+      if (props.episode) setMessage('Episódio visto.')
+      else {
+        if (rating) setIndex(index + 1)
+        else setDay(watched)
+        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      }
+    } catch {
+      setRetry(!rating)
+      setMessage(
+        rating
+          ? 'Não foi possível salvar a nota.'
+          : 'Não foi possível registrar a assistida.',
+      )
+    }
+    setSaving(false)
+  }
+  function progress(video: HTMLVideoElement) {
+    if (!reported.current && watched(video)) {
+      reported.current = true
+      void record()
+    }
+  }
+  return {
+    progress,
+    message,
+    retry,
+    record,
+    saving,
+    viewer: day ? viewers[index] : undefined,
+    skip: () => setIndex(index + 1),
   }
 }

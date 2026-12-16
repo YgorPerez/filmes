@@ -688,12 +688,15 @@ await test('a group opens its own recommendations and records one rating per cho
     assert.equal(action, 'assistida')
     assert.deepEqual(body, {
       film: film.id,
-      viewers: [{ person: 'iara', rating: 9 }, { person: 'bruno' }],
+      viewers: [
+        { person: 'iara', rating: 9 },
+        { person: 'bruno', rating: 6 },
+      ],
     })
     return { watched: '2026-11-20' }
   })
   assert.deepEqual((await client.group(attendees)).films, [film])
-  await client.watched(film.id, attendees, { iara: 9 })
+  await client.watched(film.id, attendees, { bruno: 6, iara: 9 })
 })
 
 await test('only an approved receiver gets the TV controls', async () => {
