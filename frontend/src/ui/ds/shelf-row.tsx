@@ -1,4 +1,4 @@
-import { CinemaRow, type RowProps } from '@filmes/finder/screens'
+import { CinemaRow, type RowProps } from '@filmes/finder/posters'
 import { useId, type ReactNode } from 'react'
 import {
   Carousel,

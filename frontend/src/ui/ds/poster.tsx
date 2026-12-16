@@ -1,4 +1,4 @@
-import { PosterArt } from '@filmes/finder/screens'
+import { PosterArt } from '@filmes/finder/posters'
 import { TmdbImage } from './tmdb-image'
 import { coverWordStyle, predictedText } from './nota'
 import { cx } from './cx'

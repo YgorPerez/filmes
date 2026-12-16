@@ -9,7 +9,8 @@ import {
   DeviceEventEmitter,
 } from 'react-native'
 
-import { PosterArt, CinemaRow, FilmIdentity, type Film } from './screens'
+import { PosterArt, CinemaRow } from './posters'
+import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
 import { clockText } from './live'
 
