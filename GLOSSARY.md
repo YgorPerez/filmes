@@ -525,7 +525,7 @@ _Evitar_: rever, revisto
 
 **Posição de reprodução** [`playbackPosition`]:
 
-O ponto em milissegundos onde uma Pessoa parou um filme. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização avança a revisão da Pessoa naquele filme, inclusive ao concluir.
+O ponto em milissegundos onde uma Pessoa parou um filme ou um Episódio. Para uma Série de TV, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização avança a revisão da Pessoa naquele filme, inclusive ao concluir.
 
 **Assistida** [viewing, `viewing`, a view `assistidas`]:
 O Já visto com a data em que a Pessoa viu o filme: o diário, as reviews e o RSS do Letterboxd (Watched Date), o histórico do Trakt, o TV Time e o Simkl com a data de assistido e o Filme escolhido de uma Sessão, no dia da Sessão. watched.csv, ratings.csv, o Já vi do Cartaz, a tela de Notas, as Perguntas par a par, o Declarado e o Relato são Já vistos sem data: contam nos totais de sempre, mas nunca caem num ano nem no calendário. Uma por Pessoa, filme e dia (#609, mapa #586).

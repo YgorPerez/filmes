@@ -28,7 +28,7 @@ import {
 } from '../people/actions.ts'
 import { resolvePerson } from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { num, numOrNull, text } from '../sqlite/row.ts'
+import { numOrNull, text } from '../sqlite/row.ts'
 import {
   Sqlite,
   type Connection,
@@ -109,14 +109,7 @@ export const sendEpisodesToTrakt = (
     )
   })
 
-// What a Pessoa does with her episode history (#513): mark the episodes of a Série de TV she watched (one, a list,
-// or everything up to one), unmark one, and read her Progresso [progress]. A write goes through `DataStore` like a
-// Pessoa's: her history file, the sync of her rows and one commit.
-//
-// Progresso: the furthest watched episode by (season, number), season 0 (the specials), episode 0 of a season (an
-// unaired pilot, #1239) and unnumbered episodes left out, and the episode after it in `episodios`. A show with no
-// next episode is finished (#520 lists it apart); one with only specials watched has not started. Neither is in
-// progress.
+// Progress follows the furthest numbered episode, excluding specials and unaired pilots.
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
@@ -128,19 +121,9 @@ export interface EpisodeJson {
   readonly title: string
 }
 
-/** A show in progress. */
-export interface ShowProgress {
-  readonly show: string
-  readonly title: string
-  readonly last: EpisodeJson
+export interface ShowProgress extends FinishedShow {
   readonly next: EpisodeJson
-  /** Episodes she watched, specials included. */
-  readonly watched: number
-  /** Her latest episode's date. */
-  readonly date: string
 }
-
-/** A show she watched to its last numbered episode (#520). */
 export interface FinishedShow {
   readonly show: string
   readonly title: string
@@ -172,71 +155,53 @@ const episodeJson = (row: Row): EpisodeJson => {
   }
 }
 
-/** The show's episodes in watching order: seasons from 1, numbered from 1
- * (an episode 0 is a pilot or a special, #1239). */
-export const orderedEpisodes = (db: Connection, show: string) =>
-  Effect.map(
-    db.all(
-      `SELECT id, temporada, numero, titulo FROM episodios
-       WHERE serie_id = ? AND temporada > 0 AND numero > 0
-       ORDER BY temporada, numero, id`,
-      show,
-    ),
-    (rows) => rows.map(episodeJson),
+/** One catalogue read per shelf. Episode zero and season zero are specials. */
+export const episodeCatalog = Effect.fnUntraced(function* (
+  db: Connection,
+  shows: string[],
+) {
+  const rows = yield* db.all(
+    `SELECT serie_id, id, temporada, numero, titulo FROM episodios
+     WHERE serie_id IN (SELECT value FROM json_each(?)) AND temporada > 0 AND numero > 0
+     ORDER BY serie_id, temporada, numero, id`,
+    JSON.stringify(shows),
   )
+  const grouped = Map.groupBy(rows, (row) => text(row, 'serie_id'))
+  return (show: string) => (grouped.get(show) ?? []).map(episodeJson)
+})
 
-const showProgress = (db: Connection, slug: string, row: Row) =>
-  Effect.gen(function* () {
+export const orderedEpisodes = (db: Connection, show: string) =>
+  Effect.map(episodeCatalog(db, [show]), (read) => read(show))
+
+const progressIn = Effect.fnUntraced(function* (db: Connection, slug: string) {
+  const rows = yield* db.all(
+    `SELECT v.serie_id, ${displayTitleSql('f')} AS titulo, json_group_array(v.episodio_id) AS vistos, max(v.data) AS data
+     FROM episodios_vistos v JOIN filmes f ON f.id = v.serie_id
+     WHERE v.pessoa = ? GROUP BY v.serie_id ORDER BY data DESC, v.serie_id`,
+    slug,
+  )
+  const catalog = yield* episodeCatalog(
+    db,
+    rows.map((r) => text(r, 'serie_id')),
+  )
+  const shows: ShowProgress[] = []
+  const finished: FinishedShow[] = []
+  for (const row of rows) {
     const show = text(row, 'serie_id')
-    const seen = new Set(
-      (yield* db.all(
-        'SELECT episodio_id FROM episodios_vistos WHERE pessoa = ? AND serie_id = ?',
-        slug,
-        show,
-      )).map((r) => text(r, 'episodio_id')),
-    )
-    const episodes = yield* orderedEpisodes(db, show)
+    const seen = new Set(JSON.parse(text(row, 'vistos')) as string[])
+    const episodes = catalog(show)
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
-    const last = episodes[at]
-    if (at === -1 || last === undefined) return null
-    const base = {
-      show,
-      title: text(row, 'titulo'),
-      last,
-      watched: num(row, 'vistos'),
-      date: text(row, 'data'),
-    }
-    const next = episodes[at + 1]
-    return next === undefined
-      ? ({ ...base, finished: true } as const)
-      : ({ ...base, next, finished: false } as const)
-  })
-
-const progressIn = (db: Connection, slug: string) =>
-  Effect.gen(function* () {
-    const rows = yield* db.all(
-      `SELECT v.serie_id, ${displayTitleSql('f')} AS titulo, count(*) AS vistos, max(v.data) AS data
-       FROM episodios_vistos v JOIN filmes f ON f.id = v.serie_id
-       WHERE v.pessoa = ? GROUP BY v.serie_id ORDER BY data DESC, v.serie_id`,
-      slug,
-    )
-    const read = yield* Effect.forEach(rows, (row) =>
-      showProgress(db, slug, row),
-    )
-    const shows: ShowProgress[] = []
-    const finished: FinishedShow[] = []
-    for (const show of read) {
-      if (show === null) continue
-      if (show.finished) {
-        const { finished: _, ...rest } = show
-        finished.push(rest)
-      } else {
-        const { finished: _, ...rest } = show
-        shows.push(rest)
-      }
-    }
-    return { shows, finished }
-  })
+    if (at < 0) continue
+    const last = episodes[at],
+      next = episodes[at + 1]
+    const title = text(row, 'titulo'),
+      date = text(row, 'data')
+    const base = { show, title, last, watched: seen.size, date }
+    if (next) shows.push({ ...base, next })
+    else finished.push(base)
+  }
+  return { shows, finished }
+})
 
 /** Her shows in progress, each with the next episode. */
 export const progress = (input: {
@@ -300,22 +265,18 @@ export interface MarkEpisodesResult {
   readonly progress: ShowProgress | null
 }
 
-const showTitle = (db: Connection, show: string) =>
-  Effect.flatMap(
-    db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
-      show,
-    ),
-    (row) =>
-      row === undefined
-        ? Effect.fail(
-            engineError(
-              'unknown_target',
-              `'${show}' não é uma Série de TV do Catálogo`,
-            ),
-          )
-        : Effect.succeed(text(row, 'titulo')),
+const showTitle = Effect.fnUntraced(function* (db: Connection, show: string) {
+  const row = yield* db.get(
+    `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+    show,
   )
+  if (!row)
+    return yield* engineError(
+      'unknown_target',
+      `'${show}' não é uma Série de TV do Catálogo`,
+    )
+  return text(row, 'titulo')
+})
 
 const allEpisodes = (db: Connection, show: string) =>
   Effect.map(

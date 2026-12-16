@@ -1,4 +1,8 @@
-import { episodeHouseholds, hasFilmSource } from './households'
+import {
+  episodeAvailability,
+  episodeHouseholds,
+  hasFilmSource,
+} from './households'
 import {
   contentNotes,
   type ContentNotes,
@@ -387,36 +391,7 @@ function excludeAmbiguousEpisodes(
   }
 }
 
-async function showPlayback(
-  run: Engine['run'],
-  page: FilmPage,
-  viewer: string,
-) {
-  const owner = { owner: viewer }
-  const houses = await run(listHouseholds({}), owner)
-  if (!page.viewer || houses.exitCode !== 0) return page
-  const households = episodeHouseholds(page.id, houses.output.households)
-  excludeAmbiguousEpisodes(page, households)
-  if (!Object.keys(households).length) return page
-  const audio = await run(audioProfile({ person: viewer }), owner)
-  if (audio.exitCode !== 0) return page
-  const episodePlayback = { households, profile: audio.output.profile }
-  return { ...page, viewer: { ...page.viewer, episodePlayback } }
-}
-
-function playableHousehold(
-  houses: readonly { household: string }[],
-  film: string,
-  saved?: string,
-) {
-  const available = houses.filter((h) => hasFilmSource(h.household, film))
-  return (
-    available.find((h) => h.household === saved)?.household ??
-    available[0]?.household
-  )
-}
-
-async function filmPlayback(run: Engine['run'], id: string, viewer: string) {
+async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   const owner = { owner: viewer }
   const [saved, houses, audio] = await Promise.all([
     run(playbackPosition(id), owner),
@@ -424,19 +399,48 @@ async function filmPlayback(run: Engine['run'], id: string, viewer: string) {
     run(audioProfile({ person: viewer }), owner),
   ])
   if (houses.exitCode !== 0 || saved.exitCode !== 0 || audio.exitCode !== 0)
-    return undefined
-  const household = playableHousehold(
-    houses.output.households,
-    id,
-    saved.output?.household,
+    return
+  return {
+    members: houses.output.households,
+    profile: audio.output.profile,
+    saved: saved.output,
+  }
+}
+
+async function showPlayback(
+  run: Engine['run'],
+  page: FilmPage,
+  viewer: string,
+) {
+  const context = await playbackContext(run, page.id, viewer)
+  if (!page.viewer || !context) return page
+  const { members, saved, profile } = context
+  const households = await episodeHouseholds(
+    run,
+    viewer,
+    page.id,
+    members,
+    saved?.household,
   )
-  return household
-    ? {
-        household,
-        position: saved.output?.position ?? 0,
-        profile: audio.output.profile,
-      }
-    : undefined
+  excludeAmbiguousEpisodes(page, households)
+  if (!Object.keys(households).length) return page
+  const episodePlayback = { households, profile }
+  return { ...page, viewer: { ...page.viewer, episodePlayback } }
+}
+
+async function filmPlayback(run: Engine['run'], id: string, viewer: string) {
+  const context = await playbackContext(run, id, viewer)
+  if (!context) return
+  const { members, saved, profile } = context
+  const available = members.filter((h) => hasFilmSource(h.household, id))
+  const house =
+    available.find((h) => h.household === saved?.household) ?? available[0]
+  if (house)
+    return {
+      household: house.household,
+      position: saved?.position ?? 0,
+      profile,
+    }
 }
 
 /** The page for the app: the process's engine, the logged-in Dono or
@@ -1299,9 +1303,11 @@ const appShelf = () => showShelfFromEngine(appEngine())
 /** Her shows for the app. */
 export async function appUnfinishedFilms(owner: string) {
   if (!process.env.FILMES_PLAYBACK_SOURCES) return []
-  const result = await appEngine().run(unfinishedFilms, { owner })
+  const result = await appEngine().run(unfinishedFilms(episodeAvailability()), {
+    owner,
+  })
   return result.exitCode === 0
-    ? result.output.filter((f) => hasFilmSource(f.household, f.id))
+    ? result.output.filter((f) => f.episode || hasFilmSource(f.household, f.id))
     : []
 }
 

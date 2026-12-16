@@ -21,18 +21,19 @@ class ViewingControlsTest {
     private val app = RuntimeEnvironment.getApplication()
     private val reports = mutableListOf<JSONObject>()
     private val positions = mutableListOf<Int>()
-    private val history = mutableListOf<JSONObject>()
+    private val completions = mutableListOf<Boolean>()
     private lateinit var controls: ViewingControls
 
     private fun replay(player: LivePlayer, episode: EpisodePlayback? = null) {
+        val checkpoint = PlaybackCheckpoint(JSONObject("""{"position":0,"revisions":[0]}"""))
         controls = ViewingControls({ completed ->
             val current = requireNotNull(controls.player)
             if (episode == null) {
                 positions.add(if (completed) 0 else current.currentPosition)
             } else {
-                episode.watched(current.currentPosition, current.duration, completed)?.let {
-                    history.add(it)
-                    episode.reportFinished(true)
+                checkpoint.save(episode.sample(current.currentPosition), completed) {
+                    completions.add(it.getBoolean("completed"))
+                    it
                 }
             }
         }, { reports.add(controls.state()) })
@@ -103,9 +104,9 @@ class ViewingControlsTest {
         }
     }
 
-    @Test fun localEpisodeReplayRewindsEvenWithPlayIntentAndKeepsOneHistoryEntry() {
-        val episode = EpisodePlayback(JSONObject("""{"film":"tt9050701",
-            "attendees":["bruno"],"episode":{"episode":"tt9050713"}}"""))
+    @Test fun localEpisodeReplayReopensThePausedEpisodeBeforeCompletingAgain() {
+        val episode = EpisodePlayback(JSONObject("""{"film":"tt9050701","household":"casa",
+            "attendees":["bruno"],"episode":{"episode":"tt9050713","season":2,"number":1}}"""))
         val media = ExoPlayer.Builder(app).build()
         try {
             media.setMediaSource(SilenceMediaSource(60_000_000))
@@ -117,7 +118,7 @@ class ViewingControlsTest {
             assertFalse(media.playWhenReady)
             controls.complete()
             assertEquals("idle", controls.state().getString("type"))
-            assertEquals(1, history.size)
+            assertEquals(listOf(true, false, true), completions)
             controls.prepared = null
             controls.playPauseButton(app).performClick()
             assertFalse(media.playWhenReady)

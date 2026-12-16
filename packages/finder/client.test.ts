@@ -951,6 +951,16 @@ await test('late download completion cannot replace a newer playback handoff', a
   assert.deepEqual(shown, ['library'])
 })
 
+await test('Continue watching names an episode even before the first second of a new season', async () => {
+  const { resumeLabel } = await import('./live.ts')
+  const item = { title: 'Estação Norte', episode: { code: 'T2E1' } }
+  assert.equal(resumeLabel({ ...item, position: 0 }), 'Estação Norte · T2E1')
+  assert.equal(
+    resumeLabel({ ...item, position: 23000 }),
+    'Estação Norte · T2E1 · 0:23',
+  )
+})
+
 await test('Back, background and inactivity each leave administration once, while foreground keeps it open', async () => {
   const { administrationExit } = await import('./client.ts')
   for (const reason of ['back', 'background', 'timeout'] as const) {

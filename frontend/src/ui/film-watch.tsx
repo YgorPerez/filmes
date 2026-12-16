@@ -200,7 +200,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
         start={props.position}
         episode={props.episode?.code}
       />
-      <ViewingPrompt viewing={viewing} />
+      {player.finished ? (
+        <p role="status">Episódio visto.</p>
+      ) : (
+        <ViewingPrompt viewing={viewing} />
+      )}
     </div>
   )
 }

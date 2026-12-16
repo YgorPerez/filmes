@@ -1,4 +1,4 @@
-import { clockText } from '@filmes/finder/live'
+import { resumeLabel } from '@filmes/finder/live'
 import { AppLink } from './ds/button'
 import { setupSkipSubmit } from '#/content/people-mutations'
 import {
@@ -46,7 +46,7 @@ import { ValidatedForm, useHydrated } from './post-form'
 import { InlineIcon, Icon as DsIcon } from './ds/icons'
 import { TmdbImage } from './ds/tmdb-image'
 import { BusyLabel } from './ds/button'
-import { filmPath } from '#/content/paths'
+import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
 import { PosterCard, PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
@@ -1408,7 +1408,12 @@ function LatestOrNone({ home }: { home: HomeData }) {
 }
 
 type HomeProps = {
-  unfinished?: readonly { id: string; title: string; position: number }[]
+  unfinished?: readonly {
+    id: string
+    title: string
+    position: number
+    episode?: { episode: string; code: string }
+  }[]
   home: HomeData
   shelves?: Promise<HomeShelves> | HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
@@ -1459,10 +1464,14 @@ function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
         {unfinished.map((film) => (
           <AppLink
             key={film.id}
-            href={filmPath(film.id)}
+            href={
+              film.episode
+                ? titlePath(film.id, 'show') + '#' + film.episode.episode
+                : filmPath(film.id)
+            }
             className={buttonClass({ variant: 'secondary' })}
           >
-            {film.title} · {clockText(film.position)}
+            {resumeLabel(film)}
           </AppLink>
         ))}
       </div>

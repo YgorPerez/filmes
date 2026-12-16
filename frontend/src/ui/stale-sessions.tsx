@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 import { FilmPlayer } from './film-watch'
 import { AppLink, Button, BusyLabel } from './ds/button'
@@ -583,9 +584,7 @@ function EpisodeRow({
   episode,
   seen,
   mark,
-  playing,
-  select,
-  page,
+  ...playback
 }: {
   episode: PageEpisode
   seen: boolean
@@ -596,8 +595,12 @@ function EpisodeRow({
   mark: 'next' | 'later' | null
   page: FilmPage
 }) {
+  const { page } = playback
   return (
-    <li className="border-b border-line py-2 last:border-b-0">
+    <li
+      id={episode.episode}
+      className="border-b border-line py-2 last:border-b-0"
+    >
       <div className="flex min-h-11 items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2">
@@ -630,12 +633,7 @@ function EpisodeRow({
           </RowMenu>
         )}
       </div>
-      <EpisodePlayback
-        episode={episode}
-        page={page}
-        playing={playing}
-        select={select}
-      />
+      <EpisodePlayback episode={episode} {...playback} />
     </li>
   )
 }
@@ -663,7 +661,7 @@ function EpisodePlayback({
       person={page.viewer.person}
       position={0}
       profile={playback.profile}
-      episode={{ season, episode: number, code }}
+      episode={{ season, episode: number, code, episodeId: episode.episode }}
     />
   ) : (
     <Button variant="secondary" onClick={select}>
@@ -689,6 +687,7 @@ export function ShowSeasons({
 }) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(progress?.watched ?? [])
+  const resume = useEpisodeHash()
   const order = page.seasons.flatMap((s) => s.episodes.map((e) => e.episode))
   const after = progress?.next ? order.indexOf(progress.next.episode) : -1
   return (
@@ -714,6 +713,7 @@ export function ShowSeasons({
       )}
       <FinderEpisodePicker
         key={page.id}
+        resume={resume}
         seasons={page.seasons}
         season={(number, children) => (
           <div key={number} className="flex flex-col gap-1">
@@ -734,5 +734,18 @@ export function ShowSeasons({
         )}
       />
     </section>
+  )
+}
+
+function subscribeEpisode(change: () => void) {
+  window.addEventListener('hashchange', change)
+  return () => window.removeEventListener('hashchange', change)
+}
+
+function useEpisodeHash() {
+  return useSyncExternalStore(
+    subscribeEpisode,
+    () => window.location.hash.slice(1),
+    () => '',
   )
 }
