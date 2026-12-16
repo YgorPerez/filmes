@@ -471,7 +471,7 @@ export function Catalog({
                           ? Math.min(width * 0.52, tv ? width * 0.235 : 265)
                           : tv
                             ? Math.min(width * 0.143, 202)
-                            : Math.min(width * 0.31, 152),
+                            : Math.max(132, Math.min(width * 0.31, 152)),
                         padding: 3,
                         borderRadius: 11,
                         borderWidth: 3,
