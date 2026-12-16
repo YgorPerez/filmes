@@ -82,7 +82,7 @@ class ViewingControlsTest {
         val media = ExoPlayer.Builder(app).build()
         try {
             controls = ViewingControls({}, { reports.add(controls.state()) })
-            val ready = { controls.episodeReady { LivePlayer(media, "tt9050701", 1) } }
+            val ready = { controls.episodeReady { LivePlayer(media, "tt9050701", 1, 2) } }
             media.play()
             val first = requireNotNull(ready())
             val stale = controls.state().put("type", "pause")
@@ -92,6 +92,7 @@ class ViewingControlsTest {
             ready()
             assertSame(first, controls.player)
             val resumed = controls.state()
+            assertEquals(2, resumed.getInt("source"))
             assertTrue(resumed.getLong("sample") > stale.getLong("sample"))
             controls.receive(stale)
             assertTrue(media.playWhenReady)

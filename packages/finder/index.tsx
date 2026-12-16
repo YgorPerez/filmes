@@ -7,7 +7,7 @@ import {
   type Discovery,
 } from './discovery'
 import {
-  clockText,
+  playbackStatus,
   liveController,
   playbackButtons,
   type RemoteFrame,
@@ -206,10 +206,7 @@ function PhoneRemote({
       )}
       {frame.type === 'state' && (
         <>
-          <Text style={label}>
-            {frame.playing ? 'Em reprodução' : 'Em pausa'} ·{' '}
-            {clockText(frame.position)} / {clockText(frame.duration)}
-          </Text>
+          <Text style={label}>{playbackStatus(frame)}</Text>
           {playbackButtons(frame, remote).map(({ label: title, run }) =>
             action(title, run),
           )}
@@ -839,7 +836,7 @@ function Finder() {
               attendees: participants,
               target: screen.target,
               episode,
-              playbackProfile: episode ? viewers[0].playbackProfile : undefined,
+              playbackProfile: viewers[0].playbackProfile,
               film: id,
               resume:
                 playback &&

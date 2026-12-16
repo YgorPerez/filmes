@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.media.MediaPlayer
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -18,16 +19,17 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
 import java.util.concurrent.Executors
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 /** A viewing owns the approvals. Replacing the prepared media keeps that viewing. */
-class ViewingActivity : Activity() {
+open class ViewingActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
     private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
     private val films by lazy { session.getJSONArray("films") }
     private val store by lazy { FinderStore(this) }
-    private val token by lazy { store.deviceToken() }
+    internal open val token: String? by lazy { store.deviceToken() }
     private val requests by lazy { FinderRequests(LiveSocket.http, store) }
     private val socket by lazy { LiveSocket(store, ::receive) }
     private val controllers = mutableMapOf<String, String>()
@@ -36,11 +38,43 @@ class ViewingActivity : Activity() {
     private var episodeView: PlayerView? = null
     private lateinit var status: TextView
     private lateinit var access: Button
+    private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>)
+    private var prepared: Source? = null
+    private var resolution = 0
     private var generation = 0
     private val ready = ReadyPlayer()
-    private val controls = ViewingControls(::savePosition, ::report)
+    private val controls = ViewingControls(::savePosition) {
+        remember()
+        report()
+    }
     private var connected = false
     private var episode: EpisodePlayback? = null
+    private lateinit var sourceButton: Button
+    private var choices = emptyList<Int>()
+    private var active = 0
+    private var position = 0
+    private var playing = true
+    private var titleId = ""
+    private val plan by lazy { session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) } }
+
+    private fun chooseSource() {
+        val alternatives = choices.filter { it != active }
+        if (alternatives.isEmpty()) return resolve(titleId, 0)
+        AlertDialog.Builder(this).setTitle("Trocar fonte")
+            .setItems(alternatives.map { "Fonte $it" }.toTypedArray()) { _, index ->
+                resolve(titleId, alternatives[index] - 1)
+            }.show()
+    }
+
+    private fun remember() {
+        val current = controls.player ?: return
+        val selection = episode
+        if (selection != null) selection.remember(current)
+        else {
+            position = current.currentPosition
+            playing = current.isPlaying
+        }
+    }
 
     private fun playDownload(phone: PhoneVideo, person: String, film: String, previous: Download? = null) {
         fun startLocal() {
@@ -53,8 +87,13 @@ class ViewingActivity : Activity() {
                 } ?: return
             }
             val file = store.localFile(person, current.id) ?: return finish()
-            if (current.show != null) phone.onCompleted = { playDownload(phone, person, film, current) }
-            preparePhone(phone, JSONObject().put("url", file.absolutePath), 0)
+            status.visibility = View.GONE
+            phone.prepare(JSONObject().put("url", file.absolutePath), 0, complete = {
+                if (current.show != null) playDownload(phone, person, film, current)
+            }) {
+                status.text = "Não foi possível reproduzir o filme baixado."
+                status.visibility = View.VISIBLE
+            }
         }
         if (token == null) startLocal()
         else worker.execute {
@@ -79,26 +118,33 @@ class ViewingActivity : Activity() {
                 hide(WindowInsetsCompat.Type.systemBars())
             }
             val film = session.getString("film")
-            if (!offline && session.has("episode")) {
-                video = VideoView(this)
-                setContentView(FrameLayout(this).apply {
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                    addView(video)
-                    addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-                })
-                play(film)
+            val phone = if (!offline && session.has("episode")) null else PhoneVideo(this) { phone ->
+                if (controls.prepared != null) {
+                    if (phone.isPlaying) controls.replay()
+                    position = phone.currentPosition.coerceAtLeast(0)
+                    playing = phone.isPlaying
+                }
+            }
+            video = phone ?: VideoView(this)
+            val layout = phone?.screen { choice ->
+                if (!offline && choice != phone.resolution && phone.canSwitch) resolve(film, 0, choice)
+            } ?: FrameLayout(this).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                addView(video)
+            }
+            layout.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            setContentView(layout)
+            if (offline) {
+                playDownload(requireNotNull(phone), session.getString("person"), film)
                 return
             }
-            val phone = PhoneVideo(this)
-            video = phone
-            val screen = phone.screen { choice ->
-                if (!offline && choice != phone.resolution && phone.canSwitch) play(film, choice)
+            sourceButton = Button(this).apply {
+                isAllCaps = false
+                setOnClickListener { chooseSource() }
             }
-            screen.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            setContentView(screen)
-            if (offline) {
-                playDownload(phone, session.getString("person"), film)
-            } else play(film, session.optJSONObject("resume")?.optInt("resolution"))
+            if (phone != null) phone.addSourceButton(sourceButton)
+            else layout.addView(sourceButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+            play(film)
             return
         }
         val layout = LinearLayout(this).apply {
@@ -123,6 +169,7 @@ class ViewingActivity : Activity() {
         actions.addView(playPause)
         playPause.requestFocus()
         button("+10 s") { seek(10000) }
+        sourceButton = button("Fonte") { chooseSource() }.apply { visibility = View.GONE }
         button("Trocar filme") {
             val titles = Array(films.length()) { films.getJSONObject(it).getString("title") }
             AlertDialog.Builder(this).setTitle("Escolha outro filme").setItems(titles) { _, i ->
@@ -157,10 +204,11 @@ class ViewingActivity : Activity() {
         socket.connect(requireNotNull(token), hello.toString())
     }
 
+    internal fun state(): JSONObject =
+        if (generation == 0) ready.state() else controls.state()
+
     private fun report() {
-        if (!connected) return
-        val frame = if (generation == 0) ready.state() else controls.state()
-        socket.send(frame.toString())
+        if (connected) socket.send(state().toString())
     }
 
     private fun decision(id: String, approve: Boolean) {
@@ -185,7 +233,7 @@ class ViewingActivity : Activity() {
         controllers.clear()
     }
 
-    private fun receive(frame: JSONObject) {
+    internal fun receive(frame: JSONObject) {
         val id = frame.optString("controller")
         when (frame.getString("type")) {
             "hosting" -> {
@@ -252,106 +300,190 @@ class ViewingActivity : Activity() {
         }
     }
 
-    private fun preparePhone(phone: PhoneVideo, source: JSONObject, position: Int) {
-        status.visibility = View.GONE
-        phone.prepare(source, position) {
-            status.visibility = View.VISIBLE
-            status.text = "Não foi possível reproduzir o filme."
-        }
-    }
-
-    private fun play(id: String, choice: Int? = null) {
+    private fun play(id: String) {
         savePosition()
+        titleId = id
+        controls.prepared = null
+        val resume = if (video is PhoneVideo) session.optJSONObject("resume") else null
+        position = resume?.optInt("position") ?: 0
+        playing = true
+        active = 0
+        choices = emptyList()
         episode = if (session.has("episode") && id == session.optString("film")) EpisodePlayback(session) else null
-        resolve(id, 0, choice)
+        resolve(id, 0, resume?.optInt("resolution")?.takeIf { it > 0 })
     }
 
-    private fun resolve(id: String, from: Int, choice: Int?) {
-        val selection = episode
-        val version = ++generation
-        val phone = if (selection == null) video as? PhoneVideo else null
+    private fun resolve(id: String, from: Int, choice: Int? = null) {
+        val request = ++resolution
+        val phone = video as? PhoneVideo
         val target = phone?.switchTarget
-        val switching = target != null
-        if (!switching) {
-            controls.prepared = null
-            releaseEpisode()
-            video.stopPlayback()
-            video.visibility = if (selection == null) View.VISIBLE else View.GONE
-            report()
+        sourceButton.visibility = View.GONE
+        if (controls.prepared == null) {
+            stopSource()
             status.visibility = View.VISIBLE
-            status.text = selection?.title ?: "Preparando o filme…"
+            status.text = episode?.title ?: "Preparando o filme…"
         }
-        val body = selection?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
+        val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
+            .put("from", from)
+        body.put("sources", true)
         if (phone != null) {
             body.put("qualities", true)
-            if (choice != null && choice > 0) body.put("resolution", choice)
+            if (choice != null) body.put("resolution", choice)
         }
+        requestSource(body) { response ->
+            if (isFinishing || isDestroyed || request != resolution) return@requestSource
+            if (target != null && phone.switchTarget != target) return@requestSource
+            val source = response?.let { runCatching { parseSource(it) }.getOrNull() }
+                ?.takeIf { it.next > from }
+            if (source != null) {
+                remember()
+                load(id, source, if (controls.prepared != null) prepared else null)
+            } else {
+                if (controls.prepared == null) {
+                    if (choice != null) return@requestSource resolve(id, 0)
+                    active = 0
+                    status.text = if (episode == null) "Não foi possível reproduzir o filme."
+                        else "Não foi possível reproduzir o episódio."
+                    sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
+                } else unavailable()
+                sourceButton.visibility = if (controls.prepared == null || choices.size > 1) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    private fun parseSource(response: JSONObject): Source {
+        val url = response.getString("url")
+        val next = response.getInt("next")
+        val values = if (response.has("sources")) response.getJSONArray("sources") else null
+        val numbers = if (values == null) listOf(next) else List(values.length()) { values.getInt(it) }
+        require(url.toHttpUrlOrNull() != null && next in numbers && numbers.all { it > 0 })
+        return Source(response, url, next, numbers)
+    }
+
+    private fun unavailable() {
+        Toast.makeText(this, "Fonte indisponível.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun completePlayback() {
+        // A pending source choice belongs to this run, not to a later replay.
+        ++resolution
+        if (choices.size > 1) sourceButton.visibility = View.VISIBLE
+        controls.complete()
+    }
+
+    private fun stopSource() {
+        ++generation
+        controls.prepared = null
+        prepared = null
+        releaseEpisode()
+        video.stopPlayback()
+        video.visibility = if (episode == null) View.VISIBLE else View.GONE
+        report()
+    }
+
+    private fun load(id: String, source: Source, previous: Source?) {
+        val phone = video as? PhoneVideo
+        if (controls.prepared != null) {
+            if (phone == null) stopSource()
+            else {
+                ++generation
+                controls.prepared = null
+            }
+        }
+        val version = generation
+        val next = source.next
+        choices = source.choices
+        // Prepared media can still fail before rendering a single frame.
+        var rollback = previous.takeIf { phone == null }
+        fun failed() {
+            if (version != generation) return
+            ++resolution
+            val restore = rollback
+            controls.prepared = null
+            main.post {
+                if (version != generation || isFinishing || isDestroyed) return@post
+                if (restore == null) resolve(id, next)
+                else {
+                    unavailable()
+                    stopSource()
+                    load(id, restore, null)
+                }
+            }
+        }
+        fun ready(current: LivePlayer, actual: Source = source) {
+            prepared = actual
+            active = actual.next
+            sourceButton.text = "Fonte $active · Trocar"
+            if (choices.size > 1) sourceButton.visibility = View.VISIBLE
+            controls.prepared = current
+            if (!isTelevision()) status.visibility = View.GONE
+            main.postDelayed(object : Runnable {
+                override fun run() {
+                    if (controls.prepared !== current) return
+                    remember()
+                    recordEpisode()
+                    main.postDelayed(this, 1000)
+                }
+            }, 1000)
+        }
+        val selection = episode
+        if (selection != null) {
+            playEpisode(selection, id, version, source, { ready(it) }, ::failed) { rollback = null }
+            return
+        }
+        if (phone != null) {
+            phone.prepare(source.data, position, playing, { data, media ->
+                if (version != generation) return@prepare
+                val actual = parseSource(data)
+                choices = actual.choices
+                runCatching { plan?.applyTo(media) }
+                ready(LivePlayer(media, id, version, actual.next), actual)
+            }, ::completePlayback, {
+                ++resolution
+                controls.prepared = null
+                sourceButton.visibility = View.GONE
+            }, ::failed)
+            return
+        }
+        video.setOnErrorListener { _, _, _ ->
+            failed()
+            true
+        }
+        video.setOnPreparedListener { media ->
+            if (version != generation) return@setOnPreparedListener
+            runCatching { plan?.applyTo(media) }
+            media.setOnInfoListener { _, what, _ ->
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) rollback = null
+                false
+            }
+            ready(LivePlayer(media, id, version, next))
+            status.text = (0 until films.length()).map { films.getJSONObject(it) }
+                .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
+            (application as FinderApplication).reactNativeHost.reactInstanceManager
+                .currentReactContext?.emitDeviceEvent("FinderPlaying", id)
+            media.setOnSeekCompleteListener {
+                if (version != generation) return@setOnSeekCompleteListener
+                remember()
+                if (controls.player?.isPlaying == false) savePosition()
+                report()
+            }
+            video.setOnCompletionListener {
+                if (version == generation) completePlayback()
+            }
+            if (position == 0) report()
+        }
+        video.setVideoPath(source.url)
+        if (position > 0) video.seekTo(position)
+        if (playing) video.start()
+    }
+
+    internal open fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
         worker.execute {
             val source = runCatching {
                 requests.resolve(requireNotNull(token), body)
             }.getOrNull()
-            main.post {
-                if (isFinishing || isDestroyed || version != generation) return@post
-                if (switching && phone.switchTarget != target) return@post
-                val url = source?.optString("url")
-                if (source == null || url.isNullOrBlank()) {
-                    if (switching) {
-                        Toast.makeText(this, "Qualidade indisponível.", Toast.LENGTH_SHORT).show()
-                        return@post
-                    }
-                    if (choice != null && choice > 0) return@post play(id)
-                    status.text = if (selection != null) "Episódio indisponível. Escolha outro episódio."
-                        else "Filme indisponível. Escolha outro filme."
-                    return@post
-                }
-                if (selection != null) {
-                    playEpisode(selection, id, version, url) {
-                        val next = source.optInt("next")
-                        if (next > from) resolve(id, next, null)
-                        else {
-                            releaseEpisode()
-                            status.visibility = View.VISIBLE
-                            status.text = "Não foi possível reproduzir o episódio."
-                            report()
-                        }
-                    }
-                    return@post
-                }
-                if (phone != null) {
-                    preparePhone(phone, source, session.optJSONObject("resume")?.optInt("position") ?: 0)
-                    return@post
-                }
-                video.setOnErrorListener { _, _, _ ->
-                    if (version != generation) return@setOnErrorListener true
-                    controls.prepared = null
-                    status.visibility = View.VISIBLE
-                    status.text = "Não foi possível reproduzir o filme."
-                    report()
-                    true
-                }
-                video.setOnPreparedListener { media ->
-                    if (version != generation) return@setOnPreparedListener
-                    controls.prepared = LivePlayer(media, id, version)
-                    status.text = (0 until films.length()).map { films.getJSONObject(it) }
-                        .firstOrNull { it.getString("id") == id }?.getString("title") ?: id
-                    media.setOnSeekCompleteListener {
-                        if (!video.isPlaying) savePosition()
-                        report()
-                    }
-                    video.setOnCompletionListener {
-                        if (version != generation) return@setOnCompletionListener
-                        controls.complete()
-                    }
-                    video.start()
-                    if (isTelevision()) {
-                        (application as FinderApplication).reactNativeHost.reactInstanceManager
-                            .currentReactContext?.emitDeviceEvent("FinderPlaying", id)
-                    }
-                    report()
-                }
-                video.setVideoPath(url)
-            }
+            main.post { done(source) }
         }
     }
 
@@ -382,44 +514,41 @@ class ViewingActivity : Activity() {
     }
 
     private fun playEpisode(
-        selection: EpisodePlayback, id: String, version: Int, url: String,
-        fallback: () -> Unit
+        selection: EpisodePlayback, id: String, version: Int, source: Source, ready: (LivePlayer) -> Unit,
+        fallback: () -> Unit, rendered: () -> Unit
     ) {
         val view = selection.plan.episodeView(this)
         val media = view.createEpisodePlayer()
         episodeView = view
         (video.parent as FrameLayout).addView(view, 0, FrameLayout.LayoutParams(-1, -1))
         media.addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                if (episodeView === view) rendered()
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 if (episodeView === view) selection.plan.selectTracks(media, tracks)
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 if (episodeView !== view) return
-                controls.prepared = null
-                selection.remember(media)
+                remember()
                 fallback()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (episodeView !== view) return
                 if (state == Player.STATE_ENDED) {
-                    controls.complete()
+                    completePlayback()
                 } else if (state == Player.STATE_READY) {
-                    val current = controls.episodeReady { LivePlayer(media, id, version) } ?: return
-                    if (!isTelevision()) status.visibility = View.GONE
-                    main.post(object : Runnable {
-                        override fun run() {
-                            if (controls.prepared !== current) return
-                            recordEpisode()
-                            main.postDelayed(this, 1000)
-                        }
-                    })
+                    val current = controls.episodeReady { LivePlayer(media, id, version, source.next) } ?: return
+                    ready(current)
+                    recordEpisode()
                     report()
                 }
             }
         })
-        selection.open(media, url)
+        selection.open(media, source.url)
         media.prepare()
     }
 

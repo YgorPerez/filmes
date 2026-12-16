@@ -158,7 +158,11 @@ function playback(m: Frame) {
   if (m.type === 'ready') return { type: 'ready', generation, sample }
   if (m.type === 'state') return playingState(m)
 }
+const sourceNumber = (value: unknown) =>
+  integer(value) && value > 0 ? value : undefined
+
 function playingState({
+  source,
   film,
   playing,
   position,
@@ -171,6 +175,7 @@ function playingState({
   if (![position, duration].every(integer)) return
   return {
     type: 'state',
+    source: sourceNumber(source),
     film,
     playing,
     position,

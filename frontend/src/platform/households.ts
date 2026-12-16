@@ -1476,11 +1476,7 @@ function fileLink(data: unknown, file: string, key: string) {
   return object(match) ? directLink(match.link, key) : null
 }
 
-async function premiumize(
-  source: PlaybackSource,
-  key: string,
-  signal: AbortSignal,
-) {
+function providerFile(source: PlaybackSource, key: string) {
   const { folder, file } = source
   if (
     typeof folder !== 'string' ||
@@ -1490,6 +1486,13 @@ async function premiumize(
     folder.includes(key)
   )
     return null
+  return { folder, file, key }
+}
+
+async function premiumize(
+  { folder, file, key }: NonNullable<ReturnType<typeof providerFile>>,
+  signal: AbortSignal,
+) {
   const endpoint = new URL('https://www.premiumize.me/api/folder/list')
   endpoint.searchParams.set('id', folder)
   try {
@@ -1606,27 +1609,14 @@ function authorizedSource(
     source.verifiedCrossNetwork === true &&
     credential?.service === 'premiumize'
   )
-    return { key: credential.key }
+    return providerFile(source, credential.key)
   return null
 }
 
-function playbackQualities(
-  options: PlaybackSource[],
-  credential: PlaybackCredential,
-) {
-  const qualities = new Set<number>()
-  for (const source of options) {
-    if (
-      validResolution(source.resolution) &&
-      authorizedSource(source, credential)
-    )
-      qualities.add(source.resolution)
-  }
-  return [...qualities]
-}
-
-const sameService = (credential: PlaybackCredential, key: string) =>
-  credential?.service === 'premiumize' && credential.key === key
+const sameService = (
+  credential: { service: string; key: string } | null,
+  key: string,
+) => credential?.service === 'premiumize' && credential.key === key
 
 const validDownloadQuality = (
   quality: unknown,
@@ -1660,16 +1650,11 @@ async function resolvePlayback(
   const options = sourcesForQuality(sources, quality)
   const { resolution } = body
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
-  const choices =
-    body.qualities === true
-      ? playbackQualities(options, access.output)
-      : undefined
+  const choices = playbackChoices(options, access.output)
   return nextSource(
-    options,
-    from,
-    access.output,
-    resolution,
     choices,
+    from,
+    playbackSelection(choices, body, resolution),
     async (key) => {
       const current = await authorizePlayback()
       if (current.exitCode !== 0) return playbackDenied(current.output.error)
@@ -1690,43 +1675,71 @@ function playbackDenied({ code, reason }: { code: string; reason?: string }) {
 const validResolution = (value: unknown): value is number =>
   validOffset(value) && value > 0 && value <= 8640
 
-async function nextSource(
+function playbackChoices(
   options: PlaybackSource[],
-  from: number,
   credential: PlaybackCredential,
+) {
+  return options.flatMap((source, index) => {
+    const authorized = authorizedSource(source, credential)
+    return authorized
+      ? [{ authorized, next: index + 1, resolution: source.resolution }]
+      : []
+  })
+}
+
+type PlaybackChoices = ReturnType<typeof playbackChoices>
+
+function playbackSelection(
+  choices: PlaybackChoices,
+  body: Record<string, unknown>,
   resolution: number | undefined,
-  qualities: number[] | undefined,
+) {
+  const heights = choices
+    .map((choice) => choice.resolution)
+    .filter(validResolution)
+  return {
+    resolution,
+    sources:
+      body.sources === true ? choices.map((choice) => choice.next) : undefined,
+    qualities: body.qualities === true ? [...new Set(heights)] : undefined,
+  }
+}
+
+async function nextSource(
+  choices: PlaybackChoices,
+  from: number,
+  { resolution, sources, qualities }: ReturnType<typeof playbackSelection>,
   revalidate: (key: string) => Promise<Response | null>,
 ) {
   const signal = AbortSignal.timeout(8000)
-  for (const [offset, source] of options.slice(from).entries()) {
-    if (resolution !== undefined && source.resolution !== resolution) continue
-    const authorized = authorizedSource(source, credential)
-    if (!authorized) continue
-    let url: string | null | undefined = authorized.url
-    if (authorized.key !== undefined) {
+  const candidates = choices.filter(
+    (choice) =>
+      choice.next > from &&
+      (resolution === undefined || choice.resolution === resolution),
+  )
+  for (const source of candidates) {
+    const { authorized } = source
+    let url: string | null
+    if ('key' in authorized) {
       if (signal.aborted) continue
-      url = await premiumize(source, authorized.key, signal)
+      url = await premiumize(authorized, signal)
       // A provider round trip can outlive the grant or a service change.
       const denied = await revalidate(authorized.key)
       if (denied) return denied
-    }
-    if (url) return playbackResponse(url, from + offset + 1, source, qualities)
+    } else url = authorized.url
+    if (url)
+      return response({
+        url,
+        next: source.next,
+        sources,
+        qualities,
+        resolution:
+          qualities && validResolution(source.resolution)
+            ? source.resolution
+            : undefined,
+      })
   }
   return response({ error: 'no_source' }, 404)
-}
-
-function playbackResponse(
-  url: string,
-  next: number,
-  source: PlaybackSource,
-  qualities: number[] | undefined,
-) {
-  if (!qualities) return response({ url, next })
-  const resolution = validResolution(source.resolution)
-    ? source.resolution
-    : undefined
-  return response({ url, next, qualities, resolution })
 }
 
 type Play = (

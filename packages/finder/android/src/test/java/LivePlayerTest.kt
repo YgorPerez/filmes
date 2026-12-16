@@ -31,7 +31,8 @@ class LivePlayerTest {
         media.setDataSource(source)
         media.prepare()
         var now = 0L
-        val player = LivePlayer(media, "tt9000102", 1) { now }
+        val player = LivePlayer(media, "tt9000102", 1, source = 3) { now }
+        assertEquals(3, player.state().getInt("source"))
         val play = player.state().put("type", "play")
         player.applyCommand(play)
         assertTrue(media.isPlaying)
