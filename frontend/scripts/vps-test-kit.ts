@@ -5,7 +5,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fakeFrontend, fakeVps } from './fake-vps.ts'
-import type { DataRepo, SocialPart, StoreStep } from './deploy-plan.ts'
+import type {
+  DataRepo,
+  MediaFusionStores,
+  SocialPart,
+  StoreStep,
+} from './deploy-plan.ts'
 import { publish, rollback, social, store } from './vps.ts'
 
 export const SHA_1 = 'aaaaaaa'
@@ -30,11 +35,22 @@ export function aVps() {
     publish: (
       sha: string,
       dataRepo?: DataRepo,
-      { pushed = true }: { pushed?: boolean } = {},
+      {
+        pushed = true,
+        mediafusion,
+      }: { pushed?: boolean; mediafusion?: MediaFusionStores } = {},
     ) => {
       const frontend = fakeFrontend(sha)
       if (pushed) vps.push(sha, frontend)
-      publish({ frontend, sha, dataRepo, vps: vps.vps, paths: vps.paths, say })
+      publish({
+        frontend,
+        sha,
+        dataRepo,
+        mediafusion,
+        vps: vps.vps,
+        paths: vps.paths,
+        say,
+      })
     },
     rollback: (sha?: string) =>
       rollback({ sha, vps: vps.vps, paths: vps.paths, say }),
