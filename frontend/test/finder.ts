@@ -623,3 +623,15 @@ export async function episodeResolver(fixture: Fixture) {
     ).json()
   return { resolve, first, last }
 }
+
+export async function saveNextPosition(
+  f: Fixture,
+  token: string,
+  show: string,
+) {
+  const both = ['iara', 'bruno']
+  const next = { episode: 'tt9050714', season: 2, number: 2 }
+  const saved = await f.ok(tvPosition(token, both, show, 23000, [0, 0], next))
+  const read = tvPosition(token, both, show, undefined, undefined, next)
+  return async () => expect(await f.ok(read)).toEqual(saved)
+}

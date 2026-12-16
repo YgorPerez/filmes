@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import {
+  createHousehold,
   editSessionAttendees,
   removeHouseholdMember,
   pairTv,
@@ -1154,9 +1155,33 @@ async function closeGroupFilm(
   }
 }
 
+async function preferOtherHouseholdForNextEpisode() {
+  const { household } = await engineRun((engine) =>
+    engine.run(createHousehold({ name: 'Outra sala', members: ['iara'] }), {
+      owner: 'bruno',
+    }),
+  )
+  const target = { episode: 'tt9050733', season: 2, number: 1 }
+  const access = { household }
+  const owner = { owner: 'bruno' }
+  const { revisions } = await engineRun((engine) =>
+    engine.run(
+      tvPosition(access, ['bruno'], 'tt9050703', undefined, undefined, target),
+      owner,
+    ),
+  )
+  await engineRun((engine) =>
+    engine.run(
+      tvPosition(access, ['bruno'], 'tt9050703', 23000, revisions, target),
+      owner,
+    ),
+  )
+}
+
 test('episode countdown cancels, then advances once across seasons on replay', async ({
   page,
 }, info) => {
+  await preferOtherHouseholdForNextEpisode()
   await loginAsBruno(page)
   await page.clock.install()
   await page.goto('/serie/tt9050703')
@@ -1196,14 +1221,22 @@ test('episode countdown cancels, then advances once across seasons on replay', a
   })
   await expect(page.getByText('Episódio visto.')).toBeVisible()
   await expect(cancel).toHaveCount(0)
-  expect(requests).toEqual([1])
+  expect(requests).toEqual([
+    ['resolver', 'casa-do-bruno'],
+    ['posicao', 'casa-do-bruno'],
+    ['posicao', 'casa-do-bruno'],
+  ])
 })
 
 function playbackRequestsForNext(page: Page) {
-  const requests: number[] = []
+  const requests: string[][] = []
   page.on('request', (r) => {
-    if (r.url().endsWith('/api/tv/resolver'))
-      requests.push(r.postDataJSON().episode)
+    const action = r.url().split('/').at(-1)
+    if (
+      (action === 'resolver' || action === 'posicao') &&
+      r.postDataJSON().episodeId === 'tt9050733'
+    )
+      requests.push([action, r.postDataJSON().household])
   })
   return requests
 }

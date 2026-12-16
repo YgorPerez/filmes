@@ -15,6 +15,7 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
         ? [
             { film: id, season: 1, episode: 2 },
             { film: id, season: 2, episode: 1 },
+            { film: id, season: 2, episode: 1, household: 'outra-sala' },
           ]
         : [{ film: id }],
     )

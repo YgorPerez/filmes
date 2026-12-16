@@ -54,6 +54,7 @@ import {
   householdRequests,
   tvPairingSetup,
   pairedDevice,
+  saveNextPosition,
   protectedPair,
   playback,
   direct,
@@ -2696,8 +2697,10 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
   const wrong = await report(['iara'], deviceToken, 'tt9000301')
   expect(wrong.status).toBe(400)
   expect(await series('iara')).toBeUndefined()
-  expect((await report(['iara', 'bruno'])).status).toBe(200)
-  expect((await report(['iara', 'bruno'])).status).toBe(200)
+  const checkPosition = await saveNextPosition(fixture, deviceToken, show)
+  for (let i = 0; i < 2; i++)
+    expect((await report(['iara', 'bruno'])).status).toBe(200)
+  await checkPosition()
   for (const person of ['iara', 'bruno'])
     expect(await series(person)).toMatchObject({
       watched: 1,

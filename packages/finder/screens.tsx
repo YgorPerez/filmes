@@ -168,10 +168,11 @@ export function EpisodePicker<T extends { episode: string }>({
     item: T,
     playing: boolean,
     select: () => void,
-    advance: (id: string) => void,
+    advance: (id: string, household: string) => void,
+    household?: string,
   ) => ReactNode
 }) {
-  const [selected, select] = useState<string>()
+  const [selected, select] = useState<{ id: string; household?: string }>()
 
   return seasons.map(({ number, episodes }) =>
     season(
@@ -179,9 +180,10 @@ export function EpisodePicker<T extends { episode: string }>({
       episodes.map((item) =>
         row(
           item,
-          (selected ?? resume) === item.episode,
-          () => select(item.episode),
-          select,
+          (selected?.id ?? resume) === item.episode,
+          () => select({ id: item.episode }),
+          (id, household) => select({ id, household }),
+          selected?.id === item.episode ? selected.household : undefined,
         ),
       ),
     ),

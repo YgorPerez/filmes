@@ -585,16 +585,11 @@ function EpisodeRow({
   seen,
   mark,
   ...playback
-}: {
-  episode: PageEpisode
+}: EpisodePlaybackProps & {
   seen: boolean
-  playing: boolean
-  select: () => void
-  advance: (id: string) => void
   /** The next episode's "Marcar até aqui" in sight, a later one's in the
    * ⋯, or none (one she watched, or no viewer). */
   mark: 'next' | 'later' | null
-  page: FilmPage
 }) {
   const { page } = playback
   return (
@@ -639,27 +634,26 @@ function EpisodeRow({
   )
 }
 
-function EpisodePlayback({
-  episode,
-  page,
-  playing,
-  select,
-  advance,
-}: {
+type EpisodePlaybackProps = {
   episode: PageEpisode
   page: FilmPage
   playing: boolean
   select: () => void
-  advance: (id: string) => void
-}) {
-  const playback = page.viewer?.episodePlayback
+  advance: (id: string, household: string) => void
+  currentHousehold?: string
+}
+
+function EpisodePlayback(props: EpisodePlaybackProps) {
+  const { episode, page, playing, select, advance } = props
+  if (!page.viewer?.episodePlayback) return null
+  const playback = page.viewer.episodePlayback
   const { season, number, code } = episode
-  const household = playback?.households[`${season}:${number}`]
-  if (!household || !page.viewer || !playback || !season || !number || !code)
-    return null
+  const household =
+    props.currentHousehold ?? playback.households[`${season}:${number}`]
+  if (!household || !season || !number || !code) return null
   return playing ? (
     <FilmPlayer
-      advance={advance}
+      advance={(id) => advance(id, household)}
       household={household}
       film={page.id}
       person={page.viewer.person}
@@ -725,13 +719,14 @@ export function ShowSeasons({
             <ul aria-label={SHOW_SEASONS.season(number)}>{children}</ul>
           </div>
         )}
-        row={(episode, playing, select, advance) => (
+        row={(episode, playing, select, advance, household) => (
           <EpisodeRow
             key={episode.episode}
             episode={episode}
             playing={playing}
             select={select}
             advance={advance}
+            currentHousehold={household}
             seen={watched.has(episode.episode)}
             mark={markOf(order.indexOf(episode.episode), after)}
             page={page}

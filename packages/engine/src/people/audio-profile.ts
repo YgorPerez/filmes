@@ -51,6 +51,7 @@ const isOneOf = <T extends string>(
 /** Checks the complete profile sent by a screen or TV client. */
 export const checkPlaybackProfile = (
   value: unknown,
+  defaultAutoplay = DEFAULT_AUDIO_PROFILE.autoplay,
 ): PlaybackProfile | string => {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return 'informe um perfil de reprodução'
@@ -61,7 +62,7 @@ export const checkPlaybackProfile = (
     return `idioma de áudio alternativo inválido (use ${AUDIO_LANGUAGES.join(', ')})`
   if (!isOneOf(AUDIO_LANGUAGES, profile['subtitleLanguage']))
     return `idioma de legenda inválido (use ${AUDIO_LANGUAGES.join(', ')})`
-  const { autoplay = true } = profile
+  const { autoplay = defaultAutoplay } = profile
   if (typeof autoplay !== 'boolean')
     return 'a reprodução automática deve ser sim ou não'
   if (typeof profile['subtitlesOnlyWhenAudioDiffers'] !== 'boolean')

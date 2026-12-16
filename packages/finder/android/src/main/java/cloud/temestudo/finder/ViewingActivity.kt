@@ -90,7 +90,7 @@ open class ViewingActivity : Activity() {
         val next = library.filter { it.show == current.show &&
             (it.season > current.season || it.season == current.season && it.number > current.number) }
             .minWithOrNull(compareBy({ it.season }, { it.number })) ?: return
-        nextEpisode.show("T${next.season}E${next.number}", store.autoplay(person)) {
+        nextEpisode.show("T${next.season}E${next.number}", !paused && store.autoplay(person)) {
             if (!ended) playDownload(phone, person, next.id)
         }
     }
@@ -175,7 +175,7 @@ open class ViewingActivity : Activity() {
             actions.addView(this)
         }
         button("−10 s") { seek(-10000) }
-        val playPause = controls.playPauseButton(this)
+        val playPause = controls.playPauseButton(this, nextEpisode::clear)
         actions.addView(playPause)
         playPause.requestFocus()
         button("+10 s") { seek(10000) }
@@ -327,10 +327,21 @@ open class ViewingActivity : Activity() {
         return episode != null && current.duration > 0 && current.currentPosition * 10L >= current.duration * 9L
     }
 
+    // Accessed on the serial worker, after all writes for the previous episode.
+    private val pendingHistory = mutableListOf<JSONObject>()
+
+    private fun retryHistory() {
+        pendingHistory.removeAll { body ->
+            !revoked && runCatching { requests.save("episodio-visto", requireNotNull(token), body) }.getOrDefault(false)
+        }
+    }
+
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             main.post {
-                if (ended || episode == null) return@post
+                if (ended) return@post
+                worker.execute(::retryHistory)
+                if (episode == null) return@post
                 val current = checkpoint ?: return@post
                 if (controls.player != null) savePosition()
                 else worker.execute {
@@ -344,6 +355,11 @@ open class ViewingActivity : Activity() {
     private fun play(id: String) {
         if (ended) return
         savePosition()
+        checkpoint?.let { previous ->
+            worker.execute {
+                previous.pendingHistory()?.let { pendingHistory.add(it) }
+            }
+        }
         titleId = id
         controls.prepared = null
         checkpoint = null
@@ -551,6 +567,7 @@ open class ViewingActivity : Activity() {
                 }
                 done(source)
             }
+            if (source != null) retryHistory()
         }
     }
 
@@ -620,13 +637,19 @@ open class ViewingActivity : Activity() {
                         events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED))) savePosition()
             }
 
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (!ended && episodeView === view && reason == Player.DISCONTINUITY_REASON_SEEK)
+                    nextEpisode.clear()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (ended || episodeView !== view) return
+                if (state == Player.STATE_BUFFERING) nextEpisode.clear()
                 if (state == Player.STATE_ENDED) {
                     if (controls.player == null) return
                     completePlayback()
                     val next = source.data.optJSONObject("nextEpisode") ?: return
-                    val autoplay = session.getJSONObject("playbackProfile").optBoolean("autoplay", true)
+                    val autoplay = !paused && session.getJSONObject("playbackProfile").optBoolean("autoplay", true)
                     nextEpisode.show(next.getString("code"), autoplay) {
                         if (!ended && episodeView === view) {
                             session.put("episode", next)
