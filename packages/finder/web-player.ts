@@ -2,6 +2,15 @@ import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
 import { browserStorage, readMaxQuality } from './settings'
+import {
+  closeLocal,
+  findLocalService,
+  motorInstallers,
+  openLocal,
+  TorrentUnavailable,
+  type LocalService,
+  type LocalTorrent,
+} from './local-service'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -167,6 +176,9 @@ export type Source = {
   url: string
   next: number
   sources: number[]
+  /** Played through the engine on this computer: the media element asks it
+   * with CORS, so the engine sees this site's origin. */
+  local?: boolean
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -369,8 +381,11 @@ function useSource(
     message?: string
     links?: ReturnType<typeof playbackLinks>
     torrents?: Torrent[]
+    /** No engine here: the Motor's installers for this computer. */
+    installers?: ReturnType<typeof motorInstallers>
   }>()
   const [pending, setPending] = useState(false)
+  const engine = useLocalEngine(props)
   async function play(from: number, mediaFailed = false) {
     if (pending) return
     if (mediaFailed && source?.manualFallback) {
@@ -385,28 +400,23 @@ function useSource(
     setFailure(undefined)
     if (failure?.mediaFailed) setSource(undefined)
     try {
-      const response = await post(props, 'resolver', {
-        from,
-        sources: true,
-        audio: props.profile.preferredAudioLanguage,
-        maxResolution: readMaxQuality(browserStorage()),
-        browser: true,
-        successor: props.episode ? true : undefined,
-      })
-      const next = (await response.json()) as Source
+      const next = await engine.resolve(from)
       await restore()
       remember()
       setSource(next)
     } catch (error) {
-      if (error instanceof TorrentOnly)
+      if (error instanceof TorrentOnly) {
+        const installers = motorInstallers()
         setFailure({
           mediaFailed,
-          message:
-            'Sem Real-Debrid na Casa, este título toca por torrent no app.',
+          message: installers.length
+            ? 'Sem Real-Debrid na Casa, este título toca por torrent. Instale o Motor do filmes neste computador e toque em Assistir de novo, ou abra no app.'
+            : 'Sem Real-Debrid na Casa, este título toca por torrent no app.',
           links: [appLink(playbackTarget(props))],
           torrents: error.torrents,
+          installers,
         })
-      else if (error instanceof NoSource && mediaFailed && source)
+      } else if (error instanceof NoSource && mediaFailed && source)
         setFailure({
           mediaFailed,
           links: playbackLinks(playbackTarget(props), source.url),
@@ -415,13 +425,15 @@ function useSource(
         setFailure({
           mediaFailed,
           message:
-            error instanceof PlaybackProblem
-              ? error.message
-              : error instanceof NoSource
-                ? from
-                  ? 'Nenhuma outra fonte disponível.'
-                  : 'Nenhuma fonte disponível para este título.'
-                : 'Não foi possível buscar a fonte. Tente novamente.',
+            error instanceof TorrentUnavailable
+              ? 'Nenhum torrent deste título respondeu. Tente de novo em instantes.'
+              : error instanceof PlaybackProblem
+                ? error.message
+                : error instanceof NoSource
+                  ? from
+                    ? 'Nenhuma outra fonte disponível.'
+                    : 'Nenhuma fonte disponível para este título.'
+                  : 'Não foi possível buscar a fonte. Tente novamente.',
         })
     }
     setPending(false)
@@ -437,6 +449,82 @@ function useSource(
     }
   }, [props.resumeNow])
   return { source, pending, failure, play }
+}
+
+/** How many torrents a play tries before giving up: each one without peers
+ * or metadata takes the engine a while. */
+const TORRENT_TRIES = 3
+
+/** The torrent engine on this computer (#1938), once a Casa without
+ * Real-Debrid needs it: the server picks the torrent, the engine plays it,
+ * and the torrent is dropped when another replaces it or the player closes. */
+function useLocalEngine(props: FilmPlayerProps) {
+  const service = useRef<LocalService | null>(null)
+  const opened = useRef<{ torrent: LocalTorrent }>(null)
+  useEffect(
+    () => () => {
+      if (service.current && opened.current)
+        closeLocal(service.current, opened.current)
+    },
+    [],
+  )
+  /** The source to play from `from` on: through the engine once the Casa
+   * turned out to play only torrents and this computer has one, else from the
+   * server, as the browser plays it. */
+  async function resolve(from: number): Promise<Source> {
+    if (!service.current) {
+      try {
+        const response = await post(props, 'resolver', {
+          from,
+          sources: true,
+          audio: props.profile.preferredAudioLanguage,
+          maxResolution: readMaxQuality(browserStorage()),
+          browser: true,
+          successor: props.episode ? true : undefined,
+        })
+        return (await response.json()) as Source
+      } catch (error) {
+        if (!(error instanceof TorrentOnly)) throw error
+        service.current = await findLocalService()
+        if (!service.current) throw error
+      }
+    }
+    return playTorrent(service.current, from)
+  }
+  async function playTorrent(
+    local: LocalService,
+    from: number,
+  ): Promise<Source> {
+    let after = from
+    for (let tries = 0; ; tries++) {
+      const response = await post(props, 'resolver', {
+        from: after,
+        sources: true,
+        torrents: true,
+        audio: props.profile.preferredAudioLanguage,
+        maxResolution: readMaxQuality(browserStorage()),
+        successor: props.episode ? true : undefined,
+      })
+      const chosen = (await response.json()) as Omit<Source, 'url'> & {
+        torrent: LocalTorrent
+      }
+      try {
+        const url = await openLocal(local, { torrent: chosen.torrent })
+        if (opened.current) closeLocal(local, opened.current)
+        opened.current = { torrent: chosen.torrent }
+        const { next, sources, nextEpisode } = chosen
+        return { next, sources, nextEpisode, url, local: true }
+      } catch (error) {
+        if (
+          !(error instanceof TorrentUnavailable) ||
+          tries + 1 >= TORRENT_TRIES
+        )
+          throw error
+        after = chosen.next
+      }
+    }
+  }
+  return { resolve }
 }
 
 export function usePlayer(

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 import {
   createHousehold,
@@ -1540,3 +1541,111 @@ async function startFilm(page: Page, start: Locator) {
     .toBeGreaterThan(0)
   return video
 }
+
+/** A Casa without Real-Debrid as the server answers it: the ranked torrents
+ * to a browser, the chosen one to a device with its own engine (the
+ * resolver's side is in engine.test.ts; its addons are on the network). */
+async function torrentOnlyCasa(page: Page) {
+  const hash = '08ada5a7a6183aae1e09d831df6748d566095a10'
+  const trackers = ['udp://tracker.example:1337/announce']
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as { torrents?: boolean }
+    if (body.torrents)
+      return route.fulfill({
+        json: {
+          torrent: { infoHash: hash, fileIdx: 0, trackers },
+          next: 1,
+          sources: [48],
+        },
+      })
+    return route.fulfill({
+      status: 422,
+      json: {
+        error: 'torrent_only',
+        torrents: [
+          {
+            next: 1,
+            magnet: 'magnet:?xt=urn:btih:' + hash,
+            resolution: 1080,
+            seeds: 30,
+            audio: ['pt-BR'],
+            filename: 'As.Horas.Lentas.2021.1080p.mkv',
+          },
+        ],
+      },
+    })
+  })
+  return { hash, trackers }
+}
+
+test('without Real-Debrid, the web plays a torrent through the engine on this computer, or says how to install it', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const { hash, trackers } = await torrentOnlyCasa(page)
+  let engine = false
+  const created: unknown[] = []
+  const origins: (string | null)[] = []
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, async (route) => {
+    const url = new URL(route.request().url())
+    const cors = { 'access-control-allow-origin': new URL(page.url()).origin }
+    if (!engine || url.port !== '11471') return route.abort('connectionrefused')
+    if (url.pathname === '/filmes')
+      return route.fulfill({
+        headers: cors,
+        json: { service: 'filmes-motor', version: '0.1.0', ready: true },
+      })
+    if (url.pathname === `/${hash}/create`) {
+      created.push(route.request().postDataJSON())
+      return route.fulfill({
+        headers: cors,
+        json: { files: [{ name: 'As.Horas.Lentas.2021.webm' }] },
+      })
+    }
+    if (url.pathname === `/${hash}/0`) {
+      origins.push(await route.request().headerValue('origin'))
+      const clip = readFileSync(new URL('fixture.webm', import.meta.url))
+      return route.fulfill({
+        headers: { ...cors, 'content-type': 'video/webm' },
+        body: clip,
+      })
+    }
+    return route.fulfill({ headers: cors, json: {} })
+  })
+
+  await page.goto('/filme/tt9000104')
+  const start = page.getByRole('button', { name: 'Assistir filme' })
+  await reactHydrated(start)
+  await start.click()
+  await expect(
+    page.getByText(/Instale o Motor do filmes neste computador/),
+  ).toBeVisible()
+  // Playwright's desktop Chrome says Windows: its installer alone.
+  await expect(
+    page.getByRole('link', { name: 'Baixar para Windows' }),
+  ).toHaveAttribute(
+    'href',
+    /\/releases\/download\/motor-v[\d.]+\/filmes-motor-windows-amd64\.msi$/,
+  )
+  await expect(page.getByRole('link', { name: /Linux/ })).toHaveCount(0)
+  await snap(page, info, 'install-motor')
+
+  engine = true
+  await page.getByRole('button', { name: 'Assistir filme' }).click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  expect(created).toEqual([
+    {
+      torrent: { infoHash: hash },
+      peerSearch: {
+        sources: ['tracker:' + trackers[0], 'dht:' + hash],
+        min: 40,
+        max: 150,
+      },
+      guessFileIdx: false,
+    },
+  ])
+  expect(origins[0]).toBe(new URL(page.url()).origin)
+})
