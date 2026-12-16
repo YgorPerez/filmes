@@ -57,11 +57,15 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         finally { spec.clearPassword() }
     }
 
-    // Only upgraded libraries without a verifier may ask Finder for first enrollment.
+    // A recovery credential confirms a PIN even after removal. It is never a device grant.
     fun enrollmentToken(person: String): String? = synchronized(DownloadStore.lock) {
         val flags = preferences.read(2)?.let(::JSONObject)
-        if (flags?.has(person) == true && flags.opt(person) != true) return null
-        deviceToken()?.takeIf { member(person) && person in downloads.profiles() }
+        if (person !in downloads.profiles()) return null
+        when (val flag = flags?.opt(person)) {
+            is String -> flag
+            true, null -> deviceToken()?.takeIf { member(person) }
+            else -> null
+        }
     }
 
     fun enrollLocal(token: String, person: String, pin: String): Boolean {
@@ -106,19 +110,22 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         check(deviceToken() == token && bearer(token) == sent)
         val profiles = response.getJSONArray("profiles")
         val members = JSONObject()
-        val autoplay = preferences.read(4)?.let(::JSONObject) ?: JSONObject()
+        val playback = preferences.read(4)?.let(::JSONObject) ?: JSONObject()
         val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
         for (i in 0 until profiles.length()) {
             val profile = profiles.getJSONObject(i)
             val person = profile.getString("person")
             members.put(person, profile.optString("membership"))
-            autoplay.put(person, profile.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
+            profile.optJSONObject("playbackProfile")?.let { playback.put(person, it) }
+            val key = profile.opt("recovery") as? String
             if (profile.optBoolean("locked")) proofs.remove(person)
             if (!profile.optBoolean("locked") && person !in proofs) flags.put(person, false)
-            else if (flags.optJSONObject(person) == null) flags.put(person, true)
+            else if (flags.optJSONObject(person) == null) {
+                flags.put(person, key?.takeIf { it.startsWith("local.") } ?: true)
+            }
         }
         proofs.keys.removeAll { !members.has(it) }
-        preferences.write(4, autoplay.toString())
+        preferences.write(4, playback.toString())
         preferences.write(3, members.toString())
         stopRevoked()
         val jobs = downloads.jobs()
@@ -126,7 +133,15 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         preferences.write(2, flags.toString())
     }
 
-    fun autoplay(person: String) = preferences.read(4)?.let(::JSONObject)?.optBoolean(person, true) ?: true
+    private fun playback(person: String) = preferences.read(4)?.let(::JSONObject)?.opt(person)
+    fun autoplay(person: String) = when (val value = playback(person)) {
+        is Boolean -> value
+        is JSONObject -> value.optBoolean("autoplay", true)
+        else -> true
+    }
+
+    fun localPlan(person: String) = if (locked(person)) null
+        else (playback(person) as? JSONObject)?.let(FinderPlaybackPlan::of)
 
     fun locked(person: String) = synchronized(DownloadStore.lock) {
         expireProofs()

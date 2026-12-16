@@ -112,6 +112,7 @@ export function DiscoveryFilters({
     text: string,
     action: () => void,
     selected: boolean,
+    state?: 'include' | 'exclude' | 'none',
   ) => ReactNode
   found?: Option[]
 }) {
@@ -171,17 +172,15 @@ export function DiscoveryFilters({
       if (!options.has(v)) options.set(v, v)
     for (const [value, label] of options) {
       if (filters.grupo && key === 'nota' && value === '6') continue
-      const prefix = included.includes(value)
-        ? '✓ '
-        : excluded.includes(value)
-          ? 'Sem '
-          : ''
+      const on = included.includes(value)
+      const off = excluded.includes(value)
       buttons.push(
         button(
           key + ':' + value,
-          prefix + label,
+          label,
           () => change(pick(filters, group, value)),
-          !!prefix,
+          on || off,
+          exclude ? (on ? 'include' : off ? 'exclude' : 'none') : undefined,
         ),
       )
     }

@@ -40,9 +40,13 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val (status, data) = response
         if (status !in 200..299) return response
         if (action == "perfis") {
-            store.rememberLocks(token, bearer, JSONObject(data))
+            val roster = JSONObject(data)
+            store.rememberLocks(token, bearer, roster)
             runCatching { sync(token) }
             if (store.deviceToken() != token) return 401 to ""
+            val profiles = roster.getJSONArray("profiles")
+            for (i in 0 until profiles.length()) profiles.getJSONObject(i).remove("recovery")
+            return status to roster.toString()
         }
         if (action != "desbloquear") return response
         val input = JSONObject(requireNotNull(body))
@@ -59,8 +63,17 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val token = store.enrollmentToken(person) ?: return store.unlockLocal(person, pin)
         if (!pin.matches(Regex("[0-9]{4}"))) return false
         val body = JSONObject().put("person", person).put("pin", pin)
-        val (status, data) = send("desbloquear", token, store.bearer(token), body.toString())
-        if (status !in 200..299 || (JSONObject(data).opt("unlock") as? String).isNullOrBlank()) return false
+        if (token.startsWith("local.") && token.count { it == '.' } == 2) {
+            val request = Request.Builder().url("$ORIGIN/api/tv/desbloquear")
+                .header("Authorization", "Bearer $token")
+                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+            client.newCall(request).execute().use {
+                if (!it.isSuccessful || !JSONObject(it.body!!.string()).optBoolean("confirmed")) return false
+            }
+        } else {
+            val (status, data) = send("desbloquear", token, store.bearer(token), body.toString())
+            if (status !in 200..299 || (JSONObject(data).opt("unlock") as? String).isNullOrBlank()) return false
+        }
         return store.enrollLocal(token, person, pin)
     }
 

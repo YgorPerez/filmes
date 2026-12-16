@@ -34,6 +34,12 @@ class SourceTest {
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        lateinit var params: android.app.PictureInPictureParams
+        override fun enterPictureInPictureMode(value: android.app.PictureInPictureParams): Boolean {
+            params = value
+            return true
+        }
+        override fun setPictureInPictureParams(value: android.app.PictureInPictureParams) { params = value }
         var historyOffline = true
         val posts = mutableListOf<Pair<String, JSONObject>>()
         override val requests by lazy {
@@ -198,7 +204,8 @@ class SourceTest {
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
-        phone.answer(source(1).put("nextEpisode", JSONObject("""{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}""")))
+        assertTrue(phone.request.getBoolean("qualities"))
+        phone.answer(source(1).put("resolution",720).put("qualities",org.json.JSONArray("[720,480]")).put("nextEpisode", JSONObject("""{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}""")))
         val view = screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single()
         val media = view.player as androidx.media3.exoplayer.ExoPlayer
         // Drain real Media3 callbacks without playing through to the next-episode countdown.
@@ -210,6 +217,14 @@ class SourceTest {
             main.poll(remaining.inWholeMilliseconds.coerceAtLeast(1))
             main.idle()
         }
+        assertFalse(media.playWhenReady)
+        val quality = screen.allViews.filterIsInstance<Button>().single { it.text == "Qualidade · 720p" }
+        quality.performClick()
+        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1)
+        assertEquals(480, phone.request.getInt("resolution"))
+        assertEquals("tt9050713", phone.request.getString("episodeId"))
+        phone.answer(null)
+        assertSame(media, view.player)
         assertFalse(media.playWhenReady)
         val actual = phone.state()
         assertEquals("state", actual.getString("type"))
@@ -242,6 +257,33 @@ class SourceTest {
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
         assertEquals("iara", phone.request.getString("chooser"))
+    }
+
+    @Config(shadows = [PausedEpisode::class, PlayerEvents::class])
+    @Test fun floatingActionsControlTheActiveEpisodeAcrossQualityChanges() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
+        openEpisode()
+        fun prepare(n: Int, height: Int): Player {
+            phone.answer(source(n).put("resolution", height).put("qualities", org.json.JSONArray("[720,480]")))
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            return screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
+        }
+        val first = prepare(1, 720)
+        screen.allViews.filterIsInstance<Button>().single { it.text == "Qualidade · 720p" }.performClick()
+        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1)
+        val current = prepare(2, 480)
+        assertNotSame(first, current)
+        assertFalse(current.playWhenReady)
+        screen.allViews.filterIsInstance<Button>().single { it.text == "Janela flutuante" }.performClick()
+        phone.onPictureInPictureModeChanged(true, phone.resources.configuration)
+        for (playing in listOf(true, false)) {
+            phone.params.actions.single().actionIntent.send()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(playing, current.playWhenReady)
+        }
+        phone.onPictureInPictureModeChanged(false, phone.resources.configuration)
+        phone.finish()
     }
 
     private fun finishEpisode(paused: Boolean = false): Player.Listener {
@@ -297,6 +339,7 @@ class SourceTest {
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
         drain()
         assertTrue(phone.posts.last().second.getBoolean("completed"))
+        assertTrue(phone.state().getBoolean("countdown"))
         main.idleFor(java.time.Duration.ofSeconds(10))
         drain()
         assertEquals("tt9050714", phone.request.getString("episodeId"))

@@ -43,16 +43,19 @@ function GroupFields({
   )
 }
 
-export function WebProfilePicker<T extends { person: string; name: string }>({
+export function WebProfilePicker<
+  T extends { person: string; name: string; locked?: boolean },
+>({
   profiles,
-  choice,
+  avatar,
+  choiceClass,
   primary,
   secondary,
   children,
-}: Pick<
-  React.ComponentProps<typeof ProfilePicker<T>>,
-  'profiles' | 'choice'
-> & {
+}: {
+  profiles: readonly T[]
+  avatar: (profile: T) => React.ReactNode
+  choiceClass: string
   primary: string
   secondary: string
   children: React.ReactNode
@@ -66,7 +69,37 @@ export function WebProfilePicker<T extends { person: string; name: string }>({
       {children}
       <ProfilePicker
         profiles={profiles}
-        choice={choice}
+        choice={(profile, selected, toggle) => {
+          const { person, name, locked } = profile
+          const content = (
+            <>
+              <span aria-hidden="true">{avatar(profile)}</span>
+              {name}
+              {locked ? ' · PIN' : ''}
+              {selected && <span aria-hidden="true">✓</span>}
+            </>
+          )
+          return selected === undefined ? (
+            <a
+              key={person}
+              className={choiceClass}
+              data-reload
+              href={address(person)}
+            >
+              {content}
+            </a>
+          ) : (
+            <button
+              key={person}
+              className={choiceClass}
+              type="button"
+              aria-pressed={selected}
+              onClick={toggle}
+            >
+              {content}
+            </button>
+          )
+        }}
         mode={(title, toggle, active) => (
           <button
             type="button"
@@ -118,6 +151,8 @@ export function createWebDiscovery({
   Detail,
   Alert,
   primary,
+  TriChip,
+  useTotal,
   chip,
   backClass,
   lookup,
@@ -126,10 +161,23 @@ export function createWebDiscovery({
   Detail: ComponentType<{ item: Film }>
   Alert: ComponentType<{ children: string }>
   primary: string
+  TriChip: ComponentType<{
+    label: string
+    state: 'none' | 'include' | 'exclude'
+    onCycle: () => void
+  }>
+  useTotal: (person: string, filters: Filters) => number | null
   chip: string
   backClass: string
   lookup: (person: string, field: string, query: string) => Promise<Option[]>
 }) {
+  function back(href: string, label: string) {
+    return (
+      <a className={backClass} data-reload href={href}>
+        {label}
+      </a>
+    )
+  }
   const viewerNames = new Intl.ListFormat('pt-BR')
   function Browser({
     selected,
@@ -158,9 +206,7 @@ export function createWebDiscovery({
     if (item)
       return (
         <>
-          <a className={backClass} data-reload href={path}>
-            {page ? 'Voltar a Explorar' : 'Voltar às sugestões'}
-          </a>
+          {back(path, page ? 'Voltar a Explorar' : 'Voltar às sugestões')}
           <Detail item={item} />
           {item.kind !== 'show' && <p>Quem está assistindo? {names}</p>}
           {item.kind !== 'show' && play(item.id)}
@@ -169,17 +215,12 @@ export function createWebDiscovery({
     if (query !== undefined)
       return (
         <>
-          <a
-            className={backClass}
-            data-reload
-            href={
-              selected.groupShelf
-                ? '/perfis?sessao=' + encodeURIComponent(session)
-                : address(person)
-            }
-          >
-            Voltar às Prateleiras
-          </a>
+          {back(
+            selected.groupShelf
+              ? '/perfis?sessao=' + encodeURIComponent(session)
+              : address(person),
+            'Voltar às Prateleiras',
+          )}
           <h1 className="text-display font-stretch-condensed">Explorar</h1>
           {page ? (
             <Explore
@@ -198,9 +239,7 @@ export function createWebDiscovery({
       )
     return (
       <>
-        <a href="/perfis" data-reload className={backClass}>
-          Trocar perfis
-        </a>
+        {back('/perfis', 'Trocar perfis')}
         <h1 className="text-display font-stretch-condensed">
           {session ? 'Sugestões para ' + names : 'Prateleiras de ' + names}
         </h1>
@@ -264,15 +303,11 @@ export function createWebDiscovery({
           films={page.films}
           href={(id) => address(person, applied, id, session)}
         />
-        {page.next && (
-          <a
-            data-reload
-            className={backClass}
-            href={address(person, { ...applied, cursor: page.next })}
-          >
-            Mais resultados
-          </a>
-        )}
+        {page.next &&
+          back(
+            address(person, { ...applied, cursor: page.next }),
+            'Mais resultados',
+          )}
       </>
     )
   }
@@ -288,6 +323,7 @@ export function createWebDiscovery({
     state: DiscoveryState
   }) {
     const { filters, change } = state
+    const total = useTotal(person, filters)
     const group =
       filters.grupo && filters.tipo !== 'serie'
         ? [person, ...filters.grupo.split(',')]
@@ -328,11 +364,38 @@ export function createWebDiscovery({
             }
           />
         )}
-        <FilterButtons groups={groups} state={state} />
-        <OptionSearch state={state} />
+        <div className="flex flex-wrap gap-2">
+          <DiscoveryFilters
+            groups={groups}
+            {...state}
+            button={(key, text, action, on, state) =>
+              state ? (
+                <TriChip
+                  key={key}
+                  label={text}
+                  onCycle={action}
+                  state={state}
+                />
+              ) : (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={on}
+                  onClick={action}
+                  className={chip}
+                >
+                  {text}
+                </button>
+              )
+            }
+          />
+        </div>
+
+        {optionSearch(state)}
         <p>
           Um toque inclui, outro exclui e o terceiro remove um item da lista.
         </p>
+        {total !== null && <p role="status">{total} resultados</p>}
         <button type="submit" className={primary}>
           Aplicar filtros
         </button>
@@ -340,40 +403,7 @@ export function createWebDiscovery({
     )
   }
 
-  function FilterButtons({
-    groups,
-    state,
-  }: {
-    groups: Discovery['groups']
-    state: DiscoveryState
-  }) {
-    const { filters, active, open, change, found } = state
-    return (
-      <div className="flex flex-wrap gap-2">
-        <DiscoveryFilters
-          groups={groups}
-          filters={filters}
-          active={active}
-          open={open}
-          change={change}
-          found={found}
-          button={(key, text, action, on) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={on}
-              onClick={action}
-              className={chip}
-            >
-              {text}
-            </button>
-          )}
-        />
-      </div>
-    )
-  }
-
-  function OptionSearch({ state }: { state: DiscoveryState }) {
+  function optionSearch(state: DiscoveryState) {
     const { lookup: searching, term, setTerm, submit, notice } = state
     if (!searching) return null
     return (

@@ -2688,6 +2688,24 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
   expect(await series('teo')).toBeUndefined()
 })
 
+test('a revoked phone can confirm the current downloads PIN without receiving a grant', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const person = 'iara'
+  await setFinderPin(engine, person, '0042')
+  const roster = (await (await api('perfis', deviceToken)).json()) as {
+    profiles: { person: string; recovery: string }[]
+  }
+  const key = roster.profiles.find((p) => p.person === person)!.recovery
+  expect(key).toMatch(/^local\./)
+  expect((await api('sair', deviceToken, {})).ok).toBe(true)
+  const check = (pin: string) => api('desbloquear', key, { person, pin })
+  expect((await check('0041')).ok).toBe(false)
+  expect(await (await check('0042')).json()).toEqual({ confirmed: true })
+  expect((await api('perfis', key)).ok).toBe(false)
+  await setFinderPin(engine, person, '0066')
+  expect((await check('0066')).ok).toBe(false)
+})
+
 test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolution or activity', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   await setFinderPin(engine, 'iara', '0042')

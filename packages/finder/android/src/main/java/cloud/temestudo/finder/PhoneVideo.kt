@@ -14,6 +14,7 @@ import org.json.JSONObject
 
 class PhoneVideo(
     private val host: Activity,
+    private val episode: () -> androidx.media3.ui.PlayerView? = { null },
     private val allowed: () -> Boolean = { true },
     private val changed: (PhoneVideo) -> Unit = {},
     private val save: (Boolean) -> Unit = {}
@@ -26,14 +27,17 @@ class PhoneVideo(
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!floating || Build.VERSION.SDK_INT < 26) return
-            if (isPlaying) pause() else start()
+            if (!allowed()) return
+            val media = episode()?.player
+            if (media != null) media.playWhenReady = !media.playWhenReady
+            else if (isPlaying) pause() else start()
             refreshAction()
         }
     }
 
     init { setMediaController(transport) }
 
-    fun screen(select: (Int) -> Unit) = FrameLayout(host).apply {
+    fun screen(online: Boolean = true, select: (Int) -> Unit) = FrameLayout(host).apply {
         setBackgroundColor(android.graphics.Color.BLACK)
         addView(this@PhoneVideo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
@@ -44,7 +48,7 @@ class PhoneVideo(
             AlertDialog.Builder(host).setTitle("Qualidade")
                 .setItems(choices.map { "${it}p" }.toTypedArray()) { _, i -> select(choices[i]) }.show()
         }
-        if (Build.VERSION.SDK_INT >= 26 &&
+        if (online && Build.VERSION.SDK_INT >= 26 &&
             host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             bar.addView(Button(host).apply {
                 text = "Janela flutuante"
@@ -62,9 +66,10 @@ class PhoneVideo(
         bar.addView(button, 0)
     }
 
-    private val hideBar = Runnable { if (isPlaying) bar.visibility = GONE }
+    private val playingNow get() = episode()?.player?.playWhenReady ?: isPlaying
+    private val hideBar = Runnable { if (playingNow) bar.visibility = GONE }
 
-    private fun showBar() {
+    fun showBar() {
         if (floating) return
         bar.visibility = VISIBLE
         bar.removeCallbacks(hideBar)
@@ -158,10 +163,7 @@ class PhoneVideo(
                 }
                 ready(source, it)
                 completed = false
-                val options = source.optJSONArray("qualities")?.let { values ->
-                    List(values.length()) { values.getInt(it) }
-                }.orEmpty()
-                qualities(options, resolution)
+                qualities(source)
                 // VideoView applies its pending start after this listener returns.
                 post { refreshAction() }
             }
@@ -178,7 +180,14 @@ class PhoneVideo(
         load(Playback(source, last?.position ?: resume, last?.playing ?: playing), last)
     }
 
-    private fun refreshAction() {
+    fun qualities(source: JSONObject) {
+        val options = source.optJSONArray("qualities")?.let { values ->
+            List(values.length()) { values.getInt(it) }
+        }.orEmpty()
+        qualities(options, source.optInt("resolution"))
+    }
+
+    fun refreshAction() {
         if (allowed() && floating && Build.VERSION.SDK_INT >= 26) host.setPictureInPictureParams(params())
     }
 
@@ -192,6 +201,7 @@ class PhoneVideo(
     fun pictureMode(active: Boolean) {
         if (floating == active) return
         floating = active
+        episode()?.useController = !active
         bar.visibility = if (active) GONE else VISIBLE
         setMediaController(if (active) null else transport)
         if (active) ContextCompat.registerReceiver(host, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -209,8 +219,8 @@ class PhoneVideo(
 
     @androidx.annotation.RequiresApi(26)
     private fun params(): PictureInPictureParams {
-        val icon = if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
-        val label = if (isPlaying) "Pausar" else "Reproduzir"
+        val icon = if (playingNow) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        val label = if (playingNow) "Pausar" else "Reproduzir"
         val toggle = PendingIntent.getBroadcast(host, 0, Intent(action).setPackage(host.packageName),
             PendingIntent.FLAG_IMMUTABLE)
         return PictureInPictureParams.Builder().setActions(listOf(

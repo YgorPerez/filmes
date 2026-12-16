@@ -105,6 +105,8 @@ With `sources: true`, the resolver includes `sources`, the one-based numbers of 
 
 A choice of N sends `from: N - 1`. A media error sends `from: next` and exhaustion leaves the choices available for retry. Resolution checks permissions again. The prepared TV player reports its actual number as `source` with the new generation, never a URL or a provider id. This number is independent of picture resolution and is local to that title on that receiver.
 
+On a phone, online episodes use the same resolution protocol as films. Picture-in-picture controls target the active Media3 player. Source changes keep the playhead, play intent and manual track choices for that episode. Match by language and track identity, keep captions off when explicitly disabled, and fall back to the profile when a choice is missing. Never reuse a track number across sources.
+
 ## Shared Android access (#1846)
 
 Phones and TVs can post the Casa identifier and password to `/api/tv/entrar`. It shares the browser's failed-attempt limit. After verifying the password, the engine rechecks the credential revision inside the write transaction and issues a new device grant marked `shared`. Kotlin stores the bearer in the same protected slot as a QR grant. Neither the password nor a personal cookie is needed on subsequent requests.
@@ -142,7 +144,11 @@ A successful self-disconnect or password change that revokes this installation r
 
 ## Local playback after removal (#1863)
 
-An online PIN unlock also enrolls a salted PBKDF2 verifier in the installation's Keystore-encrypted preferences. The Downloads PIN prompt checks it locally. Five failures block attempts for a minute. Opening the picker or restarting requires a fresh PIN. Local access never contributes a proof to the bearer. The last PIN successfully verified online on this device protects the files until another successful unlock or a confirmed removal of the PIN. An older protected library needs one successful online unlock to enroll. Unknown protection stays locked.
+An online PIN unlock also enrolls a salted PBKDF2 verifier in the installation's Keystore-encrypted preferences. The Downloads PIN prompt checks it locally. Five failures block attempts for a minute. Opening the picker or restarting requires a fresh PIN. Local access never contributes a proof to the bearer. The last PIN successfully verified online on this device protects the files until another successful unlock or a confirmed removal of the PIN. When a PIN first appears after a download, the authenticated device roster supplies a recovery credential for that PIN revision. It contains the public installation id and an HMAC of that id keyed by the random 128-bit PIN salt. It contains neither the salt nor a PIN verifier. Kotlin keeps it in the encrypted lock slot only until enrollment, outside the JavaScript bridge. A previously enrolled verifier still takes precedence.
+
+After removal, the first unlock of an unenrolled library needs connectivity. Only `desbloquear` accepts this credential as a bearer. It checks the credential against the current profile salt and checks the PIN under the normal attempt limit. Success returns only `{"confirmed":true}`. It cannot issue a grant, a profile proof or a media URL. Kotlin rechecks that the same credential still protects the library before enrolling the local verifier. A server restart preserves this capability. Replacing or removing the PIN invalidates it. A legacy library with neither a verifier nor a recovery credential needs the original live grant for enrollment. If neither path remains, keep the files locked. Supporting recovery in that case would require a separate owner authorization.
+
+Cache playback preferences per profile in the encrypted settings slot, accepting the old autoplay boolean on upgrade. Local playback selects compatible audio and subtitle tracks only after checking file access. It needs neither the grant nor a remote lookup.
 
 Keep the latest Casa roster separate from the last known protection of each library. Removing a member ends their online requests, transfers and live control while other members keep their grant. A rejected device grant ends all of them. Neither event expires or deletes completed media. A replacement pairing requires explicit sign-out while files remain. Sign-out removes the local libraries and their verifiers.
 

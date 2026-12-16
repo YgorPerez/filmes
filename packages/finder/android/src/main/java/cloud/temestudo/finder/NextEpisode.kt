@@ -49,13 +49,14 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         }
         if (!autoplay) return cancelCountdown()
         stop.requestFocus()
+        val deadline = android.os.SystemClock.uptimeMillis() + 10000
         var seconds = 10
         tick = object : Runnable {
             override fun run() {
                 if (tick !== this) return
                 if (seconds == 0) return start()
                 title.text = "Próximo episódio em ${seconds--} s · $code"
-                main.postDelayed(this, 1000)
+                main.postAtTime(this, deadline - seconds * 1000L)
             }
         }
         tick?.run()

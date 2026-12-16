@@ -6,6 +6,11 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.Player
+import androidx.media3.common.C
+import androidx.media3.common.Tracks
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Format
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import androidx.media3.ui.PlayerView
 import org.robolectric.Shadows.shadowOf
@@ -96,6 +101,37 @@ class PlaybackTest {
         assertEquals(1, plan.subtitleIndex("eng", listOf("eng", "por"), emptySet()))
         assertNull(plan.subtitleIndex("por", listOf("pt"), emptySet()))
         assertEquals(0, plan.subtitleIndex("por", listOf("pt"), setOf(0)))
+    }
+
+    @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedEpisodeSources() = withEpisode { _, media ->
+        val playback = EpisodePlayback(JSONObject("""{"episode":{},"playbackProfile":{
+            "preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}"""))
+        fun tracks(mime: String, vararg languages: String): Tracks.Group {
+            val group = TrackGroup(*languages.map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }.toTypedArray())
+            return Tracks.Group(group, false, IntArray(group.length) { C.FORMAT_HANDLED }, BooleanArray(group.length))
+        }
+        val audio = tracks("audio/mp4a-latm", "pt", "en")
+        val text = tracks("text/vtt", "pt", "fr")
+        playback.selectTracks(media, Tracks(listOf(audio, text)))
+        media.trackSelectionParameters = media.trackSelectionParameters.buildUpon()
+            .setOverrideForType(TrackSelectionOverride(audio.mediaTrackGroup, 1))
+            .setOverrideForType(TrackSelectionOverride(text.mediaTrackGroup, 1)).build()
+        val current = LivePlayer(media, "tt9050701", 1)
+        playback.remember(current)
+        val french = tracks("text/vtt", "fr", "pt")
+        val english = tracks("audio/mp4a-latm", "en", "pt")
+        playback.selectTracks(media, Tracks(listOf(english, french)))
+        fun selected(group: Tracks.Group) = media.trackSelectionParameters.overrides[group.mediaTrackGroup]?.trackIndices
+        assertEquals(listOf(0), selected(english))
+        assertEquals(listOf(0), selected(french))
+        media.trackSelectionParameters = media.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        playback.remember(current)
+        val fallback = tracks("audio/mp4a-latm","es","pt")
+        playback.selectTracks(media, Tracks(listOf(fallback, text)))
+        assertEquals(listOf(1), selected(fallback))
+        assertTrue(C.TRACK_TYPE_TEXT in media.trackSelectionParameters.disabledTrackTypes)
     }
 
     @Test fun episodeFallbackRestoresPositionAndPlayIntentBeforePreparation() {

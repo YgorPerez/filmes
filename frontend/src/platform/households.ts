@@ -137,6 +137,7 @@ import {
 import {
   firstPageOptions,
   galleryPage,
+  appGalleryCount,
   serviceChoices,
   type OnlyOursChoice,
 } from './people'
@@ -2139,6 +2140,15 @@ export async function tvRequest(
   return deviceRequest(request, action, engine, exchange)
 }
 
+function deviceBearer(action: string, token: string) {
+  if (
+    action === 'desbloquear' &&
+    /^local\.[a-f0-9]{16}\.[\w-]{43}$/.test(token)
+  )
+    return true
+  return /^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token)
+}
+
 async function deviceRequest(
   request: Request,
   action: string,
@@ -2150,7 +2160,7 @@ async function deviceRequest(
   )?.[1]
   if (!token) return response({ error: 'unauthorized' }, 401)
   if (action === 'token') return exchange.poll(token)
-  if (!/^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token))
+  if (!deviceBearer(action, token))
     return response({ error: 'unauthorized' }, 401)
   if (action === 'sair') return result(await engine.run(signOutDevice(token)))
   if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
@@ -2171,7 +2181,9 @@ async function deviceCommand(
   if (action === 'desbloquear' && object(body))
     return checkPin(engine, token, body.person, body.pin, request).then(
       (value) =>
-        typeof value === 'string' ? response({ unlock: value }) : value,
+        typeof value === 'string'
+          ? response(value ? { unlock: value } : { confirmed: true })
+          : value,
     )
   return play(engine, action, token, body)
 }
@@ -2913,27 +2925,53 @@ async function discoveryOptions(engine: Engine, field: string, query: string) {
     : []
 }
 
+async function discoveryAccess(request: Request, person: string) {
+  const entry = sharedSession(request)
+  if (entry?.discovery?.attendees[0] !== person) return null
+  const { attendees, session } = entry.discovery
+  const engine = appEngine()
+  const profiles = await browserProfiles(entry)
+  if (profiles.exitCode !== 0) return null
+  const viewers = selectedProfiles(attendees, profiles.output.profiles)
+  if (session) {
+    const current = await engine.run(
+      restoreGroup(entry.access, session, attendees),
+    )
+    if (current.exitCode !== 0) return null
+  }
+  if (!viewers || viewers.some((p) => p.locked)) return null
+  return profiles.output
+}
+
+export async function sharedCount(
+  request: Request,
+  person: string,
+  filters: Record<string, string>,
+) {
+  if (
+    !object(filters) ||
+    typeof person !== 'string' ||
+    JSON.stringify(filters).length > 8000 ||
+    filters.servico ||
+    filters['sem-servico']
+  )
+    return null
+  const casa = await discoveryAccess(request, person)
+  if (!casa) return null
+  if (!filters.grupo) return appGalleryCount(person, discoverySearch(filters))
+  const page = await discovery(appEngine(), person, filters, casa)
+  return page && 'total' in page ? (page.total ?? null) : null
+}
+
 export async function sharedOptions(
   request: Request,
   person: string,
   field: string,
   query: string,
 ) {
-  const entry = sharedSession(request)
-  if (entry?.discovery?.attendees[0] !== person) return []
-  const { attendees, session } = entry.discovery
-  const engine = appEngine()
-  const profiles = await browserProfiles(entry)
-  if (profiles.exitCode !== 0) return []
-  const viewers = selectedProfiles(attendees, profiles.output.profiles)
-  if (session) {
-    const current = await engine.run(
-      restoreGroup(entry.access, session, attendees),
-    )
-    if (current.exitCode !== 0) return []
-  }
-  if (!viewers || viewers.some((p) => p.locked)) return []
-  return discoveryOptions(engine, field, query)
+  return (await discoveryAccess(request, person))
+    ? discoveryOptions(appEngine(), field, query)
+    : []
 }
 
 function castCode({ season, episode }: PlaybackSource) {

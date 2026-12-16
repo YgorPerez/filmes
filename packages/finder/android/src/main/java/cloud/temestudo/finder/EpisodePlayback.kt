@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -27,9 +29,48 @@ class EpisodePlayback(private val session: JSONObject) {
         positionMs = position.toLong()
     }
 
+    private var applied: TrackSelectionParameters? = null
+    private var spoken: Format? = null
+    private var written: Format? = null
+    private var captionsOff = false
+
     fun remember(current: LivePlayer) {
         positionMs = current.currentPosition.toLong()
         playWhenReady = current.isPlaying
+        val settings = current.media3?.trackSelectionParameters ?: return
+        val previous = applied ?: return
+        if (previous == settings) return
+        // Keep a manual preference through a fallback that lacks that language.
+        if (settings.choice(C.TRACK_TYPE_AUDIO) != previous.choice(C.TRACK_TYPE_AUDIO))
+            spoken = settings.choice(C.TRACK_TYPE_AUDIO)
+        val off = C.TRACK_TYPE_TEXT in settings.disabledTrackTypes
+        if (off != (C.TRACK_TYPE_TEXT in previous.disabledTrackTypes) ||
+            settings.choice(C.TRACK_TYPE_TEXT) != previous.choice(C.TRACK_TYPE_TEXT)) {
+            captionsOff = off
+            written = settings.choice(C.TRACK_TYPE_TEXT)
+        }
+        applied = settings
+    }
+
+    fun selectTracks(player: Player, tracks: Tracks) {
+        val audio = tracks.available(C.TRACK_TYPE_AUDIO)
+        val captions = tracks.available(C.TRACK_TYPE_TEXT)
+        val preferred = audio.match(spoken) ?: plan.audioIndex(audio.map { it.language })?.let { audio[it] }
+        val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
+        val forced = captions.indices.filter {
+            captions[it].format.selectionFlags and C.SELECTION_FLAG_FORCED != 0
+        }.toSet()
+        val selected = if (captionsOff) null else captions.match(written)
+            ?: plan.subtitleIndex(actual?.language.orEmpty(), captions.map { it.language }, forced)?.let { captions[it] }
+        val settings = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, selected == null)
+        if (preferred != null) settings.setOverrideForType(preferred.override())
+        if (selected != null) settings.setOverrideForType(selected.override())
+        val next = settings.build()
+        applied = next
+        if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
 
     fun open(media: Player, url: String) {
@@ -91,23 +132,25 @@ internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.fla
     (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
 }
 
-fun FinderPlaybackPlan.selectTracks(player: Player, tracks: Tracks) {
-    val audio = tracks.available(C.TRACK_TYPE_AUDIO)
-    val captions = tracks.available(C.TRACK_TYPE_TEXT)
-    val preferred = audioIndex(audio.map { it.language })?.let { audio[it] }
-    val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
-    val forced = captions.indices.filter {
-        captions[it].format.selectionFlags and C.SELECTION_FLAG_FORCED != 0
-    }.toSet()
-    val selected = subtitleIndex(actual?.language.orEmpty(), captions.map { it.language }, forced)
-    val settings = player.trackSelectionParameters.buildUpon()
-        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, selected == null)
-    if (preferred != null) settings.setOverrideForType(preferred.override())
-    if (selected != null) settings.setOverrideForType(captions[selected].override())
-    val next = settings.build()
-    if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
+private fun TrackSelectionParameters.choice(type: Int): Format? {
+    val choice = overrides.values.firstOrNull { it.type == type } ?: return null
+    return choice.trackIndices.firstOrNull()?.let { choice.mediaTrackGroup.getFormat(it) }
+}
+
+private fun List<Track>.match(choice: Format?): Track? {
+    if (choice == null) return null
+    val tag = choice.language.orEmpty()
+    return filter { track ->
+        if (tag.isBlank() || tag == "und") track.format == choice ||
+            (choice.label != null && choice.label == track.format.label && track.language == tag)
+        else language(track.language) == language(tag)
+    }.maxByOrNull { track ->
+        val format = track.format
+        (if (format.label == choice.label) 8 else 0) +
+            (if (format.roleFlags == choice.roleFlags) 4 else 0) +
+            (if (format.selectionFlags == choice.selectionFlags) 2 else 0) +
+            (if (track.language == tag) 1 else 0)
+    }
 }
 
 private fun language(tag: String): String {
