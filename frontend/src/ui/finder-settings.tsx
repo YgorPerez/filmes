@@ -13,6 +13,7 @@ import {
 import { householdPath } from '#/content/session-request'
 import { AppLink } from '#/ui/outside-shell'
 import { buttonClass } from '#/ui/ds/button-class'
+import { FINDER_MENU_ITEM } from '#/ui/ds/finder-home'
 import { useHydrated } from '#/ui/post-form'
 
 export type SettingsArea = 'perfil' | 'aparelho'
@@ -21,8 +22,9 @@ const panel = 'flex flex-col gap-4 rounded-lg border border-line bg-raised p-6'
 const quiet = buttonClass({ variant: 'quiet' })
 const secondary = buttonClass({ variant: 'secondary', className: 'self-start' })
 
-/** The web's avatar menu (#1952): the same two areas as the app, each a
- * link that keeps the rest of the page. */
+/** The avatar menu's two areas (#1952), the same as the app's, each a
+ * link that keeps the rest of the page; they show only in the menu the
+ * avatars open (#1953). */
 export function SettingsMenu({
   href,
   current,
@@ -31,7 +33,7 @@ export function SettingsMenu({
   current: SettingsArea | undefined
 }) {
   return (
-    <nav aria-label={SETTINGS.menu} className="flex flex-wrap gap-2">
+    <nav aria-label={SETTINGS.menu} className="flex flex-col">
       {(
         [
           ['perfil', SETTINGS.profile.title],
@@ -42,10 +44,7 @@ export function SettingsMenu({
           key={area}
           href={href(current === area ? undefined : area)}
           aria-current={current === area ? 'page' : undefined}
-          className={buttonClass({
-            variant: 'secondary',
-            className: 'aria-[current=page]:border-brand',
-          })}
+          className={FINDER_MENU_ITEM}
         >
           {title}
         </AppLink>

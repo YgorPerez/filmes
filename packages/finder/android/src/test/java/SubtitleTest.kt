@@ -23,7 +23,7 @@ class SubtitleTest {
             "subtitleLanguage":"pt","subtitlesOnlyWhenAudioDiffers":true,
             "subtitleSize":"large","subtitleStyle":"yellow"}""")
         fun renderedPixels(plan: FinderPlaybackPlan): Int {
-            val player = titleView(RuntimeEnvironment.getApplication(), plan)
+            val player = titleView(RuntimeEnvironment.getApplication(), TitlePlayback(plan))
             val view = requireNotNull(player.subtitleView)
             view.setCues(listOf(Cue.Builder().setText("Inverno").build()))
             val size = MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY)

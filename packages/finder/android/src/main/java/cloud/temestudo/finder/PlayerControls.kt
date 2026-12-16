@@ -1,0 +1,400 @@
+package cloud.temestudo.finder
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import java.util.Locale
+
+/**
+ * Our own player controls (#1941), the same on phone and TV, over the title's Media3 view
+ * (which shows no controls of its own). The web player (#1972) mirrors the same three bands:
+ *
+ * - top, over a gradient: the back arrow and the title, with the episode under it;
+ * - centre: −10 s, play or pause, +10 s;
+ * - bottom, over a gradient: the seek bar between the elapsed and the remaining time, and under
+ *   it one row of [actions], an icon over a short label each, that open the one [panel].
+ *
+ * Everything fades after 3 s without input and comes back on a touch or a key. Paused, that
+ * fade brings the pause screen instead: the title, the episode and the synopsis over a dimmed
+ * frame ("Detalhes" brings it at once). On TV the bands keep inside the overscan safe area.
+ */
+internal class PlayerControls(context: Context, private val television: Boolean) : FrameLayout(context) {
+    var onSeek: (Int) -> Unit = {}
+    var onBack: () -> Unit = {}
+    /** Called when the controls hide or show, so the phone can hide the system bars again. */
+    var onShown: (Boolean) -> Unit = {}
+
+    private val dim = View(context).apply {
+        setBackgroundColor(token(R.color.finder_canvas).seenThrough(.62f))
+        visibility = GONE
+    }
+    /** A light tint over the frame while the controls show, so the white icons read on a bright scene. */
+    private val chrome = FrameLayout(context).apply { setBackgroundColor(token(R.color.finder_canvas).seenThrough(.22f)) }
+    private val top = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        background = shade(false)
+    }
+    private val heading = text(R.dimen.finder_text_title_m, R.color.finder_fg, "archivo-condensed-latin-800").apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val headingEpisode = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500").apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        visibility = GONE
+    }
+
+    /** The title band; the loading screen names the title until the first frame. */
+    private val titles = LinearLayout(context)
+
+    /** The pause screen: what is on, over the dimmed frame. */
+    private val pauseInfo = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = GONE
+    }
+    private val pauseOverline = text(R.dimen.finder_text_overline, R.color.finder_fg2, "archivo-latin-650").apply {
+        text = "Você está assistindo"
+        isAllCaps = true
+        letterSpacing = .08f
+    }
+    private val pauseTitle = text(R.dimen.finder_text_display_wide, R.color.finder_fg, "archivo-condensed-latin-800").apply {
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val pauseEpisode = text(R.dimen.finder_text_title_m, R.color.finder_brand_ink, "archivo-latin-650")
+    private val pauseFacts = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
+    private val pauseSynopsis = text(R.dimen.finder_text_body_l, R.color.finder_fg, "archivo-latin-500").apply {
+        maxLines = 4
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    private val transport = Row(context).apply { gravity = Gravity.CENTER }
+    private val bottom = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = shade(true)
+    }
+    private val elapsed = clockText()
+    private val remaining = clockText()
+    private val bar = SeekBar(context)
+    /** The bottom row: Áudio e legendas, Detalhes, Opções, then what the title adds. */
+    val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER }
+    lateinit var toggle: Button
+        private set
+    val panel = PlayerPanel(context) {
+        show()
+        opener?.takeIf { it.isShown }?.requestFocus() ?: focusToggle()
+        opener = null
+    }
+    /** The control that opened the panel, which takes the focus back when it closes. */
+    private var opener: View? = null
+    private var playing = false
+    private var prepared = false
+    /** "Detalhes" asked for the pause screen while the title plays. */
+    private var details = false
+    var floating = false
+        private set
+
+    init {
+        isClickable = true
+        isFocusable = false
+        setOnClickListener { if (shown) hide() else show() }
+        addView(dim, LayoutParams(-1, -1))
+        addView(chrome, LayoutParams(-1, -1))
+        // The TV keeps its bands inside the 5% overscan margin; the phone clears the camera cutout.
+        val side = if (television) dp(48) else dp(20)
+        val edge = if (television) dp(27) else dp(10)
+        top.setPadding(side - dp(6), edge, side, dp(44))
+        top.addView(Button(context).apply {
+            iconStyle(R.drawable.player_back, dp(48), "Voltar")
+            setOnClickListener { onBack() }
+        })
+        top.addView(titles.apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+            addView(heading)
+            addView(headingEpisode)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        chrome.addView(top, LayoutParams(-1, -2, Gravity.TOP))
+
+        chrome.addView(transport, LayoutParams(-2, -2, Gravity.CENTER))
+
+        pauseInfo.setPadding(side, 0, side, 0)
+        pauseInfo.addView(pauseOverline)
+        pauseInfo.addView(pauseTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        pauseInfo.addView(pauseEpisode, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        pauseInfo.addView(pauseFacts, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        pauseInfo.addView(pauseSynopsis, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        addView(pauseInfo, LayoutParams(minOf(dp(640), (resources.displayMetrics.widthPixels * .62f).toInt()), -2,
+            Gravity.START or Gravity.CENTER_VERTICAL))
+
+        bottom.setPadding(side, dp(56), side, edge)
+        bar.apply {
+            contentDescription = "Posição de reprodução"
+            setPadding(dp(10), 0, dp(10), 0)
+            val accent = token(R.color.finder_brand)
+            val fg = token(R.color.finder_fg)
+            progressTintList = ColorStateList.valueOf(accent)
+            progressBackgroundTintList = ColorStateList.valueOf(fg.seenThrough(.32f))
+            secondaryProgressTintList = ColorStateList.valueOf(fg.seenThrough(.5f))
+            thumb = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(fg)
+                setSize(dp(14), dp(14))
+            }
+            thumbTintList = ColorStateList.valueOf(accent)
+            setOnFocusChangeListener { _, focused ->
+                progressTintList = ColorStateList.valueOf(if (focused) fg else accent)
+                thumbTintList = ColorStateList.valueOf(if (focused) fg else accent)
+                if (focused) show()
+            }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar) = show()
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+                override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
+                    if (user) {
+                        onSeek(value)
+                        show()
+                    }
+                }
+            })
+        }
+        bottom.addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(elapsed)
+            addView(bar, LinearLayout.LayoutParams(0, dp(40), 1f))
+            addView(remaining)
+        })
+        bottom.addView(HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
+            addView(actions, LayoutParams(-1, -2))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
+        addView(panel, LayoutParams(minOf(dp(420), (resources.displayMetrics.widthPixels * .92f).toInt()), -1, Gravity.END))
+        if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            chrome.setPadding(cut.left, cut.top, cut.right, 0)
+            pauseInfo.translationX = cut.left.toFloat()
+            insets
+        }
+        reset()
+    }
+
+    private fun text(size: Int, color: Int, font: String) = TextView(context).apply {
+        typeface = cinemaFont(font)
+        textToken(size)
+        setTextColor(token(color))
+    }
+
+    private fun clockText() = text(R.dimen.finder_text_control_s, R.color.finder_fg, "archivo-latin-650").apply {
+        fontFeatureSettings = "tnum"
+        minWidth = dp(44)
+        gravity = Gravity.CENTER
+    }
+
+    /** −10 s, the play toggle, +10 s. */
+    fun attachTransport(back: Button, toggle: Button, forward: Button) {
+        this.toggle = toggle
+        back.iconStyle(R.drawable.player_replay, dp(60), "Voltar 10 segundos", "10")
+        forward.iconStyle(R.drawable.player_forward, dp(60), "Avançar 10 segundos", "10")
+        toggle.iconStyle(R.drawable.player_play, dp(84), "Reproduzir")
+        toggle.tag = "toggle"
+        (toggle.layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(36); marginEnd = dp(36) }
+        transport.addView(back)
+        transport.addView(toggle)
+        transport.addView(forward)
+        displayAction(false)
+    }
+
+    /** A button of the bottom row: [icon] over [label]. */
+    fun action(label: String, icon: Int, click: () -> Unit) = Button(context).apply {
+        barStyle(icon, label)
+        setOnClickListener { click() }
+        actions.addView(this)
+    }
+
+    /** The pause screen now, while the title plays or not; a touch or a key brings the controls back. */
+    fun showDetails() {
+        if (!prepared || pauseTitle.text.isBlank()) return
+        details = true
+        hide()
+    }
+
+    /** The title, the episode line and the synopsis of what is on. */
+    fun describe(title: String, episode: String?, facts: String?, synopsis: String?) {
+        heading.text = title
+        pauseTitle.text = title
+        fun TextView.put(value: String?) {
+            text = value.orEmpty()
+            visibility = if (value.isNullOrBlank()) GONE else VISIBLE
+        }
+        headingEpisode.put(episode)
+        pauseEpisode.put(episode)
+        pauseFacts.put(facts)
+        pauseSynopsis.put(synopsis)
+    }
+
+    private fun displayAction(playing: Boolean) {
+        val label = if (playing) "Pausar" else "Reproduzir"
+        if (toggle.contentDescription == label) return
+        toggle.contentDescription = label
+        toggle.setIcon(if (playing) R.drawable.player_pause else R.drawable.player_play)
+    }
+
+    fun reset() {
+        elapsed.text = ""
+        remaining.text = ""
+        bar.isEnabled = false
+        bar.progress = 0
+        bar.secondaryProgress = 0
+        prepared = false
+        details = false
+        if (::toggle.isInitialized) update(0, 0, false, false)
+        else bands()
+    }
+
+    /** The state of the title on screen; [active] is false while idle or replacing. */
+    fun update(position: Int, duration: Int, playing: Boolean, active: Boolean, buffered: Int = 0) {
+        val at = position.coerceAtLeast(0)
+        val was = this.playing
+        this.playing = playing && active
+        prepared = active
+        displayAction(this.playing)
+        bar.isEnabled = duration > 0 && active
+        if (bar.max != duration) {
+            bar.max = duration
+            bar.keyProgressIncrement = 10000
+        }
+        if (!bar.isPressed) bar.progress = at
+        bar.secondaryProgress = buffered
+        elapsed.text = time(at)
+        remaining.text = if (duration > 0) "−" + time((duration - at).coerceAtLeast(0)) else ""
+        bands()
+        if (this.playing != was && shown) scheduleHide()
+    }
+
+    private val paused get() = prepared && !playing
+
+    /** The transport and the bottom band need a title; the pause screen shows once the controls fade. */
+    private fun bands() {
+        val ready = if (prepared) VISIBLE else INVISIBLE
+        transport.visibility = ready
+        bottom.visibility = ready
+        titles.visibility = ready
+        chrome.background.alpha = if (prepared) 255 else 0
+        val on = (paused || details) && prepared && !floating && !shown && pauseTitle.text.isNotBlank()
+        dim.visibility = if (on) VISIBLE else GONE
+        pauseInfo.visibility = if (on) VISIBLE else GONE
+    }
+
+    val shown get() = chrome.visibility == VISIBLE
+
+    private val hideLater = Runnable { if (prepared && !panel.isOpen) hide() }
+
+    private fun scheduleHide() {
+        removeCallbacks(hideLater)
+        postDelayed(hideLater, 3000)
+    }
+
+    /** Before the first frame only the back arrow is ours: the rest of the screen is the loading screen's. */
+    override fun onTouchEvent(event: MotionEvent) = prepared && super.onTouchEvent(event)
+
+    /** A touch on the bar or a button keeps the controls up for another while. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (shown) scheduleHide()
+        return super.dispatchTouchEvent(event)
+    }
+
+    fun show() {
+        if (floating) return
+        val was = shown
+        details = false
+        chrome.visibility = VISIBLE
+        bands()
+        scheduleHide()
+        if (!was) onShown(true)
+    }
+
+    fun hide() {
+        if (panel.isOpen) return
+        val was = shown
+        chrome.visibility = INVISIBLE
+        bands()
+        removeCallbacks(hideLater)
+        if (was) onShown(false)
+    }
+
+    fun focusToggle() {
+        if (::toggle.isInitialized) toggle.requestFocus()
+    }
+
+    /** Opens the panel on [section]. */
+    fun openPanel(content: () -> List<PanelSection>, section: String? = null) {
+        show()
+        removeCallbacks(hideLater)
+        if (!panel.isOpen) opener = findFocus()
+        panel.open(content, section)
+    }
+
+    /** Back: closes the panel, then leaves Detalhes, then hides the controls on TV. False lets Back leave the player. */
+    fun back(): Boolean {
+        if (panel.isOpen) {
+            panel.close()
+            return true
+        }
+        // Detalhes was a pick from the bottom row: Back returns to it, not out of the player.
+        if (details && !shown) {
+            show()
+            focusToggle()
+            return true
+        }
+        if (television && shown && playing) {
+            hide()
+            return true
+        }
+        return false
+    }
+
+    /** Picture-in-picture shows only the frame. */
+    fun pictureMode(active: Boolean) {
+        floating = active
+        if (active) {
+            panel.close()
+            hide()
+        } else show()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(hideLater)
+        super.onDetachedFromWindow()
+    }
+
+    private fun time(ms: Int): String {
+        val s = ms / 1000
+        return if (s < 3600) String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
+        else String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    }
+}
+
+/**
+ * A row of the controls where left and right stay inside it: on TV, left from the first button
+ * of the bottom row would otherwise reach the back arrow, and one more select would leave.
+ */
+private class Row(context: Context) : LinearLayout(context) {
+    override fun focusSearch(focused: View?, direction: Int): View? {
+        val next = super.focusSearch(focused, direction)
+        val sideways = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
+        return if (sideways && focused != null && next != null && next.parent !== this) focused else next
+    }
+}

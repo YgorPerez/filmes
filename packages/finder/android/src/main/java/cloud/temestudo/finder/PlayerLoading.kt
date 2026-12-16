@@ -1,0 +1,131 @@
+package cloud.temestudo.finder
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.Executors
+
+/**
+ * What the player shows until the first frame (#1941): the title's backdrop, dimmed, the title, a
+ * spinner in the brand and one line with the real step ("Procurando fonte", "Conectando",
+ * "Carregando 42%"). A failure keeps the screen with its message, no spinner, and [action].
+ */
+internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayout(context) {
+    // Image hosts redirect; the app's client does not follow on its own.
+    private val http by lazy { client.newBuilder().followRedirects(true).build() }
+    private val backdrop = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        alpha = 0f
+    }
+    private val title = TextView(context).apply {
+        typeface = cinemaFont("archivo-condensed-latin-800")
+        textToken(R.dimen.finder_text_title_l)
+        setTextColor(token(R.color.finder_fg))
+        gravity = Gravity.CENTER
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val spinner = ProgressBar(context).apply {
+        isIndeterminate = true
+        indeterminateTintList = ColorStateList.valueOf(token(R.color.finder_brand))
+    }
+    /** The step, or the failure. */
+    val step = TextView(context).apply {
+        typeface = cinemaFont("archivo-latin-500")
+        textToken(R.dimen.finder_text_body_l)
+        setTextColor(token(R.color.finder_fg2))
+        gravity = Gravity.CENTER
+        fontFeatureSettings = "tnum"
+    }
+    /** "Trocar fonte" or "Tentar novamente" after a failure. */
+    val action = Button(context).apply {
+        cinemaStyle(true)
+        visibility = GONE
+    }
+    private var image: String? = null
+
+    init {
+        setBackgroundColor(token(R.color.finder_canvas))
+        isClickable = false
+        addView(backdrop, LayoutParams(-1, -1))
+        addView(View(context).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(token(R.color.finder_canvas).seenThrough(.55f), token(R.color.finder_canvas).seenThrough(.9f)))
+        }, LayoutParams(-1, -1))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(32), 0, dp(32), 0)
+            addView(title, LinearLayout.LayoutParams(-2, -2))
+            addView(spinner, LinearLayout.LayoutParams(dp(40), dp(40)).apply { topMargin = dp(20) })
+            addView(step, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
+            addView(action, (action.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(18) })
+        }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
+    }
+
+    /** The title and its backdrop, read once per address. */
+    fun describe(name: String?, backdropUrl: String?) {
+        title.text = name.orEmpty()
+        title.visibility = if (name.isNullOrBlank()) GONE else VISIBLE
+        if (backdropUrl == image) return
+        image = backdropUrl
+        backdrop.setImageDrawable(null)
+        backdrop.alpha = 0f
+        val url = backdropUrl ?: return
+        val main = Handler(Looper.getMainLooper())
+        loader.execute {
+            val bitmap = runCatching {
+                http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    if (!response.isSuccessful) null else response.body?.byteStream()?.use(BitmapFactory::decodeStream)
+                }
+            }.getOrNull() ?: return@execute
+            main.post {
+                if (image != url) return@post
+                backdrop.setImageBitmap(bitmap)
+                backdrop.animate().alpha(1f).setDuration(400).start()
+            }
+        }
+    }
+
+    /** A step on the way to the first frame. */
+    fun progress(text: String) {
+        visibility = VISIBLE
+        spinner.visibility = VISIBLE
+        step.text = text
+        step.setTextColor(token(R.color.finder_fg2))
+        action.visibility = GONE
+    }
+
+    /** A message without a spinner: a failure, or the TV waiting for a title. */
+    fun message(text: String) {
+        visibility = VISIBLE
+        spinner.visibility = GONE
+        step.text = text
+        step.setTextColor(token(R.color.finder_fg))
+    }
+
+    val loading get() = visibility == VISIBLE && spinner.visibility == VISIBLE
+
+    fun done() {
+        visibility = GONE
+    }
+
+    private companion object {
+        val loader = Executors.newSingleThreadExecutor()
+    }
+}
