@@ -52,5 +52,12 @@ export const GALLERY_PARAMS = {
  * the router writes it plainly (`classificacao=12`, not in quotes). */
 export const GALLERY_AGE_RATINGS = ['L', 10, 12, 14, 16] as const
 
+/** The first viewer opens Explore with everyone else already selected. */
+export function viewerFilters(
+  viewers: readonly { person: string }[],
+): Record<string, string> {
+  const others = viewers.slice(1).map((viewer) => viewer.person)
+  return others.length ? { grupo: others.join(',') } : {}
+}
 /** These fields apply only to individual discovery. */
 export const INDIVIDUAL_FILTERS = ['q', 'ordem', 'lista', 'ano'] as const

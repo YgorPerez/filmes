@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
-import { HouseholdSignIn, ProfilePicker } from './screens'
+import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import type { Profile } from './client'
 
 export function Choice({
@@ -263,6 +263,12 @@ export function Ratings({
     'idle' | 'editing' | 'saving' | 'saved' | 'failed'
   >('idle')
   const [ratings, setRatings] = useState<Record<string, number>>({})
+  const [index, setIndex] = useState(0)
+  const viewer = viewers[index]
+  function advance(rating?: number) {
+    if (rating) setRatings({ ...ratings, [viewer.person]: rating })
+    setIndex(index + 1)
+  }
   if (status === 'saved') return <Text style={label}>Assistida salva.</Text>
   if (status === 'idle')
     return (
@@ -274,40 +280,56 @@ export function Ratings({
         </Text>
       </Choice>
     )
+  if (viewer)
+    return (
+      <ViewerRating
+        key={viewer.person}
+        viewer={viewer}
+        scale={(title) => (
+          <View style={{ gap: 8 }}>
+            <Text style={label}>{title} (opcional)</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {Array.from({ length: 10 }, (_, i) => (
+                <Choice
+                  key={i}
+                  preferred={i === 0}
+                  onPress={() => advance(i + 1)}
+                >
+                  <Text style={label}>{i + 1}</Text>
+                </Choice>
+              ))}
+            </View>
+          </View>
+        )}
+        skip={(title) => (
+          <Choice onPress={() => advance()}>
+            <Text style={label}>{title}</Text>
+          </Choice>
+        )}
+      />
+    )
   return (
     <>
       {viewers.map(({ person, name }) => (
-        <View key={person} style={{ gap: 8 }}>
-          <Text style={label}>Nota de {name} (opcional)</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-              <Choice
-                key={n}
-                onPress={() =>
-                  setRatings({
-                    ...ratings,
-                    [person]: ratings[person] === n ? 0 : n,
-                  })
-                }
-              >
-                <Text
-                  style={{
-                    ...label,
-                    color: ratings[person] === n ? '#ffcb6b' : 'white',
-                  }}
-                >
-                  {ratings[person] === n ? '✓ ' : ''}
-                  {n}
-                </Text>
-              </Choice>
-            ))}
-          </View>
-        </View>
+        <Text key={person} style={label}>
+          {name} · {ratings[person] ?? 'Sem nota'}
+        </Text>
       ))}
       {status === 'failed' && (
         <Text style={label}>
           Não foi possível salvar. Confira o acesso da Casa.
         </Text>
+      )}
+      {status !== 'saving' && (
+        <Choice
+          onPress={() => {
+            setRatings({})
+            setIndex(0)
+            setStatus('editing')
+          }}
+        >
+          <Text style={label}>Rever notas</Text>
+        </Choice>
       )}
       {status !== 'saving' && (
         <Choice

@@ -115,6 +115,10 @@ function playbackTracks(
 }
 
 export type FilmPlayerProps = {
+  shared?: {
+    session: string
+    viewers: readonly { person: string; name: string }[]
+  }
   episode?: { season: number; episode: number; code: string }
   household: string
   person: string
@@ -127,15 +131,11 @@ export type Source = { url: string; next: number; sources: number[] }
 class NoSource extends Error {}
 
 async function post(
-  {
-    household,
-    film,
-    episode,
-  }: Pick<FilmPlayerProps, 'household' | 'film' | 'episode'>,
-  action: string,
+  { household, film, shared, episode, person }: FilmPlayerProps,
+  action: 'resolver' | 'posicao' | 'assistida',
   data: object,
 ) {
-  const response = await fetch('/api/tv/' + action, {
+  const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -144,6 +144,12 @@ async function post(
       season: episode?.season,
       episode: episode?.episode,
       ...data,
+      ...(action === 'posicao' && !shared
+        ? { person }
+        : {
+            session: shared?.session,
+            attendees: shared?.viewers.map((v) => v.person) ?? [person],
+          }),
     }),
     keepalive: action === 'posicao',
   })
@@ -152,58 +158,60 @@ async function post(
   return response
 }
 
-export function watched(video: HTMLVideoElement) {
+function watched(video: HTMLVideoElement) {
   return video.duration > 0 && video.currentTime > video.duration * 0.9
 }
 
-export async function reportViewing(
+async function reportViewing(
   props: FilmPlayerProps,
+  viewers: readonly { person: string }[],
+  index: number,
   day?: string,
   rating?: number,
-): Promise<{ watched: string }> {
+) {
   const response = await post(props, 'assistida', {
-    viewers: [{ person: props.person, rating }],
+    viewers: viewers.map(({ person }, i) => ({
+      person,
+      rating: i === index ? rating : undefined,
+    })),
     day,
   })
-  return (await response.json()) as { watched: string }
+  const { watched } = (await response.json()) as { watched: string }
+  return watched
 }
 
 type Checkpoint = { position: number; revisions: number[]; completed?: boolean }
 
 function useCheckpoint(props: FilmPlayerProps) {
-  const { person, film, household } = props
+  const player = useRef(props)
   const position = useRef(props.position / 1000)
   const checkpoint = useRef<Promise<Checkpoint> | undefined>(undefined)
   async function restore() {
     if (props.episode || checkpoint.current) return
-    const saved = await post(props, 'posicao', { person })
+    const saved = await post(props, 'posicao', {})
     const current = (await saved.json()) as Checkpoint
     position.current = current.position / 1000
     checkpoint.current = Promise.resolve(current)
   }
-  const save = useCallback(
-    (video: HTMLVideoElement) => {
-      if (!video.readyState || video.error || video.seeking) return
-      const completed = video.ended || watched(video)
-      const ms = completed ? 0 : Math.round(video.currentTime * 1000)
-      checkpoint.current = checkpoint.current?.then(async (previous) => {
-        if (previous.position === ms && (!completed || previous.completed))
-          return previous
-        try {
-          const response = await post({ household, film }, 'posicao', {
-            person,
-            position: ms,
-            revisions: previous.revisions,
-          })
-          return { ...((await response.json()) as Checkpoint), completed }
-        } catch {
-          // Retry the next sample only against the last acknowledged revisions.
-          return previous
-        }
-      })
-    },
-    [film, household, person],
-  )
+  const save = useCallback((video: HTMLVideoElement) => {
+    if (!video.readyState || video.error || video.seeking) return
+    const completed = video.ended || watched(video)
+    const ms = completed ? 0 : Math.round(video.currentTime * 1000)
+    checkpoint.current = checkpoint.current?.then(async (previous) => {
+      if (previous.position === ms && (!completed || previous.completed))
+        return previous
+      try {
+        const response = await post(player.current, 'posicao', {
+          position: ms,
+          revisions: previous.revisions,
+        })
+        return { ...((await response.json()) as Checkpoint), completed }
+      } catch {
+        // Retry the next sample only against the last acknowledged revisions.
+        return previous
+      }
+    })
+  }, [])
   function rememberPosition(video: HTMLVideoElement) {
     position.current = video.currentTime
   }
@@ -229,7 +237,6 @@ function useSource(
     if (failure?.mediaFailed) setSource(undefined)
     try {
       const response = await post(props, 'resolver', {
-        attendees: [props.person],
         from,
         sources: true,
       })
@@ -313,5 +320,51 @@ export function usePlayer(
     track,
     save: pause,
     attach,
+  }
+}
+
+export function useViewing(props: FilmPlayerProps) {
+  const reported = useRef(false)
+  const [day, setDay] = useState<string>()
+  const [index, setIndex] = useState(0)
+  const viewers = props.shared?.viewers ?? [{ person: props.person, name: '' }]
+  const [saving, setSaving] = useState(false)
+  const [retry, setRetry] = useState(false)
+  const [message, setMessage] = useState('')
+  async function record(rating?: number) {
+    setSaving(true)
+    setRetry(false)
+    try {
+      const watched = await reportViewing(props, viewers, index, day, rating)
+      if (props.episode) setMessage('Episódio visto.')
+      else {
+        if (rating) setIndex(index + 1)
+        else setDay(watched)
+        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      }
+    } catch {
+      setRetry(!rating)
+      setMessage(
+        rating
+          ? 'Não foi possível salvar a nota.'
+          : 'Não foi possível registrar a assistida.',
+      )
+    }
+    setSaving(false)
+  }
+  function progress(video: HTMLVideoElement) {
+    if (!reported.current && watched(video)) {
+      reported.current = true
+      void record()
+    }
+  }
+  return {
+    progress,
+    message,
+    retry,
+    record,
+    saving,
+    viewer: day ? viewers[index] : undefined,
+    skip: () => setIndex(index + 1),
   }
 }

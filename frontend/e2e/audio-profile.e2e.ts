@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, BrowserContext } from '@playwright/test'
 // Finder TV's per-Pessoa audio and subtitle preferences (#1811): edit in
 // Meu gosto, save through the page, and read the same profile from engine.
 
@@ -85,6 +85,7 @@ test('a keeper protects a profile and switching viewers locks it again', async (
       owner: 'bruno',
     }),
   )
+  const personal = await context.cookies()
   await context.clearCookies()
   await page.goto('/perfis')
   await page.getByLabel('Identificador da Casa').fill('sala-pin')
@@ -106,8 +107,9 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(page.getByLabel('Buscar um título')).toBeVisible()
   await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
-  await page.getByRole('link', { name: 'Trocar quem vai assistir' }).click()
+  await page.getByRole('link', { name: 'Trocar perfis' }).click()
   await checkGroupUnlock(page, submit)
+  await resetGroupPin(page, personal, settings, submit)
   const denied = await page.request.post('/api/casa/pin', {
     headers: { origin: new URL(page.url()).origin },
     form: { pessoa: 'iara', remover: 'sim' },
@@ -124,31 +126,55 @@ async function checkGroupUnlock(
   page: Page,
   submit: (pin: string) => Promise<void>,
 ) {
-  const selection = '/perfis?pessoa=bruno,iara'
-  await page.goto(selection)
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  for (const name of [/Bruno.*PIN/, /Iara.*PIN/])
+    await page.getByRole('button', { name }).click()
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
   await page.getByLabel('PIN de Bruno').fill('1357')
   await page.getByRole('button', { name: 'Desbloquear' }).click()
   await expect(page.getByLabel('PIN de Iara')).toBeVisible()
-  await expect(page.getByText('Para o grupo')).toHaveCount(0)
-  await page.goto(selection + '&explorar=todos')
+  await expect(page.getByText('Para ver juntos')).toHaveCount(0)
+  await page.goto(page.url() + '&explorar=grupo%3Diara')
   await expect(page.getByLabel('PIN de Iara')).toBeVisible()
-  await expect(page.getByLabel('Buscar um título')).toHaveCount(0)
-  await submit('0482')
-  await expect(page.getByLabel('Buscar um título')).toBeVisible()
-  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
-  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
-  const group = '/perfis?pessoa=teo&explorar=grupo%3Diara'
-  await page.goto(group)
   await expect(
     page.getByRole('button', { name: 'Aplicar filtros' }),
   ).toHaveCount(0)
+  await page.goBack()
   await submit('0482')
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
     page.getByRole('button', { name: 'Assistir com · Iara' }),
   ).toBeVisible()
-  await page.goto('/perfis')
-  await page.goto(group)
+  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+}
+
+async function resetGroupPin(
+  page: Page,
+  personal: Awaited<ReturnType<BrowserContext['cookies']>>,
+  settings: string,
+  submit: (pin: string) => Promise<void>,
+) {
+  const context = page.context()
+  const saved = page.url()
+  const shared = await context.cookies()
+  await context.clearCookies()
+  await context.addCookies(personal)
+  await page.goto(settings)
+  await page.getByLabel('Novo PIN').fill('0483')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+  await context.clearCookies()
+  await context.addCookies(shared)
+  await page.goto(saved)
   await expect(page.getByLabel('PIN de Iara')).toBeVisible()
-  await page.goto('/perfis?pessoa=iara')
-  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toHaveCount(0)
+  await submit('0483')
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get('sessao') ===
+      new URL(saved).searchParams.get('sessao'),
+  )
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
 }

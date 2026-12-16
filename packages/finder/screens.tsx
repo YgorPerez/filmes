@@ -117,6 +117,24 @@ export function ProfilePicker<T extends { person: string; name: string }>({
   )
 }
 
+export function ViewerRating({
+  viewer,
+  scale,
+  skip,
+}: {
+  viewer: { name: string } | undefined
+  scale: (label: string) => ReactNode
+  skip: (label: string) => ReactNode
+}) {
+  if (!viewer) return null
+  return (
+    <>
+      {scale(viewer.name ? 'Nota de ' + viewer.name : 'Sua nota para o filme')}
+      {skip('Pular nota')}
+    </>
+  )
+}
+
 export function EpisodePicker<T extends { episode: string }>({
   seasons,
   season,
