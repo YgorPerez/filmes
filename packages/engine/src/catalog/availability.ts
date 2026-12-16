@@ -65,6 +65,7 @@ import { resolvePerson } from '../people/people.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { timedPart, type EngineServices } from '../runtime/Engine.ts'
 import { passesServices, withAliases } from './list-filters.ts'
+import { searchKey } from './title.ts'
 import {
   posterUrl,
   Tmdb,
@@ -1066,12 +1067,19 @@ export const contentNotes = (
 // cinemas now, or offered in Brazil by one of the services by subscription, free or with ads), Na minha lista, Já
 // vi and a minimum Nota prevista. The last three are about the viewer and the Catálogo: with any of them on, a film
 // outside it drops out, and the answer says how many did.
+//
+// The order (#1971) is TMDB's popularity by default, the most popular first; by date or by Nota prevista on request.
+// The `RELEASES_BR_DATES` most popular ask TMDB for their Brazilian theatrical date (cached 6 months), which decides
+// the window, whether a film is in cinemas, and the date shown: the list's own date may be another country's.
 
 /** The window around `Today`, in days. */
 export const RELEASES_BEFORE = 30
 export const RELEASES_AFTER = 90
 
-export type ReleaseSort = 'date' | 'predicted'
+export type ReleaseSort = 'popularity' | 'date' | 'predicted'
+
+/** How many of the most popular releases get their Brazilian date. */
+const RELEASES_BR_DATES = 60
 
 /** The minimum Nota prevista the filter takes (#1543). */
 export const RELEASE_MIN_PREDICTED = [6, 7, 8] as const
@@ -1106,8 +1114,8 @@ export interface ReleasesRequest {
   /** `YYYY-MM-DD`, narrowing the window, never widening it. */
   readonly from?: string
   readonly to?: string
-  /** By date (the default), or by the safe score of her Nota prevista
-   * (#1702), highest first. */
+  /** By TMDB's popularity (the default, #1971), by date, or by the safe
+   * score of her Nota prevista (#1702), highest first. */
   readonly sort?: ReleaseSort
   /** Genres, as `TMDB_GENRES` names them: a release of any of them. */
   readonly genres?: ReadonlyArray<string>
@@ -1130,7 +1138,13 @@ export interface Release {
   /** The tconst, when the Catálogo has the film. */
   readonly filmId: string | null
   readonly title: string
-  /** `YYYY-MM-DD`. */
+  /** TMDB's original title when it is not the same words as `title`
+   * (#1971), else `null`. */
+  readonly originalTitle: string | null
+  /** TMDB's popularity, 0 when the list gives none. */
+  readonly popularity: number
+  /** `YYYY-MM-DD`: the Brazilian theatrical date for the most popular,
+   * else the list's. */
   readonly date: string
   readonly kind: 'cinema' | 'digital'
   readonly poster: string | null
@@ -1184,6 +1198,8 @@ const windowOf = (request: ReleasesRequest, today: string) => {
 interface Listed {
   readonly tmdbId: number
   readonly title: string
+  readonly originalTitle: string | null
+  readonly popularity: number
   readonly date: string
   readonly poster: string | null
   readonly genres: ReadonlyArray<string>
@@ -1201,31 +1217,70 @@ const listed = (film: unknown): Listed | undefined => {
   const title = jsonText(field(film, 'title'))
   if (!Number.isSafeInteger(id) || !DATE.test(date) || title === '')
     return undefined
+  const original = jsonText(field(film, 'original_title'))
+  const popularity = Number(field(film, 'popularity'))
   return {
     tmdbId: id as number,
     title,
+    originalTitle:
+      original === '' || searchKey(original) === searchKey(title)
+        ? null
+        : original,
+    popularity: Number.isFinite(popularity) ? popularity : 0,
     date,
     poster: posterUrl(field(film, 'poster_path')),
     genres: genresOf(film),
   }
 }
 
-/** Both lists' films in the window, each once, by date and then TMDB id. */
-const listedIn = (window: { from: string; to: string }) =>
-  Effect.gen(function* () {
-    const tmdb = yield* Tmdb
-    const byId = new Map<number, Listed>()
-    for (const which of LISTS)
-      for (const film of list(yield* tmdb.releases(which))) {
-        const item = listed(film)
-        if (item === undefined || byId.has(item.tmdbId)) continue
-        if (item.date >= window.from && item.date <= window.to)
-          byId.set(item.tmdbId, item)
-      }
-    return [...byId.values()].sort(
-      (a, b) => a.date.localeCompare(b.date) || a.tmdbId - b.tmdbId,
-    )
-  })
+/** By popularity, the most popular first; then by date and TMDB id. */
+const byPopularity = (a: Listed, b: Listed) =>
+  b.popularity - a.popularity ||
+  a.date.localeCompare(b.date) ||
+  a.tmdbId - b.tmdbId
+
+const byDate = (a: Listed, b: Listed) =>
+  a.date.localeCompare(b.date) || a.tmdbId - b.tmdbId
+
+/** Both lists' films, each once, the most popular with their Brazilian
+ * date (#1971). */
+const listedFilms = Effect.gen(function* () {
+  const tmdb = yield* Tmdb
+  const byId = new Map<number, Listed>()
+  for (const which of LISTS)
+    for (const film of list(yield* tmdb.releases(which))) {
+      const item = listed(film)
+      if (item !== undefined && !byId.has(item.tmdbId))
+        byId.set(item.tmdbId, item)
+    }
+  const popular = [...byId.values()]
+    .sort(byPopularity)
+    .slice(0, RELEASES_BR_DATES)
+  const dated = yield* Effect.forEach(
+    popular,
+    (film) =>
+      Effect.map(tmdb.releaseDateBr(film.tmdbId), (date) =>
+        date === null ? film : { ...film, date },
+      ),
+    { concurrency: ON_DEMAND_CONCURRENCY },
+  )
+  for (const film of dated) byId.set(film.tmdbId, film)
+  return [...byId.values()]
+})
+
+/** Both lists' films in the window, each once, in the request's order
+ * (by Nota prevista starts from the date order). */
+const listedIn = (
+  window: { from: string; to: string },
+  sort: ReleaseSort | undefined,
+) =>
+  Effect.map(listedFilms, (films) =>
+    films
+      .filter((film) => film.date >= window.from && film.date <= window.to)
+      .sort(
+        sort === undefined || sort === 'popularity' ? byPopularity : byDate,
+      ),
+  )
 
 /** The Catálogo's film for each listed one, by TMDB id. */
 const releasesInCatalog = (db: Connection, films: ReadonlyArray<Listed>) =>
@@ -1294,6 +1349,13 @@ const checkFilters = (request: ReleasesRequest) =>
       return yield* engineError('invalid_usage', 'já vi é seen ou unseen')
   })
 
+const SORTS: ReadonlyArray<ReleaseSort> = ['popularity', 'date', 'predicted']
+
+const checkSort = (sort: ReleaseSort | undefined) =>
+  sort === undefined || SORTS.includes(sort)
+    ? Effect.void
+    : engineError('invalid_usage', 'a ordem é popularity, date ou predicted')
+
 /** Her Já vistos and current Watchlist among the Catálogo's `ids`. */
 const marksOf = (db: Connection, viewer: string, ids: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -1359,16 +1421,16 @@ const passesMarks = (
   )
 }
 
-/** The Lançamentos in the window, by date or by the viewer's Nota prevista
- * (a stable sort: a tie, or no Nota prevista, keeps the date order), with
- * the filters. */
+/** The Lançamentos in the window, by popularity, by date or by the viewer's
+ * Nota prevista (a stable sort: a tie, or no Nota prevista, keeps the date
+ * order), with the filters. */
 const computeReleases = (
   request: ReleasesRequest,
   viewer: string | undefined,
 ): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     const run = yield* Run
-    const films = yield* listedIn(windowOf(request, run.today))
+    const films = yield* listedIn(windowOf(request, run.today), request.sort)
     // Her stored set when it is fresh (#1703), else computed here.
     const stored =
       viewer === undefined ? undefined : yield* freshPredictions(viewer)
@@ -1441,6 +1503,7 @@ export const releases = (
     yield* checkDate('from', request.from)
     yield* checkDate('to', request.to)
     yield* checkFilters(request)
+    yield* checkSort(request.sort)
     const viewer =
       request.viewer === undefined && !asksCatalog(request)
         ? undefined

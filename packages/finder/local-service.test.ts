@@ -1,0 +1,172 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import {
+  closeLocal,
+  findLocalService,
+  motorInstallers,
+  openLocal,
+  TorrentUnavailable,
+  type LocalService,
+} from './local-service.ts'
+
+type Call = { url: string; init?: RequestInit; body: string }
+
+/** A loopback with whatever answers given: no network. */
+function loopback(answers: Record<string, () => Response>) {
+  const calls: Call[] = []
+  const fetcher = (async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    const url =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url
+    const body = typeof init?.body === 'string' ? init.body : ''
+    calls.push({ url, init, body })
+    const answer = answers[url]
+    if (!answer) throw new TypeError('Failed to fetch')
+    return answer()
+  }) as typeof fetch
+  return { fetcher, calls }
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status })
+
+const motor: LocalService = { base: 'http://127.0.0.1:11471/', kind: 'motor' }
+const hash = '08ADA5A7A6183AAE1E09D831DF6748D566095A10'
+
+await test('the site finds the Motor on the loopback, and Stremio only without it', async () => {
+  const ready = () => json({ service: 'filmes-motor', ready: true })
+  const stremio = () => json({ values: {} })
+  let found = await findLocalService(
+    loopback({
+      'http://127.0.0.1:11471/filmes': ready,
+      'http://127.0.0.1:11470/settings': stremio,
+    }).fetcher,
+  )
+  assert.deepEqual(found, motor)
+
+  // The Motor still starting its engine is not ready; Stremio's service is.
+  found = await findLocalService(
+    loopback({
+      'http://127.0.0.1:11471/filmes': () =>
+        json({ service: 'filmes-motor', ready: false }),
+      'http://127.0.0.1:11470/settings': stremio,
+    }).fetcher,
+  )
+  assert.deepEqual(found, { base: 'http://127.0.0.1:11470/', kind: 'stremio' })
+
+  // Nothing listens, or the person said no to Chrome's question.
+  assert.equal(await findLocalService(loopback({}).fetcher), null)
+})
+
+await test('a torrent opens in the engine with its trackers and plays the chosen file', async () => {
+  const create = `http://127.0.0.1:11471/${hash.toLowerCase()}/create`
+  const { fetcher, calls } = loopback({
+    [create]: () => json({ files: [{}, {}, {}], guessedFileIdx: 2 }),
+  })
+  const torrent = {
+    infoHash: hash,
+    fileIdx: 1,
+    trackers: ['udp://tracker.example:1337/announce'],
+  }
+  const url = await openLocal(motor, { torrent }, fetcher)
+  assert.equal(url, `http://127.0.0.1:11471/${hash.toLowerCase()}/1`)
+  const body = JSON.parse(calls[0].body)
+  assert.equal(calls[0].init?.method, 'POST')
+  assert.deepEqual(body.peerSearch.sources, [
+    'tracker:udp://tracker.example:1337/announce',
+    'dht:' + hash.toLowerCase(),
+  ])
+  assert.equal(body.guessFileIdx, false)
+
+  // No index from the addon: the engine's guess.
+  const guessed = await openLocal(
+    motor,
+    { torrent: { ...torrent, fileIdx: null } },
+    fetcher,
+  )
+  assert.ok(guessed.endsWith('/2'))
+  assert.equal(JSON.parse(calls[1].body).guessFileIdx, true)
+})
+
+await test('a torrent without the file, metadata or engine is unavailable, so another is tried', async () => {
+  const create = `http://127.0.0.1:11471/${hash.toLowerCase()}/create`
+  const torrent = { infoHash: hash, fileIdx: 4, trackers: [] }
+  for (const answer of [
+    () => json({ files: [{}] }),
+    () => json({ error: 'no metadata' }, 504),
+  ])
+    await assert.rejects(
+      openLocal(motor, { torrent }, loopback({ [create]: answer }).fetcher),
+      TorrentUnavailable,
+    )
+  await assert.rejects(
+    openLocal(motor, { torrent }, loopback({}).fetcher),
+    TorrentUnavailable,
+  )
+  await assert.rejects(
+    openLocal(
+      motor,
+      { torrent: { ...torrent, infoHash: 'x' } },
+      loopback({}).fetcher,
+    ),
+    TorrentUnavailable,
+  )
+})
+
+await test('closing playback drops the torrent; an HTTPS file goes through the Motor relay', async () => {
+  const { fetcher, calls } = loopback({})
+  closeLocal(
+    motor,
+    { torrent: { infoHash: hash, fileIdx: 0, trackers: [] } },
+    fetcher,
+  )
+  assert.equal(
+    calls[0].url,
+    `http://127.0.0.1:11471/${hash.toLowerCase()}/remove`,
+  )
+  assert.equal(calls[0].init?.keepalive, true)
+
+  const file = 'https://download.real-debrid.example/d/ABC/Film.mkv'
+  assert.equal(
+    await openLocal(motor, { url: file }),
+    'http://127.0.0.1:11471/proxy/stream?d=' + encodeURIComponent(file),
+  )
+  await assert.rejects(
+    openLocal(
+      { base: 'http://127.0.0.1:11470/', kind: 'stremio' },
+      { url: file },
+    ),
+    TorrentUnavailable,
+  )
+})
+
+await test('the page offers the installer for this computer, and none on a phone or a Mac', () => {
+  const windows = motorInstallers(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0',
+  )
+  assert.deepEqual(
+    windows.map((i) => i.label),
+    ['Baixar para Windows'],
+  )
+  assert.match(
+    windows[0].href,
+    /\/releases\/download\/motor-v[\d.]+\/filmes-motor-windows-amd64\.msi$/,
+  )
+  assert.deepEqual(
+    motorInstallers('Mozilla/5.0 (X11; Linux x86_64) Chrome/142.0.0.0').map(
+      (i) => i.label,
+    ),
+    ['Baixar para Linux', 'Linux ARM'],
+  )
+  for (const agent of [
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/142.0.0.0 Mobile',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15',
+  ])
+    assert.deepEqual(motorInstallers(agent), [])
+})

@@ -3,18 +3,18 @@
 # rivulet-engine (formerly stremio-server-go, MIT) in library mode, plus the
 # JNI bridge, for each Android ABI given, into <out>/jniLibs/<abi>/.
 #
-# The engine's source comes from the Go module proxy at the pinned version and
-# must match the pinned checksum. Needs Go >= 1.27.4 and NDK r27
+# The engine's source comes from the Go module proxy at the version pinned in
+# pin.env, shared with the PC service, and must match its checksum. Needs
+# Go >= 1.27.4 and NDK r27
 # (ANDROID_NDK_HOME, or the newest r27 under ANDROID_HOME/ndk).
 # Usage: build.sh <out> <abi>...
 set -euo pipefail
-VERSION=v0.34.0
-SUM='h1:0IKKdF0p43TZz/9GisGapkgYW81q8jO/k5+a5FU7UO8='
 out=$1
 shift
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/pin.env"
 
-stamp="$VERSION $SUM $(sha256sum "$here/engine_jni.c" "$0" | sha256sum | cut -c1-16)"
+stamp="$VERSION $SUM $(sha256sum "$here/engine_jni.c" "$0" "$here/pin.env" | sha256sum | cut -c1-16)"
 pending=()
 for abi in "$@"; do
   [ "$(cat "$out/.stamp-$abi" 2>/dev/null)" = "$stamp" ] || pending+=("$abi")

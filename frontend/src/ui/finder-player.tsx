@@ -502,6 +502,8 @@ function Media({
     'data-subtitle-style': profile.subtitleStyle,
     'data-subtitle-size': profile.subtitleSize,
     playsInline: true,
+    // The engine on this computer answers only this site's origin (#1938).
+    crossOrigin: source.local ? ('anonymous' as const) : undefined,
     src: source.url,
     ref: attach,
     fallback: null,

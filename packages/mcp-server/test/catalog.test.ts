@@ -249,7 +249,7 @@ describe('search tags', () => {
 })
 
 describe('releases', () => {
-  test('lists the window by date, the Catálogo films with their tconst', async () => {
+  test('lists the window by popularity, the Catálogo films with their tconst', async () => {
     const c = await connect(useFixture(), 'bruno', RECORDED)
 
     const out = await c.ok('releases', {})
@@ -260,12 +260,26 @@ describe('releases', () => {
         item.filmId,
       ]),
       [
+        [64006, null],
+        [64004, 'tt9000701'],
         [64001, 'tt9000601'],
         [64002, null],
-        [64004, 'tt9000701'],
+        [64005, null],
       ],
     )
+    assert.equal(out.items[0].originalTitle, 'Guardians: Final Hour')
     assert.deepEqual(out.warnings, [])
+  })
+
+  test('sort date: the oldest date first', async () => {
+    const c = await connect(useFixture(), 'bruno', RECORDED)
+
+    const out = await c.ok('releases', { sort: 'date' })
+
+    assert.deepEqual(
+      out.items.map((item: { tmdbId: number }) => item.tmdbId),
+      [64001, 64002, 64006, 64004, 64005],
+    )
   })
 
   test('takes the filters (#1543): a genre and where to watch', async () => {

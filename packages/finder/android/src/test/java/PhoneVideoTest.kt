@@ -5,8 +5,6 @@ import android.app.Application
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import android.os.Looper
-import android.view.View
-import android.widget.Button
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
 import org.junit.Assert.*
@@ -16,7 +14,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -38,29 +35,19 @@ class PhoneVideoTest {
         return media
     }
 
-    @Test fun aPhoneWithoutPictureInPictureStillOffersTouchQualityAndTransport() {
+    @Test fun theTitleViewLeavesTheControlsToOurOverlay() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val video = PhoneVideo(activity)
+        activity.setContentView(video)
+        val media = stage(video)
+        assertFalse(video.view!!.useController)
+        media.release()
+    }
+
+    @Test fun aPhoneWithoutPictureInPictureDoesNotOfferTheFloatingWindow() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         shadowOf(activity.packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, false)
-        val video = PhoneVideo(activity)
-        var choice = 0
-        val screen = video.screen { choice = it }
-        activity.setContentView(screen)
-        val media = stage(video)
-        assertTrue(video.view!!.useController)
-        video.qualities(listOf(1080, 480), 1080)
-        val views = ArrayList<View>()
-        screen.findViewsWithText(views, "Janela flutuante", View.FIND_VIEWS_WITH_TEXT)
-        assertTrue(views.isEmpty())
-        screen.findViewsWithText(views, "Opções", View.FIND_VIEWS_WITH_TEXT)
-        views.single().performClick()
-        val panel = ShadowAlertDialog.getLatestAlertDialog().listView
-        assertEquals("Qualidade · 1080p", panel.adapter.getItem(0))
-        panel.performItemClick(null, 0, 0)
-        shadowOf(Looper.getMainLooper()).idle()
-        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 1, 1)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(480, choice)
-        media.release()
+        assertFalse(PhoneVideo(activity).canFloat)
     }
 
     @Test fun theFloatingWindowPausesAndResumesTheTitleOnTheStage() {
@@ -68,17 +55,15 @@ class PhoneVideoTest {
         val activity = host.get()
         shadowOf(activity.packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
         val video = PhoneVideo(activity)
-        activity.setContentView(video.screen {})
+        activity.setContentView(video)
         val media = stage(video)
         media.play()
-        val views = ArrayList<View>()
-        activity.window.decorView.findViewsWithText(views, "Janela flutuante", View.FIND_VIEWS_WITH_TEXT)
-        val button = views.single() as Button
-        button.performClick()
+        assertTrue(video.canFloat)
+        val floating = mutableListOf<Boolean>()
+        video.onFloating = { floating += it }
+        video.float()
         host.pause()
         video.pictureMode(true)
-        assertFalse(button.isShown)
-        assertFalse(video.view!!.useController)
         fun toggle() {
             activity.params.actions.single().actionIntent.send()
             shadowOf(Looper.getMainLooper()).idle()
@@ -91,8 +76,7 @@ class PhoneVideoTest {
         assertEquals("Pausar", activity.params.actions.single().title)
         video.pictureMode(false)
         host.resume()
-        assertTrue(button.isShown)
-        assertTrue(video.view!!.useController)
+        assertEquals(listOf(true, false), floating)
         assertEquals(13000L, media.currentPosition)
         media.release()
     }
@@ -100,7 +84,7 @@ class PhoneVideoTest {
     @Test fun anotherTitleReplacesTheViewOnTheStage() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val video = PhoneVideo(activity)
-        activity.setContentView(video.screen {})
+        activity.setContentView(video)
         val first = stage(video)
         val firstView = video.view
         val second = stage(video)
