@@ -209,15 +209,16 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
 
 // The mode switch (#1803): "Explorar · Dar notas" at the right of the
 // title in both, each a link that keeps the search, the filters, the
-// Destaques and the order. Dar notas leaves Já vi and Onde assistir behind,
+// Destaques and the order. Dar notas keeps Já vi and Onde assistir,
 // and has no "‹ Explorar": the switch is the way out.
 test(
   'the mode switch keeps the filters both ways',
   { tag: '@layout' },
   async ({ page }, info) => {
     await loginAsBruno(page)
-    const kept = 'q=ca&genero=Drama&maior_nota=sim&ordem=nota'
-    await page.goto(`/explorar?${kept}&servico=8&visto=nao`)
+    const kept =
+      'q=ca&genero=Drama&servico=8&sem-servico=337&oferta=aluguel&visto=sim&maior_nota=sim&ordem=nota'
+    await page.goto(`/explorar?${kept}`)
     const modes = page.getByRole('navigation', {
       name: 'Explorar ou dar notas',
     })
@@ -227,7 +228,7 @@ test(
     )
 
     await modes.getByRole('link', { name: 'Dar notas' }).click()
-    await expect(page).toHaveURL(new RegExp(`/galeria/avaliar\\?${kept}$`))
+    await expect(page).toHaveURL(new RegExp(`/explorar\\?avaliar=1&${kept}$`))
     await expect(
       modes.getByRole('link', { name: 'Dar notas' }),
     ).toHaveAttribute('aria-current', 'page')
@@ -236,8 +237,10 @@ test(
       page
         .locator('details[name="explorar-filtros"] > summary')
         .filter({ hasText: 'Onde assistir' }),
-    ).toHaveCount(0)
-    await expect(page.getByRole('group', { name: 'Já vi' })).toHaveCount(0)
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Tirar Já vi? Sim' }),
+    ).toBeVisible()
     await snap(page, info, 'galeria-modo-dar-notas')
 
     await modes.getByRole('link', { name: 'Explorar' }).click()
@@ -248,6 +251,61 @@ test(
     )
   },
 )
+
+// Dar notas starts at "Já vi? Não" (#1977): a chip she takes away, and
+// the address keeps her choice (`todos=1`) through a reload, so the films
+// she rated come back, in the grid and in the count.
+test('Dar notas starts at Já vi? Não, and taking it away sticks', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/galeria/avaliar?q=farol')
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&q=farol$/)
+  const grid = page.getByRole('list', { name: 'Filmes' })
+  const farol = grid.getByRole('button', { name: /O Farol de Areia/ })
+  const count = page.locator('main p[aria-live="polite"]').first()
+  await expect(farol).toHaveCount(0)
+  const unseen = Number((await count.innerText()).replace(/\D/g, ''))
+
+  const chip = page.getByRole('button', { name: 'Tirar Já vi? Não' })
+  await reactHydrated(chip)
+  await chip.click()
+  await expect(page).toHaveURL(/[?&]todos=1(&|$)/)
+  await expect(page).not.toHaveURL(/[?&]visto=/)
+  await expect(farol).toBeVisible()
+  await expect
+    .poll(async () => Number((await count.innerText()).replace(/\D/g, '')))
+    .toBeGreaterThan(unseen)
+
+  await page.reload()
+  await expect(page).toHaveURL(/[?&]todos=1(&|$)/)
+  await expect(chip).toHaveCount(0)
+  await expect(farol).toBeVisible()
+})
+
+// The default is Dar notas' only (#1977): back in Explorar, "Já vi? Não"
+// is gone, and a Já vi? she picked herself stays both ways.
+test('Dar notas leaves its Já vi? Não behind', async ({ page }) => {
+  await loginAsBruno(page)
+  const modes = page.getByRole('navigation', { name: 'Explorar ou dar notas' })
+  await page.goto('/explorar?genero=Drama')
+  await modes.getByRole('link', { name: 'Dar notas' }).click()
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&genero=Drama$/)
+  await expect(
+    page.getByRole('button', { name: 'Tirar Já vi? Não' }),
+  ).toBeVisible()
+  await modes.getByRole('link', { name: 'Explorar' }).click()
+  await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
+  await expect(
+    page.getByRole('button', { name: 'Tirar Já vi? Não' }),
+  ).toHaveCount(0)
+
+  await page.goto('/explorar?visto=nao')
+  await modes.getByRole('link', { name: 'Dar notas' }).click()
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&visto=nao$/)
+  await modes.getByRole('link', { name: 'Explorar' }).click()
+  await expect(page).toHaveURL(/\/explorar\?visto=nao$/)
+})
 
 // The service logos, now in the "Onde assistir" chip's menu (#1478), the
 // offer types and the year shortcuts (#1177). Bruno's Casa has no Serviço,
@@ -411,7 +469,9 @@ test('the rating mode keeps the Pessoa after a filter, and Classificação até 
     .first()
   await reactHydrated(rate)
   await rate.click()
-  await expect(page).toHaveURL(new RegExp(`/galeria/avaliar\\?pessoa=${slug}$`))
+  await expect(page).toHaveURL(
+    new RegExp(`/explorar\\?avaliar=1&pessoa=${slug}$`),
+  )
   const back = page.locator('a[data-back]')
   await expect(back).toHaveText(name)
 
@@ -492,7 +552,7 @@ test('the rating mode asks before a tab takes the draft away', async ({
   })
   await away.click()
   await expect.poll(() => asked).toEqual(['confirm'])
-  await expect(page).toHaveURL(/\/galeria\/avaliar/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1/)
   await expect(page.getByText('1 nota a gravar')).toBeVisible()
 
   // A "Não vi" film is not back on the next visit.
@@ -731,9 +791,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
     .getByRole('navigation', { name: 'Destaques' })
     .getByRole('link', { name: 'Sagas' })
     .click()
-  await expect(page).toHaveURL(
-    new RegExp(`/galeria/avaliar\\?pessoa=${slug}&sagas=sim$`),
-  )
+  await expect(page).toHaveURL(new RegExp(`[?&]pessoa=${slug}.*&sagas=sim`))
   const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',

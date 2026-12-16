@@ -3,10 +3,13 @@ import { test } from 'node:test'
 import {
   closeLocal,
   findLocalService,
+  knownLocalService,
   motorInstallers,
   openLocal,
   rememberedRemux,
   rememberRemux,
+  rememberLocalService,
+  seekThumbnails,
   TorrentUnavailable,
   type LocalService,
 } from './local-service.ts'
@@ -232,4 +235,80 @@ await test('the page offers the installer for this computer, and none on a phone
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15',
   ])
     assert.deepEqual(motorInstallers(agent), [])
+})
+
+await test('the Motor gives the frames it has so far of the file the player reads', async () => {
+  const src = 'http://127.0.0.1:11471/' + hash.toLowerCase() + '/0'
+  const sheet =
+    'http://127.0.0.1:11471/filmes/thumbnails?src=' +
+    encodeURIComponent(src) +
+    '&duration=95.4'
+  const { fetcher, calls } = loopback({
+    [sheet]: () =>
+      json({
+        key: 'k1',
+        interval: 10,
+        count: 9,
+        ready: [0, 4, 8],
+        done: false,
+      }),
+  })
+  const found = await seekThumbnails(motor, src, 95.4, fetcher)
+  assert.deepEqual(found, {
+    done: false,
+    frames: [
+      {
+        url: 'http://127.0.0.1:11471/filmes/thumbnails/k1/0.jpg',
+        startTime: 0,
+      },
+      {
+        url: 'http://127.0.0.1:11471/filmes/thumbnails/k1/4.jpg',
+        startTime: 40,
+      },
+      {
+        url: 'http://127.0.0.1:11471/filmes/thumbnails/k1/8.jpg',
+        startTime: 80,
+      },
+    ],
+  })
+  assert.equal(calls[0]?.init?.cache, 'no-store')
+})
+
+await test('without ffmpeg, or on Stremio’s service, there are no frames', async () => {
+  const src = 'https://28.download.real-debrid.com/d/X/Film.mkv'
+  const { fetcher, calls } = loopback({
+    ['http://127.0.0.1:11471/filmes/thumbnails?src=' +
+    encodeURIComponent(src) +
+    '&duration=60']: () => json({ error: 'no ffmpeg' }, 501),
+  })
+  assert.equal(await seekThumbnails(motor, src, 60, fetcher), null)
+  const stremio: LocalService = {
+    base: 'http://127.0.0.1:11470/',
+    kind: 'stremio',
+    remux: true,
+  }
+  assert.equal(await seekThumbnails(stremio, src, 60, fetcher), null)
+  assert.equal(calls.length, 1)
+  // The service gone mid-film is no frames either, not an error.
+  assert.equal(await seekThumbnails(motor, src, 61, fetcher), null)
+})
+
+await test('a Motor this browser found before is asked again, and nothing else', async () => {
+  const store = new Map<string, string>()
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+  }
+  const ready = () =>
+    json({ service: 'filmes-motor', ready: true, remux: true })
+  const { fetcher, calls } = loopback({
+    'http://127.0.0.1:11471/filmes': ready,
+  })
+  // Never found here: the loopback is not asked (Chrome would ask the person).
+  assert.equal(await knownLocalService(storage, fetcher), null)
+  assert.equal(calls.length, 0)
+  rememberLocalService(storage, motor)
+  assert.deepEqual(await knownLocalService(storage, fetcher), motor)
+  rememberLocalService(storage, { ...motor, kind: 'stremio' })
+  assert.deepEqual(await knownLocalService(storage, fetcher), motor)
 })

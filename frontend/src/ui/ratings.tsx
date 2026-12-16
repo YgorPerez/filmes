@@ -8,11 +8,19 @@ import {
   RATING_MODE_SEND,
   ratingModeHref,
   exploreModeHref,
-  unseenSearch,
+  ratingFilters,
+  ratingChange,
   type RatingModeSearch,
   type GallerySearch,
 } from '#/content/gallery-search'
-import { GALLERY_RATING, GALLERY } from './gallery-query'
+import {
+  GALLERY_RATING,
+  GALLERY,
+  galleryViewOf,
+  ratingModeQuery,
+} from './gallery-query'
+import { useListPages } from './social-queries'
+import { useOwnerSagas } from './my-taste-queries'
 import { Button, AppLink } from './ds/button'
 import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
 import {
@@ -39,7 +47,7 @@ import {
   foundTitle,
   searchFilms,
 } from './film-search'
-import { CatalogSearch } from './film-lookup'
+import { CatalogSearch, SagaPicker } from './film-lookup'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
 import {
   useHydrated,
@@ -50,6 +58,7 @@ import {
   type Answered,
   usePostedFeedback,
   useBeforeUnload,
+  useLeaveQuestion,
 } from './mutation-submit'
 import { RatingDisc } from './people'
 import { RatingScale } from './rating-scale'
@@ -69,7 +78,8 @@ import {
   type Draft,
 } from './import-status'
 import { Chip } from './ds/chip'
-import { Screen, PageHeader } from './ds/page-head'
+import { ExploreTabs } from './explore-tabs'
+import { Screen, PageHeader, ScreenBackLink } from './ds/page-head'
 import { PosterCover, TapeCase, FilmTitle } from './ds/film-cover'
 import {
   Alert,
@@ -88,9 +98,9 @@ import { BRING_TASTE } from './session-actions'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
 import {
-  GalleryFilterBar,
-  GalleryShelves,
-  GalleryTitleSearch,
+  CatalogFilters,
+  ResultsHeader,
+  Warnings,
   ModeSwitch,
   FOOT,
   GALLERY_SIZES,
@@ -160,8 +170,13 @@ function RatingPending({
           <p className="text-caption text-fg-2 tabular-nums">{progress}</p>
         )}
       </div>
-      <Button type="submit" disabled={entries.length === 0}>
-        {GALLERY_RATING.done}
+      {/* One line at 390px, the count beside the word (#1977). */}
+      <Button
+        type="submit"
+        disabled={entries.length === 0}
+        className="shrink-0 whitespace-nowrap tabular-nums"
+      >
+        {GALLERY_RATING.done} ({entries.length})
       </Button>
     </MutationForm>
   )
@@ -1502,8 +1517,14 @@ function useGalleryRatingDraft(
   person: string,
   shared: boolean,
   settled: 'written' | 'refused' | undefined,
-  onUnsaved?: (unsaved: boolean) => void,
+  pessoa: string | undefined,
 ) {
+  // Leaving Dar notas, or for another Pessoa's, with a draft asks first
+  // (#968); a filter stays on this page and keeps the draft (#1977).
+  const onUnsaved = useLeaveQuestion(
+    GALLERY_RATING.leave,
+    (next) => String(next.avaliar) !== '1' || next.pessoa !== pessoa,
+  )
   const ratings = useSharedRatings(person, shared)
   const [local, setLocal] = useState<PendingDraft>({})
   const [open, setOpen] = useState<Film | null>(null)
@@ -1527,16 +1548,19 @@ function useGalleryRatingDraft(
     // What is left to save, told as it changes: her shared Notas (as just
     // saved) and the rest kept here.
     const kept = shared ? Object.keys(loadDraft(person).ratings).length : 0
-    onUnsaved?.(kept + Object.keys(next).length > 0)
+    onUnsaved(kept + Object.keys(next).length > 0)
   }
   const send = () => {
     sent.current = true
     if (shared) saveDraft(person, sending(loadDraft(person)))
-    onUnsaved?.(false)
+    onUnsaved(false)
   }
   const draft: PendingDraft = { ...ratings, ...local }
   const unsaved = Object.keys(draft).length > 0
   useBeforeUnload(unsaved, sent)
+  useEffect(() => {
+    onUnsaved(unsaved && !sent.current)
+  }, [onUnsaved, unsaved])
   const given = Object.values(draft).filter((v) => v !== 'seen').length
   return { draft, given, open, setOpen, mark, send }
 }
@@ -1569,7 +1593,7 @@ function Grid({
       renderItem={(film) => (
         <Poster
           film={film}
-          mark={draft[film.id]}
+          mark={draft[film.id] ?? film.seen ?? undefined}
           open={open?.id === film.id}
           onOpen={() => onOpen(film)}
           rateFor={rateFor}
@@ -1689,20 +1713,6 @@ function AgeAsk({ view }: { view: Page }) {
   )
 }
 
-/** The count of the sheet asks for the films she has not seen. */
-const unseenOnly = (draft: GallerySearch): GallerySearch => ({
-  ...draft,
-  visto: 'nao',
-})
-
-/** The page's query split: whose taste (`keep`) and the filters. */
-function queryOf(search: RatingModeSearch) {
-  const keep: Record<string, string> =
-    search.pessoa === undefined ? {} : { pessoa: search.pessoa }
-  const { visto: _seen, ...filters } = unseenSearch(search)
-  return { keep, filters }
-}
-
 /** The strip of the open film and the pending count, at the foot. */
 const RatingFilmSheet = lazy(async () => ({
   default: (await import('./film-view')).GalleryFilmSheet,
@@ -1734,8 +1744,9 @@ function Foot({
         <RatingStrip
           key={open.id}
           title={open.title}
-          value={draft[open.id]}
+          value={draft[open.id] ?? open.seen ?? undefined}
           onRate={(n) => mark(open, n)}
+          onSeen={() => mark(open, 'seen')}
           onSkip={() => {
             mark(open, null)
             hide(open.id)
@@ -1827,178 +1838,158 @@ type RatingPageProps = {
   gallery: GalleryView
   more?: MorePages
   search: RatingModeSearch
-  onSearch?: (next: RatingModeSearch) => void
-  onUnsaved?: (unsaved: boolean) => void
+  arrivals?: boolean
+  onSearch?: (next: RatingModeSearch, replace?: boolean) => void
   sagas?: ReactNode
   sagaPending?: number
 }
 
-/** The mode's title, its lead (the shelf's: the grid's or the
- * Sagas', #1558) and, on a keyboard, its keys. When she rates for
- * herself, the mode switch (#1803) sits at the right of the title, where
- * Explorar has it, and leaving to Explorar is its job: the way back shows
- * only for a page she really came from (Meu gosto) or the Pessoa she
- * rates for. */
+/** Explorar's header in the rating mode (#1977): the Catálogo and
+ * Lançamentos tabs with the mode switch (#1803) at their right when she
+ * rates for herself, the way back only for a page she really came from
+ * (Meu gosto) or the Pessoa she rates for, and the mode's lead. */
 function RatingHeader({
   view,
   search,
-}: {
-  view: Page
-  search: RatingModeSearch
-}) {
+  arrivals = false,
+}: Pick<RatingPageProps, 'view' | 'search' | 'arrivals'>) {
   const back = useBack(ratingBack(view))
   const toExplore =
     back.href.split(/[?#]/)[0] === BACK_TO_EXPLORE.href && view.self
   return (
-    <div className="flex flex-col">
-      <PageHeader
-        title={GALLERY_RATING.title}
-        lead={
-          search.sagas === 'sim'
-            ? GALLERY_RATING.sagasLead
-            : GALLERY_RATING.lead
-        }
-        back={toExplore ? undefined : back}
+    <>
+      {!toExplore && <ScreenBackLink back={back} />}
+      <ExploreTabs
+        current="catalog"
+        arrivals={arrivals}
         aside={
           view.self && (
             <ModeSwitch
               current="rate"
               explore={exploreModeHref(search)}
-              rate={ratingModeHref({
-                ...queryOf(search).filters,
-                sagas: search.sagas,
-              })}
+              rate={ratingModeHref(search)}
             />
           )
         }
       />
-      <p className="mt-1 hidden text-caption text-fg-2 min-[560px]:keyboard:block">
-        {GALLERY_RATING.keys}
+      {/* The mode's lead, now that the header is Explorar's (#1977), and
+          on a keyboard its keys. */}
+      <p className="text-caption text-fg-2">
+        {search.sagas === 'sim'
+          ? GALLERY_RATING.sagasLead
+          : GALLERY_RATING.lead}
+        <span className="hidden min-[560px]:keyboard:inline">
+          {' '}
+          {GALLERY_RATING.keys}
+        </span>
       </p>
-    </div>
-  )
-}
-
-/** The rating mode's address of a Galeria query, with whose taste. */
-const hrefFor =
-  (keep: Record<string, string>) =>
-  ({ visto: _v, ...next }: GallerySearch) =>
-    ratingModeHref({ ...next, ...keep })
-
-/** The title search, the shelves (Sagas first) and the quick bar. */
-function RatingFilters({
-  gallery,
-  search,
-  filters,
-  keep,
-  person,
-  go,
-  onSearch,
-}: {
-  gallery: GalleryView
-  search: RatingModeSearch
-  filters: GallerySearch
-  keep: Record<string, string>
-  person: string
-  go?: (next: GallerySearch) => void
-  onSearch?: (next: RatingModeSearch) => void
-}) {
-  const hrefOf = hrefFor(keep)
-  const sagasOn = search.sagas === 'sim'
-  // On the Sagas shelf only the shelves row stays (#1595): the title
-  // search and the filter rows read films, never sagas, and the Sagas
-  // picker has its own search.
-  return (
-    <>
-      {!sagasOn && (
-        <GalleryTitleSearch search={filters} go={go} hrefOf={hrefOf} />
-      )}
-      <GalleryShelves
-        search={sagasOn ? {} : filters}
-        topRated={gallery.options.topRated.size}
-        go={go}
-        hrefOf={hrefOf}
-        lead={{
-          label: GALLERY_RATING.sagas,
-          href: ratingModeHref({ ...keep, sagas: 'sim' }),
-          current: sagasOn,
-          go: onSearch && (() => onSearch({ ...keep, sagas: 'sim' })),
-        }}
-      />
-      {!sagasOn && (
-        <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
-          <GalleryFilterBar
-            options={gallery.options}
-            search={filters}
-            onSearch={go}
-            path={RATING_MODE_PATH}
-            keep={keep}
-            person={person}
-            countOf={unseenOnly}
-            marks={false}
-            shelves
-            quick
-            sort
-            hrefOf={hrefOf}
-          />
-        </div>
-      )}
     </>
   )
 }
 
+/** Dar notas' addresses for `search` (#1977): its filters, with the
+ * implied "Já vi? Não", the address and the move to a change of them,
+ * Pronto's address and the Sagas shelf's query. */
+function ratingNav(
+  search: RatingModeSearch,
+  onSearch: RatingPageProps['onSearch'],
+) {
+  const filters = ratingFilters(search)
+  const nextSearch = (next: GallerySearch) => ratingChange(next, search)
+  return {
+    filters,
+    action: ratingModeHref(
+      { ...search, feito: undefined, vistos: undefined, erro: undefined },
+      RATING_MODE_SEND,
+    ),
+    hrefOf: (next: GallerySearch) => ratingModeHref(nextSearch(next)),
+    go:
+      onSearch &&
+      ((next: GallerySearch, replace?: boolean) =>
+        onSearch(nextSearch(next), replace)),
+    sagaSearch: { ...nextSearch(filters), sagas: 'sim' as const },
+  }
+}
+
+/** Explorar's filters in Dar notas, with the Sagas shelf first. */
+function RatingFilters({
+  view,
+  gallery,
+  search,
+  onSearch,
+  arrivals = false,
+  nav,
+}: Pick<
+  RatingPageProps,
+  'view' | 'gallery' | 'search' | 'onSearch' | 'arrivals'
+> & { nav: ReturnType<typeof ratingNav> }) {
+  return (
+    <CatalogFilters
+      gallery={gallery}
+      search={nav.filters}
+      onSearch={nav.go}
+      arrivals={arrivals}
+      rating={{
+        person: view.person,
+        hrefOf: nav.hrefOf,
+        keep: {
+          avaliar: '1',
+          todos: '1',
+          ...(search.pessoa && { pessoa: search.pessoa }),
+        },
+        lead: {
+          label: GALLERY_RATING.sagas,
+          href: ratingModeHref(nav.sagaSearch),
+          current: search.sagas === 'sim',
+          go: onSearch && (() => onSearch(nav.sagaSearch)),
+        },
+      }}
+    />
+  )
+}
+
 function RatingPage(props: RatingPageProps) {
-  const {
-    view,
-    gallery,
-    more,
-    search,
-    onSearch,
-    onUnsaved,
-    sagas,
-    sagaPending = 0,
-  } = props
+  const { view, gallery, more, search, sagas, sagaPending = 0 } = props
   const state = useGalleryRatingDraft(
     view.person,
     view.self,
     search.feito !== undefined ? 'written' : search.erro && 'refused',
-    onUnsaved,
+    search.pessoa,
   )
   const [hidden, hide] = useHidden(view.person)
   const drafting = Object.keys(state.draft).length > 0 || sagaPending > 0
-  const { keep, filters, action, go } = ratingQuery(props)
+  const nav = ratingNav(search, props.onSearch)
   return (
     <Column>
-      <RatingHeader view={view} search={search} />
+      <RatingHeader arrivals={props.arrivals} view={view} search={search} />
       <Whose view={view} drafting={drafting} />
       <BringLine view={view} />
       {view.askAge && <AgeAsk view={view} />}
       <Answer search={search} />
-      <RatingFilters
-        gallery={gallery}
-        search={search}
-        filters={filters}
-        keep={keep}
-        person={view.person}
-        go={go}
-        onSearch={onSearch}
-      />
+      <RatingFilters {...props} nav={nav} />
       {search.sagas === 'sim' ? (
         sagas
       ) : (
         <div className="flex flex-col gap-4">
+          <ResultsHeader
+            gallery={gallery}
+            search={nav.filters}
+            go={nav.go}
+            hrefOf={nav.hrefOf}
+          />
+          <Warnings warnings={gallery.warnings ?? []} />
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}
             state={state}
             more={more}
             hasMore={gallery.more}
-            rateFor={view.self ? null : action}
+            rateFor={view.self ? null : nav.action}
           />
         </div>
       )}
       <Foot
         state={state}
-        action={action}
+        action={nav.action}
         hide={hide}
         sagaPending={sagaPending}
         progress={progressOf(view, state.given)}
@@ -2007,25 +1998,13 @@ function RatingPage(props: RatingPageProps) {
   )
 }
 
-function ratingQuery({ search, onSearch }: RatingPageProps) {
-  const { keep, filters } = queryOf(search)
-  const action = ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)
-  const go =
-    onSearch &&
-    ((next: GallerySearch) => {
-      const { visto: _v, ...rest } = next
-      onSearch({ ...rest, ...keep })
-    })
-  return { keep, filters, action, go }
-}
-
-export function GalleryRatingScreen({
+function GalleryRatingScreen({
+  arrivals,
   view,
   gallery,
   more,
   search,
   onSearch,
-  onUnsaved,
   sagas,
   sagaPending,
 }: {
@@ -2037,9 +2016,8 @@ export function GalleryRatingScreen({
   more?: MorePages
   search: RatingModeSearch
   /** Goes to the rating mode of `next` without loading the page again. */
-  onSearch?: (next: RatingModeSearch) => void
-  /** Whether the draft holds anything, for the route's leave question. */
-  onUnsaved?: (unsaved: boolean) => void
+  arrivals?: boolean
+  onSearch?: (next: RatingModeSearch, replace?: boolean) => void
   sagas?: ReactNode
   /** The opened saga's films waiting for its Gravar (#1513). */
   sagaPending?: number
@@ -2055,13 +2033,58 @@ export function GalleryRatingScreen({
     )
   return (
     <RatingPage
+      key={view.person}
+      arrivals={arrivals}
       view={view}
       gallery={gallery}
       more={more}
       search={search}
       onSearch={onSearch}
-      onUnsaved={onUnsaved}
       sagas={sagas}
+      sagaPending={sagaPending}
+    />
+  )
+}
+
+/** Dar notas in Explorar (#1977): its pages, the Sagas shelf and the
+ * screen, loaded with this module only in the rating mode. */
+export function RatingMode({
+  search,
+  arrivals,
+  onSearch,
+}: {
+  search: RatingModeSearch
+  arrivals: boolean
+  onSearch: (next: RatingModeSearch, replace?: boolean) => void
+}) {
+  const list = useListPages(ratingModeQuery(search))
+  const first = list.pages[0] ?? { kind: 'unavailable' as const }
+  // The opened saga's films, counted in the Pronto bar (#1513).
+  const [sagaPending, setSagaPending] = useState(0)
+  const sagas = useOwnerSagas(
+    first.kind === 'page' && !first.self ? first.person : undefined,
+  )
+  return (
+    <GalleryRatingScreen
+      arrivals={arrivals}
+      view={first}
+      gallery={galleryViewOf(
+        list.pages.map((page) => (page?.kind === 'page' ? page.gallery : null)),
+      )}
+      more={list}
+      search={search}
+      onSearch={onSearch}
+      sagas={
+        first.kind === 'page' && (
+          <SagaPicker
+            key={first.person}
+            {...sagas}
+            name={first.self ? undefined : first.name}
+            stayOnPage
+            onPending={setSagaPending}
+          />
+        )
+      }
       sagaPending={sagaPending}
     />
   )

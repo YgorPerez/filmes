@@ -2,13 +2,17 @@ package cloud.temestudo.finder
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Outline
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -34,6 +38,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     var onBack: () -> Unit = {}
     /** Called when the controls hide or show, so the phone can hide the system bars again. */
     var onShown: (Boolean) -> Unit = {}
+    /** The frame at a point of the title (#1948), shown over the bar while scrubbing; none shows only the time. */
+    var thumbnail: (Long) -> Bitmap? = { null }
 
     private val dim = View(context).apply {
         setBackgroundColor(token(R.color.finder_canvas).seenThrough(.62f))
@@ -87,6 +93,31 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private val elapsed = clockText()
     private val remaining = clockText()
     private val bar = SeekBar(context)
+    private val previewFrame = ImageView(context).apply {
+        tag = "seek-thumbnail"
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        setBackgroundColor(token(R.color.finder_canvas))
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) =
+                outline.setRoundRect(0, 0, view.width, view.height, dp(6).toFloat())
+        }
+        clipToOutline = true
+        visibility = GONE
+    }
+    private val previewTime = clockText()
+    /** Over the bar while scrubbing: the frame there, when the local server made it, over its time. */
+    private val preview = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        visibility = GONE
+        addView(previewFrame, LinearLayout.LayoutParams(dp(if (television) 224 else 160), dp(if (television) 126 else 90)))
+        addView(previewTime, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+    }
+    /** The centre row steps aside while the preview shows, which would cover it on a TV. */
+    private val hidePreview = Runnable {
+        preview.visibility = GONE
+        transport.alpha = 1f
+    }
     /** The bottom row: Áudio e legendas, Detalhes, Opções, then what the title adds. */
     val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER }
     lateinit var toggle: Button
@@ -159,12 +190,16 @@ internal class PlayerControls(context: Context, private val television: Boolean)
                 if (focused) show()
             }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onStartTrackingTouch(bar: SeekBar) = show()
-                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+                override fun onStartTrackingTouch(bar: SeekBar) {
+                    show()
+                    preview(bar.progress)
+                }
+                override fun onStopTrackingTouch(bar: SeekBar) = hidePreview.run()
                 override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
                     if (user) {
                         onSeek(value)
                         show()
+                        preview(value)
                     }
                 }
             })
@@ -181,6 +216,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             addView(actions, LayoutParams(-1, -2))
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
+        chrome.addView(preview, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
         addView(panel, LayoutParams(minOf(dp(420), (resources.displayMetrics.widthPixels * .92f).toInt()), -1, Gravity.END))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
@@ -326,8 +362,35 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         if (!was) onShown(true)
     }
 
+    /** Shows the frame and the time at [at] over that point of the bar; with keys, until they stop. */
+    private fun preview(at: Int) {
+        val frame = thumbnail(at.toLong())
+        previewFrame.setImageBitmap(frame)
+        previewFrame.visibility = if (frame != null) VISIBLE else GONE
+        previewTime.text = time(at)
+        preview.visibility = VISIBLE
+        transport.alpha = 0f
+        removeCallbacks(hidePreview)
+        if (!bar.isPressed) postDelayed(hidePreview, 1200)
+        preview.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        var x = bar.left
+        var y = bar.top
+        var parent = bar.parent as? View
+        while (parent != null && parent !== chrome) {
+            x += parent.left
+            y += parent.top
+            parent = parent.parent as? View
+        }
+        val track = bar.width - bar.paddingLeft - bar.paddingRight
+        val point = x + bar.paddingLeft + (track.toLong() * at / bar.max.coerceAtLeast(1)).toInt()
+        val room = (chrome.width - chrome.paddingRight - preview.measuredWidth).coerceAtLeast(0)
+        preview.translationX = (point - preview.measuredWidth / 2).coerceIn(0, room).toFloat()
+        preview.translationY = (y - preview.measuredHeight - dp(4)).toFloat()
+    }
+
     fun hide() {
         if (panel.isOpen) return
+        hidePreview.run()
         val was = shown
         chrome.visibility = INVISIBLE
         bands()
@@ -377,6 +440,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 
     override fun onDetachedFromWindow() {
         removeCallbacks(hideLater)
+        removeCallbacks(hidePreview)
         super.onDetachedFromWindow()
     }
 
