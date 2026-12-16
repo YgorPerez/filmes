@@ -44,7 +44,16 @@ open class ViewingActivity : Activity() {
     private var episodeView: PlayerView? = null
     private lateinit var status: TextView
     private var receiverCode: String? = null
-    private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>)
+    private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>) {
+        /** The torrent the app's engine plays for this source; none for a link. */
+        val torrent: String? get() = data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
+    }
+    /** The engine that plays torrents without debrid; none in a build without it. */
+    internal open val torrentEngine: TorrentEngine? by lazy { TorrentEngine.of(this, LiveSocket.http) }
+    // Never shut down: a torrent opened after the viewing ended still has to close.
+    internal open val torrentWorker: java.util.concurrent.Executor = Executors.newCachedThreadPool()
+    /** The torrents this viewing opened and has not closed. */
+    private val heldTorrents = mutableSetOf<String>()
     private var prepared: Source? = null
     private val successor get() = prepared?.data?.optJSONObject("nextEpisode")
     private var monitoring: AutoCloseable? = null
@@ -626,9 +635,8 @@ open class ViewingActivity : Activity() {
         else if (phone == null && filmTitle == null) body.put("title", true)
         body.put("qualities", true)
         if (choice != null) body.put("resolution", choice)
-        requestSource(body) { response ->
-            if (ended || request != resolution) return@requestSource
-            if (target != null && phone.switchTarget != target) return@requestSource
+        if (torrentEngine != null) body.put("torrents", true)
+        fun accept(response: JSONObject?) {
             val source = response?.let { runCatching { parseSource(it) }.getOrNull() }
                 ?.takeIf { it.next > from }
             if (source != null) {
@@ -636,17 +644,18 @@ open class ViewingActivity : Activity() {
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
-                    if (choice != null) return@requestSource resolve(id, 0)
+                    if (choice != null) return resolve(id, 0)
                     active = 0
                     exhausted = true
                     report()
                     status.text = when (response?.optString("error")) {
-                        "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, que este aparelho ainda não reproduz."
+                        "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
                         "preparing" -> "O Real-Debrid está preparando o arquivo. Tente novamente em instantes."
                         "invalid_key" -> "A chave do Real-Debrid foi recusada. Atualize a chave na Casa."
                         "provider_denied" -> "O Real-Debrid recusou o acesso da conta ou da rede."
                         "provider_unavailable" -> "O Real-Debrid não respondeu. Tente novamente."
                         "addon_unavailable" -> "As fontes de torrent não responderam. Tente novamente."
+                        "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
                         "no_source" -> "Nenhuma fonte disponível para este título."
                         else -> if (episode == null) "Não foi possível reproduzir o filme." else "Não foi possível reproduzir o episódio."
                     }
@@ -655,6 +664,57 @@ open class ViewingActivity : Activity() {
                 sourceButton.visibility = if (controls.prepared == null || choices.size > 1) View.VISIBLE else View.GONE
             }
         }
+        requestSource(body) { response ->
+            if (ended || request != resolution) return@requestSource
+            if (target != null && phone.switchTarget != target) return@requestSource
+            val torrent = response?.optJSONObject("torrent")
+            if (torrent == null || response.has("url")) return@requestSource accept(response)
+            openTorrent(response, torrent) { opened ->
+                if (ended || request != resolution) return@openTorrent false
+                if (target != null && phone.switchTarget != target) return@openTorrent false
+                when (opened) {
+                    is JSONObject -> accept(opened)
+                    is EngineUnavailable -> accept(JSONObject().put("error", "engine_unavailable"))
+                    // A dead torrent: the next source may have peers.
+                    else -> resolve(id, response.getInt("next"))
+                }
+                opened is JSONObject
+            }
+        }
+    }
+
+    /**
+     * Opens the torrent in the app's engine, off the main thread (metadata can take a while), and
+     * hands [done] the response with the local URL the player reads, or the failure. [done] says
+     * whether the viewing still wants this torrent; when it does not, the torrent closes.
+     */
+    private fun openTorrent(response: JSONObject, torrent: JSONObject, done: (Any) -> Boolean) {
+        val engine = torrentEngine
+        if (engine == null) {
+            done(EngineUnavailable())
+            return
+        }
+        if (controls.prepared == null) {
+            status.visibility = View.VISIBLE
+            status.text = "Conectando ao torrent…"
+        }
+        torrentWorker.execute {
+            val url = runCatching { engine.open(torrent) }
+            main.post {
+                if (url.isSuccess) heldTorrents += torrent.getString("infoHash").lowercase()
+                val opened: Any = url.map { JSONObject(response.toString()).put("url", it) }.getOrElse { it }
+                if (!done(opened) && url.isSuccess) releaseTorrents(keep = prepared?.torrent)
+            }
+        }
+    }
+
+    /** Closes every torrent this viewing holds except [keep], the one on screen. */
+    private fun releaseTorrents(keep: String?) {
+        val engine = torrentEngine ?: return
+        val closing = heldTorrents.filter { it != keep }
+        if (closing.isEmpty()) return
+        heldTorrents.removeAll(closing.toSet())
+        torrentWorker.execute { closing.forEach(engine::close) }
     }
 
     private fun parseSource(response: JSONObject): Source {
@@ -716,6 +776,7 @@ open class ViewingActivity : Activity() {
             val restore = rollback
             controls.prepared = null
             prepared = null
+            releaseTorrents(keep = restore?.torrent)
             report()
             main.post {
                 if (version != generation || ended) return@post
@@ -737,6 +798,7 @@ open class ViewingActivity : Activity() {
         }
         fun ready(current: LivePlayer, actual: Source = source) {
             prepared = actual
+            releaseTorrents(keep = actual.torrent)
             active = actual.next
             sourceButton.text = "Fonte $active · Trocar"
             sourceButton.visibility = if (!isTelevision() && choices.size > 1) View.VISIBLE else View.GONE
@@ -985,6 +1047,7 @@ open class ViewingActivity : Activity() {
         worker.shutdown()
         releaseEpisode()
         if (::video.isInitialized) video.stopPlayback()
+        releaseTorrents(keep = null)
         super.onDestroy()
     }
 }

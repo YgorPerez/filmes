@@ -3,6 +3,7 @@ import {
   torrentSources,
   validateAccount,
 } from '../../server/real-debrid'
+import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import { discoverySearch } from '@filmes/finder/filter-query'
@@ -1780,22 +1781,55 @@ function sourceOptions(body: Record<string, unknown>) {
     language: AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR',
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
+    torrents: body.torrents === true,
   }
 }
-/** A Casa without Real-Debrid: no device plays a bare torrent yet, so the
- * ranked torrents go back for "Trocar fonte" and the hand-off to the app. */
+/** A Casa without Real-Debrid. A device with its own torrent engine (it says
+ * `torrents`) gets the torrent to play, with the trackers that spare it the
+ * DHT wait; any other gets the ranked torrents for "Trocar fonte" and the
+ * hand-off to the app. */
 async function torrentPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
 ) {
-  if (!(await addonTitle(engine, request, body))) return invalid()
-  const found = await torrentSources(request, sourceOptions(body))
+  const title = await addonTitle(engine, request, body)
+  if (!title) return invalid()
+  const options = sourceOptions(body)
+  const found = await torrentSources(request, options)
   if (found.error !== undefined) return addonFailure(found.error)
   if (!found.choices.length) return response({ error: 'no_source' }, 404)
-  const torrents = found.choices.map((c) => ({
+  if (!options.torrents) return torrentList(found.choices)
+  const { resolution } = body
+  const selected = found.choices.find(
+    (c) =>
+      c.next > request.from &&
+      (!resolution || c.resolution === resolution) &&
+      (!request.quality || request.quality === c.resolution),
+  )
+  if (!selected) return response({ error: 'no_source' }, 404)
+  return response({
+    torrent: {
+      infoHash: selected.hash,
+      fileIdx: selected.index,
+      trackers: selected.trackers ?? [],
+    },
+    next: selected.next,
+    title: body.title === true ? title : undefined,
+    nextEpisode:
+      body.successor === true
+        ? await successor(engine, request, torrentCredential)
+        : undefined,
+    ...playbackOptions(found.choices, body, selected.resolution),
+  })
+}
+/** The device plays any torrent of the Casa's addons: no key, no service. */
+const torrentCredential = { service: 'torrent', key: '', torrentio: true }
+
+function torrentList(choices: (Stream & { next: number })[]) {
+  const torrents = choices.map((c) => ({
     next: c.next,
-    magnet: 'magnet:?xt=urn:btih:' + c.hash,
+    magnet: magnet(c),
     resolution: c.resolution,
     seeds: c.seeds,
     audio: c.audio,
@@ -1803,6 +1837,10 @@ async function torrentPlayback(
   }))
   return response({ error: 'torrent_only', torrents }, 422)
 }
+const magnet = ({ hash, trackers = [] }: Stream) =>
+  'magnet:?xt=urn:btih:' +
+  hash +
+  trackers.map((t) => '&tr=' + encodeURIComponent(t)).join('')
 
 function authorizedSource(
   source: PlaybackSource,
