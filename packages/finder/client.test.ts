@@ -741,6 +741,25 @@ await test('a refused password stays on the Casa form without requesting a pairi
   })
 })
 
+await test('Back from a cast outside the TV search keeps the catalog title and local cards', () => {
+  const film = { id: 'tt9000104', title: 'As Horas Lentas', year: 2021 }
+  const cast = { id: 'tt9000102', title: 'Maré Baixa' }
+  const screen = {
+    film,
+    search: { query: 'Horas', films: [film] },
+    shelf: { title: 'TV', films: [] },
+  }
+  const next = afterViewing(screen, cast.id, cast.title)
+  assert.deepEqual(next, { ...screen, film: cast })
+  assert.equal(afterViewing(next, film.id).film, film)
+  const card = { ...cast, year: 2015 }
+  const shelf = { ...screen.shelf, films: [card] }
+  assert.equal(
+    afterViewing({ ...screen, shelf }, cast.id, cast.title).film,
+    card,
+  )
+})
+
 await test('a replacement on the TV changes the rated film and keeps the TV viewers', async () => {
   const a = { id: 'tt9000102', title: 'A' }
   const b = { id: 'tt9000103', title: 'B' }

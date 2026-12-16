@@ -69,11 +69,11 @@ export function discoveryViewers(
 
 export function afterViewing<
   T extends { shelf: ShelfData; search?: { films?: readonly Film[] } },
->(screen: T, id: string) {
-  const film = (screen.search?.films ?? screen.shelf.films).find(
-    (item) => item.id === id,
-  ) ??
-    screen.shelf.unfinished?.find((item) => item.id === id) ?? { id, title: id }
+>(screen: T, id: string, title?: string | null) {
+  const matches = (item: Film) => item.id === id
+  const film = screen.search?.films?.find(matches) ??
+    screen.shelf.films.find(matches) ??
+    screen.shelf.unfinished?.find(matches) ?? { id, title: title || id }
   return { ...screen, film }
 }
 

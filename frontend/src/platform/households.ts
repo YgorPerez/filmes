@@ -1715,21 +1715,44 @@ async function resolvePlayback(
   const { resolution } = body
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
   const choices = playbackChoices(options, access.output)
-  return nextSource(
-    choices,
-    from,
-    playbackSelection(choices, body, resolution),
+  const nextEpisode =
     body.successor === true
       ? await successor(engine, request, access.output)
-      : undefined,
-    async (key) => {
-      const current = await authorizePlayback()
-      if (current.exitCode !== 0) return playbackDenied(current.output.error)
-      return sameService(current.output, key)
-        ? null
-        : response({ error: 'unauthorized' }, 401)
-    },
-  )
+      : undefined
+  const selected = await nextSource(choices, from, resolution, async (key) => {
+    const current = await authorizePlayback()
+    if (current.exitCode !== 0) return playbackDenied(current.output.error)
+    return sameService(current.output, key)
+      ? null
+      : response({ error: 'unauthorized' }, 401)
+  })
+  if (selected instanceof Response) return selected
+  let title: string | undefined
+  if (
+    body.title === true &&
+    typeof token === 'string' &&
+    request.season === undefined
+  ) {
+    const available = availableTitles(household, options)
+    const catalog = await engine.run(
+      castTitles(household, attendees, token, available),
+    )
+    if (catalog.exitCode !== 0) return playbackDenied(catalog.output.error)
+    title = catalog.output[0]?.title
+  }
+  const heights = choices.map((c) => c.resolution).filter(validResolution)
+  return response({
+    url: selected.url,
+    next: selected.next,
+    title,
+    nextEpisode,
+    sources: body.sources === true ? choices.map((c) => c.next) : undefined,
+    qualities: body.qualities === true ? [...new Set(heights)] : undefined,
+    resolution:
+      body.qualities === true && validResolution(selected.resolution)
+        ? selected.resolution
+        : undefined,
+  })
 }
 
 function playbackDenied({ code, reason }: { code: string; reason?: string }) {
@@ -1755,29 +1778,10 @@ function playbackChoices(
   })
 }
 
-type PlaybackChoices = ReturnType<typeof playbackChoices>
-
-function playbackSelection(
-  choices: PlaybackChoices,
-  body: Record<string, unknown>,
-  resolution: number | undefined,
-) {
-  const heights = choices
-    .map((choice) => choice.resolution)
-    .filter(validResolution)
-  return {
-    resolution,
-    sources:
-      body.sources === true ? choices.map((choice) => choice.next) : undefined,
-    qualities: body.qualities === true ? [...new Set(heights)] : undefined,
-  }
-}
-
 async function nextSource(
-  choices: PlaybackChoices,
+  choices: ReturnType<typeof playbackChoices>,
   from: number,
-  { resolution, sources, qualities }: ReturnType<typeof playbackSelection>,
-  nextEpisode: Awaited<ReturnType<typeof successor>>,
+  resolution: number | undefined,
   revalidate: (key: string) => Promise<Response | null>,
 ) {
   const signal = AbortSignal.timeout(8000)
@@ -1796,18 +1800,7 @@ async function nextSource(
       const denied = await revalidate(authorized.key)
       if (denied) return denied
     } else url = authorized.url
-    if (url)
-      return response({
-        url,
-        next: source.next,
-        nextEpisode,
-        sources,
-        qualities,
-        resolution:
-          qualities && validResolution(source.resolution)
-            ? source.resolution
-            : undefined,
-      })
+    if (url) return { url, next: source.next, resolution: source.resolution }
   }
   return response({ error: 'no_source' }, 404)
 }
@@ -2978,10 +2971,10 @@ function castCode({ season, episode }: PlaybackSource) {
   if (positive(season) && positive(episode)) return `T${season}E${episode}`
   if (season === undefined && episode === undefined) return ''
 }
-function availableTitles(household: string) {
+function availableTitles(household: string, sources = configuredSources()) {
   return (credential: PlaybackCredential) => {
     const titles = new Map<string, Set<string>>()
-    for (const source of configuredSources() ?? []) {
+    for (const source of sources ?? []) {
       const { film } = source
       if (source.household !== household || typeof film !== 'string') continue
       const code = castCode(source)

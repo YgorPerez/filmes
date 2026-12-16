@@ -458,9 +458,9 @@ function Finder() {
     if (!device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderPlaying',
-      (id: string) => {
+      ({ id, title }: { id: string; title: string | null }) => {
         setScreen((current) =>
-          current.kind === 'shelf' ? afterViewing(current, id) : current,
+          current.kind === 'shelf' ? afterViewing(current, id, title) : current,
         )
         setSelected(id)
       },
