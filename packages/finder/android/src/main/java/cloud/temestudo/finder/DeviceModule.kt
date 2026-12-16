@@ -116,6 +116,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 if (action == "downloads" && !reactApplicationContext.isTelevision()) {
+                    if (body == null) store.lockProfiles()
+                    requests.refreshDownloads()
                     promise.resolve(downloads.list(body))
                     return@execute
                 }
@@ -123,6 +125,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (action == "download" && !reactApplicationContext.isTelevision()) {
                     val data = JSONObject(requireNotNull(body))
                     if (data.has("retry")) {
+                        requests.refreshDownloads()
                         downloads.retry(data.getString("person"), data.getString("retry"), requireNotNull(token))
                         promise.resolve("{}")
                     } else if (data.has("episodes")) {
@@ -138,7 +141,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "perfis", "prateleiras", "buscar", "explorar", "episodios", "sessao", "assistida" ->
+                    "desbloquear", "perfis", "prateleiras", "buscar", "explorar", "episodios", "sessao", "assistida" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }

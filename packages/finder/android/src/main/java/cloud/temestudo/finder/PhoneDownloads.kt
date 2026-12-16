@@ -35,16 +35,16 @@ class PhoneDownloads(
         val pending = store.jobs()
         if (body == null) {
             val profiles = store.profiles() + pending.associate { it.getString("person") to it.getString("name") }
-            JSONArray(profiles.map { (person, name) -> JSONObject().put("person", person).put("name", name) }).toString()
+            JSONArray(profiles.map { (person, name) -> JSONObject().put("person", person).put("name", name).put("locked", device.locked(person)) }).toString()
         } else {
             val person = JSONObject(body).getString("person")
-            library(person, pending).toString()
+            checkNotNull(library(person, pending)).toString()
         }
     }
 
-    private fun library(person: String, pending: List<JSONObject>): JSONArray {
+    private fun library(person: String, pending: List<JSONObject>): JSONArray? {
         val paused = pausedToken != null && pausedToken == device.deviceToken()
-        val ready = store.library(person).map { it.json() }
+        val ready = device.libraryIfUnlocked(person)?.map { it.json() } ?: return null
         val rows = pending.filter { it.getString("person") == person }.map { job ->
             if (paused && job.optString("progress") == "queued") Download(job).json().put("progress", "failed")
             else progress?.takeIf { same(it, job) } ?: job
@@ -55,7 +55,8 @@ class PhoneDownloads(
 
     private fun refresh(jobs: List<JSONObject>) {
         for (person in jobs.map { it.getString("person") }.distinct()) {
-            emit(JSONObject().put("person", person).put("films", library(person, jobs)))
+            val films = library(person, jobs) ?: continue
+            emit(JSONObject().put("person", person).put("films", films))
         }
     }
 
@@ -66,7 +67,7 @@ class PhoneDownloads(
         check(device.deviceToken() == token)
         val jobs = store.jobs()
         val person = data.getString("person")
-        val ids = store.library(person).mapTo(mutableSetOf()) { it.id }
+        val ids = device.library(person).mapTo(mutableSetOf()) { it.id }
         val existing = jobs.filter { it.getString("person") == person }.associateBy { it.getString("id") }
         val episodes = data.getJSONArray("episodes")
         for (i in 0 until episodes.length()) {
@@ -89,6 +90,7 @@ class PhoneDownloads(
 
     fun retry(person: String, id: String, token: String) = synchronized(lock) {
         check(device.deviceToken() == token)
+        check(!device.locked(person))
         val jobs = store.jobs()
         val job = jobs.firstOrNull { it.getString("person") == person && it.getString("id") == id }
             ?: return@synchronized
@@ -151,7 +153,7 @@ class PhoneDownloads(
                         refresh(store.jobs())
                         return@execute
                     }
-                    emit(event)
+                    if (!device.locked(film.person)) emit(event)
                 }
             }
         }
@@ -207,7 +209,7 @@ class PhoneDownloads(
                 synchronized(lock) {
                     check(active === client)
                     if (film.show != null) progress = event
-                    emit(event)
+                    if (!device.locked(film.person)) emit(event)
                 }
             }
         }

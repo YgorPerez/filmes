@@ -572,6 +572,37 @@ await test('only unambiguous episode numbers can reach the resolver', async () =
   ])
 })
 
+await test('a locked viewer submits the PIN only to unlock, never in group requests', async () => {
+  const calls: unknown[] = []
+  const client = finderClient(async (action, data) => {
+    calls.push([action, data])
+    return { films: [] }
+  })
+  await client.unlock('iara', '0042')
+  await client.group(['iara', 'teo'])
+  assert.deepEqual(calls, [
+    ['desbloquear', { person: 'iara', pin: '0042' }],
+    ['sessao', { attendees: ['iara', 'teo'] }],
+  ])
+})
+
+await test('shared discovery excludes private lists and keeps individual filters out of group requests', async () => {
+  const { discoverySearch } = await import('./filter-query.ts')
+  const filters = {
+    genero: 'Drama',
+    ordem: 'prevista',
+    visto: 'sim',
+    lista: 'sim',
+    q: 'Farol',
+    ano: 'este',
+  }
+  const shared = { ...filters, lista_id: '0123456789' }
+  assert.deepEqual(discoverySearch(shared), filters)
+  assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
+    genero: 'Drama',
+  })
+})
+
 await test('the picker queues an episode or its season for the first group viewer', async () => {
   const show = {
     id: 'tt9050701',

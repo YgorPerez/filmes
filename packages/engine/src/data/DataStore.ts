@@ -132,6 +132,18 @@ const USERS_MIGRATIONS: readonly string[] = [
   claimLinks,
   erasures,
   householdDebrid,
+  `
+  CREATE TABLE profile_pins (
+    person TEXT PRIMARY KEY,
+    salt TEXT NOT NULL,
+    verifier TEXT NOT NULL
+  ) STRICT;
+  CREATE TRIGGER forget_profile_pin AFTER DELETE ON person_access
+  WHEN NOT EXISTS (SELECT 1 FROM person_access WHERE person = OLD.person)
+  BEGIN
+    DELETE FROM profile_pins WHERE person = OLD.person;
+  END;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

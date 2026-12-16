@@ -31,7 +31,7 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { Library, DownloadOptions, EpisodeDownload } from './downloads'
-import { Choice, label, Login, Viewers, Ratings } from './access'
+import { Choice, label, Login, Viewers, Ratings, PinPrompt } from './access'
 import {
   afterViewing,
   updateLibrary,
@@ -74,6 +74,7 @@ type Screen =
   | { kind: 'start' }
   | { kind: 'error' }
   | Awaited<ReturnType<typeof client.startPhone>>
+  | { kind: 'unlock'; person: string; name: string }
   | { kind: 'library'; person: string; name: string; films: Download[] }
   | {
       kind: 'shelf'
@@ -237,6 +238,7 @@ function ShowEpisodes({
   const [current, setCurrent] = useState<number>()
   const person = initialAttendees[0]
   const [attendees, setAttendees] = useState(initialAttendees)
+  const [locked, setLocked] = useState<Profile>()
   useEffect(() => {
     let active = true
     if (seasons !== undefined) return
@@ -266,6 +268,19 @@ function ShowEpisodes({
     )
   if (!seasons.length)
     return <Text style={label}>Sem episódios numerados no Catálogo.</Text>
+  if (locked)
+    return (
+      <PinPrompt
+        profile={locked}
+        television={device.television}
+        unlock={client.unlock}
+        cancel={() => setLocked(undefined)}
+        done={() => {
+          setAttendees([...attendees, locked.person])
+          setLocked(undefined)
+        }}
+      />
+    )
   const chosen = seasons.find((row) => row.number === current) ?? seasons[0]
   return (
     <>
@@ -287,11 +302,13 @@ function ShowEpisodes({
             <Choice
               key={profile.person}
               onPress={() =>
-                setAttendees(
-                  selected
-                    ? attendees.filter((id) => id !== profile.person)
-                    : [...attendees, profile.person],
-                )
+                !selected && profile.locked
+                  ? setLocked(profile)
+                  : setAttendees(
+                      selected
+                        ? attendees.filter((id) => id !== profile.person)
+                        : [...attendees, profile.person],
+                    )
               }
             >
               {name}
@@ -511,7 +528,7 @@ function Finder() {
       setScreen({ kind: 'login' })
       return true
     }
-    if (screen.kind === 'library') {
+    if (screen.kind === 'library' || screen.kind === 'unlock') {
       downloads()
       return true
     }
@@ -595,13 +612,33 @@ function Finder() {
             {!device.television && button('Downloads', downloads)}
           </>
         )
+      case 'unlock':
+        return (
+          <PinPrompt
+            profile={screen}
+            unlock={client.unlock}
+            television={false}
+            done={() => library(screen.person, screen.name)}
+            cancel={downloads}
+          />
+        )
       case 'downloads':
         return (
           <>
             <Text style={label}>Downloads neste celular</Text>
-            {screen.profiles.map(({ person, name }) => (
-              <Choice key={person} onPress={() => void library(person, name)}>
-                <Text style={label}>{name}</Text>
+            {screen.profiles.map(({ person, name, locked }) => (
+              <Choice
+                key={person}
+                onPress={() =>
+                  locked
+                    ? setScreen({ kind: 'unlock', name, person })
+                    : void library(person, name)
+                }
+              >
+                <Text style={label}>
+                  {name}
+                  {locked ? ' · PIN' : ''}
+                </Text>
               </Choice>
             ))}
             {!screen.profiles.length && (
@@ -691,6 +728,8 @@ function Finder() {
         return (
           <>
             <Viewers
+              unlock={client.unlock}
+              television={device.television}
               profiles={screen.profiles}
               choose={(viewers) =>
                 void open(async () => {
@@ -773,6 +812,7 @@ function Finder() {
         if (search?.editing && search.filters && search.results)
           return (
             <FiltersPanel
+              profiles={profiles}
               person={primary.person}
               page={search.results}
               applied={search.filters}
@@ -1199,12 +1239,14 @@ function Finder() {
 AppRegistry.registerComponent('Finder', () => Finder)
 
 function FiltersPanel({
+  profiles,
   person,
   page,
   applied,
   apply,
   cancel,
 }: {
+  profiles: Profile[]
   person: string
   page: Discovery
   applied: Filters
@@ -1225,6 +1267,27 @@ function FiltersPanel({
   } = useDiscovery(applied, page, (field, query) =>
     client.options(person, field, query),
   )
+  const [pending, setPending] = useState<{ profile: Profile; next: Filters }>()
+  function select(next: Filters) {
+    const current = filters.grupo?.split(',')
+    const added = next.grupo?.split(',').find((id) => !current?.includes(id))
+    const profile = profiles.find((p) => p.person === added)
+    if (profile?.locked) setPending({ profile, next })
+    else change(next)
+  }
+  if (pending)
+    return (
+      <PinPrompt
+        profile={pending.profile}
+        television={device.television}
+        unlock={client.unlock}
+        cancel={() => setPending(undefined)}
+        done={() => {
+          change(pending.next)
+          setPending(undefined)
+        }}
+      />
+    )
   return (
     <>
       <Choice preferred onPress={() => apply(filters)}>
@@ -1252,7 +1315,7 @@ function FiltersPanel({
         groups={page.groups}
         active={active}
         filters={filters}
-        change={change}
+        change={select}
         found={found}
         open={open}
         button={(key, text, action, on) => (

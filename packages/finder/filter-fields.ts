@@ -51,3 +51,6 @@ export const GALLERY_PARAMS = {
  * film in, so it is no filter a parent asks for. An age is a number, so
  * the router writes it plainly (`classificacao=12`, not in quotes). */
 export const GALLERY_AGE_RATINGS = ['L', 10, 12, 14, 16] as const
+
+/** These fields apply only to individual discovery. */
+export const INDIVIDUAL_FILTERS = ['q', 'ordem', 'lista', 'ano'] as const

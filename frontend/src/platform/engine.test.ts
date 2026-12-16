@@ -9,6 +9,7 @@ import {
   makeEngine,
   type Engine,
   signIn,
+  setProfilePin,
   type ErrorCode,
   type Outcome,
   computePredictions,
@@ -56,6 +57,7 @@ import {
   householdRequests,
   tvPairingSetup,
   pairedDevice,
+  protectedPair,
   playback,
   direct,
   sources,
@@ -2517,20 +2519,31 @@ test('Finder playback: a TV saves pause and completion for every viewer in eithe
     expect(await position([viewer])).toMatchObject({ position: 0 })
 })
 
+test('personal playback rejects a delayed pause after completion', async () => {
+  const film = 'tt9000301'
+  const { post } = personalPlayback(useFixture(), { household: tvCasa, film })
+  sources({ ...direct, film })
+  const position = { person: 'bruno', position: 0, revisions: [0] }
+  expect((await post('posicao', position)).ok).toBe(true)
+  const report = { viewers: [{ person: 'bruno' }] }
+  expect((await post('assistida', report)).ok).toBe(true)
+  const pause = { ...position, position: 15000 }
+  expect((await post('posicao', pause)).status).toBe(400)
+})
+
 test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
   const film = 'tt9000102'
-  const { post } = personalPlayback(useFixture(), { household: tvCasa, film })
-  sources({ ...direct, film }, { ...direct, film: 'tt9000301' })
+  const { post, engine } = personalPlayback(useFixture(), {
+    household: tvCasa,
+    film,
+  })
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  expect(
+    (await engine.run(setProfilePin('bruno', '0123'), { owner: 'bruno' }))
+      .exitCode,
+  ).toBe(0)
+  sources({ ...direct, film })
   const position = { person: 'bruno', position: 15000, revisions: [0] }
-  const other = 'tt9000301'
-  expect(
-    (await post('posicao', { ...position, film: other, position: 0 })).ok,
-  ).toBe(true)
-  expect(
-    (await post('assistida', { film: other, viewers: [{ person: 'bruno' }] }))
-      .ok,
-  ).toBe(true)
-  expect((await post('posicao', { ...position, film: other })).ok).toBe(false)
   const report = { viewers: [{ person: 'bruno' }] }
   expect(
     (await post('posicao', position, { origin: 'https://other.example' }))
@@ -2646,6 +2659,16 @@ test('Finder playback: only verified Premiumize files resolve, skipping links th
   expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
     error: 'no_source',
   })
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const pin = (value: string | null) =>
+    engine.run(setProfilePin('iara', value), { owner: 'bruno' })
+  provider.mockImplementationOnce(async () => {
+    await pin('0042')
+    return new Response(null, { status: 503 })
+  })
+  expect((await api('resolver', deviceToken, playback)).status).toBe(403)
+  expect((await api('perfis', deviceToken)).ok).toBe(true)
+  await pin(null)
   provider.mockImplementationOnce(async () => {
     const removed = await engine.run(
       removeHouseholdMember({ household: tvCasa, person: 'iara' }),
@@ -2760,4 +2783,110 @@ test('Finder TV: only a paired member can list and report episodes', async () =>
       next: { episode: 'tt9050714' },
     })
   expect(await series('teo')).toBeUndefined()
+})
+
+test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolution or activity', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  expect(
+    (await engine.run(setProfilePin('iara', '0042'), { owner: 'bruno' }))
+      .exitCode,
+  ).toBe(0)
+  expect((await api('debrid', deviceToken)).ok).toBe(false)
+  sources(direct)
+  const person = 'iara'
+  const viewing = {
+    film: 'tt9000102',
+    viewers: [{ person }, { person: 'bruno' }],
+  }
+  for (const [path, data] of Object.entries({
+    prateleiras: { person },
+    sessao: playback,
+    assistida: viewing,
+    posicao: { person, film: viewing.film, position: 42, revisions: [0] },
+    buscar: { person, query: 'Sal' },
+  }))
+    expect((await api(path, deviceToken, data)).ok).toBe(false)
+  expect((await api('resolver', deviceToken, playback)).status).toBe(403)
+  expect(
+    (await api('desbloquear', deviceToken, { person, pin: '0022' })).ok,
+  ).toBe(false)
+  const response = await api('desbloquear', deviceToken, {
+    person,
+    pin: '0042',
+  })
+  expect(response.status).toBe(200)
+  const { unlock } = (await response.json()) as { unlock: string }
+  const bearer = deviceToken + '.' + unlock
+  expect((await api('resolver', bearer, playback)).status).toBe(200)
+  expect((await api('assistida', bearer, viewing)).status).toBe(200)
+  expect((await api('sessao', bearer, playback)).status).toBe(200)
+})
+
+test('group resume checks every PIN before reading or committing revisions', async () => {
+  const { api, protect, partial, complete } = await protectedPair(useFixture())
+  const film = 'tt9000102'
+  const attendees = ['bruno', 'iara']
+  const group = (token: string, update = {}) =>
+    api('posicao', token, { film, attendees, ...update })
+  const read = async (token: string) => {
+    const reply = await group(token)
+    expect(reply.status).toBe(200)
+    return (await reply.json()) as { position: number; revisions: number[] }
+  }
+  const locked = async (token: string, revisions: number[]) => {
+    for (const update of [{}, { position: 500, revisions }]) {
+      const reply = await group(token, update)
+      expect(reply.status).toBe(403)
+      expect(await reply.json()).toEqual({ error: 'locked' })
+    }
+    expect((await api('perfis', token)).ok).toBe(true)
+  }
+  await locked(partial, [0, 0])
+  const both = await complete('0456')
+  const confirmed = await read(both)
+  expect(confirmed).toMatchObject({ position: 0, revisions: [0, 0] })
+  await protect('iara', '9876')
+  await locked(both, confirmed.revisions)
+  const renewed = await complete('9876')
+  expect(await read(renewed)).toEqual(confirmed)
+  const retry = { position: 500, revisions: confirmed.revisions }
+  expect((await group(renewed, retry)).status).toBe(200)
+  const saved = await read(renewed)
+  expect(saved).toMatchObject({ position: 500, revisions: [1, 1] })
+  const solo = { film, person: 'iara' }
+  const competing = { ...solo, position: 900, revisions: [1] }
+  expect((await api('posicao', renewed, competing)).status).toBe(200)
+  const stale = { position: 0, revisions: saved.revisions }
+  expect((await group(renewed, stale)).status).toBe(400)
+  expect(await read(renewed)).toMatchObject({
+    position: 500,
+    revisions: [1, 2],
+  })
+  expect(await (await api('posicao', renewed, solo)).json()).toMatchObject({
+    position: 900,
+    revisions: [2],
+  })
+})
+
+test('Finder discovery checks each profile proof on every filter and lookup', async () => {
+  const { api, protect, partial, complete } = await protectedPair(useFixture())
+  const group = { person: 'bruno', filters: { grupo: 'iara', genero: 'Drama' } }
+  const individual = {
+    person: 'iara',
+    filters: { visto: 'sim', ordem: 'prevista' },
+  }
+  const lookup = { person: 'iara', field: 'com', query: 'Helena' }
+  expect(
+    (await api('explorar', partial, { person: 'bruno', filters: {} })).status,
+  ).toBe(200)
+  const both = await complete('0456')
+  for (const body of [group, individual, lookup]) {
+    expect((await api('explorar', partial, body)).status).toBe(403)
+    expect((await api('explorar', both, body)).status).toBe(200)
+  }
+  await protect('iara', '9876')
+  for (const body of [group, individual, lookup])
+    expect((await api('explorar', both, body)).status).toBe(403)
+  expect((await api('perfis', both)).status).toBe(200)
 })

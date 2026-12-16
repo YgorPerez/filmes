@@ -1,5 +1,5 @@
 import { expect, onTestFinished, vi } from 'vite-plus/test'
-import { makeEngine } from '@filmes/engine'
+import { makeEngine, signIn, setProfilePin } from '@filmes/engine'
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
 import * as engines from '#/platform/engine'
 import * as owners from '#/platform/owners'
@@ -219,4 +219,26 @@ export function premiumizeFixture(key: string, link: string) {
     vi.unstubAllGlobals()
   })
   return provider
+}
+
+export async function protectedPair(fixture: Fixture) {
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
+  const protect = async (person: string, pin: string) => {
+    expect(
+      (await engine.run(setProfilePin(person, pin), { owner: 'bruno' }))
+        .exitCode,
+    ).toBe(0)
+  }
+  const unlock = async (person: string, pin: string) => {
+    const reply = await api('desbloquear', deviceToken, { person, pin })
+    expect(reply.status).toBe(200)
+    return ((await reply.json()) as { unlock: string }).unlock
+  }
+  await protect('bruno', '0123')
+  await protect('iara', '0456')
+  const partial = deviceToken + '.' + (await unlock('bruno', '0123'))
+  const complete = async (pin: string) =>
+    partial + '.' + (await unlock('iara', pin))
+  return { api, protect, partial, complete }
 }

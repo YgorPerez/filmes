@@ -6,7 +6,12 @@ import {
   liveController,
   type RemoteFrame,
 } from '@filmes/finder/live'
-import { pairTv, revokeTv, removeHouseholdMember } from '@filmes/engine'
+import {
+  pairTv,
+  revokeTv,
+  removeHouseholdMember,
+  setProfilePin,
+} from '@filmes/engine'
 import {
   engineRun,
   engineRoot,
@@ -750,3 +755,31 @@ async function expectPhonePlayback(
   })
   expect(clip.status()).toBe(206)
 }
+
+test('a PIN blocks both hosting and controlling a viewing with a paired bearer', async ({
+  page,
+  baseURL,
+}) => {
+  await loginAsBruno(page)
+  const protect = (pin: string | null) =>
+    engineRun((engine) =>
+      engine.run(setProfilePin('bruno', pin), { owner: 'bruno' }),
+    )
+  await protect('0042')
+  const tv = await device(baseURL!, true)
+  const phone = await device(baseURL!, false)
+  const other = await device(baseURL!, true)
+  try {
+    tv.send({ type: 'host', household, attendees: ['bruno', 'iara'] })
+    await expect.poll(() => tv.socket.readyState).toBe(WebSocket.CLOSED)
+    other.send({ type: 'host', household, attendees: ['iara'] })
+    const { id } = await other.next()
+    phone.send({ type: 'request', household, id, person: 'bruno' })
+    await expect.poll(() => phone.socket.readyState).toBe(WebSocket.CLOSED)
+  } finally {
+    tv.socket.close()
+    phone.socket.close()
+    other.socket.close()
+    await protect(null)
+  }
+})

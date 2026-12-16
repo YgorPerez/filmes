@@ -1,9 +1,6 @@
+import { discoverySearch } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-options'
-import {
-  type GallerySearch,
-  browseRequestOf,
-  gallerySearch,
-} from '#/content/gallery-search'
+import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
@@ -23,6 +20,8 @@ import {
 } from './form-post'
 import {
   setHouseholdLogin,
+  unlockProfile,
+  setProfilePin,
   signInHousehold,
   signInDevice,
   signOutDevice,
@@ -1418,6 +1417,8 @@ export async function serveTvAction(request: TvCommand) {
 
 function result(done: Outcome<unknown>) {
   if (done.exitCode === 0) return response(done.output)
+  if (done.output.error.reason === 'profile_locked')
+    return playbackDenied(done.output.error)
   switch (done.output.error.code) {
     case 'unknown_household':
     case 'not_found':
@@ -1645,13 +1646,10 @@ async function resolvePlayback(
       owner ? { owner: owner.person } : undefined,
     )
   const access = await authorizePlayback()
-  if (access.exitCode !== 0)
-    return ['not_found', 'unknown_household'].includes(access.output.error.code)
-      ? response({ error: 'unauthorized' }, 401)
-      : response({ error: 'unavailable' }, 503)
-  const available = playbackSources(request)
-  if (!available) return response({ error: 'unavailable' }, 503)
-  const options = sourcesForQuality(available, quality)
+  if (access.exitCode !== 0) return playbackDenied(access.output.error)
+  const sources = playbackSources(request)
+  if (!sources) return response({ error: 'unavailable' }, 503)
+  const options = sourcesForQuality(sources, quality)
   const { resolution } = body
   if (resolution !== undefined && !validResolution(resolution)) return invalid()
   const choices = playbackChoices(options, access.output)
@@ -1661,9 +1659,19 @@ async function resolvePlayback(
     playbackSelection(choices, body, resolution),
     async (key) => {
       const current = await authorizePlayback()
-      return current.exitCode === 0 && sameService(current.output, key)
+      if (current.exitCode !== 0) return playbackDenied(current.output.error)
+      return sameService(current.output, key)
+        ? null
+        : response({ error: 'unauthorized' }, 401)
     },
   )
+}
+
+function playbackDenied({ code, reason }: { code: string; reason?: string }) {
+  if (reason === 'profile_locked') return response({ error: 'locked' }, 403)
+  return ['not_found', 'unknown_household'].includes(code)
+    ? response({ error: 'unauthorized' }, 401)
+    : response({ error: 'unavailable' }, 503)
 }
 
 const validResolution = (value: unknown): value is number =>
@@ -1703,7 +1711,7 @@ async function nextSource(
   choices: PlaybackChoices,
   from: number,
   { resolution, sources, qualities }: ReturnType<typeof playbackSelection>,
-  stillAuthorized: (key: string) => Promise<boolean>,
+  revalidate: (key: string) => Promise<Response | null>,
 ) {
   const signal = AbortSignal.timeout(8000)
   const candidates = choices.filter(
@@ -1718,8 +1726,8 @@ async function nextSource(
       if (signal.aborted) continue
       url = await premiumize(authorized, signal)
       // A provider round trip can outlive the grant or a service change.
-      if (!(await stillAuthorized(authorized.key)))
-        return response({ error: 'unauthorized' }, 401)
+      const denied = await revalidate(authorized.key)
+      if (denied) return denied
     } else url = authorized.url
     if (url)
       return response({
@@ -1762,14 +1770,14 @@ const PLAY: Readonly<Record<string, Play>> = {
     if (typeof person !== 'string') return invalid()
     const access = await engine.run(tvProfiles(token))
     if (access.exitCode !== 0) return result(access)
-    if (!access.output.profiles.some((profile) => profile.person === person))
-      return invalid()
+    const profile = access.output.profiles.find((p) => p.person === person)
+    if (!profile) return invalid()
+    if (profile.locked) return forbidden()
     if (typeof field === 'string' && validLookupQuery(query))
       return response({ options: await discoveryOptions(engine, field, query) })
     if (!object(filters)) return invalid()
     const page = await discovery(engine, person, filters, access.output)
-    if (page === false) return invalid()
-    return page ? response(page) : response({ error: 'unavailable' }, 503)
+    return discoveryResponse(page)
   },
   buscar: async (engine, token, { person, query }) =>
     typeof person === 'string' && validLookupQuery(query)
@@ -2013,7 +2021,7 @@ export async function tvRequest(
   )?.[1]
   if (!token) return response({ error: 'unauthorized' }, 401)
   if (action === 'token') return exchange.poll(token)
-  if (!/^[a-z0-9-]+\.[\w-]{43}$/.test(token))
+  if (!/^[a-z0-9-]+\.[\w-]{43}(?:\.[\w-]{56})*$/.test(token))
     return response({ error: 'unauthorized' }, 401)
   if (action === 'sair') return result(await engine.run(signOutDevice(token)))
   if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
@@ -2021,6 +2029,11 @@ export async function tvRequest(
     return response({ error: 'retired' }, 410)
   if (action === 'debrid') return debrid(engine, token)
   const body: unknown = await request.json().catch(() => null)
+  if (action === 'desbloquear' && object(body))
+    return checkPin(engine, token, body.person, body.pin, request).then(
+      (value) =>
+        typeof value === 'string' ? response({ unlock: value }) : value,
+    )
   return play(engine, action, token, body)
 }
 
@@ -2067,7 +2080,15 @@ const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
-const sessions = new Map<string, { access: HouseholdAccess; expires: number }>()
+const sessions = new Map<
+  string,
+  {
+    access: HouseholdAccess
+    expires: number
+    primary?: string
+    proofs: Map<string, string>
+  }
+>()
 
 function sharedRedirect(location: string, token?: string, secure = false) {
   const headers = new Headers({
@@ -2077,12 +2098,7 @@ function sharedRedirect(location: string, token?: string, secure = false) {
   if (token !== undefined)
     headers.set(
       'set-cookie',
-      cookie +
-        '=' +
-        token +
-        '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
-        (token ? sharedLifetime : 0) +
-        (secure ? '; Secure' : ''),
+      `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`,
     )
   return new Response(null, { status: 303, headers })
 }
@@ -2094,15 +2110,17 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     request.headers.get('origin') !== origin ||
     request.headers.has('authorization')
   )
-    return new Response(null, { status: 403 })
+    return forbidden()
   const secure = origin.startsWith('https:')
   const previous = readCookie(request, cookie)
   if (action === 'sair') {
     if (previous) sessions.delete(previous)
     return sharedRedirect('/entrar', '', secure)
   }
+  if (action === 'pin' || action === 'desbloquear')
+    return profileAction(request, action, owner, previous)
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
-    return new Response(null, { status: 403 })
+    return forbidden()
   const form = await request.formData().catch(() => null)
   const identifier = form?.get('identificador')
   const password = form?.get('senha')
@@ -2132,16 +2150,41 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     return sharedRedirect('/perfis?erro=entrada')
   }
   if (previous) sessions.delete(previous)
+  return sharedRedirect('/perfis', startSession(result.output, now), secure)
+}
+
+function startSession(access: HouseholdAccess, now: number) {
   for (const [id, entry] of sessions)
     if (entry.expires <= now) sessions.delete(id)
   const first = sessions.keys().next().value
   if (sessions.size >= 4096 && first) sessions.delete(first)
   const token = randomBytes(32).toString('base64url')
   sessions.set(token, {
-    access: result.output,
+    access,
+    proofs: new Map(),
     expires: now + sharedLifetime * 1000,
   })
-  return sharedRedirect('/perfis', token, secure)
+  return token
+}
+
+function currentSession(id?: string | null) {
+  const entry = sessions.get(id ?? '')
+  return entry && entry.expires > Date.now() ? entry : null
+}
+
+function selectedProfiles<T extends { person: string }>(
+  attendees: string[],
+  roster: readonly T[],
+) {
+  if (new Set(attendees).size !== attendees.length) return null
+  const byId = new Map(roster.map((profile) => [profile.person, profile]))
+  const viewers: T[] = []
+  for (const id of attendees) {
+    const profile = byId.get(id)
+    if (!profile) return null
+    viewers.push(profile)
+  }
+  return viewers
 }
 
 export async function householdView(
@@ -2149,22 +2192,25 @@ export async function householdView(
   person: string,
   explore?: string,
 ) {
-  const entry = sessions.get(readCookie(request, cookie) ?? '')
-  if (!entry || entry.expires <= Date.now()) return null
+  const entry = currentSession(readCookie(request, cookie))
+  if (!entry) return null
+  if (entry.primary !== person) {
+    entry.proofs.clear()
+    entry.primary = person
+  }
   const engine = appEngine()
-  const profiles = await engine.run(sharedProfiles(entry.access))
+  const profiles = await engine.run(
+    sharedProfiles(entry.access, [...entry.proofs.values()]),
+  )
   if (profiles.exitCode !== 0) return null
   const { name, profiles: roster } = profiles.output
-  const picker = { name, profiles: roster, selected: null }
+  const picker = { name, profiles: roster, selected: null, locked: null }
   const attendees = person.split(',')
-  const names = attendees.flatMap(
-    (id) => roster.find((p) => p.person === id)?.name ?? [],
-  )
-  if (
-    names.length !== attendees.length ||
-    new Set(attendees).size !== attendees.length
-  )
-    return picker
+  const viewers = selectedProfiles(attendees, roster)
+  if (!viewers) return picker
+  const locked = viewers.find((p) => p.locked)
+  if (locked) return { ...picker, locked }
+  const names = viewers.map((p) => p.name)
   const title =
     attendees.length > 1
       ? 'Sugestões para ' + HOUSEHOLDS.members(names)
@@ -2172,10 +2218,13 @@ export async function householdView(
   if (explore !== undefined) {
     const filters = Object.fromEntries(new URLSearchParams(explore))
     const page = await discovery(engine, attendees[0], filters, profiles.output)
+    if (page && 'locked' in page) return { ...picker, locked: page.locked }
     return { ...picker, selected: { title, shelves: [], page: page || null } }
   }
   if (attendees.length > 1) {
-    const result = await engine.run(sharedGroup(entry.access, attendees))
+    const result = await engine.run(
+      sharedGroup(entry.access, attendees, [...entry.proofs.values()]),
+    )
     if (result.exitCode !== 0) return null
     return {
       ...picker,
@@ -2188,12 +2237,92 @@ export async function householdView(
       },
     }
   }
-  const result = await engine.run(sharedShelves(entry.access, person))
+  const result = await engine.run(
+    sharedShelves(entry.access, person, entry.proofs.get(person)),
+  )
   if (result.exitCode !== 0) return null
   return {
     ...picker,
     selected: { title, shelves: result.output.shelves, page: undefined },
   }
+}
+
+const forbidden = () => new Response(null, { status: 403 })
+const pinAttempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
+async function checkPin(
+  engine: Engine,
+  access: HouseholdAccess | string,
+  person: unknown,
+  pin: unknown,
+  request: Request,
+) {
+  if (typeof person !== 'string' || typeof pin !== 'string') return invalid()
+  const client = clientIpHash(request)
+  if (pinAttempts.waiting(client, Date.now()))
+    return response({ error: 'busy' }, 429)
+  const checked = await engine.run(unlockProfile(access, person, pin))
+  if (checked.exitCode !== 0) pinAttempts.wrong(client, Date.now())
+  return checked.exitCode === 0 ? checked.output.unlock : result(checked)
+}
+
+async function profileAction(
+  request: Request,
+  action: string,
+  owner: Owner | null,
+  previous: string | null | undefined,
+) {
+  const form = await request.formData().catch(() => new FormData())
+  const person = form.get('pessoa')
+  if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
+  if (action === 'pin')
+    return owner ? savePin(owner, person, form) : forbidden()
+  if (owner) return forbidden()
+  return unlockSharedProfile(request, form, person, previous)
+}
+
+async function unlockSharedProfile(
+  request: Request,
+  form: FormData,
+  person: string,
+  previous: string | null | undefined,
+) {
+  const entry = currentSession(previous)
+  if (!entry) return forbidden()
+  const checked = await checkPin(
+    appLinkEngine(),
+    entry.access,
+    person,
+    form.get('pin'),
+    request,
+  )
+  const primary = form.get('principal') ?? person
+  if (primary !== entry.primary) return forbidden()
+  const path = profilePath(primary, form.get('explorar'))
+  if (typeof checked !== 'string') {
+    const error = checked.status === 429 ? 'limite' : 'pin'
+    return sharedRedirect(path + '&erro=' + error)
+  }
+  entry.proofs.set(person, checked)
+  return sharedRedirect(path)
+}
+
+function profilePath(primary: string, explore: FormDataEntryValue | null) {
+  const params = new URLSearchParams({ pessoa: primary })
+  if (typeof explore === 'string')
+    params.set('explorar', explore.slice(0, 8000))
+  return '/perfis?' + params.toString()
+}
+
+async function savePin(owner: Owner, person: string, form: FormData) {
+  const remove = form.get('remover') === 'sim'
+  const value = remove ? null : (form.get('pin') ?? '')
+  if (value !== null && typeof value !== 'string') return invalid()
+  const options = { owner: owner.person }
+  const saved = await appEngine().run(setProfilePin(person, value), options)
+  const done = remove ? 'feito=removido' : 'feito=pin'
+  const query = person === owner.person ? '' : 'pessoa=' + person + '&'
+  const status = saved.exitCode === 0 ? done : 'erro=pin'
+  return sharedRedirect('/meu-gosto/audio?' + query + status + '#pin')
 }
 
 function validLookupQuery(query: unknown): query is string {
@@ -2226,13 +2355,16 @@ async function discovery(
   filters: Record<string, unknown>,
   casa: {
     household: string
-    profiles: readonly { person: string; name: string }[]
+    profiles: readonly { person: string; name: string; locked?: boolean }[]
   },
 ) {
   const others = casa.profiles.filter((p) => p.person !== person)
   const group = discoveryGroup(filters.grupo, others)
   if (!group) return false
-  const search = gallerySearch({ ...filters, lista_id: undefined })
+  const attendees = new Set(group)
+  const locked = others.find((p) => p.locked && attendees.has(p.person))
+  if (locked) return { locked }
+  const search = discoverySearch(filters)
   const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
   const results = group.length
     ? await groupFilms(
@@ -2266,6 +2398,12 @@ async function discovery(
     next: results.next,
     groups: discoveryGroups(options, others),
   }
+}
+
+function discoveryResponse(page: Awaited<ReturnType<typeof discovery>>) {
+  if (page === false) return invalid()
+  if (!page) return response({ error: 'unavailable' }, 503)
+  return 'locked' in page ? forbidden() : response(page)
 }
 
 function discoveryTotal(search: GallerySearch, total: number) {
@@ -2346,12 +2484,18 @@ async function discoveryOptions(engine: Engine, field: string, query: string) {
 
 export async function sharedOptions(
   request: Request,
+  person: string,
   field: string,
   query: string,
 ) {
-  const entry = sessions.get(readCookie(request, cookie) ?? '')
-  if (!entry || entry.expires <= Date.now()) return []
+  const entry = currentSession(readCookie(request, cookie))
+  if (!entry || entry.primary !== person) return []
   const engine = appEngine()
-  if ((await engine.run(sharedProfiles(entry.access))).exitCode !== 0) return []
+  const profiles = await engine.run(
+    sharedProfiles(entry.access, [...entry.proofs.values()]),
+  )
+  if (profiles.exitCode !== 0) return []
+  const viewers = selectedProfiles(person.split(','), profiles.output.profiles)
+  if (!viewers || viewers.some((p) => p.locked)) return []
   return discoveryOptions(engine, field, query)
 }
