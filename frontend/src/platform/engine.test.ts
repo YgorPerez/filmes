@@ -63,6 +63,8 @@ import {
   sources,
   personalPlayback,
   episodeReport,
+  recordedEpisode,
+  unavailableEpisodes,
   premiumizeFixture,
 } from '../../test/finder'
 import {
@@ -2906,19 +2908,31 @@ test('Finder playback: episode checkpoints bind the canonical ID to the authoriz
     { attendees: ['bruno', 'iara'] },
   ])
     expect((await send({ ...pause, ...change })).ok).toBe(false)
-  expect((await send(pause)).ok).toBe(true)
+  const previous = crypto.randomUUID()
+  expect((await send({ ...pause, checkpoint: previous })).ok).toBe(true)
+  expect((await send({ ...pause, previous: crypto.randomUUID() })).ok).toBe(
+    false,
+  )
   expect(await (await send(read)).json()).toMatchObject({
     position: 23000,
     revisions: [1],
   })
   expect((await send(pause)).ok).toBe(false)
+  const other = { ...pause, position: 7000, revisions: [1] }
+  expect((await send(other)).ok).toBe(true)
+  expect((await send({ ...pause, previous })).status).toBe(400)
+  expect(await (await send(read)).json()).toMatchObject({
+    position: 7000,
+    revisions: [2],
+  })
 })
 
 test('Finder TV: completion skips unavailable episodes and rejects a stale reconnect for the group', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const film = 'tt9050701'
   const target = { film, season: 1, episode: 2 }
-  sources({ ...direct, ...target }, { ...direct, film, season: 2, episode: 2 })
+  const blocked = unavailableEpisodes(film)
+  sources(...blocked, { ...direct, film, season: 2, episode: 2 })
   const group = {
     ...target,
     episodeId: 'tt9050712',
@@ -2953,4 +2967,24 @@ test('Finder TV: completion skips unavailable episodes and rejects a stale recon
       },
     ],
   })
+  sources(...blocked)
+  const empty = await api('prateleiras', deviceToken, { person: 'iara' })
+  expect(await empty.json()).toMatchObject({ unfinished: [] })
 })
+
+test.each([true, false])(
+  'personal completion checks Trakt consent once across replay (consent %s)',
+  async (consent) => {
+    const { sample, accessToken } = recordedEpisode(useFixture(), consent)
+    for (const [revision, done] of [true, false, true].entries()) {
+      const reply = await sample(revision, done)
+      expect(await reply.json()).toEqual({
+        film: 'tt9050701',
+        position: 0,
+        revisions: [revision + 1],
+      })
+    }
+    expect(accessToken).toHaveBeenCalledTimes(1)
+    expect(accessToken).toHaveBeenCalledWith('bruno', expect.anything())
+  },
+)

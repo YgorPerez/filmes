@@ -171,44 +171,84 @@ export async function reportViewing(
 
 type Checkpoint = { position: number; revisions: number[]; completed?: boolean }
 
+type Sample = { position: number; completed: boolean }
+
+function samePoint(a: Sample, b: Sample | Checkpoint) {
+  return a.position === b.position && a.completed === Boolean(b.completed)
+}
+
+function checkpointWriter(
+  props: FilmPlayerProps,
+  initial: Checkpoint,
+  finish: (done: boolean) => void,
+) {
+  let saved = initial
+  let pending: (Sample & { checkpoint: string }) | undefined
+  let queued: Sample | undefined
+  let failed: typeof pending
+
+  async function send(sample: Sample, previous?: string) {
+    const checkpoint =
+      failed && samePoint(sample, failed)
+        ? failed.checkpoint
+        : crypto.randomUUID()
+    const writing = { ...sample, checkpoint }
+    pending = writing
+    try {
+      const response = await post(props, 'posicao', {
+        person: props.person,
+        position: sample.position,
+        completed: props.episode && sample.completed,
+        revisions: saved.revisions,
+        checkpoint,
+        previous,
+      })
+      const result = (await response.json()) as Checkpoint
+      if (pending !== writing) return
+      saved = { ...result, completed: sample.completed }
+      failed = undefined
+      if (props.episode) finish(sample.completed)
+    } catch {
+      if (pending !== writing) return
+      failed = writing
+    }
+    pending = undefined
+    const next = queued
+    queued = undefined
+    if (next && !samePoint(next, saved)) void send(next)
+  }
+
+  return (sample: Sample, exiting: boolean) => {
+    if (pending) {
+      queued = undefined
+      if (samePoint(sample, pending)) return
+      // Start keepalive before the document disappears, even if the prior
+      // POST has committed but its response has not reached this tab.
+      if (exiting) void send(sample, pending.checkpoint)
+      else queued = sample
+    } else if (!samePoint(sample, saved)) void send(sample)
+  }
+}
+
 function useCheckpoint(props: FilmPlayerProps) {
-  const { person, film, household, episode } = props
   const [finished, setFinished] = useState(false)
   const position = useRef(props.position / 1000)
-  const checkpoint = useRef<Promise<Checkpoint> | undefined>(undefined)
+  const write = useRef<ReturnType<typeof checkpointWriter> | undefined>(
+    undefined,
+  )
   async function restore() {
-    if (checkpoint.current) return
-    const saved = await post(props, 'posicao', { person })
+    if (write.current) return
+    const saved = await post(props, 'posicao', { person: props.person })
     const current = (await saved.json()) as Checkpoint
     position.current = current.position / 1000
-    checkpoint.current = Promise.resolve(current)
+    write.current = checkpointWriter(props, current, setFinished)
   }
-  const save = useCallback(
-    (video: HTMLVideoElement) => {
-      if (!video.readyState || video.error || video.seeking) return
-      const completed = video.ended || watched(video)
-      const ms = completed ? 0 : Math.round(video.currentTime * 1000)
-      checkpoint.current = checkpoint.current?.then(async (previous) => {
-        if (previous.position === ms && (!completed || previous.completed))
-          return previous
-        try {
-          const response = await post({ household, film, episode }, 'posicao', {
-            person,
-            position: ms,
-            completed: episode && completed,
-            revisions: previous.revisions,
-          })
-          const result = (await response.json()) as Checkpoint
-          if (episode) setFinished(completed)
-          return { ...result, completed }
-        } catch {
-          // Retry the next sample only against the last acknowledged revisions.
-          return previous
-        }
-      })
-    },
-    [film, household, person, episode],
-  )
+  const save = useCallback((video: HTMLVideoElement, exiting = false) => {
+    if (!video.readyState || video.error || video.seeking) return
+    const completed = video.ended || watched(video)
+    const ms = completed ? 0 : Math.round(video.currentTime * 1000)
+    write.current?.({ position: ms, completed }, exiting)
+  }, [])
   function rememberPosition(video: HTMLVideoElement) {
     position.current = video.currentTime
   }
@@ -296,15 +336,16 @@ export function usePlayer(
       current.current = video
       if (!video) return
       const detach = playbackTracks(video, profile, selection.current)
-      const exit = () => save(video)
+      const exit = () => save(video, true)
+      const retry = () => save(video)
       window.addEventListener('beforeunload', exit)
       window.addEventListener('pagehide', exit)
-      window.addEventListener('online', exit)
+      window.addEventListener('online', retry)
       return () => {
         window.removeEventListener('beforeunload', exit)
         window.removeEventListener('pagehide', exit)
-        window.removeEventListener('online', exit)
-        exit()
+        window.removeEventListener('online', retry)
+        retry()
         current.current = null
         detach()
       }

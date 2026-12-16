@@ -598,6 +598,33 @@ test('automatic subtitles follow audio across sources until manually enabled or 
   expect(await addSubtitles()).toBe('disabled')
 })
 
+async function completeAndRewind(page: Page) {
+  const video = page.getByLabel('Reprodução de T2E1')
+  const reports = playbackRequests(page, 'assistida')
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 55
+  })
+  await expect(page.getByText('Episódio visto.')).toBeVisible()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 59
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBe(59)
+  expect(reports).toEqual([])
+  const rewind = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/tv/posicao') &&
+      r.request().postDataJSON().completed === false,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = 0
+  })
+  expect(await (await rewind).json()).toMatchObject({ position: 0 })
+  await expect(page.getByText('Episódio visto.')).toHaveCount(0)
+}
+
 test('a search result leads to a playable episode on the series ficha', async ({
   page,
 }, info) => {
@@ -646,19 +673,7 @@ test('a search result leads to a playable episode on the series ficha', async ({
     .toBeGreaterThan(0)
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
   await snap(page, info, 'episode', season)
-  const reports = playbackRequests(page, 'assistida')
-  await video.evaluate((v: HTMLVideoElement) => {
-    v.pause()
-    v.currentTime = 55
-  })
-  await expect(page.getByText('Episódio visto.')).toBeVisible()
-  await video.evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 59
-  })
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBe(59)
-  expect(reports).toEqual([])
+  await completeAndRewind(page)
   await page.reload()
   await expect(season.getByText('visto', { exact: true })).toBeVisible()
   await expect(
@@ -670,9 +685,7 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await snap(page, info, 'watched', season.locator('../..'))
 })
 
-test('the home shelf resumes the same episode at the confirmed seek', async ({
-  page,
-}, info) => {
+async function playEpisode(page: Page) {
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
   const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
@@ -682,6 +695,13 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
+  return video
+}
+
+test('the home shelf resumes the same episode at the confirmed seek', async ({
+  page,
+}, info) => {
+  const video = await playEpisode(page)
   const failed = page.waitForEvent(
     'requestfailed',
     (request) =>
@@ -720,4 +740,58 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThanOrEqual(23)
   await snap(page, info, 'resumed', video.locator('../..'))
+})
+
+test('closing the tab saves the last seek while the pause response is pending', async ({
+  page,
+  context,
+}) => {
+  const video = await playEpisode(page)
+  const origin = new URL(page.url()).origin
+  await page.evaluate(() => {
+    const request = window.fetch.bind(window)
+    window.fetch = async (input, init) => {
+      const response = await request(input, init)
+      if (
+        response.url.endsWith('/api/tv/posicao') &&
+        typeof init?.body === 'string' &&
+        (JSON.parse(init.body) as { position?: number }).position === 17000
+      )
+        await new Promise<void>(() => {})
+      return response
+    }
+  })
+  const pause = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/tv/posicao') &&
+      r.request().postDataJSON().position === 17000,
+  )
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 17
+  })
+  expect((await pause).ok()).toBe(true)
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.currentTime = 31
+    await new Promise((resolve) =>
+      v.addEventListener('seeked', resolve, { once: true }),
+    )
+  })
+  await page.close({ runBeforeUnload: true })
+  await expect
+    .poll(async () => {
+      const reply = await context.request.post(origin + '/api/tv/posicao', {
+        headers: { origin },
+        data: {
+          household: 'casa-do-bruno',
+          person: 'bruno',
+          film: 'tt9050703',
+          season: 2,
+          episode: 1,
+          episodeId: 'tt9050733',
+        },
+      })
+      return (await reply.json()).position
+    })
+    .toBe(31000)
 })

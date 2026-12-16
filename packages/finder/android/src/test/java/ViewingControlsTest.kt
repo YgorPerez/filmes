@@ -21,7 +21,7 @@ class ViewingControlsTest {
     private val app = RuntimeEnvironment.getApplication()
     private val reports = mutableListOf<JSONObject>()
     private val positions = mutableListOf<Int>()
-    private val history = mutableListOf<JSONObject>()
+    private val completions = mutableListOf<Boolean>()
     private lateinit var controls: ViewingControls
 
     private fun replay(player: LivePlayer, episode: EpisodePlayback? = null) {
@@ -32,7 +32,7 @@ class ViewingControlsTest {
                 positions.add(if (completed) 0 else current.currentPosition)
             } else {
                 checkpoint.save(episode.sample(current.currentPosition), completed) {
-                    if (it.getBoolean("completed")) history.add(it)
+                    completions.add(it.getBoolean("completed"))
                     it
                 }
             }
@@ -104,7 +104,7 @@ class ViewingControlsTest {
         }
     }
 
-    @Test fun localEpisodeReplayRewindsEvenWithPlayIntentAndKeepsOneHistoryEntry() {
+    @Test fun localEpisodeReplayReopensThePausedEpisodeBeforeCompletingAgain() {
         val episode = EpisodePlayback(JSONObject("""{"film":"tt9050701","household":"casa",
             "attendees":["bruno"],"episode":{"episode":"tt9050713","season":2,"number":1}}"""))
         val media = ExoPlayer.Builder(app).build()
@@ -118,7 +118,7 @@ class ViewingControlsTest {
             assertFalse(media.playWhenReady)
             controls.complete()
             assertEquals("idle", controls.state().getString("type"))
-            assertEquals(1, history.size)
+            assertEquals(listOf(true, false, true), completions)
             controls.prepared = null
             controls.playPauseButton(app).performClick()
             assertFalse(media.playWhenReady)

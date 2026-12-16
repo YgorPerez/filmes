@@ -97,7 +97,7 @@ class PlaybackCheckpoint(private var saved: JSONObject) {
             body.put("completed", completed)
         }
         if (completed) body.put("position", 0)
-        else if (saved.getInt("position") == body.getInt("position")) return true
+        else if ((!body.has("episodeId") || !finished) && saved.getInt("position") == body.getInt("position")) return true
         return runCatching {
             saved = post(body.put("revisions", saved.getJSONArray("revisions")))
             pendingCompletion = null

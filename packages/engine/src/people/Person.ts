@@ -219,6 +219,7 @@ export interface Person {
   readonly playbackPositions?: readonly {
     episode?: string
     completed?: boolean
+    checkpoint?: string
     film: string
     household: string
     position: number

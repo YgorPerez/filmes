@@ -32,6 +32,21 @@ class LivePlayerTest {
         assertEquals(1, attempts)
     }
 
+    @Test fun rewindingAPausedEpisodeToZeroReopensItOnlyOnce() {
+        fun sample() = org.json.JSONObject().put("position", 0).put("episodeId", "tt9050713")
+        fun saved(revision: Int) = sample().put("revisions", org.json.JSONArray(listOf(revision)))
+        val checkpoint = PlaybackCheckpoint(saved(0))
+        val sent = mutableListOf<Boolean>()
+        for (done in listOf(false, true, true, false, false)) {
+            assertTrue(checkpoint.save(sample(), done) { body ->
+                assertEquals(sent.size, body.getJSONArray("revisions").getInt(0))
+                sent.add(body.getBoolean("completed"))
+                saved(sent.size)
+            })
+        }
+        assertEquals(listOf(true, false), sent)
+    }
+
     @Test fun completionFromZeroAndRetryUseOnlyAcknowledgedRevisions() {
         fun sample(position: Int) = org.json.JSONObject().put("position", position)
         fun saved(position: Int, revision: Int) = sample(position).put("revisions", org.json.JSONArray(listOf(revision)))

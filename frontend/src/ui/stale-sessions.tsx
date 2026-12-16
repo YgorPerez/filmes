@@ -584,9 +584,7 @@ function EpisodeRow({
   episode,
   seen,
   mark,
-  playing,
-  select,
-  page,
+  ...playback
 }: {
   episode: PageEpisode
   seen: boolean
@@ -597,6 +595,7 @@ function EpisodeRow({
   mark: 'next' | 'later' | null
   page: FilmPage
 }) {
+  const { page } = playback
   return (
     <li
       id={episode.episode}
@@ -634,12 +633,7 @@ function EpisodeRow({
           </RowMenu>
         )}
       </div>
-      <EpisodePlayback
-        episode={episode}
-        page={page}
-        playing={playing}
-        select={select}
-      />
+      <EpisodePlayback episode={episode} {...playback} />
     </li>
   )
 }
@@ -693,11 +687,7 @@ export function ShowSeasons({
 }) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(progress?.watched ?? [])
-  const resume = useSyncExternalStore(
-    subscribeEpisode,
-    () => window.location.hash.slice(1),
-    () => '',
-  )
+  const resume = useEpisodeHash()
   const order = page.seasons.flatMap((s) => s.episodes.map((e) => e.episode))
   const after = progress?.next ? order.indexOf(progress.next.episode) : -1
   return (
@@ -750,4 +740,12 @@ export function ShowSeasons({
 function subscribeEpisode(change: () => void) {
   window.addEventListener('hashchange', change)
   return () => window.removeEventListener('hashchange', change)
+}
+
+function useEpisodeHash() {
+  return useSyncExternalStore(
+    subscribeEpisode,
+    () => window.location.hash.slice(1),
+    () => '',
+  )
 }

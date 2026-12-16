@@ -268,14 +268,8 @@ const decodeWatchlist = (
 
 /** `watchlist:` as the file keeps it. */
 const encodeWatchlist = (entries: readonly WatchlistEntry[]): YamlValue[] =>
-  entries.map(
-    (e) =>
-      new Map<string, YamlValue>([
-        ['film', e.film],
-        ['label', e.label],
-        ['date', e.date],
-        ['added_by', e.addedBy],
-      ]),
+  entries.map(({ film, label, date, addedBy }) =>
+    fields({ film, label, date, added_by: addedBy }),
   )
 
 export const watchlistId = (slug: string, entry: WatchlistEntry): string =>
@@ -712,7 +706,9 @@ function decodePositions(list: readonly YamlValue[]) {
     const revision = integer(entry.get('revision')) ?? 0
     if (typeof film !== 'string' || typeof household !== 'string') return []
     if (position === undefined) return []
-    const point = { film, household, position, revision }
+    const id = entry.get('checkpoint')
+    const checkpoint = typeof id === 'string' ? id : undefined
+    const point = { film, household, position, revision, checkpoint }
     const completed = entry.get('completed') === true
     return [
       typeof episode === 'string' ? { ...point, episode, completed } : point,
@@ -762,50 +758,39 @@ export const readPersonBySlug = (
   )
 
 function encodeQuestion(q: Person['openQuestions'][number]) {
-  const item = new Map<string, YamlValue>([['text', q.text]])
-  if (q.subject) {
-    item.set('subject', q.subject)
-    item.set('label', q.label)
-  }
-  item.set('date', q.date)
-  item.set('skips', pyInt(q.skips))
-  return item
+  const { text, subject, label, date, skips } = q
+  return fields({
+    text,
+    ...(subject && { subject, label }),
+    date,
+    skips: pyInt(skips),
+  })
+}
+
+function fields(values: Record<string, YamlValue | undefined>) {
+  const row = new Map<string, YamlValue>()
+  for (const [key, value] of Object.entries(values))
+    if (value !== undefined) row.set(key, value)
+  return row
 }
 
 /** The frontmatter `pessoas.salvar` writes, in its order. */
 export const encodePerson = (person: Person): YamlMapping => {
-  const front = new Map<string, YamlValue>([
-    ['name', person.name],
-    ['aliases', [...person.aliases]],
-  ])
+  const front = fields({ name: person.name, aliases: [...person.aliases] })
   if (person.owner) front.set('owner', true)
   if (person.email !== null) front.set('email', person.email)
   if (person.admin) front.set('admin', true)
   front.set(
     'vetoes',
-    person.vetoes.map(
-      (v) =>
-        new Map<string, YamlValue>([
-          ['text', v.text],
-          ['target', v.target],
-          ['label', v.label],
-          ['date', v.date],
-          ...(v.edited === undefined
-            ? []
-            : [['edited', v.edited] as [string, YamlValue]]),
-        ]),
+    person.vetoes.map(({ text, target, label, date, edited }) =>
+      fields({ text, target, label, date, edited }),
     ),
   )
-  if (person.adjustments.length > 0)
+  if (person.adjustments.length)
     front.set(
       'adjustments',
-      person.adjustments.map(
-        (a) =>
-          new Map<string, YamlValue>([
-            ['link', a.link],
-            ['level', a.level],
-            ['date', a.date],
-          ]),
+      person.adjustments.map(({ link, level, date }) =>
+        fields({ link, level, date }),
       ),
     )
   if (person.openQuestions.length > 0)
@@ -823,16 +808,16 @@ export const encodePerson = (person: Person): YamlMapping => {
   if (person.playbackPositions?.length)
     front.set(
       'playback_positions',
-      person.playbackPositions.map(
-        ({ film, household, position, revision, episode, completed }) =>
-          new Map<string, YamlValue>([
-            ['film', film],
-            ['household', household],
-            ['position', pyInt(position)],
-            ['revision', pyInt(revision)],
-            ...(episode ? [['episode', episode] as const] : []),
-            ...(completed ? [['completed', true] as const] : []),
-          ]),
+      person.playbackPositions.map((p) =>
+        fields({
+          film: p.film,
+          household: p.household,
+          position: pyInt(p.position),
+          revision: pyInt(p.revision),
+          episode: p.episode,
+          checkpoint: p.checkpoint,
+          completed: p.completed || undefined,
+        }),
       ),
     )
   if (person.birthYear !== undefined)

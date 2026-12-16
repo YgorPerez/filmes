@@ -1,6 +1,11 @@
 import { expect, onTestFinished, vi } from 'vite-plus/test'
-import { makeEngine, signIn, setProfilePin } from '@filmes/engine'
-import type { Fixture } from '../../packages/engine/test/fixture.ts'
+import {
+  type TraktConnection,
+  makeEngine,
+  signIn,
+  setProfilePin,
+} from '@filmes/engine'
+import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
 import * as engines from '#/platform/engine'
 import * as owners from '#/platform/owners'
 import {
@@ -154,8 +159,12 @@ export function sources(...entries: object[]) {
   })
 }
 
-export function personalPlayback(fixture: Fixture, target: object = {}) {
-  const engine = tvEngine(fixture)
+export function personalPlayback(
+  fixture: Fixture,
+  target: object = {},
+  options?: Parameters<typeof makeEngine>[1],
+) {
+  const engine = tvEngine(fixture, options)
   const post = (
     action: string,
     data: object,
@@ -241,4 +250,44 @@ export async function protectedPair(fixture: Fixture) {
   const complete = async (pin: string) =>
     partial + '.' + (await unlock('iara', pin))
   return { api, protect, partial, complete }
+}
+
+export function recordedEpisode(fixture: Fixture, consent: boolean) {
+  const accessToken = vi.fn<TraktConnection['accessToken']>(async () =>
+    consent ? 'fixture-token' : null,
+  )
+  const vars = {
+    ...fixture.vars,
+    FILMES_HOJE: '2026-11-21',
+    FILMES_GRAVACOES: ROOT + '/tests/fixture/gravacoes',
+  }
+  const target = { household: tvCasa, film: 'tt9050701', season: 2, episode: 1 }
+  sources({ ...direct, ...target })
+  const { post } = personalPlayback({ ...fixture, vars }, target, {
+    trakt: { clientId: 'fixture', accessToken },
+  })
+  const sample = (revision: number, completed: boolean) =>
+    post('posicao', {
+      person: 'bruno',
+      episodeId: 'tt9050713',
+      position: 0,
+      completed,
+      revisions: [revision],
+    })
+  return { sample, accessToken }
+}
+
+export function unavailableEpisodes(film: string) {
+  const next = { ...direct, film, season: 2, episode: 1 }
+  return [
+    { ...next, url: 'http://unsafe.example/episode' },
+    {
+      ...next,
+      service: 'premiumize',
+      verifiedCrossNetwork: true,
+      folder: 'folder',
+      file: 'file',
+    },
+    { ...next, household: 'other' },
+  ]
 }
