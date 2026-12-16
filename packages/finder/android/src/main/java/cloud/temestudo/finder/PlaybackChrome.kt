@@ -2,8 +2,13 @@ package cloud.temestudo.finder
 
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.View
@@ -54,12 +59,116 @@ internal fun Button.cinemaStyle(primary: Boolean = false) {
     layoutParams = LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(8) }
 }
 
-internal fun Button.skipButton(forward: Boolean) {
-    cinemaStyle()
-    contentDescription = if (forward) "Avançar 10 segundos" else "Voltar 10 segundos"
-    text = if (forward) "+10 s" else "−10 s"
-    layoutParams = LinearLayout.LayoutParams(dp(66), dp(48))
-    setPadding(0, 0, 0, 0)
+/**
+ * A round icon button over the frame (#1941): only the icon, the white disc of the focus on TV,
+ * the brand disc when pressed. [number] is drawn inside the icon.
+ */
+internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: String? = null) {
+    minWidth = 0
+    minimumWidth = 0
+    minHeight = 0
+    minimumHeight = 0
+    elevation = 0f
+    stateListAnimator = null
+    backgroundTintList = null
+    text = ""
+    contentDescription = label
+    val fg = token(R.color.finder_fg)
+    background = StateListDrawable().apply {
+        addState(press, pill(token(R.color.finder_brand), size))
+        addState(focus, pill(fg, size))
+        addState(normal, pill(Color.TRANSPARENT, size))
+    }
+    setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
+    layoutParams = LinearLayout.LayoutParams(size, size)
+    setIcon(icon, number)
+}
+
+/** Swaps the icon of an [iconStyle] button, centred. */
+internal fun Button.setIcon(icon: Int, number: String? = null) {
+    val side = (layoutParams?.width ?: dp(56)) * 11 / 20
+    val base = requireNotNull(context.getDrawable(icon)).mutate()
+    val drawable = if (number == null) base else Numbered(base, number, cinemaFont("archivo-latin-650"))
+    drawable.setBounds(0, 0, side, side)
+    setCompoundDrawables(drawable, null, null, null)
+    compoundDrawableTintList = textColors
+    setPadding(((layoutParams?.width ?: dp(56)) - side) / 2, 0, 0, 0)
+}
+
+/** A button of the bottom row: its icon over a short label, clear until focused or pressed. */
+internal fun Button.barStyle(icon: Int, label: String) {
+    minWidth = 0
+    minimumWidth = 0
+    minHeight = 0
+    minimumHeight = 0
+    isAllCaps = false
+    elevation = 0f
+    stateListAnimator = null
+    backgroundTintList = null
+    text = label
+    val fg = token(R.color.finder_fg)
+    background = StateListDrawable().apply {
+        addState(press, pill(token(R.color.finder_brand), dp(12)))
+        addState(focus, pill(fg, dp(12)))
+        addState(normal, pill(Color.TRANSPARENT, dp(12)))
+    }
+    setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
+    typeface = cinemaFont("archivo-latin-650")
+    textToken(R.dimen.finder_text_caption)
+    setSingleLine()
+    val drawable = requireNotNull(context.getDrawable(icon)).mutate().apply { setBounds(0, 0, dp(26), dp(26)) }
+    setCompoundDrawables(null, drawable, null, null)
+    compoundDrawablePadding = dp(4)
+    compoundDrawableTintList = textColors
+    setPadding(dp(12), dp(8), dp(12), dp(8))
+    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); marginEnd = dp(4) }
+}
+
+/** An icon with a number in its middle: the seconds of the skip buttons. */
+private class Numbered(private val base: Drawable, private val number: String, font: Typeface) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = font
+        textAlign = Paint.Align.CENTER
+    }
+    private var tint: ColorStateList? = null
+
+    override fun draw(canvas: Canvas) {
+        base.bounds = bounds
+        base.draw(canvas)
+        paint.textSize = bounds.height() * .25f
+        // The replay arrow circles (12, 13) of its 24-unit box; the number sits a little low, clear of the arrowhead.
+        canvas.drawText(number, bounds.exactCenterX(), bounds.top + bounds.height() * 13.6f / 24 + paint.textSize * .36f, paint)
+    }
+
+    override fun setTintList(list: ColorStateList?) {
+        tint = list
+        base.setTintList(list)
+        onStateChange(state)
+    }
+
+    override fun isStateful() = true
+
+    override fun onStateChange(state: IntArray): Boolean {
+        base.state = state
+        val color = tint?.getColorForState(state, paint.color) ?: return false
+        if (color == paint.color) return false
+        paint.color = color
+        invalidateSelf()
+        return true
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+        base.alpha = alpha
+    }
+
+    override fun setColorFilter(filter: ColorFilter?) {
+        paint.colorFilter = filter
+        base.colorFilter = filter
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 internal fun AlertDialog.cinemaDialog() = apply {

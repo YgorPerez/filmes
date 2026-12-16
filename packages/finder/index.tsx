@@ -1799,8 +1799,18 @@ function playbackDetails({
   genres,
   runtimeMinutes,
   imdbRating,
+  backdrop,
 }: Film) {
-  return { id, title, year, synopsis, genres, runtimeMinutes, imdbRating }
+  return {
+    id,
+    title,
+    year,
+    synopsis,
+    genres,
+    runtimeMinutes,
+    imdbRating,
+    backdrop,
+  }
 }
 
 AppRegistry.registerComponent('Finder', () => Finder)
