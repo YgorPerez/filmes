@@ -1585,6 +1585,7 @@ function configuredSources(): PlaybackSource[] | null {
 export function episodeHouseholds(
   film: string,
   members: readonly { household: string }[],
+  preferred?: string,
 ) {
   const houses = new Set(members.map((h) => h.household))
   const available: Record<string, string> = {}
@@ -1595,10 +1596,23 @@ export function episodeHouseholds(
       houses.has(s.household) &&
       positive(s.season) &&
       positive(s.episode)
-    )
-      available[`${s.season}:${s.episode}`] ??= s.household
+    ) {
+      const key = `${s.season}:${s.episode}`
+      if (!available[key] || s.household === preferred)
+        available[key] = s.household
+    }
   }
   return available
+}
+
+export function episodeAvailability() {
+  const keys = new Set(
+    (configuredSources() ?? []).map((s) =>
+      JSON.stringify([s.household, s.film, s.season, s.episode]),
+    ),
+  )
+  return (household: string, film: string, season: number, episode: number) =>
+    keys.has(JSON.stringify([household, film, season, episode]))
 }
 
 export const hasFilmSource = (household: string, film: string) =>
@@ -1793,7 +1807,9 @@ const PLAY: Readonly<Record<string, Play>> = {
       : invalid(),
   prateleiras: async (engine, token, { person }) =>
     typeof person === 'string'
-      ? result(await engine.run(tvShelves(token, person)))
+      ? result(
+          await engine.run(tvShelves(token, person, episodeAvailability())),
+        )
       : invalid(),
   sessao: async (engine, token, { attendees }) =>
     strings(attendees)
@@ -1851,13 +1867,27 @@ async function reportPosition(
   owner?: Owner,
 ) {
   const { film, position, revisions, person, attendees = [person] } = body
+  const { season, episode, episodeId, completed } = body
+  let target
+  if (
+    [season, episode, episodeId, completed].some((value) => value !== undefined)
+  ) {
+    if (
+      !positive(season) ||
+      !positive(episode) ||
+      typeof episodeId !== 'string' ||
+      (completed !== undefined && typeof completed !== 'boolean')
+    )
+      return invalid()
+    target = { season, number: episode, episode: episodeId, completed }
+  }
   const expected = positionRevisions(revisions)
   if (typeof film !== 'string' || !strings(attendees)) return invalid()
   if (position !== undefined && !(validOffset(position) && expected))
     return invalid()
   return result(
     await engine.run(
-      tvPosition(access, attendees, film, position, expected),
+      tvPosition(access, attendees, film, position, expected, target),
       owner ? { owner: owner.person } : undefined,
     ),
   )
@@ -1925,10 +1955,22 @@ async function personalPlayback(
   owner: Owner,
 ) {
   if (action === 'resolver') return resolvePlayback(engine, null, body, owner)
-  if (body.season !== undefined || body.episode !== undefined)
-    return action === 'assistida'
-      ? watchEpisode(engine, body, owner)
-      : invalid()
+  if (body.season !== undefined || body.episode !== undefined) {
+    if (action === 'assistida') return watchEpisode(engine, body, owner)
+    const target = playbackTarget(body)
+    if (
+      !target ||
+      body.person !== owner.person ||
+      body.attendees !== undefined ||
+      !playbackSources({
+        ...target,
+        season: body.season,
+        episode: body.episode,
+      })?.length
+    )
+      return invalid()
+    return reportPosition(engine, { household: target.household }, body, owner)
+  }
   return personalFilmPlayback(engine, action, body, owner)
 }
 

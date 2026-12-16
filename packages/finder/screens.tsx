@@ -119,19 +119,24 @@ export function ProfilePicker<T extends { person: string; name: string }>({
 
 export function EpisodePicker<T extends { episode: string }>({
   seasons,
+  resume,
   season,
   row,
 }: {
+  resume?: string
   seasons: readonly { number: number; episodes: readonly T[] }[]
   season: (number: number, children: ReactNode) => ReactNode
   row: (item: T, playing: boolean, select: () => void) => ReactNode
 }) {
   const [selected, select] = useState<string>()
+
   return seasons.map(({ number, episodes }) =>
     season(
       number,
       episodes.map((item) =>
-        row(item, selected === item.episode, () => select(item.episode)),
+        row(item, (selected ?? resume) === item.episode, () =>
+          select(item.episode),
+        ),
       ),
     ),
   )

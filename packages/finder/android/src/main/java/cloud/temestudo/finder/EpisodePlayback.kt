@@ -18,12 +18,14 @@ import java.util.Locale
 /** The same selection survives every source attempt. Only the resolver uses ordinal numbers. */
 class EpisodePlayback(private val session: JSONObject) {
     private val episode = session.getJSONObject("episode")
-    private enum class History { NEW, PENDING, COMPLETED_PENDING, FAILED, FINAL_PENDING, ACKNOWLEDGED, EXHAUSTED }
-    private var history = History.NEW
     val title get() = episode.getString("code") + " · " + episode.getString("title")
 
     private var positionMs = 0L
     private var playWhenReady = true
+
+    fun restore(position: Int) {
+        positionMs = position.toLong()
+    }
 
     fun remember(current: LivePlayer) {
         positionMs = current.currentPosition.toLong()
@@ -39,29 +41,12 @@ class EpisodePlayback(private val session: JSONObject) {
         .put("household", session.getString("household"))
         .put("attendees", session.getJSONArray("attendees"))
         .put("film", session.getString("film"))
+        .put("episodeId", episode.getString("episode"))
         .put("season", episode.getInt("season"))
         .put("episode", episode.getInt("number"))
         .put("from", from)
 
-    @Synchronized fun watched(position: Int, duration: Int, completed: Boolean = false): JSONObject? {
-        if (completed && history == History.PENDING) history = History.COMPLETED_PENDING
-        if (history != History.NEW && history != History.FAILED) return null
-        if (!completed && (history == History.FAILED || duration <= 0 || position * 10L < duration * 9L)) return null
-        history = if (completed) History.FINAL_PENDING else History.PENDING
-        return JSONObject().put("show", session.getString("film"))
-            .put("episode", episode.getString("episode"))
-            .put("attendees", session.getJSONArray("attendees"))
-    }
-
-    @Synchronized fun reportFinished(saved: Boolean): JSONObject? {
-        val retry = !saved && history == History.COMPLETED_PENDING
-        history = when {
-            saved -> History.ACKNOWLEDGED
-            history == History.FINAL_PENDING -> History.EXHAUSTED
-            else -> History.FAILED
-        }
-        return if (retry) watched(0, 0, completed = true) else null
-    }
+    fun sample(position: Int) = resolve(0).put("position", position)
 
     val plan by lazy { FinderPlaybackPlan.of(session.getJSONObject("playbackProfile")) }
 }

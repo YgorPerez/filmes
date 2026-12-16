@@ -25,14 +25,15 @@ class ViewingControlsTest {
     private lateinit var controls: ViewingControls
 
     private fun replay(player: LivePlayer, episode: EpisodePlayback? = null) {
+        val checkpoint = PlaybackCheckpoint(JSONObject("""{"position":0,"revisions":[0]}"""))
         controls = ViewingControls({ completed ->
             val current = requireNotNull(controls.player)
             if (episode == null) {
                 positions.add(if (completed) 0 else current.currentPosition)
             } else {
-                episode.watched(current.currentPosition, current.duration, completed)?.let {
-                    history.add(it)
-                    episode.reportFinished(true)
+                checkpoint.save(episode.sample(current.currentPosition), completed) {
+                    if (it.getBoolean("completed")) history.add(it)
+                    it
                 }
             }
         }, { reports.add(controls.state()) })
@@ -104,8 +105,8 @@ class ViewingControlsTest {
     }
 
     @Test fun localEpisodeReplayRewindsEvenWithPlayIntentAndKeepsOneHistoryEntry() {
-        val episode = EpisodePlayback(JSONObject("""{"film":"tt9050701",
-            "attendees":["bruno"],"episode":{"episode":"tt9050713"}}"""))
+        val episode = EpisodePlayback(JSONObject("""{"film":"tt9050701","household":"casa",
+            "attendees":["bruno"],"episode":{"episode":"tt9050713","season":2,"number":1}}"""))
         val media = ExoPlayer.Builder(app).build()
         try {
             media.setMediaSource(SilenceMediaSource(60_000_000))

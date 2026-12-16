@@ -621,7 +621,14 @@ test('a search result leads to a playable episode on the series ficha', async ({
     (route) => route.fulfill({ contentType: 'video/webm', body: 'broken' }),
     { times: 1 },
   )
-  const positions = playbackRequests(page, 'posicao')
+  const completions: unknown[] = []
+  page.on('request', (request) => {
+    if (
+      request.url().endsWith('/api/tv/posicao') &&
+      request.postDataJSON().completed
+    )
+      completions.push(request.postDataJSON().episodeId)
+  })
   await start.click()
   const video = page.getByLabel('Reprodução de T2E1')
   await expect
@@ -651,7 +658,7 @@ test('a search result leads to a playable episode on the series ficha', async ({
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBe(59)
-  expect(reports).toEqual(['POST'])
+  expect(reports).toEqual([])
   await page.reload()
   await expect(season.getByText('visto', { exact: true })).toBeVisible()
   await expect(
@@ -659,6 +666,58 @@ test('a search result leads to a playable episode on the series ficha', async ({
       .getByRole('list', { name: 'Temporada 1' })
       .getByText('visto', { exact: true }),
   ).toHaveCount(0)
-  expect(positions).toEqual([])
+  expect(completions).toEqual(['tt9050733'])
   await snap(page, info, 'watched', season.locator('../..'))
+})
+
+test('the home shelf resumes the same episode at the confirmed seek', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T2E1')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  const failed = page.waitForEvent(
+    'requestfailed',
+    (request) =>
+      request.url().endsWith('/api/tv/posicao') &&
+      request.postDataJSON().position === 23000,
+  )
+  let disconnected = true
+  await page.route('**/api/tv/posicao', (route) =>
+    disconnected && route.request().postDataJSON().position === 23000
+      ? route.abort()
+      : route.continue(),
+  )
+  const saved = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/tv/posicao') &&
+      response.request().postDataJSON().position === 23000,
+  )
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 23
+    await new Promise((resolve) =>
+      v.addEventListener('seeked', resolve, { once: true }),
+    )
+  })
+  const interrupted = (await failed).postDataJSON()
+  disconnected = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  const reply = await saved
+  expect(reply.ok()).toBe(true)
+  expect(reply.request().postDataJSON()).toEqual(interrupted)
+  await page.goto('/')
+  await snap(page, info, 'resume-home')
+  const resume = page.getByRole('link', { name: /Estação Norte · T2E1 · 0:23/ })
+  await resume.click()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThanOrEqual(23)
+  await snap(page, info, 'resumed', video.locator('../..'))
 })

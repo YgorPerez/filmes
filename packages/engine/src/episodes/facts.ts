@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { isIsoDate, factId } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
 
 // The episode history [episode history] of a Pessoa (#513): her file `episodes/<slug>.md` on the DataStore, one
 // line per watched Episódio under `## Episódios vistos`, in Portuguese like the Pessoa's body:
@@ -135,23 +135,9 @@ const historySlugs: Effect.Effect<readonly string[], EngineError, DataStore> =
         .map((name) => name.slice(0, -3)),
   )
 
-// The Fatos of the episode history in the database (#513). Each watched episode is a row of `episodios_vistos`;
-// each Série de TV with one is a Já visto of hers (the `ja_vistos` view has a row per show, so the Já visto signal
-// and `unseen` read it as any film's); and a show she did not rate gets a derived Nota from 3 or more rated
-// episodes (`notas`): the median of her episode ratings, dated at the latest of them, with that one's Fonte. The
-// derived Nota is refreshed whenever her rows change, so a Nota of the show itself, from any source, replaces it.
-
-/** Rated episodes a show needs for a derived Nota. */
+// One watched episode puts the show in ja_vistos. Without a show rating, take the
+// median episode rating and the latest rating's date and source (#513).
 const DERIVED_RATING_MIN = 3
-
-const watchedId = (slug: string, episode: string): string =>
-  factId('episodios_vistos', slug, episode)
-
-const showSeenId = (slug: string, show: string): string =>
-  factId('series_vistas', slug, show)
-
-const derivedId = (slug: string, show: string): string =>
-  factId('notas_de_episodios', slug, show)
 
 const median = (sorted: readonly number[]): number => {
   const mid = Math.floor(sorted.length / 2)
@@ -164,30 +150,27 @@ const median = (sorted: readonly number[]): number => {
 const latest = (episodes: readonly WatchedEpisode[]): WatchedEpisode =>
   episodes.reduce((a, b) => (b.date >= a.date ? b : a))
 
-const insertWatched = (
+const insertWatched = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   history: readonly WatchedEpisode[],
-) =>
-  Effect.forEach(
-    history,
-    (e) =>
-      db.run(
-        `INSERT OR IGNORE INTO episodios_vistos
+) {
+  for (const e of history)
+    yield* db.run(
+      `INSERT OR IGNORE INTO episodios_vistos
          (fato_id, pessoa, serie_id, serie_fato_id, episodio_id, data, sem_data, fonte, nota)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        watchedId(slug, e.episode),
-        slug,
-        e.show,
-        showSeenId(slug, e.show),
-        e.episode,
-        e.date,
-        e.undated ? 1 : 0,
-        e.source,
-        e.rating,
-      ),
-    { discard: true },
-  )
+      factId('episodios_vistos', slug, e.episode),
+      slug,
+      e.show,
+      factId('series_vistas', slug, e.show),
+      e.episode,
+      e.date,
+      e.undated ? 1 : 0,
+      e.source,
+      e.rating,
+    )
+})
 
 /** The derived Notas of her shows with no Nota of their own. */
 const refreshDerived = (
@@ -213,7 +196,7 @@ const refreshDerived = (
       const ratings = episodes.map((e) => e.rating!).sort((a, b) => a - b)
       yield* db.run(
         "INSERT INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo) VALUES (?, ?, ?, ?, ?, ?, 'nota')",
-        derivedId(slug, show),
+        factId('notas_de_episodios', slug, show),
         slug,
         show,
         median(ratings) / 2,
@@ -224,98 +207,60 @@ const refreshDerived = (
   })
 
 /** Replaces her episode rows with her file's, and her derived Notas. */
-export const syncEpisodes = (
+export const syncEpisodes = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
-): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
-  Effect.gen(function* () {
-    const history = yield* readHistory(slug)
-    yield* db.run('DELETE FROM episodios_vistos WHERE pessoa = ?', slug)
-    yield* insertWatched(db, slug, history)
-    yield* refreshDerived(db, slug, history)
-  })
-
-/** Every history file, as a rebuild or the start-up reload loads them;
- * after the Notas of the imports and the Sessions, which a derived Nota
- * yields to. */
-export const loadEpisodes = (
-  db: Connection,
-): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
-  Effect.flatMap(historySlugs, (slugs) =>
-    Effect.forEach(slugs, (slug) => syncEpisodes(db, slug), { discard: true }),
-  )
-
-/** The start-up reload's step: every history, in its own write. */
-export const reloadEpisodes: Effect.Effect<
-  void,
-  EngineError | SqliteError,
-  Sqlite | DataStore
-> = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadEpisodes))
-
-// Episodes an import brings into a Pessoa's episode history (#514): the Trakt export and the TV Time backups
-// (#517). Each resolved episode becomes a line of her `episodes/<slug>.md` with the import's Fonte, so an episode
-// seen in two imports, or marked by hand, stays one Fato. A line she already has keeps its date and Fonte; the
-// import's rating replaces the line's only when the line has none or came from the same Fonte, so a rating given by
-// hand is never overwritten.
-
-/** A resolved episode of an import. */
-export interface ImportedEpisode {
-  /** The Série de TV (tt...) and its title. */
-  readonly show: string
-  readonly showLabel: string
-  /** The episode (tt...) and its label ("T1E2 A Maré Volta"). */
-  readonly episode: string
-  readonly episodeLabel: string
-  /** YYYY-MM-DD; the day of the import when `undated`. */
-  readonly date: string
-  /** The import has no day she watched it (a TV Time Liberator episode
-   * with no `watched_at`, #517): the line says `sem data`. */
-  readonly undated?: boolean
-  /** Her episode rating, 1 to 10. */
-  readonly rating: number | null
-}
-
-interface EpisodesMerged {
-  /** Episodes that came into her history. */
-  readonly added: number
-  /** Episode ratings the import set or changed, new episodes included. */
-  readonly rated: number
-}
-
-const lineOf = (e: ImportedEpisode, source: string): WatchedEpisode => ({
-  ...e,
-  undated: e.undated ?? false,
-  source,
+) {
+  const history = yield* readHistory(slug)
+  yield* db.run('DELETE FROM episodios_vistos WHERE pessoa = ?', slug)
+  yield* insertWatched(db, slug, history)
+  yield* refreshDerived(db, slug, history)
 })
+
+/** Load after film ratings so a show's own rating takes precedence. */
+export const loadEpisodes = Effect.fnUntraced(function* (db: Connection) {
+  for (const slug of yield* historySlugs) yield* syncEpisodes(db, slug)
+})
+export const reloadEpisodes = Effect.flatMap(Sqlite, (sqlite) =>
+  sqlite.write(loadEpisodes),
+)
+
+// Preserve the original date and source on retries. An import without a viewing date uses its import day.
+export interface ImportedEpisode extends Omit<
+  WatchedEpisode,
+  'source' | 'undated'
+> {
+  readonly undated?: boolean
+}
 
 /** Merges the episodes into her history and syncs her episode rows (and
  * her derived Notas, which a show Nota of the import may now replace). */
-export const mergeImportedEpisodes = (
+export const mergeImportedEpisodes = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   source: string,
   episodes: readonly ImportedEpisode[],
-): Effect.Effect<EpisodesMerged, EngineError | SqliteError, DataStore> =>
-  Effect.gen(function* () {
-    const lines = [...(yield* readHistory(slug))]
-    const at = new Map(lines.map((line, i) => [line.episode, i]))
-    let added = 0
-    let rated = 0
-    for (const e of episodes) {
-      const i = at.get(e.episode)
-      if (i === undefined) {
-        at.set(e.episode, lines.push(lineOf(e, source)) - 1)
-        added += 1
-        if (e.rating !== null) rated += 1
-        continue
-      }
-      const line = lines[i]!
-      const mayRate = line.rating === null || line.source === source
-      if (e.rating === null || line.rating === e.rating || !mayRate) continue
-      lines[i] = { ...line, rating: e.rating }
-      rated += 1
+) {
+  const lines = [...(yield* readHistory(slug))]
+  const at = new Map(lines.map((line, i) => [line.episode, i]))
+  let added = 0
+  let rated = 0
+  for (const e of episodes) {
+    const i = at.get(e.episode)
+    if (i === undefined) {
+      at.set(e.episode, lines.length)
+      lines.push({ ...e, source, undated: e.undated ?? false })
+      added += 1
+      if (e.rating !== null) rated += 1
+      continue
     }
-    if (added > 0 || rated > 0) yield* writeHistory(slug, lines)
-    yield* syncEpisodes(db, slug)
-    return { added, rated }
-  })
+    const line = lines[i]!
+    const mayRate = line.rating === null || line.source === source
+    if (e.rating === null || line.rating === e.rating || !mayRate) continue
+    lines[i] = { ...line, rating: e.rating }
+    rated += 1
+  }
+  if (added > 0 || rated > 0) yield* writeHistory(slug, lines)
+  yield* syncEpisodes(db, slug)
+  return { added, rated }
+})

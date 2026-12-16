@@ -115,7 +115,7 @@ function playbackTracks(
 }
 
 export type FilmPlayerProps = {
-  episode?: { season: number; episode: number; code: string }
+  episode?: { episodeId: string; season: number; episode: number; code: string }
   household: string
   person: string
   film: string
@@ -141,6 +141,7 @@ async function post(
     body: JSON.stringify({
       household,
       film,
+      episodeId: episode?.episodeId,
       season: episode?.season,
       episode: episode?.episode,
       ...data,
@@ -171,11 +172,12 @@ export async function reportViewing(
 type Checkpoint = { position: number; revisions: number[]; completed?: boolean }
 
 function useCheckpoint(props: FilmPlayerProps) {
-  const { person, film, household } = props
+  const { person, film, household, episode } = props
+  const [finished, setFinished] = useState(false)
   const position = useRef(props.position / 1000)
   const checkpoint = useRef<Promise<Checkpoint> | undefined>(undefined)
   async function restore() {
-    if (props.episode || checkpoint.current) return
+    if (checkpoint.current) return
     const saved = await post(props, 'posicao', { person })
     const current = (await saved.json()) as Checkpoint
     position.current = current.position / 1000
@@ -190,24 +192,27 @@ function useCheckpoint(props: FilmPlayerProps) {
         if (previous.position === ms && (!completed || previous.completed))
           return previous
         try {
-          const response = await post({ household, film }, 'posicao', {
+          const response = await post({ household, film, episode }, 'posicao', {
             person,
             position: ms,
+            completed: episode && completed,
             revisions: previous.revisions,
           })
-          return { ...((await response.json()) as Checkpoint), completed }
+          const result = (await response.json()) as Checkpoint
+          if (episode) setFinished(completed)
+          return { ...result, completed }
         } catch {
           // Retry the next sample only against the last acknowledged revisions.
           return previous
         }
       })
     },
-    [film, household, person],
+    [film, household, person, episode],
   )
   function rememberPosition(video: HTMLVideoElement) {
     position.current = video.currentTime
   }
-  return { position, restore, save, rememberPosition }
+  return { position, restore, save, rememberPosition, finished }
 }
 
 function useSource(
@@ -261,7 +266,8 @@ export function usePlayer(
   props: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
 ) {
-  const { position, restore, save, rememberPosition } = useCheckpoint(props)
+  const { position, restore, save, rememberPosition, finished } =
+    useCheckpoint(props)
   const current = useRef<HTMLVideoElement | null>(null)
   const selection = useRef<Selection>({})
   const resume = useRef(true)
@@ -283,7 +289,7 @@ export function usePlayer(
   function track(video: HTMLVideoElement) {
     if (video.readyState) rememberPosition(video)
     if (watched(video)) save(video)
-    progress(video)
+    if (!props.episode) progress(video)
   }
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
@@ -293,9 +299,11 @@ export function usePlayer(
       const exit = () => save(video)
       window.addEventListener('beforeunload', exit)
       window.addEventListener('pagehide', exit)
+      window.addEventListener('online', exit)
       return () => {
         window.removeEventListener('beforeunload', exit)
         window.removeEventListener('pagehide', exit)
+        window.removeEventListener('online', exit)
         exit()
         current.current = null
         detach()
@@ -305,6 +313,7 @@ export function usePlayer(
   )
   return {
     ...controls,
+    finished,
     position,
     resume,
     started: () => {

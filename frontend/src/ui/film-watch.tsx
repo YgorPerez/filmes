@@ -127,11 +127,8 @@ function useViewing(props: FilmPlayerProps) {
     setRetry(false)
     try {
       const { watched } = await reportViewing(props, day, rating)
-      if (props.episode) setMessage('Episódio visto.')
-      else {
-        setDay(rating ? undefined : watched)
-        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
-      }
+      setDay(rating ? undefined : watched)
+      setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
     } catch {
       setRetry(!rating)
       setMessage(
@@ -223,7 +220,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
         start={props.position}
         episode={props.episode?.code}
       />
-      {viewing.prompt}
+      {player.finished ? <p role="status">Episódio visto.</p> : viewing.prompt}
     </div>
   )
 }

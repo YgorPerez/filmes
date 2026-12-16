@@ -7,7 +7,7 @@ import {
   type Discovery,
 } from './discovery'
 import {
-  clockText,
+  resumeLabel,
   playbackStatus,
   liveController,
   playbackButtons,
@@ -1150,12 +1150,11 @@ function Finder() {
                         preferred={item.id === (selected ?? first.id)}
                         onPress={() => {
                           setSelected(item.id)
-                          setScreen({ ...screen, film: item })
+                          if (item.episode) view(item.id, item.episode)
+                          else setScreen({ ...screen, film: item })
                         }}
                       >
-                        <Text style={label}>
-                          {item.title} · {clockText(item.position)}
-                        </Text>
+                        <Text style={label}>{resumeLabel(item)}</Text>
                       </Choice>
                     ))}
                   </>

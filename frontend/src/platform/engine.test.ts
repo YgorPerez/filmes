@@ -2891,3 +2891,66 @@ test('Finder discovery checks each profile proof on every filter and lookup', as
     expect((await api('explorar', both, body)).status).toBe(403)
   expect((await api('perfis', both)).status).toBe(200)
 })
+
+test('Finder playback: episode checkpoints bind the canonical ID to the authorized viewer and ordinals', async () => {
+  const target = { household: tvCasa, film: 'tt9050703', season: 2, episode: 1 }
+  sources({ ...direct, ...target })
+  const { post } = personalPlayback(useFixture(), target)
+  const read = { person: 'bruno', episodeId: 'tt9050733' }
+  const pause = { ...read, position: 23000, revisions: [0] }
+  const send = (data: object) => post('posicao', data)
+  for (const change of [
+    { episodeId: 'tt9050731' },
+    { person: 'iara' },
+    { episodeId: undefined },
+    { attendees: ['bruno', 'iara'] },
+  ])
+    expect((await send({ ...pause, ...change })).ok).toBe(false)
+  expect((await send(pause)).ok).toBe(true)
+  expect(await (await send(read)).json()).toMatchObject({
+    position: 23000,
+    revisions: [1],
+  })
+  expect((await send(pause)).ok).toBe(false)
+})
+
+test('Finder TV: completion skips unavailable episodes and rejects a stale reconnect for the group', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9050701'
+  const target = { film, season: 1, episode: 2 }
+  sources({ ...direct, ...target }, { ...direct, film, season: 2, episode: 2 })
+  const group = {
+    ...target,
+    episodeId: 'tt9050712',
+    attendees: ['bruno', 'iara'],
+  }
+  const send = (body: object) =>
+    api('posicao', deviceToken, { ...group, ...body })
+  const pause = { position: 14000, revisions: [0, 0] }
+  expect((await send(pause)).ok).toBe(true)
+  const finish = {
+    position: 0,
+    completed: true,
+    revisions: [1],
+    attendees: ['iara'],
+  }
+  expect((await send(finish)).ok).toBe(true)
+  expect((await send(finish)).status).toBe(400)
+  expect(
+    (await send({ ...pause, revisions: [1, 1], position: 18000 })).status,
+  ).toBe(400)
+  expect(await (await send({})).json()).toMatchObject({
+    position: 14000,
+    revisions: [1, 2],
+  })
+  const shelf = await api('prateleiras', deviceToken, { person: 'iara' })
+  expect(await shelf.json()).toMatchObject({
+    unfinished: [
+      {
+        id: film,
+        position: 0,
+        episode: { episode: 'tt9050714', code: 'T2E2' },
+      },
+    ],
+  })
+})
