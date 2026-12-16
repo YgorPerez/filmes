@@ -1228,25 +1228,24 @@ const ROW_ACTION = buttonClass({
     'w-full min-h-14 flex-col gap-1 px-0 text-caption text-fg hover:bg-sunken aria-expanded:bg-sunken aria-pressed:bg-brand-tint aria-pressed:font-bold',
 })
 
-/** Only explicit form submissions record a watch. The old Diário links
- * still open the scale on this film, including without JavaScript. */
+type RowPanel = 'seen' | 'more' | null
+
+/** The film page's actions (#1975): Quero ver, Vi with her Nota, Compartilhar and Mais in one row. Opening Vi or Mais
+ * writes nothing: only a form sent from the panel records a watch. A link to the Nota (`#sua-nota`) opens Vi. */
 function FilmPageActions({
   page,
   address,
   notice,
   refusal,
 }: Pick<FilmViewProps, 'page' | 'notice' | 'refusal'> & { address: string }) {
-  const { viewer, id, title } = page
+  const { viewer, id } = page
   const action = filmActionPath(id)
   const hydrated = useHydrated()
-  const [panel, setPanel] = useState<'seen' | 'more' | null>(
+  const [panel, setPanel] = useState<RowPanel>(
     notice === 'nota' || notice === 'vez' ? 'seen' : null,
   )
-  const seen = panel === 'seen'
-  const more = panel === 'more'
-  const listed = !!viewer?.watchlist
-  const watched = !!(viewer?.seen || viewer?.rating)
-  const login = signInPath(titlePath(id, 'film'))
+  const toggle = (open: Exclude<RowPanel, null>) =>
+    setPanel(panel === open ? null : open)
   const extra = useId()
   useEffect(() => {
     function openRating() {
@@ -1256,68 +1255,25 @@ function FilmPageActions({
     window.addEventListener('hashchange', openRating)
     return () => window.removeEventListener('hashchange', openRating)
   }, [])
+  const login = signInPath(titlePath(id, 'film'))
   return (
     <section
       aria-label={FILM_ACTIONS.title.film}
       className="flex flex-col gap-3"
     >
-      <div className="grid grid-cols-[1fr_1fr_auto_1fr] items-start gap-1 [&>label]:col-span-full [&>label]:order-last">
-        {viewer ? (
-          <ValidatedForm
-            action={action}
-            submit={filmActionSubmit}
-            values={{ acao: listed ? 'tirar-da-lista' : 'quero-ver' }}
-          >
-            {(busy) => (
-              <button
-                type="submit"
-                aria-pressed={listed}
-                disabled={busy || (listed && !onOwnList(viewer))}
-                className={ROW_ACTION}
-              >
-                <Icon name={listed ? 'check' : 'bookmark'} size={20} />
-                {FILM_ACTIONS.want}
-              </button>
-            )}
-          </ValidatedForm>
-        ) : (
-          <AppLink href={login} className={ROW_ACTION}>
-            <Icon name="bookmark" size={20} />
-            {FILM_ACTIONS.want}
-          </AppLink>
-        )}
-        {viewer ? (
-          <button
-            type="button"
-            className={ROW_ACTION}
-            aria-pressed={watched}
-            aria-expanded={seen}
-            aria-controls={FILM_RATING_ID}
-            onClick={() => setPanel(seen ? null : 'seen')}
-          >
-            <Icon name={watched ? 'check' : 'eye'} size={20} />
-            <span>
-              Vi
-              {viewer.rating && (
-                <>
-                  {' '}
-                  · <span className="sr-only">Nota </span>
-                  {viewer.rating.value.toLocaleString('pt-BR')}/10
-                </>
-              )}
-            </span>
-          </button>
-        ) : (
-          <AppLink href={login} className={ROW_ACTION}>
-            <Icon name="eye" size={20} />
-            Vi
-          </AppLink>
-        )}
+      <div className="grid grid-cols-[1fr_1fr_auto_1fr] items-start gap-1 [&>label]:order-last [&>label]:col-span-full">
+        <WantAction viewer={viewer} action={action} login={login} />
+        <SeenToggle
+          viewer={viewer}
+          login={login}
+          open={panel === 'seen'}
+          onToggle={() => toggle('seen')}
+        />
         {hydrated ? (
           <ShareButton
             url={address}
-            title={title}
-            text={title}
+            title={page.title}
+            text={page.title}
             icon={<Icon name="share" size={20} />}
             className={ROW_ACTION}
           />
@@ -1326,10 +1282,10 @@ function FilmPageActions({
         )}
         <button
           type="button"
-          aria-expanded={more}
+          aria-expanded={panel === 'more'}
           aria-controls={extra}
           className={ROW_ACTION}
-          onClick={() => setPanel(more ? null : 'more')}
+          onClick={() => toggle('more')}
         >
           <Icon name="more" size={20} />
           Mais
@@ -1338,7 +1294,7 @@ function FilmPageActions({
       <FilmActionStatus notice={notice} refusal={refusal} />
       <div
         id={extra}
-        hidden={hydrated && !more}
+        hidden={hydrated && panel !== 'more'}
         className="flex flex-wrap gap-2"
       >
         <AppLink
@@ -1353,53 +1309,151 @@ function FilmPageActions({
           ))}
       </div>
       {viewer && (
-        <div
-          id={FILM_RATING_ID}
-          hidden={hydrated && !seen}
-          className="flex scroll-mt-4 flex-col gap-3"
-        >
-          {!watched && (
-            <TapAction
-              action={action}
-              tap={{
-                key: 'seen',
-                kind: 'registrar',
-                label: 'Já vi',
-                icon: 'eye',
-              }}
-            />
-          )}
-          <RatingForm action={action} rating={viewer.rating} />
-          <details>
-            <summary
-              className={buttonClass({
-                variant: 'secondary',
-                className: 'w-full',
-              })}
-            >
-              <Icon name="plus" size={20} />
-              Registrar no diário
-            </summary>
-            <div className="pt-3">
-              <FilmWatchForm
-                action={action}
-                id={viewer.rating?.watch ? viewer.rating.id : undefined}
-                watch={viewer.rating?.watch ?? undefined}
-              />
-            </div>
-          </details>
-          {viewer.rating && (
-            <FilmWhy
-              action={action}
-              kind="film"
-              viewer={viewer}
-              rating={viewer.rating.value}
-              notice={notice}
-            />
-          )}
-        </div>
+        <SeenPanel
+          viewer={viewer}
+          action={action}
+          notice={notice}
+          hidden={hydrated && panel !== 'seen'}
+        />
       )}
     </section>
+  )
+}
+
+/** Quero ver, pressed while the film is on one of her lists; a film only on an imported list cannot leave from here. */
+function WantAction({
+  viewer,
+  action,
+  login,
+}: {
+  viewer: FilmPageViewer | null
+  action: string
+  login: string
+}) {
+  if (!viewer)
+    return (
+      <AppLink href={login} className={ROW_ACTION}>
+        <Icon name="bookmark" size={20} />
+        {FILM_ACTIONS.want}
+      </AppLink>
+    )
+  const listed = !!viewer.watchlist
+  return (
+    <ValidatedForm
+      action={action}
+      submit={filmActionSubmit}
+      values={{ acao: listed ? 'tirar-da-lista' : 'quero-ver' }}
+    >
+      {(busy) => (
+        <button
+          type="submit"
+          aria-pressed={listed}
+          disabled={busy || (listed && !onOwnList(viewer))}
+          className={ROW_ACTION}
+        >
+          <Icon name={listed ? 'check' : 'bookmark'} size={20} />
+          {FILM_ACTIONS.want}
+        </button>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** Vi: pressed once she saw the film, with her Nota on it; it only opens and closes the panel. */
+function SeenToggle({
+  viewer,
+  login,
+  open,
+  onToggle,
+}: {
+  viewer: FilmPageViewer | null
+  login: string
+  open: boolean
+  onToggle: () => void
+}) {
+  if (!viewer)
+    return (
+      <AppLink href={login} className={ROW_ACTION}>
+        <Icon name="eye" size={20} />
+        Vi
+      </AppLink>
+    )
+  const watched = !!(viewer.seen || viewer.rating)
+  return (
+    <button
+      type="button"
+      className={ROW_ACTION}
+      aria-pressed={watched}
+      aria-expanded={open}
+      aria-controls={FILM_RATING_ID}
+      onClick={onToggle}
+    >
+      <Icon name={watched ? 'check' : 'eye'} size={20} />
+      <span>
+        Vi
+        {viewer.rating && (
+          <>
+            {' '}
+            · <span className="sr-only">Nota </span>
+            {viewer.rating.value.toLocaleString('pt-BR')}/10
+          </>
+        )}
+      </span>
+    </button>
+  )
+}
+
+/** Under Vi: Já vi when the app does not know she saw it, the scale, and the diary of a new watch. */
+function SeenPanel({
+  viewer,
+  action,
+  notice,
+  hidden,
+}: {
+  viewer: FilmPageViewer
+  action: string
+  notice?: FilmNotice
+  hidden: boolean
+}) {
+  const { rating } = viewer
+  return (
+    <div
+      id={FILM_RATING_ID}
+      hidden={hidden}
+      className="flex scroll-mt-4 flex-col gap-3"
+    >
+      {!(viewer.seen || rating) && (
+        <TapAction
+          action={action}
+          tap={{ key: 'seen', kind: 'registrar', label: 'Já vi', icon: 'eye' }}
+        />
+      )}
+      <RatingForm action={action} rating={rating} />
+      <details>
+        <summary
+          className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+        >
+          <Icon name="plus" size={20} />
+          Registrar no diário
+        </summary>
+        <div className="pt-3">
+          <FilmWatchForm
+            action={action}
+            id={rating?.watch ? rating.id : undefined}
+            watch={rating?.watch ?? undefined}
+          />
+        </div>
+      </details>
+      {rating && (
+        <FilmWhy
+          action={action}
+          kind="film"
+          viewer={viewer}
+          rating={rating.value}
+          notice={notice}
+        />
+      )}
+    </div>
   )
 }
 
