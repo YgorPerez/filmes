@@ -6,7 +6,12 @@
 # <out>/filmes-motor-<os>-<arch>.tar.gz (Linux) or, with WiX 5 (`wix`) on the
 # PATH, the per-user installer <out>/filmes-motor-<os>-<arch>.msi (Windows).
 #
-# Needs Go >= 1.27.4; no C toolchain (CGO is off for both programs).
+# Beside them go ffmpeg and ffprobe, the remux of the files a browser cannot
+# open (#1940), at the build ffmpeg.env pins and checks; FILMES_MOTOR_FFMPEG=0
+# builds without them (the service then tells the site it cannot remux).
+#
+# Needs Go >= 1.27.4, curl, sha256sum, tar with xz and unzip (or 7z); no C toolchain
+# (CGO is off for both programs).
 # FILMES_MOTOR_VERSION (x.y.z) versions the service and the MSI.
 # Usage: build.sh <out> <os>/<arch>...   (windows/amd64, linux/amd64, linux/arm64)
 set -euo pipefail
@@ -20,6 +25,38 @@ module=$(cd "$(mktemp -d)" && go mod download -json "github.com/rivulet-kodi/riv
 dir=$(printf '%s' "$module" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$/\1/p' | sed 's/\\\\/\//g')
 sum=$(printf '%s' "$module" | sed -n 's/^[[:space:]]*"Sum": "\(.*\)",$/\1/p')
 [ "$sum" = "$SUM" ] || { echo "rivulet-engine $VERSION checksum $sum, expected $SUM" >&2; exit 1; }
+
+. "$here/ffmpeg.env"
+
+# fetch_ffmpeg <goos> <goarch> <dest>: the pinned ffmpeg and ffprobe, and the
+# license, into dest. Each archive is downloaded once per <out>.
+fetch_ffmpeg() {
+  local platform
+  case $1/$2 in
+    linux/amd64) platform=linux64 ;; linux/arm64) platform=linuxarm64 ;;
+    windows/amd64) platform=win64 ;; windows/arm64) platform=winarm64 ;;
+  esac
+  local ext=tar.xz
+  [ "$1" = windows ] && ext=zip
+  local name="$FFMPEG_BUILD-$platform-gpl-8.1" sum_var="FFMPEG_SHA256_$platform"
+  local archive="$out/.ffmpeg/$name.$ext"
+  mkdir -p "$out/.ffmpeg"
+  [ -f "$archive" ] || curl -fsSL -o "$archive" \
+    "https://github.com/BtbN/FFmpeg-Builds/releases/download/$FFMPEG_RELEASE/$name.$ext"
+  echo "${!sum_var}  $archive" | sha256sum -c --quiet - \
+    || { echo "ffmpeg $name: checksum mismatch" >&2; rm -f "$archive"; exit 1; }
+  if [ "$ext" = zip ] && command -v unzip > /dev/null; then
+    unzip -q -o -j "$archive" "$name/bin/ffmpeg.exe" "$name/bin/ffprobe.exe" "$name/LICENSE.txt" -d "$3"
+  elif [ "$ext" = zip ]; then
+    # The Windows runner's Git Bash has no unzip; it has 7-Zip.
+    7z e -y -bso0 -o"$(cygpath -w "$3")" "$(cygpath -w "$archive")" \
+      "$name/bin/ffmpeg.exe" "$name/bin/ffprobe.exe" "$name/LICENSE.txt"
+  else
+    tar -xJf "$archive" -C "$3" --strip-components=2 "$name/bin/ffmpeg" "$name/bin/ffprobe"
+    tar -xJf "$archive" -C "$3" --strip-components=1 "$name/LICENSE.txt"
+  fi
+  mv "$3/LICENSE.txt" "$3/LICENSE-ffmpeg.txt"
+}
 
 for target in "$@"; do
   goos=${target%/*} goarch=${target#*/}
@@ -41,11 +78,16 @@ for target in "$@"; do
       -o "$dest/filmes-motor$exe" .)
   cp "$dir/LICENSE" "$dest/LICENSE-rivulet-engine.txt"
   cp "$here/NOTICE" "$dest/NOTICE.txt"
+  with_ffmpeg=0
+  if [ "${FILMES_MOTOR_FFMPEG:-1}" != 0 ]; then
+    fetch_ffmpeg "$goos" "$goarch" "$dest"
+    with_ffmpeg=1
+  fi
   chmod u+w "$dest"/*
   if [ "$goos" = windows ]; then
     if command -v wix > /dev/null; then
       native() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
-      wix build -nologo -arch "${goarch/amd64/x64}" -d Version="$service_version" -d Dist="$(native "$dest")" \
+      wix build -nologo -arch "${goarch/amd64/x64}" -d Version="$service_version" -d Dist="$(native "$dest")" -d Ffmpeg="$with_ffmpeg" \
         "$(native "$here/windows/filmes-motor.wxs")" -o "$(native "$out/filmes-motor-$goos-$goarch.msi")"
       rm -f "$out/filmes-motor-$goos-$goarch.wixpdb"
     fi

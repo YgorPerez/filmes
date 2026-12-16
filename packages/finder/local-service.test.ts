@@ -6,6 +6,8 @@ import {
   knownLocalService,
   motorInstallers,
   openLocal,
+  rememberedRemux,
+  rememberRemux,
   rememberLocalService,
   seekThumbnails,
   TorrentUnavailable,
@@ -39,11 +41,16 @@ function loopback(answers: Record<string, () => Response>) {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status })
 
-const motor: LocalService = { base: 'http://127.0.0.1:11471/', kind: 'motor' }
+const motor: LocalService = {
+  base: 'http://127.0.0.1:11471/',
+  kind: 'motor',
+  remux: true,
+}
 const hash = '08ADA5A7A6183AAE1E09D831DF6748D566095A10'
 
 await test('the site finds the Motor on the loopback, and Stremio only without it', async () => {
-  const ready = () => json({ service: 'filmes-motor', ready: true })
+  const ready = () =>
+    json({ service: 'filmes-motor', ready: true, remux: true })
   const stremio = () => json({ values: {} })
   let found = await findLocalService(
     loopback({
@@ -61,7 +68,12 @@ await test('the site finds the Motor on the loopback, and Stremio only without i
       'http://127.0.0.1:11470/settings': stremio,
     }).fetcher,
   )
-  assert.deepEqual(found, { base: 'http://127.0.0.1:11470/', kind: 'stremio' })
+  // Stremio's service ships its own ffmpeg.
+  assert.deepEqual(found, {
+    base: 'http://127.0.0.1:11470/',
+    kind: 'stremio',
+    remux: true,
+  })
 
   // Nothing listens, or the person said no to Chrome's question.
   assert.equal(await findLocalService(loopback({}).fetcher), null)
@@ -142,11 +154,62 @@ await test('closing playback drops the torrent; an HTTPS file goes through the M
   )
   await assert.rejects(
     openLocal(
-      { base: 'http://127.0.0.1:11470/', kind: 'stremio' },
+      { base: 'http://127.0.0.1:11470/', kind: 'stremio', remux: true },
       { url: file },
     ),
     TorrentUnavailable,
   )
+})
+
+await test('a file the browser cannot open goes through the engine’s HLS remux, which closes with playback (#1940)', async () => {
+  // A Motor of before the remux, or without its ffmpeg, says so.
+  const found = await findLocalService(
+    loopback({
+      'http://127.0.0.1:11471/filmes': () =>
+        json({ service: 'filmes-motor', ready: true }),
+    }).fetcher,
+  )
+  assert.deepEqual(found, { ...motor, remux: false })
+
+  const file = 'https://download.real-debrid.example/d/ABC/Film.DTS.mkv'
+  const source = { remux: file, session: 'a1b2c3' }
+  assert.equal(
+    await openLocal(motor, source),
+    'http://127.0.0.1:11471/hlsv2/a1b2c3/master.m3u8?mediaURL=' +
+      encodeURIComponent(file),
+  )
+  await assert.rejects(
+    openLocal({ ...motor, remux: false }, source),
+    TorrentUnavailable,
+  )
+  const { fetcher, calls } = loopback({})
+  closeLocal(motor, source, fetcher)
+  assert.equal(calls[0].url, 'http://127.0.0.1:11471/hlsv2/a1b2c3')
+  assert.equal(calls[0].init?.method, 'DELETE')
+  assert.equal(calls[0].init?.keepalive, true)
+
+  // The browser remembers it for the next play; a storage that throws is
+  // a browser without it.
+  const kept = new Map<string, string>()
+  const storage = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+  }
+  assert.equal(rememberedRemux(storage), false)
+  rememberRemux(storage, true)
+  assert.equal(rememberedRemux(storage), true)
+  rememberRemux(storage, false)
+  assert.equal(rememberedRemux(storage), false)
+  const broken = {
+    getItem: () => {
+      throw new Error('denied')
+    },
+    setItem: () => {
+      throw new Error('denied')
+    },
+  }
+  rememberRemux(broken, true)
+  assert.equal(rememberedRemux(broken), false)
 })
 
 await test('the page offers the installer for this computer, and none on a phone or a Mac', () => {
@@ -222,6 +285,7 @@ await test('without ffmpeg, or on Stremio’s service, there are no frames', asy
   const stremio: LocalService = {
     base: 'http://127.0.0.1:11470/',
     kind: 'stremio',
+    remux: true,
   }
   assert.equal(await seekThumbnails(stremio, src, 60, fetcher), null)
   assert.equal(calls.length, 1)
@@ -235,7 +299,8 @@ await test('a Motor this browser found before is asked again, and nothing else',
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, v),
   }
-  const ready = () => json({ service: 'filmes-motor', ready: true })
+  const ready = () =>
+    json({ service: 'filmes-motor', ready: true, remux: true })
   const { fetcher, calls } = loopback({
     'http://127.0.0.1:11471/filmes': ready,
   })

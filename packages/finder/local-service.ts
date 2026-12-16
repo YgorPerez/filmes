@@ -12,12 +12,14 @@ export const MOTOR_PORT = 11471
 const STREMIO_PORT = 11470
 /** The release whose installers the site offers (`motor-v*` tags,
  * .github/workflows/pc-service.yml). */
-export const MOTOR_RELEASE = 'motor-v0.1.0'
+export const MOTOR_RELEASE = 'motor-v0.2.0'
 
 export type LocalService = {
   /** Its base URL, ending in `/`. */
   base: string
   kind: 'motor' | 'stremio'
+  /** It has ffmpeg, so it remuxes any file to HLS for the browser (#1940). */
+  remux: boolean
 }
 
 type Fetch = typeof fetch
@@ -47,13 +49,19 @@ export async function findLocalService(
   fetcher: Fetch = fetch,
 ): Promise<LocalService | null> {
   const motor = `http://127.0.0.1:${MOTOR_PORT}/`
+  let remux = false
   if (
     await answers(fetcher, motor + 'filmes', (body) => {
-      const status = body as { service?: string; ready?: boolean } | null
+      const status = body as {
+        service?: string
+        ready?: boolean
+        remux?: boolean
+      } | null
+      remux = status?.remux === true
       return status?.service === 'filmes-motor' && status.ready === true
     })
   )
-    return { base: motor, kind: 'motor' }
+    return { base: motor, kind: 'motor', remux }
   const stremio = `http://127.0.0.1:${STREMIO_PORT}/`
   if (
     await answers(
@@ -62,7 +70,8 @@ export async function findLocalService(
       (body) => typeof body === 'object' && body !== null,
     )
   )
-    return { base: stremio, kind: 'stremio' }
+    // Stremio's service ships its own ffmpeg.
+    return { base: stremio, kind: 'stremio', remux: true }
   return null
 }
 
@@ -73,10 +82,18 @@ export type LocalTorrent = {
   trackers: string[]
 }
 
-/** What the engine plays: a torrent, or an HTTPS file it relays (the seam a
- * Real-Debrid link goes through, to remux it or read its bytes: #1940, #1942,
- * #1945, #1947, #1948). */
-export type LocalSource = { torrent: LocalTorrent } | { url: string }
+/** What the engine plays: a torrent, an HTTPS file it relays (the seam a
+ * Real-Debrid link goes through to have its bytes read: #1942, #1945, #1947,
+ * #1948), or an HTTPS file it remuxes to HLS in a session of its own, for a
+ * browser that cannot open the container or its audio (#1940). */
+export type LocalSource =
+  | { torrent: LocalTorrent }
+  | { url: string }
+  | { remux: string; session: string }
+
+/** The engine's HLS session of a remuxed file. */
+const hlsSession = (service: LocalService, session: string) =>
+  service.base + 'hlsv2/' + encodeURIComponent(session)
 
 /** The torrent in the engine was not playable: another may be. */
 export class TorrentUnavailable extends Error {}
@@ -91,6 +108,14 @@ export async function openLocal(
   if ('url' in source) {
     if (service.kind !== 'motor') throw new TorrentUnavailable('relay')
     return service.base + 'proxy/stream?d=' + encodeURIComponent(source.url)
+  }
+  if ('remux' in source) {
+    if (!service.remux) throw new TorrentUnavailable('remux')
+    return (
+      hlsSession(service, source.session) +
+      '/master.m3u8?mediaURL=' +
+      encodeURIComponent(source.remux)
+    )
   }
   const { infoHash, fileIdx, trackers } = source.torrent
   const hash = infoHash.toLowerCase()
@@ -121,13 +146,21 @@ export async function openLocal(
   return service.base + hash + '/' + file
 }
 
-/** Drops the torrent: nothing keeps seeding once playback closes. (A closed
- * tab cannot ask; the Motor drops it a minute after its last reader.) */
+/** Drops the torrent, so nothing keeps seeding once playback closes, or ends
+ * the remux session. (A closed tab cannot ask; the Motor drops a torrent a
+ * minute after its last reader.) */
 export function closeLocal(
   service: LocalService,
   source: LocalSource,
   fetcher: Fetch = fetch,
 ) {
+  if ('remux' in source) {
+    void fetcher(hlsSession(service, source.session), {
+      method: 'DELETE',
+      keepalive: true,
+    }).catch(() => undefined)
+    return
+  }
   if (!('torrent' in source)) return
   const hash = source.torrent.infoHash.toLowerCase()
   void fetcher(service.base + hash + '/remove', { keepalive: true }).catch(
@@ -206,6 +239,27 @@ export async function seekThumbnails(
     return { frames, done: sheet.done }
   } catch {
     return null
+  }
+}
+
+const REMUX_KEY = 'finder-motor-remux'
+
+/** Whether this browser last found a Motor that remuxes: then it asks the
+ * server to rank every container as playable from the first source on, so
+ * the numbering of the sources holds for the whole play. */
+export function rememberedRemux(storage: Storage | undefined) {
+  try {
+    return storage?.getItem(REMUX_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function rememberRemux(storage: Storage | undefined, on: boolean) {
+  try {
+    storage?.setItem(REMUX_KEY, on ? '1' : '0')
+  } catch {
+    // A storage that throws only costs the next play the MP4-first order.
   }
 }
 

@@ -1828,3 +1828,151 @@ test('scrubbing shows the Motor’s frames for a torrent and then a Real-Debrid 
   expect(sheets.at(-1)?.get('src')).toBe(link)
   expect(link).not.toContain('127.0.0.1')
 })
+
+const hlsFixture = (file: string) =>
+  readFileSync(new URL('fixture-hls/' + file, import.meta.url))
+
+/** A Casa with Real-Debrid whose only files are MKVs with DTS: a browser is
+ * told each needs the remux (#1940). `files` are the links Real-Debrid
+ * gives, in the server's order. */
+async function mkvOnlyCasa(page: Page, files: string[]) {
+  const asked: { from: number; browser?: boolean; remux?: boolean }[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as (typeof asked)[number]
+    asked.push({ from: body.from, browser: body.browser, remux: body.remux })
+    const url = files[body.from]
+    if (!url)
+      return route.fulfill({ status: 404, json: { error: 'no_source' } })
+    return route.fulfill({
+      json: {
+        url,
+        manualFallback: true,
+        remux: true,
+        next: body.from + 1,
+        sources: files.map((_, i) => i + 1),
+      },
+    })
+  })
+  return asked
+}
+
+/** The Motor with its ffmpeg on the loopback: it remuxes to HLS (the
+ * fixture's H.264 and AAC playlist) the file it is given. Gives the files it
+ * was asked to remux. */
+async function remuxingMotor(page: Page) {
+  const relayed: string[] = []
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, async (route) => {
+    const url = new URL(route.request().url())
+    const cors = { 'access-control-allow-origin': new URL(page.url()).origin }
+    if (url.port !== '11471') return route.abort('connectionrefused')
+    if (url.pathname === '/filmes')
+      return route.fulfill({
+        headers: cors,
+        json: { service: 'filmes-motor', ready: true, remux: true },
+      })
+    const hls = /^\/hlsv2\/(\w+)(?:\/(.+))?$/.exec(url.pathname)
+    if (!hls) return route.abort()
+    if (route.request().method() === 'DELETE')
+      return route.fulfill({ headers: cors, status: 204 })
+    if (hls[2] === 'master.m3u8') {
+      relayed.push(url.searchParams.get('mediaURL') ?? '')
+      return route.fulfill({
+        headers: { ...cors, 'content-type': 'application/vnd.apple.mpegurl' },
+        body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=300000,CODECS="avc1.64000c,mp4a.40.2"\nmedia.m3u8\n',
+      })
+    }
+    return route.fulfill({ headers: cors, body: hlsFixture(hls[2] ?? '') })
+  })
+  return relayed
+}
+
+test('with the Motor, an MKV with DTS from Real-Debrid plays through its HLS remux, with sound', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const file = 'https://rd.example/d/ABC/As.Horas.Lentas.2021.1080p.DTS.mkv'
+  const asked = await mkvOnlyCasa(page, [file])
+  const relayed = await remuxingMotor(page)
+  // No video byte reaches the site's server: only the Motor reads the file.
+  const toSite: string[] = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (
+      url.origin === new URL(page.url()).origin &&
+      /\.(mkv|m4s|m3u8)$/.test(url.pathname)
+    )
+      toSite.push(url.pathname)
+  })
+  await page.goto('/filme/tt9000302')
+  const start = page.getByRole('button', { name: 'Assistir filme' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(1)
+  await expect
+    .poll(() =>
+      video.evaluate(
+        (v) =>
+          (v as HTMLVideoElement & { webkitAudioDecodedByteCount: number })
+            .webkitAudioDecodedByteCount,
+      ),
+    )
+    .toBeGreaterThan(0)
+  expect(relayed).toEqual([file])
+  expect(asked).toEqual([{ from: 0, browser: true }])
+  expect(toSite).toEqual([])
+  // The next play ranks every container as playable from the start.
+  await page.goto('/filme/tt9000302')
+  const again = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(again)
+  await again.click()
+  await expect
+    .poll(() => asked.at(-1))
+    .toEqual({
+      from: 0,
+      browser: true,
+      remux: true,
+    })
+})
+
+test('without the Motor, an MKV the browser plays silent falls back once, then hands off to VLC', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const files = [
+    'https://rd.example/d/1/As.Horas.Lentas.2021.1080p.DTS.mkv',
+    'https://rd.example/d/2/As.Horas.Lentas.2021.720p.AC3.mkv',
+  ]
+  const asked = await mkvOnlyCasa(page, files)
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  // Chrome opens these, with no audio it can decode.
+  await page.route('https://rd.example/**', (route) =>
+    route.fulfill({
+      contentType: 'video/webm',
+      body: readFileSync(new URL('fixture.webm', import.meta.url)),
+    }),
+  )
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  await expect(
+    page.getByRole('link', { name: 'Abrir no VLC' }),
+  ).toHaveAttribute('href', 'vlc://' + files[1])
+  expect(asked.map((a) => a.from)).toEqual([0, 1])
+  await expect(
+    page.getByText(/não toca o formato ou o áudio deste arquivo/),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Baixar para Windows' }),
+  ).toBeVisible()
+  await snap(page, info, 'handoff-mkv', page.locator('#player').locator('..'))
+})

@@ -6,7 +6,7 @@ import {
   type Media,
   type Stream,
 } from './addons/stremio'
-import { discover, rank, type Ranking } from './sources'
+import { browserPlays, discover, rank, type Ranking } from './sources'
 const api = 'https://api.real-debrid.com/rest/1.0/'
 const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -230,6 +230,8 @@ export async function resolveAddon(
       url,
       next: selected.next,
       resolution: selected.resolution,
+      /** A browser opens it as it is; otherwise it goes through the remux. */
+      native: browserPlays(selected),
       choices,
     }
   } catch (error) {

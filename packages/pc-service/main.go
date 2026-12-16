@@ -121,7 +121,10 @@ func run(args []string) error {
 		Origins: keys(origins),
 		Memory:  memory,
 	}
-	gate := &Gate{Port: *port, Origins: origins, Version: Version, Engine: engine.Base, Quit: stop}
+	gate := &Gate{
+		Port: *port, Origins: origins, Version: Version, Engine: engine.Base, Quit: stop,
+		Remux: canRemux(filepath.Dir(self)),
+	}
 	gate.Thumbnails = thumbnails(layout.Data, filepath.Dir(self), engine.Base)
 	server := &http.Server{Handler: gate, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
