@@ -1,5 +1,6 @@
 import {
   createWebDiscovery,
+  forgetLastViewers,
   WebProfilePicker,
 } from '@filmes/finder/web-discovery'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
@@ -85,11 +86,7 @@ function Profiles() {
           <>
             <div className="flex items-center justify-between gap-3">
               <p className="text-title-m">{data.name}</p>
-              <form method="post" action="/api/casa/sair">
-                <button type="submit" className={quiet}>
-                  Sair da Casa
-                </button>
-              </form>
+              {selected && <SignOut />}
             </div>
             {selected ? (
               <Browser
@@ -110,7 +107,15 @@ function Profiles() {
             ) : data.locked ? (
               <Unlock person={data.locked.person} name={data.locked.name} />
             ) : (
-              <Picker profiles={data.profiles} />
+              <>
+                <Picker household={data.household} profiles={data.profiles} />
+                <details className="self-start">
+                  <summary className={quiet}>Gerenciar perfis</summary>
+                  <div className="pt-2">
+                    <SignOut />
+                  </div>
+                </details>
+              </>
             )}
           </>
         )}
@@ -213,14 +218,36 @@ function SharedLogin() {
   )
 }
 
-function Picker({ profiles }: { profiles: View['profiles'] }) {
+function SignOut() {
+  return (
+    <form method="post" action="/api/casa/sair" onSubmit={forgetLastViewers}>
+      <button type="submit" className={quiet}>
+        Sair da Casa
+      </button>
+    </form>
+  )
+}
+
+/** The profile this browser chose last carries the velvet border, as a
+ * chosen button does, until another is picked. */
+const LAST_CHOICE =
+  'data-last:border-brand data-last:bg-brand-tint data-last:font-bold'
+
+function Picker({
+  household,
+  profiles,
+}: {
+  household: string
+  profiles: View['profiles']
+}) {
   const { erro } = Route.useSearch()
   return (
     <WebProfilePicker
+      household={household}
       profiles={profiles}
       choiceClass={buttonClass({
         variant: 'secondary',
-        className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
+        className: `mb-3 mr-3 min-h-16 ${CHOSEN_PRESSED} ${LAST_CHOICE}`,
       })}
       avatar={({ avatar, name }) => (
         <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />

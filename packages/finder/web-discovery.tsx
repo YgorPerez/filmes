@@ -1,6 +1,14 @@
 import { viewerFilters } from './filter-fields'
-import { type ComponentType, useCallback } from 'react'
+import {
+  type ComponentType,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from 'react'
 import { ProfilePicker, type Film } from './screens'
+import { readLastViewers, rememberedViewers } from './last-viewers'
 import {
   DiscoveryFilters,
   discoveryStatus,
@@ -43,9 +51,64 @@ function GroupFields({
   )
 }
 
+/** This browser's last choice lives in it, as the app's lives in the device. */
+const LAST_VIEWERS = 'finder:last-viewers'
+
+/** Leaving the Casa forgets it, as signing a device out does. */
+export function forgetLastViewers() {
+  try {
+    localStorage.removeItem(LAST_VIEWERS)
+  } catch {
+    // Nothing stored where storage is refused.
+  }
+}
+
+function storedViewers() {
+  try {
+    return localStorage.getItem(LAST_VIEWERS)
+  } catch {
+    return null
+  }
+}
+
+/** Read once per page: a choice made in another tab never changes the
+ * picker under someone's finger. */
+const once = () => () => {}
+
+function useLastViewers(household: string) {
+  // The server has no browser to read: the picker hydrates without a last
+  // choice and then reads this browser's.
+  const stored = useSyncExternalStore(once, storedViewers, () => null)
+  const last = useMemo(
+    () => (stored ? readLastViewers(stored, household) : undefined),
+    [stored, household],
+  )
+  const remember = useCallback(
+    (people: readonly string[], chooser: string) => {
+      try {
+        localStorage.setItem(
+          LAST_VIEWERS,
+          JSON.stringify(
+            rememberedViewers(
+              household,
+              people.map((person) => ({ person })),
+              { person: chooser },
+            ),
+          ),
+        )
+      } catch {
+        // A browser that refuses storage starts on the first profile.
+      }
+    },
+    [household],
+  )
+  return { last, remember }
+}
+
 export function WebProfilePicker<
   T extends { person: string; name: string; locked?: boolean },
 >({
+  household,
   profiles,
   avatar,
   choiceClass,
@@ -53,6 +116,7 @@ export function WebProfilePicker<
   secondary,
   children,
 }: {
+  household: string
   profiles: readonly T[]
   avatar: (profile: T) => React.ReactNode
   choiceClass: string
@@ -60,16 +124,33 @@ export function WebProfilePicker<
   secondary: string
   children: React.ReactNode
 }) {
+  const { last, remember } = useLastViewers(household)
+  const form = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    if (!last) return
+    form.current
+      ?.querySelector<HTMLElement>('[data-last]')
+      ?.focus({ preventScroll: true })
+  }, [last])
   return (
     <form
+      ref={form}
       method="post"
       action="/api/casa/escolher"
       className="flex flex-col items-start gap-4"
+      onSubmit={(event) => {
+        const data = new FormData(event.currentTarget)
+        const text = (value: FormDataEntryValue | null) =>
+          typeof value === 'string' ? value : ''
+        remember(data.getAll('pessoa').map(text), text(data.get('escolha')))
+      }}
     >
       {children}
       <ProfilePicker
+        key={last ? 'restored' : 'plain'}
         profiles={profiles}
-        choice={(profile, selected, toggle) => {
+        last={last}
+        choice={(profile, selected, toggle, preferred) => {
           const { person, name, locked } = profile
           const content = (
             <>
@@ -84,7 +165,9 @@ export function WebProfilePicker<
               key={person}
               className={choiceClass}
               data-reload
+              data-last={preferred && last ? '' : undefined}
               href={address(person)}
+              onClick={() => remember([person], person)}
             >
               {content}
             </a>
@@ -110,13 +193,17 @@ export function WebProfilePicker<
             {title}
           </button>
         )}
-        submit={(title, group, chooser) => (
+        submit={(title, group, chooser, preferred) => (
           <>
             <GroupFields
               attendees={group.map((p) => p.person)}
               chooser={chooser.person}
             />
-            <button type="submit" className={primary}>
+            <button
+              type="submit"
+              className={primary}
+              data-last={preferred ? '' : undefined}
+            >
               {title}
             </button>
           </>

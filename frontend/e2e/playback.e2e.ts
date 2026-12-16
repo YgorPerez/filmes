@@ -563,7 +563,19 @@ async function replayGroup(page: Page, film: string) {
   await expectGroupRatings(film, 4.5, 3)
 }
 
-async function selectGroup(page: Page, names: string[], explore: boolean) {
+async function selectGroup(
+  page: Page,
+  names: string[],
+  explore: boolean,
+  restored = false,
+) {
+  // The picker reopens on the group this browser chose last (#1950).
+  if (restored) {
+    await expect(
+      page.getByRole('button', { name: 'Continuar com 2 pessoas' }),
+    ).toBeFocused()
+    await page.getByRole('button', { name: 'Assistir sozinho' }).click()
+  }
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   for (const name of names)
     await page.getByRole('button', { name, exact: true }).click()
@@ -638,7 +650,7 @@ async function resolveGroupBeforeChange(
 ) {
   // Only an attending Dono can change the session in a second tab.
   await page.goto('/perfis')
-  await selectGroup(page, ['Bruno', 'Teo'], explore)
+  await selectGroup(page, ['Bruno', 'Teo'], explore, true)
   await page.locator('ol a').first().click()
   const current = new URL(page.url()).searchParams
   const stale = {
