@@ -18,7 +18,8 @@ class LivePlayer private constructor(
     private val length: () -> Int,
     val start: () -> Unit,
     val pause: () -> Unit,
-    private val seek: (Int) -> Unit
+    private val seek: (Int) -> Unit,
+    internal val media3: Player? = null
 ) {
     constructor(media: MediaPlayer, film: String, generation: Int, source: Int = 1, now: () -> Long = SystemClock::elapsedRealtime) :
         this(film, generation, source, LiveTracks(media), now, media::isPlaying, media::getCurrentPosition, media::getDuration,
@@ -27,7 +28,7 @@ class LivePlayer private constructor(
     constructor(media: Player, film: String, generation: Int, source: Int = 1) :
         this(film, generation, source, LiveTracks(media), SystemClock::elapsedRealtime, media::getPlayWhenReady,
             { media.currentPosition.toInt() }, { media.duration.coerceAtLeast(0).toInt() },
-            media::play, media::pause, { media.seekTo(it.toLong()) })
+            media::play, media::pause, { media.seekTo(it.toLong()) }, media)
 
     val isPlaying get() = playing()
     val currentPosition get() = position().coerceAtLeast(0)

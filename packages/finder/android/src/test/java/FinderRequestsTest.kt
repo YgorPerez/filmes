@@ -62,6 +62,17 @@ class FinderRequestsTest {
         store.signOut()
     }
 
+    class LocalMedia : android.media.MediaPlayer() {
+        val selected = mutableListOf<Int>()
+        override fun selectTrack(index: Int) { selected.add(index) }
+        override fun getTrackInfo() = arrayOf(track(2, "eng"), track(2, "por"), track(4, "por"))
+        private fun track(type: Int, language: String): TrackInfo {
+            val format = android.media.MediaFormat().apply { setString("language", language) }
+            return TrackInfo::class.java.getDeclaredConstructor(Int::class.javaPrimitiveType,
+                android.media.MediaFormat::class.java).apply { isAccessible = true }.newInstance(type, format)
+        }
+    }
+
     @Test fun downloadedPlaybackRecordsAPauseCompletionAndOptionalRating() {
         store.pair(token)
         store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
@@ -239,13 +250,26 @@ class FinderRequestsTest {
         }
     }
 
-    @Test fun downloadsEnrollsALegacyPinOnlyOnceBeforeRevocationAndRestart() {
+    @Test fun newPinBeforeRevocationCanStillProtectTheExistingLibrary() = enrollDownloads(true)
+    @Test fun downloadsEnrollsALegacyPinOnlyOnceBeforeRevocationAndRestart() = enrollDownloads(false)
+
+    private fun enrollDownloads(revoked: Boolean) {
+
         store.pair(token)
         store.beginDownload(token, film).use {
             it.copy("clip".byteInputStream(), 4) {}
             it.publish()
         }
-        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara","locked":true}]}"""))
+        val roster = JSONObject("""{"profiles":[{"person":"iara"}]}""")
+        store.rememberLocks(token, token, roster)
+        val profile = roster.getJSONArray("profiles").getJSONObject(0).put("locked", true)
+        profile.put("playbackProfile", JSONObject("""{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en",
+            "subtitleLanguage":"pt","subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}"""))
+        if (revoked) profile.put("recovery", "local.device.signature")
+        store.rememberLocks(token, token, roster)
+        if (revoked) store.revoke(token)
+        store.lockProfiles()
+        assertNull(store.localFile("iara", film.id))
         var attempts = 0
         val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
@@ -254,10 +278,14 @@ class FinderRequestsTest {
             request.body!!.writeTo(buffer)
             val input = JSONObject(buffer.readUtf8())
             assertEquals("iara", input.getString("person"))
+            val response = if (revoked) {
+                assertEquals("Bearer local.device.signature", request.header("Authorization"))
+                """{"confirmed":true}"""
+            } else """{"unlock":"$proof"}"""
             attempts++
             okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
                 .code(if (input.getString("pin") == "0042") 200 else 403)
-                .message("result").body("""{"unlock":"$proof"}""".toResponseBody()).build()
+                .message("result").body(response.toResponseBody()).build()
         }.build(), store)
         assertFalse(api.unlockDownloads("iara", "0041"))
         assertNull(store.localFile("iara", film.id))
@@ -279,6 +307,9 @@ class FinderRequestsTest {
         val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
         assertEquals(store.localFile("iara", film.id)!!.absolutePath, org.robolectric.Shadows.shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
+        val media = LocalMedia()
+        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        assertEquals(listOf(1, 2), media.selected)
         controller.pause().stop().destroy()
         store.signOut()
     }

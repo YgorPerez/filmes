@@ -169,11 +169,7 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
     if (request.url().endsWith('/api/tv/assistida'))
       reports.push(request.method())
   })
-  await start.click()
-  const video = page.getByLabel('Reprodução do filme')
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(0)
+  const video = await startFilm(page, start)
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
     v.currentTime = 56
@@ -247,11 +243,7 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   const start = page.getByRole('button', { name: 'Reproduzir filme' })
   await reactHydrated(start)
   const reports = playbackRequests(page, 'assistida')
-  await start.click()
-  const video = page.getByLabel('Reprodução do filme')
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(0)
+  const video = await startFilm(page, start)
   const seek = (seconds: number) =>
     video.evaluate(async (v: HTMLVideoElement, time) => {
       v.pause()
@@ -292,11 +284,7 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
   await page.goto('/filme/tt9000601')
   const start = page.getByRole('button', { name: 'Reproduzir filme' })
   await reactHydrated(start)
-  await start.click()
-  const video = page.getByLabel('Reprodução do filme')
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(0)
+  const video = await startFilm(page, start)
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('subtitles', 'English', 'en')
     v.addTextTrack('subtitles', 'Português', 'pt-BR')
@@ -649,11 +637,7 @@ test('a failed manual switch keeps the working source without handoff', async ({
     name: /^(Reproduzir filme|Continuar de )/u,
   })
   await reactHydrated(start)
-  await start.click()
-  const video = page.getByLabel('Reprodução do filme')
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(0)
+  const video = await startFilm(page, start)
   await page.route(
     '**/api/tv/resolver',
     (route) => route.fulfill({ status: 404 }),
@@ -776,11 +760,7 @@ test('a media error after playback keeps the pause and manual subtitles', async 
     name: /Reproduzir filme|Continuar de/,
   })
   await reactHydrated(start)
-  await start.click()
-  const video = page.getByLabel('Reprodução do filme')
-  await expect
-    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(0)
+  const video = await startFilm(page, start)
   await video.evaluate((v: HTMLVideoElement) => {
     v.pause()
     v.currentTime = 13
@@ -1351,3 +1331,12 @@ test('disabling autoplay leaves the next episode available manually', async ({
   await manual.click()
   await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
 })
+
+async function startFilm(page: Page, start: Locator) {
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  return video
+}

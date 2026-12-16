@@ -6,17 +6,23 @@ import type { Profile } from './client'
 export function Choice({
   onPress,
   children,
+  accessibilityLabel,
+  excluded,
   preferred = false,
   width,
 }: {
   onPress: () => void
   children: ReactNode
+  accessibilityLabel?: string
+  excluded?: boolean
   preferred?: boolean
   width?: number
 }) {
   return (
     <Pressable
       focusable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       style={({ pressed, focused }) => ({
@@ -25,7 +31,7 @@ export function Choice({
         borderRadius: 12,
         borderWidth: 3,
         borderColor: focused ? '#ffcb6b' : 'transparent',
-        backgroundColor: pressed ? '#9b1843' : '#2c1f28',
+        backgroundColor: excluded ? '#f8e9ed' : pressed ? '#9b1843' : '#2c1f28',
         gap: 8,
       })}
     >

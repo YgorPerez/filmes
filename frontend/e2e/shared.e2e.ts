@@ -301,12 +301,24 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await expect(covers.nth(1)).toBeFocused()
   await choose('Gênero')
   await choose('Drama')
+  await page.getByRole('button', { name: /^Drama\s*, incluído$/ }).click()
+  await snap(page, info, 'excluded')
+  await page.getByRole('button', { name: /^Drama\s*, excluído$/ }).click()
+  await choose('Drama')
   await choose('Década')
   await choose('anos 2010')
+  const preview = page
+    .getByRole('status')
+    .filter({ hasText: /^\d+ resultados?$/ })
+  await expect(preview).toBeVisible()
+  const total = await preview.innerText()
   await snap(page, info, 'filters')
   await choose('Aplicar filtros')
   const title = page.getByRole('link', { name: 'O Farol de Areia (2012)' })
   await expect(title).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: total, exact: true }),
+  ).toBeVisible()
   await snap(page, info, 'results')
   await title.click()
   await expect(

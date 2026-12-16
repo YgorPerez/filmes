@@ -126,7 +126,9 @@ open class ViewingActivity : Activity() {
         download = current
         lastPosition = null
         completion = null
-        phone.prepare(JSONObject().put("url", file.absolutePath), 0, complete = {
+        phone.prepare(JSONObject().put("url", file.absolutePath), 0, ready = { _, media ->
+            runCatching { store.localPlan(person)?.applyTo(media) }
+        }, complete = {
             saveDownload(phone, true)
             val at = completion
             if (!ended && current.show != null) offerDownload(phone, person, current)
@@ -176,7 +178,7 @@ open class ViewingActivity : Activity() {
                 hide(WindowInsetsCompat.Type.systemBars())
             }
             val film = session.getString("film")
-            val phone = if (!offline && session.has("episode")) null else PhoneVideo(this, allowed = { offline || !ended }, changed = { phone ->
+            val phone = PhoneVideo(this, episode = { episodeView }, allowed = { offline || !ended }, changed = { phone ->
                 if (offline && phone.isPlaying) nextEpisode.clear()
                 if (controls.prepared != null) {
                     if (phone.isPlaying) controls.replay()
@@ -184,25 +186,22 @@ open class ViewingActivity : Activity() {
                     playing = phone.isPlaying
                 }
             }, save = ::savePosition)
-            video = phone ?: VideoView(this)
-            val layout = phone?.screen { choice ->
-                if (!offline && choice != phone.resolution && phone.canSwitch) resolve(film, 0, choice)
-            } ?: FrameLayout(this).apply {
-                setBackgroundColor(android.graphics.Color.BLACK)
-                addView(video)
+            video = phone
+            val layout = phone.screen(online = !offline) { choice ->
+                if (controls.player != null && !replacing && choice != prepared?.data?.optInt("resolution"))
+                    resolve(titleId, 0, choice)
             }
             layout.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             setContentView(layout)
             if (offline) {
-                playDownload(requireNotNull(phone), session.getString("person"), film)
+                playDownload(phone, session.getString("person"), film)
                 return
             }
             sourceButton = Button(this).apply {
                 isAllCaps = false
                 setOnClickListener { chooseSource() }
             }
-            if (phone != null) phone.addSourceButton(sourceButton)
-            else layout.addView(sourceButton, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+            phone.addSourceButton(sourceButton)
             play(film)
             return
         }
@@ -584,7 +583,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun load(id: String, source: Source, previous: Source?) {
-        val phone = video as? PhoneVideo
+        val phone = (video as? PhoneVideo)?.takeIf { episode == null }
         if (controls.prepared != null) {
             if (phone == null) stopSource()
             else {
@@ -742,6 +741,7 @@ open class ViewingActivity : Activity() {
     private fun releaseEpisode() {
         val view = episodeView ?: return
         episodeView = null
+        (video as? PhoneVideo)?.qualities(emptyList(), 0)
         val media = view.player
         view.player = null
         media?.release()
@@ -755,6 +755,10 @@ open class ViewingActivity : Activity() {
         val view = selection.plan.episodeView(this)
         val media = view.createEpisodePlayer()
         episodeView = view
+        val phone = video as? PhoneVideo
+        if (phone != null) view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener {
+            if (it == View.VISIBLE) phone.showBar()
+        })
         (video.parent as FrameLayout).addView(view, 0, FrameLayout.LayoutParams(-1, -1))
         var initialized = false
         media.addListener(object : Player.Listener {
@@ -766,7 +770,7 @@ open class ViewingActivity : Activity() {
                 if (ended || episodeView !== view) return
                 if (!initialized && tracks.groups.isNotEmpty()) {
                     initialized = true
-                    selection.plan.selectTracks(media, tracks)
+                    selection.selectTracks(media, tracks)
                 }
                 report()
             }
@@ -779,6 +783,7 @@ open class ViewingActivity : Activity() {
 
             override fun onEvents(player: Player, events: Player.Events) {
                 if (ended || episodeView !== view || replacing) return
+                if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) phone?.refreshAction()
                 if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
                     events.contains(Player.EVENT_POSITION_DISCONTINUITY)) report()
                 if (player.playbackState == Player.STATE_READY && !player.playWhenReady &&
@@ -808,6 +813,8 @@ open class ViewingActivity : Activity() {
                     nextEpisode.clear()
                     val current = controls.episodeReady { LivePlayer(media, id, version, source.next) } ?: return
                     ready(current)
+                    phone?.qualities(source.data)
+                    phone?.refreshAction()
                     if (reachedCredits()) savePosition()
                     report()
                 }

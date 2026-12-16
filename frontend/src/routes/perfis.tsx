@@ -11,17 +11,16 @@ import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
 import { FilmPlayer } from '#/ui/film-watch'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
+import { useCount } from '#/ui/list-filters'
+import { TriChip } from '#/ui/ds/chip'
 import { Alert } from '#/ui/ds/notice'
 
 const readProfiles = createServerFn({ method: 'GET' })
   .validator(
     (value: { person: string; session: string; explore?: string }) => ({
-      person: typeof value?.person === 'string' ? value.person : '',
-      explore:
-        typeof value?.explore === 'string'
-          ? value.explore.slice(0, 8000)
-          : undefined,
-      session: typeof value?.session === 'string' ? value.session : '',
+      person: searchText(value?.person) ?? '',
+      explore: searchText(value?.explore)?.slice(0, 8000),
+      session: searchText(value?.session) ?? '',
     }),
   )
   .handler(async ({ data }) => {
@@ -41,16 +40,9 @@ export const Route = createFileRoute('/perfis')({
     pessoa: searchText(search.pessoa) ?? '',
     explorar: searchText(search.explorar),
     filme: searchText(search.filme),
-    erro:
-      search.erro === 'perfis'
-        ? 'perfis'
-        : search.erro === 'limite'
-          ? 'limite'
-          : search.erro === 'pin'
-            ? 'pin'
-            : search.erro === 'entrada'
-              ? 'entrada'
-              : undefined,
+    erro: ['perfis', 'limite', 'pin', 'entrada'].find(
+      (error) => error === search.erro,
+    ),
   }),
   loaderDeps: ({ search }) => ({
     person: search.pessoa,
@@ -81,10 +73,7 @@ function Profiles() {
             <div className="flex items-center justify-between gap-3">
               <p className="text-title-m">{data.name}</p>
               <form method="post" action="/api/casa/sair">
-                <button
-                  type="submit"
-                  className={buttonClass({ variant: 'quiet' })}
-                >
+                <button type="submit" className={quiet}>
                   Sair da Casa
                 </button>
               </form>
@@ -122,10 +111,24 @@ function Profiles() {
 
 type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
 
+const panel =
+  'mx-auto flex w-full max-w-[464px] flex-col gap-4 rounded-lg border border-line bg-raised p-6'
+const quiet = buttonClass({ variant: 'quiet' })
+function accessError(error: string | undefined, message: string) {
+  return (
+    error && (
+      <Alert>
+        {error === 'limite'
+          ? 'Muitas tentativas. Tente de novo em um minuto.'
+          : message}
+      </Alert>
+    )
+  )
+}
 function SharedLogin() {
   const { erro } = Route.useSearch()
   return (
-    <div className="mx-auto flex w-full max-w-[464px] flex-col gap-4 rounded-lg border border-line bg-raised p-6">
+    <div className={panel}>
       <h1 className="text-display font-stretch-condensed">
         Entrar com uma Casa
       </h1>
@@ -133,63 +136,12 @@ function SharedLogin() {
         Use o acesso que um Dono criou em Casas para escolher perfis e ver as
         Prateleiras.
       </p>
-      {erro && (
-        <Alert>
-          {erro === 'limite'
-            ? 'Muitas tentativas. Tente de novo em um minuto.'
-            : 'Confira o identificador e a senha da Casa.'}
-        </Alert>
-      )}
+      {accessError(erro, 'Confira o identificador e a senha da Casa.')}
       <HouseholdLoginForm />
-      <AppLink
-        href="/entrar"
-        data-reload
-        className={buttonClass({ variant: 'quiet' })}
-      >
+      <AppLink href="/entrar" data-reload className={quiet}>
         Voltar para a entrada
       </AppLink>
     </div>
-  )
-}
-
-function profileChoice(
-  { person, name, avatar, locked }: View['profiles'][number],
-  selected: boolean | undefined,
-  toggle: () => void,
-) {
-  const content = (
-    <>
-      <span aria-hidden="true">
-        <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />
-      </span>
-      {name}
-      {locked ? ' · PIN' : ''}
-      {selected && <span aria-hidden="true">✓</span>}
-    </>
-  )
-  const style = buttonClass({
-    variant: 'secondary',
-    className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
-  })
-  return selected === undefined ? (
-    <AppLink
-      data-reload
-      key={person}
-      href={'/perfis?pessoa=' + encodeURIComponent(person)}
-      className={style}
-    >
-      {content}
-    </AppLink>
-  ) : (
-    <button
-      type="button"
-      key={person}
-      aria-pressed={selected}
-      onClick={toggle}
-      className={style}
-    >
-      {content}
-    </button>
   )
 }
 
@@ -198,7 +150,13 @@ function Picker({ profiles }: { profiles: View['profiles'] }) {
   return (
     <WebProfilePicker
       profiles={profiles}
-      choice={profileChoice}
+      choiceClass={buttonClass({
+        variant: 'secondary',
+        className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
+      })}
+      avatar={({ avatar, name }) => (
+        <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />
+      )}
       secondary={buttonClass({
         variant: 'secondary',
         className: 'mb-2 mr-2 ' + CHOSEN_PRESSED,
@@ -213,27 +171,22 @@ function Picker({ profiles }: { profiles: View['profiles'] }) {
 function Unlock({ person, name }: { person: string; name: string }) {
   const { erro, pessoa, explorar, sessao, escolha } = Route.useSearch()
   return (
-    <form
-      method="post"
-      action="/api/casa/desbloquear"
-      className="mx-auto flex w-full max-w-[464px] flex-col gap-4 rounded-lg border border-line bg-raised p-6"
-    >
+    <form method="post" action="/api/casa/desbloquear" className={panel}>
       <h1 className="text-display font-stretch-condensed">
         Desbloquear perfil
       </h1>
-      {erro && (
-        <Alert>
-          {erro === 'limite'
-            ? 'Muitas tentativas. Tente de novo em um minuto.'
-            : 'Confira o PIN e tente de novo.'}
-        </Alert>
-      )}
-      <input type="hidden" name="pessoa" value={person} />
-      {escolha && <input type="hidden" name="escolha" value={escolha} />}
-      <input type="hidden" name="principal" value={pessoa} />
-      <input type="hidden" name="sessao" value={sessao} />
-      {explorar !== undefined && (
-        <input type="hidden" name="explorar" value={explorar} />
+      {accessError(erro, 'Confira o PIN e tente de novo.')}
+      {Object.entries({
+        pessoa: person,
+        principal: pessoa,
+        sessao,
+        escolha,
+        explorar,
+      }).map(
+        ([name, value]) =>
+          value !== undefined && (
+            <input key={name} type="hidden" name={name} value={value} />
+          ),
       )}
       <label className="flex flex-col gap-2">
         PIN de {name}
@@ -251,11 +204,7 @@ function Unlock({ person, name }: { person: string; name: string }) {
       <button type="submit" className={buttonClass({ variant: 'primary' })}>
         Desbloquear
       </button>
-      <AppLink
-        data-reload
-        href="/perfis"
-        className={buttonClass({ variant: 'quiet' })}
-      >
+      <AppLink data-reload href="/perfis" className={quiet}>
         Trocar perfil
       </AppLink>
     </form>
@@ -281,7 +230,26 @@ const lookup = createServerFn({ method: 'GET' })
     return sharedOptions(getRequest(), data.person, data.field, data.query)
   })
 
+const count = createServerFn({ method: 'GET' })
+  .validator(
+    (data: { person: string; filters: Record<string, string> }) => data,
+  )
+  .handler(async ({ data }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { sharedCount } = await import('#/platform/households')
+    return sharedCount(getRequest(), data.person, data.filters)
+  })
+
+const countDraft = (data: Parameters<typeof count>[0]['data']) =>
+  count({ data })
 const Browser = createWebDiscovery({
+  TriChip,
+  useTotal: (person, filters) =>
+    useCount(
+      { person, filters },
+      !filters.servico && !filters['sem-servico'],
+      countDraft,
+    ),
   Shelf: ProfileShelf,
   Detail: ProfileFilm,
   Alert,

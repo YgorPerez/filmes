@@ -82,7 +82,7 @@ const COUNT_DELAY = 300
  * change, while the sheet is open; null while it is on its way. The draft
  * goes by its JSON, so a draft equal to the last asks nothing; `count`
  * must keep its identity (a module's function, or `useCallback`). */
-function useCount<T>(
+export function useCount<T>(
   draft: T,
   open: boolean,
   count: (draft: T) => Promise<number | null>,

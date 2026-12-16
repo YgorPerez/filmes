@@ -975,17 +975,20 @@ function Finder() {
           : search
             ? 'Busca'
             : shelf.title
-        const explore = (filters: Filters) => {
-          setSelected(undefined)
+        const beginSearch = (input: Search) => {
           const pending = {
             ...screen,
-            search: { query: '', filters, status: 'pending' as const },
+            search: { ...input, status: 'pending' as const },
           }
           setScreen(pending)
-          const finish = (result: Search) =>
+          return (result: Search) =>
             setScreen((current) =>
               current === pending ? { ...screen, search: result } : current,
             )
+        }
+        const explore = (filters: Filters) => {
+          setSelected(undefined)
+          const finish = beginSearch({ query: '', filters })
           void client.explore(primary.person, filters).then(
             (results) =>
               finish({ query: '', filters, films: results.films, results }),
@@ -1010,15 +1013,7 @@ function Finder() {
             setScreen({ ...screen, search: { query, status: 'short' } })
             return
           }
-          const pending = {
-            ...screen,
-            search: { query, status: 'pending' as const },
-          }
-          setScreen(pending)
-          const finish = (result: Search) =>
-            setScreen((current) =>
-              current === pending ? { ...screen, search: result } : current,
-            )
+          const finish = beginSearch({ query })
           void client.search(attendees[0], query).then(
             (films) => finish({ query, films }),
             () => finish({ query, status: 'failed' }),
@@ -1510,10 +1505,31 @@ function FiltersPanel({
         change={select}
         found={found}
         open={open}
-        button={(key, text, action, on) => (
+        button={(key, text, action, on, state) => (
           <View key={key} style={{ gap: 8 }}>
-            <Choice onPress={action}>
-              <Text style={{ ...label, color: on ? '#ffcb6b' : 'white' }}>
+            <Choice
+              onPress={action}
+              excluded={state === 'exclude'}
+              accessibilityLabel={
+                state === 'exclude'
+                  ? text + ', excluído'
+                  : state === 'include'
+                    ? text + ', incluído'
+                    : text
+              }
+            >
+              <Text
+                style={
+                  state === 'exclude'
+                    ? {
+                        ...label,
+                        color: '#2c1f28',
+                        textDecorationLine: 'line-through',
+                      }
+                    : { ...label, color: on ? '#ffcb6b' : 'white' }
+                }
+              >
+                {state === 'exclude' ? '⊘ ' : on ? '✓ ' : ''}
                 {text}
               </Text>
             </Choice>

@@ -26,7 +26,10 @@ function Action({
         backgroundColor: selected ? '#9b1843' : '#2c1f28',
       }}
     >
-      <Text style={label}>{title}</Text>
+      <Text style={label}>
+        {selected && '✓ '}
+        {title}
+      </Text>
     </Pressable>
   )
 }

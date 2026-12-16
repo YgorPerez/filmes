@@ -254,12 +254,13 @@ export const signOutDevice = Effect.fnUntraced(function* (token: string) {
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   const { h, all, locked, id, target } = yield* paired(token)
-  return { id, target, ...profileList(h, all, locked) }
+  return { id, target, ...profileList(h, all, locked, id) }
 })
 
 const loginDenied = () =>
   engineError('invalid_usage', 'Confira o identificador e a senha da Casa.')
 const identifierHash = (value: string) => digest(value.trim().toLowerCase())
+const newSalt = () => crypto.randomBytes(16).toString('hex')
 const derive = (password: string, salt: string) =>
   Effect.promise(
     () =>
@@ -297,7 +298,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
     return yield* loginDenied()
   yield* visible(household, yield* requester)
   const id = identifierHash(identifier)
-  const salt = crypto.randomBytes(16).toString('hex')
+  const salt = newSalt()
   const hash = yield* derive(password, salt)
   yield* change(household, 'set login', (h) =>
     Effect.gen(function* () {
@@ -335,10 +336,7 @@ export const signInHousehold = Effect.fnUntraced(function* (
     (candidate) => login(candidate)?.identifier === id,
   )
   const saved = h && login(h)
-  const actual = yield* derive(
-    password,
-    saved?.salt ?? crypto.randomBytes(16).toString('hex'),
-  )
+  const actual = yield* derive(password, saved?.salt ?? newSalt())
   const expected = Buffer.from(saved?.hash ?? '', 'hex')
   if (!h || !saved || !crypto.timingSafeEqual(actual, expected))
     return yield* loginDenied()
@@ -388,14 +386,18 @@ function membershipOf(h: Household, person: string) {
 function profileList(
   h: Household,
   members: readonly Person[],
-  locked: Set<string>,
+  locked: Map<string, string>,
+  device?: string,
 ) {
   const colors = personColors(h.members)
   return {
     household: h.slug,
     name: h.name,
     profiles: members.map(({ slug, name, audioProfile }) => ({
-      ...(locked.has(slug) && { locked: true }),
+      ...(locked.has(slug) && {
+        locked: true,
+        ...(device && { recovery: localKey(device, locked.get(slug)!) }),
+      }),
       person: slug,
       membership: membershipOf(h, slug),
       name,
@@ -962,24 +964,20 @@ export const setProfilePin = Effect.fnUntraced(function* (
   const access = yield* AccountAccess
   if (!access?.people.has(person) || (pin !== null && !/^\d{4}$/.test(pin)))
     return yield* invalidPin()
-  const salt = crypto.randomBytes(16).toString('hex')
+  const salt = newSalt()
   const verifier =
     pin === null ? null : (yield* derive(pin, salt)).toString('hex')
   const saved = yield* writeAccounts((db) => {
-    if (
-      !db
-        .prepare('SELECT 1 FROM person_access WHERE account = ? AND person = ?')
-        .get(access.account, person)
-    )
-      return false
+    const sql = 'SELECT 1 FROM person_access WHERE account = ? AND person = ?'
+    if (!db.prepare(sql).get(access.account, person)) return false
     if (verifier === null)
       db.prepare('DELETE FROM profile_pins WHERE person = ?').run(person)
-    else
-      db.prepare('INSERT OR REPLACE INTO profile_pins VALUES (?, ?, ?)').run(
-        person,
-        salt,
-        verifier,
+    else {
+      const save = db.prepare(
+        'INSERT OR REPLACE INTO profile_pins VALUES (?, ?, ?)',
       )
+      save.run(person, salt, verifier)
+    }
     return true
   })
   if (!saved) return yield* invalidPin()
@@ -987,12 +985,11 @@ export const setProfilePin = Effect.fnUntraced(function* (
 })
 
 const pinKey = crypto.randomBytes(32)
-function proof(binding: string, salt: string, expires: string) {
-  return crypto
-    .createHmac('sha256', pinKey)
-    .update(JSON.stringify([binding, salt, expires]))
-    .digest('base64url')
-}
+const mac = (key: string | Buffer, data: string) =>
+  crypto.createHmac('sha256', key).update(data).digest('base64url')
+const localKey = (id: string, salt: string) => `local.${id}.${mac(salt, id)}`
+const proof = (binding: string, salt: string, expires: string) =>
+  mac(pinKey, JSON.stringify([binding, salt, expires]))
 
 const lockedProfiles = Effect.fnUntraced(function* (
   members: readonly Person[],
@@ -1002,20 +999,17 @@ const lockedProfiles = Effect.fnUntraced(function* (
   const now = yield* Clock.currentTimeMillis
   return yield* readAccounts((db) => {
     const lookup = db.prepare('SELECT salt FROM profile_pins WHERE person = ?')
-    const locked = new Set<string>()
+    const locked = new Map<string, string>()
     for (const { slug } of members) {
       const salt = lookup.get(slug)?.salt
       if (typeof salt !== 'string') continue
-      if (
-        !proofs.some((value) => {
-          const expires = value.slice(0, 13)
-          return (
-            Number(expires) > now &&
-            value.slice(13) === proof(binding, salt, expires)
-          )
-        })
-      )
-        locked.add(slug)
+      const unlocked = proofs.some((value) => {
+        const expires = value.slice(0, 13)
+        return (
+          +expires > now && value.slice(13) === proof(binding, salt, expires)
+        )
+      })
+      if (!unlocked) locked.set(slug, salt)
     }
     return locked
   })
@@ -1026,22 +1020,27 @@ export const unlockProfile = Effect.fnUntraced(function* (
   person: string,
   pin: string,
 ) {
-  const members =
-    typeof access === 'string'
-      ? (yield* paired(access)).all
-      : yield* currentMembers(yield* sharedHousehold(access))
-  if (!/^\d{4}$/.test(pin) || !includesAll(members, [person]))
-    return yield* invalidPin()
-  const row = yield* readAccounts((db) =>
-    db
-      .prepare('SELECT salt,verifier FROM profile_pins WHERE person = ?')
-      .get(person),
-  )
+  if (!/^\d{4}$/.test(pin)) return yield* invalidPin()
+  const device =
+    typeof access === 'string' &&
+    /^local\.([a-f0-9]{16})\.[\w-]{43}$/.exec(access)?.[1]
+  if (!device) {
+    const members =
+      typeof access === 'string'
+        ? (yield* paired(access)).all
+        : yield* currentMembers(yield* sharedHousehold(access))
+    if (!includesAll(members, [person])) return yield* invalidPin()
+  }
+  const sql = 'SELECT salt,verifier FROM profile_pins WHERE person = ?'
+  const row = yield* readAccounts((db) => db.prepare(sql).get(person))
   if (typeof row?.salt !== 'string' || typeof row.verifier !== 'string')
+    return yield* invalidPin()
+  if (device && access !== localKey(device, row.salt))
     return yield* invalidPin()
   const actual = yield* derive(pin, row.salt)
   if (!crypto.timingSafeEqual(actual, Buffer.from(row.verifier, 'hex')))
     return yield* invalidPin()
+  if (device) return { unlock: '' }
   const expires = String((yield* Clock.currentTimeMillis) + 6 * 60 * 60 * 1000)
   const binding =
     typeof access === 'string'

@@ -547,18 +547,18 @@ await test('discovery combines genres, excludes one and clears the query for a f
       },
       active: 'genero',
       open: () => {},
-      button: (_key, text, action) => {
-        choices.set(text, action)
+      button: (_key, text, action, _on, state) => {
+        choices.set(state ? text + ':' + state : text, action)
         return null
       },
     })
     assert.ok(choices.has(label), label)
     choices.get(label)!()
   }
-  choose('Drama')
-  choose('Comédia')
+  choose('Drama:none')
+  choose('Comédia:none')
   assert.deepEqual(filters, { q: 'Mar', genero: 'Drama,Comedy' })
-  choose('✓ Drama')
+  choose('Drama:include')
   assert.deepEqual(filters, {
     q: 'Mar',
     genero: 'Comedy',
@@ -570,6 +570,8 @@ await test('discovery combines genres, excludes one and clears the query for a f
     return { films: [], total: 0, next: null, groups }
   })
   assert.equal((await client.explore('iara', filters)).total, 0)
+  choose('Drama:exclude')
+  assert.deepEqual(filters, { q: 'Mar', genero: 'Comedy' })
   choose('Limpar filtros')
   assert.deepEqual(filters, {})
 })
