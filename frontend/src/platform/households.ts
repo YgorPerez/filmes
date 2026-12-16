@@ -973,7 +973,7 @@ export function householdsFromEngine(engine: Engine): Households {
 }
 
 /** The members by name; one whose file is gone keeps her slug. */
-export const membersOf = (
+export const householdMembers = (
   household: HouseholdJson,
   people: readonly HouseholdPerson[],
 ): HouseholdPerson[] =>
@@ -992,7 +992,7 @@ const entryOf = (
 ): HouseholdEntry => ({
   household: household.household,
   name: household.name,
-  members: membersOf(household, people),
+  members: householdMembers(household, people),
 })
 
 /** `/casas`: the Casas the Dono is in, by name; null when the engine
@@ -1365,7 +1365,12 @@ export function tvPairing(now: () => number = Date.now) {
     attempts: attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 }),
   }
   return {
-    admin: administration(now, householdsFromEngine, servicesOf, membersOf),
+    admin: administration(
+      now,
+      householdsFromEngine,
+      servicesOf,
+      householdMembers,
+    ),
     start: (origin: string, client: string, device: string | null = null) =>
       start(exchange, origin, client, device),
     poll: (token: string) => poll(exchange, token),
@@ -1824,6 +1829,8 @@ function play(engine: Engine, action: string, token: string, body: unknown) {
  * A server without `FILMES_DEBRID_CHAVE` cannot open a stored key: that is
  * the server's fault, not the TV's. The key never goes to a log. */
 async function debrid(engine: Engine, token: string) {
+  if (process.env.FILMES_PLAYBACK_SOURCES !== undefined)
+    return response({ error: 'retired' }, 410)
   const read = await engine.run(tvDebrid(token))
   return read.exitCode !== 0 && read.output.error.code === 'invalid_usage'
     ? response({ error: 'unavailable' }, 503)
@@ -2030,6 +2037,15 @@ export async function tvRequest(
       ? personalPlayback(engine, action, body, owner)
       : invalid()
   }
+  return deviceRequest(request, action, engine, exchange)
+}
+
+async function deviceRequest(
+  request: Request,
+  action: string,
+  engine: Engine,
+  exchange: ReturnType<typeof tvPairing>,
+) {
   const token = /^Bearer ([\w.-]+)$/i.exec(
     request.headers.get('authorization') ?? '',
   )?.[1]
@@ -2039,12 +2055,20 @@ export async function tvRequest(
     return response({ error: 'unauthorized' }, 401)
   if (action === 'sair') return result(await engine.run(signOutDevice(token)))
   if (action === 'perfis') return result(await engine.run(tvProfiles(token)))
-  if (action === 'debrid' && process.env.FILMES_PLAYBACK_SOURCES !== undefined)
-    return response({ error: 'retired' }, 410)
   if (action === 'debrid') return debrid(engine, token)
+  return deviceCommand(request, action, engine, exchange.admin, token)
+}
+
+async function deviceCommand(
+  request: Request,
+  action: string,
+  engine: Engine,
+  admin: ReturnType<typeof tvPairing>['admin'],
+  token: string,
+) {
   const body: unknown = await request.json().catch(() => null)
   if (action === 'administrar' && object(body))
-    return exchange.admin.run(engine, token, body)
+    return admin.run(engine, token, body)
   if (action === 'desbloquear' && object(body))
     return checkPin(engine, token, body.person, body.pin, request).then(
       (value) =>

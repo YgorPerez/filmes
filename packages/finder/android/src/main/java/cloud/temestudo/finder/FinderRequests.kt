@@ -20,6 +20,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (status !in 200..299) return status to ""
         val result = JSONObject(data)
         val next = result.remove("proof")
+        if (result.optBoolean("signedOut")) {
+            proof = null
+            store.revoke(token)
+            return status to result.toString()
+        }
         if (action != "exit") proof = next as? String
         return status to result.toString()
     }

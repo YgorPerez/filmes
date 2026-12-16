@@ -1,8 +1,5 @@
-import {
-  CasaAdministration,
-  MemberList,
-  serviceGroups,
-} from '@filmes/finder/administration'
+import { serviceGroups } from '@filmes/finder/service-ids'
+import { CasaAdministration, MemberList } from '@filmes/finder/administration'
 import { HouseholdLoginForm } from './login'
 import {
   playbackStatus,
@@ -1571,6 +1568,54 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
   )
 }
 
+function HouseholdAdministration({
+  household,
+  self,
+  defaults,
+}: Pick<HouseholdScreenProps, 'self' | 'defaults'> & {
+  household: HouseholdPage
+}) {
+  return (
+    <CasaAdministration
+      members={<Members household={household} self={self} />}
+      login={
+        <Section id="acesso" title="Acesso compartilhado">
+          <p>
+            Para escolher um perfil e ver as Prateleiras, use um identificador
+            de 4 a 48 letras sem acentos, números ou hífens e uma senha de pelo
+            menos 12 caracteres. Salvar encerra os acessos compartilhados
+            anteriores.
+          </p>
+          <HouseholdLoginForm household={household.household} />
+        </Section>
+      }
+      devices={<HouseholdTvs household={household} self={self} />}
+      defaults={
+        defaults && (
+          <HouseholdDefaultsSection
+            slug={household.household}
+            defaults={household.defaults}
+            hasServices={household.services.chosen.length > 0}
+            {...defaults}
+          />
+        )
+      }
+      services={
+        <HouseholdServicesSection
+          household={household.household}
+          services={household.services}
+        />
+      }
+      debrid={
+        <HouseholdDebridSection
+          household={household.household}
+          debrid={household.debrid}
+        />
+      }
+    />
+  )
+}
+
 function HouseholdSections({
   household,
   self,
@@ -1585,42 +1630,10 @@ function HouseholdSections({
   return (
     <>
       <HouseholdHead notice={notice} refusal={refusal} />
-      <CasaAdministration
-        members={<Members household={household} self={self} />}
-        login={
-          <Section id="acesso" title="Acesso compartilhado">
-            <p>
-              Para escolher um perfil e ver as Prateleiras, use um identificador
-              de 4 a 48 letras sem acentos, números ou hífens e uma senha de
-              pelo menos 12 caracteres. Salvar encerra os acessos compartilhados
-              anteriores.
-            </p>
-            <HouseholdLoginForm household={household.household} />
-          </Section>
-        }
-        devices={<HouseholdTvs household={household} self={self} />}
-        defaults={
-          defaults && (
-            <HouseholdDefaultsSection
-              slug={household.household}
-              defaults={household.defaults}
-              hasServices={household.services.chosen.length > 0}
-              {...defaults}
-            />
-          )
-        }
-        services={
-          <HouseholdServicesSection
-            household={household.household}
-            services={household.services}
-          />
-        }
-        debrid={
-          <HouseholdDebridSection
-            household={household.household}
-            debrid={household.debrid}
-          />
-        }
+      <HouseholdAdministration
+        household={household}
+        self={self}
+        defaults={defaults}
       />
       {collection && (
         <HouseholdCollectionSection
@@ -2184,6 +2197,43 @@ function ControlPanel({
   )
 }
 
+function ApprovalForm({ id, slug }: { id: string; slug: string }) {
+  return (
+    <details>
+      <summary className="cursor-pointer py-sm underline">
+        Administrar no aparelho {id.slice(-4).toUpperCase()}
+      </summary>
+      <form
+        action="/api/tv/aprovar"
+        method="post"
+        className="flex flex-col gap-md"
+      >
+        <p>
+          Quem estiver com o aparelho poderá mudar o nome, os membros, os
+          aparelhos, o acesso e os serviços desta Casa. A autorização termina ao
+          sair ou após 5 minutos sem atividade.
+        </p>
+        <input type="hidden" name="device" value={id} />
+        <input type="hidden" name="household" value={slug} />
+        <label className="flex flex-col gap-xs">
+          Código de administração
+          <input
+            name="code"
+            className={FIELD}
+            placeholder="ADM-…"
+            required
+            maxLength={14}
+            autoComplete="off"
+          />
+        </label>
+        <Button type="submit" variant="secondary">
+          Autorizar administração
+        </Button>
+      </form>
+    </details>
+  )
+}
+
 function HouseholdTvs({
   household,
   self,
@@ -2223,42 +2273,7 @@ function HouseholdTvs({
                 </>
               )}
             </ValidatedForm>
-            <details>
-              <summary className="cursor-pointer py-sm underline">
-                Administrar no aparelho {id.slice(-4).toUpperCase()}
-              </summary>
-              <form
-                action="/api/tv/aprovar"
-                method="post"
-                className="flex flex-col gap-md"
-              >
-                <p>
-                  Quem estiver com o aparelho poderá mudar o nome, os membros,
-                  os aparelhos, o acesso e os serviços desta Casa. A autorização
-                  termina ao sair ou após 5 minutos sem atividade.
-                </p>
-                <input type="hidden" name="device" value={id} />
-                <input
-                  type="hidden"
-                  name="household"
-                  value={household.household}
-                />
-                <label className="flex flex-col gap-xs">
-                  Código de administração
-                  <input
-                    name="code"
-                    className={FIELD}
-                    placeholder="ADM-…"
-                    required
-                    maxLength={14}
-                    autoComplete="off"
-                  />
-                </label>
-                <Button type="submit" variant="secondary">
-                  Autorizar administração
-                </Button>
-              </form>
-            </details>
+            <ApprovalForm id={id} slug={household.household} />
           </div>
         ))
       )}

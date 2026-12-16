@@ -158,6 +158,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 val result = JSONObject(data)
+                if (action == "administrar" && result.optBoolean("signedOut")) {
+                    reactApplicationContext.runOnUiQueueThread { remote.close() }
+                    downloads.cancel()
+                }
                 when (action) {
                     "codigo" -> {
                         val screen = pairingScreen(result, reactApplicationContext.isTelevision())

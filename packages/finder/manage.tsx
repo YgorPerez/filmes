@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, AppState, Text, View } from 'react-native'
+import { Alert, AppState, BackHandler, Text, View } from 'react-native'
 import {
   CasaAdministration,
   MemberList,
   HOUSEHOLDS,
   type AdminPage,
 } from './administration'
+import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { Choice, Credential, label } from './access'
 
@@ -14,7 +15,8 @@ type Props = {
   television: boolean
   id: string
   code: string
-  send: (command: Command) => Promise<AdminPage>
+  send: (command: Command) => Promise<AdminPage | { kind: 'login' }>
+  signedOut: (screen: { kind: 'login' }) => void
   exit: () => void
 }
 
@@ -27,18 +29,19 @@ function button(title: string, press: () => void, preferred = false) {
   )
 }
 
-export function Manage({ id, code, send, exit, television }: Props) {
+export function Manage({ id, code, send, exit, signedOut, television }: Props) {
   const [data, setData] = useState<AdminPage>()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [deadline, setDeadline] = useState(() => Date.now() + 300_000)
   useEffect(() => {
-    const timer = setTimeout(exit, Math.max(0, deadline - Date.now()))
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') exit()
-    })
+    const hooks = administrationExit(exit)
+    const timer = setTimeout(hooks.timeout, Math.max(0, deadline - Date.now()))
+    const listener = AppState.addEventListener('change', hooks.state)
+    const back = BackHandler.addEventListener('hardwareBackPress', hooks.back)
     return () => {
       clearTimeout(timer)
+      back.remove()
       listener.remove()
     }
   }, [exit, deadline])
@@ -47,6 +50,7 @@ export function Manage({ id, code, send, exit, television }: Props) {
     setBusy(true)
     try {
       const next = await send(command)
+      if ('kind' in next) return signedOut(next)
       setMessage(
         !next.saved
           ? 'Não foi possível salvar. Confira os dados.'

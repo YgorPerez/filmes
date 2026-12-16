@@ -542,10 +542,6 @@ function Finder() {
     void open(home)
   }, [open])
   function back() {
-    if (screen.kind === 'administration') {
-      leaveAdministration()
-      return true
-    }
     if (screen.kind === 'pair') {
       setScreen({ kind: 'login' })
       return true
@@ -753,8 +749,12 @@ function Finder() {
             id={screen.id}
             code={screen.code}
             television={device.television}
-            send={(body) => request('administrar', body)}
+            send={client.administer}
             exit={leaveAdministration}
+            signedOut={(login) => {
+              setPlayback(undefined)
+              void open(async () => login)
+            }}
           />
         )
       case 'profiles': {

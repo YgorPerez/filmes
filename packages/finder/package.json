@@ -8,6 +8,7 @@
     "./filter-options": "./filter-options.ts",
     "./discovery": "./discovery.ts",
     "./title-search": "./title-search.ts",
+    "./service-ids": "./service-ids.ts",
     "./administration": "./administration.tsx",
     "./screens": "./screens.tsx",
     "./live": "./live.ts",

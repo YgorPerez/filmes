@@ -48,6 +48,19 @@ class FinderRequestsTest {
         store.signOut()
     }
 
+    @Test fun terminalAdministrationSuccessForgetsTheInstallation() {
+        for (action in listOf("disconnect", "login")) {
+            store.pair(token)
+            val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+                okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200).message("OK").body("""{"saved":true,"signedOut":true}""".toResponseBody()).build()
+            }.build(), store)
+            val response = api.request("administrar", token, """{"action":"$action"}""")
+            assertTrue(JSONObject(response.second).getBoolean("signedOut"))
+            assertNull(store.deviceToken())
+        }
+    }
+
     @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
         store.pair(token)
         val headers = mutableListOf<String?>()

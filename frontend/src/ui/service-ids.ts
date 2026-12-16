@@ -20,7 +20,7 @@ export const WATCH = {
   attribution: 'dados: JustWatch',
 } as const
 
-export { asHeld } from '@filmes/finder/administration'
+export { asHeld } from '@filmes/finder/service-ids'
 
 export type ProviderGroup = {
   key: string

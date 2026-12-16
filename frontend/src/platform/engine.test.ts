@@ -22,6 +22,8 @@ import {
   setHouseholdDebrid,
   setHouseholdLogin,
   removeHouseholdMember,
+  revokeTv,
+  signInHousehold,
   type Vars,
 } from '@filmes/engine'
 import {
@@ -52,6 +54,11 @@ import {
 import type { Owner } from './owners'
 import {
   tvOrigin,
+  approvedDevice,
+  withRecordings,
+  rejoin,
+  pausePassword,
+  credentials as adminCredentials,
   tvCasa,
   tvOwner,
   householdRequests,
@@ -2910,6 +2917,15 @@ test('Casa administration requires a separate personal approval for this device 
   }
   const first = await start()
   expect((await send(first.proof)).status).toBe(403)
+  expect(
+    (
+      await api('administrar', tv.deviceToken, {
+        proof: first.proof,
+        action: 'tirar',
+        person: 'iara',
+      })
+    ).status,
+  ).toBe(403)
   expect((await approve(first.code, other.id)).status).toBe(403)
   expect((await approve(first.code, tv.id, null)).status).toBe(403)
   expect(
@@ -2936,27 +2952,11 @@ test('Casa administration requires a separate personal approval for this device 
 })
 
 test('Casa administration writes as the approving member, with no profile or account authority', async () => {
-  const fixture = useFixture()
-  const { engine, api, pair, approve, expire } = tvPairingSetup({
-    ...fixture,
-    vars: {
-      ...fixture.vars,
-      FILMES_GRAVACOES: RECORDINGS,
-      FILMES_TMDB_CHAVE: 'chave-de-teste',
-    },
-  })
-  const tv = await pair()
+  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const { api, pair, expire, tv, send: post } = device
   const other = await pair()
-  const post = (body: object) => api('administrar', tv.deviceToken, body)
-  const start = (await (await post({ action: 'start' })).json()) as {
-    code: string
-    proof: string
-  }
   const remove = { action: 'tirar', person: 'iara' }
-  expect((await post({ ...remove, proof: start.proof })).status).toBe(403)
-  await engine.run(signIn({ ...tvOwner, sub: 'bruno' }))
-  await approve(start.code, tv.id)
-  let proof = start.proof
+  let proof = device.proof
   async function change(body: object) {
     const result = await post({ ...body, proof })
     expect(result.status).toBe(200)
@@ -2994,13 +2994,9 @@ test('Casa administration writes as the approving member, with no profile or acc
     key: 'fixture-only-key',
   })
   expect(JSON.stringify(debrid)).not.toContain('fixture-only-key')
-  const credentials = {
-    identifier: 'sala-tv',
-    password: 'uma senha da fixture',
-  }
-  await change({ action: 'login', ...credentials })
+  await change({ action: 'login', ...adminCredentials })
   const shared = (await (
-    await api('entrar', undefined, credentials)
+    await api('entrar', undefined, adminCredentials)
   ).json()) as { deviceToken: string }
   expect(
     (await api('administrar', shared.deviceToken, { ...remove, proof })).status,
@@ -3008,3 +3004,49 @@ test('Casa administration writes as the approving member, with no profile or acc
   expire()
   expect((await post({ ...remove, proof })).status).toBe(403)
 })
+
+test.each(['disconnect', 'login'])(
+  'Casa administration ends successfully after own %s',
+  async (action) => {
+    const { tv, post, api } = await approvedDevice(
+      useFixture(),
+      action === 'login',
+    )
+    const response = await post({
+      action,
+      device: tv.id,
+      ...adminCredentials,
+      password: 'nova senha da fixture',
+    })
+    expect(await response.json()).toEqual({ saved: true, signedOut: true })
+    expect((await api('perfis', tv.deviceToken)).status).toBe(401)
+    expect((await post({ action: 'open' })).status).toBe(403)
+  },
+)
+
+test('Casa administration cannot resume after the approving member rejoins', async () => {
+  const { engine, post } = await approvedDevice(useFixture())
+  expect((await rejoin(engine)).exitCode).toBe(0)
+  expect((await post({ action: 'renomear', name: 'Outra Casa' })).status).toBe(
+    403,
+  )
+})
+
+test.each(['device', 'membership'])(
+  'Casa administration rejects %s revocation during password derivation before writing',
+  async (kind) => {
+    const { engine, post, tv } = await approvedDevice(useFixture())
+    const resume = await pausePassword(() =>
+      post({ action: 'login', ...adminCredentials }),
+    )
+    const revoked =
+      kind === 'membership'
+        ? await rejoin(engine)
+        : await engine.run(revokeTv(tvCasa, tv.id), { owner: 'bruno' })
+    expect(revoked.exitCode).toBe(0)
+    expect((await resume()).status).toBe(403)
+    const { identifier, password } = adminCredentials
+    const login = await engine.run(signInHousehold(identifier, password))
+    expect(login.exitCode).not.toBe(0)
+  },
+)
