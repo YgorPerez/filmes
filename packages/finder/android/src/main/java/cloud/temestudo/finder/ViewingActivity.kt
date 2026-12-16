@@ -43,7 +43,7 @@ open class ViewingActivity : Activity() {
     private lateinit var video: VideoView
     private var episodeView: PlayerView? = null
     private lateinit var status: TextView
-    private lateinit var access: Button
+    private var receiverCode: String? = null
     private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>)
     private var prepared: Source? = null
     private val successor get() = prepared?.data?.optJSONObject("nextEpisode")
@@ -268,8 +268,6 @@ open class ViewingActivity : Activity() {
         }
         button("Opções") { playbackOptions() }
         val receiver = session.optBoolean("target")
-        if (receiver) access = button("Controles") { disconnect() }
-        button("Sair") { finish() }
         for (i in 4 until actions.childCount) (actions.getChildAt(i) as Button).cinemaStyle()
         layout.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         setContentView(layout)
@@ -338,19 +336,24 @@ open class ViewingActivity : Activity() {
     }
 
     private fun playbackOptions() {
-        val player = controls.prepared ?: return
+        val player = controls.prepared
         if (replacing || restoring) return
         val options = mutableListOf<Pair<String, () -> Unit>>()
-        if (successor != null) options.add("Próximo episódio" to { play(titleId, successor) })
-        if (choices.size > 1) options.add("Fonte $active · Trocar" to ::chooseSource)
+        val code = receiverCode
+        if (code != null) options.add("Controles conectados · TV $code" to ::disconnect)
+        if (player != null && successor != null) options.add("Próximo episódio" to { play(titleId, successor) })
+        if (player != null && choices.size > 1) options.add("Fonte $active · Trocar" to ::chooseSource)
         val data = prepared?.data
-        val qualities = data?.optJSONArray("qualities")
+        val qualities = if (player == null) null else data?.optJSONArray("qualities")
         if (qualities != null) for (index in 0 until qualities.length()) {
             val value = qualities.optInt(index)
-            if (value > 0 && value != data.optInt("resolution"))
+            if (value > 0 && value != data?.optInt("resolution"))
                 options.add("Qualidade · ${value}p" to { resolve(titleId, 0, value) })
         }
-        if (options.isEmpty()) return Toast.makeText(this, "Sem outras opções nesta fonte.", Toast.LENGTH_SHORT).show()
+        if (options.isEmpty()) {
+            val message = if (session.optBoolean("target")) "TV sem conexão com os controles." else "Sem outras opções nesta fonte."
+            return Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
         AlertDialog.Builder(this).setTitle("Opções de reprodução")
             .setItems(options.map { it.first }.toTypedArray()) { _, index ->
                 if (controls.prepared === player && !replacing) options[index].second()
@@ -435,6 +438,7 @@ open class ViewingActivity : Activity() {
 
     private fun clearAccess() {
         connected = false
+        receiverCode = null
         pending.values.forEach { it.dismiss() }
         pending.clear()
         controllers.clear()
@@ -446,7 +450,7 @@ open class ViewingActivity : Activity() {
         when (frame.getString("type")) {
             "hosting" -> {
                 connected = true
-                access.text = "TV " + frame.getString("id").takeLast(4).uppercase() + " · Controles"
+                receiverCode = frame.getString("id").takeLast(4).uppercase()
                 report()
             }
             "request" -> {
@@ -481,7 +485,6 @@ open class ViewingActivity : Activity() {
             "left" -> { pending.remove(id)?.dismiss(); controllers.remove(id) }
             "closed" -> {
                 clearAccess()
-                access.text = "Sem conexão"
                 if (!frame.optBoolean("revoked")) main.postDelayed(::connect, 3000)
             }
             else -> if (!replacing) controls.receive(frame)
