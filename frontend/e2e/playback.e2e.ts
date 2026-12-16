@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import {
+  createHousehold,
   editSessionAttendees,
   removeHouseholdMember,
   pairTv,
@@ -1230,4 +1231,123 @@ test('offline playback appears once in another device’s history and resumes on
   expect(
     seen.filter((e) => e.film === film && e.source === 'Finder TV'),
   ).toMatchObject([{ watched: day, rating: 4.5 }])
+})
+
+async function preferOtherHouseholdForNextEpisode() {
+  const { household } = await engineRun((engine) =>
+    engine.run(createHousehold({ name: 'Outra sala', members: ['iara'] }), {
+      owner: 'bruno',
+    }),
+  )
+  const target = { episode: 'tt9050733', season: 2, number: 1 }
+  const access = { household }
+  const owner = { owner: 'bruno' }
+  const { revisions } = await engineRun((engine) =>
+    engine.run(
+      tvPosition(access, ['bruno'], 'tt9050703', undefined, undefined, target),
+      owner,
+    ),
+  )
+  await engineRun((engine) =>
+    engine.run(
+      tvPosition(access, ['bruno'], 'tt9050703', 23000, revisions, target),
+      owner,
+    ),
+  )
+}
+
+test('episode countdown cancels, then advances once across seasons on replay', async ({
+  page,
+}, info) => {
+  await preferOtherHouseholdForNextEpisode()
+  await loginAsBruno(page)
+  await page.clock.install()
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  const end = async () => {
+    await video.evaluate(async (v: HTMLVideoElement) => {
+      await v.play()
+      v.currentTime = v.duration
+    })
+    await expect(page.getByText('Episódio visto.')).toBeVisible()
+  }
+  await end()
+  const cancel = page.getByRole('button', { name: 'Cancelar' })
+  const seasons = page
+    .getByRole('list', { name: 'Temporada 1' })
+    .locator('../..')
+  await snap(page, info, 'countdown', seasons)
+  await expect(cancel).toBeVisible()
+  await cancel.click()
+  await page.clock.runFor(11000)
+  await expect(video).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Reproduzir agora T2E1' }),
+  ).toBeVisible()
+  const requests = playbackRequestsForNext(page)
+  await end()
+  await expect(cancel).toBeVisible()
+  await page.clock.runFor(11000)
+  const next = page.getByLabel('Reprodução de T2E1')
+  await expect(next).toBeVisible()
+  await next.evaluate(async (v: HTMLVideoElement) => {
+    await v.play()
+    v.currentTime = v.duration
+  })
+  await expect(page.getByText('Episódio visto.')).toBeVisible()
+  await expect(cancel).toHaveCount(0)
+  expect(requests).toEqual([
+    ['resolver', 'casa-do-bruno'],
+    ['posicao', 'casa-do-bruno'],
+    ['posicao', 'casa-do-bruno'],
+  ])
+})
+
+function playbackRequestsForNext(page: Page) {
+  const requests: string[][] = []
+  page.on('request', (r) => {
+    const action = r.url().split('/').at(-1)
+    if (
+      (action === 'resolver' || action === 'posicao') &&
+      r.postDataJSON().episodeId === 'tt9050733'
+    )
+      requests.push([action, r.postDataJSON().household])
+  })
+  return requests
+}
+
+test('disabling autoplay leaves the next episode available manually', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/meu-gosto/audio')
+  await page
+    .getByLabel('Reproduzir o próximo episódio automaticamente')
+    .uncheck()
+  await page.getByRole('button', { name: 'Salvar preferências' }).click()
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  await page
+    .getByLabel('Reprodução de T1E2')
+    .evaluate(async (v: HTMLVideoElement) => {
+      await v.play()
+      v.currentTime = v.duration
+    })
+  const manual = page.getByRole('button', { name: 'Reproduzir agora T2E1' })
+  await expect(manual).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancelar' })).toHaveCount(0)
+  await snap(
+    page,
+    info,
+    'manual',
+    page.getByRole('list', { name: 'Temporada 1' }).locator('../..'),
+  )
+  await manual.click()
+  await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
 })

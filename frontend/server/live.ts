@@ -161,7 +161,11 @@ function playback(m: Frame) {
 const sourceNumber = (value: unknown) =>
   integer(value) && value > 0 ? value : undefined
 
+const countdownState = (value: unknown) =>
+  typeof value === 'boolean' ? value : undefined
+
 function playingState({
+  countdown,
   source,
   film,
   playing,
@@ -175,6 +179,7 @@ function playingState({
   if (![position, duration].every(integer)) return
   return {
     type: 'state',
+    countdown: countdownState(countdown),
     source: sourceNumber(source),
     film,
     playing,
@@ -222,12 +227,26 @@ function startFilm({ type, film }: Frame, { generation, sample }: Frame) {
   if (type === 'start' && filmId(film))
     return { type, film, generation, sample }
 }
+function episodeCommand(
+  type: unknown,
+  { generation, sample, countdown }: Frame,
+) {
+  if (type === 'next' || (type === 'cancel' && countdown))
+    return { type, generation, sample }
+}
 function instruction(message: Frame, state: Frame) {
   if (state.type === 'ready') return startFilm(message, state)
+  if (state.countdown !== undefined) return episodeCommand(message.type, state)
+  return transportCommand(message, state)
+}
+function transportCommand(
+  message: Frame,
+  { generation, sample, duration }: Frame,
+) {
   const { type, position } = message
-  const { generation, sample } = state
   if (transport.has(type)) return { type, generation, sample }
-  if (validSeek(message, state)) return { type, generation, sample, position }
+  if (validSeek(message, { duration }))
+    return { type, generation, sample, position }
 }
 
 async function deliver(c: Controller, m: Frame, basis: Frame) {

@@ -3,6 +3,8 @@ package cloud.temestudo.finder
 import androidx.core.view.allViews
 import org.robolectric.Shadows.shadowOf
 import android.app.Application
+import android.view.KeyEvent
+import android.widget.Button
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -280,10 +282,22 @@ class EpisodeDownloadTest {
     @Config(shadows = [OfflinePreferences::class])
     @Test fun protectedSeasonRequiresItsOwnPinAfterRemovalAndRestart() = playSeason(protectedSeason = true)
 
+    @Config(shadows = [OfflinePreferences::class])
+    @Test fun backCancelsAndKeepsManualNext() = playSeason(cancel = true)
+
+    @Config(shadows = [OfflinePreferences::class])
+    @Test fun theLastProfilePreferenceSurvivesRevocation() = playSeason(autoplay = false)
+
+    @Config(shadows = [OfflinePreferences::class])
+    @Test fun remoteNextAtExpiryConsumesTheOfferOnce() = playSeason(remote = true)
+
     private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
-                           protectedSeason: Boolean = false, paired: Boolean = false) {
+                           protectedSeason: Boolean = false, paired: Boolean = false,
+                           cancel: Boolean = false, autoplay: Boolean = true, remote: Boolean = false) {
         OfflinePreferences.slots.clear()
         pair(token)
+        if (!autoplay) device.rememberLocks(token, token, JSONObject(
+            """{"profiles":[{"person":"bruno","playbackProfile":{"autoplay":false}},{"person":"iara"}]}"""))
         if (protectedSeason) device.unlock(token, "bruno", "9999999999999" + "a".repeat(43), "0802")
         val first = JSONObject(season.toString())
         if (downloadDuringPlayback) first.getJSONArray("episodes").remove(1)
@@ -323,6 +337,25 @@ class EpisodeDownloadTest {
             assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
             return
         }
+        assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+        val buttons = content.allViews.filterIsInstance<Button>()
+        val now = buttons.single { it.text == "Reproduzir agora T2E2" }
+        val stop = buttons.single { it.text == "Cancelar" }
+        assertEquals(autoplay, stop.isShown)
+        val main = shadowOf(android.os.Looper.getMainLooper())
+        fun key(code: Int) = activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        if (cancel) assertTrue(key(KeyEvent.KEYCODE_BACK))
+        if (remote) {
+            main.idleFor(java.time.Duration.ofMillis(9999))
+            assertTrue(key(KeyEvent.KEYCODE_MEDIA_NEXT))
+        }
+        main.idleFor(java.time.Duration.ofSeconds(10))
+        if (cancel || !autoplay) {
+            assertFalse(stop.isShown)
+            assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+            now.performClick()
+        }
+        assertFalse(now.isShown)
         assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
         assertTrue(video.isPlaying)
         if (paired) {

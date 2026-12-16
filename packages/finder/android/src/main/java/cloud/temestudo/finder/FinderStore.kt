@@ -106,22 +106,27 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         check(deviceToken() == token && bearer(token) == sent)
         val profiles = response.getJSONArray("profiles")
         val members = JSONObject()
+        val autoplay = preferences.read(4)?.let(::JSONObject) ?: JSONObject()
         val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
         for (i in 0 until profiles.length()) {
             val profile = profiles.getJSONObject(i)
             val person = profile.getString("person")
             members.put(person, profile.optString("membership"))
+            autoplay.put(person, profile.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
             if (profile.optBoolean("locked")) proofs.remove(person)
             if (!profile.optBoolean("locked") && person !in proofs) flags.put(person, false)
             else if (flags.optJSONObject(person) == null) flags.put(person, true)
         }
         proofs.keys.removeAll { !members.has(it) }
+        preferences.write(4, autoplay.toString())
         preferences.write(3, members.toString())
         stopRevoked()
         val jobs = downloads.jobs()
         if (jobs.removeAll { !members.has(it.getString("person")) }) downloads.saveJobs(jobs)
         preferences.write(2, flags.toString())
     }
+
+    fun autoplay(person: String) = preferences.read(4)?.let(::JSONObject)?.optBoolean(person, true) ?: true
 
     fun locked(person: String) = synchronized(DownloadStore.lock) {
         expireProofs()
@@ -204,6 +209,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         preferences.write(2, null)
         preferences.write(PLAYBACK_EVENTS, null)
         preferences.write(3, null)
+        preferences.write(4, null)
         preferences.write(0, token)
     }
 

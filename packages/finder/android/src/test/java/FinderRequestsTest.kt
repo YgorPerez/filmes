@@ -31,15 +31,16 @@ class FinderRequestsTest {
 
     @Test fun disabledAutoplaySurvivesOfflineRecordingRestartAndReconnect() {
         store.pair(token)
-        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
-        queue.write(4, """{"iara":false}""")
+        val roster = JSONObject("""{"profiles":[{"person":"iara","playbackProfile":{"autoplay":false}}]}""")
+        store.rememberLocks(token, token, roster)
+        assertFalse(store.autoplay(film.person))
         assertFalse(store.hasEvents())
         store.record(film, 4500)
         val positions = mutableListOf<Int>()
         store.sync(token) { positions.add(it.getInt("position")); 200 }
         assertEquals(listOf(4500), positions)
         assertFalse(store.hasEvents())
-        assertFalse(JSONObject(queue.read(4)!!).getBoolean("iara"))
+        assertFalse(store.autoplay(film.person))
         store.signOut()
     }
 

@@ -539,18 +539,17 @@ const AUDIO_PROFILE_KEYS = [
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
+  ['autoplay', 'autoplay'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
   ['subtitle_size', 'subtitleSize'],
   ['subtitle_style', 'subtitleStyle'],
 ] as const satisfies ReadonlyArray<readonly [string, keyof PlaybackProfile]>
 
-const sameAsDefault = (profile: PlaybackProfile) =>
-  AUDIO_PROFILE_KEYS.every(
-    ([, field]) => profile[field] === DEFAULT_AUDIO_PROFILE[field],
+const profileOverrides = (profile: PlaybackProfile) =>
+  AUDIO_PROFILE_KEYS.filter(
+    ([, key]) => profile[key] !== DEFAULT_AUDIO_PROFILE[key],
   )
 
-/** Her Finder TV preferences (#1811); a key she never set follows the
- * default, so the TV API always gets a whole profile. */
 const decodeAudioProfile = (
   file: string,
   value: YamlValue | undefined,
@@ -564,26 +563,19 @@ const decodeAudioProfile = (
   const profile = checkPlaybackProfile(raw)
   if (typeof profile === 'string')
     return Effect.fail(invalid(`${file}: audio_profile: ${profile}`))
-  return Effect.succeed(sameAsDefault(profile) ? {} : { audioProfile: profile })
+  return Effect.succeed(
+    profileOverrides(profile).length ? { audioProfile: profile } : {},
+  )
 }
 
-/** Sets `audio_profile:` with her values off the default; nothing when
- * all are the default. */
 const encodeAudioProfile = (
   front: Map<string, YamlValue>,
-  profile?: PlaybackProfile,
+  profile = DEFAULT_AUDIO_PROFILE,
 ) => {
-  const off = AUDIO_PROFILE_KEYS.filter(
-    ([, field]) =>
-      profile !== undefined && profile[field] !== DEFAULT_AUDIO_PROFILE[field],
-  )
-  if (off.length > 0)
-    front.set(
-      'audio_profile',
-      new Map<string, YamlValue>(
-        off.map(([key, field]) => [key, profile![field]]),
-      ),
-    )
+  const values = new Map<string, YamlValue>()
+  for (const [key, field] of profileOverrides(profile))
+    values.set(key, profile[field])
+  if (values.size) front.set('audio_profile', values)
 }
 
 /** Her `birth_year:` (#1116): a whole year; nothing when absent. */

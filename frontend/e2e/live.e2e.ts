@@ -169,8 +169,23 @@ test('Casa controls ask this TV and follow its actual position', async ({
     await expect(panel).toContainText('Fonte 3')
     await panel.getByRole('button', { name: 'Reproduzir' }).click()
     expect(await tv.next()).toMatchObject({ type: 'play' })
+    const ended = { ...state, playing: false, position: 60000 }
+    tv.send({ ...ended, countdown: true, sample: 4 })
+    const cancel = panel.getByRole('button', { name: 'Cancelar', exact: true })
+    await expect(cancel).toBeVisible()
+    await snap(page, info, 'remote-countdown', panel)
+    await cancel.click()
+    expect(await tv.next()).toEqual({
+      type: 'cancel',
+      generation: 1,
+      sample: 4,
+    })
+    tv.send({ ...ended, countdown: false, sample: 5 })
+    await expect(cancel).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Próximo episódio' }).click()
+    expect(await tv.next()).toEqual({ type: 'next', generation: 1, sample: 5 })
     await page.request.post('/auth/logout', { headers: { origin: baseURL! } })
-    tv.send({ ...state, sample: 4 })
+    tv.send({ ...state, sample: 6 })
     expect(await tv.next()).toMatchObject({ type: 'left' })
   } finally {
     tv.socket.close()

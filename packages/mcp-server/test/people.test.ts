@@ -27,6 +27,7 @@ describe('person', () => {
 
       const profile = {
         ...DEFAULT_AUDIO_PROFILE,
+        autoplay: false,
         preferredAudioLanguage: 'ja',
         subtitleSize: 'large',
       }
@@ -43,6 +44,16 @@ describe('person', () => {
       assert.deepEqual(
         (await person(c, { action: 'audio_profile', person: 'teo' })).profile,
         profile,
+      )
+      const legacy = { ...profile, autoplay: undefined, subtitleSize: 'small' }
+      await person(c, {
+        action: 'set_audio_profile',
+        person: 'teo',
+        audioProfile: legacy,
+      })
+      assert.deepEqual(
+        (await person(c, { action: 'audio_profile', person: 'teo' })).profile,
+        { ...profile, subtitleSize: 'small' },
       )
     })
 
