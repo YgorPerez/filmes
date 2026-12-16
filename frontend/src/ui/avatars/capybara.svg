@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Capivarinha de orelhas redondas e olhos atentos</title>
+
+  <path fill="#a5e6cf" d="M0 0h256v256H0z"/>
+  <path fill="#d0a06a" d="M48 256q15-64 84-64t88 64Z"/>
+  <path fill="#382a32" opacity=".12" d="M48 256q15-64 84-64t88 64Z"/>
+
+  <g transform="rotate(3 128 136)">
+    <path fill="#8a5a2b" d="M76 69C49 59 43 24 61 19C79 14 94 35 91 56ZM157 56C155 34 171 12 189 17C209 23 198 57 174 69Z"/>
+    <path fill="#382a32" d="M75 58C62 51 56 32 65 30C74 28 83 41 81 54ZM167 53C167 38 178 25 186 28C197 32 187 51 175 58Z"/>
+    <path fill="#d0a06a" d="M19 160C19 130 38 79 58 58C74 41 95 37 125 37C160 37 182 42 198 61C218 85 237 135 237 163C237 211 200 226 122 226C51 226 19 209 19 160Z"/>
+    <path fill="#a96e43" d="M74 183C74 154 89 146 118 146S163 154 163 183C163 205 145 213 118 213S74 205 74 183Z"/>
+    <path fill="#935b37" d="M97 168Q97 157 108 157H128Q139 157 139 168Q139 181 118 182Q97 181 97 168Z"/>
+    <g fill="#1a1216">
+      <ellipse cx="74" cy="128" rx="14" ry="17"/>
+      <ellipse cx="166" cy="128" rx="15" ry="18"/>
+      <ellipse cx="108" cy="168" rx="4.5" ry="7" transform="rotate(-35 108 168)"/>
+      <ellipse cx="128" cy="168" rx="4.5" ry="7" transform="rotate(35 128 168)"/>
+      <path d="M95 189q10 7 20-2v-6h6v6q10 9 21 2c3-2 6 1 3 5q-12 11-27 0-14 11-26 0c-3-4 0-7 3-5Z"/>
+    </g>
+    <g fill="#ffffff">
+      <circle cx="70" cy="122" r="5"/>
+      <circle cx="162" cy="122" r="5"/>
+    </g>
+  </g>
+</svg>
