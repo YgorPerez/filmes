@@ -68,10 +68,10 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     }
 
     private fun send(action: String, token: String, bearer: String, body: String?): Pair<Int, String> {
-        // An invitation targets someone outside the playback roster. Finder
-        // validates the target against the approving Dono's pickable people.
+        // Membership edits use the live Casa roster. Finder
+        // validates additions and removals under the current approval.
         val input = body?.let(::JSONObject)?.takeUnless {
-            action == "administrar" && it.optString("action") == "por"
+            action == "administrar" && it.optString("action") in setOf("por", "tirar")
         }
         if (action != "sair" && !store.authorized(token, input)) return 403 to ""
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")

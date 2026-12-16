@@ -638,21 +638,12 @@ export const isClaimKey = (value: unknown): value is string =>
 // pairing code (#1810) is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
 // reads it in the entry chunk.
 
-const TITLE_PAGE = /^\/(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}$/
-
-const MEMBERS_PAGE = /^\/casas\/[a-z0-9-]+#membros$/
-const TV_PAGE = /^\/tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?$/
+const LOGIN_DESTINATION =
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+#membros|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto\/(?:conta|audio#pin))$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>
-  typeof value === 'string' &&
-  (value === ACCOUNT_PAGE ||
-    value === AUDIO_PROFILE_PATH + '#pin' ||
-    TITLE_PAGE.test(value) ||
-    TV_PAGE.test(value) ||
-    MEMBERS_PAGE.test(value))
-    ? value
-    : undefined
+  typeof value === 'string' && LOGIN_DESTINATION.test(value) ? value : undefined
 
 /** `/entrar`, coming back to `back` after the login. */
 export const signInPath = (back: string) =>

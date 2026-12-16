@@ -183,6 +183,7 @@ export default defineConfig({
     include: [
       'src/**/*.test.{ts,tsx}',
       'scripts/**/*.test.ts',
+      'server/**/*.test.ts',
       'nginx/**/*.test.ts',
       'lint/**/*.test.ts',
     ],

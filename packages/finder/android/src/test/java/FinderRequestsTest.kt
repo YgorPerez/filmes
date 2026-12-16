@@ -30,6 +30,7 @@ class FinderRequestsTest {
     private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
     @Test fun administrationKeepsRotatingProofsOffTheBridgeAndDropsThemOnExit() {
         store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
         val proofs = mutableListOf<String>()
         val api = FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
             val req = chain.request()
@@ -44,9 +45,14 @@ class FinderRequestsTest {
         fun send(action: String) = api.request("administrar",token,"""{"action":"$action"}""").second
         assertFalse(send("start").contains("secret"))
         assertFalse(send("open").contains("secret"))
+        for (action in listOf("por", "tirar")) {
+            val result = api.request("administrar", token, """{"action":"$action","person":"teo"}""")
+            assertEquals(200, result.first)
+            assertEquals(403, api.request("resolver", token, """{"attendees":["teo"]}""").first)
+        }
         send("exit")
         send("start")
-        assertEquals(listOf("", "secret1", "secret2", ""), proofs)
+        assertEquals(listOf("", "secret1", "secret2", "secret3", "secret4", ""), proofs)
         assertEquals(token,store.deviceToken())
         store.signOut()
     }

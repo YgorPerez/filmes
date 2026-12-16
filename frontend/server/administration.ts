@@ -361,19 +361,24 @@ async function execute(
     owner,
     id,
   )
-  return updatedPage(page, active, saved, entry.proof)
-}
-
-function updatedPage(
-  page: Awaited<ReturnType<typeof adminPage>>,
-  active: () => boolean,
-  saved: boolean,
-  proof: string,
-) {
-  return page && active() ? response({ ...page, saved, proof }) : forbidden()
+  return updatedPage(page, approved, saved, entry.proof)
 }
 
 type Approved = NonNullable<Administration['approved']>
+
+async function updatedPage(
+  page: Awaited<ReturnType<typeof adminPage>>,
+  { authorized, verify, owner, active }: Approved,
+  saved: boolean,
+  proof: string,
+) {
+  if (!page) return forbidden()
+  const grant = await authorized.run(verify, { owner: owner.person })
+  return grant.exitCode === 0 && active()
+    ? response({ ...page, saved, proof })
+    : forbidden()
+}
+
 function profileChange(
   { owner, profile, authorized }: Approved,
   body: Record<string, unknown>,

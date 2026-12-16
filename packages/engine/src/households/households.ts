@@ -106,7 +106,10 @@ const unknown = (slug: string) =>
 
 // Check the original membership and installation every time visible reads
 // the Casa, including inside change and the debrid write transaction.
-type Check = (h: Household, owner: string) => boolean
+type Check = (
+  h: Household,
+  owner: string,
+) => Effect.Effect<boolean, EngineError>
 const approval = Context.Reference<Check | null>('finder/approval', {
   defaultValue: () => null,
 })
@@ -118,7 +121,10 @@ export const visible = Effect.fnUntraced(function* (
 ) {
   const h = yield* readHouseholdFile(slug)
   const check = yield* approval
-  if (!h?.members.includes(dono.slug) || (check && !check(h, dono.slug)))
+  if (
+    !h?.members.includes(dono.slug) ||
+    (check && !(yield* check(h, dono.slug)))
+  )
     return yield* unknown(slug)
   return h
 })
@@ -136,18 +142,22 @@ export const tvAdministration = Effect.fnUntraced(function* (
   if (!grant) return yield* unknown(slug)
   const key = membership(owner)
   const revision = h.rest.get(key)
+  const bound = readAccounts(
+    (db) => accountByPerson(db, owner)?.id === account,
+  ).pipe(Effect.provideService(RuntimeEnvironment, yield* RuntimeEnvironment))
   const check: Check = (current, person) =>
-    active() &&
-    person === owner &&
-    current.slug === slug &&
-    current.rest.get(key) === revision &&
-    tvGrants(current).get(id)?.hash === grant.hash
+    Effect.map(
+      bound,
+      (valid) =>
+        valid &&
+        active() &&
+        person === owner &&
+        current.slug === slug &&
+        current.rest.get(key) === revision &&
+        tvGrants(current).get(id)?.hash === grant.hash,
+    )
   const bind = Effect.provideService(approval, check)
-  const verify = Effect.gen(function* () {
-    const id = yield* readAccounts((db) => accountByPerson(db, owner)?.id)
-    if (id !== account) return yield* unknown(slug)
-    yield* bind(visible(slug, dono))
-  })
+  const verify = bind(Effect.asVoid(visible(slug, dono)))
   return {
     shared: grant.shared,
     bind,
