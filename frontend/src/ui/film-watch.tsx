@@ -1,16 +1,13 @@
 import type { FilmPageWatch } from '@filmes/engine'
-import {
-  type FilmPlayerProps,
-  type Source,
-  NoSource,
-  playbackTracks,
-  post,
-  watched,
-  reportViewing,
-} from '@filmes/finder/web-playback'
 import { ViewerRating } from '@filmes/finder/screens'
 import { clockText } from '@filmes/finder/live'
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import {
+  usePlayer,
+  useViewing,
+  type FilmPlayerProps,
+  type Source,
+} from '@filmes/finder/web-player'
+import { useEffect, useEffectEvent } from 'react'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
 import { brDay } from '#/content/form-fields'
@@ -52,28 +49,7 @@ export function FilmWatchForm({
           <h3 className="text-title-s">{FILM_WATCH.title}</h3>
           <input type="hidden" name="acao" value="vez" />
           <input type="hidden" name="id" value={id} />
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-0 flex-1 basis-[200px]">
-              <TextField
-                name="dia"
-                label={FILM_WATCH.day}
-                hint={FILM_WATCH.dayHint}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder={FILM_WATCH.dayFormat}
-                pattern="\d{1,2}/\d{1,2}/\d{4}"
-                defaultValue={watch.watched ? brDay(watch.watched) : ''}
-              />
-            </div>
-            <Option name="nao-lembro" defaultChecked={watch.watched === null}>
-              {FILM_WATCH.forgot}
-            </Option>
-          </div>
-          <div className="self-start">
-            <Option name="revisto" defaultChecked={watch.rewatch}>
-              {FILM_WATCH.rewatch}
-            </Option>
-          </div>
+          <WatchDate watch={watch} />
           <TextArea
             name="achou"
             rows={3}
@@ -110,146 +86,80 @@ export function FilmWatchForm({
   )
 }
 
-function RatingPrompt({
-  viewer,
-  rate,
-  skipViewer,
+function ViewingPrompt({
+  viewing,
 }: {
-  viewer: { person: string; name: string } | undefined
-  rate: (rating: number) => void
-  skipViewer: () => void
+  viewing: ReturnType<typeof useViewing>
 }) {
   return (
-    <ViewerRating
-      viewer={viewer}
-      scale={(label) => <RatingScale label={label} onRate={rate} />}
-      skip={(label) => (
-        <Button variant="quiet" onClick={skipViewer}>
-          {label}
+    <>
+      {viewing.message && <p role="status">{viewing.message}</p>}
+      {viewing.retry && (
+        <Button variant="quiet" onClick={() => void viewing.record()}>
+          Registrar de novo
         </Button>
       )}
-    />
+      {viewing.viewer && (
+        <div className="w-full" inert={viewing.saving}>
+          <ViewerRating
+            viewer={viewing.viewer}
+            scale={(label) => (
+              <RatingScale
+                label={label}
+                onRate={(rating) => void viewing.record(rating)}
+              />
+            )}
+            skip={(label) => (
+              <Button variant="quiet" onClick={viewing.skip}>
+                {label}
+              </Button>
+            )}
+          />
+        </div>
+      )}
+    </>
   )
 }
 
-function useViewing(props: FilmPlayerProps) {
-  const reported = useRef(false)
-  const [day, setDay] = useState<string>()
-  const [index, setIndex] = useState(0)
-  const viewers = props.shared?.viewers ?? [{ person: props.person, name: '' }]
-  const [saving, setSaving] = useState(false)
-  const [retry, setRetry] = useState(false)
-  const [message, setMessage] = useState('')
-  async function record(rating?: number) {
-    setSaving(true)
-    setRetry(false)
-    try {
-      const watched = await reportViewing(props, viewers, index, day, rating)
-      if (props.episode) setMessage('Episódio visto.')
-      else {
-        if (rating) setIndex(index + 1)
-        else setDay(watched)
-        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
-      }
-    } catch {
-      setRetry(!rating)
-      setMessage(
-        rating
-          ? 'Não foi possível salvar a nota.'
-          : 'Não foi possível registrar a assistida.',
-      )
-    }
-    setSaving(false)
-  }
-  function progress(video: HTMLVideoElement) {
-    if (!reported.current && watched(video)) {
-      reported.current = true
-      void record()
-    }
-  }
-  return {
-    progress,
-    prompt: (
-      <>
-        {message && <p role="status">{message}</p>}
-        {retry && (
-          <Button variant="quiet" onClick={() => void record()}>
-            Registrar de novo
-          </Button>
-        )}
-        {day && (
-          <div className="w-full" inert={saving}>
-            <RatingPrompt
-              viewer={viewers[index]}
-              rate={(rating) => void record(rating)}
-              skipViewer={() => setIndex(index + 1)}
-            />
-          </div>
-        )}
-      </>
-    ),
-  }
-}
-
-function usePlayer(props: FilmPlayerProps) {
-  const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
-  const [pending, setPending] = useState(false)
-  const position = useRef(props.position / 1000)
-  const viewing = useViewing(props)
-  const { profile, person } = props
-  async function play(from: number) {
-    if (pending) return
-    setPending(true)
-    setFailure(undefined)
-    if (!from) setSource(undefined)
-    try {
-      const response = await post(props, 'resolver', {
-        attendees: [person],
-        from,
-      })
-      setSource((await response.json()) as Source)
-    } catch (error) {
-      setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
-    }
-    setPending(false)
-  }
-  function save(video: HTMLVideoElement) {
-    if (props.episode || !video.readyState || video.error) return
-    const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
-    void post(props, 'posicao', { person, position: ms }).catch(() => undefined)
-  }
-  function track(video: HTMLVideoElement) {
-    if (video.readyState) position.current = video.currentTime
-    viewing.progress(video)
-  }
-  const attach = useCallback(
-    (video: HTMLVideoElement | null) =>
-      video ? playbackTracks(video, profile) : undefined,
-    [profile],
+function WatchDate({ watch }: { watch: FilmPageWatch }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1 basis-[200px]">
+          <TextField
+            name="dia"
+            label={FILM_WATCH.day}
+            hint={FILM_WATCH.dayHint}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder={FILM_WATCH.dayFormat}
+            pattern="\d{1,2}/\d{1,2}/\d{4}"
+            defaultValue={watch.watched ? brDay(watch.watched) : ''}
+          />
+        </div>
+        <Option name="nao-lembro" defaultChecked={watch.watched === null}>
+          {FILM_WATCH.forgot}
+        </Option>
+      </div>
+      <div className="self-start">
+        <Option name="revisto" defaultChecked={watch.rewatch}>
+          {FILM_WATCH.rewatch}
+        </Option>
+      </div>
+    </>
   )
-  return {
-    source,
-    pending,
-    failure,
-    play,
-    position,
-    track,
-    viewing,
-    save,
-    attach,
-  }
 }
 
 export function FilmPlayer(props: FilmPlayerProps) {
-  const player = usePlayer(props)
+  const viewing = useViewing(props)
+  const player = usePlayer(props, viewing.progress)
   const startEpisode = useEffectEvent(() => {
     if (props.episode) void player.play(0)
   })
   useEffect(() => {
     startEpisode()
   }, [])
-  const { source, play, position, track, viewing, save, attach } = player
+  const { source, play, position, track, save, attach } = player
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
@@ -271,9 +181,11 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onLoadedMetadata={(event) => {
             const video = event.currentTarget
             video.currentTime = position.current
-            void video.play().catch(() => video.focus())
+            if (player.resume.current)
+              void video.play().catch(() => video.focus())
           }}
           onTimeUpdate={(event) => track(event.currentTarget)}
+          onPlay={player.started}
           onPause={(event) => save(event.currentTarget)}
           onError={() => void play(source.next)}
         />
@@ -283,7 +195,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
         start={props.position}
         episode={props.episode?.code}
       />
-      {viewing.prompt}
+      <ViewingPrompt viewing={viewing} />
     </div>
   )
 }
@@ -314,21 +226,27 @@ function SourceActions({
               : 'Reproduzir filme'}
         </Button>
       ) : (
-        <Button
-          variant="quiet"
-          disabled={pending}
-          onClick={() => void play(failure ? 0 : source.next)}
-        >
-          {failure ? 'Tentar novamente' : 'Trocar fonte'}
-        </Button>
+        <SourceChoices player={player} source={source} />
       )}
-      {failure && (
-        <p role="alert">
-          {failure === 'exhausted'
-            ? 'Nenhuma outra fonte disponível.'
-            : 'Não foi possível buscar a fonte. Tente novamente.'}
-        </p>
-      )}
+      {failure && <SourceError failure={failure} source={source} />}
+    </>
+  )
+}
+
+function SourceError({
+  failure,
+  source,
+}: {
+  failure: string
+  source?: Source
+}) {
+  return (
+    <>
+      <p role="alert">
+        {failure === 'exhausted'
+          ? 'Nenhuma outra fonte disponível.'
+          : 'Não foi possível buscar a fonte. Tente novamente.'}
+      </p>
       {failure === 'exhausted' && source && (
         <AppLink
           href={'vlc://' + source.url}
@@ -339,5 +257,48 @@ function SourceActions({
         </AppLink>
       )}
     </>
+  )
+}
+
+function SourceChoices({
+  player,
+  source,
+}: {
+  player: ReturnType<typeof usePlayer>
+  source: Source
+}) {
+  const { pending, failure, play } = player
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {!failure && (
+        <span className="text-caption text-fg-2">Fonte {source.next}</span>
+      )}
+      {source.sources.length > 1 && (
+        <details key={source.next}>
+          <summary className={buttonClass({ variant: 'quiet' })}>
+            Trocar fonte
+          </summary>
+          <div className="flex flex-wrap gap-2">
+            {source.sources
+              .filter((n) => failure || n !== source.next)
+              .map((n) => (
+                <Button
+                  key={n}
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => void play(n - 1)}
+                >
+                  Fonte {n}
+                </Button>
+              ))}
+          </div>
+        </details>
+      )}
+      {failure && (
+        <Button variant="quiet" disabled={pending} onClick={() => void play(0)}>
+          Tentar novamente
+        </Button>
+      )}
+    </div>
   )
 }

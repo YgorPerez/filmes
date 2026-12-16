@@ -1,0 +1,301 @@
+import { useCallback, useRef, useState } from 'react'
+import type { Profile } from './client'
+
+type PlaybackProfile = Profile['playbackProfile']
+
+// HTMLMediaElement.audioTracks is optional in browsers. Leave native
+// selection alone when the file or browser exposes no matching language.
+type Audio = { language: string; enabled: boolean }
+type Tracks = ArrayLike<Audio> & EventTarget
+
+const language = (code: string) => code.toLowerCase().split('-')[0]
+
+function preferred<T extends { language: string }>(tracks: T[], code: string) {
+  return (
+    tracks.find((t) => t.language.toLowerCase() === code.toLowerCase()) ??
+    tracks.find((t) => language(t.language) === language(code))
+  )
+}
+
+function hideSubtitles(audio: Tracks | undefined, profile: PlaybackProfile) {
+  const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
+  return (
+    profile.subtitlesOnlyWhenAudioDiffers &&
+    spoken &&
+    language(spoken) === language(profile.subtitleLanguage)
+  )
+}
+
+type Selection = {
+  audio?: string
+  subtitles?: string | null
+  lastShown?: string | null
+}
+
+function subtitleTracks(text: TextTrackList) {
+  return Array.from(text).filter(
+    (t) => t.kind === 'subtitles' || t.kind === 'captions',
+  )
+}
+
+function showing(tracks: TextTrack[]) {
+  return tracks.find((t) => t.mode === 'showing')?.language ?? null
+}
+
+function rememberTracks(video: HTMLVideoElement, selection: Selection) {
+  const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
+    .audioTracks
+  const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
+  if (spoken) selection.audio = spoken
+  const tracks = subtitleTracks(video.textTracks)
+  if (!tracks.length) return
+  // Native change events can arrive after the player sets the modes or
+  // after a source switch has already captured the same selection.
+  const shown = showing(tracks)
+  if (shown !== selection.lastShown) {
+    selection.subtitles = shown
+    selection.lastShown = shown
+  }
+}
+
+function playbackTracks(
+  video: HTMLVideoElement,
+  profile: PlaybackProfile,
+  selection: Selection,
+) {
+  const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
+    .audioTracks
+  const text = video.textTracks
+  function subtitles() {
+    const hide =
+      selection.subtitles === null ||
+      (!selection.subtitles && hideSubtitles(audio, profile))
+    const tracks = subtitleTracks(text)
+    const match = preferred(
+      tracks,
+      selection.subtitles ?? profile.subtitleLanguage,
+    )
+    if (hide || match)
+      for (const track of tracks)
+        track.mode = !hide && track === match ? 'showing' : 'disabled'
+    selection.lastShown = showing(tracks)
+  }
+  function select() {
+    if (audio) {
+      const tracks = Array.from(audio)
+      const choice =
+        (selection.audio && preferred(tracks, selection.audio)) ||
+        (preferred(tracks, profile.preferredAudioLanguage) ??
+          preferred(tracks, profile.fallbackAudioLanguage))
+      if (choice) for (const track of tracks) track.enabled = track === choice
+    }
+    subtitles()
+  }
+  function changed() {
+    if (video.readyState && !video.error) rememberTracks(video, selection)
+  }
+  function audioChanged() {
+    changed()
+    subtitles()
+  }
+  select()
+  video.addEventListener('loadedmetadata', select)
+  audio?.addEventListener('addtrack', select)
+  audio?.addEventListener('change', audioChanged)
+  text.addEventListener('addtrack', subtitles)
+  text.addEventListener('change', changed)
+  return () => {
+    video.removeEventListener('loadedmetadata', select)
+    audio?.removeEventListener('addtrack', select)
+    audio?.removeEventListener('change', audioChanged)
+    text.removeEventListener('addtrack', subtitles)
+    text.removeEventListener('change', changed)
+  }
+}
+
+export type FilmPlayerProps = {
+  shared?: {
+    session: string
+    viewers: readonly { person: string; name: string }[]
+  }
+  episode?: { season: number; episode: number; code: string }
+  household: string
+  person: string
+  film: string
+  position: number
+  profile: PlaybackProfile
+}
+export type Source = { url: string; next: number; sources: number[] }
+
+class NoSource extends Error {}
+
+async function post(
+  { household, film, shared, episode, person }: FilmPlayerProps,
+  action: 'resolver' | 'posicao' | 'assistida',
+  data: object,
+) {
+  const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      household,
+      film,
+      season: episode?.season,
+      episode: episode?.episode,
+      ...data,
+      session: shared?.session,
+      attendees: shared?.viewers.map((v) => v.person) ?? [person],
+    }),
+    keepalive: action === 'posicao',
+  })
+  if (action === 'resolver' && response.status === 404) throw new NoSource()
+  if (!response.ok) throw new Error('Playback request failed')
+  return response
+}
+
+function watched(video: HTMLVideoElement) {
+  return video.duration > 0 && video.currentTime > video.duration * 0.9
+}
+
+async function reportViewing(
+  props: FilmPlayerProps,
+  viewers: readonly { person: string }[],
+  index: number,
+  day?: string,
+  rating?: number,
+) {
+  const response = await post(props, 'assistida', {
+    viewers: viewers.map(({ person }, i) => ({
+      person,
+      rating: i === index ? rating : undefined,
+    })),
+    day,
+  })
+  const { watched } = (await response.json()) as { watched: string }
+  return watched
+}
+
+function useSource(props: FilmPlayerProps, remember: () => void) {
+  const [source, setSource] = useState<Source>()
+  const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
+  const [pending, setPending] = useState(false)
+  async function play(from: number) {
+    if (pending) return
+    setPending(true)
+    setFailure(undefined)
+    if (failure) setSource(undefined)
+    try {
+      const response = await post(props, 'resolver', {
+        from,
+        sources: true,
+      })
+      const next = (await response.json()) as Source
+      remember()
+      setSource(next)
+    } catch (error) {
+      setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
+    }
+    setPending(false)
+  }
+  return { source, pending, failure, play }
+}
+
+export function usePlayer(
+  props: FilmPlayerProps,
+  progress: (video: HTMLVideoElement) => void,
+) {
+  const position = useRef(props.position / 1000)
+  const current = useRef<HTMLVideoElement | null>(null)
+  const selection = useRef<Selection>({})
+  const resume = useRef(true)
+  const { profile, person } = props
+  const controls = useSource(props, () => {
+    const video = current.current
+    if (video?.readyState && !video.error) {
+      position.current = video.currentTime
+      resume.current = !video.paused
+      rememberTracks(video, selection.current)
+    }
+  })
+  function save(video: HTMLVideoElement) {
+    if (!video.readyState || video.error) return
+    resume.current = !video.paused
+    position.current = video.currentTime
+    if (props.episode) return
+    const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
+    void post(props, 'posicao', { person, position: ms }).catch(() => undefined)
+  }
+  function track(video: HTMLVideoElement) {
+    if (video.readyState) position.current = video.currentTime
+    progress(video)
+  }
+  const attach = useCallback(
+    (video: HTMLVideoElement | null) => {
+      current.current = video
+      if (!video) return
+      const detach = playbackTracks(video, profile, selection.current)
+      return () => {
+        current.current = null
+        detach()
+      }
+    },
+    [profile],
+  )
+  return {
+    ...controls,
+    position,
+    resume,
+    started: () => {
+      resume.current = true
+    },
+    track,
+    save,
+    attach,
+  }
+}
+
+export function useViewing(props: FilmPlayerProps) {
+  const reported = useRef(false)
+  const [day, setDay] = useState<string>()
+  const [index, setIndex] = useState(0)
+  const viewers = props.shared?.viewers ?? [{ person: props.person, name: '' }]
+  const [saving, setSaving] = useState(false)
+  const [retry, setRetry] = useState(false)
+  const [message, setMessage] = useState('')
+  async function record(rating?: number) {
+    setSaving(true)
+    setRetry(false)
+    try {
+      const watched = await reportViewing(props, viewers, index, day, rating)
+      if (props.episode) setMessage('Episódio visto.')
+      else {
+        if (rating) setIndex(index + 1)
+        else setDay(watched)
+        setMessage(rating ? 'Nota salva.' : 'Assistida registrada.')
+      }
+    } catch {
+      setRetry(!rating)
+      setMessage(
+        rating
+          ? 'Não foi possível salvar a nota.'
+          : 'Não foi possível registrar a assistida.',
+      )
+    }
+    setSaving(false)
+  }
+  function progress(video: HTMLVideoElement) {
+    if (!reported.current && watched(video)) {
+      reported.current = true
+      void record()
+    }
+  }
+  return {
+    progress,
+    message,
+    retry,
+    record,
+    saving,
+    viewer: day ? viewers[index] : undefined,
+    skip: () => setIndex(index + 1),
+  }
+}
