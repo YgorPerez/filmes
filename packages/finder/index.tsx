@@ -79,6 +79,7 @@ import {
 } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
+import { QualitySettings, SettingsMenu } from './settings-screens'
 
 const device: {
   origin: string
@@ -153,6 +154,27 @@ function DeviceName({
     </>
   )
 }
+/** This device's maximum quality, kept by Android (#1952). */
+function DeviceQuality() {
+  const [value, setValue] = useState<number>()
+  const [failed, fail] = useState(false)
+  useEffect(() => {
+    request('qualidade').then(
+      (read: { maxResolution: number }) => setValue(read.maxResolution),
+      () => fail(true),
+    )
+  }, [])
+  if (failed) return <Text style={body}>Não foi possível ler a qualidade.</Text>
+  return (
+    <QualitySettings
+      value={value}
+      choose={(maxResolution) => {
+        setValue(maxResolution)
+        request('qualidade', { maxResolution }).catch(() => fail(true))
+      }}
+    />
+  )
+}
 type Search = {
   filters?: Filters
   results?: Discovery
@@ -161,15 +183,19 @@ type Search = {
   films?: readonly Film[]
   status?: 'pending' | 'failed' | 'short'
 }
-type Picker = Extract<Home, { kind: 'profiles' }>
+type ProfilesHome = Extract<Home, { kind: 'profiles' }>
+type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
+/** The avatar menu (#1952); from the shelves it goes back to them. */
+type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
 type Screen =
   | { kind: 'start'; shelves?: boolean }
-  | { kind: 'accounts'; id: string; profiles: Profile[] }
+  | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
+  | Menu
+  | { kind: 'device'; home: ProfilesHome; menu: Menu }
   | { kind: 'administration'; id: string; code: string; personal?: string }
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean }
   | Awaited<ReturnType<typeof client.startPhone>>
   | { kind: 'unlock'; person: string; name: string }
-  | { kind: 'settings'; picker: Picker }
   | { kind: 'library'; person: string; name: string; films: Download[] }
   | {
       kind: 'shelf'
@@ -713,6 +739,35 @@ function Finder() {
   function downloads() {
     void open(client.downloads)
   }
+  function settings(back?: ShelfScreen) {
+    void open(async () => {
+      const next = await home()
+      return next.kind === 'profiles'
+        ? { kind: 'menu', home: next, back }
+        : next
+    })
+  }
+  function administer(id: string, personal?: string) {
+    void open(async () => ({
+      kind: 'administration',
+      id,
+      personal,
+      code: (
+        await request('administrar', {
+          action: 'start',
+          ...(personal && { personal }),
+        })
+      ).code,
+    }))
+  }
+  function profileSettings(menu: Menu) {
+    const { id, profiles } = menu.home
+    if (!id) return
+    const own = menu.back?.chooser.person
+    if (own && profiles.some((p) => p.person === own))
+      return administer(id, own)
+    setScreen({ kind: 'accounts', id, profiles, menu })
+  }
   const leaveAdministration = useCallback(() => {
     void request('administrar', { action: 'exit' }).catch(() => {})
     void open(home)
@@ -722,12 +777,14 @@ function Finder() {
       void open(home)
       return true
     }
-    if (screen.kind === 'accounts') {
-      void open(home)
+    if (screen.kind === 'accounts' || screen.kind === 'menu') {
+      const previous = screen.kind === 'menu' ? screen.back : screen.menu
+      if (previous) setScreen(previous)
+      else void open(home)
       return true
     }
-    if (screen.kind === 'settings') {
-      setScreen(screen.picker)
+    if (screen.kind === 'device') {
+      setScreen(screen.menu)
       return true
     }
     if (screen.kind === 'pair') {
@@ -1028,29 +1085,17 @@ function Finder() {
         return (
           <>
             <Text accessibilityRole="header" style={heading}>
-              Minha Conta
+              Perfil
             </Text>
             <Text style={body}>
-              Escolha seu perfil para definir quem pode ver seu histórico. Só
-              você pode autorizar essa mudança.
+              Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
+              histórico. Só você pode autorizar essas mudanças.
             </Text>
             {screen.profiles.map(({ person, name }, index) => (
               <Choice
                 key={person}
                 preferred={index === 0}
-                onPress={() =>
-                  void open(async () => ({
-                    kind: 'administration',
-                    id: screen.id,
-                    personal: person,
-                    code: (
-                      await request('administrar', {
-                        action: 'start',
-                        personal: person,
-                      })
-                    ).code,
-                  }))
-                }
+                onPress={() => administer(screen.id, person)}
               >
                 <Text style={label}>
                   {name} · @{person}
@@ -1135,104 +1180,73 @@ function Finder() {
                 }, !target)
               }
             />
-            <Choice
-              quiet
-              onPress={() => setScreen({ kind: 'settings', picker: screen })}
-            >
-              <Text style={label}>Gerenciar perfis</Text>
-            </Choice>
-          </>
-        )
-      }
-      case 'settings': {
-        const picker = screen.picker
-        const url = picker.membershipUrl
-        return (
-          <>
-            <Text accessibilityRole="header" style={heading}>
-              Gerenciar perfis
-            </Text>
-            {picker.id && (
-              <Text
-                accessibilityRole="header"
-                style={{ ...label, marginTop: 12 }}
-              >
-                Conta e Casa
-              </Text>
-            )}
-            {picker.id && (
+            {screen.id && (
               <Choice
-                onPress={() =>
-                  void open(async () => ({
-                    kind: 'administration',
-                    id: picker.id ?? '',
-                    code: (await request('administrar', { action: 'start' }))
-                      .code,
-                  }))
-                }
-              >
-                <Text style={label}>Administrar a Casa neste aparelho</Text>
-              </Choice>
-            )}
-            {picker.id && (
-              <Choice
+                quiet
                 onPress={() =>
                   setScreen({
                     kind: 'accounts',
-                    profiles: picker.profiles,
-                    id: picker.id ?? '',
+                    id: screen.id ?? '',
+                    profiles: screen.profiles,
                   })
                 }
               >
-                <Text style={label}>Minha Conta · Perfil e Histórico</Text>
+                <Text style={label}>Gerenciar perfis</Text>
               </Choice>
             )}
-            {!device.television &&
-              [
-                ['Mais opções da Conta', '/meu-gosto/conta'],
-                ['PIN do perfil', '/meu-gosto/audio#pin'],
-              ].map(([title, path]) => (
-                <Choice
-                  key={path}
-                  onPress={() =>
-                    void Linking.openURL(
-                      device.origin +
-                        '/entrar?voltar=' +
-                        encodeURIComponent(path),
-                    ).catch(() =>
-                      Alert.alert('Não foi possível abrir o navegador.'),
-                    )
-                  }
-                >
-                  <Text style={label}>{title} · abrir no navegador</Text>
-                </Choice>
-              ))}
-            {url && !device.television && (
-              <Choice
-                onPress={() =>
-                  void Linking.openURL(url).catch(() =>
-                    Alert.alert('Não foi possível abrir o navegador.'),
-                  )
-                }
-              >
-                <Text style={label}>Gerenciar a Casa com minha Conta</Text>
-                <Text style={{ ...theme.text.bodyM, color: theme.color.fg2 }}>
-                  Abre no navegador. Só um Dono pode alterar a Casa.
-                </Text>
-              </Choice>
-            )}
-            {picker.id && (
+            {!screen.id && signOut()}
+          </>
+        )
+      }
+      case 'menu':
+        return (
+          <SettingsMenu
+            name={screen.back?.chooser.name}
+            profile={() => profileSettings(screen)}
+            device={() =>
+              setScreen({ kind: 'device', home: screen.home, menu: screen })
+            }
+          >
+            {screen.back && button('Trocar de perfil', () => void open(home))}
+            <Choice quiet onPress={back}>
+              <Text style={label}>Voltar</Text>
+            </Choice>
+          </SettingsMenu>
+        )
+      case 'device': {
+        const { id, deviceName } = screen.home
+        return (
+          <>
+            <Text accessibilityRole="header" style={heading}>
+              Conta e aparelho
+            </Text>
+            {id && (
               <DeviceName
-                key={picker.id}
-                id={picker.id}
-                name={picker.deviceName}
-                refresh={() => void open(home)}
+                key={id}
+                id={id}
+                name={deviceName}
+                refresh={() => settings(screen.menu.back)}
               />
             )}
+            <DeviceQuality />
             {!device.television && button('Downloads', downloads)}
+            {id && (
+              <>
+                <Text accessibilityRole="header" style={label}>
+                  Casa
+                </Text>
+                <Text style={body}>
+                  Pessoas, serviços, aparelhos e o serviço de debrid. Um Dono da
+                  Casa autoriza com a Conta dele.
+                </Text>
+                {button('Administrar a Casa neste aparelho', () =>
+                  administer(id),
+                )}
+              </>
+            )}
             {signOut()}
             <Choice quiet onPress={back}>
-              <Text style={label}>Voltar aos perfis</Text>
+              <Text style={label}>Voltar</Text>
             </Choice>
           </>
         )
@@ -1525,7 +1539,11 @@ function Finder() {
                       },
                     ]
                   : []),
-                { name: 'Perfis e Conta', icon: 'you', go: back },
+                {
+                  name: screen.chooser.name,
+                  icon: 'you',
+                  go: () => settings(screen),
+                },
               ]}
             />
           )
@@ -1717,7 +1735,6 @@ function Finder() {
             justifyContent:
               compact &&
               page !== 'profiles' &&
-              page !== 'settings' &&
               page !== 'library' &&
               page !== 'administration'
                 ? 'center'
@@ -1729,7 +1746,7 @@ function Finder() {
           {!phone && <Brand />}
           <View key={page} style={{ gap: 16 }}>
             {content()}
-            {['settings', 'login', 'pair', 'error'].includes(screen.kind) && (
+            {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
               <Choice quiet onPress={() => device.updates(true)}>
                 <Text style={body}>Versões e atualizações</Text>
               </Choice>
@@ -1763,7 +1780,11 @@ function Finder() {
               },
             },
             { name: 'Downloads', icon: 'download', go: downloads },
-            { name: 'Perfil', icon: 'you', go: () => void open(home) },
+            {
+              name: screen.chooser.name,
+              icon: 'you',
+              go: () => settings(screen),
+            },
           ]}
         />
       )}

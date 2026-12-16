@@ -2,6 +2,7 @@ import type { AccountPage, AdminPage } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
+import type { PlaybackPreferences } from './settings'
 import {
   readLastViewers,
   rememberedViewers,
@@ -15,15 +16,7 @@ export type Profile = {
   avatar?: { initial: string; color?: number; image?: string | null }
   person: string
   name: string
-  playbackProfile: {
-    preferredAudioLanguage: string
-    fallbackAudioLanguage: string
-    subtitleLanguage: string
-    autoplay: boolean
-    subtitlesOnlyWhenAudioDiffers: boolean
-    subtitleSize: string
-    subtitleStyle: string
-  }
+  playbackProfile: PlaybackPreferences
 }
 export type Download = Pick<Film, 'id' | 'title'> & {
   quality: number

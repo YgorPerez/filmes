@@ -1,5 +1,6 @@
 import { VisibilitySwitch } from './visibility'
 import type { ReactNode } from 'react'
+import type { PlaybackPreferences } from './settings'
 /** "Bruno, Iara e Teo". */
 const names = (list: readonly string[]) =>
   list.length < 2
@@ -146,6 +147,9 @@ export type AccountPage = {
   name: string
   public: boolean
   showHistory: boolean
+  /** Her playback preferences and whether a PIN guards her profile (#1952). */
+  playback: PlaybackPreferences
+  pin: boolean
   saved: boolean
 }
 

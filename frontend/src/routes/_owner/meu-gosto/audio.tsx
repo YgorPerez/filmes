@@ -8,6 +8,11 @@ import { buttonClass } from '#/ui/ds/button-class'
 import { Screen } from '#/ui/ds/page-head'
 import { Section, SelectField, Submit } from '#/ui/person-parts'
 import { ValidatedForm } from '#/ui/post-form'
+import {
+  LANGUAGES,
+  SUBTITLE_SIZES,
+  SUBTITLE_STYLES,
+} from '@filmes/finder/settings'
 
 export const Route = createFileRoute('/_owner/meu-gosto/audio')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -43,35 +48,11 @@ function AudioProfileRoute() {
   )
 }
 
-const LANGUAGES = [
-  ['pt-BR', 'Português (Brasil)'],
-  ['en', 'Inglês'],
-  ['es', 'Espanhol'],
-  ['fr', 'Francês'],
-  ['de', 'Alemão'],
-  ['it', 'Italiano'],
-  ['ja', 'Japonês'],
-  ['ko', 'Coreano'],
-  ['zh', 'Chinês'],
-  ['ru', 'Russo'],
-  ['hi', 'Hindi'],
-  ['ar', 'Árabe'],
-] as const
-
-const LANGUAGE_OPTIONS = LANGUAGES.map(([value, label]) => ({ value, label }))
-
-const SIZE = [
-  { value: 'small', label: 'Pequena' },
-  { value: 'medium', label: 'Média' },
-  { value: 'large', label: 'Grande' },
-]
-
-const STYLE = [
-  { value: 'white', label: 'Branca' },
-  { value: 'yellow', label: 'Amarela' },
-  { value: 'cyan', label: 'Ciano' },
-  { value: 'green', label: 'Verde' },
-]
+const options = (list: typeof LANGUAGES) =>
+  list.map(([value, label]) => ({ value, label }))
+const LANGUAGE_OPTIONS = options(LANGUAGES)
+const SIZE = options(SUBTITLE_SIZES)
+const STYLE = options(SUBTITLE_STYLES)
 
 function AudioProfilePage({
   profile,
