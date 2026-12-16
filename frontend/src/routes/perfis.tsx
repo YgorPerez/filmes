@@ -16,6 +16,12 @@ import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { useCount } from '#/ui/list-filters'
 import { TriChip } from '#/ui/ds/chip'
 import { Alert } from '#/ui/ds/notice'
+import {
+  DeviceSettings,
+  ProfileSettings,
+  SettingsMenu,
+  type SettingsArea,
+} from '#/ui/finder-settings'
 
 const readProfiles = createServerFn({ method: 'GET' })
   .validator(
@@ -57,6 +63,9 @@ export const Route = createFileRoute('/perfis')({
     erro: ['perfis', 'limite', 'pin', 'entrada'].find(
       (error) => error === search.erro,
     ),
+    ajustes: (['perfil', 'aparelho'] as const).find(
+      (area) => area === search.ajustes,
+    ),
   }),
   loaderDeps: ({ search }) => ({
     person: search.pessoa,
@@ -84,10 +93,7 @@ function Profiles() {
           <SharedLogin />
         ) : (
           <>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-title-m">{data.name}</p>
-              {selected && <SignOut />}
-            </div>
+            <Settings data={data} />
             {selected ? (
               <Browser
                 selected={selected}
@@ -107,15 +113,7 @@ function Profiles() {
             ) : data.locked ? (
               <Unlock person={data.locked.person} name={data.locked.name} />
             ) : (
-              <>
-                <Picker household={data.household} profiles={data.profiles} />
-                <details className="self-start">
-                  <summary className={quiet}>Gerenciar perfis</summary>
-                  <div className="pt-2">
-                    <SignOut />
-                  </div>
-                </details>
-              </>
+              <Picker household={data.household} profiles={data.profiles} />
             )}
           </>
         )}
@@ -125,6 +123,37 @@ function Profiles() {
 }
 
 type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
+
+/** The Casa's name and the avatar menu's two areas (#1952). */
+function Settings({ data }: { data: View }) {
+  const search = Route.useSearch()
+  const { selected } = data
+  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-title-m">{data.name}</p>
+        <SettingsMenu
+          current={search.ajustes}
+          href={(area) => settingsPath(search, area)}
+        />
+      </div>
+      {search.ajustes === 'perfil' && (
+        <ProfileSettings
+          name={chooser?.name}
+          playback={chooser?.playbackProfile}
+        />
+      )}
+      {search.ajustes === 'aparelho' && (
+        <DeviceSettings
+          name={data.name}
+          household={data.household}
+          signOut={forgetLastViewers}
+        />
+      )}
+    </>
+  )
+}
 
 function CasaPlayer({
   household,
@@ -184,6 +213,18 @@ function CasaPlayer({
   )
 }
 
+/** This page with the settings area opened or closed, the rest kept. */
+function settingsPath(
+  search: Record<string, string | undefined>,
+  area: SettingsArea | undefined,
+) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries({ ...search, ajustes: area }))
+    if (value) params.set(key, value)
+  const query = params.toString()
+  return '/perfis' + (query ? '?' + query : '')
+}
+
 const panel =
   'mx-auto flex w-full max-w-[464px] flex-col gap-4 rounded-lg border border-line bg-raised p-6'
 const quiet = buttonClass({ variant: 'quiet' })
@@ -215,16 +256,6 @@ function SharedLogin() {
         Voltar para a entrada
       </AppLink>
     </div>
-  )
-}
-
-function SignOut() {
-  return (
-    <form method="post" action="/api/casa/sair" onSubmit={forgetLastViewers}>
-      <button type="submit" className={quiet}>
-        Sair da Casa
-      </button>
-    </form>
   )
 }
 

@@ -2,13 +2,18 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
-import android.media.MediaPlayer
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.ui.PlayerView
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -19,11 +24,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
-import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.ShadowPausedLooper
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -41,6 +44,7 @@ class SourceTest {
         }
         override fun setPictureInPictureParams(value: android.app.PictureInPictureParams) { params = value }
         var historyOffline = true
+        var savedPosition = 0
         val posts = mutableListOf<Pair<String, JSONObject>>()
         override val requests by lazy {
             FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
@@ -53,7 +57,7 @@ class SourceTest {
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (action == "resolver")
                     """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
-                else """{"position":0,"revisions":[2,5]}"""
+                else """{"position":$savedPosition,"revisions":[2,5]}"""
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
                     .code(200).message("OK").body(output.toResponseBody()).build()
             }.build(), store)
@@ -74,13 +78,16 @@ class SourceTest {
     private val controller by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup() }
     private val phone by lazy { controller.get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
-    private val video by lazy { screen.getChildAt(0) as PhoneVideo }
     private val button by lazy { screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Fonte") } }
+    private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
+    private val player get() = views.single().player!!
+
+    private fun ready() = PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
 
     private fun start() {
         phone.answer(source(1))
-        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
-        video.seekTo(13000)
+        ready()
+        player.seekTo(13000)
     }
 
     private fun switch() {
@@ -89,11 +96,39 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun error() {
-        shadowOf(video).onErrorListener.onError(MediaPlayer(), 1, 0)
+    private fun error(events: Player.Listener = PlayerEvents.listener) {
+        events.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aFilmResumesOnMedia3WithTheChoosersLanguages() {
+        intent.putExtra("post", true)
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        phone.savedPosition = 42000
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(screen.allViews.none { it is android.widget.VideoView || it is android.widget.MediaController })
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(42000L, player.currentPosition)
+        assertTrue(player.playWhenReady)
+        fun tracks(mime: String, vararg languages: String): Tracks.Group {
+            val group = TrackGroup(*languages.map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }.toTypedArray())
+            return Tracks.Group(group, false, IntArray(group.length) { C.FORMAT_HANDLED }, BooleanArray(group.length))
+        }
+        val audio = tracks("audio/mp4a-latm", "en", "pt")
+        val text = tracks("text/vtt", "pt")
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(audio, text)))
+        val chosen = player.trackSelectionParameters
+        assertEquals(listOf(1), chosen.overrides[audio.mediaTrackGroup]?.trackIndices)
+        // Portuguese audio needs no full Portuguese subtitles.
+        assertTrue(C.TRACK_TYPE_TEXT in chosen.disabledTrackTypes)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun anUnsupportedProviderFileNeedsAnotherExplicitChoice() {
         phone.answer(source(1).put("manualFallback", true))
         error()
@@ -102,26 +137,28 @@ class SourceTest {
         controller.destroy()
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun revocationStopsPlaybackAndInvalidatesPendingSourcesAndPhoneRollback() {
         start()
         phone.store.revokeIfRejected("fixture", 403)
         phone.store.revoke("old")
         phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(video.isPlaying)
+        assertTrue(player.playWhenReady)
         switch()
         phone.answer(source(2))
-        val lateError = shadowOf(video).onErrorListener
+        val lateError = PlayerEvents.listener
         phone.store.revokeIfRejected("fixture", 410)
         shadowOf(Looper.getMainLooper()).idle()
-        lateError.onError(MediaPlayer(), 1, 0)
+        error(lateError)
         phone.answer(source(1))
         shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(video.isPlaying)
+        assertTrue(views.isEmpty())
         assertTrue(phone.isFinishing)
         assertNull(shadowOf(phone).resultIntent)
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun losingASecondViewerStopsTheWholeViewingBeforeALateResolution() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"]}""")
         start()
@@ -129,12 +166,12 @@ class SourceTest {
         phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
         phone.answer(source(2))
         shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(video.isPlaying)
-        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
+        assertTrue(views.isEmpty())
         assertTrue(phone.isFinishing)
         assertNull(shadowOf(phone).resultIntent)
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun phoneDetailsAndTracksAreSeparateAndKeepTheMovie() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","synopsis":"Uma noite no mar."}}""")
         start()
@@ -149,7 +186,7 @@ class SourceTest {
         assertTrue(audio !== dialog && audio.isShowing)
         audio.dismiss()
         assertEquals(1, phone.resolutions)
-        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
+        assertEquals("https://fixture.test/1", player.url)
     }
 
     @Test fun castKeepsTheTelevisionChooserAndViewers() {
@@ -191,39 +228,21 @@ class SourceTest {
         assertEquals("tt9000101", phone.request.getString("film"))
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun revokedTelevisionStopsAndIgnoresThePendingFallback() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
         phone.answer(source(1))
-        val tv = screen.allViews.filterIsInstance<android.widget.VideoView>().single()
-        assertTrue(tv.isPlaying)
-        shadowOf(tv).onErrorListener.onError(MediaPlayer(), 1, 0)
+        assertTrue(player.playWhenReady)
+        PlayerEvents.listener.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
         phone.store.revoke("fixture")
         shadowOf(Looper.getMainLooper()).idle()
-        assertFalse(tv.isPlaying)
+        assertTrue(views.isEmpty())
         assertTrue(phone.isFinishing)
         assertEquals(0, phone.request.getInt("from"))
     }
 
-    @org.robolectric.annotation.Implements(EpisodePlayback::class)
-    class PausedEpisode {
-        @org.robolectric.annotation.Implementation
-        fun open(media: androidx.media3.common.Player, url: String) {
-            (media as androidx.media3.exoplayer.ExoPlayer).setMediaSource(
-                androidx.media3.exoplayer.source.SilenceMediaSource(60_000_000))
-        }
-    }
-
-    @org.robolectric.annotation.Implements(EpisodePlayback::class)
-    class SilentEpisode {
-        @org.robolectric.annotation.Implementation
-        fun open(media: Player, url: String) {
-            PausedEpisode().open(media, url)
-            media.play()
-        }
-    }
-
-    @Config(shadows = [PausedEpisode::class])
+    @Config(shadows = [PausedTitle::class])
     @Test fun remoteSourceAndTrackReportsFollowPreparedMedia() {
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
@@ -268,14 +287,6 @@ class SourceTest {
         phone.finish()
     }
 
-    // Drive the Media3 listener without waiting for a decoder or a wall clock.
-    @org.robolectric.annotation.Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
-    class PlayerEvents {
-        companion object { lateinit var listener: Player.Listener }
-        @org.robolectric.annotation.Implementation
-        fun addListener(value: Player.Listener) { listener = value }
-    }
-
     private fun openEpisode() {
         intent.putExtra("viewing", """{"film":"tt9050701","household":"home","chooser":"iara","attendees":["bruno","iara"],
             "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"},
@@ -284,7 +295,7 @@ class SourceTest {
         assertEquals("iara", phone.request.getString("chooser"))
     }
 
-    @Config(shadows = [PausedEpisode::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun floatingActionsControlTheActiveEpisodeAcrossQualityChanges() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
@@ -322,14 +333,14 @@ class SourceTest {
         return events
     }
 
-    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun endedAfterPauseCannotStartAnotherEpisode() {
         finishEpisode(paused = true)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(11))
         assertEquals(1, phone.resolutions)
     }
 
-    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun nativeReplayBufferingAtExpiryStopsTheOffer() {
         val events = finishEpisode()
         val main = shadowOf(Looper.getMainLooper())
@@ -340,7 +351,7 @@ class SourceTest {
         assertEquals(1, phone.resolutions)
     }
 
-    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun tvReplayClearsTheOfferBeforeMedia3Responds() {
         shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
             .setSystemFeature("amazon.hardware.fire_tv", true)
@@ -353,7 +364,7 @@ class SourceTest {
         assertEquals(1, phone.resolutions)
     }
 
-    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun reconnectAfterExpiryRecoversOnlyGroupHistoryOnce() {
         intent.putExtra("post", true)
         openEpisode()
@@ -383,10 +394,10 @@ class SourceTest {
         assertEquals(2, phone.posts.count { it.first == "posicao" && it.second.has("position") })
     }
 
-    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun remoteCancellationThenManualNextUsesTheOriginalGroupOnce() = advance(cancel = true)
 
-    @Config(shadows = [SilentEpisode::class, PlayerEvents::class])
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun remoteNextAndExpiryCannotSkipTheSuccessor() = advance(cancel = false)
 
     private fun advance(cancel: Boolean) {
@@ -420,7 +431,7 @@ class SourceTest {
         phone.finish()
     }
 
-    @Config(shadows = [SilentEpisode::class])
+    @Config(shadows = [SilentTitle::class])
     @Test fun removingAnEpisodeViewerReleasesMedia3() {
         openEpisode()
         phone.answer(source(1))
@@ -433,6 +444,7 @@ class SourceTest {
         assertTrue(phone.isFinishing)
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun qualityAndSourceShareTheCursorAndReturnTheLastPausedFilm() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
         assertEquals("iara", phone.request.getString("chooser"))
@@ -441,26 +453,27 @@ class SourceTest {
         assertTrue(phone.request.getBoolean("sources"))
         assertTrue(phone.request.getBoolean("qualities"))
         phone.answer(clip(1, 1080))
-        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        ready()
         val quality = screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Qualidade") }
         quality.performClick()
         ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 1, 1)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(480, phone.request.getInt("resolution"))
-        assertTrue(video.isPlaying)
-        video.seekTo(17000)
-        video.pause()
+        assertTrue(player.playWhenReady)
+        player.seekTo(17000)
+        player.pause()
         phone.answer(clip(2, 480))
-        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        assertEquals(17000L, player.currentPosition)
+        ready()
         assertEquals("Fonte 2 · Trocar", button.text)
         assertEquals("Qualidade · 480p", quality.text)
         switch()
         assertEquals(0, phone.request.getInt("from"))
         assertFalse(phone.request.has("resolution"))
         phone.answer(clip(1, 1080))
-        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        ready()
         assertEquals("Qualidade · 1080p", quality.text)
-        assertFalse(video.isPlaying)
+        assertFalse(player.playWhenReady)
         phone.finish()
         val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
         assertEquals("iara", result.getString("person"))
@@ -468,96 +481,115 @@ class SourceTest {
         assertEquals(1080, result.getInt("resolution"))
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun backDuringPreparationReturnsTheLastWorkingPositionAndQuality() {
+        fun clip(n: Int, height: Int) = source(n).put("resolution", height)
+            .put("qualities", org.json.JSONArray("[1080,480]"))
+        phone.answer(clip(1, 1080))
+        ready()
+        player.seekTo(13000)
+        player.pause()
+        screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Qualidade") }.performClick()
+        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 1, 1)
+        shadowOf(Looper.getMainLooper()).idle()
+        phone.answer(clip(2, 480))
+        // The replacement can still report zero before it is ready.
+        player.seekTo(0)
+        phone.finish()
+        val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
+        assertEquals(13000, result.getInt("position"))
+        assertEquals(1080, result.getInt("resolution"))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun completingDuringASwitchDiscardsTheLateSource() {
         start()
         switch()
-        shadowOf(video).onCompletionListener.onCompletion(null)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
         phone.answer(source(2))
-        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
+        assertEquals("https://fixture.test/1", player.url)
         assertEquals("idle", phone.state().getString("type"))
         assertEquals(View.VISIBLE, button.visibility)
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun unavailableOrMalformedResolutionKeepsThePreparedSource() {
         start()
+        val playing = player
         for (response in listOf(null, source(2).put("url", "invalid"), JSONObject())) {
             switch()
             phone.answer(response)
-            assertTrue(video.isPlaying)
-            assertEquals(13000, video.currentPosition)
+            assertSame(playing, player)
+            assertTrue(player.playWhenReady)
+            assertEquals("https://fixture.test/1", player.url)
             assertEquals("Fonte 1 · Trocar", button.text)
             assertEquals(View.VISIBLE, button.visibility)
         }
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun unplayableReplacementRestoresThePreviousSourceAtTheLatestPause() {
         start()
         switch()
-        video.seekTo(17000)
-        video.pause()
+        player.seekTo(17000)
+        player.pause()
         phone.answer(source(2))
         error()
-        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
-        assertFalse(video.isPlaying)
-        assertEquals(17000, video.currentPosition)
+        assertEquals("https://fixture.test/1", player.url)
+        assertFalse(player.playWhenReady)
+        assertEquals(17000L, player.currentPosition)
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun replacementThatFailsBeforeItsFirstFrameRestoresThePausedSource() {
         start()
         switch()
-        video.seekTo(17000)
-        video.pause()
+        player.seekTo(17000)
+        player.pause()
         phone.answer(source(2))
-        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        ready()
         error()
-        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
-        assertFalse(video.isPlaying)
-        assertEquals(17000, video.currentPosition)
-        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        assertEquals("https://fixture.test/1", player.url)
+        assertFalse(player.playWhenReady)
+        assertEquals(17000L, player.currentPosition)
+        ready()
         assertEquals("Fonte 1 · Trocar", button.text)
         assertEquals(View.VISIBLE, button.visibility)
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun renderedReplacementUsesNormalFallbackInsteadOfReopeningTheOldSource() {
         start()
         switch()
         phone.answer(source(2))
-        val media = MediaPlayer()
-        shadowOf(video).onPreparedListener.onPrepared(media)
-        shadowOf(media).invokeInfoListener(MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START, 0)
+        ready()
+        PlayerEvents.listener.onRenderedFirstFrame()
         error()
         phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")))
-        assertEquals("https://fixture.test/3", shadowOf(video).videoPath)
-        media.release()
+        assertEquals("https://fixture.test/3", player.url)
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun failureImmediatelyAfterPauseKeepsThePauseDuringFallback() {
         start()
-        video.pause()
+        player.pause()
         error()
         phone.answer(source(2))
-        assertEquals("https://fixture.test/2", shadowOf(video).videoPath)
-        assertFalse(video.isPlaying)
-        assertEquals(13000, video.currentPosition)
+        assertEquals("https://fixture.test/2", player.url)
+        assertFalse(player.playWhenReady)
+        assertEquals(13000L, player.currentPosition)
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun remotePauseBeforeTheNextSampleSurvivesAnImmediateError() {
-        val path = "file:///fixture.mp4"
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(60000, 0))
-        val media = MediaPlayer()
-        media.setDataSource(path)
-        media.prepare()
         phone.answer(source(1))
-        shadowOf(video).onPreparedListener.onPrepared(media)
-        media.start()
-        media.seekTo(13000)
-        shadowOf(media).invokeSeekCompleteListener()
+        ready()
+        player.seekTo(13000)
         phone.receive(phone.state().put("type", "pause"))
-        assertFalse(media.isPlaying)
+        assertFalse(player.playWhenReady)
         error()
         phone.answer(source(2))
-        assertFalse(video.isPlaying)
-        assertEquals(13000, video.currentPosition)
-        media.release()
+        assertFalse(player.playWhenReady)
+        assertEquals(13000L, player.currentPosition)
     }
 }

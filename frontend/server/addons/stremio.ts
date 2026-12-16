@@ -157,32 +157,64 @@ export function resource(media: Media) {
         ':' +
         String(Number(media.episode))
 }
+/** Whether `base` is an http(s) address ending in `/`, as an addon's
+ * address from the environment must be. */
+export function addonAddress(base: string | undefined): base is string {
+  return Boolean(base && /^https?:\/\/[^/?#]+\/(?:[^?#]*\/)?$/.test(base))
+}
+
+/** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
+function until<T>(work: Promise<T>, signal: AbortSignal) {
+  work.catch(() => {})
+  return new Promise<T>((done, fail) => {
+    const stop = () => fail(new AddonFailure('addon_unavailable'))
+    if (signal.aborted) stop()
+    signal.addEventListener('abort', stop, { once: true })
+    work.then(done, fail).finally(() => {
+      signal.removeEventListener('abort', stop)
+    })
+  })
+}
+
+export type AddonOptions = {
+  /** How long resolution waits for the answer, in milliseconds: 8 s unless
+   * given. Slower is a failure. */
+  timeout?: number
+  /** Headers of every request. */
+  headers?: Record<string, string>
+  /** For an addon that drops a search when its client hangs up: how long,
+   * in milliseconds, the request goes on after resolution stopped waiting
+   * for it, so the addon finishes the search and has the title the next
+   * time. Without it, the request ends with the wait. */
+  finish?: number
+}
+
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
  * It sees only the catalog id: no key ever reaches it. Any failure, a slow
- * answer or a throttle included, is an `AddonFailure` of this addon alone.
- * An answer slower than `timeout` milliseconds (8 s unless given) is slow. */
+ * answer or a throttle included, is an `AddonFailure` of this addon alone. */
 export function stremioAddon(
   name: string,
   base: string,
-  { timeout = 8000 }: { timeout?: number } = {},
+  { timeout = 8000, headers, finish }: AddonOptions = {},
 ): Addon {
+  async function ask(url: string, signal: AbortSignal) {
+    const reply = await fetch(url, { redirect: 'error', headers, signal })
+    if (reply.status === 429) throw new AddonFailure('addon_throttled')
+    if (!reply.ok) throw new AddonFailure('addon_unavailable')
+    const data: unknown = await reply.json()
+    if (!record(data) || !Array.isArray(data.streams))
+      throw new AddonFailure('addon_unavailable')
+    return data.streams.slice(0, 100).flatMap(parse)
+  }
   return {
     name,
     async streams(media, signal) {
+      const url = base + 'stream/' + resource(media) + '.json'
+      const wait = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
       try {
-        const reply = await fetch(
-          base + 'stream/' + resource(media) + '.json',
-          {
-            redirect: 'error',
-            signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
-          },
-        )
-        if (reply.status === 429) throw new AddonFailure('addon_throttled')
-        if (!reply.ok) throw new AddonFailure('addon_unavailable')
-        const data: unknown = await reply.json()
-        if (!record(data) || !Array.isArray(data.streams))
-          throw new AddonFailure('addon_unavailable')
-        return data.streams.slice(0, 100).flatMap(parse)
+        return await (finish === undefined
+          ? ask(url, wait)
+          : until(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {
         throw error instanceof AddonFailure
           ? error

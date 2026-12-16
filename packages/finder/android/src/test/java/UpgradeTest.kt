@@ -15,6 +15,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class UpgradeTest {
+    @Test fun theDeviceKeepsOnlyAnOfferedMaximumQualityAndTheRestOfItsSetting() {
+        val app = RuntimeEnvironment.getApplication()
+        val key = KeyGenerator.getInstance("AES").generateKey()
+        fun open() = FinderStore(app) { key }
+        assertEquals(2160, open().quality().maxResolution)
+        open().saveMaxResolution(720)
+        assertEquals(FinderQualityPreference(720, true, 0.0), open().quality())
+        open().saveMaxResolution(999)
+        assertEquals(720, open().quality().maxResolution)
+    }
+
     @Test fun signInKeepsTheGrantAcrossRestartsAndOutOfTheBridgeResponse() {
         val app = RuntimeEnvironment.getApplication()
         val key = KeyGenerator.getInstance("AES").generateKey()

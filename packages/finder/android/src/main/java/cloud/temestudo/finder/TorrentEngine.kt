@@ -43,7 +43,7 @@ internal class EngineUnavailable(cause: Throwable? = null) : IOException("Torren
 internal class TorrentUnavailable(message: String) : IOException(message)
 
 /**
- * The torrents this device plays without debrid (#1937). Media3 or MediaPlayer reads
+ * The torrents this device plays without debrid (#1937). Media3 reads
  * `http://127.0.0.1:<port>/<infoHash>/<fileIdx>` from the engine, which downloads the pieces
  * the player asks for and uploads to the swarm while the torrent is open, as Stremio's server
  * does. Closing the last open torrent stops the engine: nothing seeds after playback, and its

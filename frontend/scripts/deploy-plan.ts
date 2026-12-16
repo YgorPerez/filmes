@@ -95,10 +95,44 @@ export const ADDONS = {
   },
   /** CPU weight against the default 1024 of every other container. */
   cpuShares: 256,
+  /** MediaFusion (#1934): the app asks it beside Comet, with Postgres and
+   * Redis on the owner's free Supabase (or Neon) and Upstash, never on the
+   * VPS. Only its API runs: it searches inside each request, so the
+   * background worker and its browser pool stay out. Idle it holds about
+   * 10 MB, and about 80 MB during a cold search (measured on 2026-12-16). */
+  mediafusion: {
+    container: 'filmes-mediafusion',
+    image:
+      'mhdzumair/mediafusion@sha256:3126227450f91519cab21e0fc543b2186bf2f9097d4b4de20429097647dc27d6',
+    memory: '256m',
+    withSwap: '384m',
+    cpus: '0.5',
+    /** The address the app asks (`FILMES_MEDIAFUSION_URL`). */
+    url: 'http://filmes-mediafusion:8000/',
+  },
   /** The public torrent indexers Prowlarr starts with, by its definition
    * names; the ones Cloudflare blocks without FlareSolverr are left out. */
   indexerNames: ['yts', 'thepiratebay', 'Knaben', 'limetorrents'],
 } as const
+
+/** MediaFusion's databases, on the owner's own accounts: a Postgres URL
+ * and a Redis URL (`rediss://` on Upstash). */
+export type MediaFusionStores = { postgres: string; redis: string }
+
+const POSTGRES_URL = /^postgres(?:ql)?:\/\/[^\s'"\\]+$/
+const REDIS_URL = /^rediss?:\/\/[^\s'"\\]+$/
+
+/** Which of MediaFusion's URLs is wrong, by its variable's name, never its
+ * value; none when both are right. */
+export function mediafusionStoresProblem({
+  postgres,
+  redis,
+}: MediaFusionStores) {
+  if (!POSTGRES_URL.test(postgres))
+    return 'FILMES_MEDIAFUSION_POSTGRES_URL is not a postgresql:// URL.'
+  if (!REDIS_URL.test(redis))
+    return 'FILMES_MEDIAFUSION_REDIS_URL is not a redis:// or rediss:// URL.'
+}
 
 /** The host configuration that comes from `../nginx/` on each deploy: the
  * name in the repository and the path on the VPS. */
@@ -286,14 +320,39 @@ mv -f ${APP_ENV}.new ${APP_ENV}`
 const APP_ORIGIN = `https://${APP.host}`
 
 /** The volume, users.sqlite's place in it and the app's address, in
- * `app.env`. */
-function volumeStep(paths: VpsPaths) {
+ * `app.env`; MediaFusion's databases, when the deploy brings them, and its
+ * address for the app while the VPS has them. */
+function volumeStep(paths: VpsPaths, stores?: MediaFusionStores) {
   return String.raw`${ensureVolume(paths)}${setAppEnv({
     APP_ORIGIN,
     FILMES_USERS_DB: USERS_DB,
     FILMES_COMET_URL: ADDONS.comet.url,
   })}
 echo "users.sqlite is ${USERS_DB}; the app is ${APP_ORIGIN}."
+${mediafusionStores(paths, stores)}`
+}
+
+/** MediaFusion's URLs in a file only root reads, written when the deploy
+ * brings them and kept when it does not; the app asks our MediaFusion while
+ * the file is there, and the public one when it is not. The URLs reach the
+ * VPS inside the script, through ssh's stdin, never on a command line. */
+function mediafusionStores(paths: VpsPaths, stores?: MediaFusionStores) {
+  const file = `${paths.folder}/${ADDONS.folder}/mediafusion.stores`
+  const write = stores
+    ? String.raw`( umask 077; cat > "${file}.new" <<'FILMES_MEDIAFUSION'
+POSTGRES_URI=${stores.postgres}
+REDIS_URL=${stores.redis}
+FILMES_MEDIAFUSION
+)
+mv -f "${file}.new" "${file}"
+`
+    : ''
+  return String.raw`install -d -m 700 ${paths.folder}/${ADDONS.folder}
+${write}if [ -s "${file}" ]; then
+${setAppEnv({ FILMES_MEDIAFUSION_URL: ADDONS.mediafusion.url })}
+else
+${setAppEnv({}, ['FILMES_MEDIAFUSION_URL'])}
+fi
 `
 }
 
@@ -814,6 +873,64 @@ echo "Comet answers the app at ${comet.url}; Prowlarr's page is on 127.0.0.1:${p
 `
 }
 
+/** Our MediaFusion, after the swap and before Comet: it never fails the
+ * deploy, and without its databases it is stopped and the app asks the
+ * public one. Its secret key is made once, in a file only root reads; the
+ * env file joins it to the URLs and MediaFusion's settings: live search
+ * without Torrentio (the app asks Torrentio itself), no usenet, no
+ * scheduler (no worker runs) and no watchdog pinging debrid services, and
+ * few database connections, closed when idle. The container is replaced
+ * only when its image, flags or env file changed. Nothing here prints the
+ * URLs, the key or the container's log. */
+function mediafusionStep(paths: VpsPaths) {
+  const { mediafusion, network, cpuShares } = ADDONS
+  const name = mediafusion.container
+  return String.raw`ADDONS=${paths.folder}/${ADDONS.folder}
+install -d -m 700 "$ADDONS"
+if [ ! -s "$ADDONS/mediafusion.stores" ]; then
+  if docker inspect ${name} >/dev/null 2>&1; then docker rm -f ${name} >/dev/null || true; rm -f "$ADDONS/${name}.spec"; fi
+  echo "Warning: MediaFusion is off: the deploy has no FILMES_MEDIAFUSION_POSTGRES_URL and FILMES_MEDIAFUSION_REDIS_URL (frontend/scripts/mediafusion-wizard.sh). The app asks the public one."
+  exit 0
+fi
+mediafusion() {
+  if [ ! -s "$ADDONS/mediafusion.key" ]; then
+    ( umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$ADDONS/mediafusion.key" ) || return 1
+  fi
+  ( umask 077
+    { cat "$ADDONS/mediafusion.stores"
+      printf 'SECRET_KEY=%s\n' "$(cat "$ADDONS/mediafusion.key")"
+      printf '%s\n' TZ=America/Sao_Paulo HOST_URL=${mediafusion.url.slice(0, -1)} IS_PUBLIC_INSTANCE=true \
+        IS_SCRAP_FROM_TORRENTIO=false IS_SCRAP_FROM_PUBLIC_USENET_INDEXERS=false ENABLE_RATE_LIMIT=false \
+        DISABLE_ALL_SCHEDULER=true EGRESS_WATCHDOG_ENABLED=false \
+        DB_POOL_SIZE=4 DB_POOL_MIN=0 DB_IDLE_TIMEOUT_SECS=120 REDIS_MAX_CONNECTIONS=8
+    } > "$ADDONS/mediafusion.env" ) || return 1
+  docker network inspect ${network} >/dev/null 2>&1 || docker network create ${network} >/dev/null || return 1
+  docker image inspect ${mediafusion.image} >/dev/null 2>&1 || docker pull -q ${mediafusion.image} >/dev/null || return 1
+  local SPEC
+  set -- --restart unless-stopped --cpu-shares ${cpuShares} --security-opt no-new-privileges \
+    --log-opt max-size=10m --log-opt max-file=3 --init --read-only --tmpfs /tmp:size=64m --cap-drop ALL \
+    --memory ${mediafusion.memory} --memory-swap ${mediafusion.withSwap} --cpus ${mediafusion.cpus} \
+    --network ${network} ${mediafusion.image}
+  SPEC="$* $(sha256sum < "$ADDONS/mediafusion.env")"
+  if ! docker inspect ${name} >/dev/null 2>&1 || [ "$(cat "$ADDONS/${name}.spec" 2>/dev/null)" != "$SPEC" ]; then
+    docker rm -f ${name} >/dev/null 2>&1 || true
+    docker run -d --name ${name} --env-file "$ADDONS/mediafusion.env" "$@" >/dev/null || return 1
+    printf '%s' "$SPEC" > "$ADDONS/${name}.spec"
+    echo "MediaFusion started."
+  fi
+  for i in $(seq 1 90); do
+    if docker exec ${name} curl -fs -o /dev/null http://localhost:8000/health; then
+      echo "MediaFusion answers the app at ${mediafusion.url}."
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+mediafusion || echo "Warning: MediaFusion did not start or does not answer (docker logs ${name} on the VPS). The app is live; it gives up on MediaFusion after a few seconds and lists the other addons' torrents."
+`
+}
+
 /** A deploy step: a script on the VPS, which the log times by name. */
 export type Step = {
   name: string
@@ -832,18 +949,24 @@ function checkSha(sha: string) {
 /** Publishing the image `deploy.yml` pushed: the upload of the host
  * configuration, the pull, the volume, filmes-dados when its remote and key
  * are given, the swap, which installs the host configuration along with
- * it, and the addons (Comet and Prowlarr). The database stays the live one. */
+ * it, and the addons (MediaFusion, then Comet and Prowlarr). The database
+ * stays the live one. */
 export function publishPlan({
   sha,
   dataRepo: data,
+  mediafusion,
   paths = ON_VPS,
 }: {
   sha: string
   dataRepo?: DataRepo
+  /** MediaFusion's databases; without them the VPS keeps the ones it has. */
+  mediafusion?: MediaFusionStores
   paths?: VpsPaths
 }): Step[] {
   checkSha(sha)
   if (data) checkDataRepo(data)
+  const problem = mediafusion && mediafusionStoresProblem(mediafusion)
+  if (problem) throw new Error(problem)
   return [
     {
       name: 'Upload',
@@ -851,7 +974,7 @@ export function publishPlan({
       script: 'rm -rf upload && mkdir -p upload',
     },
     { name: 'Pull', script: pullImage(sha) },
-    { name: 'Volume', script: volumeStep(paths) },
+    { name: 'Volume', script: volumeStep(paths, mediafusion) },
     ...(data ? [{ name: 'Data repo', script: dataRepo(data, paths) }] : []),
     {
       name: 'Swap',
@@ -865,6 +988,7 @@ export function publishPlan({
         paths,
       ),
     },
+    { name: 'MediaFusion', script: `${LOCK}\n${mediafusionStep(paths)}` },
     { name: 'Addons', script: addonsStep(paths) },
   ]
 }

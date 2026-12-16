@@ -13,6 +13,7 @@ import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body, accent } from './cinema'
 import { Choice, Credential, label } from './access'
+import { PinSettings, PlaybackSettings } from './settings-screens'
 
 type Command = Record<string, unknown>
 type Props = {
@@ -92,7 +93,7 @@ export function Manage({
     <>
       <Text accessibilityRole="header" style={heading}>
         {personal
-          ? 'Minha Conta · @' + personal
+          ? 'Perfil · @' + personal
           : (data?.name ?? 'Administrar a Casa')}
       </Text>
       {message !== '' && (
@@ -125,22 +126,33 @@ export function Manage({
           </Choice>
         </>
       ) : (
-        <Text style={body}>
-          Acesso temporário · até 5 minutos sem salvar. Para mudar o PIN, use
-          seu aparelho pessoal.
-        </Text>
+        <Text style={body}>Acesso temporário · até 5 minutos sem salvar.</Text>
       )}
       <Choice quiet onPress={hooks.exit}>
         <Text style={{ ...label, color: accent }}>Sair da administração</Text>
       </Choice>
       {data &&
         ('person' in data ? (
-          <AccountAdministration
-            person={data.person}
-            open={data.public}
-            showHistory={data.showHistory}
-            save={(command) => void change(command)}
-          />
+          <>
+            <PlaybackSettings
+              key={JSON.stringify(data.playback)}
+              person={data.person}
+              playback={data.playback}
+              save={(command) => void change(command)}
+            />
+            <PinSettings
+              person={data.person}
+              pin={data.pin}
+              television={television}
+              save={(command) => void change(command)}
+            />
+            <AccountAdministration
+              person={data.person}
+              open={data.public}
+              showHistory={data.showHistory}
+              save={(command) => void change(command)}
+            />
+          </>
         ) : (
           <Settings
             data={data}

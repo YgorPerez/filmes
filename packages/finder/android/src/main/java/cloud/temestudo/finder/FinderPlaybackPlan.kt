@@ -47,24 +47,3 @@ data class FinderPlaybackPlan(
         private fun playerLanguage(code: String) = code.trim().lowercase()
     }
 }
-
-/** MediaPlayer reports both ISO 639-1 and ISO 639-2 language tags. */
-fun FinderPlaybackPlan.applyTo(media: android.media.MediaPlayer) {
-    val tracks = media.trackInfo
-    fun find(type: Int, code: String): Int? {
-        val locale = java.util.Locale.forLanguageTag(code)
-        val languages = listOf(code, locale.language, runCatching { locale.getISO3Language() }.getOrNull())
-        val available = tracks.indices.filter { tracks[it].trackType == type }
-        return languages.firstNotNullOfOrNull { language ->
-            available.firstOrNull { tracks[it].language.equals(language, ignoreCase = true) }
-        }
-    }
-    val audio = android.media.MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO
-    val spoken = find(audio, audioLanguage) ?: find(audio, fallbackAudioLanguage)
-    if (spoken != null) media.selectTrack(spoken)
-    val selected = spoken ?: media.getSelectedTrack(audio)
-    if (subtitlesOnlyWhenAudioDiffers && selected == find(audio, subtitleLanguage)) return
-    val subtitle = find(android.media.MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE, subtitleLanguage)
-        ?: find(android.media.MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT, subtitleLanguage)
-    if (subtitle != null) media.selectTrack(subtitle)
-}
