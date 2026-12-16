@@ -194,6 +194,17 @@ class FinderRequestsTest {
         }
     }
 
+    @Test fun positionRejectsStaleRevisionsWithoutRevokingTheGrant() {
+        for (status in listOf(400, 401, 403, 410, 503)) {
+            store.pair(token)
+            fixture(status, "/api/tv/posicao") { api ->
+                assertThrows(IllegalStateException::class.java) { api.position(token, JSONObject()) }
+            }
+            assertEquals(if (status == 401 || status == 410) null else token, store.deviceToken())
+            store.signOut()
+        }
+    }
+
     @Test fun episodeListingRejectsOnlyInvalidGrants() {
         for (status in listOf(401, 410, 503)) {
             store.pair(token)

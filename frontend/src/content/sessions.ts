@@ -64,15 +64,16 @@ export const readHomeLanding = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const [{ appHome }, { appShows }] = await Promise.all([
+    const [{ appHome }, { appShows, appUnfinishedFilms }] = await Promise.all([
       import('#/platform/sessions'),
       import('#/platform/film-page'),
     ])
-    const [home, shows] = await Promise.all([
+    const [home, shows, unfinished] = await Promise.all([
       appHome(context.owner),
       appShows(context.owner.person),
+      appUnfinishedFilms(context.owner.person),
     ])
-    return { home, shows }
+    return { home, shows, unfinished }
   })
 
 /** Her open Sessões from before today, which Nova Sessão asks about

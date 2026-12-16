@@ -127,7 +127,11 @@ export type Source = { url: string; next: number; sources: number[] }
 class NoSource extends Error {}
 
 async function post(
-  { household, film, episode }: FilmPlayerProps,
+  {
+    household,
+    film,
+    episode,
+  }: Pick<FilmPlayerProps, 'household' | 'film' | 'episode'>,
   action: string,
   data: object,
 ) {
@@ -164,7 +168,53 @@ export async function reportViewing(
   return (await response.json()) as { watched: string }
 }
 
-function useSource(props: FilmPlayerProps, remember: () => void) {
+type Checkpoint = { position: number; revisions: number[]; completed?: boolean }
+
+function useCheckpoint(props: FilmPlayerProps) {
+  const { person, film, household } = props
+  const position = useRef(props.position / 1000)
+  const checkpoint = useRef<Promise<Checkpoint> | undefined>(undefined)
+  async function restore() {
+    if (props.episode || checkpoint.current) return
+    const saved = await post(props, 'posicao', { person })
+    const current = (await saved.json()) as Checkpoint
+    position.current = current.position / 1000
+    checkpoint.current = Promise.resolve(current)
+  }
+  const save = useCallback(
+    (video: HTMLVideoElement) => {
+      if (!video.readyState || video.error || video.seeking) return
+      const completed = video.ended || watched(video)
+      const ms = completed ? 0 : Math.round(video.currentTime * 1000)
+      checkpoint.current = checkpoint.current?.then(async (previous) => {
+        if (previous.position === ms && (!completed || previous.completed))
+          return previous
+        try {
+          const response = await post({ household, film }, 'posicao', {
+            person,
+            position: ms,
+            revisions: previous.revisions,
+          })
+          return { ...((await response.json()) as Checkpoint), completed }
+        } catch {
+          // Retry the next sample only against the last acknowledged revisions.
+          return previous
+        }
+      })
+    },
+    [film, household, person],
+  )
+  function rememberPosition(video: HTMLVideoElement) {
+    position.current = video.currentTime
+  }
+  return { position, restore, save, rememberPosition }
+}
+
+function useSource(
+  props: FilmPlayerProps,
+  restore: () => Promise<void>,
+  remember: () => void,
+) {
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<{
     mediaFailed: boolean
@@ -184,6 +234,7 @@ function useSource(props: FilmPlayerProps, remember: () => void) {
         sources: true,
       })
       const next = (await response.json()) as Source
+      await restore()
       remember()
       setSource(next)
     } catch (error) {
@@ -210,29 +261,28 @@ export function usePlayer(
   props: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
 ) {
-  const position = useRef(props.position / 1000)
+  const { position, restore, save, rememberPosition } = useCheckpoint(props)
   const current = useRef<HTMLVideoElement | null>(null)
   const selection = useRef<Selection>({})
   const resume = useRef(true)
-  const { profile, person } = props
-  const controls = useSource(props, () => {
+  const { profile } = props
+  const controls = useSource(props, restore, () => {
     const video = current.current
     if (video?.readyState && !video.error) {
-      position.current = video.currentTime
+      rememberPosition(video)
       resume.current = !video.paused
       rememberTracks(video, selection.current)
     }
   })
-  function save(video: HTMLVideoElement) {
+  function pause(video: HTMLVideoElement) {
     if (!video.readyState || video.error) return
     resume.current = !video.paused
-    position.current = video.currentTime
-    if (props.episode) return
-    const ms = video.ended ? 0 : Math.round(video.currentTime * 1000)
-    void post(props, 'posicao', { person, position: ms }).catch(() => undefined)
+    rememberPosition(video)
+    save(video)
   }
   function track(video: HTMLVideoElement) {
-    if (video.readyState) position.current = video.currentTime
+    if (video.readyState) rememberPosition(video)
+    if (watched(video)) save(video)
     progress(video)
   }
   const attach = useCallback(
@@ -240,12 +290,18 @@ export function usePlayer(
       current.current = video
       if (!video) return
       const detach = playbackTracks(video, profile, selection.current)
+      const exit = () => save(video)
+      window.addEventListener('beforeunload', exit)
+      window.addEventListener('pagehide', exit)
       return () => {
+        window.removeEventListener('beforeunload', exit)
+        window.removeEventListener('pagehide', exit)
+        exit()
         current.current = null
         detach()
       }
     },
-    [profile],
+    [profile, save],
   )
   return {
     ...controls,
@@ -255,7 +311,7 @@ export function usePlayer(
       resume.current = true
     },
     track,
-    save,
+    save: pause,
     attach,
   }
 }

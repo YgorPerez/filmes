@@ -48,6 +48,7 @@ export type ShelfData = {
   series?: readonly Film[]
   title: string
   films: readonly Film[]
+  unfinished?: readonly (Film & { position: number })[]
 }
 
 export function discoveryViewers(
@@ -69,7 +70,8 @@ export function afterViewing<
 >(screen: T, id: string) {
   const film = (screen.search?.films ?? screen.shelf.films).find(
     (item) => item.id === id,
-  ) ?? { id, title: id }
+  ) ??
+    screen.shelf.unfinished?.find((item) => item.id === id) ?? { id, title: id }
   return { ...screen, film }
 }
 
@@ -290,15 +292,21 @@ export function finderClient(request: Request) {
       return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
     },
     async shelf(person: string) {
-      const { shelves } = (await request('prateleiras', { person })) as {
+      const { shelves, unfinished } = (await request('prateleiras', {
+        person,
+      })) as {
         shelves: ShelfData[]
+        unfinished?: ShelfData['unfinished']
       }
-      const first = shelves.find((row) => row.films.length > 0)
+      const shelf = shelves.find((row) => row.films.length > 0)
       const series = shelves.find((row) => row.films[0]?.kind === 'show')
-      if (!first) return null
-      return series && first !== series
-        ? { ...first, series: series.films }
-        : first
+      if (!shelf && !unfinished?.length) return null
+      return {
+        title: shelf?.title ?? '',
+        films: shelf?.films ?? [],
+        ...(series && series !== shelf && { series: series.films }),
+        ...(unfinished && { unfinished }),
+      }
     },
   }
 }
@@ -314,16 +322,16 @@ export function phoneAction(
   state: PhonePlayback | undefined,
   person: string,
   film: string,
+  unfinished?: ShelfData['unfinished'],
 ) {
-  if (
-    !state ||
-    state.person !== person ||
-    state.film !== film ||
-    !state.position
-  )
-    return 'Assistir neste celular'
-  const quality = state.resolution ? ' · ' + state.resolution + 'p' : ''
-  return 'Continuar de ' + clockText(state.position) + quality
+  const local =
+    state?.person === person && state.film === film ? state : undefined
+  const position = unfinished
+    ? unfinished.find((item) => item.id === film)?.position
+    : local?.position
+  if (!position) return 'Assistir neste celular'
+  const quality = local?.resolution ? ' · ' + local.resolution + 'p' : ''
+  return 'Continuar de ' + clockText(position) + quality
 }
 
 export function screenNavigation() {
