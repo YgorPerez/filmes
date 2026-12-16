@@ -1142,4 +1142,14 @@ async function closeGroupFilm(
       })
       .toBe(31000)
   }
+  // Both browser reads use the stored chooser. Verify each viewer independently.
+  const { deviceToken } = await engineRun((engine) =>
+    engine.run(pairTv(household), { owner: 'bruno' }),
+  )
+  for (const viewer of ['iara', 'teo']) {
+    const saved = await engineRun((engine) =>
+      engine.run(tvPosition(deviceToken, [viewer], film)),
+    )
+    expect(saved.position).toBe(31000)
+  }
 }
