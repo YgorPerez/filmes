@@ -156,8 +156,23 @@ func TestStatusTellsTheSiteTheServiceIsHere(t *testing.T) {
 		t.Fatalf("engine down: %d", w.Code)
 	}
 	engine = engineStub(t)
-	if s := read(); !s.Ready {
+	if s := read(); !s.Ready || s.Remux {
 		t.Fatalf("%+v", s)
+	}
+	// With ffmpeg beside it, the site sends it what a browser cannot open.
+	g.Remux = true
+	if s := read(); !s.Remux {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestTheSiteMayEndARemuxSession(t *testing.T) {
+	w := request(gate(engineStub(t)), "OPTIONS", "/hlsv2/abc", map[string]string{
+		"Origin":                        site,
+		"Access-Control-Request-Method": "DELETE",
+	})
+	if !strings.Contains(w.Header().Get("Access-Control-Allow-Methods"), "DELETE") {
+		t.Fatalf("methods %q", w.Header().Get("Access-Control-Allow-Methods"))
 	}
 }
 

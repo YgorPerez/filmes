@@ -153,7 +153,7 @@ func Install(l Layout, opts InstallOptions) error {
 	if err := os.MkdirAll(l.Data, 0o700); err != nil {
 		return err
 	}
-	for _, name := range []string{filepath.Base(self), engineName()} {
+	for _, name := range installed(from, filepath.Base(self)) {
 		target := filepath.Join(l.Dir, name)
 		if name == filepath.Base(self) {
 			target = l.Service()
@@ -175,6 +175,18 @@ func Install(l Layout, opts InstallOptions) error {
 		_ = cmd.Process.Release()
 	}
 	return nil
+}
+
+// installed are the files Install copies: the service, the engine and, when
+// the build carries them, ffmpeg and ffprobe with their license (#1940).
+func installed(from, self string) []string {
+	names := []string{self, engineName()}
+	for _, name := range append(remuxTools(), "LICENSE-ffmpeg.txt") {
+		if _, err := os.Stat(filepath.Join(from, name)); err == nil {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // Uninstall stops the service and removes what Install made, the data too.

@@ -24,13 +24,19 @@ func TestInstallAndUninstall(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The build's ffmpeg goes along (#1940).
+	ffmpeg := filepath.Join(filepath.Dir(self), "ffmpeg")
+	if err := os.WriteFile(ffmpeg, []byte("ffmpeg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(ffmpeg) })
 	root := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "config"))
 	l := Layout{Dir: filepath.Join(root, "programs"), Data: filepath.Join(root, "data")}
 	if err := Install(l, InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{l.Service(), l.Engine()} {
+	for _, f := range []string{l.Service(), l.Engine(), filepath.Join(l.Dir, "ffmpeg")} {
 		if _, err := os.Stat(f); err != nil {
 			t.Fatal(err)
 		}
