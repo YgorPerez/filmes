@@ -304,7 +304,11 @@ test('the bar and the page start at one edge on every Pessoas screen', async ({
 async function createForm(page: Page) {
   await page.goto('/pessoas')
   await page.getByText('Acrescentar Pessoa', { exact: true }).click()
-  return page.getByRole('form', { name: 'Acrescentar Pessoa' })
+  const form = page.getByRole('form', { name: 'Acrescentar Pessoa' })
+  // The form is inert until React hydrates (#1750), and a `fill` on an
+  // inert field types nothing, so wait for React before any field.
+  await reactHydrated(form)
+  return form
 }
 
 test('the Dono adds a Pessoa, who is a Presente at once', async ({
@@ -319,7 +323,6 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   // A name that is taken comes back refused, in place, with what was
   // typed (#235).
   const form = await createForm(page)
-  await reactHydrated(form)
   await markPage(page)
   await snap(page, info, 'pessoas-criar')
   await form.getByLabel('Nome').fill('Iara')
@@ -391,7 +394,6 @@ test.describe('account and statistics', () => {
   }) => {
     await loginAsBruno(page)
     const form = await createForm(page)
-    await reactHydrated(form)
     await form.getByLabel('Nome').fill('Iara')
     await page.context().clearCookies()
     await form.getByRole('button', { name: 'Acrescentar' }).click()
