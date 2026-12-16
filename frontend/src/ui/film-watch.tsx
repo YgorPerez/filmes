@@ -399,18 +399,29 @@ function SourceActions({
       ) : (
         <SourceChoices player={player} source={source} />
       )}
-      {failure?.torrents ? (
-        <TorrentSources
-          message={failure.message}
-          links={failure.links ?? []}
-          torrents={failure.torrents}
-        />
-      ) : (
-        <>
-          {failure?.links && <PlayerHandoff links={failure.links} />}
-          {failure?.message && <p role="alert">{failure.message}</p>}
-        </>
-      )}
+      {failure && <SourceFailure failure={failure} />}
+    </>
+  )
+}
+
+function SourceFailure({
+  failure,
+}: {
+  failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
+}) {
+  const { links, message, torrents } = failure
+  if (torrents)
+    return (
+      <TorrentSources
+        message={message}
+        links={links ?? []}
+        torrents={torrents}
+      />
+    )
+  return (
+    <>
+      {links && <PlayerHandoff links={links} />}
+      {message && <p role="alert">{message}</p>}
     </>
   )
 }

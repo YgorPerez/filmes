@@ -2955,6 +2955,18 @@ test('Finder TV: the resolver offers only the next authorized episode across sea
   expect(await resolve(last)).not.toHaveProperty('nextEpisode')
 })
 
+/** Torrentio lists one torrent; the other addons are down, and the list
+ * still comes. */
+function addonReply(url: URL) {
+  return url.host === 'torrentio.strem.fun'
+    ? Response.json({
+        streams: [
+          { name: 'Torrentio 1080p', infoHash: 'a'.repeat(40), fileIdx: 1 },
+        ],
+      })
+    : new Response(null, { status: 503 })
+}
+
 function stubRealDebrid(key: string) {
   const calls: string[] = []
   const account = { valid: false }
@@ -2965,17 +2977,10 @@ function stubRealDebrid(key: string) {
     const url = new URL(input)
     calls.push(url.pathname)
     expect(url.href).not.toContain(key)
-    if (url.host === 'torrentio.strem.fun') {
-      addonHeaders = init.headers
-      return Response.json({
-        streams: [
-          { name: 'Torrentio 1080p', infoHash: 'a'.repeat(40), fileIdx: 1 },
-        ],
-      })
+    if (url.host !== 'api.real-debrid.com') {
+      addonHeaders ??= init.headers
+      return addonReply(url)
     }
-    // The other addons are down: the list still comes from Torrentio.
-    if (url.host !== 'api.real-debrid.com')
-      return new Response(null, { status: 503 })
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
     if (url.pathname.endsWith('/torrents')) return Response.json([])
     if (url.pathname.endsWith('/user'))

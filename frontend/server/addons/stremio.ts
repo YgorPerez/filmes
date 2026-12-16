@@ -81,26 +81,27 @@ function seedsOf(text: string) {
   return seeds === undefined ? undefined : Number(seeds)
 }
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
-function parse(value: unknown): Stream[] {
-  if (
-    !record(value) ||
-    typeof value.infoHash !== 'string' ||
-    !/^([a-f0-9]{40})$/i.test(value.infoHash)
-  )
-    return []
-  const index = value.fileIdx
-  if (
-    index !== undefined &&
-    !(typeof index === 'number' && Number.isSafeInteger(index) && index >= 0)
-  )
-    return []
+const validIndex = (index: unknown) =>
+  index === undefined ||
+  (typeof index === 'number' && Number.isSafeInteger(index) && index >= 0)
+/** The infoHash and file index of a torrent stream; none for anything else. */
+function torrentOf(value: unknown) {
+  if (!record(value) || !validIndex(value.fileIdx)) return
+  const hash = value.infoHash
+  if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash)) return
+  return { value, hash, index: value.fileIdx as number | undefined }
+}
+function parse(stream: unknown): Stream[] {
+  const torrent = torrentOf(stream)
+  if (!torrent) return []
+  const { value, index } = torrent
   const filename = fileName(value.behaviorHints)
   const label = text(value.name)
   const about = [text(value.title), text(value.description), filename ?? '']
   const all = [label, ...about].join('\n')
   return [
     {
-      hash: value.infoHash.toLowerCase(),
+      hash: torrent.hash.toLowerCase(),
       index,
       filename,
       resolution: height(label) ?? height(all),
