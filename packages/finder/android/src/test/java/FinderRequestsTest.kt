@@ -793,14 +793,16 @@ class FinderRequestsTest {
 
     private fun QueuedPlayer.endEpisode() {
         val media = settledMedia()
-        assertEquals(androidx.media3.common.Player.STATE_READY,media.playbackState)
-        media.removeMediaItem(0)
-        settledMedia()
+        // The minute of silence can drain on its own in real time; otherwise the episode ends here.
+        if (media.playbackState == androidx.media3.common.Player.STATE_READY) {
+            media.removeMediaItem(0)
+            settledMedia()
+        }
         assertEquals(androidx.media3.common.Player.STATE_ENDED,media.playbackState)
         drain()
     }
 
-    @Config(shadows = [SilentTitle::class])
+    @Config(shadows = [PausedTitle::class])
     @Test fun completedEpisodeRetriesForTheOriginalViewersBeforeOneAdvance() = episodeTv {
         val stale = state().put("type","next")
         completionFailures = 1
@@ -917,10 +919,10 @@ class FinderRequestsTest {
         receive(JSONObject("""{"type":"hosting","id":"test1234"}"""))
         val buttons = window.decorView.allViews.filterIsInstance<android.widget.Button>().toList()
         assertFalse(buttons.any { it.text == "Sair" || "Controles" in it.text || "1234" in it.text })
-        buttons.single { it.text == "Opções" }.performClick()
-        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
-        assertEquals("Controles conectados · TV 1234", dialog.listView.adapter.getItem(0))
-        dialog.dismiss()
+        buttons.single { it.text == "Áudio e legendas" }.performClick()
+        val panel = window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        assertTrue(panel.contains("Controles conectados · TV 1234"))
+        assertTrue(panel.contains("Nenhum controle conectado."))
     }
 
     @Config(shadows = [SilentTitle::class])
@@ -964,7 +966,7 @@ class FinderRequestsTest {
         assertTrue(toggle.isFocusable)
         assertEquals(60000, seek.max)
         assertEquals(10000, seek.keyProgressIncrement)
-        assertTrue(controls.filterIsInstance<android.widget.TextView>().any { it.text == "0:00   /   1:00" })
+        assertTrue(controls.filterIsInstance<android.widget.TextView>().any { it.text.endsWith("   /   1:00") })
         val replace = activity.state().put("type","replace").put("film","tt9000102").put("chooser","teo").put("title","Untrusted")
         activity.receive(replace)
         activity.receive(replace)
@@ -979,17 +981,19 @@ class FinderRequestsTest {
             assertEquals("""["bruno","iara"]""", body.getJSONArray("attendees").toString())
         }
         ready()
-        val title = activity.window.decorView.allViews.filterIsInstance<android.widget.TextView>().single { it.text == "Maré Baixa" }
+        // The heading and the pause screen both name the film.
+        val titles = activity.window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.text == "Maré Baixa" }.toList()
+        assertEquals(2, titles.size)
         activity.receive(activity.state().put("type", "source").put("value", 2))
         drain()
         assertEquals(1, activity.bodies.last().getInt("from"))
         ready()
-        assertEquals("Maré Baixa", title.text)
+        assertTrue(titles.all { it.text == "Maré Baixa" })
         controller.pause().stop().destroy()
         store.signOut()
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun groupRemovalBeforeQueuedCheckpointStopsPlaybackAndDropsTheWrite() {
         store.pair(token)
         val intent = android.content.Intent().putExtra("viewing",

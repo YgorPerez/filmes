@@ -1,0 +1,133 @@
+package cloud.temestudo.finder
+
+import android.app.Activity
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import androidx.core.view.allViews
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.SilenceMediaSource
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class PlayerControlsTest {
+    private fun controls(television: Boolean): PlayerControls {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val controls = PlayerControls(activity, television)
+        controls.attachTransport(Button(activity).apply { text = "−10 s" }, Button(activity),
+            Button(activity).apply { text = "+10 s" })
+        activity.setContentView(controls)
+        return controls
+    }
+
+    private fun PlayerControls.texts() = allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+
+    private fun PlayerControls.button(label: String) =
+        allViews.filterIsInstance<Button>().single { it.isShown && it.text.toString() == label }
+
+    @Test fun pausingShowsTheTitleEpisodeAndSynopsisOverTheFrame() {
+        val controls = controls(false)
+        controls.describe("Maré Baixa", "T1E2 · A Ponte", "2023 · 48 min", "Uma cidade espera a maré voltar.")
+        controls.update(5000, 60000, playing = true, active = true)
+        assertFalse(controls.texts().contains("Uma cidade espera a maré voltar."))
+        controls.update(5000, 60000, playing = false, active = true)
+        val shown = controls.texts()
+        assertTrue(shown.contains("Você está assistindo"))
+        assertTrue(shown.contains("T1E2 · A Ponte"))
+        assertTrue(shown.contains("Uma cidade espera a maré voltar."))
+        assertTrue(shown.contains("0:05   /   1:00"))
+        assertEquals("Reproduzir", controls.toggle.contentDescription)
+    }
+
+    @Test fun playingHidesTheControlsAfterAWhileAndATouchKeepsThemUp() {
+        val controls = controls(false)
+        controls.describe("Maré Baixa", null, null, null)
+        controls.update(0, 60000, playing = true, active = true)
+        assertTrue(controls.shown)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        controls.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        assertTrue(controls.shown)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertFalse(controls.shown)
+        controls.update(1000, 60000, playing = false, active = true)
+        controls.show()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        assertTrue(controls.shown)
+    }
+
+    @Test fun theSidePanelMarksThePickAndBackClosesIt() {
+        val controls = controls(true)
+        var picked = "Português · AC3 5.1"
+        val labels = listOf("Português · AC3 5.1", "Inglês · DTS 5.1")
+        controls.update(0, 60000, playing = true, active = true)
+        controls.openPanel({
+            listOf(PanelSection("audio", "Áudio", labels.map { label -> PanelChoice(label, label == picked) { picked = label } }))
+        }, "audio")
+        assertTrue(controls.panel.isOpen)
+        assertEquals("✓  Português · AC3 5.1", controls.panel.findFocus().let { (it as Button).text.toString() })
+        controls.button("Inglês · DTS 5.1").performClick()
+        assertEquals("Inglês · DTS 5.1", picked)
+        assertTrue(controls.texts().contains("✓  Inglês · DTS 5.1"))
+        assertEquals("Inglês · DTS 5.1, escolhido", controls.button("✓  Inglês · DTS 5.1").contentDescription)
+        assertTrue(controls.back())
+        assertFalse(controls.panel.isOpen)
+        assertTrue(controls.back())
+        assertFalse(controls.shown)
+        assertFalse(controls.back())
+    }
+
+    @Test fun backOnThePhoneLeavesOnceThePanelIsClosed() {
+        val controls = controls(false)
+        controls.update(0, 60000, playing = true, active = true)
+        controls.openPanel({ listOf(PanelSection("audio", "Áudio", note = "O vídeo ainda está abrindo.")) })
+        assertTrue(controls.back())
+        assertFalse(controls.back())
+    }
+
+    @Test fun theSubtitleDelayStepsByATenthAndStaysInBounds() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val playback = TitlePlayback(null)
+        val view = titleView(activity, playback)
+        val media = view.createTitlePlayer(playback)
+        media.setMediaSource(SilenceMediaSource(60_000_000))
+        media.prepare()
+        shadowOf(Looper.getMainLooper()).idle()
+        val delay = PanelStepper(delayLabel(playback.subtitleDelayMs), "−0,1 s", "+0,1 s",
+            { playback.shiftSubtitles(-100) }, { playback.shiftSubtitles(100) })
+        delay.up()
+        delay.up()
+        assertEquals("+0,2 s", delayLabel(playback.subtitleDelayMs))
+        repeat(200) { playback.shiftSubtitles(-100) }
+        assertEquals("−10,0 s", delayLabel(playback.subtitleDelayMs))
+        assertEquals("0,0 s", delayLabel(0))
+        media.release()
+    }
+
+    @Test fun aSourceWithoutSubtitlesSaysSoInThePanel() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val playback = TitlePlayback(null)
+        val media = titleView(activity, playback).createTitlePlayer(playback)
+        media.setMediaSource(SilenceMediaSource(60_000_000))
+        media.prepare()
+        shadowOf(Looper.getMainLooper()).idle()
+        val sections = trackSections(media, playback) {}
+        val subtitles = sections.single { it.key == "subtitles" }
+        assertEquals("Esta fonte não traz legendas.", subtitles.note)
+        assertEquals(listOf("Desligadas"), subtitles.choices.map { it.label })
+        assertTrue(subtitles.choices.single().selected)
+        assertTrue(sections.none { it.key == "delay" })
+        assertEquals(View.GONE, PlayerPanel(activity) {}.visibility)
+        media.release()
+    }
+}

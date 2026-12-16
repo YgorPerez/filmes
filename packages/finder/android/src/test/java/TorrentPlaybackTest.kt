@@ -18,7 +18,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
@@ -77,8 +76,8 @@ class TorrentPlaybackTest {
         val starts = fake.starts
         phone.answer(torrent('a', 1))
         playing('a')
-        screen.allViews.filterIsInstance<Button>().single { it.text.startsWith("Fonte 1") }.performClick()
-        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, 0, 0)
+        screen.allViews.filterIsInstance<Button>().single { it.text == "Fonte 1 · Trocar" }.performClick()
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fonte 2" }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.asked.last().getInt("from"))
         phone.answer(torrent('b', 2))
