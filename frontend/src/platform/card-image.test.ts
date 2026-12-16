@@ -105,7 +105,7 @@ describe('the root', () => {
       match: { context: { origin: 'https://finder.example' }, pathname: '/' },
       matches: [
         { routeId: '__root__', status: 'success', pathname: '/' },
-        { routeId: '/entrar', status: 'success', pathname: '/entrar' },
+        { routeId: '/entrar', status: 'success', pathname: '/entrar/' },
       ],
     })
     const tag = (key: string) =>

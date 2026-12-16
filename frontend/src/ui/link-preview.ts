@@ -88,7 +88,9 @@ export const rootPreview = (origin: string, path: string): readonly Meta[] => [
   { property: 'og:type', content: 'website' },
   { property: 'og:locale', content: 'pt_BR' },
   { property: 'og:site_name', content: SITE.name },
-  { property: 'og:url', content: whole(origin, path) },
+  // An index route's match ends in "/" (`/filme/tt1/`); the page's address
+  // does not.
+  { property: 'og:url', content: whole(origin, path.replace(/(.)\/$/, '$1')) },
   ...cardTags(origin, DEFAULT_CARD, `${SITE.name}: ${SITE.tagline}`),
   { name: 'twitter:card', content: 'summary_large_image' },
 ]
