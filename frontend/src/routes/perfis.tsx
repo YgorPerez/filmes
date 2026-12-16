@@ -85,9 +85,7 @@ function Profiles() {
   const router = useRouter()
   const data = Route.useLoaderData()
   const selected = data?.selected
-  const search = Route.useSearch()
-  const { pessoa, explorar, filme, ajustes } = search
-  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  const { pessoa, explorar, filme } = Route.useSearch()
   return (
     <OutsideShell dark>
       <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
@@ -95,26 +93,7 @@ function Profiles() {
           <SharedLogin />
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-title-m">{data.name}</p>
-              <SettingsMenu
-                current={ajustes}
-                href={(area) => settingsPath(search, area)}
-              />
-            </div>
-            {ajustes === 'perfil' && (
-              <ProfileSettings
-                name={chooser?.name}
-                playback={chooser?.playbackProfile}
-              />
-            )}
-            {ajustes === 'aparelho' && (
-              <DeviceSettings
-                name={data.name}
-                household={data.household}
-                signOut={forgetLastViewers}
-              />
-            )}
+            <Settings data={data} />
             {selected ? (
               <Browser
                 selected={selected}
@@ -144,6 +123,37 @@ function Profiles() {
 }
 
 type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
+
+/** The Casa's name and the avatar menu's two areas (#1952). */
+function Settings({ data }: { data: View }) {
+  const search = Route.useSearch()
+  const { selected } = data
+  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-title-m">{data.name}</p>
+        <SettingsMenu
+          current={search.ajustes}
+          href={(area) => settingsPath(search, area)}
+        />
+      </div>
+      {search.ajustes === 'perfil' && (
+        <ProfileSettings
+          name={chooser?.name}
+          playback={chooser?.playbackProfile}
+        />
+      )}
+      {search.ajustes === 'aparelho' && (
+        <DeviceSettings
+          name={data.name}
+          household={data.household}
+          signOut={forgetLastViewers}
+        />
+      )}
+    </>
+  )
+}
 
 function CasaPlayer({
   household,
