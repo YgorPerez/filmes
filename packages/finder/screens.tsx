@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { ShelfFrame, Identity, Title, Original, Facts } from './platform'
+import { pickerStart, type LastViewers } from './last-viewers'
 
 export type Film = {
   kind?: 'film' | 'show'
@@ -74,23 +75,36 @@ export function HouseholdSignIn({
   )
 }
 
+/** "Quem está assistindo?": the profiles, with this device's last choice
+ * already marked (a group opens with its people and who chose), so one tap
+ * or OK confirms. */
 export function ProfilePicker<T extends { person: string; name: string }>({
   profiles,
+  last,
   choice,
   mode,
   submit,
 }: {
   profiles: readonly T[]
+  last?: LastViewers | null
   choice: (
     profile: T,
     selected: boolean | undefined,
     toggle: () => void,
+    preferred: boolean,
   ) => ReactNode
   mode: (title: string, toggle: () => void, active?: boolean) => ReactNode
-  submit: (title: string, group: T[], chooser: T) => ReactNode
+  submit: (
+    title: string,
+    group: T[],
+    chooser: T,
+    preferred: boolean,
+  ) => ReactNode
 }) {
-  const [ids, setIds] = useState<string[]>()
-  const [who, setWho] = useState<string>()
+  const [start] = useState(() => pickerStart(profiles, last))
+  const [ids, setIds] = useState(start.ids)
+  const [who, setWho] = useState(start.who)
+  const [restored, setRestored] = useState(!!start.ids)
   const group = ids?.flatMap(
     (id) => profiles.find((p) => p.person === id) ?? [],
   )
@@ -102,17 +116,24 @@ export function ProfilePicker<T extends { person: string; name: string }>({
         {profiles.map((profile) => {
           const id = profile.person
           const selected = ids?.includes(id)
-          return choice(profile, selected, () => {
-            if (id === who) setWho(undefined)
-            if (ids)
-              setIds(
-                selected ? ids.filter((item) => item !== id) : [...ids, id],
-              )
-          })
+          return choice(
+            profile,
+            selected,
+            () => {
+              setRestored(false)
+              if (id === who) setWho(undefined)
+              if (ids)
+                setIds(
+                  selected ? ids.filter((item) => item !== id) : [...ids, id],
+                )
+            },
+            !ids && start.focus === id,
+          )
         })}
       </ShelfFrame>
       {profiles.length > 1 &&
         mode(ids ? 'Assistir sozinho' : 'Assistir em grupo', () => {
+          setRestored(false)
           setWho(undefined)
           setIds(ids ? undefined : [])
         })}
@@ -125,14 +146,22 @@ export function ProfilePicker<T extends { person: string; name: string }>({
               <Fragment key={person}>
                 {mode(
                   'Quem escolhe · ' + name,
-                  () => setWho(person),
+                  () => {
+                    setRestored(false)
+                    setWho(person)
+                  },
                   who === person,
                 )}
               </Fragment>
             ))}
           </ShelfFrame>
           {chooser &&
-            submit(`Continuar com ${group.length} pessoas`, group, chooser)}
+            submit(
+              `Continuar com ${group.length} pessoas`,
+              group,
+              chooser,
+              restored,
+            )}
         </>
       )}
     </>

@@ -17,6 +17,9 @@ export type Stream = {
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
   audio: string[]
+  /** The announce URLs the addon listed, which spare the device the wait
+   * for peers through the DHT alone. */
+  trackers?: string[]
 }
 export type Addon = {
   name: string
@@ -91,6 +94,37 @@ function torrentOf(value: unknown) {
   if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash)) return
   return { value, hash, index: value.fileIdx as number | undefined }
 }
+/** At most 30 trackers a torrent; a device announces to each one. */
+export const MAX_TRACKERS = 30
+/** A literal address a public tracker never has: IPv6, loopback, private,
+ * link-local, carrier-grade NAT, unspecified or a `.localhost` name. */
+const local =
+  /^\[|\.localhost$|^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
+/** A public tracker's announce URL (UDP or HTTP, a dotted host, no
+ * credential); anything else, a stray `dht:` entry included, is not one. */
+function trackerUrl(value: string) {
+  const url = value.length <= 200 ? URL.parse(value) : null
+  const fine =
+    url !== null &&
+    /^(?:udp|https?):$/.test(url.protocol) &&
+    !url.username &&
+    !url.password &&
+    url.hostname.includes('.') &&
+    !local.test(url.hostname)
+  return fine ? url.href : undefined
+}
+/** The trackers of a Stremio stream's `sources` (`tracker:<announce URL>`). */
+function trackersOf(sources: unknown) {
+  if (!Array.isArray(sources)) return
+  const found = new Set<string>()
+  for (const source of sources) {
+    if (typeof source !== 'string' || !source.startsWith('tracker:')) continue
+    const url = trackerUrl(source.slice('tracker:'.length))
+    if (url) found.add(url)
+    if (found.size === MAX_TRACKERS) break
+  }
+  return found.size ? [...found] : undefined
+}
 function parse(stream: unknown): Stream[] {
   const torrent = torrentOf(stream)
   if (!torrent) return []
@@ -107,6 +141,7 @@ function parse(stream: unknown): Stream[] {
       resolution: height(label) ?? height(all),
       seeds: seedsOf(all),
       audio: audioOf(all),
+      trackers: trackersOf(value.sources),
     },
   ]
 }
@@ -122,27 +157,64 @@ export function resource(media: Media) {
         ':' +
         String(Number(media.episode))
 }
+/** Whether `base` is an http(s) address ending in `/`, as an addon's
+ * address from the environment must be. */
+export function addonAddress(base: string | undefined): base is string {
+  return Boolean(base && /^https?:\/\/[^/?#]+\/(?:[^?#]*\/)?$/.test(base))
+}
+
+/** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
+function until<T>(work: Promise<T>, signal: AbortSignal) {
+  work.catch(() => {})
+  return new Promise<T>((done, fail) => {
+    const stop = () => fail(new AddonFailure('addon_unavailable'))
+    if (signal.aborted) stop()
+    signal.addEventListener('abort', stop, { once: true })
+    work.then(done, fail).finally(() => {
+      signal.removeEventListener('abort', stop)
+    })
+  })
+}
+
+export type AddonOptions = {
+  /** How long resolution waits for the answer, in milliseconds: 8 s unless
+   * given. Slower is a failure. */
+  timeout?: number
+  /** Headers of every request. */
+  headers?: Record<string, string>
+  /** For an addon that drops a search when its client hangs up: how long,
+   * in milliseconds, the request goes on after resolution stopped waiting
+   * for it, so the addon finishes the search and has the title the next
+   * time. Without it, the request ends with the wait. */
+  finish?: number
+}
+
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
  * It sees only the catalog id: no key ever reaches it. Any failure, a slow
  * answer or a throttle included, is an `AddonFailure` of this addon alone. */
-export function stremioAddon(name: string, base: string): Addon {
+export function stremioAddon(
+  name: string,
+  base: string,
+  { timeout = 8000, headers, finish }: AddonOptions = {},
+): Addon {
+  async function ask(url: string, signal: AbortSignal) {
+    const reply = await fetch(url, { redirect: 'error', headers, signal })
+    if (reply.status === 429) throw new AddonFailure('addon_throttled')
+    if (!reply.ok) throw new AddonFailure('addon_unavailable')
+    const data: unknown = await reply.json()
+    if (!record(data) || !Array.isArray(data.streams))
+      throw new AddonFailure('addon_unavailable')
+    return data.streams.slice(0, 100).flatMap(parse)
+  }
   return {
     name,
     async streams(media, signal) {
+      const url = base + 'stream/' + resource(media) + '.json'
+      const wait = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
       try {
-        const reply = await fetch(
-          base + 'stream/' + resource(media) + '.json',
-          {
-            redirect: 'error',
-            signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-          },
-        )
-        if (reply.status === 429) throw new AddonFailure('addon_throttled')
-        if (!reply.ok) throw new AddonFailure('addon_unavailable')
-        const data: unknown = await reply.json()
-        if (!record(data) || !Array.isArray(data.streams))
-          throw new AddonFailure('addon_unavailable')
-        return data.streams.slice(0, 100).flatMap(parse)
+        return await (finish === undefined
+          ? ask(url, wait)
+          : until(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {
         throw error instanceof AddonFailure
           ? error

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { theme } from './theme'
 import { ink, body, heading, surface, actionColor, accent } from './cinema'
 import {
+  Image,
   Pressable,
   Text,
   TextInput,
@@ -10,6 +11,44 @@ import {
 } from 'react-native'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import type { Profile } from './client'
+import type { LastViewers } from './last-viewers'
+
+/** The person's picture where she chose one (#1951), else her initial on a
+ * colour. */
+function ProfileAvatar({
+  profile,
+  size,
+}: {
+  profile: Pick<Profile, 'name' | 'avatar'>
+  size: number
+}) {
+  const round = { width: size, height: size, borderRadius: size / 2 }
+  const image = profile.avatar?.image
+  if (image)
+    return (
+      <Image
+        accessible={false}
+        source={{ uri: image }}
+        style={{ ...round, alignSelf: 'center' }}
+      />
+    )
+  return (
+    <Text
+      accessible={false}
+      style={{
+        ...ink,
+        ...round,
+        alignSelf: 'center',
+        textAlign: 'center',
+        fontSize: size / 2,
+        lineHeight: size,
+        backgroundColor: theme.color.lifted,
+      }}
+    >
+      {profile.avatar?.initial ?? profile.name.slice(0, 1).toUpperCase()}
+    </Text>
+  )
+}
 
 export function Choice({
   onPress,
@@ -249,11 +288,13 @@ export function Viewers({
   unlock,
   television,
   profiles,
+  last,
   choose,
 }: {
   unlock: (person: string, pin: string) => Promise<void>
   television: boolean
   profiles: Profile[]
+  last?: LastViewers
   choose: (viewers: Profile[], chooser: Profile) => void
 }) {
   const [pending, setPending] = useState<{
@@ -288,7 +329,8 @@ export function Viewers({
   return (
     <ProfilePicker
       profiles={profiles}
-      choice={(profile, selected, toggle) => (
+      last={last}
+      choice={(profile, selected, toggle, preferred) => (
         <Choice
           key={profile.person}
           width={
@@ -296,31 +338,16 @@ export function Viewers({
               ? 136
               : Math.min(152, Math.max(105 * fontScale, (width - 66) / 3))
           }
-          selected={selected}
+          selected={selected ?? preferred}
           accessibilityLabel={
             profile.name + (profile.locked ? ', protegido por PIN' : '')
           }
-          preferred={profile === profiles[0]}
+          preferred={preferred}
           onPress={
             selected === undefined ? () => start([profile], profile) : toggle
           }
         >
-          <Text
-            accessible={false}
-            style={{
-              ...ink,
-              alignSelf: 'center',
-              textAlign: 'center',
-              fontSize: 28,
-              backgroundColor: theme.color.lifted,
-              minHeight: 56,
-              width: 56,
-              lineHeight: 56,
-              borderRadius: 28,
-            }}
-          >
-            {profile.name.slice(0, 1).toUpperCase()}
-          </Text>
+          <ProfileAvatar profile={profile} size={56} />
           <Text numberOfLines={2} style={{ ...label, textAlign: 'center' }}>
             {profile.name}
             {profile.locked ? ' · PIN' : ''}
@@ -347,8 +374,12 @@ export function Viewers({
           </Text>
         </Choice>
       )}
-      submit={(title, group, chooser) => (
-        <Choice primary onPress={() => start(group, chooser)}>
+      submit={(title, group, chooser, preferred) => (
+        <Choice
+          primary
+          preferred={preferred}
+          onPress={() => start(group, chooser)}
+        >
           <Text style={label}>{title}</Text>
         </Choice>
       )}
