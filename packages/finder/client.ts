@@ -3,9 +3,17 @@ import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
+import {
+  readLastViewers,
+  rememberedViewers,
+  type LastViewers,
+} from './last-viewers.ts'
 
 export type Profile = {
   locked?: boolean
+  /** Her initial and colour, and the picture she chose once the gallery
+   * exists (#1951). */
+  avatar?: { initial: string; color?: number; image?: string | null }
   person: string
   name: string
   playbackProfile: PlaybackPreferences
@@ -83,6 +91,7 @@ type Request = (
     | 'episodios'
     | 'buscar'
     | 'perfis'
+    | 'ultimo'
     | 'prateleiras'
     | 'codigo'
     | 'token'
@@ -108,6 +117,7 @@ export type Home =
       id?: string
       profiles: Profile[]
       household: string
+      last?: LastViewers
     }
 
 function needsPairing(error: unknown) {
@@ -129,19 +139,29 @@ export function finderClient(request: Request) {
   }
   async function home(): Promise<Home> {
     try {
-      const { profiles, household, id, target, deviceName, membershipUrl } =
-        (await request('perfis')) as {
-          profiles: Profile[]
-          household: string
-          target?: boolean
-          membershipUrl?: string
-          deviceName?: string
-          id?: string
-        }
+      const {
+        profiles,
+        household,
+        id,
+        target,
+        deviceName,
+        membershipUrl,
+        last,
+      } = (await request('perfis')) as {
+        profiles: Profile[]
+        household: string
+        target?: boolean
+        membershipUrl?: string
+        deviceName?: string
+        id?: string
+        last?: unknown
+      }
+      const remembered = readLastViewers(last, household)
       return {
         kind: 'profiles',
         profiles,
         household,
+        ...(remembered && { last: remembered }),
         target: target === true,
         ...(id && { id }),
         ...(deviceName && { deviceName }),
@@ -168,6 +188,15 @@ export function finderClient(request: Request) {
     },
     async unlockDownloads(this: void, person: string, pin: string) {
       await request('downloads', { person, pin })
+    },
+    /** This device's choice, for the next time it opens the picker. */
+    async remember(
+      this: void,
+      household: string,
+      viewers: readonly Pick<Profile, 'person'>[],
+      chooser: Pick<Profile, 'person'>,
+    ) {
+      await request('ultimo', rememberedViewers(household, viewers, chooser))
     },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })

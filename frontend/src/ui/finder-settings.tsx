@@ -114,9 +114,12 @@ function Row({ title, value }: { title: string; value: string }) {
 export function DeviceSettings({
   name,
   household,
+  signOut,
 }: {
   name: string
   household: string
+  /** Before the form leaves: this browser forgets its last choice (#1950). */
+  signOut?: () => void
 }) {
   return (
     <section className={panel} aria-labelledby="ajustes-aparelho">
@@ -145,7 +148,7 @@ export function DeviceSettings({
           Administrar a Casa
         </AppLink>
       </div>
-      <form method="post" action="/api/casa/sair">
+      <form method="post" action="/api/casa/sair" onSubmit={signOut}>
         <button type="submit" className={quiet}>
           Sair da Casa neste navegador
         </button>

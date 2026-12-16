@@ -1,5 +1,6 @@
 import {
   createWebDiscovery,
+  forgetLastViewers,
   WebProfilePicker,
 } from '@filmes/finder/web-discovery'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
@@ -108,7 +109,11 @@ function Profiles() {
               />
             )}
             {ajustes === 'aparelho' && (
-              <DeviceSettings name={data.name} household={data.household} />
+              <DeviceSettings
+                name={data.name}
+                household={data.household}
+                signOut={forgetLastViewers}
+              />
             )}
             {selected ? (
               <Browser
@@ -129,7 +134,7 @@ function Profiles() {
             ) : data.locked ? (
               <Unlock person={data.locked.person} name={data.locked.name} />
             ) : (
-              <Picker profiles={data.profiles} />
+              <Picker household={data.household} profiles={data.profiles} />
             )}
           </>
         )}
@@ -244,14 +249,26 @@ function SharedLogin() {
   )
 }
 
-function Picker({ profiles }: { profiles: View['profiles'] }) {
+/** The profile this browser chose last carries the velvet border, as a
+ * chosen button does, until another is picked. */
+const LAST_CHOICE =
+  'data-last:border-brand data-last:bg-brand-tint data-last:font-bold'
+
+function Picker({
+  household,
+  profiles,
+}: {
+  household: string
+  profiles: View['profiles']
+}) {
   const { erro } = Route.useSearch()
   return (
     <WebProfilePicker
+      household={household}
       profiles={profiles}
       choiceClass={buttonClass({
         variant: 'secondary',
-        className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
+        className: `mb-3 mr-3 min-h-16 ${CHOSEN_PRESSED} ${LAST_CHOICE}`,
       })}
       avatar={({ avatar, name }) => (
         <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />

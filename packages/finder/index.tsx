@@ -64,11 +64,11 @@ import {
   type Episode,
   type Season,
   type Download,
+  type Home,
   phoneAction,
   type PhonePlayback,
   type Profile,
   type ShelfData,
-  type Home,
 } from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
 import {
@@ -1139,8 +1139,12 @@ function Finder() {
               unlock={client.unlock}
               television={device.television}
               profiles={screen.profiles}
+              last={screen.last}
               choose={(viewers, chooser) =>
                 void open(async (isCurrent) => {
+                  void client
+                    .remember(screen.household, viewers, chooser)
+                    .catch(() => undefined)
                   setHousehold(screen.household)
                   setSelected(undefined)
                   if (target) {
@@ -1176,16 +1180,21 @@ function Finder() {
                 }, !target)
               }
             />
-            {screen.id ? (
+            {screen.id && (
               <Choice
                 quiet
-                onPress={() => setScreen({ kind: 'menu', home: screen })}
+                onPress={() =>
+                  setScreen({
+                    kind: 'accounts',
+                    id: screen.id ?? '',
+                    profiles: screen.profiles,
+                  })
+                }
               >
-                <Text style={label}>Configurações</Text>
+                <Text style={label}>Gerenciar perfis</Text>
               </Choice>
-            ) : (
-              signOut()
             )}
+            {!screen.id && signOut()}
           </>
         )
       }
@@ -1737,7 +1746,7 @@ function Finder() {
           {!phone && <Brand />}
           <View key={page} style={{ gap: 16 }}>
             {content()}
-            {['profiles', 'login', 'pair', 'error'].includes(screen.kind) && (
+            {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
               <Choice quiet onPress={() => device.updates(true)}>
                 <Text style={body}>Versões e atualizações</Text>
               </Choice>
