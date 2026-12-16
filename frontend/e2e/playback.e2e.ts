@@ -209,6 +209,60 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
   await snap(page, info, 'switched', video.locator('..'))
 })
 
+test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
+  page,
+}, info) => {
+  await page.clock.install()
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route(
+    '**/api/tv/resolver',
+    async (route) => {
+      await held
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await start.click()
+  const step = page.getByRole('status').filter({ hasText: 'Procurando fonte' })
+  await expect(step).toBeVisible()
+  await snap(page, info, 'loading', step.locator('../..'))
+  answer()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await expect(step).toHaveCount(0)
+  const row = page.getByRole('group', { name: 'Controles' })
+  const tracks = row.getByRole('button', { name: 'Áudio e legendas' })
+  await tracks.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(row.getByRole('button', { name: 'Detalhes' })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByRole('slider').first()).toBeFocused()
+  await snap(page, info, 'controls', video.locator('..'))
+  const shown = () =>
+    row.evaluate(
+      (element) =>
+        getComputedStyle(element.parentElement!.parentElement!).opacity,
+    )
+  await expect.poll(shown).toBe('1')
+  await page.clock.runFor(3500)
+  await expect.poll(shown).toBe('0')
+  const box = (await video.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2)
+  await expect.poll(shown).toBe('1')
+  await page.clock.runFor(2500)
+  await expect.poll(shown).toBe('1')
+})
+
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
   page,
 }, info) => {
@@ -355,8 +409,8 @@ test('an unplayable last source offers an external player and a fresh attempt', 
 
 /** The player's side panel offers the other sources (#1939). */
 async function switchSource(page: Page, shown?: () => Promise<void>) {
-  await page.getByRole('button', { name: 'Áudio, legendas e fonte' }).click()
-  const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+  await page.getByRole('button', { name: 'Opções' }).click()
+  const panel = page.getByRole('dialog', { name: 'Opções' })
   await expect(panel.getByRole('radio', { name: /Fonte 1/ })).toBeChecked()
   await shown?.()
   await panel.getByRole('radio', { name: /Fonte 2/ }).click()
@@ -364,8 +418,8 @@ async function switchSource(page: Page, shown?: () => Promise<void>) {
 
 /** The new source plays in a new player, whose panel has it checked. */
 async function choosePlaying(page: Page) {
-  const button = page.getByRole('button', { name: 'Áudio, legendas e fonte' })
-  const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+  const button = page.getByRole('button', { name: 'Opções' })
+  const panel = page.getByRole('dialog', { name: 'Opções' })
   // A fallback after a media error swaps the player on its own time.
   await expect(async () => {
     if (!(await panel.count())) await button.click()
@@ -769,9 +823,9 @@ test('a failed manual switch keeps the working source without handoff', async ({
     (route) => route.fulfill({ status: 404 }),
     { times: 1 },
   )
-  await page.getByRole('button', { name: 'Áudio, legendas e fonte' }).click()
+  await page.getByRole('button', { name: 'Opções' }).click()
   const choice = page
-    .getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+    .getByRole('dialog', { name: 'Opções' })
     .getByRole('radio', { name: /Fonte 2/ })
   await choice.click()
   await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
@@ -967,8 +1021,8 @@ const playerText = (page: Page, text: string) =>
 
 /** Plays another source from the panel: the new player has it checked. */
 async function chooseSource(page: Page, name: string) {
-  const open = page.getByRole('button', { name: 'Áudio, legendas e fonte' })
-  const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+  const open = page.getByRole('button', { name: 'Opções' })
+  const panel = page.getByRole('dialog', { name: 'Opções' })
   await open.click()
   await panel.getByRole('radio', { name: new RegExp(name) }).click()
   await expect(panel).toHaveCount(0)
@@ -1022,9 +1076,9 @@ async function verifyPlaybackPanels(
 ) {
   const video = page.getByLabel('Reprodução do filme')
   const paused = await video.evaluate((v: HTMLVideoElement) => v.paused)
-  const tracks = page.getByRole('button', { name: 'Áudio, legendas e fonte' })
+  const tracks = page.getByRole('button', { name: 'Áudio e legendas' })
   await tracks.click()
-  const panel = page.getByRole('dialog', { name: 'Áudio, legendas e fonte' })
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
   await snap(page, info, 'tracks', video.locator('..'))
   const audio = panel.getByRole('group', { name: 'Áudio' })
   await audio.getByRole('radio', { name: /português/i }).check()

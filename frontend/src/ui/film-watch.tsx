@@ -185,22 +185,27 @@ export function FilmPlayer(props: FilmPlayerProps) {
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
-      {source && !player.failure?.mediaFailed && (
+      {(source ? !player.failure?.mediaFailed : player.pending) && (
         <Suspense
           fallback={
             <div className="aspect-video w-full rounded-md bg-sunken" />
           }
         >
           <FinderPlayer
-            key={source.next}
+            key={source?.next ?? 'busca'}
             source={source}
             player={player}
             profile={profile}
             details={props.details}
             episode={props.episode}
+            next={
+              source?.nextEpisode && props.advance
+                ? () => props.advance?.(source.nextEpisode!.episode)
+                : undefined
+            }
             overlay={
               player.ended &&
-              source.nextEpisode &&
+              source?.nextEpisode &&
               props.advance && (
                 <NextEpisode
                   next={source.nextEpisode}
@@ -238,22 +243,21 @@ function SourceActions({
   const { source, pending, failure, play } = player
   return (
     <>
-      {!source ? (
-        <Button disabled={pending} onClick={() => void play(0)}>
-          <InlineIcon name="play" className="size-[18px]" />
-          {pending
-            ? 'Preparando vídeo…'
-            : start
-              ? 'Continuar de ' + clockText(start)
-              : episode
-                ? 'Reproduzir ' + episode
-                : 'Assistir filme'}
-        </Button>
-      ) : (
-        failure?.mediaFailed && (
-          <SourceChoices player={player} source={source} />
-        )
-      )}
+      {!source
+        ? // While it looks, the player says the step (#1972).
+          !pending && (
+            <Button onClick={() => void play(0)}>
+              <InlineIcon name="play" className="size-[18px]" />
+              {start
+                ? 'Continuar de ' + clockText(start)
+                : episode
+                  ? 'Reproduzir ' + episode
+                  : 'Assistir filme'}
+            </Button>
+          )
+        : failure?.mediaFailed && (
+            <SourceChoices player={player} source={source} />
+          )}
       {failure && <SourceFailure failure={failure} />}
     </>
   )

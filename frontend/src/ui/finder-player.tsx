@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type Ref,
 } from 'react'
 import {
   BufferingIndicator,
@@ -26,6 +25,7 @@ import {
   TimeSlider,
   useAudioTrackOptions,
   useCaptionsOptions,
+  usePlaybackRateOptions,
   VolumeSlider,
 } from '@videojs/react'
 import { Video, videoFeatures } from '@videojs/react/video'
@@ -37,6 +37,7 @@ import {
   CastExitIcon,
   FullscreenEnterIcon,
   FullscreenExitIcon,
+  GearIcon,
   PauseIcon,
   PipEnterIcon,
   PipExitIcon,
@@ -56,10 +57,13 @@ import {
 } from '@filmes/finder/web-player'
 import './finder-player.css'
 import {
+  FilmFacts,
+  LoadingScreen,
   PauseScreen,
   PlayerPanel,
   type PanelGroup,
 } from './finder-player-panel'
+import { Icon, InlineIcon } from './ds/icons'
 
 // The Finder's web player (#1939, map #1932): Video.js 10 with a skin of our own, dark as the room, in the shape of a
 // streaming service's: the picture fills the frame, the controls fade in over a gradient, the pause screen says what is
@@ -82,20 +86,26 @@ const HlsJsVideo = lazy(() =>
 
 const HLS = /\.m3u8($|[?#])/i
 
-const control =
-  'grid size-11 place-items-center rounded-full text-fg transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden data-disabled:opacity-40 [&_svg]:size-6'
+const tap =
+  'grid place-items-center rounded-full text-fg transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden data-disabled:opacity-40'
+const control = tap + ' size-11 [&_svg]:size-6'
 
 type PlayerControls = ReturnType<typeof usePlayer>
 
 export type FinderPlayerProps = {
-  source: Source
+  /** None yet: the server is still looking for one. */
+  source?: Source
   player: PlayerControls
   profile: FilmPlayerProps['profile']
   details?: FilmPlayerProps['details']
   episode?: FilmPlayerProps['episode']
   /** Over the picture, bottom right: the next episode's countdown. */
   overlay?: ReactNode
+  /** Plays the next episode, from the bottom row. */
+  next?: () => void
 }
+type Props = FinderPlayerProps & { source: Source }
+type PanelKind = 'tracks' | 'details' | 'options'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
@@ -230,71 +240,152 @@ function sourceGroup(source: Source, player: PlayerControls): PanelGroup {
   }
 }
 
+function useSpeedGroup(): PanelGroup {
+  const speed = usePlaybackRateOptions()
+  return {
+    label: 'Velocidade',
+    value: speed?.value ?? '',
+    choices: (speed?.options ?? []).map(({ value }) => ({
+      value,
+      label:
+        Number(value) === 1
+          ? 'Normal'
+          : Number(value).toLocaleString('pt-BR') + '×',
+    })),
+    empty: 'Esta fonte toca só na velocidade normal.',
+    choose: (value) => speed?.setValue(value),
+  }
+}
+
+const PANEL_TITLES = {
+  tracks: 'Áudio e legendas',
+  details: 'Detalhes',
+  options: 'Opções',
+} as const
+
 function Panel({
+  kind,
   video,
-  source,
   player,
   styled,
   onClose,
-}: {
+  ...props
+}: Pick<Props, 'source' | 'player' | 'details' | 'episode'> & {
+  kind: PanelKind
   video: HTMLVideoElement | null
-  source: Source
-  player: PlayerControls
   styled: ReturnType<typeof useStyledChoice>
   onClose: () => void
 }) {
   const store = useMediaStore()
-  const groups = [
-    useAudioGroup(video),
-    useSubtitleGroup(styled),
-    sourceGroup(source, player),
-  ]
+  const tracks = [useAudioGroup(video), useSubtitleGroup(styled)]
+  const options = [sourceGroup(props.source, player), useSpeedGroup()]
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
-  return <PlayerPanel groups={groups} busy={player.pending} onClose={onClose} />
-}
-
-function Heading({
-  details,
-  episode,
-}: Pick<FinderPlayerProps, 'details' | 'episode'>) {
-  if (!details) return null
+  const { details } = props
   return (
-    <p className="truncate text-title-s">
-      {details.title}
-      {episode && (
-        <span className="text-fg-2">
-          {' · ' +
-            [episode.code, details.episodeTitle].filter(Boolean).join(' ')}
-        </span>
-      )}
-    </p>
-  )
-}
-
-function Pause({
-  details,
-  episode,
-}: Pick<FinderPlayerProps, 'details' | 'episode'>) {
-  const paused = useMediaStore(
-    (s) => s.paused && s.started && !s.ended && !s.seeking,
-  )
-  if (!paused || !details) return null
-  return (
-    <PauseScreen
-      title={details.title}
-      episode={
-        episode &&
-        [episode.code, details.episodeTitle].filter(Boolean).join(' · ')
+    <PlayerPanel
+      title={PANEL_TITLES[kind]}
+      groups={{ tracks, options, details: [] }[kind]}
+      busy={player.pending}
+      onClose={onClose}
+      footer={
+        kind === 'details' &&
+        details && (
+          <FilmFacts
+            title={details.title}
+            episode={episodeLine(props)}
+            facts={[details.year, details.duration, ...(details.genres ?? [])]}
+            synopsis={details.synopsis}
+          />
+        )
       }
-      synopsis={details.synopsis}
     />
   )
 }
 
-function Progress() {
+function episodeLine({ details, episode }: Pick<Props, 'details' | 'episode'>) {
   return (
-    <div className="flex items-center gap-3">
+    episode && [episode.code, details?.episodeTitle].filter(Boolean).join(' · ')
+  )
+}
+
+function Pause(props: Pick<Props, 'details' | 'episode'>) {
+  const paused = useMediaStore(
+    (s) => s.paused && s.started && !s.ended && !s.seeking,
+  )
+  if (!paused || !props.details) return null
+  return (
+    <PauseScreen
+      title={props.details.title}
+      episode={episodeLine(props)}
+      synopsis={props.details.synopsis}
+    />
+  )
+}
+
+/** Leaves fullscreen, or the page, as a streaming app's back arrow does. */
+function back() {
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else history.back()
+}
+
+/** At the top, only the way back and what is playing. */
+function TopBar(props: Pick<Props, 'details' | 'episode'>) {
+  const line = episodeLine(props)
+  return (
+    <div
+      data-dpad
+      className="pointer-events-auto flex items-center gap-1 px-2 pt-2 sm:px-4 sm:pt-3"
+    >
+      <button
+        type="button"
+        aria-label="Voltar"
+        onClick={back}
+        className={control}
+      >
+        <Icon name="back" />
+      </button>
+      {props.details && (
+        <p className="min-w-0 truncate text-title-s">
+          {props.details.title}
+          {line && <span className="text-fg-2">{' · ' + line}</span>}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** In the middle, play or pause between the two 10-second jumps. */
+function Center() {
+  const seek = tap + ' size-14 bg-scrim/40 [&_svg]:size-8'
+  return (
+    <div
+      data-dpad
+      className="pointer-events-auto m-auto flex items-center gap-8 sm:gap-14"
+    >
+      <SeekButton seconds={-10} className={seek}>
+        <SeekIcon className="-scale-x-100" />
+      </SeekButton>
+      <PlayButton
+        className={tap + ' size-18 bg-scrim/40 [&_svg]:size-10'}
+        render={(attrs, state) => (
+          <button {...attrs}>
+            {state.paused ? <PlayIcon /> : <PauseIcon />}
+          </button>
+        )}
+      />
+      <SeekButton seconds={10} className={seek}>
+        <SeekIcon />
+      </SeekButton>
+    </div>
+  )
+}
+
+function Progress() {
+  const time = 'min-w-12 text-caption tabular-nums'
+  return (
+    <div data-dpad className="flex items-center gap-3">
+      <Time.Value type="current" className={time} />
       <TimeSlider.Root className="group relative flex h-6 flex-1 cursor-pointer items-center">
         <TimeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30 transition-[height] group-hover:h-1.5">
           <TimeSlider.Buffer className="absolute inset-y-0 left-0 w-(--media-slider-buffer) rounded-full bg-fg/40" />
@@ -302,17 +393,14 @@ function Progress() {
         </TimeSlider.Track>
         <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-brand transition-transform group-hover:scale-100 focus-visible:scale-100" />
       </TimeSlider.Root>
-      <Time.Value
-        type="remaining"
-        className="min-w-14 text-right text-caption tabular-nums"
-      />
+      <Time.Value type="remaining" className={time + ' text-right'} />
     </div>
   )
 }
 
 function Volume() {
   return (
-    <div className="group/volume flex items-center">
+    <div className="group/volume hidden items-center sm:flex">
       <MuteButton
         className={control}
         render={(attrs, state) => (
@@ -321,7 +409,7 @@ function Volume() {
           </button>
         )}
       />
-      <VolumeSlider.Root className="relative hidden h-6 w-24 cursor-pointer items-center sm:flex">
+      <VolumeSlider.Root className="relative flex h-6 w-20 cursor-pointer items-center">
         <VolumeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30">
           <VolumeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-fg" />
         </VolumeSlider.Track>
@@ -331,111 +419,227 @@ function Volume() {
   )
 }
 
-function EndControls({
-  openPanel,
-  panelButton,
-}: {
-  openPanel: () => void
-  panelButton: Ref<HTMLButtonElement>
-}) {
+/** An icon over its short name, one item of the bottom row. */
+const item =
+  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm px-1 py-1 text-center text-avatar leading-tight text-fg-2 transition-colors hover:text-fg focus-visible:text-fg focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden sm:flex-none sm:px-3 sm:text-caption [&_svg]:size-6 [&_svg]:shrink-0'
+
+function Labelled({ icon, label }: { icon: ReactNode; label: string }) {
   return (
-    <div className="ml-auto flex items-center gap-1 sm:ml-0">
-      <button
-        ref={panelButton}
-        type="button"
-        aria-label="Áudio, legendas e fonte"
-        aria-haspopup="dialog"
-        onClick={openPanel}
-        className={control}
-      >
-        <SpeechIcon />
-      </button>
+    <>
+      {icon}
+      <span className="line-clamp-2">{label}</span>
+    </>
+  )
+}
+
+const nextIcon = (
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M5.5 5.5v13l10-6.5z" />
+    <rect x="16.5" y="5.5" width="2.25" height="13" rx="1" />
+  </svg>
+)
+
+function Row({
+  open,
+  next,
+  hasDetails,
+}: {
+  open: (panel: PanelKind) => void
+  next?: () => void
+  hasDetails: boolean
+}) {
+  const panelButton = (panel: PanelKind, label: string, icon: ReactNode) => (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={() => open(panel)}
+      className={item}
+    >
+      <Labelled icon={icon} label={label} />
+    </button>
+  )
+  return (
+    <Controls.Group
+      aria-label="Controles"
+      data-dpad
+      className="flex items-stretch gap-0.5 sm:gap-1"
+    >
+      {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
+      {hasDetails &&
+        panelButton('details', 'Detalhes', <InlineIcon name="info" />)}
+      {panelButton('options', 'Opções', <GearIcon />)}
       <PiPButton
-        className={control}
+        className={item}
         render={(attrs, state) => (
-          <button {...attrs}>
-            {state.pip ? <PipExitIcon /> : <PipEnterIcon />}
+          <button {...attrs} aria-label="Janela flutuante">
+            <Labelled
+              icon={state.pip ? <PipExitIcon /> : <PipEnterIcon />}
+              label="Janela flutuante"
+            />
           </button>
         )}
       />
+      {next && (
+        <button type="button" onClick={next} className={item}>
+          <Labelled icon={nextIcon} label="Próximo episódio" />
+        </button>
+      )}
+      <div className="hidden flex-1 sm:block" />
+      <Volume />
       <CastButton
-        className={control}
+        className={item}
         render={(attrs, state) => (
-          <button {...attrs}>
-            {state.connection === 'connected' ? (
-              <CastExitIcon />
-            ) : (
-              <CastEnterIcon />
-            )}
+          <button {...attrs} aria-label="Transmitir">
+            <Labelled
+              icon={
+                state.connection === 'connected' ? (
+                  <CastExitIcon />
+                ) : (
+                  <CastEnterIcon />
+                )
+              }
+              label="Transmitir"
+            />
           </button>
         )}
       />
       <FullscreenButton
-        className={control}
+        className={item}
         render={(attrs, state) => (
-          <button {...attrs}>
-            {state.fullscreen ? (
-              <FullscreenExitIcon />
-            ) : (
-              <FullscreenEnterIcon />
-            )}
+          <button {...attrs} aria-label="Tela cheia">
+            <Labelled
+              icon={
+                state.fullscreen ? (
+                  <FullscreenExitIcon />
+                ) : (
+                  <FullscreenEnterIcon />
+                )
+              }
+              label="Tela cheia"
+            />
           </button>
         )}
       />
-    </div>
+    </Controls.Group>
   )
 }
 
-function Bar({
+const IDLE_MS = 3000
+
+/** The controls fade 3 s after the last mouse move, tap or key, and come back
+ * on the next one (Video.js alone waits 2 s). A tap away from a control hides
+ * them at once, as a phone player does. */
+function useFade(frame: HTMLElement | null) {
+  const store = useMediaStore()
+  useEffect(() => {
+    if (!frame) return
+    let release: (() => void) | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const hide = () => {
+      clearTimeout(timer)
+      if (!release) return
+      release()
+      release = undefined
+      store.toggleControls(false)
+    }
+    const wake = () => {
+      if (!release) release = store.requestControlsLock()
+      clearTimeout(timer)
+      timer = setTimeout(hide, IDLE_MS)
+    }
+    const point = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') wake()
+    }
+    const tapped = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') return
+      const control = (event.target as Element).closest(
+        'button,[role=slider],dialog',
+      )
+      if (release && !control) hide()
+      else wake()
+    }
+    const on = [
+      ['pointermove', point],
+      ['pointerdown', point],
+      ['pointerup', tapped],
+      ['keydown', wake],
+    ] as const
+    for (const [name, listener] of on)
+      frame.addEventListener(name, listener as EventListener)
+    return () => {
+      for (const [name, listener] of on)
+        frame.removeEventListener(name, listener as EventListener)
+      clearTimeout(timer)
+      release?.()
+    }
+  }, [frame, store])
+}
+
+const shown = (element: HTMLElement) =>
+  element.getClientRects().length > 0 && !element.matches(':disabled')
+
+function focusables(group: Element) {
+  return [
+    ...group.querySelectorAll<HTMLElement>('button,[role=slider]'),
+  ].filter(shown)
+}
+
+/** The arrows walk the controls as a remote's D-pad does: left and right
+ * along a row, up and down between the rows (back, middle, progress, bottom).
+ * Only from a focused button: on the picture, the arrows still seek. */
+function dpad(event: KeyboardEvent) {
+  const target = event.target as HTMLElement
+  const along = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  const across = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+  const group = target.closest('[data-dpad]')
+  if (event.defaultPrevented || target.tagName !== 'BUTTON' || !group) return
+  let next: HTMLElement | undefined
+  if (along) {
+    const row = focusables(group)
+    next = row[row.indexOf(target) + along]
+  } else if (across) {
+    const root = event.currentTarget as HTMLElement
+    const rows = [...root.querySelectorAll('[data-dpad]')].filter(
+      (row) => focusables(row).length,
+    )
+    const row = rows[rows.indexOf(group) + across]
+    next = row && focusables(row)[0]
+  }
+  if (!next) return
+  // Before the player's hotkeys, which skip a handled key.
+  event.preventDefault()
+  next.focus()
+}
+
+/** The controls over the picture: back and title on top, play in the middle,
+ * the progress and a row of named buttons at the bottom. */
+function Chrome({
+  frame,
   details,
   episode,
-  openPanel,
-  panelButton,
-}: Pick<FinderPlayerProps, 'details' | 'episode'> & {
-  openPanel: () => void
-  panelButton: Ref<HTMLButtonElement>
-}) {
-  return (
-    <div className="pointer-events-auto flex flex-col gap-1 px-3 pb-2 sm:px-5">
-      <Progress />
-      <Controls.Group
-        aria-label="Controles"
-        className="flex items-center gap-1"
-      >
-        <PlayButton
-          className={control}
-          render={(attrs, state) => (
-            <button {...attrs}>
-              {state.paused ? <PlayIcon /> : <PauseIcon />}
-            </button>
-          )}
-        />
-        <SeekButton seconds={-10} className={control}>
-          <SeekIcon className="-scale-x-100" />
-        </SeekButton>
-        <SeekButton seconds={10} className={control}>
-          <SeekIcon />
-        </SeekButton>
-        <Volume />
-        <div className="mx-2 hidden min-w-0 flex-1 justify-center sm:flex">
-          <Heading details={details} episode={episode} />
-        </div>
-        <EndControls openPanel={openPanel} panelButton={panelButton} />
-      </Controls.Group>
-    </div>
-  )
-}
-
-/** The controls over the picture, shown while the pointer moves. */
-function Chrome(props: Parameters<typeof Bar>[0]) {
+  ...row
+}: Pick<Props, 'details' | 'episode'> &
+  Omit<Parameters<typeof Row>[0], 'hasDetails'> & {
+    frame: HTMLElement | null
+  }) {
+  useFade(frame)
+  const keys = useCallback((element: HTMLElement | null) => {
+    element?.addEventListener('keydown', dpad)
+    return () => element?.removeEventListener('keydown', dpad)
+  }, [])
   return (
     <Controls.Root>
       <Controls.Backdrop className="pointer-events-none absolute inset-0 bg-scrim/50 transition-opacity duration-300 not-data-visible:opacity-0" />
-      <Controls.Content className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end transition-opacity duration-300 not-data-visible:opacity-0 has-focus-visible:opacity-100">
-        <div className="mb-auto flex px-4 pt-3 sm:hidden">
-          <Heading details={props.details} episode={props.episode} />
+      <Controls.Content
+        ref={keys}
+        className="pointer-events-none absolute inset-0 z-10 flex flex-col transition-opacity duration-300 not-data-visible:opacity-0"
+      >
+        <TopBar details={details} episode={episode} />
+        <Center />
+        <div className="pointer-events-auto flex flex-col gap-1 px-3 pb-2 sm:px-5 sm:pb-3">
+          <Progress />
+          <Row {...row} hasDetails={Boolean(details)} />
         </div>
-        <Bar {...props} />
       </Controls.Content>
     </Controls.Root>
   )
@@ -464,7 +668,6 @@ function Shortcuts() {
         pointer="mouse"
         region="center"
       />
-      <Gesture type="tap" action="toggleControls" pointer="touch" />
       <Gesture type="doubletap" action="toggleFullscreen" pointer="mouse" />
       <Gesture
         type="doubletap"
@@ -490,7 +693,7 @@ function Media({
   profile,
   episode,
   attach,
-}: Omit<FinderPlayerProps, 'details' | 'overlay'> & {
+}: Pick<Props, 'source' | 'player' | 'profile' | 'episode'> & {
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined
 }) {
   const label = episode
@@ -568,20 +771,63 @@ function useVideo(player: PlayerControls, source: Source) {
   return { video, ref }
 }
 
-export default function FinderPlayer(props: FinderPlayerProps) {
-  const { source, player, details, episode, overlay } = props
+/** How much of the first seconds must arrive before "Carregando" reads 100%. */
+const START_SECONDS = 10
+
+/** The real step of a source that is starting: the browser is reaching the
+ * file, or it has the file's header and is loading the first seconds. */
+function loadingStep(video: HTMLVideoElement) {
+  if (video.error || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
+    return null
+  if (video.readyState < HTMLMediaElement.HAVE_METADATA) return 'Conectando'
+  const { buffered, currentTime } = video
+  for (let i = 0; i < buffered.length; i++) {
+    if (buffered.start(i) > currentTime || buffered.end(i) < currentTime)
+      continue
+    const ahead = (buffered.end(i) - currentTime) / START_SECONDS
+    return `Carregando ${Math.min(99, Math.round(ahead * 100))}%`
+  }
+  return 'Carregando'
+}
+
+/** The loading step until the first frame; after it, a stall is the
+ * buffering spinner's. */
+function useLoading(video: HTMLVideoElement | null) {
+  const [step, setStep] = useState<string | null>('Conectando')
+  useEffect(() => {
+    if (!video) return
+    const events = ['loadedmetadata', 'progress', 'loadeddata', 'error']
+    const stop = () => {
+      for (const name of events) video.removeEventListener(name, read)
+    }
+    function read() {
+      const next = loadingStep(video!)
+      setStep(next)
+      if (!next) stop()
+    }
+    for (const name of events) video.addEventListener(name, read)
+    read()
+    return stop
+  }, [video])
+  return step
+}
+
+const frameClass =
+  'group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
+
+function Skin(props: Props) {
+  const { source, player, details, episode, overlay, next } = props
   const { video, ref } = useVideo(player, source)
-  const [panel, setPanel] = useState(false)
-  const panelButton = useRef<HTMLButtonElement>(null)
+  const [frame, setFrame] = useState<HTMLElement | null>(null)
+  const [panel, setPanel] = useState<PanelKind>()
+  const opener = useRef<HTMLElement | null>(null)
   const styled = useStyledChoice(video, source, props.profile)
   const subtitle = styled.styled[styled.chosen ?? -1]
+  const step = useLoading(video)
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
       <Player>
-        <Container
-          data-theme="dark"
-          className="group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark"
-        >
+        <Container ref={setFrame} data-theme="dark" className={frameClass}>
           <Media {...props} attach={ref} />
           {video && subtitle && (
             <StyledSubtitles
@@ -592,29 +838,44 @@ export default function FinderPlayer(props: FinderPlayerProps) {
           )}
           <GoogleCast />
           {!panel && <Pause details={details} episode={episode} />}
-          <BufferingIndicator className="pointer-events-none absolute inset-0 z-10 hidden place-items-center data-visible:grid">
-            <SpinnerIcon className="size-12 animate-spin text-fg" />
-          </BufferingIndicator>
+          {step ? (
+            <LoadingScreen
+              title={details?.title}
+              backdrop={details?.backdrop ?? details?.poster}
+              step={step}
+            />
+          ) : (
+            <BufferingIndicator className="pointer-events-none absolute inset-0 z-10 hidden place-items-center data-visible:grid">
+              <SpinnerIcon className="size-12 animate-spin text-brand" />
+            </BufferingIndicator>
+          )}
           <Chrome
+            frame={frame}
             details={details}
             episode={episode}
-            openPanel={() => setPanel(true)}
-            panelButton={panelButton}
+            next={source.nextEpisode && next}
+            open={(kind) => {
+              opener.current = document.activeElement as HTMLElement | null
+              setPanel(kind)
+            }}
           />
           {overlay && (
-            <div className="absolute right-4 bottom-24 z-10 w-[22rem] max-w-[calc(100%-2rem)]">
+            <div className="absolute right-4 bottom-32 z-10 w-[22rem] max-w-[calc(100%-2rem)]">
               {overlay}
             </div>
           )}
           {panel && (
             <Panel
+              kind={panel}
               video={video}
               source={source}
               player={player}
               styled={styled}
+              details={details}
+              episode={episode}
               onClose={() => {
-                setPanel(false)
-                panelButton.current?.focus()
+                setPanel(undefined)
+                opener.current?.focus()
               }}
             />
           )}
@@ -623,5 +884,21 @@ export default function FinderPlayer(props: FinderPlayerProps) {
         </Container>
       </Player>
     </I18nProvider>
+  )
+}
+
+/** Before a source, the server is still looking for one: the frame already
+ * shows the film and that step, while this chunk and the source arrive. */
+export default function FinderPlayer(props: FinderPlayerProps) {
+  const { source, details } = props
+  if (source) return <Skin {...props} source={source} />
+  return (
+    <div data-theme="dark" className={frameClass}>
+      <LoadingScreen
+        title={details?.title}
+        backdrop={details?.backdrop ?? details?.poster}
+        step="Procurando fonte"
+      />
+    </div>
   )
 }
