@@ -979,6 +979,26 @@ test('Finder TV: even two guests can watch together, and only this TV can confir
   expect(await f.ok(sessionTonight(session))).toMatchObject({ film })
 })
 
+test('Finder TV: the home leads with a trailer where TMDB has one and lists the Lançamentos it can play', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+  const home = async (person: string) =>
+    (await f.ok(tvShelves(token, person), tmdb)).shelves
+  const [bruno, iara] = [await home('bruno'), await home('iara')]
+  const lead = (rows: typeof bruno) =>
+    rows.find((row) => row.slug === 'para-voce')?.films[0]
+  expect(lead(bruno)).toMatchObject({
+    id: 'tt9000104',
+    trailer: 'https://www.youtube.com/watch?v=hOrAsPtBr01',
+  })
+  expect(lead(iara)).not.toHaveProperty('trailer')
+  const releases = iara.find((row) => row.slug === 'lancamentos')
+  expect(releases?.films.map((film) => film.id)).toEqual([
+    'tt9000601',
+    'tt9000701',
+  ])
+})
+
 // The films of the fixture a child of 12 may see: a rating at or under 12
 // in `classificacoes.csv`, ClassInd first (#1957). Fronteira (R), Barulho
 // (15), Explosão Final (16) and Ficha Completa (ClassInd 14) are out, and

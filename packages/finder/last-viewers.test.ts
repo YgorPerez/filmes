@@ -19,14 +19,14 @@ await test('the picker starts on the last profile, or on the first without one',
   )
 })
 
-await test('a group opens marked with who chose, minus who left the Casa', () => {
+await test('a group opens marked with who chose first, minus who left the Casa', () => {
   assert.deepEqual(
     pickerStart(profiles, { people: ['teo', 'iara'], chooser: 'iara' }),
-    { ids: ['teo', 'iara'], who: 'iara' },
+    { ids: ['iara', 'teo'] },
   )
   assert.deepEqual(
     pickerStart(profiles, { people: ['teo', 'vera', 'iara'], chooser: 'vera' }),
-    { ids: ['teo', 'iara'], who: 'teo' },
+    { ids: ['teo', 'iara'] },
   )
   assert.deepEqual(
     pickerStart(profiles, { people: ['teo', 'vera'], chooser: 'vera' }),

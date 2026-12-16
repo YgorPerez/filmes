@@ -2882,10 +2882,6 @@ export async function householdView(
     film,
   )
   const selection = { viewers, session, chooser, page: undefined, seasons }
-  if (group && explore === undefined) {
-    const row = { slug: 'grupo', title: 'Para ver juntos', films: group.films }
-    return { ...casa, selected: { ...selection, shelves: [row, ...rows] } }
-  }
   if (explore !== undefined) {
     const filters = Object.fromEntries(new URLSearchParams(explore))
     if (!group && filters.grupo && filters.tipo !== 'serie')
@@ -2901,9 +2897,28 @@ export async function householdView(
       selected: { ...selection, shelves: [], page, groupShelf },
     }
   }
-  const shelves = await personalRows(entry.access, person, enabled)
-  if (!shelves) return null
-  return { ...casa, selected: { ...selection, shelves: [...shelves, ...rows] } }
+  const own = await homeShelves(entry.access, chooser, enabled, group)
+  if (!own) return null
+  const shelves = [...own.shelves, ...rows]
+  return { ...casa, selected: { ...selection, shelves, home: own.home } }
+}
+
+/** The home's rows (#1953): hers, or in a group the chooser's, with the
+ * group's recommendation as its Para você. */
+async function homeShelves(
+  access: SharedSession['access'],
+  person: string,
+  enabled: boolean,
+  group: StoredGroup | undefined,
+) {
+  const own = await personalRows(access, person, enabled)
+  if (!group)
+    return own && { shelves: own.shelves, home: { unfinished: own.unfinished } }
+  const unfinished = own?.unfinished ?? []
+  return {
+    shelves: own?.shelves ?? [],
+    home: { group: group.films, unfinished },
+  }
 }
 
 async function personalRows(
@@ -2914,9 +2929,12 @@ async function personalRows(
   const result = await appEngine().run(
     sharedShelves(access, person, access.proofs.get(person)),
   )
-  return result.exitCode === 0
-    ? result.output.shelves.filter((row) => enabled || row.slug !== 'series')
-    : null
+  if (result.exitCode !== 0) return null
+  const { shelves, unfinished } = result.output
+  return {
+    shelves: shelves.filter((row) => enabled || row.slug !== 'series'),
+    unfinished,
+  }
 }
 
 async function validGroup(
