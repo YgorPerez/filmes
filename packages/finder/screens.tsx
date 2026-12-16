@@ -7,6 +7,8 @@ export type Film = {
   id: string
   title: string
   year?: number | null
+  backdrop?: string | null
+  imdbRating?: number | null
   poster?: string | null
   originalTitle?: string | null
   synopsis?: string | null
@@ -64,7 +66,7 @@ export function HouseholdSignIn({
   submit: (label: string) => ReactNode
 }) {
   return (
-    <ShelfFrame>
+    <ShelfFrame stacked>
       {field('identificador', 'Identificador da Casa')}
       {field('senha', setting ? 'Nova senha da Casa' : 'Senha da Casa')}
       {submit(setting ? 'Salvar acesso' : 'Entrar na Casa')}

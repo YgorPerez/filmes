@@ -11,6 +11,7 @@
     "./service-ids": "./service-ids.ts",
     "./approval": "./approval.tsx",
     "./administration": "./administration.tsx",
+    "./posters": "./posters.tsx",
     "./screens": "./screens.tsx",
     "./web-discovery": "./web-discovery.tsx",
     "./live": "./live.ts",

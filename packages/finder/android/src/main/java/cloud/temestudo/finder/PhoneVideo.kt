@@ -21,7 +21,9 @@ class PhoneVideo(
 ) : VideoView(host) {
     private val transport = MediaController(host)
     private val bar = LinearLayout(host)
+    private val settings = LinearLayout(host)
     private val quality = Button(host)
+    var audioOptions: () -> List<Pair<String, () -> Unit>> = { emptyList() }
     private val action = host.packageName + ".toggle." + UUID.randomUUID()
     private var floating = false
     private val receiver = object : BroadcastReceiver() {
@@ -43,7 +45,24 @@ class PhoneVideo(
         addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
         quality.visibility = GONE
         quality.isAllCaps = false
-        bar.addView(quality)
+        bar.addView(Button(host).apply {
+            cinemaStyle()
+            text = "Opções"
+            isAllCaps = false
+            setOnClickListener {
+                val options = audioOptions().toMutableList()
+                for (i in 0 until settings.childCount) {
+                    val button = settings.getChildAt(i) as Button
+                    if (button.visibility == VISIBLE) options.add(button.text.toString() to { button.performClick() })
+                }
+                if (options.isEmpty()) Toast.makeText(host, "Sem outras opções nesta fonte.", Toast.LENGTH_SHORT).show()
+                else AlertDialog.Builder(host).setTitle("Opções de reprodução")
+                    .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }.show()
+            }
+        })
+        settings.visibility = GONE
+        bar.addView(settings)
+        settings.addView(quality)
         quality.setOnClickListener {
             AlertDialog.Builder(host).setTitle("Qualidade")
                 .setItems(choices.map { "${it}p" }.toTypedArray()) { _, i -> select(choices[i]) }.show()
@@ -51,6 +70,7 @@ class PhoneVideo(
         if (online && Build.VERSION.SDK_INT >= 26 &&
             host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             bar.addView(Button(host).apply {
+                cinemaStyle()
                 text = "Janela flutuante"
                 isAllCaps = false
                 setOnClickListener {
@@ -63,7 +83,7 @@ class PhoneVideo(
     }
 
     fun addSourceButton(button: Button) {
-        bar.addView(button, 0)
+        settings.addView(button, 0)
     }
 
     private val playingNow get() = episode()?.player?.playWhenReady ?: isPlaying

@@ -61,6 +61,22 @@ open class ViewingActivity : Activity() {
     private var connected = false
     private var episode: EpisodePlayback? = null
     private lateinit var sourceButton: Button
+    private var timeline: SeekBar? = null
+    private var transport: View? = null
+    private val hideTransport = Runnable {
+        if (controls.player?.isPlaying == true && !nextEpisode.offered) {
+            transport?.visibility = View.INVISIBLE
+            status.visibility = View.INVISIBLE
+        }
+    }
+    private fun showTransport() {
+        val panel = transport ?: return
+        panel.visibility = View.VISIBLE
+        status.visibility = View.VISIBLE
+        main.removeCallbacks(hideTransport)
+        main.postDelayed(hideTransport, 4000)
+    }
+    private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
     private var active = 0
     private var position = 0
@@ -129,6 +145,7 @@ open class ViewingActivity : Activity() {
         lastPosition = null
         completion = null
         phone.prepare(JSONObject().put("url", file.absolutePath), 0, ready = { _, media ->
+            offlineTracks = LiveTracks(media)
             runCatching { store.localPlan(person)?.applyTo(media) }
         }, complete = {
             saveDownload(phone, true)
@@ -188,6 +205,16 @@ open class ViewingActivity : Activity() {
                     playing = phone.isPlaying
                 }
             }, save = ::savePosition)
+            phone.audioOptions = {
+                val player = controls.player
+                val tracks = offlineTracks
+                val options = mutableListOf<Pair<String, () -> Unit>>()
+                player?.trackOptions(options, ::report)
+                tracks?.options(options) {}
+                options.map { (name, choose) -> name to {
+                    if (!ended && player === controls.player && tracks === offlineTracks && !replacing) choose()
+                } }
+            }
             video = phone
             val layout = phone.screen(online = !offline) { choice ->
                 if (controls.player != null && !replacing && choice != prepared?.data?.optInt("resolution"))
@@ -207,16 +234,19 @@ open class ViewingActivity : Activity() {
             play(film)
             return
         }
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xff130c10.toInt())
-            setPadding(40, 20, 40, 24)
-        }
-        layout.addView(status)
+        val layout = FrameLayout(this).apply { setBackgroundColor(0xff000000.toInt()) }
         video = VideoView(this)
-        layout.addView(FrameLayout(this).apply {
-            addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        layout.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        status.setPadding(44, 22, 44, 22)
+        status.setTextColor(0xfff6eff2.toInt())
+        status.setBackgroundColor(0xb3130c10.toInt())
+        layout.addView(status, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xe6130c10.toInt())
+            setPadding(36, 12, 36, 24)
+        }
+        transport = panel
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER }
         fun button(label: String, action: () -> Unit) = Button(this).apply {
             text = label
@@ -226,6 +256,7 @@ open class ViewingActivity : Activity() {
         }
         button("−10 s") { seek(-10000) }
         val playPause = controls.playPauseButton(this, nextEpisode::clear) { !replacing }
+        playPause.tag = "toggle"
         actions.addView(playPause)
         playPause.requestFocus()
         button("+10 s") { seek(10000) }
@@ -241,7 +272,22 @@ open class ViewingActivity : Activity() {
         val receiver = session.optBoolean("target")
         if (receiver) access = button("Controles") { disconnect() }
         button("Sair") { finish() }
-        layout.addView(actions)
+        timeline = SeekBar(this).apply {
+            contentDescription = "Posição de reprodução"
+            progressTintList = android.content.res.ColorStateList.valueOf(0xffff6f91.toInt())
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) {}
+                override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
+                    if (user && !replacing && !restoring) controls.player?.seekTo(value)
+                }
+            })
+            thumbTintList = progressTintList
+            panel.addView(this)
+        }
+        for (i in 0 until actions.childCount) (actions.getChildAt(i) as Button).cinemaStyle()
+        panel.addView(actions)
+        layout.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         setContentView(layout)
         if (session.has("film")) play(session.getString("film"))
         else status.text = "Escolha o filme no celular e peça para controlar esta TV."
@@ -261,7 +307,15 @@ open class ViewingActivity : Activity() {
         val options = mutableListOf<Pair<String, () -> Unit>>()
         if (successor != null) options.add("Próximo episódio" to { play(titleId, successor) })
         if (controls.player != null) player.trackOptions(options, ::report)
-        if (options.isEmpty()) return
+        if (choices.size > 1) options.add("Fonte $active · Trocar" to ::chooseSource)
+        val data = prepared?.data
+        val qualities = data?.optJSONArray("qualities")
+        if (qualities != null) for (index in 0 until qualities.length()) {
+            val value = qualities.optInt(index)
+            if (value > 0 && value != data.optInt("resolution"))
+                options.add("Qualidade · ${value}p" to { resolve(titleId, 0, value) })
+        }
+        if (options.isEmpty()) return Toast.makeText(this, "Sem outras opções nesta fonte.", Toast.LENGTH_SHORT).show()
         AlertDialog.Builder(this).setTitle("Opções de reprodução")
             .setItems(options.map { it.first }.toTypedArray()) { _, index ->
                 if (controls.prepared === player && !replacing) options[index].second()
@@ -282,6 +336,16 @@ open class ViewingActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if (transport != null && !nextEpisode.offered && event.keyCode in listOf(
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT,
+                    KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
+                val hidden = transport?.visibility != View.VISIBLE
+                showTransport()
+                if (hidden) {
+                    transport?.findViewWithTag<Button>("toggle")?.requestFocus()
+                    return true
+                }
+            }
             if (event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT && nextEpisode.offered) {
                 nextEpisode.start()
                 return true
@@ -515,6 +579,7 @@ open class ViewingActivity : Activity() {
         val target = phone?.switchTarget
         sourceButton.visibility = View.GONE
         if (controls.prepared == null) {
+            showTransport()
             stopSource()
             status.visibility = View.VISIBLE
             status.text = episode?.title ?: "Preparando o filme…"
@@ -525,10 +590,8 @@ open class ViewingActivity : Activity() {
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
-        if (phone != null) {
-            body.put("qualities", true)
-            if (choice != null) body.put("resolution", choice)
-        }
+        body.put("qualities", true)
+        if (choice != null) body.put("resolution", choice)
         requestSource(body) { response ->
             if (ended || request != resolution) return@requestSource
             if (target != null && phone.switchTarget != target) return@requestSource
@@ -573,6 +636,7 @@ open class ViewingActivity : Activity() {
         playing = true
         if (choices.size > 1) sourceButton.visibility = View.VISIBLE
         // The offer reports the same episode immediately. An interim idle would dismiss the sender confirmation.
+        showTransport()
         controls.complete(reportIdle = episode == null || successor == null)
     }
 
@@ -624,13 +688,18 @@ open class ViewingActivity : Activity() {
             prepared = actual
             active = actual.next
             sourceButton.text = "Fonte $active · Trocar"
-            if (choices.size > 1) sourceButton.visibility = View.VISIBLE
+            sourceButton.visibility = if (!isTelevision() && choices.size > 1) View.VISIBLE else View.GONE
             controls.prepared = current
+            showTransport()
             if (!isTelevision()) status.visibility = View.GONE
             var credits = false
             main.postDelayed(object : Runnable {
                 override fun run() {
                     if (ended || controls.prepared !== current) return
+                    timeline?.let {
+                        it.max = current.duration
+                        if (!it.isPressed) it.progress = current.currentPosition
+                    }
                     remember()
                     val reached = reachedCredits()
                     if (reached && !credits) savePosition()
@@ -869,4 +938,15 @@ open class ViewingActivity : Activity() {
         if (::video.isInitialized) video.stopPlayback()
         super.onDestroy()
     }
+}
+
+
+internal fun Button.cinemaStyle() {
+    val focus = intArrayOf(android.R.attr.state_focused)
+    val pressed = intArrayOf(android.R.attr.state_pressed)
+    val colors = intArrayOf(0xffd42855.toInt(), 0xffa80f3a.toInt(), 0xf02a1f25.toInt())
+    backgroundTintList = android.content.res.ColorStateList(arrayOf(focus, pressed, intArrayOf()), colors)
+    setTextColor(-1)
+    typeface = android.graphics.Typeface.createFromAsset(context.assets, "fonts/archivo-latin-650.ttf")
+    isAllCaps = false
 }

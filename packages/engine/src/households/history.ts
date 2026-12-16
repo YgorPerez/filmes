@@ -1,3 +1,4 @@
+import { storedExtras } from '../catalog/film-details.ts'
 import { text } from '../sqlite/row.ts'
 import {
   sendEpisodesToTrakt,
@@ -582,10 +583,26 @@ const memberShelves = Effect.fnUntraced(function* (
   const options = { attendees: [person], unseen: true, count: 12 }
   const shows = yield* recommend({ ...options, kind: 'show' })
   const films = shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
+  const sections = [
+    ...rows,
+    { slug: 'series', title: 'Séries para você', films },
+  ]
+  const progress = yield* unfinished(viewer, new Set([h.slug]), available)
+  const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
+    (item) => item.id,
+  )
+  const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
+  function illustrated<T extends { id: string }>(item: T) {
+    const backdrop = images.get(item.id)?.backdrop
+    return backdrop ? { ...item, backdrop } : item
+  }
   return {
     person,
-    unfinished: yield* unfinished(viewer, new Set([h.slug]), available),
-    shelves: [...rows, { slug: 'series', title: 'Séries para você', films }],
+    unfinished: progress.map(illustrated),
+    shelves: sections.map((row) => ({
+      ...row,
+      films: row.films.map(illustrated),
+    })),
   }
 })
 

@@ -47,6 +47,18 @@ internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
         }
     }
 
+    fun options(options: MutableList<Pair<String, () -> Unit>>, report: () -> Unit) {
+        val frame = JSONObject().also(this::report)
+        for (audio in listOf(true, false)) {
+            val choices = frame.optJSONArray(if (audio) "audio" else "subtitles") ?: continue
+            val label = if (audio) "Áudio" else "Legenda"
+            for (n in (if (audio) 1 else 0)..choices.length()) {
+                val name = if (n == 0) "Sem legendas" else "$label $n"
+                options.add(name to { choose(audio, n); report() })
+            }
+        }
+    }
+
     fun choose(audio: Boolean, value: Int) {
         runCatching {
             val choices = read(audio)

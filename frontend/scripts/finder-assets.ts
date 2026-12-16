@@ -1,0 +1,63 @@
+import { Resvg, initWasm } from '@resvg/resvg-wasm'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+
+const require = createRequire(import.meta.url)
+await initWasm(readFileSync(require.resolve('@resvg/resvg-wasm/index_bg.wasm')))
+const icons = readFileSync(
+  new URL('../src/ui/ds/icons.tsx', import.meta.url),
+  'utf8',
+)
+const destination = process.argv[2]
+function raster(name: string, svg: string, width: number) {
+  const image = new Resvg(svg, { fitTo: { mode: 'width', value: width } })
+  writeFileSync(join(destination, name + '.png'), image.render().asPng())
+  image.free()
+}
+const logo = readFileSync(
+  new URL('../public/brand/finder.svg', import.meta.url),
+  'utf8',
+)
+raster('finder', logo.replace('#1a1216', '#f6eff2'), 384)
+for (const name of [
+  'today',
+  'explore',
+  'search',
+  'you',
+  'download',
+  'receiver',
+]) {
+  const paths =
+    name === 'download'
+      ? '<path d="M12 3v12m-5-5 5 5 5-5 M4 16v4h16v-4"/>'
+      : name === 'receiver'
+        ? '<path d="M3 8V4h18v15h-7 M3 11a8 8 0 0 1 8 8 M3 15a4 4 0 0 1 4 4 M3 19h.1"/>'
+        : icons
+            .match(new RegExp('  ' + name + ': [(]\\s*<>([\\s\\S]*?)</>'))
+            ?.at(1)
+  if (!paths) throw new Error('Missing icon ' + name)
+  raster(
+    name,
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' +
+      paths +
+      '</svg>',
+    96,
+  )
+}
+
+raster(
+  'scrim',
+  '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="8"><defs><linearGradient id="fade"><stop stop-color="#130c10"/><stop offset="1" stop-color="#130c10" stop-opacity="0"/></linearGradient></defs><rect width="256" height="8" fill="url(#fade)"/></svg>',
+  256,
+)
+
+// A translucent cut of the Finder mark for titles without artwork.
+raster(
+  'cover',
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180">
+  <defs><linearGradient id="light" x2="0" y2="1"><stop stop-color="white" stop-opacity=".18"/><stop offset="1" stop-color="white" stop-opacity=".85"/></linearGradient></defs>
+  <path fill="url(#light)" d="M0 67 67 0h53v44H39L0 83ZM0 102l39-39h81L81 102H39L0 141ZM0 160l39-39h42l-59 59H0Z"/>
+</svg>`,
+  360,
+)
