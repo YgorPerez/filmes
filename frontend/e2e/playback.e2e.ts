@@ -134,7 +134,6 @@ test('a search link opens the ficha and a failed source advances to the next aut
     '**/fixture.webm',
     (route) =>
       route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
-    { times: 1 },
   )
   const attempts: number[] = []
   page.on('request', (request) => {
