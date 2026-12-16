@@ -1998,7 +1998,7 @@ function RatingPage(props: RatingPageProps) {
   )
 }
 
-export function GalleryRatingScreen({
+function GalleryRatingScreen({
   arrivals,
   view,
   gallery,
