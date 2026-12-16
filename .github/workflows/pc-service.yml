@@ -36,14 +36,17 @@ jobs:
       - name: Install, answer the site's origin only, uninstall
         run: |
           home=$(mktemp -d)
+          # The runner sets XDG_CONFIG_HOME to its own; install under the temporary HOME.
+          export HOME=$home
+          unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
           mkdir "$home/x" && tar -C "$home/x" -xzf dist/filmes-motor-linux-amd64.tar.gz
-          HOME=$home "$home/x/filmes-motor" install --no-start
+          "$home/x/filmes-motor" install --no-start
           test -f "$home/.config/autostart/filmes-motor.desktop"
-          HOME=$home "$home/.local/lib/filmes-motor/filmes-motor" run --no-tray &
+          "$home/.local/lib/filmes-motor/filmes-motor" run --no-tray &
           for _ in $(seq 50); do [[ $(curl -sf http://127.0.0.1:11471/filmes) == *'"ready":true'* ]] && break; sleep 0.2; done
           curl -sf -H 'Origin: https://finder.temestudo.cloud' http://127.0.0.1:11471/filmes
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:11471/filmes)" = 403
-          HOME=$home "$home/.local/lib/filmes-motor/filmes-motor" uninstall
+          "$home/.local/lib/filmes-motor/filmes-motor" uninstall
           wait
           test ! -e "$home/.local/lib/filmes-motor"
       - uses: actions/upload-artifact@v4
@@ -87,7 +90,7 @@ jobs:
           } catch { if ($_.Exception.Response.StatusCode.value__ -ne 403) { throw } }
           Start-Process msiexec -Wait -ArgumentList "/x `"$msi`" /qn"
           if (Test-Path $dir) { throw 'not removed' }
-          if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).FilmesMotor) { throw 'Run key left' }
+          if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).FilmesMotor) { throw 'Run key left' }
       - uses: actions/upload-artifact@v4
         with:
           name: motor-windows
