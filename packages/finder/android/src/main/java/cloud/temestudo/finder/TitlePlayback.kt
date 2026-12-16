@@ -10,7 +10,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.ForwardingRenderer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -26,6 +30,25 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         private set
     internal var playWhenReady = true
         private set
+
+    /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
+    @Volatile var subtitleDelayMs = 0L
+    /** The caption size and colour the viewer picked in the panel; the plan's by default. */
+    var subtitleSizePercent = plan?.subtitleSizePercent ?: 100
+    var subtitleColor = plan?.subtitleColor ?: R.color.finder_subtitle_white
+
+    fun shiftSubtitles(stepMs: Long) {
+        subtitleDelayMs = (subtitleDelayMs + stepMs).coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS)
+    }
+
+    /** Applies the caption style to [view]'s subtitles. */
+    fun style(view: PlayerView) {
+        val captions = view.subtitleView ?: return
+        captions.setApplyEmbeddedStyles(false)
+        captions.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizePercent / 100f)
+        captions.setStyle(CaptionStyleCompat(view.context.token(subtitleColor), Color.TRANSPARENT, Color.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_OUTLINE, view.context.token(R.color.finder_subtitle_edge), null))
+    }
 
     fun restore(position: Int, playing: Boolean = playWhenReady) {
         positionMs = position.toLong()
@@ -84,8 +107,33 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     }
 }
 
-fun PlayerView.createTitlePlayer(): ExoPlayer {
-    val media = ExoPlayer.Builder(context)
+/**
+ * Media3 with the FFmpeg extension (#1941): a platform decoder plays what it can, and FFmpeg
+ * plays the audio it cannot (AC3, E-AC3, DTS, TrueHD). The text renderers run [playback]'s
+ * subtitle delay ahead of or behind the clock.
+ */
+internal class TitleRenderers(context: Context, private val playback: TitlePlayback?) : DefaultRenderersFactory(context) {
+    init {
+        setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
+        setEnableDecoderFallback(true)
+    }
+
+    override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
+                                    extensionRendererMode: Int, out: ArrayList<Renderer>) {
+        val built = ArrayList<Renderer>()
+        super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, built)
+        built.mapTo(out) { DelayedText(it) { playback?.subtitleDelayMs ?: 0L } }
+    }
+}
+
+/** A text renderer that reads its cues [delay] ms late (or early, when negative). */
+internal class DelayedText(renderer: Renderer, private val delay: () -> Long) : ForwardingRenderer(renderer) {
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) =
+        super.render(positionUs - delay() * 1000, elapsedRealtimeUs)
+}
+
+fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null): ExoPlayer {
+    val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media
@@ -100,15 +148,10 @@ fun PlayerView.createTitlePlayer(): ExoPlayer {
     return media
 }
 
-/** The chooser's caption style, or Media3's own without a plan. */
-fun titleView(context: Context, plan: FinderPlaybackPlan?) = PlayerView(context).apply {
-    useController = !context.isTelevision()
-    if (plan == null) return@apply
-    val view = requireNotNull(subtitleView)
-    view.setApplyEmbeddedStyles(false)
-    view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * plan.subtitleSizePercent / 100f)
-    view.setStyle(CaptionStyleCompat(context.token(plan.subtitleColor), Color.TRANSPARENT, Color.TRANSPARENT,
-        CaptionStyleCompat.EDGE_TYPE_OUTLINE, context.token(R.color.finder_subtitle_edge), null))
+/** The title's view, with no Media3 controls (ours are [PlayerControls]) and its caption style. */
+fun titleView(context: Context, playback: TitlePlayback?) = PlayerView(context).apply {
+    useController = false
+    if (playback?.plan != null) playback.style(this)
 }
 
 internal data class Track(val group: Tracks.Group, val index: Int) {
@@ -162,3 +205,5 @@ fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<String>, forced
     return matches.firstOrNull { (it in forced) == onlyForced }
         ?: matches.firstOrNull { it in forced }
 }
+
+private const val MAX_DELAY_MS = 10_000L
