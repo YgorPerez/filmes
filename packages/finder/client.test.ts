@@ -58,7 +58,7 @@ await test('a controller waits for the player, never retries and forgets stale s
     (frame) => sent.push(frame),
     () => now,
   )
-  remote.command('pause')
+  remote.command(remote.state(), 'pause')
   assert.deepEqual(sent, [])
   remote.receive({
     type: 'state',
@@ -68,8 +68,8 @@ await test('a controller waits for the player, never retries and forgets stale s
     film: 'tt9000102',
     playing: true,
   })
-  remote.command('seek', 3000)
-  remote.command('pause')
+  remote.command(remote.state(), 'seek', 3000)
+  remote.command(remote.state(), 'pause')
   assert.deepEqual(sent, [{ type: 'seek', nonce: 'first', position: 3000 }])
   remote.receive({
     type: 'state',
@@ -81,7 +81,7 @@ await test('a controller waits for the player, never retries and forgets stale s
   })
   assert.equal(remote.state()?.position, 2880)
   now += 11000
-  remote.command('play')
+  remote.command(remote.state(), 'play')
   assert.equal(remote.state(), undefined)
   assert.equal(sent.length, 1)
 })
@@ -1067,4 +1067,48 @@ await test('confirmation survives a new sample but cannot replace a different ge
       episodeId: 'tt9050733',
     },
   ])
+})
+
+await test('buttons from the previous title cannot spend the new nonce', async () => {
+  const { liveController, playbackButtons } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const first = {
+    type: 'state' as const,
+    film: 'tt9000102',
+    generation: 1,
+    nonce: 'a',
+    playing: true,
+    position: 2000,
+    duration: 60000,
+  }
+  remote.receive(first)
+  const advance = playbackButtons(first, remote)[2]!
+  const second = { ...first, film: 'tt9000101', generation: 2, nonce: 'b' }
+  remote.receive(second)
+  advance.run()
+  assert.deepEqual(sent, [])
+  playbackButtons(second, remote)[2]!.run()
+  assert.deepEqual(sent, [{ type: 'seek', position: 12000, nonce: 'b' }])
+})
+
+await test('an episode replacement can be confirmed during the next offer', async () => {
+  const { liveController } = await import('./live.ts')
+  const sent: object[] = []
+  const remote = liveController((frame) => sent.push(frame))
+  const first = {
+    type: 'state' as const,
+    film: 'tt9050701',
+    episodeId: 'tt9050713',
+    generation: 1,
+    nonce: 'a',
+    playing: true,
+    position: 2000,
+    duration: 60000,
+  }
+  remote.receive(first)
+  const confirm = remote.cast({ film: 'tt9000102', title: 'Filme' })
+  remote.receive({ ...first, playing: false, countdown: true, nonce: 'b' })
+  confirm?.()
+  assert.deepEqual(sent, [{ type: 'replace', film: 'tt9000102', nonce: 'b' }])
 })

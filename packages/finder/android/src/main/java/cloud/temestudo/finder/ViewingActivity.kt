@@ -237,6 +237,7 @@ open class ViewingActivity : Activity() {
             replacing || restoring -> JSONObject().put("type", "idle")
             controls.player == null && controls.prepared != null && successor != null ->
                 requireNotNull(controls.prepared).state().put("playing", false).put("countdown", false)
+                    .also { episode?.report(it) }
             else -> controls.state().also {
                 if (controls.player != null) {
                     it.put("sources", org.json.JSONArray(choices))

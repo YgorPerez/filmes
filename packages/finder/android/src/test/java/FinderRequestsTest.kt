@@ -565,6 +565,7 @@ class FinderRequestsTest {
         drain()
         activity.receive(stale)
         val offer = activity.state()
+        assertEquals("tt9050713",offer.getString("episodeId"))
         assertFalse(offer.getBoolean("countdown"))
         val next = offer.put("type","next")
         activity.receive(next)

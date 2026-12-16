@@ -38,6 +38,19 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
   let ready: string | undefined
   let received = 0
   const state = () => (now() - received < 10000 ? last : undefined)
+  function consume(basis: Playback | undefined) {
+    const current = state()
+    if (
+      !basis ||
+      !current ||
+      current.generation !== basis.generation ||
+      current.film !== basis.film ||
+      current.episodeId !== basis.episodeId
+    )
+      return
+    last = undefined
+    return current
+  }
   return {
     state,
     receive(frame: RemoteFrame) {
@@ -62,15 +75,8 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       const basis = state()
       if (!basis) return
       return () => {
-        const current = state()
-        if (
-          !current ||
-          current.generation !== basis.generation ||
-          current.film !== basis.film ||
-          current.episodeId !== basis.episodeId
-        )
-          return
-        last = undefined
+        const current = consume(basis)
+        if (!current) return
         send({ type: 'replace', ...target, nonce: current.nonce })
       }
     },
@@ -80,6 +86,7 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
       ready = undefined
     },
     command(
+      basis: Playback | undefined,
       type:
         | 'play'
         | 'pause'
@@ -91,9 +98,8 @@ export function liveController(send: (frame: object) => void, now = Date.now) {
         | 'next',
       position?: number,
     ) {
-      const current = state()
+      const current = consume(basis)
       if (!current) return
-      last = undefined
       send({
         type,
         nonce: current.nonce,
@@ -126,11 +132,17 @@ export function playbackButtons(
   state: Playback,
   remote: ReturnType<typeof liveController>,
 ) {
-  const next = { label: 'Próximo episódio', run: () => remote.command('next') }
+  const next = {
+    label: 'Próximo episódio',
+    run: () => remote.command(state, 'next'),
+  }
   if (state.countdown !== undefined)
     return state.countdown
       ? [
-          { label: 'Cancelar contagem', run: () => remote.command('cancel') },
+          {
+            label: 'Cancelar contagem',
+            run: () => remote.command(state, 'cancel'),
+          },
           next,
         ]
       : [next]
@@ -144,22 +156,24 @@ export function playbackButtons(
       label:
         (n ? label + ' ' + n : 'Sem legendas') +
         (n === selected ? ' · atual' : ''),
-      run: () => remote.command(type, n),
+      run: () => remote.command(state, type, n),
     }))
   }
   return [
     {
       label: 'Voltar 10 s',
-      run: () => remote.command('seek', Math.max(0, state.position - 10000)),
+      run: () =>
+        remote.command(state, 'seek', Math.max(0, state.position - 10000)),
     },
     {
       label: state.playing ? 'Pausar' : 'Reproduzir',
-      run: () => remote.command(state.playing ? 'pause' : 'play'),
+      run: () => remote.command(state, state.playing ? 'pause' : 'play'),
     },
     {
       label: 'Avançar 10 s',
       run: () =>
         remote.command(
+          state,
           'seek',
           Math.min(state.duration, state.position + 10000),
         ),
