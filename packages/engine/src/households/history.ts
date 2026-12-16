@@ -428,7 +428,9 @@ export const playbackCredential = Effect.fnUntraced(function* (
   session?: string,
 ) {
   const access = token ?? { household }
-  const { h } = yield* playbackGroup(access, attendees, session, denied)
+  // A stale selection must not revoke a paired device or cancel other downloads.
+  const mismatch = typeof token === 'string' ? invalid : denied
+  const { h } = yield* playbackGroup(access, attendees, session, mismatch)
   if (h.slug !== household) return yield* denied()
   return yield* debridCredentialOf(h.slug)
 })
@@ -810,9 +812,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     { author: ENGINE_AUTHOR, message: 'TV playback position' },
     (db) =>
       Effect.gen(function* () {
-        const mismatch = typeof access === 'string' ? denied : invalid
-        const group = yield* playbackGroup(access, attendees, session, mismatch)
-        const { h, members } = group
+        const { h, members } = yield* playbackGroup(access, attendees, session)
         if (!/^tt\d{7,10}$/.test(film)) return yield* invalid()
         yield* targetLabel(db, film)
         const viewers = attendees.map((slug) =>

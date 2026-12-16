@@ -1127,6 +1127,24 @@ test('Finder TV: a queued report keeps the day it was watched, up to 7 days back
   ])
 })
 
+test('removing a viewer invalidates the selection without revoking the TV', async () => {
+  const { f, token, film, watched } = await viewingFixture(useFixture())
+  const group = ['bruno', 'iara']
+  const viewers = group.map((person) => ({ person }))
+  const saved = await f.ok(tvPosition(token, group, film, 500, [0, 0]))
+  await asBruno(f, removeHouseholdMember(member))
+  for (const result of [
+    await f.run(playbackCredential(CASA, group, token)),
+    await f.run(tvPosition(token, group, film)),
+    await f.run(tvPosition(token, group, film, 900, saved.revisions)),
+    await f.run(tvWatched(token, film, viewers)),
+  ])
+    expect(result.output).toMatchObject({ error: { code: 'invalid_usage' } })
+  for (const person of group) expect(await watched(person)).toHaveLength(0)
+  await asBruno(f, addHouseholdMember(member))
+  expect(await f.ok(tvPosition(token, group, film))).toEqual(saved)
+})
+
 test('playback position follows the group and rejects replay after completion', async () => {
   const { f, token, film, watched } = await viewingFixture(useFixture())
   const { deviceToken: tv } = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
