@@ -23,6 +23,8 @@ type Gate struct {
 	Engine func() *url.URL
 	// Quit stops the service; a local process asks for it on uninstall.
 	Quit func()
+	// Thumbnails answers /filmes/thumbnails (#1948); nil without them.
+	Thumbnails http.Handler
 }
 
 // Status is what GET /filmes answers: how the site tells the service is here.
@@ -66,6 +68,14 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.NotFound(w, r)
+		return
+	}
+	if r.URL.Path == thumbnailsPath || strings.HasPrefix(r.URL.Path, thumbnailsPath+"/") {
+		if g.Thumbnails == nil {
+			http.NotFound(w, r)
+			return
+		}
+		g.Thumbnails.ServeHTTP(w, r)
 		return
 	}
 	engine := g.Engine()

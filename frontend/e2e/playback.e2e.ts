@@ -1734,3 +1734,97 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   ])
   expect(origins[0]).toBe(new URL(page.url()).origin)
 })
+
+/** The Motor on this computer, as the browser sees it: it plays the torrent
+ * and has two frames of whatever file it is asked about. */
+async function motorWithFrames(page: Page, hash: string) {
+  const sheets: URLSearchParams[] = []
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, async (route) => {
+    const url = new URL(route.request().url())
+    const headers = {
+      'access-control-allow-origin': new URL(page.url()).origin,
+    }
+    if (url.port !== '11471') return route.abort('connectionrefused')
+    if (url.pathname === '/filmes/thumbnails') {
+      sheets.push(url.searchParams)
+      return route.fulfill({
+        headers,
+        json: { key: 'k1', interval: 1, count: 2, ready: [0, 1], done: true },
+      })
+    }
+    if (url.pathname.startsWith('/filmes/thumbnails/k1/'))
+      return route.fulfill({
+        headers: { ...headers, 'content-type': 'image/svg+xml' },
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#c84"/></svg>',
+      })
+    if (url.pathname === `/${hash}/0`)
+      return route.fulfill({
+        headers: { ...headers, 'content-type': 'video/webm' },
+        body: readFileSync(new URL('fixture.webm', import.meta.url)),
+      })
+    const json =
+      url.pathname === '/filmes'
+        ? { service: 'filmes-motor', version: '0.1.0', ready: true }
+        : { files: [{ name: 'As.Horas.Lentas.2021.webm' }] }
+    return route.fulfill({ headers, json })
+  })
+  return sheets
+}
+
+/** Plays the film and points at the seek bar, which holds the slider (the
+ * slider itself has no size). */
+async function playAndPoint(page: Page, film: string) {
+  await page.goto('/filme/' + film)
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  const bar = page.getByRole('slider', { name: 'Buscar' }).locator('xpath=..')
+  await bar.hover({ position: { x: 120, y: 12 } })
+  return { video, bar, frame: page.locator('[data-seek-thumbnail] img') }
+}
+
+test('scrubbing shows the Motor’s frames for a torrent and then a Real-Debrid link, and only the time without it', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const asked: string[] = []
+  page.on('request', (request) => {
+    if (/^http:\/\/127\.0\.0\.1:1147[01]\//.test(request.url()))
+      asked.push(request.url())
+  })
+
+  // A Real-Debrid link, and this browser never found the Motor: only the
+  // time, and the loopback is not touched (Chrome would ask the person).
+  let shown = await playAndPoint(page, 'tt9000102')
+  await expect(shown.bar.getByRole('status')).toHaveText(/\d:\d\d/)
+  await expect(shown.frame).toHaveCount(0)
+  await snap(page, info, 'scrub-time-only')
+  expect(asked).toEqual([])
+
+  // A torrent through the Motor: its frames over the time.
+  const { hash } = await torrentOnlyCasa(page)
+  const sheets = await motorWithFrames(page, hash)
+  shown = await playAndPoint(page, 'tt9000104')
+  await expect(shown.frame).toBeVisible()
+  await expect(shown.frame).toHaveAttribute(
+    'src',
+    /\/filmes\/thumbnails\/k1\/\d\.jpg$/,
+  )
+  await snap(page, info, 'scrub-thumbnail')
+  expect(sheets[0]?.get('src')).toBe(`http://127.0.0.1:11471/${hash}/0`)
+
+  // The Motor found once, a Real-Debrid link gets frames from it too: the
+  // Motor reads the link on this computer.
+  await page.unroute('**/api/tv/resolver')
+  shown = await playAndPoint(page, 'tt9000102')
+  await expect(shown.frame).toBeVisible()
+  const link = await shown.video.evaluate((v: HTMLVideoElement) => v.currentSrc)
+  expect(sheets.at(-1)?.get('src')).toBe(link)
+  expect(link).not.toContain('127.0.0.1')
+})

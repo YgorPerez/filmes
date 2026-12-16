@@ -5,11 +5,15 @@ import { browserStorage, readMaxQuality } from './settings'
 import {
   closeLocal,
   findLocalService,
+  knownLocalService,
   motorInstallers,
   openLocal,
+  rememberLocalService,
+  seekThumbnails,
   TorrentUnavailable,
   type LocalService,
   type LocalTorrent,
+  type SeekThumbnail,
 } from './local-service'
 
 type PlaybackProfile = Profile['playbackProfile']
@@ -489,6 +493,7 @@ function useLocalEngine(props: FilmPlayerProps) {
         if (!(error instanceof TorrentOnly)) throw error
         service.current = await findLocalService()
         if (!service.current) throw error
+        rememberLocalService(browserStorage(), service.current)
       }
     }
     return playTorrent(service.current, from)
@@ -527,6 +532,56 @@ function useLocalEngine(props: FilmPlayerProps) {
     }
   }
   return { resolve }
+}
+
+/** How long the player waits before asking the Motor again for the frames
+ * it is still making. */
+const THUMBNAIL_POLL = 5_000
+
+/** The seek-bar thumbnails of the file at `url` (#1948), from the Motor on
+ * this computer, when this browser found it before (a torrent played through
+ * it): for that torrent or a Real-Debrid link. More come as the Motor makes
+ * them. None without the Motor: the bar shows only the time. */
+export function useSeekThumbnails(
+  url: string | undefined,
+  duration: number,
+): SeekThumbnail[] {
+  const length = Number.isFinite(duration) ? Math.floor(duration) : 0
+  const key = url && length > 0 ? `${length} ${url}` : ''
+  const [found, setFound] = useState({ key: '', frames: [] as SeekThumbnail[] })
+  useEffect(() => {
+    if (!url || length <= 0) return
+    const stop = new AbortController()
+    async function poll(service: LocalService) {
+      for (;;) {
+        const sheet = await seekThumbnails(service, url as string, length)
+        if (stop.signal.aborted || !sheet) return
+        setFound({ key: `${length} ${url}`, frames: sheet.frames })
+        if (sheet.done) return
+        await pause(THUMBNAIL_POLL, stop.signal)
+      }
+    }
+    void knownLocalService(browserStorage()).then((service) => {
+      if (service && !stop.signal.aborted) void poll(service)
+    })
+    return () => stop.abort()
+  }, [url, length])
+  return found.key === key ? found.frames : []
+}
+
+/** Waits `ms`, or less when `signal` aborts. */
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+      { once: true },
+    )
+  })
 }
 
 export function usePlayer(
