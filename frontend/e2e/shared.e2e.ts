@@ -92,16 +92,24 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
 
-async function configureCasa(page: Page, info: TestInfo) {
+/** The Casa a test signs in to. The shared-browser test on desktop uses the
+ * fixture's Casa do Bruno; any other test or project gets a Casa of its own
+ * (`own` names it), since tests in this file run in parallel and each one
+ * pairs a TV, changes the members and sets the login. */
+async function configureCasa(page: Page, info: TestInfo, own?: string) {
   const context = page.context()
+  const key = own ? info.project.name + '-' + own : info.project.name
   const slug =
-    info.project.name === 'desktop'
+    key === 'desktop'
       ? 'casa-do-bruno'
       : (
           await engineRun((engine) =>
             engine.run(
               createHousehold({
-                name: 'Casa do Bruno no celular',
+                name:
+                  key === 'mobile'
+                    ? 'Casa do Bruno no celular'
+                    : 'Casa do Bruno, ' + key,
                 members: ['iara', 'teo'],
               }),
               { owner: 'bruno' },
@@ -109,7 +117,7 @@ async function configureCasa(page: Page, info: TestInfo) {
           )
         ).household
   const casa = '/casas/' + slug
-  const identifier = 'sala-' + info.project.name
+  const identifier = 'sala-' + key
   const password = 'uma senha da fixture'
   await engineRun((engine) => engine.run(pairTv(slug), { owner: 'bruno' }))
   await page.goto(casa + '#membros')
@@ -639,7 +647,7 @@ test('Continuar assistindo is the first row of title cards: a tap resumes and Re
     info.project.name === 'mobile',
     'The mobile Casa and its sign-in are the shared-browser test’s',
   )
-  const setup = await configureCasa(page, info)
+  const setup = await configureCasa(page, info, 'continuar')
   const login = await page.request.post('/api/tv/entrar', { data: setup })
   const { deviceToken } = await login.json()
   const headers = { authorization: 'Bearer ' + deviceToken }

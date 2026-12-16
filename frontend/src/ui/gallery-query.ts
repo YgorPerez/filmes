@@ -367,6 +367,8 @@ export const GALLERY_RATING = {
    * another Pessoa (#1280). */
   plain: { choose: 'Escolha', save: 'Gravar' },
   notSeen: 'Não vi',
+  /** A Já vi without a Nota (#1977). */
+  seenNoRating: 'Vi sem nota',
   close: 'Fechar',
   /** The mark on a poster with something in the draft, as the Galeria
    * writes a Já vi (#1035). */
@@ -522,6 +524,11 @@ export const GALLERY = {
   listAny: 'Tanto faz',
   seenYes: 'Já vi',
   seenNo: 'Não vi',
+  /** The chip of the Já vi? filter (#1977), the rating mode's default too. */
+  seenChipYes: 'Já vi? Sim',
+  seenChipNo: 'Já vi? Não',
+  /** The removable chip of "Já vi?" (#1977): Dar notas starts at "Não". */
+  seenChip: (seen: boolean) => (seen ? 'Já vi? Sim' : 'Já vi? Não'),
   watchlist: 'Na minha lista',
   filmList: 'Lista de filmes',
   /** The streaming services (#559): only the films one offers in Brazil

@@ -141,10 +141,35 @@ function Option({
   )
 }
 
+/** Rating mode's "Vi sem nota" and "Não vi", under the digits (#1977). */
+function SeenOptions({
+  value,
+  onSeen,
+  onSkip,
+}: {
+  value?: number | 'seen'
+  onSeen?: () => void
+  onSkip: () => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-xs">
+      {onSeen && (
+        <Option
+          label={GALLERY_RATING.seenNoRating}
+          pressed={value === 'seen'}
+          onClick={onSeen}
+        />
+      )}
+      <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
+    </div>
+  )
+}
+
 export function RatingStrip({
   title,
   value,
   onRate,
+  onSeen,
   onSkip,
   onDetails,
   onClose,
@@ -154,6 +179,8 @@ export function RatingStrip({
   /** What the draft holds for the film already. */
   value?: number | 'seen'
   onRate: (rating: number) => void
+  /** "Vi sem nota", in the rating mode (#1977). */
+  onSeen?: () => void
   /** "Não vi", in the rating mode. */
   onSkip?: () => void
   /** Opens this film's full sheet from Dar notas. */
@@ -178,11 +205,7 @@ export function RatingStrip({
         <Digits value={value} onRate={onRate} />
         <RatingEnds />
       </div>
-      {onSkip && (
-        <div className="flex flex-wrap gap-xs">
-          <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
-        </div>
-      )}
+      {onSkip && <SeenOptions value={value} onSeen={onSeen} onSkip={onSkip} />}
       {onDetails && (
         <button
           type="button"
