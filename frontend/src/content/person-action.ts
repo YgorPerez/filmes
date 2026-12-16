@@ -135,17 +135,40 @@ const FILM_ACTION_READERS: Record<
 }
 
 function readWatch(form: FilmActionInput): FilmAction | null {
-  const id = form.id?.trim() || undefined
-  if (form.action === 'vez' && (!id || !FACT_ID.test(id))) return null
-  const typed = form.day?.trim() || undefined
-  const day = typed === undefined ? TODAY : dayOf(typed)
-  if (day === undefined) return null
-  const text = form.thought?.trim() || null
-  if (text !== null && text.length > WATCH_TEXT_MAX) return null
+  const edit = form.action === 'vez'
+  const id = watchIdOf(form.id)
+  if (edit && id === undefined) return null
+  const day = watchDayOf(form.day)
+  const text = watchTextOf(form.thought)
+  if (day === undefined || text === undefined) return null
   return {
     kind: 'watch',
-    id: form.action === 'vez' ? id : undefined,
+    id: edit ? id : undefined,
     watched: form.unknownDay === undefined ? day : null,
+    ...watchFlagsOf(form, text),
+  }
+}
+
+/** Her Nota's fato_id, or undefined when absent or not one. */
+function watchIdOf(raw: string | undefined) {
+  const id = raw?.trim()
+  return id && FACT_ID.test(id) ? id : undefined
+}
+
+/** The day typed (today when left empty), or undefined when it is no date. */
+function watchDayOf(raw: string | undefined) {
+  const typed = raw?.trim()
+  return typed ? dayOf(typed) : TODAY
+}
+
+/** What she thought (null when empty), or undefined when it runs past the limit. */
+function watchTextOf(raw: string | undefined) {
+  const text = raw?.trim() || null
+  return text !== null && text.length > WATCH_TEXT_MAX ? undefined : text
+}
+
+function watchFlagsOf(form: FilmActionInput, text: string | null) {
+  return {
     rewatch: form.rewatch !== undefined,
     text,
     spoiler: text !== null && form.spoiler !== undefined,

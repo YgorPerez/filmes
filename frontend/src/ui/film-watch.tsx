@@ -253,7 +253,7 @@ function SourceActions({
         ? // While it looks, the player says the step (#1972).
           !pending && (
             <Button
-              className={fullWidth ? 'w-full @min-[56rem]:w-80' : undefined}
+              className={fullWidth ? 'w-full max-w-88' : undefined}
               onClick={() => void play(0)}
             >
               <InlineIcon name="play" className="size-[18px]" />

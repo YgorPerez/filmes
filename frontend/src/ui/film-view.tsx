@@ -1234,6 +1234,24 @@ const rowAction = (open: boolean) =>
 
 type RowPanel = 'seen' | 'more' | null
 
+/** The panel open under the row; Vi opens itself when the page lands on her Nota (`#sua-nota`) or after a Nota is sent. */
+function useRowPanel(notice: FilmNotice | undefined) {
+  const [panel, setPanel] = useState<RowPanel>(
+    notice === 'nota' || notice === 'vez' ? 'seen' : null,
+  )
+  useEffect(() => {
+    function openRating() {
+      if (window.location.hash === WATCH_HREF) setPanel('seen')
+    }
+    openRating()
+    window.addEventListener('hashchange', openRating)
+    return () => window.removeEventListener('hashchange', openRating)
+  }, [])
+  const toggle = (open: Exclude<RowPanel, null>) =>
+    setPanel(panel === open ? null : open)
+  return { panel, toggle }
+}
+
 /** The film page's actions (#1975): Quero ver, Vi with her Nota, Compartilhar and Mais in one row. Opening Vi or Mais
  * writes nothing: only a form sent from the panel records a watch. A link to the Nota (`#sua-nota`) opens Vi. */
 function FilmPageActions({
@@ -1245,74 +1263,34 @@ function FilmPageActions({
   const { viewer, id } = page
   const action = filmActionPath(id)
   const hydrated = useHydrated()
-  const [panel, setPanel] = useState<RowPanel>(
-    notice === 'nota' || notice === 'vez' ? 'seen' : null,
-  )
-  const toggle = (open: Exclude<RowPanel, null>) =>
-    setPanel(panel === open ? null : open)
+  const { panel, toggle } = useRowPanel(notice)
   const extra = useId()
-  useEffect(() => {
-    function openRating() {
-      if (window.location.hash === WATCH_HREF) setPanel('seen')
-    }
-    openRating()
-    window.addEventListener('hashchange', openRating)
-    return () => window.removeEventListener('hashchange', openRating)
-  }, [])
   const login = signInPath(titlePath(id, 'film'))
   return (
     <section
       aria-label={FILM_ACTIONS.title.film}
       className="flex flex-col gap-3"
     >
-      <div
-        className={`grid items-start gap-1 ${hydrated ? 'grid-cols-4' : 'grid-cols-3'}`}
-      >
-        <WantAction viewer={viewer} action={action} login={login} />
-        <SeenToggle
-          viewer={viewer}
-          login={login}
-          open={panel === 'seen'}
-          onToggle={() => toggle('seen')}
-        />
-        {hydrated && (
-          <ShareButton
-            url={address}
-            title={page.title}
-            text={page.title}
-            icon={<Icon name="share" size={20} />}
-            className={ROW_ACTION}
-          />
-        )}
-        <button
-          type="button"
-          aria-expanded={panel === 'more'}
-          aria-controls={extra}
-          className={rowAction(panel === 'more')}
-          onClick={() => toggle('more')}
-        >
-          <Icon name="more" size={20} />
-          Mais
-        </button>
-      </div>
+      <ActionRow
+        page={page}
+        address={address}
+        login={login}
+        action={action}
+        hydrated={hydrated}
+        panel={panel}
+        toggle={toggle}
+        extra={extra}
+      />
       {!hydrated && <ShareField url={address} />}
       <FilmActionStatus notice={notice} refusal={refusal} />
-      <div
+      <MorePanel
         id={extra}
+        film={id}
+        viewer={viewer}
+        action={action}
+        login={login}
         hidden={hydrated && panel !== 'more'}
-        className="flex flex-wrap gap-2"
-      >
-        <AppLink
-          href={viewer ? similarPath(id, 'film') : login}
-          className={TAP_FACE}
-        >
-          {FILM_ACTIONS.similar.film}
-        </AppLink>
-        {viewer &&
-          vetoTaps(viewer).map((tap) => (
-            <TapAction key={tap.key} tap={tap} action={action} />
-          ))}
-      </div>
+      />
       {viewer && (
         <SeenPanel
           viewer={viewer}
@@ -1322,6 +1300,91 @@ function FilmPageActions({
         />
       )}
     </section>
+  )
+}
+
+/** Quero ver, Vi, Compartilhar (once the page runs its script) and Mais. */
+function ActionRow({
+  page,
+  address,
+  login,
+  action,
+  hydrated,
+  panel,
+  toggle,
+  extra,
+}: {
+  page: FilmPage
+  address: string
+  login: string
+  action: string
+  hydrated: boolean
+  extra: string
+} & ReturnType<typeof useRowPanel>) {
+  const { viewer } = page
+  return (
+    <div
+      className={`grid items-start gap-1 ${hydrated ? 'grid-cols-4' : 'grid-cols-3'}`}
+    >
+      <WantAction viewer={viewer} action={action} login={login} />
+      <SeenToggle
+        viewer={viewer}
+        login={login}
+        open={panel === 'seen'}
+        onToggle={() => toggle('seen')}
+      />
+      {hydrated && (
+        <ShareButton
+          url={address}
+          title={page.title}
+          text={page.title}
+          icon={<Icon name="share" size={20} />}
+          className={ROW_ACTION}
+        />
+      )}
+      <button
+        type="button"
+        aria-expanded={panel === 'more'}
+        aria-controls={extra}
+        className={rowAction(panel === 'more')}
+        onClick={() => toggle('more')}
+      >
+        <Icon name="more" size={20} />
+        Mais
+      </button>
+    </div>
+  )
+}
+
+/** Under Mais: Parecidos and the Vetos on the film. */
+function MorePanel({
+  id,
+  film,
+  viewer,
+  action,
+  login,
+  hidden,
+}: {
+  id: string
+  film: string
+  viewer: FilmPageViewer | null
+  action: string
+  login: string
+  hidden: boolean
+}) {
+  return (
+    <div id={id} hidden={hidden} className="flex flex-wrap gap-2">
+      <AppLink
+        href={viewer ? similarPath(film, 'film') : login}
+        className={TAP_FACE}
+      >
+        {FILM_ACTIONS.similar.film}
+      </AppLink>
+      {viewer &&
+        vetoTaps(viewer).map((tap) => (
+          <TapAction key={tap.key} tap={tap} action={action} />
+        ))}
+    </div>
   )
 }
 
@@ -2205,13 +2268,8 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
-function FilmPlayback({
-  page,
-  fullWidth,
-}: {
-  page: FilmPage
-  fullWidth: boolean
-}) {
+/** `paged` is a film's own page (an address to share), where Assistir takes the column's width. */
+function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
   const { viewer } = page
   if (!viewer?.playbackPosition)
     return page.kind === 'film' ? (
@@ -2232,13 +2290,18 @@ function FilmPlayback({
   return (
     <FilmPlayer
       key={page.id}
-      fullWidth={fullWidth}
+      fullWidth={paged}
       film={page.id}
       details={{ ...page, backdrop: page.details.backdrop }}
       person={viewer.person}
       {...viewer.playbackPosition}
     />
   )
+}
+
+/** The page's address goes to a show's shortcuts or to a film's row of actions. */
+function addressOf(page: FilmPage, address: string | undefined) {
+  return page.kind === 'film' ? { film: address } : { show: address }
 }
 
 function FilmView({
@@ -2256,6 +2319,7 @@ function FilmView({
   vote = null,
 }: FilmViewProps) {
   const { viewer } = page
+  const pageAddress = addressOf(page, address)
   return (
     <article className="@container flex flex-col gap-8 font-ui text-fg">
       <FilmHeader
@@ -2264,19 +2328,19 @@ function FilmView({
         film={headerFilm(page)}
         badge={<FactsAgeRating details={page.details} />}
       />
-      {address && page.kind === 'show' && (
+      {pageAddress.show && (
         <FilmShortcuts
           sections={sectionsOf(page, providers)}
-          url={address}
+          url={pageAddress.show}
           title={page.title}
         />
       )}
-      <FilmPlayback page={page} fullWidth={!!address && page.kind === 'film'} />
+      <FilmPlayback page={page} paged={pageAddress.film !== undefined} />
       {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>
           <OwnPart
-            address={page.kind === 'film' ? address : undefined}
+            address={pageAddress.film}
             page={page}
             notice={notice}
             refusal={refusal}
@@ -2411,21 +2475,26 @@ function ViewerPart({
           }
         />
       )}
-      {facts.length > 0 && (
-        <ul className="flex flex-col gap-1.5 text-body-m">
-          {facts.map((fact) => (
-            <li key={fact} className="flex gap-2">
-              <span
-                aria-hidden="true"
-                className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-line-strong"
-              />
-              {fact}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ViewerFacts facts={facts} />
       <Reviews statements={viewer.statements} />
     </section>
+  )
+}
+
+function ViewerFacts({ facts }: { facts: readonly string[] }) {
+  if (facts.length === 0) return null
+  return (
+    <ul className="flex flex-col gap-1.5 text-body-m">
+      {facts.map((fact) => (
+        <li key={fact} className="flex gap-2">
+          <span
+            aria-hidden="true"
+            className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-line-strong"
+          />
+          {fact}
+        </li>
+      ))}
+    </ul>
   )
 }
 
