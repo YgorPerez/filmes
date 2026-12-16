@@ -811,7 +811,7 @@ export const tvWatched = Effect.fnUntraced(function* (
   )
 })
 
-type EpisodeReport = EpisodeTarget & { completed?: boolean }
+type EpisodeReport = EpisodeTarget & { completed?: boolean; session?: string }
 
 const positionTarget = Effect.fnUntraced(function* (
   db: Connection,
@@ -855,7 +855,7 @@ export const tvPosition = Effect.fnUntraced(function* (
   selection?: EpisodeReport | string,
   chooser = attendees[0],
 ) {
-  const session = typeof selection === 'string' ? selection : undefined
+  const session = typeof selection === 'string' ? selection : selection?.session
   const target = typeof selection === 'object' ? selection : undefined
   const { episode, completed } = target ?? {}
   const ids = typeof access === 'string' ? null : access
@@ -1070,10 +1070,11 @@ type CastEntry = { film: string; title: string; item?: EpisodeJson }
 export const castTitles = Effect.fnUntraced(function* (
   household: string,
   attendees: readonly string[],
-  token: string | null,
+  token: GroupAccess | null,
   available: (credential: Credential) => Map<string, Set<string>>,
+  session?: string,
 ) {
-  const access = yield* playbackCredential(household, attendees, token)
+  const access = yield* playbackCredential(household, attendees, token, session)
   const titles = available(access)
   const ids = [...titles.keys()]
   return yield* (yield* Sqlite).read((db) =>

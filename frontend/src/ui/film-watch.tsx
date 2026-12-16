@@ -151,6 +151,27 @@ function WatchDate({ watch }: { watch: FilmPageWatch }) {
   )
 }
 
+export function EpisodeAction({
+  playing,
+  select,
+  advance,
+  episode,
+  ...playback
+}: FilmPlayerProps & {
+  playing: boolean
+  select: () => void
+  episode: NonNullable<FilmPlayerProps['episode']>
+}) {
+  return playing ? (
+    <FilmPlayer {...playback} episode={episode} advance={advance} />
+  ) : (
+    <Button variant="secondary" onClick={select}>
+      <InlineIcon name="play" className="size-[18px]" />
+      {`Reproduzir ${episode.code}`}
+    </Button>
+  )
+}
+
 export function FilmPlayer(props: FilmPlayerProps) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
