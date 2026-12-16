@@ -236,7 +236,7 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
 
 test('an unplayable last source offers an external player and a fresh attempt', async ({
   page,
-}) => {
+}, info) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000301')
   const start = page.getByRole('button', { name: 'Reproduzir filme' })
@@ -250,6 +250,13 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   await expect(
     page.getByRole('link', { name: 'Abrir no VLC' }),
   ).toHaveAttribute('href', /^vlc:\/\/http:\/\/localhost:\d+\/fixture.webm$/)
+  await snap(
+    page,
+    info,
+    'handoff',
+    page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
+  )
+  await expect(page.getByText(/Se o player não abrir/)).toBeVisible()
   await page.getByRole('button', { name: 'Tentar novamente' }).click()
   const video = page.getByLabel('Reprodução do filme')
   await expect
@@ -269,6 +276,131 @@ test('an unplayable last source offers an external player and a fresh attempt', 
     page.getByRole('button', { name: /Continuar de 0:1[2-5]/ }),
   ).toBeVisible()
 })
+
+test('a failed manual switch keeps the working source without handoff', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', { name: 'Reproduzir filme' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await page.route(
+    '**/api/tv/resolver',
+    (route) => route.fulfill({ status: 404 }),
+    { times: 1 },
+  )
+  await page.getByText('Trocar fonte', { exact: true }).click()
+  const choice = page.getByRole('button', { name: 'Fonte 2' })
+  await choice.click()
+  await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
+  await expect(video).toHaveJSProperty('paused', false)
+  await expect(video).toHaveJSProperty('videoHeight', 48)
+  await choice.click()
+  await expect(video).toHaveJSProperty('videoHeight', 96)
+})
+
+async function failBothSources(page: Page) {
+  const attempts: string[] = []
+  await page.route(/\/fixture(?:-96)?\.webm$/, async (route) => {
+    attempts.push(new URL(route.request().url()).pathname)
+    await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
+  })
+  return attempts
+}
+
+test.describe('Android fallback', () => {
+  test.use({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile',
+    viewport: { width: 390, height: 844 },
+  })
+  test('opens the intended film and keeps retry available without an installed app', async ({
+    page,
+    request,
+  }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', {
+      name: /^(Reproduzir filme|Continuar de )/u,
+    })
+    await reactHydrated(start)
+    const attempts = await failBothSources(page)
+    await start.click()
+    const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
+    await expect(vlc).toBeVisible()
+    expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
+    await snap(
+      page,
+      info,
+      'android',
+      page.getByRole('button', { name: 'Tentar novamente' }).locator('..'),
+    )
+    const app = page.getByRole('link', { name: 'Abrir no Finder' })
+    await expect(app).toHaveAttribute(
+      'href',
+      /^intent:\/\/play\/tt9000101#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;/,
+    )
+    const href = (await vlc.getAttribute('href'))!
+    const clip =
+      /^intent:(\/\/localhost:\d+\/fixture-96\.webm)#Intent;scheme=http;type=video\/\*;package=org.videolan.vlc;/.exec(
+        href,
+      )
+    expect(clip).toBeTruthy()
+    const media = await request.get('http:' + clip![1], {
+      headers: { range: 'bytes=0-' },
+    })
+    expect(media.status()).toBe(206)
+    expect(media.headers()['content-type']).toBe('video/webm')
+    const fallback = decodeURIComponent(
+      /S.browser_fallback_url=([^;]+)/.exec(href)![1],
+    )
+    expect(fallback).toBe(page.url() + '#player')
+    await page.goto(fallback)
+    await expect(
+      page.getByRole('button', { name: 'Tentar novamente' }),
+    ).toBeVisible()
+  })
+})
+
+for (const [device, agent] of [
+  ['phone', 'Android 14; Pixel 7 Mobile'],
+  ['Android TV', 'Android 12; Android TV'],
+  ['Fire TV', 'Android 9; AFTMM Build/PS'],
+]) {
+  test.describe(device, () => {
+    test.use({ userAgent: `Mozilla/5.0 (Linux; ${agent}) Chrome/130.0` })
+
+    test('only phones offer Finder after both episode sources fail', async ({
+      page,
+    }) => {
+      await loginAsBruno(page)
+      await page.goto('/serie/tt9050703')
+      const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
+      await reactHydrated(start)
+      const attempts = await failBothSources(page)
+      await start.click()
+      await expect(
+        page.getByRole('link', { name: 'Abrir no VLC' }),
+      ).toBeVisible()
+      expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
+      const app = page.getByRole('link', { name: 'Abrir no Finder' })
+      if (device !== 'phone') {
+        await expect(app).toHaveCount(0)
+        return
+      }
+      const fallback = encodeURIComponent(page.url() + '#player')
+      await expect(app).toHaveAttribute(
+        'href',
+        `intent://play/tt9050703/2/1#Intent;scheme=finder;package=cloud.temestudo.finder.fixture;S.browser_fallback_url=${fallback};end`,
+      )
+    })
+  })
+}
 
 test('a media error after playback keeps the pause and manual subtitles', async ({
   page,
