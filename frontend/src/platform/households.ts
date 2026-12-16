@@ -1441,8 +1441,16 @@ const viewer = (v: unknown): v is TvViewer =>
 const strings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((a) => typeof a === 'string')
 
-const exposesKey = (value: string, key?: string) =>
-  key && (value.includes(key) || decodeURIComponent(value).includes(key))
+function exposesKey(value: string, key?: string) {
+  if (!key) return false
+  // A player may decode a nested link again. Reject deeper nesting.
+  for (let depth = 0; depth < 4; depth++) {
+    if (value.includes(key)) return true
+    if (!/%[a-f0-9]{2}/i.test(value)) return false
+    value = decodeURIComponent(value)
+  }
+  return true
+}
 
 const fixtureClip = (value: string, url: URL) =>
   /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
@@ -1455,7 +1463,7 @@ function directLink(value: unknown, key?: string) {
     const url = new URL(value)
     if (url.protocol !== 'https:' && !fixtureClip(value, url)) return null
     if (url.username || url.password || url.hash) return null
-    if (exposesKey(value, key)) return null
+    if ([value, url.href].some((link) => exposesKey(link, key))) return null
     return url.href
   } catch {
     return null
@@ -1674,6 +1682,7 @@ async function resolvePlayback(
 
 function playbackDenied({ code, reason }: { code: string; reason?: string }) {
   if (reason === 'profile_locked') return response({ error: 'locked' }, 403)
+  if (code === 'invalid_usage' || code === 'closed_session') return invalid()
   return ['not_found', 'unknown_household'].includes(code)
     ? response({ error: 'unauthorized' }, 401)
     : response({ error: 'unavailable' }, 503)
@@ -2137,9 +2146,7 @@ async function filteredGroup(
     return sharedRedirect('/perfis?erro=perfis')
   const primary = people.join(',')
   selectProfiles(entry, primary)
-  const profiles = await appEngine().run(
-    sharedProfiles(entry.access, [...entry.access.proofs.values()]),
-  )
+  const profiles = await browserProfiles(entry)
   const viewers =
     profiles.exitCode === 0 &&
     selectedProfiles(people, profiles.output.profiles)
@@ -2276,6 +2283,10 @@ function selectedProfiles<T extends { person: string }>(
   return viewers
 }
 
+function browserProfiles({ access }: SharedSession) {
+  return appEngine().run(sharedProfiles(access, [...access.proofs.values()]))
+}
+
 function selectProfiles(entry: SharedSession, primary: string) {
   if (entry.primary !== primary) {
     entry.access.proofs.clear()
@@ -2295,9 +2306,7 @@ export async function householdView(
   const attendees = group?.attendees ?? person.split(',')
   selectProfiles(entry, attendees.join(','))
   const engine = appEngine()
-  const profiles = await engine.run(
-    sharedProfiles(entry.access, [...entry.access.proofs.values()]),
-  )
+  const profiles = await browserProfiles(entry)
   if (profiles.exitCode !== 0) return null
   const casa = { ...profiles.output, locked: null }
   const picker = { ...casa, selected: null }
@@ -2507,8 +2516,7 @@ async function unlockSharedProfile(
   )
   const primary = form.get('principal') ?? person
   const session = form.get('sessao')
-  const group = typeof session === 'string' && entry.groups.get(session)
-  const scope = group ? group.attendees.join(',') : primary
+  const scope = sessionScope(entry, session, primary)
   if (typeof primary !== 'string' || scope !== entry.primary) return forbidden()
   const path = profilePath(primary, form.get('explorar'), session)
   if (typeof checked !== 'string') {
@@ -2523,6 +2531,15 @@ async function unlockSharedProfile(
       form.get('explorar') ?? undefined,
     )
   return sharedRedirect(path)
+}
+
+function sessionScope(
+  entry: SharedSession,
+  session: FormDataEntryValue | null,
+  primary: FormDataEntryValue,
+) {
+  const group = typeof session === 'string' && entry.groups.get(session)
+  return group ? group.attendees.join(',') : primary
 }
 
 function profilePath(
@@ -2734,9 +2751,7 @@ export async function sharedOptions(
   const entry = currentSession(readCookie(request, cookie))
   if (!entry?.primary || entry.primary.split(',')[0] !== person) return []
   const engine = appEngine()
-  const profiles = await engine.run(
-    sharedProfiles(entry.access, [...entry.access.proofs.values()]),
-  )
+  const profiles = await browserProfiles(entry)
   if (profiles.exitCode !== 0) return []
   const viewers = selectedProfiles(
     entry.primary.split(','),

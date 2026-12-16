@@ -462,6 +462,7 @@ export const playbackCredential = Effect.fnUntraced(function* (
     token ?? { household },
     attendees,
     session,
+    true,
   )
   if (h.slug !== household || !includesAll(members, attendees))
     return yield* denied()
@@ -608,6 +609,11 @@ export const tvSession = Effect.fnUntraced(function* (
   }
 })
 
+const sameGroup = (actual: readonly string[], expected: readonly string[]) =>
+  expected.length >= 2 &&
+  expected.length === actual.length &&
+  actual.every((person) => expected.includes(person))
+
 const openGroup = Effect.fnUntraced(function* (
   group: Effect.Success<ReturnType<typeof groupMembers>>,
   session: string,
@@ -621,10 +627,7 @@ const openGroup = Effect.fnUntraced(function* (
     open.front.get('tv_device') !== group.id ||
     (group.id.startsWith('web-') && open.front.has('versions')) ||
     !includesAll(group.members, attendees) ||
-    (expected !== undefined &&
-      (expected.length < 2 ||
-        expected.length !== attendees.length ||
-        !attendees.every((person) => expected.includes(person))))
+    (expected && !sameGroup(attendees, expected))
   )
     return yield* invalid()
   return open
@@ -718,11 +721,14 @@ const playbackViewers = Effect.fnUntraced(function* (
   access: PlaybackAccess,
   attendees: readonly string[],
   session: string | undefined,
+  resolving = false,
 ) {
   if (typeof access === 'string' || 'browser' in access) {
     const group = yield* groupMembers(access)
     if (attendees.some((id) => group.locked.has(id))) return yield* invalidPin()
     if (typeof access === 'string') return group
+    if (resolving && !includesAll(group.members, attendees))
+      return yield* denied()
     if (session === undefined) return yield* invalid()
     if (session !== '') yield* openGroup(group, session, attendees)
     else if (attendees.length !== 1) return yield* invalid()

@@ -1,5 +1,6 @@
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
+import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import {
   usePlayer,
@@ -163,7 +164,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
-      {source && (
+      {source && !player.failure?.mediaFailed && (
         <video
           key={source.next}
           className="w-full rounded-md"
@@ -187,7 +188,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onTimeUpdate={(event) => track(event.currentTarget)}
           onPlay={player.started}
           onPause={(event) => save(event.currentTarget)}
-          onError={() => void play(source.next)}
+          onError={() => void play(source.next, true)}
         />
       )}
       <SourceActions
@@ -228,35 +229,33 @@ function SourceActions({
       ) : (
         <SourceChoices player={player} source={source} />
       )}
-      {failure && <SourceError failure={failure} source={source} />}
+      {failure?.links && <PlayerHandoff links={failure.links} />}
+      {failure?.message && <p role="alert">{failure.message}</p>}
     </>
   )
 }
 
-function SourceError({
-  failure,
-  source,
-}: {
-  failure: string
-  source?: Source
-}) {
+function PlayerHandoff({ links }: { links: ReturnType<typeof playbackLinks> }) {
   return (
-    <>
-      <p role="alert">
-        {failure === 'exhausted'
-          ? 'Nenhuma outra fonte disponível.'
-          : 'Não foi possível buscar a fonte. Tente novamente.'}
+    <div id="player" className="flex flex-col gap-2">
+      <p role="alert">Não foi possível reproduzir neste navegador.</p>
+      <div className="flex flex-wrap gap-2">
+        {links.map(({ label, href }) => (
+          <AppLink
+            key={label}
+            href={href}
+            rel="noreferrer"
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {label}
+          </AppLink>
+        ))}
+      </div>
+      <p className="text-caption text-fg-2">
+        Se o player não abrir, confira se está instalado ou tente novamente no
+        navegador.
       </p>
-      {failure === 'exhausted' && source && (
-        <AppLink
-          href={'vlc://' + source.url}
-          rel="noreferrer"
-          className="inline-flex min-h-11 items-center text-brand-ink underline"
-        >
-          Abrir no VLC
-        </AppLink>
-      )}
-    </>
+    </div>
   )
 }
 
@@ -270,7 +269,7 @@ function SourceChoices({
   const { pending, failure, play } = player
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {!failure && (
+      {!failure?.mediaFailed && (
         <span className="text-caption text-fg-2">Fonte {source.next}</span>
       )}
       {source.sources.length > 1 && (
@@ -280,7 +279,7 @@ function SourceChoices({
           </summary>
           <div className="flex flex-wrap gap-2">
             {source.sources
-              .filter((n) => failure || n !== source.next)
+              .filter((n) => failure?.mediaFailed || n !== source.next)
               .map((n) => (
                 <Button
                   key={n}
@@ -294,7 +293,7 @@ function SourceChoices({
           </div>
         </details>
       )}
-      {failure && (
+      {failure?.mediaFailed && (
         <Button variant="quiet" disabled={pending} onClick={() => void play(0)}>
           Tentar novamente
         </Button>

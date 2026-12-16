@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
 
 type PlaybackProfile = Profile['playbackProfile']
@@ -177,13 +178,17 @@ async function reportViewing(
 
 function useSource(props: FilmPlayerProps, remember: () => void) {
   const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<'exhausted' | 'unavailable'>()
+  const [failure, setFailure] = useState<{
+    mediaFailed: boolean
+    message?: string
+    links?: ReturnType<typeof playbackLinks>
+  }>()
   const [pending, setPending] = useState(false)
-  async function play(from: number) {
+  async function play(from: number, mediaFailed = false) {
     if (pending) return
     setPending(true)
     setFailure(undefined)
-    if (failure) setSource(undefined)
+    if (failure?.mediaFailed) setSource(undefined)
     try {
       const response = await post(props, 'resolver', {
         from,
@@ -193,7 +198,19 @@ function useSource(props: FilmPlayerProps, remember: () => void) {
       remember()
       setSource(next)
     } catch (error) {
-      setFailure(error instanceof NoSource ? 'exhausted' : 'unavailable')
+      if (error instanceof NoSource && mediaFailed && source)
+        setFailure({
+          mediaFailed,
+          links: playbackLinks(playbackTarget(props), source.url),
+        })
+      else
+        setFailure({
+          mediaFailed,
+          message:
+            error instanceof NoSource
+              ? 'Nenhuma outra fonte disponível.'
+              : 'Não foi possível buscar a fonte. Tente novamente.',
+        })
     }
     setPending(false)
   }
