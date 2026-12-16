@@ -17,6 +17,9 @@ export type Stream = {
   seeds?: number
   /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
   audio: string[]
+  /** The announce URLs the addon listed, which spare the device the wait
+   * for peers through the DHT alone. */
+  trackers?: string[]
 }
 export type Addon = {
   name: string
@@ -91,6 +94,37 @@ function torrentOf(value: unknown) {
   if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash)) return
   return { value, hash, index: value.fileIdx as number | undefined }
 }
+/** At most 30 trackers a torrent; a device announces to each one. */
+export const MAX_TRACKERS = 30
+/** A literal address a public tracker never has: IPv6, loopback, private,
+ * link-local, carrier-grade NAT, unspecified or a `.localhost` name. */
+const local =
+  /^\[|\.localhost$|^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
+/** A public tracker's announce URL (UDP or HTTP, a dotted host, no
+ * credential); anything else, a stray `dht:` entry included, is not one. */
+function trackerUrl(value: string) {
+  const url = value.length <= 200 ? URL.parse(value) : null
+  const fine =
+    url !== null &&
+    /^(?:udp|https?):$/.test(url.protocol) &&
+    !url.username &&
+    !url.password &&
+    url.hostname.includes('.') &&
+    !local.test(url.hostname)
+  return fine ? url.href : undefined
+}
+/** The trackers of a Stremio stream's `sources` (`tracker:<announce URL>`). */
+function trackersOf(sources: unknown) {
+  if (!Array.isArray(sources)) return
+  const found = new Set<string>()
+  for (const source of sources) {
+    if (typeof source !== 'string' || !source.startsWith('tracker:')) continue
+    const url = trackerUrl(source.slice('tracker:'.length))
+    if (url) found.add(url)
+    if (found.size === MAX_TRACKERS) break
+  }
+  return found.size ? [...found] : undefined
+}
 function parse(stream: unknown): Stream[] {
   const torrent = torrentOf(stream)
   if (!torrent) return []
@@ -107,6 +141,7 @@ function parse(stream: unknown): Stream[] {
       resolution: height(label) ?? height(all),
       seeds: seedsOf(all),
       audio: audioOf(all),
+      trackers: trackersOf(value.sources),
     },
   ]
 }
@@ -124,8 +159,13 @@ export function resource(media: Media) {
 }
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
  * It sees only the catalog id: no key ever reaches it. Any failure, a slow
- * answer or a throttle included, is an `AddonFailure` of this addon alone. */
-export function stremioAddon(name: string, base: string): Addon {
+ * answer or a throttle included, is an `AddonFailure` of this addon alone.
+ * An answer slower than `timeout` milliseconds (8 s unless given) is slow. */
+export function stremioAddon(
+  name: string,
+  base: string,
+  { timeout = 8000 }: { timeout?: number } = {},
+): Addon {
   return {
     name,
     async streams(media, signal) {
@@ -134,7 +174,7 @@ export function stremioAddon(name: string, base: string): Addon {
           base + 'stream/' + resource(media) + '.json',
           {
             redirect: 'error',
-            signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+            signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
           },
         )
         if (reply.status === 429) throw new AddonFailure('addon_throttled')

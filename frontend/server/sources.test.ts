@@ -245,3 +245,51 @@ test('An episode asks the series path of every addon', async () => {
     ),
   ])
 })
+
+test('Each torrent keeps the public trackers its addons listed, merged across addons', async () => {
+  const hash = 'b'.repeat(40)
+  const opentrackr = 'udp://tracker.opentrackr.org:1337/announce'
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Torrentio\n1080p',
+            title: 'X',
+            infoHash: hash,
+            fileIdx: 2,
+            sources: [
+              'tracker:' + opentrackr,
+              'tracker:udp://127.0.0.1:6969/announce',
+              'tracker:http://192.168.0.2/announce',
+              'tracker:http://user:secret@tracker.example.org/announce',
+              'dht:' + hash,
+            ],
+          },
+        ],
+      }),
+    brazuca: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Brazuca\n1080p',
+            title: 'X',
+            infoHash: hash,
+            sources: [
+              'tracker:' + opentrackr,
+              'tracker:udp://93.158.213.92:1337/announce',
+            ],
+          },
+        ],
+      }),
+  })
+  const found = await torrentSources(film, { ...pt, torrents: true }, [
+    stremioAddon('torrentio', 'https://torrentio.strem.fun/'),
+    stremioAddon('brazuca', 'https://x.baby-beamup.club/'),
+  ])
+  expect(found.choices?.[0]).toMatchObject({
+    hash,
+    index: 2,
+    trackers: [opentrackr, 'udp://93.158.213.92:1337/announce'],
+  })
+})
