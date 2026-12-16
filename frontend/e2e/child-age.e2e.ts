@@ -39,7 +39,10 @@ test('the age of a child turns the child Restrição on', async ({
   // Avaliar for her starts at "Classificação até L".
   await expect(
     page.getByRole('link', { name: `Avaliar o que ${name} já viu` }).first(),
-  ).toHaveAttribute('href', `/galeria/avaliar?classificacao=L&pessoa=${slug}`)
+  ).toHaveAttribute(
+    'href',
+    `/explorar?avaliar=1&classificacao=L&pessoa=${slug}`,
+  )
 
   await page.goto('/sessoes/nova')
   await reactHydrated(page.locator('form').first())

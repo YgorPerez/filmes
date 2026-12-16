@@ -938,9 +938,9 @@ describe('paths', () => {
           16,
         ])
         expect(ratingModeFor('teo', 9)).toBe(
-          '/galeria/avaliar?classificacao=L&pessoa=teo',
+          '/explorar?avaliar=1&classificacao=L&pessoa=teo',
         )
-        expect(ratingModeFor('iara')).toBe('/galeria/avaliar?pessoa=iara')
+        expect(ratingModeFor('iara')).toBe('/explorar?avaliar=1&pessoa=iara')
       })
     })
 
