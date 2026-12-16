@@ -270,12 +270,15 @@ export function useBeforeUnload(
  * holds changes not saved; an app link to another page then asks
  * `question` first. A link to the same page (a filter, a search) stays and
  * keeps the changes. */
-export function useLeaveQuestion(question: string) {
+export function useLeaveQuestion(
+  question: string,
+  leaves?: (search: Record<string, unknown>) => boolean,
+) {
   const unsaved = useRef(false)
   useBlocker({
     shouldBlockFn: ({ current, next }) =>
       unsaved.current &&
-      next.pathname !== current.pathname &&
+      (next.pathname !== current.pathname || leaves?.(next.search) === true) &&
       !window.confirm(question),
     enableBeforeUnload: false,
   })
