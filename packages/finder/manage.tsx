@@ -49,7 +49,7 @@ export function Manage({
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [deadline, setDeadline] = useState(() => Date.now() + 300_000)
-  const [hooks] = useState(() => administrationExit(exit))
+  const [hooks] = useState(() => administrationExit(exit, !television))
   useEffect(() => {
     if (AppState.currentState) hooks.state(AppState.currentState)
     const timer = setTimeout(hooks.timeout, Math.max(0, deadline - Date.now()))
@@ -63,6 +63,7 @@ export function Manage({
   }, [hooks, deadline])
   async function change(command: Command) {
     if (busy || !hooks.active()) return
+    hooks.opening()
     setBusy(true)
     try {
       const next = await send(command)

@@ -45,7 +45,15 @@ import {
   useWindowDimensions,
 } from 'react-native'
 import { Library, DownloadOptions, EpisodeDownload } from './downloads'
-import { Choice, label, Login, Viewers, Ratings, PinPrompt } from './access'
+import {
+  Choice,
+  Credential,
+  label,
+  Login,
+  Viewers,
+  Ratings,
+  PinPrompt,
+} from './access'
 import {
   afterViewing,
   updateLibrary,
@@ -84,6 +92,65 @@ async function request(action: string, body?: Record<string, unknown>) {
   )
 }
 const client = finderClient(request)
+function DeviceName({
+  name,
+  id,
+  refresh,
+}: {
+  name?: string
+  id: string
+  refresh: () => void
+}) {
+  const [value, setValue] = useState(name ?? '')
+  const [editing, edit] = useState(false)
+  const [error, fail] = useState(false)
+  const [saving, save] = useState(false)
+  async function rename() {
+    if (saving || !value.trim()) return
+    save(true)
+    try {
+      await request('nome', { name: value.trim() })
+      refresh()
+    } catch {
+      fail(true)
+      save(false)
+    }
+  }
+  return (
+    <>
+      <Text style={{ ...body, marginTop: 12 }}>
+        {name ?? 'Aparelho'} · {id.slice(-4).toUpperCase()}
+      </Text>
+      {editing ? (
+        <>
+          <Credential
+            limit={48}
+            title="Nome do aparelho"
+            value={value}
+            change={setValue}
+            television={device.television}
+            secret={false}
+          />
+          {error && (
+            <Text accessibilityRole="alert" style={body}>
+              Não foi possível salvar o nome.
+            </Text>
+          )}
+          <Choice onPress={() => void rename()}>
+            <Text style={label}>{saving ? 'Salvando…' : 'Salvar nome'}</Text>
+          </Choice>
+          <Choice quiet onPress={() => edit(false)}>
+            <Text style={label}>Cancelar</Text>
+          </Choice>
+        </>
+      ) : (
+        <Choice quiet onPress={() => edit(true)}>
+          <Text style={label}>Renomear aparelho</Text>
+        </Choice>
+      )}
+    </>
+  )
+}
 type Search = {
   filters?: Filters
   results?: Discovery
@@ -1114,9 +1181,12 @@ function Finder() {
               </Choice>
             )}
             {screen.id && (
-              <Text style={{ ...body, marginTop: 12 }}>
-                Aparelho {screen.id.slice(-4).toUpperCase()}
-              </Text>
+              <DeviceName
+                key={screen.id}
+                id={screen.id}
+                name={screen.deviceName}
+                refresh={() => void open(home)}
+              />
             )}
             {!device.television && button('Downloads', downloads)}
             {signOut()}

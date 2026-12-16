@@ -1021,6 +1021,18 @@ await test('Continue watching names an episode even before the first second of a
   )
 })
 
+await test('a pending phone challenge survives the browser but an opening grant never does', async () => {
+  const { administrationExit } = await import('./client.ts')
+  let exits = 0
+  const hooks = administrationExit(() => exits++, true)
+  hooks.state('background')
+  hooks.state('active')
+  assert.equal(hooks.active(), true)
+  hooks.opening()
+  hooks.state('background')
+  assert.equal(exits, 1)
+})
+
 await test('Back, background and inactivity each leave administration once, while foreground keeps it open', async () => {
   const { administrationExit } = await import('./client.ts')
   for (const reason of ['back', 'background', 'timeout'] as const) {

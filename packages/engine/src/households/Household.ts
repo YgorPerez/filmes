@@ -137,6 +137,7 @@ const dateText = (value: YamlValue | undefined): string | null =>
 /** A paired Finder TV (#1810): the SHA-256 of its device token and the
  * pairing day, with an explicit grant for playback receivers. */
 export interface TvGrant {
+  readonly name?: string
   readonly shared: boolean
   readonly target: boolean
   readonly hash: string
@@ -155,6 +156,9 @@ export function tvGrants(h: Household): Map<string, TvGrant> {
       grants.set(id, {
         hash,
         pairedOn,
+        name: isMapping(item)
+          ? (text(item.get('name')) ?? undefined)
+          : undefined,
         shared: isMapping(item) && item.get('shared') === true,
         target: isMapping(item) && item.get('target') === true,
       })
@@ -177,6 +181,7 @@ export function withTvGrants(
           id,
           new Map<string, YamlValue>([
             ['hash', g.hash],
+            ...(g.name ? [['name', g.name] as [string, string]] : []),
             ['target', g.target],
             ['shared', g.shared],
             ['paired_on', pyDate(g.pairedOn)],

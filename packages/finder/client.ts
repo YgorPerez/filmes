@@ -111,6 +111,7 @@ export type Home =
       kind: 'profiles'
       target: boolean
       membershipUrl?: string
+      deviceName?: string
       id?: string
       profiles: Profile[]
       household: string
@@ -135,21 +136,22 @@ export function finderClient(request: Request) {
   }
   async function home(): Promise<Home> {
     try {
-      const { profiles, household, id, target, membershipUrl } = (await request(
-        'perfis',
-      )) as {
-        profiles: Profile[]
-        household: string
-        target?: boolean
-        membershipUrl?: string
-        id?: string
-      }
+      const { profiles, household, id, target, deviceName, membershipUrl } =
+        (await request('perfis')) as {
+          profiles: Profile[]
+          household: string
+          target?: boolean
+          membershipUrl?: string
+          deviceName?: string
+          id?: string
+        }
       return {
         kind: 'profiles',
         profiles,
         household,
         target: target === true,
         ...(id && { id }),
+        ...(deviceName && { deviceName }),
         ...(membershipUrl && { membershipUrl }),
       }
     } catch (error) {
@@ -371,7 +373,7 @@ export function screenNavigation() {
 }
 
 // Android can report Back, a state change and the deadline together.
-export function administrationExit(exit: () => void) {
+export function administrationExit(exit: () => void, pending = false) {
   let ended = false
   const leave = () => {
     if (!ended) {
@@ -382,11 +384,14 @@ export function administrationExit(exit: () => void) {
   }
   return {
     active: () => !ended,
+    opening() {
+      pending = false
+    },
     exit: leave,
     back: leave,
     timeout: leave,
     state(this: void, state: string) {
-      if (state !== 'active') leave()
+      if (!pending && state !== 'active') leave()
     },
   }
 }

@@ -145,6 +145,7 @@ export const householdHistory = Effect.fnUntraced(function* (input: {
 // Device grants and playback contracts are documented in ADR 0014.
 
 export interface TvDevice {
+  readonly name?: string
   readonly target?: boolean
   readonly id: string
   readonly pairedOn: string
@@ -161,7 +162,8 @@ const signedIn = Effect.gen(function* () {
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
   const h = yield* visible(household, yield* requester)
-  return [...tvGrants(h)].map(([id, { pairedOn, target }]): TvDevice => ({
+  return [...tvGrants(h)].map(([id, { pairedOn, target, name }]): TvDevice => ({
+    ...(name && { name }),
     ...(target ? { target } : {}),
     id,
     pairedOn,
@@ -227,6 +229,7 @@ const paired = Effect.fnUntraced(function* (token: string) {
   return {
     ...(yield* roster(h, binding, proofs)),
     id: grant[0],
+    deviceName: grant[1].name,
     target: grant[1].target,
     shared: grant[1].shared,
   }
@@ -253,9 +256,37 @@ export const signOutDevice = Effect.fnUntraced(function* (token: string) {
   )
 })
 
+export const nameDevice = Effect.fnUntraced(function* (
+  token: string,
+  value: string,
+  initial = false,
+) {
+  const name = value.trim()
+  if (!name || name.length > 48 || /[\p{Cc}\p{Cf}]/u.test(name))
+    return yield* invalid()
+  return yield* (yield* DataStore).transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'name paired device' },
+    Effect.fnUntraced(function* () {
+      const { h, id } = yield* paired(token)
+      const grants = tvGrants(h)
+      const grant = grants.get(id)
+      if (!grant) return yield* denied()
+      if (initial && grant.name) return { deviceName: grant.name }
+      grants.set(id, { ...grant, name })
+      yield* writeHousehold(withTvGrants(h, grants))
+      return { deviceName: name }
+    }),
+  )
+})
+
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
-  const { h, all, locked, id, target } = yield* paired(token)
-  return { id, target, ...profileList(h, all, locked, id) }
+  const { h, all, locked, id, target, deviceName } = yield* paired(token)
+  return {
+    id,
+    target,
+    ...(deviceName && { deviceName }),
+    ...profileList(h, all, locked, id),
+  }
 })
 
 const loginDenied = () =>

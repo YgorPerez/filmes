@@ -62,6 +62,7 @@ import {
   sharedProfiles,
   sharedShelves,
   revokeTv,
+  nameDevice,
   tvDebrid,
   householdTvs,
   tvProfiles,
@@ -908,6 +909,17 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
   await refuses(f.run(householdTvs(CASA), {}, AS_VERA))
   await refuses(f.run(revokeTv(CASA, id), {}, AS_VERA))
   await refuses(f.run(tvProfiles(deviceToken + 'x')))
+  await f.ok(nameDevice(deviceToken, 'Pixel', true))
+  await f.ok(nameDevice(deviceToken, 'Meu celular'))
+  await f.ok(nameDevice(deviceToken, 'Pixel', true))
+  expect(await f.ok(tvProfiles(deviceToken))).toHaveProperty(
+    'deviceName',
+    'Meu celular',
+  )
+  expect(await asBruno(f, householdTvs(CASA))).toMatchObject([
+    { id, name: 'Meu celular' },
+  ])
+  await refuses(f.run(nameDevice(deviceToken, '   ')))
   const second = await asBruno(f, pairTv(CASA))
   await asBruno(f, revokeTv(CASA, id))
   await refuses(f.run(tvProfiles(deviceToken)))

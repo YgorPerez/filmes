@@ -51,6 +51,7 @@ import {
   type TvViewer,
   pairTv,
   revokeTv,
+  nameDevice,
   tvProfiles,
   tvPosition,
   tvSync,
@@ -2171,6 +2172,10 @@ async function deviceCommand(
   token: string,
 ) {
   const body: unknown = await request.json().catch(() => null)
+  if (action === 'nome' && object(body) && typeof body.name === 'string')
+    return result(
+      await engine.run(nameDevice(token, body.name, body.initial === true)),
+    )
   if (action === 'administrar' && object(body))
     return admin.run(engine, token, body)
   if (action === 'desbloquear' && object(body))
