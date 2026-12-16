@@ -149,10 +149,15 @@ class PhoneVideoTest {
         val media = shadowOf(video)
         video.prepare(source(1080), 13000) { fail() }
         media.onPreparedListener.onPrepared(MediaPlayer())
+        // A switch before the initial seek completes must not roll back to zero.
+        video.seekTo(0)
+        video.pause()
         var failures = 0
         video.prepare(source(480), 0) { failures++ }
         media.onErrorListener.onError(MediaPlayer(), 1, 0)
         assertEquals(0, failures)
+        assertFalse(video.isPlaying)
+        assertEquals(13000, video.currentPosition)
         assertEquals(13000, video.resultPosition)
         media.onErrorListener.onError(MediaPlayer(), 1, 0)
         assertEquals(1, failures)
@@ -207,6 +212,9 @@ class PhoneVideoTest {
         controls.pause()
         assertFalse(controls.isPlaying)
         assertEquals(listOf(false), saved)
+        assertEquals(13000, controls.currentPosition)
+        video.replaceSource("file:///second.mp4", controls.currentPosition, controls.isPlaying)
+        assertFalse(controls.isPlaying)
         assertEquals(13000, controls.currentPosition)
         controls.start()
         assertTrue(controls.isPlaying)

@@ -14,6 +14,7 @@ import org.json.JSONObject
 
 class PhoneVideo(
     private val host: Activity,
+    private val changed: (PhoneVideo) -> Unit = {},
     private val save: (Boolean) -> Unit = {}
 ) : VideoView(host) {
     private val transport = MediaController(host)
@@ -56,6 +57,10 @@ class PhoneVideo(
         }
     }
 
+    fun addSourceButton(button: Button) {
+        bar.addView(button, 0)
+    }
+
     private val hideBar = Runnable { if (isPlaying) bar.visibility = GONE }
 
     private fun showBar() {
@@ -82,19 +87,20 @@ class PhoneVideo(
 
     private var prepared: JSONObject? = null
     private var previous: Playback? = null
-    var onCompleted: (() -> Unit)? = null
+    private var restoringPosition: Int? = null
     private var completed = false
-    private var restoring: Int? = null
     private var playbackVersion = 0
     val switchTarget: Int? get() = playbackVersion.takeIf { canSwitch }
 
     override fun pause() {
         super.pause()
         if (!isPlaying && !completed) save(false)
+        changed(this)
     }
 
     override fun start() {
         super.start()
+        changed(this)
         if (completed) {
             completed = false
             playbackVersion++
@@ -107,52 +113,63 @@ class PhoneVideo(
         get() = when {
             prepared == null -> previous?.position
             completed -> 0
-            else -> restoring ?: currentPosition.coerceAtLeast(0)
+            else -> restoringPosition ?: currentPosition.coerceAtLeast(0)
         }
 
-    fun prepare(source: JSONObject, resume: Int, failed: () -> Unit) {
+    fun prepare(
+        source: JSONObject, resume: Int, playing: Boolean = true,
+        ready: (JSONObject, android.media.MediaPlayer) -> Unit = { _, _ -> },
+        complete: () -> Unit = { save(true) }, restoring: () -> Unit = {}, failed: () -> Unit
+    ) {
         previous = prepared?.takeUnless { completed }?.let { Playback(it, requireNotNull(resultPosition), isPlaying) }
         prepared = null
         val last = previous
-        load(Playback(source, last?.position ?: resume, last?.playing ?: true), failed, last)
-    }
-
-    private fun load(playback: Playback, failed: () -> Unit, fallback: Playback? = null) {
-        val source = playback.source
-        setOnErrorListener { _, _, _ ->
-            prepared = null
-            if (fallback != null && previous != null) {
-                Toast.makeText(host, "Qualidade indisponível.", Toast.LENGTH_SHORT).show()
-                load(fallback, failed)
-            } else failed()
-            true
-        }
-        setOnPreparedListener { media ->
-            restoring = playback.position.takeIf { it > 0 }
-            media.setOnSeekCompleteListener {
-                if (prepared !== source) return@setOnSeekCompleteListener
-                restoring = null
-                if (!isPlaying && !completed) save(false)
+        fun load(playback: Playback, fallback: Playback? = null) {
+            val source = playback.source
+            setOnErrorListener { _, _, _ ->
+                prepared = null
+                if (fallback != null && previous != null) {
+                    restoring()
+                    Toast.makeText(host, "Fonte indisponível.", Toast.LENGTH_SHORT).show()
+                    load(fallback)
+                } else {
+                    showBar()
+                    failed()
+                }
+                true
             }
-            playbackVersion++
-            prepared = source
-            previous = null
-            completed = false
-            val options = source.optJSONArray("qualities")?.let { values ->
-                List(values.length()) { values.getInt(it) }
-            }.orEmpty()
-            qualities(options, resolution)
-            // VideoView applies its pending start after this listener returns.
-            post { refreshAction() }
+            setOnPreparedListener {
+                playbackVersion++
+                prepared = source
+                restoringPosition = playback.position.takeIf { it > 0 }
+                it.setOnSeekCompleteListener {
+                    if (prepared !== source) return@setOnSeekCompleteListener
+                    restoringPosition = null
+                    if (!isPlaying && !completed) save(false)
+                }
+                it.setOnInfoListener { _, what, _ ->
+                    if (what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) previous = null
+                    false
+                }
+                ready(source, it)
+                completed = false
+                val options = source.optJSONArray("qualities")?.let { values ->
+                    List(values.length()) { values.getInt(it) }
+                }.orEmpty()
+                qualities(options, resolution)
+                // VideoView applies its pending start after this listener returns.
+                post { refreshAction() }
+            }
+            setOnCompletionListener {
+                restoringPosition = null
+                completed = true
+                showBar()
+                complete()
+                refreshAction()
+            }
+            replaceSource(source.getString("url"), playback.position, playback.playing)
         }
-        setOnCompletionListener {
-            restoring = null
-            completed = true
-            save(true)
-            refreshAction()
-            onCompleted?.invoke()
-        }
-        replaceSource(source.getString("url"), playback.position, playback.playing)
+        load(Playback(source, last?.position ?: resume, last?.playing ?: playing), last)
     }
 
     private fun refreshAction() {

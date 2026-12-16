@@ -10,6 +10,7 @@ import org.json.JSONObject
 class LivePlayer private constructor(
     private val film: String,
     private val generation: Int,
+    private val source: Int,
     private val now: () -> Long,
     private val playing: () -> Boolean,
     private val position: () -> Int,
@@ -18,12 +19,12 @@ class LivePlayer private constructor(
     val pause: () -> Unit,
     private val seek: (Int) -> Unit
 ) {
-    constructor(media: MediaPlayer, film: String, generation: Int, now: () -> Long = SystemClock::elapsedRealtime) :
-        this(film, generation, now, media::isPlaying, media::getCurrentPosition, media::getDuration,
+    constructor(media: MediaPlayer, film: String, generation: Int, source: Int = 1, now: () -> Long = SystemClock::elapsedRealtime) :
+        this(film, generation, source, now, media::isPlaying, media::getCurrentPosition, media::getDuration,
             media::start, media::pause, media::seekTo)
 
-    constructor(media: Player, film: String, generation: Int) :
-        this(film, generation, SystemClock::elapsedRealtime, media::getPlayWhenReady,
+    constructor(media: Player, film: String, generation: Int, source: Int = 1) :
+        this(film, generation, source, SystemClock::elapsedRealtime, media::getPlayWhenReady,
             { media.currentPosition.toInt() }, { media.duration.coerceAtLeast(0).toInt() },
             media::play, media::pause, { media.seekTo(it.toLong()) })
 
@@ -39,7 +40,7 @@ class LivePlayer private constructor(
     fun state(): JSONObject {
         reported = now()
         spent = false
-        return JSONObject().put("type", "state").put("film", film)
+        return JSONObject().put("type", "state").put("film", film).put("source", source)
             .put("generation", generation).put("sample", ++sample)
             .put("playing", isPlaying).put("position", currentPosition)
             .put("duration", duration)
