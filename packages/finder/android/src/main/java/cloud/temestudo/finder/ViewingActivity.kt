@@ -100,7 +100,7 @@ open class ViewingActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Trocar fonte")
             .setItems(alternatives.map { "Fonte $it" }.toTypedArray()) { _, index ->
                 if (!replacing && generation == version) resolve(titleId, alternatives[index] - 1)
-            }.show()
+            }.show().styleOptions()
     }
 
     private fun remember() {
@@ -167,7 +167,7 @@ open class ViewingActivity : Activity() {
                             store.record(current, 0, true, i + 1, at)
                             ratePrevious?.visibility = View.GONE
                         }
-                        .setNegativeButton("Sem nota", null).show()
+                        .setNegativeButton("Sem nota", null).show().styleOptions()
                 }
                 if (!nextEpisode.offered) rate()
                 else {
@@ -426,7 +426,7 @@ open class ViewingActivity : Activity() {
             return
         }
         AlertDialog.Builder(this).setTitle("Desconectar controle")
-            .setItems(entries.map { it.second }.toTypedArray()) { _, i -> decision(entries[i].first, false) }.show()
+            .setItems(entries.map { it.second }.toTypedArray()) { _, i -> decision(entries[i].first, false) }.show().styleOptions()
     }
 
     private fun clearAccess() {
@@ -455,7 +455,7 @@ open class ViewingActivity : Activity() {
                         pending.remove(id)
                         controllers[id] = label
                         decision(id, true)
-                    }.setOnCancelListener { pending.remove(id); decision(id, false) }.show()
+                    }.setOnCancelListener { pending.remove(id); decision(id, false) }.show().cinemaDialog()
             }
             "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { play(it, castEpisode(frame)) }
             "source" -> {

@@ -1,6 +1,12 @@
 import { useState, type ReactNode } from 'react'
-import { ink } from './cinema'
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { ink, body, heading, surface, actionColor, accent } from './cinema'
+import {
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import type { Profile } from './client'
 
@@ -9,6 +15,9 @@ export function Choice({
   children,
   accessibilityLabel,
   excluded,
+  selected,
+  quiet = false,
+  card = false,
   primary = false,
   preferred = false,
   width,
@@ -17,6 +26,9 @@ export function Choice({
   children: ReactNode
   accessibilityLabel?: string
   excluded?: boolean
+  selected?: boolean
+  quiet?: boolean
+  card?: boolean
   primary?: boolean
   preferred?: boolean
   width?: number
@@ -26,24 +38,37 @@ export function Choice({
       focusable
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="button"
+      accessibilityState={{ selected }}
       hasTVPreferredFocus={preferred}
       onPress={onPress}
       style={({ pressed, focused }) => ({
         width,
+        minWidth: 48,
+        maxWidth: '100%',
         minHeight: 50,
         justifyContent: 'center',
-        paddingHorizontal: 14,
-        paddingVertical: 10,
+        paddingHorizontal: card ? 3 : quiet ? 6 : 14,
+        paddingVertical: card ? 3 : 10,
         borderRadius: 12,
         borderWidth: 3,
-        borderColor: focused ? '#f6eff2' : 'transparent',
+        borderColor: focused
+          ? excluded
+            ? '#9b1843'
+            : '#f6eff2'
+          : selected
+            ? accent
+            : 'transparent',
         backgroundColor: excluded
           ? '#f8e9ed'
-          : pressed || primary
-            ? '#d42855'
-            : focused
+          : primary
+            ? pressed
+              ? '#811336'
+              : actionColor
+            : focused || pressed
               ? '#46363f'
-              : '#2a1f25',
+              : quiet || card
+                ? 'transparent'
+                : surface,
         gap: 8,
       })}
     >
@@ -51,7 +76,7 @@ export function Choice({
     </Pressable>
   )
 }
-export const label = { ...ink, fontSize: 17 }
+export const label = { ...ink, fontSize: 16, lineHeight: 22 }
 export function Credential({
   limit,
   title,
@@ -83,6 +108,8 @@ export function Credential({
       placeholderTextColor="#d8ccd0"
       autoFocus={television}
       secureTextEntry={secret}
+      keyboardType={limit === 4 ? 'number-pad' : 'default'}
+      selectionColor={accent}
       autoCapitalize="none"
       autoCorrect={false}
       maxLength={limit ?? (secret ? 128 : 48)}
@@ -91,8 +118,11 @@ export function Credential({
       onBlur={() => setEditing(false)}
       style={{
         ...label,
+        minHeight: 52,
         padding: 12,
-        backgroundColor: '#2c1f28',
+        backgroundColor: surface,
+        borderWidth: 1,
+        borderColor: '#88747f',
         borderRadius: 12,
         alignSelf: 'stretch',
       }}
@@ -115,14 +145,16 @@ export function Login({
   const [password, setPassword] = useState('')
   return (
     <>
-      <Text
-        accessibilityRole="header"
-        style={{ ...label, fontSize: 28, fontWeight: 'bold' }}
-      >
+      <Text accessibilityRole="header" style={heading}>
         Acesso da Casa
       </Text>
+      <Text style={body}>
+        {television
+          ? 'Use a senha da Casa ou leia o QR com o celular.'
+          : 'Use a senha da Casa ou entre pelo navegador.'}
+      </Text>
       {refused && (
-        <Text accessibilityRole="alert" style={label}>
+        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
           Confira o identificador e a senha da Casa.
         </Text>
       )}
@@ -170,15 +202,18 @@ export function PinPrompt({
   const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
   return (
     <>
-      <Text style={label}>PIN de {profile.name}</Text>
+      <Text accessibilityRole="header" style={heading}>
+        PIN de {profile.name}
+      </Text>
       {status === 'failed' && (
-        <Text accessibilityRole="alert" style={label}>
+        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
           Confira o PIN ou tente de novo em um minuto.
         </Text>
       )}
       <Credential
         television={television}
         title="PIN de 4 dígitos"
+        limit={4}
         secret
         value={pin}
         change={(value) => setPin(value.replace(/\D/g, '').slice(0, 4))}
@@ -186,6 +221,7 @@ export function PinPrompt({
       {status !== 'busy' && (
         <>
           <Choice
+            primary
             onPress={() => {
               setPin('')
               setStatus('busy')
@@ -220,6 +256,7 @@ export function Viewers({
     viewers: Profile[]
     chooser: Profile
   }>()
+  const { width, fontScale } = useWindowDimensions()
   const locked = pending?.viewers.find((p) => p.locked)
   function start(viewers: Profile[], chooser: Profile) {
     if (viewers.some((p) => p.locked)) setPending({ viewers, chooser })
@@ -250,6 +287,15 @@ export function Viewers({
       choice={(profile, selected, toggle) => (
         <Choice
           key={profile.person}
+          width={
+            television
+              ? 136
+              : Math.min(152, Math.max(105 * fontScale, (width - 66) / 3))
+          }
+          selected={selected}
+          accessibilityLabel={
+            profile.name + (profile.locked ? ', protegido por PIN' : '')
+          }
           preferred={profile === profiles[0]}
           onPress={
             selected === undefined ? () => start([profile], profile) : toggle
@@ -263,7 +309,7 @@ export function Viewers({
               textAlign: 'center',
               fontSize: 28,
               backgroundColor: '#46363f',
-              height: 56,
+              minHeight: 56,
               width: 56,
               lineHeight: 56,
               borderRadius: 28,
@@ -271,19 +317,26 @@ export function Viewers({
           >
             {profile.name.slice(0, 1).toUpperCase()}
           </Text>
-          <Text style={{ ...label, textAlign: 'center' }}>
+          <Text numberOfLines={2} style={{ ...label, textAlign: 'center' }}>
             {profile.name}
             {profile.locked ? ' · PIN' : ''}
           </Text>
           {selected !== undefined && (
-            <Text style={{ color: '#ffcb6b' }}>
-              {selected ? '✓ Presente' : 'Selecionar'}
+            <Text
+              style={{
+                ...body,
+                fontSize: 14,
+                textAlign: 'center',
+                color: '#ffcb6b',
+              }}
+            >
+              {selected ? '✓ Presente' : 'Incluir'}
             </Text>
           )}
         </Choice>
       )}
       mode={(title, toggle, active) => (
-        <Choice onPress={toggle}>
+        <Choice selected={active} onPress={toggle}>
           <Text style={label}>
             {active ? '✓ ' : ''}
             {title}
@@ -291,7 +344,7 @@ export function Viewers({
         </Choice>
       )}
       submit={(title, group, chooser) => (
-        <Choice onPress={() => start(group, chooser)}>
+        <Choice primary onPress={() => start(group, chooser)}>
           <Text style={label}>{title}</Text>
         </Choice>
       )}
@@ -335,10 +388,11 @@ export function Ratings({
         scale={(title) => (
           <View style={{ gap: 8 }}>
             <Text style={label}>{title} (opcional)</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {Array.from({ length: 10 }, (_, i) => (
                 <Choice
                   key={i}
+                  accessibilityLabel={'Nota ' + (i + 1)}
                   preferred={i === 0}
                   onPress={() => advance(i + 1)}
                 >
@@ -380,6 +434,7 @@ export function Ratings({
       )}
       {status !== 'saving' && (
         <Choice
+          primary
           onPress={() => {
             setStatus('saving')
             void save(ratings).then(

@@ -29,7 +29,6 @@ export function Title({ children }: { as: 'h1' | 'h2'; children: string }) {
   return (
     <Text
       accessibilityRole="header"
-      numberOfLines={2}
       style={{
         fontSize: 32,
         fontFamily: 'archivo-condensed-latin-800',

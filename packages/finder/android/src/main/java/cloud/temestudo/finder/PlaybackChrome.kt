@@ -53,19 +53,36 @@ internal fun Button.cinemaStyle(primary: Boolean = false) {
     textSize = 15f
     setSingleLine()
     setPadding(dp(15), 0, dp(15), 0)
-    layoutParams = LinearLayout.LayoutParams(-2, dp(44)).apply { marginStart = dp(8) }
+    layoutParams = LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(8) }
 }
 
 internal fun Button.skipButton(forward: Boolean) {
     cinemaStyle()
     contentDescription = if (forward) "Avançar 10 segundos" else "Voltar 10 segundos"
     text = if (forward) "+10 s" else "−10 s"
-    layoutParams = LinearLayout.LayoutParams(dp(66), dp(44))
+    layoutParams = LinearLayout.LayoutParams(dp(66), dp(48))
     setPadding(0, 0, 0, 0)
 }
 
+internal fun AlertDialog.cinemaDialog() = apply {
+    window?.let { it.setBackgroundDrawable(pill(0xfa21181f.toInt(), it.decorView.dp(18))) }
+    findViewById<TextView>(android.R.id.message)?.apply {
+        typeface = cinemaFont("archivo-latin-500")
+        setTextColor(Color.WHITE)
+        textSize = 17f
+    }
+    for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) {
+        getButton(which)?.apply {
+            isAllCaps = false
+            minimumHeight = dp(48)
+            typeface = cinemaFont("archivo-latin-650")
+            setTextColor(if (which == AlertDialog.BUTTON_POSITIVE) rose else Color.WHITE)
+        }
+    }
+}
+
 internal fun AlertDialog.styleOptions() {
-    window?.setBackgroundDrawable(pill(0xfa21181f.toInt(), listView.dp(18)))
+    cinemaDialog()
     listView.apply {
         divider = null
         setPadding(dp(8), dp(4), dp(8), dp(12))
@@ -130,7 +147,7 @@ internal class PlaybackChrome(context: Context, title: TextView, seek: (Int) -> 
                 }
             })
         }
-        addView(bar, LayoutParams(-1, dp(40)))
+        addView(bar, LayoutParams(-1, dp(48)))
         addView(actions)
         reset()
     }

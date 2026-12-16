@@ -24,7 +24,7 @@ fun offerUpdate(activity: Activity, channel: String, body: String, manual: Boole
         .setMessage("Versão instalada: ${BuildConfig.VERSION_NAME}\nCanal $label\n\nHistórico de versões\n$versions")
         .setNegativeButton(if (newer) "Agora não" else "Fechar", null)
     if (newer) dialog.setPositiveButton("Instalar") { _, _ -> install(update) }
-    dialog.show()
+    dialog.show().cinemaDialog()
 }
 
 private val downloads = okhttp3.OkHttpClient.Builder().followRedirects(false).build()
@@ -53,7 +53,7 @@ private fun fetch(activity: Activity, path: String, reportFailure: Boolean, read
 
 private fun failure(activity: Activity) {
     AlertDialog.Builder(activity).setMessage("Não foi possível atualizar o Finder. Tente novamente mais tarde.")
-        .setPositiveButton("Fechar", null).show()
+        .setPositiveButton("Fechar", null).show().cinemaDialog()
 }
 
 fun checkUpdates(
@@ -98,5 +98,5 @@ fun chooseChannel(activity: Activity, check: (String) -> Unit) {
             check(channel)
         }
         .setNegativeButton("Cancelar", null)
-        .show()
+        .show().styleOptions()
 }

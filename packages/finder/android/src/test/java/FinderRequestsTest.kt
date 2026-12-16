@@ -676,7 +676,14 @@ class FinderRequestsTest {
 
     class QueuedPlayer : ViewingActivity() {
         val reports = mutableListOf<JSONObject>()
-        override fun report() { reports.add(state()) }
+        var countdownStart: Long? = null
+        override fun report() {
+            val frame = state()
+            if (countdownStart == null && frame.optBoolean("countdown")) {
+                countdownStart = android.os.SystemClock.uptimeMillis()
+            }
+            reports.add(frame)
+        }
         override lateinit var store: FinderStore
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val paths = mutableListOf<String>()
@@ -837,12 +844,18 @@ class FinderRequestsTest {
     @Config(shadows = [SourceTest.SilentEpisode::class])
     @Test fun localNextBeatsExpiryAndTheSendersNextOnce() = episodeTv(true) {
         endEpisode()
-        advanceClock(9999)
-        val remote = state().put("type","next")
-        assertTrue(remote.getBoolean("countdown"))
-        dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
-        receive(remote)
-        advanceClock(1)
+        // Layout frames can advance the virtual clock before endEpisode returns.
+        val lastMillisecond = requireNotNull(countdownStart) + 9999
+        var dispatched = false
+        android.os.Handler(android.os.Looper.getMainLooper()).postAtTime({
+            val remote = state().put("type","next")
+            assertTrue(remote.getBoolean("countdown"))
+            dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_NEXT))
+            receive(remote)
+            dispatched = true
+        }, lastMillisecond)
+        advanceClock(10000)
+        assertTrue(dispatched)
         assertEquals(listOf("tt9050713","tt9050714"), resolutions().map { it.getString("episodeId") })
     }
 

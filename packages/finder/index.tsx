@@ -1,4 +1,15 @@
-import { Catalog, Brand, Navigation, Artwork } from './cinema'
+import {
+  Catalog,
+  Brand,
+  Navigation,
+  Artwork,
+  heading,
+  body,
+  codeStyle,
+  accent,
+  surface,
+  canvas,
+} from './cinema'
 import { Casting } from './casting'
 import { Manage } from './manage'
 import {
@@ -125,7 +136,11 @@ function SearchField({ field }: { field: TitleSearchField }) {
       style={{
         ...label,
         padding: 12,
-        backgroundColor: '#2c1f28',
+        minHeight: 52,
+        borderRadius: 12,
+        borderColor: '#88747f',
+        borderWidth: 1,
+        backgroundColor: surface,
       }}
     />
   )
@@ -169,79 +184,119 @@ function PhoneRemote({
       </Choice>
     )
   }
-  if (!frame || frame.type === 'closed')
-    return (
-      <>
-        {frame && <Text style={label}>Controle desconectado.</Text>}
-        {action('Controlar uma TV', () =>
-          device.control(
-            'open',
-            JSON.stringify({ type: 'list', household, person }),
-          ),
-        )}
-      </>
-    )
+  const { height } = useWindowDimensions()
+  const inactive = !frame || frame.type === 'closed'
   return (
-    <View style={{ gap: 8 }}>
-      {frame.type === 'list' &&
-        (frame.ids.length ? (
-          frame.ids.map((id) =>
-            action('TV ' + id.slice(-4).toUpperCase(), () =>
+    <View
+      style={{
+        paddingHorizontal: 18,
+        paddingTop: height < 480 ? 8 : 20,
+        paddingBottom: 10,
+      }}
+    >
+      {inactive ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
+          <Brand />
+          <View style={{ flexShrink: 1 }}>
+            {frame && <Text style={label}>Controle desconectado.</Text>}
+            {action('Controlar uma TV', () =>
               device.control(
-                'send',
-                JSON.stringify({ type: 'request', household, person, id }),
+                'open',
+                JSON.stringify({ type: 'list', household, person }),
               ),
-            ),
-          )
-        ) : (
-          <Text style={label}>Nenhuma TV em reprodução.</Text>
-        ))}
-      {frame.type === 'waiting' && (
-        <Text style={label}>
-          Confirme o controle {frame.controller.slice(-4).toUpperCase()} na TV.
-        </Text>
+            )}
+          </View>
+        </View>
+      ) : (
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={{ maxHeight: Math.min(320, height * 0.42) }}
+        >
+          <View style={{ gap: 8 }}>
+            {frame.type === 'list' &&
+              (frame.ids.length ? (
+                frame.ids.map((id) =>
+                  action('TV ' + id.slice(-4).toUpperCase(), () =>
+                    device.control(
+                      'send',
+                      JSON.stringify({
+                        type: 'request',
+                        household,
+                        person,
+                        id,
+                      }),
+                    ),
+                  ),
+                )
+              ) : (
+                <Text style={label}>Nenhuma TV em reprodução.</Text>
+              ))}
+            {frame.type === 'waiting' && (
+              <Text style={label}>
+                Confirme o controle {frame.controller.slice(-4).toUpperCase()}{' '}
+                na TV.
+              </Text>
+            )}
+            {frame.type === 'ready' &&
+              (film ? (
+                action('Assistir na TV · ' + film.title, () =>
+                  remote.cast({ film: film.id }),
+                )
+              ) : (
+                <Text style={label}>Escolha um filme para assistir na TV.</Text>
+              ))}
+            {frame.type === 'idle' && (
+              <Text style={label}>Sem reprodução na TV.</Text>
+            )}
+            {frame.type === 'state' && (
+              <>
+                <Text style={label}>{playbackStatus(frame)}</Text>
+                {playbackButtons(frame, remote).map(({ label: title, run }) =>
+                  action(title, run),
+                )}
+              </>
+            )}
+            {(frame.type === 'ready' || frame.type === 'state') && (
+              <Casting
+                key={frame.type === 'ready' ? 'ready' : frame.generation}
+                remote={remote}
+                load={() =>
+                  request('transmitir', { household, attendees: [person] })
+                }
+                button={action}
+                message={(text) => <Text style={label}>{text}</Text>}
+                search={(query, update) => (
+                  <TextInput
+                    style={{
+                      ...label,
+                      minHeight: 52,
+                      padding: 12,
+                      backgroundColor: surface,
+                      borderRadius: 12,
+                    }}
+                    accessibilityLabel="Buscar filme ou episódio"
+                    placeholderTextColor="#d8ccd0"
+                    placeholder="Buscar filme ou episódio"
+                    value={query}
+                    onChangeText={update}
+                  />
+                )}
+              />
+            )}
+            {action('Sair do controle', () => {
+              device.control('close', '')
+              setFrame(undefined)
+            })}
+          </View>
+        </ScrollView>
       )}
-      {frame.type === 'ready' &&
-        (film ? (
-          action('Assistir na TV · ' + film.title, () =>
-            remote.cast({ film: film.id }),
-          )
-        ) : (
-          <Text style={label}>Escolha um filme para assistir na TV.</Text>
-        ))}
-      {frame.type === 'idle' && (
-        <Text style={label}>Sem reprodução na TV.</Text>
-      )}
-      {frame.type === 'state' && (
-        <>
-          <Text style={label}>{playbackStatus(frame)}</Text>
-          {playbackButtons(frame, remote).map(({ label: title, run }) =>
-            action(title, run),
-          )}
-        </>
-      )}
-      {(frame.type === 'ready' || frame.type === 'state') && (
-        <Casting
-          key={frame.type === 'ready' ? 'ready' : frame.generation}
-          remote={remote}
-          load={() => request('transmitir', { household, attendees: [person] })}
-          button={action}
-          message={(text) => <Text style={label}>{text}</Text>}
-          search={(query, update) => (
-            <TextInput
-              style={label}
-              placeholderTextColor="#ccc"
-              placeholder="Buscar filme ou episódio"
-              value={query}
-              onChangeText={update}
-            />
-          )}
-        />
-      )}
-      {action('Sair do controle', () => {
-        device.control('close', '')
-        setFrame(undefined)
-      })}
     </View>
   )
 }
@@ -326,6 +381,7 @@ function ShowEpisodes({
           ) : (
             <Choice
               key={profile.person}
+              selected={selected}
               onPress={() =>
                 !selected && profile.locked
                   ? setLocked(profile)
@@ -345,14 +401,18 @@ function ShowEpisodes({
         seasons={seasons}
         season={(number, rows) => (
           <View key={number} style={{ gap: 8 }}>
-            <Choice onPress={() => setCurrent(number)}>
+            <Choice
+              selected={chosen.number === number}
+              onPress={() => setCurrent(number)}
+            >
               <Text
                 style={{
                   ...label,
                   color: chosen.number === number ? '#ffcb6b' : 'white',
                 }}
               >
-                Temporada {number}
+                {chosen.number === number ? 'Temporada atual · ' : 'Temporada '}
+                {number}
               </Text>
             </Choice>
             {chosen.number === number && (
@@ -365,7 +425,7 @@ function ShowEpisodes({
         )}
         row={(item, selected, select) => (
           <View key={item.episode} style={{ gap: 6, paddingLeft: 16 }}>
-            <Choice onPress={select}>
+            <Choice selected={selected} onPress={select}>
               <Text style={{ ...label, color: selected ? '#ffcb6b' : 'white' }}>
                 {item.code} · {item.title}
               </Text>
@@ -590,7 +650,7 @@ function Finder() {
   })
   function button(text: string, action: () => void) {
     return (
-      <Choice preferred onPress={action}>
+      <Choice onPress={action}>
         <Text style={label}>{text}</Text>
       </Choice>
     )
@@ -598,6 +658,7 @@ function Finder() {
   function signOut() {
     return (
       <Choice
+        quiet
         onPress={() =>
           Alert.alert(
             'Sair deste aparelho?',
@@ -619,7 +680,7 @@ function Finder() {
           )
         }
       >
-        <Text style={label}>Sair deste aparelho</Text>
+        <Text style={{ ...label, color: accent }}>Sair deste aparelho</Text>
       </Choice>
     )
   }
@@ -653,13 +714,30 @@ function Finder() {
     switch (screen.kind) {
       case 'start':
         return (
-          <View
-            style={{
-              height: 160,
-              backgroundColor: '#2c1f28',
-              borderRadius: 12,
-            }}
-          />
+          <View accessibilityState={{ busy: true }} style={{ gap: 16 }}>
+            <View
+              style={{
+                width: '60%',
+                height: 32,
+                backgroundColor: surface,
+                borderRadius: 6,
+              }}
+            />
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              {['a', 'b', 'c'].map((key) => (
+                <View
+                  key={key}
+                  style={{
+                    flex: 1,
+                    aspectRatio: 2 / 3,
+                    maxWidth: 150,
+                    backgroundColor: surface,
+                    borderRadius: 8,
+                  }}
+                />
+              ))}
+            </View>
+          </View>
         )
       case 'login':
         return (
@@ -682,7 +760,13 @@ function Finder() {
       case 'error':
         return (
           <>
-            {button('Tentar novamente', () => void open(home))}
+            <Text accessibilityRole="alert" style={heading}>
+              Não foi possível abrir o Finder
+            </Text>
+            <Text style={body}>Confira sua conexão e tente de novo.</Text>
+            <Choice primary preferred onPress={() => void open(home)}>
+              <Text style={label}>Tentar novamente</Text>
+            </Choice>
             {!device.television && button('Downloads', downloads)}
           </>
         )
@@ -699,7 +783,14 @@ function Finder() {
       case 'downloads':
         return (
           <>
-            <Text style={label}>Downloads neste celular</Text>
+            <Text accessibilityRole="header" style={heading}>
+              Downloads neste celular
+            </Text>
+            {!!screen.profiles.length && (
+              <Text style={body}>
+                Escolha um perfil para assistir sem internet.
+              </Text>
+            )}
             {screen.profiles.map(({ person, name, locked }) => (
               <Choice
                 key={person}
@@ -716,7 +807,10 @@ function Finder() {
               </Choice>
             ))}
             {!screen.profiles.length && (
-              <Text style={label}>Nenhum filme baixado.</Text>
+              <Text style={label}>
+                Seus filmes e episódios vão aparecer aqui quando você baixar um
+                título.
+              </Text>
             )}
             {screen.revoked && (
               <Text style={label}>
@@ -759,22 +853,27 @@ function Finder() {
       case 'pair':
         return (
           <>
+            <Text accessibilityRole="header" style={heading}>
+              Conectar à Casa
+            </Text>
             {device.television ? (
               <>
                 {screen.qr && (
                   <Image
                     source={{ uri: screen.qr }}
-                    style={{ width: 164, height: 164 }}
+                    accessible={false}
+                    style={{ width: 176, height: 176 }}
                   />
                 )}
-                <Text style={label}>
-                  Leia o QR ou abra {screen.url}. Para receber comandos, marque
-                  Android TV ou Fire TV Stick.
+                <Text style={body}>
+                  {screen.qr ? 'Leia o QR com o celular ou abra ' : 'Abra '}
+                  {screen.url}. Para controlar a TV pelo celular, marque Android
+                  TV ou Fire TV Stick.
                 </Text>
               </>
             ) : (
               <>
-                <Text style={label}>
+                <Text style={body}>
                   Entre no navegador, confira o código e escolha sua Casa.
                   Depois volte ao Finder.
                 </Text>
@@ -785,10 +884,11 @@ function Finder() {
                 })}
               </>
             )}
-            <Text style={{ color: '#ffcb6b', fontSize: 36 }}>
+            <Text selectable style={codeStyle}>
               {screen.code}
             </Text>
             <Choice
+              primary
               preferred={device.television}
               onPress={() => void open(() => client.resume(screen))}
             >
@@ -802,10 +902,12 @@ function Finder() {
       case 'accounts':
         return (
           <>
-            <Text style={{ ...label, fontSize: 26 }}>Minha Conta</Text>
-            <Text style={label}>
-              Escolha seu Perfil. Só a própria Pessoa pode autorizar mudanças de
-              visibilidade.
+            <Text accessibilityRole="header" style={heading}>
+              Minha Conta
+            </Text>
+            <Text style={body}>
+              Escolha seu perfil para definir quem pode ver seu histórico. Só
+              você pode autorizar essa mudança.
             </Text>
             {screen.profiles.map(({ person, name }, index) => (
               <Choice
@@ -906,6 +1008,14 @@ function Finder() {
               }
             />
             {screen.id && (
+              <Text
+                accessibilityRole="header"
+                style={{ ...label, marginTop: 12 }}
+              >
+                Conta e Casa
+              </Text>
+            )}
+            {screen.id && (
               <Choice
                 onPress={() =>
                   void open(async () => ({
@@ -967,7 +1077,7 @@ function Finder() {
               </Choice>
             )}
             {screen.id && (
-              <Text style={label}>
+              <Text style={{ ...body, marginTop: 12 }}>
                 Aparelho {screen.id.slice(-4).toUpperCase()}
               </Text>
             )}
@@ -992,11 +1102,6 @@ function Finder() {
               ...(shelf.rows ?? []).flatMap((row) => row.films),
               ...(shelf.series ?? []),
             ]
-        const title = search?.filters
-          ? 'Explorar'
-          : search
-            ? 'Busca'
-            : shelf.title
         const explore = (filters: Filters) => discoverFilms(screen, filters)
         if (search?.editing && search.filters && search.results)
           return (
@@ -1071,15 +1176,22 @@ function Finder() {
           return (
             <>
               {!device.television && (
-                <Choice onPress={back}>
-                  <Text style={label}>
-                    Voltar para {title || 'Continuar assistindo'}
+                <Choice quiet onPress={back}>
+                  <Text style={{ ...label, color: accent }}>
+                    {search ? 'Voltar aos resultados' : 'Voltar ao catálogo'}
                   </Text>
                 </Choice>
               )}
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 {(film.poster || device.television) && (
-                  <View style={{ width: Math.min(180, width / 3) }}>
+                  <View
+                    style={{
+                      width: Math.min(
+                        220,
+                        width * (device.television ? 0.24 : 0.28),
+                      ),
+                    }}
+                  >
                     <Artwork film={film} />
                   </View>
                 )}
@@ -1094,6 +1206,7 @@ function Finder() {
                     facts: [
                       film.kind === 'show' && 'Série',
                       film.year,
+                      film.imdbRating && 'IMDb ' + film.imdbRating,
                       film.seasons &&
                         (film.seasons === 1
                           ? '1 temporada'
@@ -1267,8 +1380,10 @@ function Finder() {
           )
         return (
           <>
-            <Choice onPress={back}>
-              <Text style={label}>Voltar às Prateleiras</Text>
+            <Choice quiet onPress={back}>
+              <Text style={{ ...label, color: accent }}>
+                Voltar às Prateleiras
+              </Text>
             </Choice>
             {search.filters && (
               <Choice onPress={find}>
@@ -1277,7 +1392,9 @@ function Finder() {
             )}
             {search.filters ? (
               <>
-                <Text style={label}>Explorar</Text>
+                <Text accessibilityRole="header" style={heading}>
+                  Explorar
+                </Text>
                 {status?.notice && <Text style={label}>{status.notice}</Text>}
                 {status && (
                   <Choice
@@ -1308,10 +1425,20 @@ function Finder() {
                 submit={submit}
               >
                 {(field) => (
-                  <>
-                    <SearchField field={field} />
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      gap: 10,
+                      alignItems: 'center',
+                      maxWidth: 760,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <SearchField field={field} />
+                    </View>
                     <Choice
                       preferred={!films.length}
+                      primary
                       onPress={() => field.search()}
                     >
                       <Text style={label}>
@@ -1320,7 +1447,7 @@ function Finder() {
                           : 'Buscar'}
                       </Text>
                     </Choice>
-                  </>
+                  </View>
                 )}
               </TitleSearch>
             )}
@@ -1344,6 +1471,7 @@ function Finder() {
               card={(item) => (
                 <Choice
                   key={item.id}
+                  card
                   width={cardWidth}
                   preferred={
                     item.id === (selected ?? first?.id) &&
@@ -1355,7 +1483,9 @@ function Finder() {
                   }}
                 >
                   <Artwork film={item} />
-                  <Text style={label}>{item.title}</Text>
+                  <Text numberOfLines={2} style={label}>
+                    {item.title}
+                  </Text>
                   {(search || item.kind === 'show' || item.year != null) && (
                     <Text style={{ color: '#d8ccd0' }}>
                       {(search || item.kind === 'show') &&
@@ -1398,27 +1528,8 @@ function Finder() {
     />
   )
   return (
-    <View style={{ flex: 1, backgroundColor: '#130c10' }}>
-      {phone && (
-        <View
-          style={{
-            paddingHorizontal: 18,
-            paddingTop: 24,
-            paddingBottom: 10,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <Brand />
-          <ScrollView
-            style={{ flexShrink: 1, maxHeight: 240 }}
-            contentContainerStyle={{ alignItems: 'flex-end' }}
-          >
-            {remote}
-          </ScrollView>
-        </View>
-      )}
+    <View style={{ flex: 1, backgroundColor: canvas }}>
+      {remote}
       {catalog ? (
         content()
       ) : (
@@ -1433,11 +1544,28 @@ function Finder() {
               : undefined
           }
           key={device.television ? page : screen.kind}
-          style={{ backgroundColor: '#130c10' }}
+          style={{ backgroundColor: canvas }}
           contentContainerStyle={{
-            paddingHorizontal: compact
-              ? Math.max(gutter, (width - 600) / 2)
-              : gutter,
+            paddingHorizontal:
+              compact || page === 'filters'
+                ? Math.max(
+                    gutter,
+                    (width - (device.television ? 680 : 560)) / 2,
+                  )
+                : page === 'film'
+                  ? Math.max(
+                      gutter,
+                      (width - (device.television ? 940 : 680)) / 2,
+                    )
+                  : gutter,
+            flexGrow: 1,
+            justifyContent:
+              compact &&
+              page !== 'profiles' &&
+              page !== 'library' &&
+              page !== 'administration'
+                ? 'center'
+                : 'flex-start',
             paddingVertical: device.television ? 30 : 24,
             gap: 18,
           }}
@@ -1446,8 +1574,8 @@ function Finder() {
           <View key={page} style={{ gap: 16 }}>
             {content()}
             {['profiles', 'login', 'pair', 'error'].includes(screen.kind) && (
-              <Choice onPress={() => device.updates(true)}>
-                <Text style={label}>Versões e atualizações</Text>
+              <Choice quiet onPress={() => device.updates(true)}>
+                <Text style={body}>Versões e atualizações</Text>
               </Choice>
             )}
           </View>
@@ -1500,6 +1628,48 @@ function playbackDetails({
 
 AppRegistry.registerComponent('Finder', () => Finder)
 
+function useFilterLabel(
+  person: string,
+  filters: Filters,
+  applied: Filters,
+  page: Discovery,
+) {
+  const [preview, setPreview] = useState<{
+    filters: Filters
+    total: number | null
+  }>()
+  const limited = filters.servico || filters['sem-servico']
+  useEffect(() => {
+    if (limited || filters === applied) return
+    let active = true
+    const timer = setTimeout(() => {
+      void client.explore(person, filters).then(
+        (result) => {
+          if (active) setPreview({ filters, total: result.total })
+        },
+        () => {
+          /* A failed preview must still allow applying the filters. */
+        },
+      )
+    }, 300)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [person, filters, applied, limited])
+  const total =
+    filters === applied
+      ? page.total
+      : preview?.filters === filters
+        ? preview.total
+        : null
+  return limited || total == null
+    ? 'Aplicar filtros'
+    : 'Aplicar filtros · ' +
+        total +
+        (total === 1 ? ' resultado' : ' resultados')
+}
+
 function FiltersPanel({
   profiles,
   person,
@@ -1530,6 +1700,7 @@ function FiltersPanel({
     client.options(person, field, query),
   )
   const [pending, setPending] = useState<{ profile: Profile; next: Filters }>()
+  const applyLabel = useFilterLabel(person, filters, applied, page)
   function select(next: Filters) {
     const current = filters.grupo?.split(',')
     const added = next.grupo?.split(',').find((id) => !current?.includes(id))
@@ -1552,8 +1723,11 @@ function FiltersPanel({
     )
   return (
     <>
-      <Choice preferred onPress={() => apply(filters)}>
-        <Text style={label}>Aplicar filtros</Text>
+      <Text accessibilityRole="header" style={heading}>
+        Filtros
+      </Text>
+      <Choice primary preferred onPress={() => apply(filters)}>
+        <Text style={label}>{applyLabel}</Text>
       </Choice>
       <Choice onPress={cancel}>
         <Text style={label}>Voltar sem aplicar</Text>
@@ -1571,7 +1745,8 @@ function FiltersPanel({
         />
       )}
       <Text style={label}>
-        Um toque inclui, outro exclui e o terceiro remove um item da lista.
+        {device.television ? 'Use OK' : 'Toque'} uma vez para incluir, duas para
+        excluir e três para limpar.
       </Text>
       <DiscoveryFilters
         groups={page.groups}
@@ -1584,6 +1759,7 @@ function FiltersPanel({
           <View key={key} style={{ gap: 8 }}>
             <Choice
               onPress={action}
+              selected={on}
               excluded={state === 'exclude'}
               accessibilityLabel={
                 state === 'exclude'
@@ -1629,7 +1805,7 @@ function FiltersPanel({
         )}
       />
       <Choice onPress={() => apply(filters)}>
-        <Text style={label}>Aplicar filtros</Text>
+        <Text style={label}>{applyLabel}</Text>
       </Choice>
     </>
   )
