@@ -267,28 +267,28 @@ class EpisodeDownloadTest {
         fun write(slot: Int, value: String?) { slots[slot] = value }
     }
 
-    @Config(shadows = [OfflinePreferences::class])
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun pairedOfflineEpisodesNeverScheduleNetworkWork() = playSeason(paired = true)
 
-    @Config(shadows = [OfflinePreferences::class])
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun offlinePlaybackAdvancesWithinTheDownloadedSeasonWithoutAGrant() = playSeason()
 
-    @Config(shadows = [OfflinePreferences::class])
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun offlinePlaybackFindsAnEpisodePublishedDuringPlayback() = playSeason(downloadDuringPlayback = true)
 
-    @Config(shadows = [OfflinePreferences::class])
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun offlinePlaybackChecksTheLockAgainBeforeAdvancing() = playSeason(lockDuringPlayback = true)
 
-    @Config(shadows = [OfflinePreferences::class])
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun protectedSeasonRequiresItsOwnPinAfterRemovalAndRestart() = playSeason(protectedSeason = true)
 
-    @Config(shadows = [OfflinePreferences::class])
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun backCancelsAndKeepsManualNext() = playSeason(cancel = true)
 
-    @Config(shadows = [OfflinePreferences::class])
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun theLastProfilePreferenceSurvivesRevocation() = playSeason(autoplay = false)
 
-    @Config(shadows = [OfflinePreferences::class])
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun remoteNextAtExpiryConsumesTheOfferOnce() = playSeason(remote = true)
 
     private fun playSeason(downloadDuringPlayback: Boolean = false, lockDuringPlayback: Boolean = false,
@@ -318,7 +318,8 @@ class EpisodeDownloadTest {
         val activity = controller.setup().get()
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val video = content.allViews.filterIsInstance<PhoneVideo>().single()
-        assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+        fun player() = video.view!!.player!!
+        assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
         if (downloadDuringPlayback) {
             assertNull(store.file("bruno", "tt9050714"))
             val next = Download("bruno", "Bruno", "tt9050714", "O Farol", 720, "tt9050701", 2, 2)
@@ -327,17 +328,18 @@ class EpisodeDownloadTest {
                 it.publish()
             }
         }
-        shadowOf(video).onPreparedListener.onPrepared(android.media.MediaPlayer())
-        video.seekTo(13000)
-        video.pause()
+        val events = PlayerEvents.listener
+        events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        player().seekTo(13000)
+        events.pause(player())
         if (lockDuringPlayback) OfflinePreferences.slots[2] = """{"bruno":true}"""
-        shadowOf(video).onCompletionListener?.onCompletion(null)
+        events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
         if (lockDuringPlayback) {
             assertTrue(activity.isFinishing)
-            assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+            assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
             return
         }
-        assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+        assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
         val buttons = content.allViews.filterIsInstance<Button>()
         val now = buttons.single { it.text == "Reproduzir agora T2E2" }
         val stop = buttons.single { it.text == "Cancelar" }
@@ -352,12 +354,12 @@ class EpisodeDownloadTest {
         main.idleFor(java.time.Duration.ofSeconds(10))
         if (cancel || !autoplay) {
             assertFalse(stop.isShown)
-            assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, shadowOf(video).videoPath)
+            assertEquals(store.file("bruno", "tt9050713")!!.absolutePath, player().url)
             now.performClick()
         }
         assertFalse(now.isShown)
-        assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, shadowOf(video).videoPath)
-        assertTrue(video.isPlaying)
+        assertEquals(store.file("bruno", "tt9050714")!!.absolutePath, player().url)
+        assertTrue(player().playWhenReady)
         if (paired) {
             content.allViews.filterIsInstance<android.widget.Button>()
                 .single { it.text == "Avaliar episódio anterior" }.performClick()

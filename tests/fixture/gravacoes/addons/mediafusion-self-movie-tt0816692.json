@@ -1,0 +1,122 @@
+{
+ "streams": [
+  {
+   "behaviorHints": {
+    "bingeGroup": "MediaFusion-📺 BluRay-2160P",
+    "filename": "Interstellar.2014.Eng.Fre.Ger.Ita.Por.Spa.Cze.Pol.Rus.Jpn.2160p.BluRay.Hybrid.Re",
+    "notWebReady": true,
+    "videoSize": 83988085473
+   },
+   "description": "📺 BluRay \n📦 78.22 GB 👤 19\n🌐 Czech + English + French + German + Italian + Japanese + Polish + Portuguese + Russian + Spanish\n🔗 Knaben",
+   "infoHash": "86bb6ae15a5cec1a3be3cf8b1eba1f15a48b9913",
+   "name": "MediaFusion 🧲  ⏳ 2160p",
+   "sources": [
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://tracker.0x7c0.com:6969/announce"
+   ]
+  },
+  {
+   "behaviorHints": {
+    "bingeGroup": "MediaFusion-🎨 DV|HDR 📺 BluRay REMUX 🎞️ hevc-2160P",
+    "filename": "Interstellar 2014 IMAX 4K HDR DV 2160p BDRemux Ita Eng x265-NAHOM",
+    "notWebReady": true
+   },
+   "description": "🎨 DV|HDR 📺 BluRay REMUX 🎞️ hevc \n👤 60\n🌐 English + Italian\n🔗 LimeTorrents",
+   "infoHash": "cd48aa3be9b0a324cb23e49aa5a32646f958e62c",
+   "name": "MediaFusion 🧲  ⏳ 2160p",
+   "sources": [
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://tracker.0x7c0.com:6969/announce"
+   ]
+  },
+  {
+   "behaviorHints": {
+    "bingeGroup": "MediaFusion-📺 BDRip-2160P",
+    "filename": "Interstellar (2014) UHD BDRip 2160p [Ukr,Eng].mkv",
+    "notWebReady": true
+   },
+   "description": "📺 BDRip \n🌐 English + Ukrainian\n🔗 BT4G",
+   "infoHash": "3fcd982962525b4a4023c3973d02b97a0927bc2f",
+   "name": "MediaFusion 🧲  ⏳ 2160p",
+   "sources": [
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://tracker.0x7c0.com:6969/announce"
+   ]
+  },
+  {
+   "behaviorHints": {
+    "bingeGroup": "MediaFusion-🎨 DV|HDR10+ 📺 REMUX 🎵 Atmos|TrueHD-2160P",
+    "filename": "Interstellar.2014.2160p.PROPER.IMAX.REMUX.DV.HDR10+.TrueHD.7.1.Atmos-jennaortega",
+    "notWebReady": true,
+    "videoSize": 105066230847
+   },
+   "description": "🎨 DV|HDR10+ 📺 REMUX 🎵 Atmos|TrueHD 🔊 7.1\n📦 97.85 GB 👤 225\n🔗 Knaben",
+   "infoHash": "d8d05ebec7303f05a7243986e8c7d0e201b0ac0d",
+   "name": "MediaFusion 🧲  ⏳ 2160p",
+   "sources": [
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://tracker.0x7c0.com:6969/announce"
+   ]
+  },
+  {
+   "behaviorHints": {
+    "bingeGroup": "MediaFusion-📺 BluRay 🎞️ hevc 🎵 Atmos-2160P",
+    "filename": "Interstellar.2014.2160p.AI.IMAX.BluRay.60fps.x265.TrueHD7.1.Atmos_Marjenbo",
+    "notWebReady": true,
+    "videoSize": 103218801541
+   },
+   "description": "📺 BluRay 🎞️ hevc 🎵 Atmos \n📦 96.13 GB 👤 120\n🔗 Knaben",
+   "infoHash": "0ebe1790b4c55fb629b055088cc2177184e5f6c6",
+   "name": "MediaFusion 🧲  ⏳ 2160p",
+   "sources": [
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://tracker.0x7c0.com:6969/announce"
+   ]
+  },
+  {
+   "behaviorHints": {
+    "bingeGroup": "MediaFusion-🎨 HDR 📺 BluRay REMUX-2160P",
+    "filename": "Interstellar (2014) UHD BDRemux 2160p 4K, HDR10 - Rjaa",
+    "notWebReady": true,
+    "videoSize": 96164317757
+   },
+   "description": "🎨 HDR 📺 BluRay REMUX \n📦 89.56 GB 👤 7\n🔗 Knaben",
+   "infoHash": "c26f753911e2c24a82049368421423f3ab9d06d8",
+   "name": "MediaFusion 🧲  ⏳ 2160p",
+   "sources": [
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://tracker.0x7c0.com:6969/announce"
+   ]
+  },
+  {
+   "behaviorHints": {
+    "bingeGroup": "MediaFusion-🎨 DV|HDR 📺 REMUX 🎞️ hevc 🎵 Atmos|DTS Lossy-2160P",
+    "filename": "Interstellar.2014.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-KC",
+    "notWebReady": true,
+    "videoSize": 95702608773
+   },
+   "description": "🎨 DV|HDR 📺 REMUX 🎞️ hevc 🎵 Atmos|DTS Lossy 🔊 7.1\n📦 89.13 GB 👤 18\n🔗 Knaben",
+   "infoHash": "9c4e8ddfc6d8c9f91ef0e1567b87801a2d024238",
+   "name": "MediaFusion 🧲  ⏳ 2160p",
+   "sources": [
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://tracker.0x7c0.com:6969/announce"
+   ]
+  },
+  {
+   "behaviorHints": {
+    "bingeGroup": "MediaFusion-📺 BluRay 🎞️ hevc 🎵 DTS Lossless-2160P",
+    "filename": "Interstellar.2014.2160p.BluRay.HEVC.DTS-HD.MA.5.1-TASTED",
+    "notWebReady": true,
+    "videoSize": 90301687398
+   },
+   "description": "📺 BluRay 🎞️ hevc 🎵 DTS Lossless 🔊 5.1\n📦 84.10 GB 👤 117\n🔗 Knaben",
+   "infoHash": "c1b50fdb2b28e5eb93dce97db908ed7fb881ea4c",
+   "name": "MediaFusion 🧲  ⏳ 2160p",
+   "sources": [
+    "tracker:udp://tracker-udp.gbitt.info:80/announce",
+    "tracker:udp://tracker.0x7c0.com:6969/announce"
+   ]
+  }
+ ]
+}

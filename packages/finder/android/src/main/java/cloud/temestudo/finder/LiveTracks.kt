@@ -1,7 +1,5 @@
 package cloud.temestudo.finder
 
-import android.media.MediaPlayer
-import android.media.MediaPlayer.TrackInfo
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import org.json.JSONArray
@@ -10,17 +8,6 @@ import org.json.JSONObject
 /** One-based choices within a prepared source. Read the selection back from the decoder. */
 internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
     class Option(val selected: Boolean, val language: String?, val choose: (Boolean) -> Unit)
-
-    constructor(media: MediaPlayer) : this({ audio ->
-        val info = media.trackInfo
-        val types = if (audio) listOf(TrackInfo.MEDIA_TRACK_TYPE_AUDIO)
-            else listOf(TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE, TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT)
-        info.indices.filter { info[it].trackType in types }.map { index ->
-            Option(media.getSelectedTrack(info[index].trackType) == index, info[index].language) { enabled ->
-                if (enabled) media.selectTrack(index) else media.deselectTrack(index)
-            }
-        }
-    })
 
     constructor(media: Player) : this({ audio ->
         val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT

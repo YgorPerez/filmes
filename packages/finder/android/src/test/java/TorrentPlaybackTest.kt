@@ -2,11 +2,11 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.content.Intent
-import android.media.MediaPlayer
 import android.os.Looper
 import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
+import androidx.media3.common.Player
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class TorrentPlaybackTest {
     companion object {
         val fake = FakeEngine()
@@ -64,8 +64,9 @@ class TorrentPlaybackTest {
     private fun playing(letter: Char) {
         val url = fake.http.url("/" + letter.toString().repeat(40) + "/2").toString()
         idle()
-        assertEquals(url, shadowOf(video).videoPath)
-        shadowOf(video).onPreparedListener.onPrepared(MediaPlayer())
+        // The engine's local URL is one more Media3 source.
+        assertEquals(url, video.view!!.player!!.url)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
         idle()
     }
 

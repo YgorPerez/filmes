@@ -4,6 +4,7 @@
 //
 //   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=<the key, or its path>] \
 //     [FILMES_DATA_REMOTE=<git URL> FILMES_DATA_DEPLOY_KEY=<the key's text>] \
+//     [FILMES_MEDIAFUSION_POSTGRES_URL=<URL> FILMES_MEDIAFUSION_REDIS_URL=<URL>] \
 //     node scripts/vps.ts --publish <sha>
 //   … node scripts/vps.ts --rollback [<sha>]
 //   … node scripts/vps.ts --store <step>
@@ -15,7 +16,9 @@
 // `filmes-app:sha-<sha>` on the VPS and swaps the container. With
 // `FILMES_DATA_REMOTE` and `FILMES_DATA_DEPLOY_KEY`, it also sets up the
 // push of filmes-dados (ADR 0005): the key goes to the VPS inside the step's
-// script, through ssh's stdin. `--rollback` swaps to an image the VPS
+// script, through ssh's stdin. With the two `FILMES_MEDIAFUSION_*` URLs,
+// it runs our MediaFusion on those databases (#1934), the same way.
+// `--rollback` swaps to an image the VPS
 // already has: the previous deploy's, without the SHA, or the requested
 // SHA's.
 // `--store` runs one step of the cutover to users.sqlite, or of its
@@ -37,9 +40,11 @@ import { keyFile } from './ssh-key.ts'
 import { duration, stopwatch } from './stopwatch.ts'
 import {
   type DataRepo,
+  type MediaFusionStores,
   type Step,
   type SocialPart,
   type StoreStep,
+  mediafusionStoresProblem,
   socialPlan,
   publishPlan,
   rollbackPlan,
@@ -552,6 +557,36 @@ export function dataRepoFrom(
   return { remote, key: key.replaceAll('\r\n', '\n') }
 }
 
+/** MediaFusion's databases from the environment
+ * (`FILMES_MEDIAFUSION_POSTGRES_URL`, `FILMES_MEDIAFUSION_REDIS_URL`): both,
+ * or neither (the VPS keeps the ones it has). One without the other, or one
+ * that is not a URL of its kind, is a warning, never a stop: the deploy goes
+ * on as if neither were set. The warning names the variable, never its
+ * value. */
+export function mediafusionFrom(env: Record<string, string | undefined>): {
+  stores?: MediaFusionStores
+  warning?: string
+} {
+  // An unset GitHub secret arrives empty, not missing.
+  const postgres = env.FILMES_MEDIAFUSION_POSTGRES_URL?.trim()
+  const redis = env.FILMES_MEDIAFUSION_REDIS_URL?.trim()
+  if (!postgres && !redis) return {}
+  const missing = !postgres
+    ? 'FILMES_MEDIAFUSION_POSTGRES_URL'
+    : !redis
+      ? 'FILMES_MEDIAFUSION_REDIS_URL'
+      : undefined
+  const stores = { postgres: postgres ?? '', redis: redis ?? '' }
+  const problem = missing
+    ? `${missing} is missing`
+    : mediafusionStoresProblem(stores)?.replace(/\.$/, '')
+  if (problem)
+    return {
+      warning: `${problem}: MediaFusion's databases on the VPS stay as they are.`,
+    }
+  return { stores }
+}
+
 /** The VPS from the `VPS_*` environment variables. Each is checked before
  * the first step; the message names the variable, never its value. */
 export function targetFrom(
@@ -574,6 +609,7 @@ if (import.meta.main) {
   const socialOptions = socialArgs(process.argv.slice(4))
   const target = targetFrom(process.env)
   const dataRepo = dataRepoFrom(process.env)
+  const { stores: mediafusion, warning } = mediafusionFrom(process.env)
   const say = (line: string) => console.log(`[vps] ${line}`)
   const stop = (message: string) => {
     console.error(`[vps] ${message}`)
@@ -583,8 +619,14 @@ if (import.meta.main) {
   else if (typeof dataRepo === 'string') stop(dataRepo)
   else {
     const vps = overSsh({ ...target, key: keyFile(target.key) }, { say })
-    if (mode === '--publish' && a) publish({ sha: a, dataRepo, vps, say })
-    else if (mode === '--rollback') rollback({ sha: a, vps, say })
+    if (mode === '--publish' && a) {
+      // On GitHub Actions, `::warning::` makes it an annotation of the run.
+      if (warning)
+        console.log(
+          `${process.env.GITHUB_ACTIONS ? '::warning::' : ''}[vps] ${warning}`,
+        )
+      publish({ sha: a, dataRepo, mediafusion, vps, say })
+    } else if (mode === '--rollback') rollback({ sha: a, vps, say })
     else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
     else if (mode === '--social' && a && socialOptions)
       social({ part: a as SocialPart, ...socialOptions, vps, say })
