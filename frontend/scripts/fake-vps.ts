@@ -116,6 +116,9 @@ case "$1" in
         echo "$3" >> "$C/$4.networks" ;;
     esac ;;
   inspect) [ -f "$C/$LAST" ] ;;
+  # A command in a running container: MediaFusion's health answers unless
+  # the test says it does not.
+  exec) [ -f "$C/$2" ] && [ ! -f "$E/mediafusion-does-not-answer" ] ;;
 esac
 `
 
@@ -276,8 +279,11 @@ type Fault =
   | 'nginx-refuses'
   | 'schema-does-not-match'
   | 'app-warming'
-  // The registries of Comet's and Prowlarr's images (`docker pull`).
+  // The registries of Comet's, Prowlarr's and MediaFusion's images
+  // (`docker pull`).
   | 'addon-registries-down'
+  // MediaFusion's `/health` (`docker exec`).
+  | 'mediafusion-does-not-answer'
   // The cutover's ops script (`NODE`).
   | 'import-short'
   | 'nightly-differs'
@@ -341,7 +347,11 @@ export function fakeVps() {
   writeFileSync(join(state, 'calls'), '')
   writeFileSync(paths.nginxPid, '1\n')
   // The addons' images, public on their registries.
-  for (const image of [ADDONS.comet.image, ADDONS.prowlarr.image])
+  for (const image of [
+    ADDONS.comet.image,
+    ADDONS.prowlarr.image,
+    ADDONS.mediafusion.image,
+  ])
     mkdirSync(join(state, 'registry', image), { recursive: true })
   const programs = {
     docker: DOCKER,
