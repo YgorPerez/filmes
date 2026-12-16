@@ -150,14 +150,29 @@ export function WebProfilePicker<
         key={last ? 'restored' : 'plain'}
         profiles={profiles}
         last={last}
-        choice={(profile, selected, toggle, preferred) => {
+        choice={(profile, { selected, chooser, preferred, toggle }) => {
           const { person, name, locked } = profile
           const content = (
             <>
               <span aria-hidden="true">{avatar(profile)}</span>
-              {name}
-              {locked ? ' · PIN' : ''}
-              {selected && <span aria-hidden="true">✓</span>}
+              <span>
+                {name}
+                {locked ? ' · PIN' : ''}
+              </span>
+              {selected !== undefined && (
+                <span
+                  aria-hidden="true"
+                  className={
+                    chooser
+                      ? 'rounded-round bg-brand px-2 text-caption text-on-brand'
+                      : selected
+                        ? 'text-caption text-brand-ink'
+                        : 'text-caption text-fg-2'
+                  }
+                >
+                  {chooser ? 'Escolhe' : selected ? '✓ Junto' : 'Incluir'}
+                </span>
+              )}
             </>
           )
           return selected === undefined ? (
@@ -183,13 +198,13 @@ export function WebProfilePicker<
             </button>
           )
         }}
-        mode={(title, toggle, active) => (
-          <button
-            type="button"
-            onClick={toggle}
-            aria-pressed={active}
-            className={secondary}
-          >
+        hint={(text) => (
+          <p role="status" className="text-body-m text-fg-2">
+            {text}
+          </p>
+        )}
+        mode={(title, toggle) => (
+          <button type="button" onClick={toggle} className={secondary}>
             {title}
           </button>
         )}

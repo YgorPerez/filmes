@@ -1,13 +1,14 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { theme } from './theme'
 import { ink, body, heading, surface, actionColor, accent } from './cinema'
 import {
+  DeviceEventEmitter,
   Image,
   Pressable,
   Text,
   TextInput,
-  View,
   useWindowDimensions,
+  View,
 } from 'react-native'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import type { Profile } from './client'
@@ -61,8 +62,11 @@ export function Choice({
   primary = false,
   preferred = false,
   width,
+  testID,
 }: {
   onPress: () => void
+  // The tag Android TV focus reports in FinderFocus (MainActivity).
+  testID?: string
   children: ReactNode
   accessibilityLabel?: string
   excluded?: boolean
@@ -81,6 +85,7 @@ export function Choice({
       accessibilityState={{ selected }}
       hasTVPreferredFocus={preferred}
       onPress={onPress}
+      testID={testID}
       style={({ pressed, focused }) => ({
         width,
         minWidth: 48,
@@ -284,19 +289,32 @@ export function PinPrompt({
   )
 }
 
+const CONTINUE = 'viewers/continue'
+
 export function Viewers({
   unlock,
   television,
   profiles,
   last,
   choose,
+  reveal,
 }: {
   unlock: (person: string, pin: string) => Promise<void>
   television: boolean
   profiles: Profile[]
   last?: LastViewers
   choose: (viewers: Profile[], chooser: Profile) => void
+  // Scrolls the page to its end. On a TV, the native focus scroll leaves the
+  // focused Continuar flush with the screen's edge, outside the safe area.
+  reveal?: () => void
 }) {
+  useEffect(() => {
+    if (!television || !reveal) return
+    const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
+      if (key === CONTINUE) reveal()
+    })
+    return () => sub.remove()
+  }, [television, reveal])
   const [pending, setPending] = useState<{
     viewers: Profile[]
     chooser: Profile
@@ -330,7 +348,7 @@ export function Viewers({
     <ProfilePicker
       profiles={profiles}
       last={last}
-      choice={(profile, selected, toggle, preferred) => (
+      choice={(profile, { selected, chooser, preferred, toggle }) => (
         <Choice
           key={profile.person}
           width={
@@ -340,7 +358,9 @@ export function Viewers({
           }
           selected={selected ?? preferred}
           accessibilityLabel={
-            profile.name + (profile.locked ? ', protegido por PIN' : '')
+            profile.name +
+            (profile.locked ? ', protegido por PIN' : '') +
+            (chooser ? ', escolhe o filme' : '')
           }
           preferred={preferred}
           onPress={
@@ -358,26 +378,29 @@ export function Viewers({
                 ...body,
                 fontSize: 14,
                 textAlign: 'center',
-                color: theme.color.brandInk,
+                color: selected ? theme.color.brandInk : theme.color.fg2,
               }}
             >
-              {selected ? '✓ Presente' : 'Incluir'}
+              {chooser ? 'Escolhe' : selected ? '✓ Junto' : 'Incluir'}
             </Text>
           )}
         </Choice>
       )}
-      mode={(title, toggle, active) => (
-        <Choice selected={active} onPress={toggle}>
-          <Text style={label}>
-            {active ? '✓ ' : ''}
-            {title}
-          </Text>
+      hint={(text) => (
+        <Text accessibilityLiveRegion="polite" style={body}>
+          {text}
+        </Text>
+      )}
+      mode={(title, toggle) => (
+        <Choice quiet onPress={toggle}>
+          <Text style={label}>{title}</Text>
         </Choice>
       )}
       submit={(title, group, chooser, preferred) => (
         <Choice
           primary
           preferred={preferred}
+          testID={CONTINUE}
           onPress={() => start(group, chooser)}
         >
           <Text style={label}>{title}</Text>

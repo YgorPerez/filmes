@@ -132,8 +132,7 @@ async function checkGroupUnlock(
 ) {
   const other = await page.context().newPage()
   await other.goto(page.url())
-  await startGroup(page, 'Iara')
-  await startGroup(other, 'Bruno')
+  await startGroup(page, 'Bruno')
   await page.getByLabel('PIN de Bruno').fill('1357')
   await page.getByRole('button', { name: 'Desbloquear' }).click()
   await expect(page.getByLabel('PIN de Iara')).toBeVisible()
@@ -150,23 +149,38 @@ async function checkGroupUnlock(
   await expect(
     page.getByRole('button', { name: 'Assistir com · Iara' }),
   ).toBeVisible()
-  await expect(page.locator('input[name=escolha]')).toHaveValue('iara')
+  await expect(page.locator('input[name=escolha]')).toHaveValue('bruno')
+  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  // In another tab, the same two with Iara choosing (the first tapped):
+  // the PINs ask again, and the shelves lead with her.
+  await startGroup(other, 'Iara')
+  await other.getByLabel('PIN de Iara').fill('0482')
+  await other.getByRole('button', { name: 'Desbloquear' }).click()
   await other.getByLabel('PIN de Bruno').fill('1357')
   await other.getByRole('button', { name: 'Desbloquear' }).click()
+  await expect(other.getByText('Sugestões para Iara e Bruno')).toBeVisible()
   await other.getByRole('link', { name: 'Explorar' }).click()
-  await expect(other.locator('input[name=escolha]')).toHaveValue('bruno')
+  await expect(other.locator('input[name=escolha]')).toHaveValue('iara')
   await other.close()
-  await page.getByRole('link', { name: 'Voltar às Prateleiras' }).click()
+  // The Casa keeps one group per browser: Bruno's group asks again.
+  await page.goto('/perfis')
+  await page.getByRole('button', { name: 'Assistir sozinho' }).click()
+  await startGroup(page, 'Bruno')
+  await page.getByLabel('PIN de Bruno').fill('1357')
+  await page.getByRole('button', { name: 'Desbloquear' }).click()
+  await submit('0482')
   await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
 }
 
 async function startGroup(page: Page, chooser: string) {
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
-  for (const name of [/Bruno.*PIN/, /Iara.*PIN/])
+  // The first one tapped chooses (#1950).
+  const pins = [/Bruno.*PIN/, /Iara.*PIN/]
+  for (const name of chooser === 'Iara' ? pins.reverse() : pins)
     await page.getByRole('button', { name }).click()
-  await page.getByRole('button', { name: 'Quem escolhe · ' + chooser }).click()
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
-  await expect(page.getByLabel('PIN de Bruno')).toBeVisible()
+  await expect(page.getByLabel('PIN de ' + chooser)).toBeVisible()
 }
 
 async function resetGroupPin(

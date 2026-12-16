@@ -247,16 +247,13 @@ function Picker({
       profiles={profiles}
       choiceClass={buttonClass({
         variant: 'secondary',
-        className: `mb-3 mr-3 min-h-16 ${CHOSEN_PRESSED} ${LAST_CHOICE}`,
+        className: `mb-3 mr-3 h-auto w-32 flex-col gap-2 py-4 align-top ${CHOSEN_PRESSED} ${LAST_CHOICE}`,
       })}
       avatar={({ avatar, name }) => (
-        <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />
+        <Avatar large person={{ ...avatar, color: avatar.color ?? 0, name }} />
       )}
-      secondary={buttonClass({
-        variant: 'secondary',
-        className: 'mb-2 mr-2 ' + CHOSEN_PRESSED,
-      })}
-      primary={buttonClass({})}
+      secondary={buttonClass({ variant: 'quiet', className: 'self-start' })}
+      primary={buttonClass({ className: 'self-start' })}
     >
       {erro === 'perfis' && <Alert>Confira os perfis e tente de novo.</Alert>}
     </WebProfilePicker>
