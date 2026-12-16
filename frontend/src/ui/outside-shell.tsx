@@ -266,16 +266,27 @@ export function BrandBar({ column }: { column: string }) {
  * way in, so the bar has no Entrar. */
 export function OutsideShell({
   signIn = false,
+  dark = false,
   children,
 }: {
   /** "Entrar" at the bar's right, for a public page a visitor reads
    * (the Perfil, #594); a path is where it leads, when the login comes
    * back to the page (a title's, #1175). */
   signIn?: boolean | string
+  /** The Finder's screens (#1949): the room with the lights down, whatever
+   * the device prefers, as on the phone and the TV. */
+  dark?: boolean
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div
+      data-theme={dark ? 'dark' : undefined}
+      className={
+        dark
+          ? 'flex min-h-dvh flex-col bg-canvas font-ui text-fg scheme-dark'
+          : 'flex min-h-dvh flex-col'
+      }
+    >
       <SkipLink />
       <header className="border-b border-line bg-raised font-ui text-fg">
         <div className="mx-auto flex min-h-14 max-w-page items-center justify-between px-4">

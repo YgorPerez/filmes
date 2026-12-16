@@ -21,7 +21,7 @@
     "./client": "./client.ts"
   },
   "scripts": {
-    "test": "node --test client.test.ts",
+    "test": "node --test client.test.ts theme.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
   },
