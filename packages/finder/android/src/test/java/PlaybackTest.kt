@@ -38,7 +38,7 @@ class PlaybackTest {
 
     private fun withEpisode(check: (PlayerView, ExoPlayer) -> Unit) {
         val view = PlayerView(RuntimeEnvironment.getApplication())
-        val media = view.createEpisodePlayer()
+        val media = view.createTitlePlayer()
         try {
             // Keep the synthetic stream active until the test explicitly pauses or stops it.
             media.repeatMode = Player.REPEAT_MODE_ONE
@@ -106,10 +106,10 @@ class PlaybackTest {
         assertEquals(0, plan.subtitleIndex("por", listOf("pt"), setOf(0)))
     }
 
-    @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedEpisodeSources() = withEpisode { _, media ->
-        val playback = EpisodePlayback(JSONObject("""{"episode":{},"playbackProfile":{
+    @Test fun manualLanguagesAndDisabledCaptionsSurviveReorderedSources() = withEpisode { _, media ->
+        val playback = TitlePlayback(FinderPlaybackPlan.of(JSONObject("""{
             "preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
-            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}"""))
+            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}""")))
         fun tracks(mime: String, vararg languages: String): Tracks.Group {
             val group = TrackGroup(*languages.map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }.toTypedArray())
             return Tracks.Group(group, false, IntArray(group.length) { C.FORMAT_HANDLED }, BooleanArray(group.length))
@@ -137,8 +137,8 @@ class PlaybackTest {
         assertTrue(C.TRACK_TYPE_TEXT in media.trackSelectionParameters.disabledTrackTypes)
     }
 
-    @Test fun episodeFallbackRestoresPositionAndPlayIntentBeforePreparation() {
-        val playback = EpisodePlayback(JSONObject("""{"episode":{"episode":"tt9050713"}}"""))
+    @Test fun fallbackRestoresPositionAndPlayIntentBeforePreparation() {
+        val playback = TitlePlayback(null)
         playback.restore(23000)
         fun player() = ExoPlayer.Builder(RuntimeEnvironment.getApplication()).build()
         for ((attempt, playing) in listOf(true, false, true).withIndex()) {

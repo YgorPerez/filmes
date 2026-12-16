@@ -22,7 +22,7 @@ internal class ViewingControls(private val save: (Boolean) -> Unit, private val 
         report()
     }
 
-    fun episodeReady(create: () -> LivePlayer): LivePlayer? {
+    fun titleReady(create: () -> LivePlayer): LivePlayer? {
         if (prepared != null) {
             replay()
             return null

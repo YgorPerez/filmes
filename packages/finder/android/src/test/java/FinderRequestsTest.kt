@@ -15,8 +15,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowMediaPlayer
-import org.robolectric.shadows.util.DataSource
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -79,17 +77,15 @@ class FinderRequestsTest {
         store.signOut()
     }
 
-    class LocalMedia : android.media.MediaPlayer() {
-        val selected = mutableListOf<Int>()
-        override fun selectTrack(index: Int) { selected.add(index) }
-        override fun getTrackInfo() = arrayOf(track(2, "eng"), track(2, "por"), track(4, "por"))
-        private fun track(type: Int, language: String): TrackInfo {
-            val format = android.media.MediaFormat().apply { setString("language", language) }
-            return TrackInfo::class.java.getDeclaredConstructor(Int::class.javaPrimitiveType,
-                android.media.MediaFormat::class.java).apply { isAccessible = true }.newInstance(type, format)
-        }
+    private fun tracks(mime: String, vararg languages: String): androidx.media3.common.Tracks.Group {
+        val group = androidx.media3.common.TrackGroup(*languages.map {
+            androidx.media3.common.Format.Builder().setSampleMimeType(mime).setLanguage(it).build()
+        }.toTypedArray())
+        return androidx.media3.common.Tracks.Group(group, false,
+            IntArray(group.length) { androidx.media3.common.C.FORMAT_HANDLED }, BooleanArray(group.length))
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun downloadedPlaybackRecordsAPauseCompletionAndOptionalRating() {
         store.pair(token)
         store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
@@ -103,13 +99,13 @@ class FinderRequestsTest {
         controller.get().store = store
         val activity = controller.setup().get()
         val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
-        val media = org.robolectric.Shadows.shadowOf(video)
-        val player = android.media.MediaPlayer()
-        media.onPreparedListener.onPrepared(player)
-        video.seekTo(18000)
-        video.pause()
-        video.start()
-        media.onCompletionListener.onCompletion(player)
+        val player = video.view!!.player!!
+        val events = PlayerEvents.listener
+        events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        player.seekTo(18000)
+        events.pause(player)
+        player.play()
+        events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         assertNotNull(dialog)
         org.robolectric.Shadows.shadowOf(dialog).clickOnItem(8)
@@ -267,7 +263,9 @@ class FinderRequestsTest {
         }
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun newPinBeforeRevocationCanStillProtectTheExistingLibrary() = enrollDownloads(true)
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun downloadsEnrollsALegacyPinOnlyOnceBeforeRevocationAndRestart() = enrollDownloads(false)
 
     private fun enrollDownloads(revoked: Boolean) {
@@ -322,11 +320,15 @@ class FinderRequestsTest {
         controller.get().store = store
         val activity = controller.setup().get()
         val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
-        assertEquals(store.localFile("iara", film.id)!!.absolutePath, org.robolectric.Shadows.shadowOf(video).videoPath)
-        assertTrue(video.isPlaying)
-        val media = LocalMedia()
-        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
-        assertEquals(listOf(1, 2), media.selected)
+        val player = video.view!!.player!!
+        assertEquals(store.localFile("iara", film.id)!!.absolutePath, player.url)
+        assertTrue(player.playWhenReady)
+        val audio = tracks("audio/mp4a-latm", "eng", "por")
+        val text = tracks("text/vtt", "por")
+        PlayerEvents.listener.onTracksChanged(androidx.media3.common.Tracks(listOf(audio, text)))
+        val chosen = player.trackSelectionParameters.overrides
+        assertEquals(listOf(1), chosen[audio.mediaTrackGroup]?.trackIndices)
+        assertEquals(listOf(0), chosen[text.mediaTrackGroup]?.trackIndices)
         controller.pause().stop().destroy()
         store.signOut()
     }
@@ -798,7 +800,7 @@ class FinderRequestsTest {
         drain()
     }
 
-    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Config(shadows = [SilentTitle::class])
     @Test fun completedEpisodeRetriesForTheOriginalViewersBeforeOneAdvance() = episodeTv {
         val stale = state().put("type","next")
         completionFailures = 1
@@ -824,7 +826,7 @@ class FinderRequestsTest {
     }
 
     // Keep the synthetic audio clock fixed between explicit seeks and remote commands.
-    @Config(shadows = [SourceTest.PausedEpisode::class])
+    @Config(shadows = [PausedTitle::class])
     @Test fun reconnectAfterAdvanceOnlyRepairsHistoryBeforeTheNewPause() = episodeTv {
         completionFailures = 2
         offlineHistory = true
@@ -858,7 +860,7 @@ class FinderRequestsTest {
 
     private fun QueuedPlayer.resolutions() = paths.zip(bodies).filter { it.first.endsWith("resolver") }.map { it.second }
 
-    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Config(shadows = [SilentTitle::class])
     @Test fun localNextBeatsExpiryAndTheSendersNextOnce() = episodeTv(true) {
         endEpisode()
         // Layout frames can advance the virtual clock before endEpisode returns.
@@ -877,7 +879,7 @@ class FinderRequestsTest {
     }
 
     // Keep the synthetic audio clock fixed between explicit seeks and remote commands.
-    @Config(shadows = [SourceTest.PausedEpisode::class])
+    @Config(shadows = [PausedTitle::class])
     @Test fun expiryBeatsLateNextAndStaleSeek() = episodeTv(true) {
         val stale = state().put("type","seek").put("position",12000)
         endEpisode()
@@ -891,7 +893,7 @@ class FinderRequestsTest {
         assertEquals(listOf("tt9050713","tt9050714"), resolutions().map { it.getString("episodeId") })
     }
 
-    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Config(shadows = [SilentTitle::class])
     @Test fun confirmedReplacementWinsDuringCountdownWithTheTvChooser() = episodeTv(true) {
         val before = state()
         reports.clear()
@@ -910,7 +912,7 @@ class FinderRequestsTest {
         assertEquals("""["bruno","iara"]""",resolutions().last().getJSONArray("attendees").toString())
     }
 
-    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Config(shadows = [SilentTitle::class])
     @Test fun receiverCodeIsOnlyInPlaybackOptions() = episodeTv {
         receive(JSONObject("""{"type":"hosting","id":"test1234"}"""))
         val buttons = window.decorView.allViews.filterIsInstance<android.widget.Button>().toList()
@@ -921,7 +923,7 @@ class FinderRequestsTest {
         dialog.dismiss()
     }
 
-    @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Config(shadows = [SilentTitle::class])
     @Test fun senderCanReplaceAfterCancellingWithoutALocalFilmPicker() = episodeTv(true) {
         endEpisode()
         receive(state().put("type","cancel"))
@@ -934,6 +936,7 @@ class FinderRequestsTest {
         assertEquals(listOf("tt9050701","tt9000101"), resolutions().map { it.getString("film") })
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun replacementSavesTheOutgoingPlayerBeforeResolvingOnceForTheSameViewers() {
         org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
         store.pair(token)
@@ -947,13 +950,14 @@ class FinderRequestsTest {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         }
         drain()
-        val video = activity.window.decorView.allViews.filterIsInstance<android.widget.VideoView>().single()
-        val path = "https://fixture.test/movie"
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(60000, 0))
-        val media = android.media.MediaPlayer().apply { setDataSource(path); prepare(); start() }
-        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
-        media.seekTo(17000)
-        org.robolectric.Shadows.shadowOf(media).invokeSeekCompleteListener()
+        fun ready() {
+            val player = activity.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
+            player.settle()
+            PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        }
+        assertTrue(activity.window.decorView.allViews.none { it is android.widget.VideoView })
+        ready()
+        activity.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!.seekTo(17000)
         val controls = activity.window.decorView.allViews
         val seek = controls.filterIsInstance<android.widget.SeekBar>().single()
         val toggle = controls.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Pausar" }
@@ -974,18 +978,18 @@ class FinderRequestsTest {
             assertEquals("iara", body.getString("chooser"))
             assertEquals("""["bruno","iara"]""", body.getJSONArray("attendees").toString())
         }
-        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        ready()
         val title = activity.window.decorView.allViews.filterIsInstance<android.widget.TextView>().single { it.text == "Maré Baixa" }
         activity.receive(activity.state().put("type", "source").put("value", 2))
         drain()
         assertEquals(1, activity.bodies.last().getInt("from"))
-        org.robolectric.Shadows.shadowOf(video).onPreparedListener.onPrepared(media)
+        ready()
         assertEquals("Maré Baixa", title.text)
-        media.release()
         controller.pause().stop().destroy()
         store.signOut()
     }
 
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun groupRemovalBeforeQueuedCheckpointStopsPlaybackAndDropsTheWrite() {
         store.pair(token)
         val intent = android.content.Intent().putExtra("viewing",
@@ -996,25 +1000,20 @@ class FinderRequestsTest {
         activity.worker.runAll()
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         val video = activity.window.decorView.allViews.filterIsInstance<PhoneVideo>().single()
-        val shadow = org.robolectric.Shadows.shadowOf(video)
-        val path = "https://fixture.test/movie"
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(path), ShadowMediaPlayer.MediaInfo(60000, 0))
-        val media = android.media.MediaPlayer().apply { setDataSource(path); prepare() }
-        shadow.onPreparedListener.onPrepared(media)
-        video.seekTo(2000)
-        video.pause()
+        val player = video.view!!.player!!
+        val events = PlayerEvents.listener
+        events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        player.seekTo(2000)
+        events.pause(player)
         assertTrue(activity.worker.hasQueuedTasks())
-        video.start()
+        player.play()
         store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
-        assertFalse(video.isPlaying)
-        org.robolectric.Shadows.shadowOf(media).invokeSeekCompleteListener()
-        shadow.onCompletionListener.onCompletion(media)
-        video.start()
-        assertFalse(video.isPlaying)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertNull(video.view)
+        events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
         assertEquals(1, activity.worker.runAll())
         assertEquals(listOf("/api/tv/resolver", "/api/tv/posicao"), activity.paths)
         assertEquals(token, store.deviceToken())
-        media.release()
         controller.pause().stop().destroy()
         store.signOut()
     }
