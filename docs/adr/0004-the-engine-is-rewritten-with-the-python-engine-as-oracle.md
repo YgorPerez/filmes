@@ -7,7 +7,7 @@ The engine is about forty commands, Constraints, signal paths and loaders in Pyt
 - **The whole engine is rewritten in TypeScript before filmes goes online**, in `packages/engine`, with the order and the inventory from ticket #76.
 - **Reconstruct is ported last, and launch does not wait for it.** The TypeScript engine reads the SQLite database the Python engine builds, which keeps the same schema. Python leaves the repository once the TypeScript reconstruct builds an identical database.
 - **Parity is proven by an oracle** that runs both engines on the fixture and on a sample of the real database and compares their JSON, plus the pytest suite ported to Vitest through the same seams (the CLI contract, the fixture, recorded source responses). Python gets the original filmes-dados and TypeScript the migrated copy (ADR 0002).
-- **Any difference the oracle finds is either fixed or recorded** as a decision in `AGENTS.md` ("Decisões que valem para todos") or in an ADR, with the reason. A difference nobody decided is a bug.
+- **Any difference the oracle finds is either fixed or recorded** as a decision in `docs/decisions/` (indexed in `AGENTS.md`, "Decisões que valem para todos") or in an ADR, with the reason. A difference nobody decided is a bug.
 - **While both exist, the Python engine is frozen** except for fixes the oracle needs.
 
 ## Why

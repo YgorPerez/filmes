@@ -115,7 +115,7 @@ describe('readDiff', () => {
         ),
         diff('.github/suppression-ceiling.json', '+    "fallow-ignore": 1,'),
         diff('.github/test-ceiling.json', '+    "frontend/src/a.test.ts": 9,'),
-        diff('.github/code-budget.json', '+      "files": 1600,'),
+        diff('.github/code-budget.json', '+      "loc": 160000,'),
       ].join('\n'),
     )
     expect([...read.configuration.keys()]).toEqual([

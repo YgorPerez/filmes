@@ -557,12 +557,12 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   await addOwner(`Nina ${info.project.name}`, email)
   await loginAs(page, email)
   await page.getByRole('link', { name: 'Avaliar o que já vi' }).click()
-  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
 
   // Dar notas is that page (#1508): she rates from it filtered, by the
   // title search and a quick chip, and the Pronto bar stays.
   await page.goto('/meu-gosto/notas')
-  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
   const grid = page.getByRole('list', { name: 'Filmes' })
   const strip = page.getByRole('dialog', { name: /^Nota de / })
   const rate = async (film: string, rating: number) => {
@@ -632,12 +632,12 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   // Dar notas is the rating mode, whose Sagas shelf opens the picker
   // (#1508).
   await page.goto('/meu-gosto/notas')
-  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
   await page
     .getByRole('navigation', { name: 'Destaques' })
     .getByRole('link', { name: 'Sagas' })
     .click()
-  await expect(page).toHaveURL(/\/galeria\/avaliar\?sagas=sim$/)
+  await expect(page).toHaveURL(/[?&]sagas=sim/)
   const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',

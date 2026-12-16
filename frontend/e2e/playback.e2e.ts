@@ -872,13 +872,24 @@ test('a failed manual switch keeps the working source without handoff', async ({
   await expect(video).toHaveJSProperty('videoHeight', 96)
 })
 
+/** Both sources fail. `attempts` has each source the browser fetched, in
+ * order; the element at times fetches the same file twice in a row (the
+ * second one 20 ms after the first, with no resolve between), which is one
+ * try of that source. `resolved` has the `from` of each resolve the player
+ * asked the server for: each source once. */
 async function failBothSources(page: Page) {
   const attempts: string[] = []
+  const resolved: number[] = []
   await page.route(/\/fixture(?:-96)?\.webm$/, async (route) => {
-    attempts.push(new URL(route.request().url()).pathname)
+    const source = new URL(route.request().url()).pathname
+    if (attempts.at(-1) !== source) attempts.push(source)
     await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
   })
-  return attempts
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/resolver'))
+      resolved.push((request.postDataJSON() as { from: number }).from)
+  })
+  return { attempts, resolved }
 }
 
 test.describe('Android fallback', () => {
@@ -896,11 +907,12 @@ test.describe('Android fallback', () => {
       name: /^(Assistir filme|Continuar de )/u,
     })
     await reactHydrated(start)
-    const attempts = await failBothSources(page)
+    const { attempts, resolved } = await failBothSources(page)
     await start.click()
     const vlc = page.getByRole('link', { name: 'Abrir no VLC' })
     await expect(vlc).toBeVisible()
     expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
+    expect(resolved).toEqual([0, 1, 2])
     await snap(
       page,
       info,
@@ -949,12 +961,13 @@ for (const [device, agent] of [
       await page.goto('/serie/tt9050703')
       const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
       await reactHydrated(start)
-      const attempts = await failBothSources(page)
+      const { attempts, resolved } = await failBothSources(page)
       await start.click()
       await expect(
         page.getByRole('link', { name: 'Abrir no VLC' }),
       ).toBeVisible()
       expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
+      expect(resolved).toEqual([0, 1, 2])
       const app = page.getByRole('link', { name: 'Abrir no Finder' })
       if (device !== 'phone') {
         await expect(app).toHaveCount(0)

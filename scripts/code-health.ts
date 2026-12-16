@@ -28,10 +28,10 @@ export interface CodeHealth {
   penalties: Record<string, number>
   functionCount: number
   functionsOver60PerThousand: number
-  /** The tree's fan-in limit, `max(p95, 10)`, which the coupling penalty
-   * uses. */
+  /** The tree's fan-in limit, `max(p95, 10)` of the shipped code. */
   fanInLimit: number
-  /** Each file's fan-in, test/storybook harnesses left out. */
+  /** Each file's fan-in, counting only shipped importers: tests, stories
+   * and test helper folders neither import nor are imported here. */
   fanIns: Map<string, number>
   /** Each `fallow dead-code` finding, keyed without line/column position. */
   deadCode: Map<string, { count: number; description: string }>
@@ -193,10 +193,15 @@ function readDoctor(json?: DoctorJson) {
 
 export function readCodeHealth({
   health,
+  coupling = health,
   deadCode,
   doctor,
 }: {
   health: HealthJson
+  /** `fallow health --production`, whose graph leaves out tests, stories
+   * and test helpers, as the code budget does: a test importing a module
+   * is not coupling. Defaults to `health`. */
+  coupling?: HealthJson
   deadCode: Record<string, unknown>
   doctor?: DoctorJson
 }): CodeHealth {
@@ -204,9 +209,9 @@ export function readCodeHealth({
     penalties: health.health_score.penalties,
     functionCount: health.summary.functions_analyzed,
     functionsOver60PerThousand: health.vital_signs.functions_over_60_loc_per_k,
-    fanInLimit: Math.max(health.vital_signs.p95_fan_in, 10),
+    fanInLimit: Math.max(coupling.vital_signs.p95_fan_in, 10),
     fanIns: new Map(
-      health.file_scores
+      coupling.file_scores
         .filter(({ path }) => !TEST_HARNESS.test(path))
         .map(({ path, fan_in }) => [path, fan_in]),
     ),

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
@@ -7,10 +8,11 @@ import {
 } from '@tanstack/react-router'
 import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
-import { gallerySearch } from '#/content/gallery-search'
+import { exploreSearch } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/social-queries'
 import { GalleryScreen } from '#/ui/gallery'
 import {
+  ratingModeQuery,
   galleryQuery,
   galleryViewOf,
   nominationSessionsQuery,
@@ -22,6 +24,14 @@ import { useKeptListPages } from '#/ui/social-queries'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { pendingShape } from '#/ui/page-pending'
 
+// Dar notas loads only in the rating mode (#1977): Explorar's own
+// navigation stays within its network budget.
+const RatingMode = import.meta.env.SSR
+  ? (await import('#/ui/ratings')).RatingMode
+  : lazy(async () => ({
+      default: (await import('#/ui/ratings')).RatingMode,
+    }))
+
 // Explorar is the Galeria (#556, #1478): the grid of the whole Catálogo,
 // with the title search on top and the filters in the address. A change
 // of filters or of the search stays on the page (#1040): the loader of
@@ -31,9 +41,13 @@ import { pendingShape } from '#/ui/page-pending'
 // her Casas has Serviços (#1419).
 
 export const Route = createFileRoute('/_owner/explorar')({
-  validateSearch: gallerySearch,
+  validateSearch: exploreSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ deps, context: { queryClient }, cause }) => {
+    if (deps.avaliar) {
+      await queryClient.ensureInfiniteQueryData(ratingModeQuery(deps))
+      return { arrivals: await arrivalsTab(queryClient) }
+    }
     const query = galleryQuery(deps)
     if (
       cause !== 'stay' &&
@@ -70,6 +84,16 @@ declare module '@tanstack/react-router' {
 }
 
 function ExploreRoute() {
+  const search = Route.useSearch()
+  return search.avaliar ? (
+    <Suspense fallback={<PageSkeleton shape="grid" />}>
+      <RatingModeRoute key={search.pessoa} />
+    </Suspense>
+  ) : (
+    <CatalogRoute />
+  )
+}
+function CatalogRoute() {
   const router = useRouter()
   const film = useLocation({ select: (location) => location.state.searchFilm })
   const search = Route.useSearch()
@@ -102,6 +126,19 @@ function ExploreRoute() {
       sendSeen={postSeen}
       sendWatchlist={postWatchlist}
       onSearch={(next, replace) => navigate({ search: next, replace })}
+    />
+  )
+}
+function RatingModeRoute() {
+  const search = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
+  return (
+    <RatingMode
+      search={search}
+      arrivals={Route.useLoaderData().arrivals}
+      onSearch={(next, replace) =>
+        navigate({ search: { ...next, avaliar: 1 }, replace })
+      }
     />
   )
 }
