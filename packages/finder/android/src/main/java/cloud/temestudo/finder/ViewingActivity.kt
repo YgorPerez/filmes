@@ -30,6 +30,7 @@ open class ViewingActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     internal open val worker = Executors.newSingleThreadExecutor()
     private val session by lazy { JSONObject(intent.getStringExtra("viewing")!!) }
+    private val chooser by lazy { session.optString("chooser", session.getJSONArray("attendees").getString(0)) }
     private val films by lazy { session.getJSONArray("films") }
     internal open val store by lazy { FinderStore(this) }
     private val token: String? by lazy { store.deviceToken() }
@@ -283,6 +284,7 @@ open class ViewingActivity : Activity() {
                 .put("position", phone.resultPosition ?: return)
         } else controls.player?.positionFor(attendees) ?: return
         val current = checkpoint ?: return
+        body.put("chooser", chooser)
         val done = completed || reachedCredits()
         worker.execute {
             if (revoked) return@execute
@@ -339,7 +341,7 @@ open class ViewingActivity : Activity() {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
             .put("from", from)
-        body.put("sources", true)
+        body.put("chooser", chooser).put("sources", true)
         if (phone != null) {
             body.put("qualities", true)
             if (choice != null) body.put("resolution", choice)
@@ -532,7 +534,7 @@ open class ViewingActivity : Activity() {
         val phone = if (::video.isInitialized) video as? PhoneVideo else null
         phone?.takeUnless { revoked || session.optBoolean("offline") }?.resultPosition?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
-                .put("person", session.getJSONArray("attendees").getString(0))
+                .put("person", chooser)
                 .put("position", position)
             if (phone.resolution > 0) state.put("resolution", phone.resolution)
             setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))

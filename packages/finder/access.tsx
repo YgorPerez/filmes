@@ -196,13 +196,16 @@ export function Viewers({
   unlock: (person: string, pin: string) => Promise<void>
   television: boolean
   profiles: Profile[]
-  choose: (viewers: Profile[]) => void
+  choose: (viewers: Profile[], chooser: Profile) => void
 }) {
-  const [pending, setPending] = useState<Profile[]>()
-  const locked = pending?.find((p) => p.locked)
-  function start(viewers: Profile[]) {
-    if (viewers.some((p) => p.locked)) setPending(viewers)
-    else choose(viewers)
+  const [pending, setPending] = useState<{
+    viewers: Profile[]
+    chooser: Profile
+  }>()
+  const locked = pending?.viewers.find((p) => p.locked)
+  function start(viewers: Profile[], chooser: Profile) {
+    if (viewers.some((p) => p.locked)) setPending({ viewers, chooser })
+    else choose(viewers, chooser)
   }
   if (locked && pending)
     return (
@@ -214,7 +217,10 @@ export function Viewers({
         cancel={() => setPending(undefined)}
         done={() =>
           start(
-            pending.map((p) => (p === locked ? { ...p, locked: false } : p)),
+            pending.viewers.map((p) =>
+              p === locked ? { ...p, locked: false } : p,
+            ),
+            pending.chooser,
           )
         }
       />
@@ -227,7 +233,9 @@ export function Viewers({
         <Choice
           key={profile.person}
           preferred={profile === profiles[0]}
-          onPress={selected === undefined ? () => start([profile]) : toggle}
+          onPress={
+            selected === undefined ? () => start([profile], profile) : toggle
+          }
         >
           <Text style={label}>
             {profile.name}
@@ -240,13 +248,16 @@ export function Viewers({
           )}
         </Choice>
       )}
-      mode={(title, toggle) => (
+      mode={(title, toggle, active) => (
         <Choice onPress={toggle}>
-          <Text style={label}>{title}</Text>
+          <Text style={label}>
+            {active ? '✓ ' : ''}
+            {title}
+          </Text>
         </Choice>
       )}
-      submit={(title, group) => (
-        <Choice onPress={() => start(group)}>
+      submit={(title, group, chooser) => (
+        <Choice onPress={() => start(group, chooser)}>
           <Text style={label}>{title}</Text>
         </Choice>
       )}

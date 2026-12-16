@@ -2758,6 +2758,12 @@ test('group resume checks every PIN before reading or committing revisions', asy
   const solo = { film, person: 'iara' }
   const competing = { ...solo, position: 900, revisions: [1] }
   expect((await api('posicao', renewed, competing)).status).toBe(200)
+  const second = await group(renewed, { chooser: 'iara' })
+  expect(await second.json()).toMatchObject({
+    position: 900,
+    revisions: [1, 2],
+  })
+  expect((await group(renewed, { chooser: 'vera' })).status).toBe(400)
   const stale = { position: 0, revisions: saved.revisions }
   expect((await group(renewed, stale)).status).toBe(400)
   expect(await read(renewed)).toMatchObject({
@@ -2853,6 +2859,10 @@ test('Finder TV: completion skips unavailable episodes and rejects a stale recon
   ).toBe(400)
   expect(await (await send({})).json()).toMatchObject({
     position: 14000,
+    revisions: [1, 2],
+  })
+  expect(await (await send({ chooser: 'iara' })).json()).toMatchObject({
+    position: 0,
     revisions: [1, 2],
   })
   const shelf = await api('prateleiras', deviceToken, { person: 'iara' })

@@ -49,7 +49,12 @@ import {
   type ShelfData,
 } from './client'
 import { TitleSearch, type TitleSearchField } from './title-search'
-import { handoffViewing, listenHandoff, type readHandoff } from './handoff'
+import {
+  playbackChooser,
+  handoffViewing,
+  listenHandoff,
+  type readHandoff,
+} from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 
 const device: {
@@ -88,6 +93,7 @@ type Screen =
       film?: Film
       target: boolean
       viewers: Profile[]
+      chooser: Profile
       profiles: Profile[]
       search?: Search
     }
@@ -823,7 +829,7 @@ function Finder() {
               unlock={client.unlock}
               television={device.television}
               profiles={screen.profiles}
-              choose={(viewers) =>
+              choose={(viewers, chooser) =>
                 void open(async (isCurrent) => {
                   setHousehold(screen.household)
                   setSelected(undefined)
@@ -833,6 +839,7 @@ function Finder() {
                       screen.household,
                       viewers,
                       client,
+                      chooser,
                     )
                     if (!isCurrent()) return screen
                     setTarget(null)
@@ -853,6 +860,7 @@ function Finder() {
                     },
                     target: screen.target,
                     viewers,
+                    chooser,
                     profiles: screen.profiles,
                   }
                 })
@@ -937,6 +945,7 @@ function Finder() {
           ? discoveryViewers(primary, profiles, search.filters)
           : screen.viewers
         const attendees = viewers.map((v) => v.person)
+        const chooser = playbackChooser(attendees, screen.chooser, primary)
         const films = search
           ? (search.films ?? [])
           : [...shelf.films, ...(shelf.series ?? [])]
@@ -1000,18 +1009,24 @@ function Finder() {
           id?: string,
           episode?: Episode,
           participants = attendees,
-        ) =>
+        ) => {
+          const selected = playbackChooser(
+            participants,
+            screen.chooser,
+            primary,
+          )
           device.view(
             JSON.stringify({
               household,
               attendees: participants,
               target: screen.target,
               episode,
-              playbackProfile: viewers[0].playbackProfile,
+              chooser: selected.person,
+              playbackProfile: selected.playbackProfile,
               film: id,
               resolution:
                 playback &&
-                playback.person === participants[0] &&
+                playback.person === selected.person &&
                 playback.film === id &&
                 playback.position > 0
                   ? playback.resolution
@@ -1028,6 +1043,7 @@ function Finder() {
                 : [],
             }),
           )
+        }
         if (film)
           return (
             <>
@@ -1100,7 +1116,7 @@ function Finder() {
                       ? 'Assistir nesta TV'
                       : phoneAction(
                           playback,
-                          attendees[0],
+                          chooser.person,
                           film.id,
                           shelf.unfinished,
                         )}

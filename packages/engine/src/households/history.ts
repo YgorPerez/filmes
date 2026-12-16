@@ -867,14 +867,11 @@ const positionOf = (p: Person, film: string) =>
   p.playbackPositions?.find((e) => e.film === film)
 
 function validPosition(ms: number | undefined, done = false): ms is number {
-  return (
-    ms !== undefined &&
-    Number.isSafeInteger(ms) &&
-    ms >= 0 &&
-    ms <= (done ? 0 : 2147483647)
-  )
+  if (ms === undefined || !Number.isSafeInteger(ms)) return false
+  return done ? ms === 0 : ms >= 0 && ms <= 2147483647
 }
 
+// Revisions always follow attendee order, independent of the starting point.
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
   access: PlaybackAccess,
@@ -883,6 +880,7 @@ export const tvPosition = Effect.fnUntraced(function* (
   position?: number,
   expected?: readonly number[],
   selection?: EpisodeReport | string,
+  chooser = attendees[0],
 ) {
   const session = typeof selection === 'string' ? selection : undefined
   const target = typeof selection === 'object' ? selection : undefined
@@ -901,9 +899,11 @@ export const tvPosition = Effect.fnUntraced(function* (
       const viewers = attendees.map((id) => members.find((p) => p.slug === id)!)
       const saved = viewers.map((p) => positionOf(p, film))
       const revisions = saved.map((p) => p?.revision ?? 0)
-      const [first] = saved
-      const same = first?.household === h.slug && first.episode === episode
-      const start = same ? first.position : 0
+      const index = attendees.indexOf(chooser)
+      if (index < 0) return yield* invalid()
+      const prior = saved[index]
+      const same = prior?.household === h.slug && prior.episode === episode
+      const start = same ? prior.position : 0
       if (position === undefined && !completed)
         return { result: { film, position: start, revisions }, due: undefined }
       const matches = (offset: number) =>

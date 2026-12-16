@@ -1233,22 +1233,24 @@ test('Casa browser binds the full group to its own session and saves every posit
   await refuses(f.run(tvWatched(browser, film, viewers, undefined, '')))
   await f.ok(tvTonight(browser, session, film, attendees))
   const reversed = attendees.toReversed()
-  const group = (ms?: number, revisions?: number[]) =>
-    tvPosition(browser, reversed, film, ms, revisions, session)
+  const group = (ms?: number, rev?: number[], who?: string) =>
+    tvPosition(browser, reversed, film, ms, rev, session, who)
+  const resume = (who: string) => group(undefined, undefined, who)
   const saved = (position: number, revisions: number[]) => ({
     film,
     position,
     revisions,
   })
   await f.ok(tvPosition(browser, ['vera'], film, 123, [0], ''))
+  expect(await f.ok(resume('bruno'))).toEqual(saved(0, [1, 0]))
+  await refuses(f.run(resume('iara')))
   expect(await f.ok(group())).toEqual(saved(123, [1, 0]))
   await f.ok(tvPosition(browser, ['bruno'], film, 456, [0], ''))
+  expect((await f.ok(resume('bruno'))).position).toBe(456)
   await refuses(f.run(group(0, [1, 0])))
   expect(await f.ok(group())).toEqual(saved(123, [1, 1]))
-  expect(await asBruno(f, playbackPosition(film))).toEqual({
-    household: CASA,
-    position: 456,
-  })
+  const personal = { household: CASA, position: 456 }
+  expect(await asBruno(f, playbackPosition(film))).toEqual(personal)
   await f.ok(group(0, [1, 1]))
   const day = '2026-11-19'
   const report = tvWatched(browser, film, viewers, day, session)
@@ -1257,15 +1259,8 @@ test('Casa browser binds the full group to its own session and saves every posit
   const exit = { ...browser, previous: 'pause' }
   await f.ok(tvPosition(pause, reversed, film, 789, [2, 2], session))
   await refuses(f.run(tvPosition(exit, ['vera'], film, 900, [2], '')))
-  await f.ok(
-    tvWatched(
-      browser,
-      film,
-      [{ person: 'bruno', rating: 9 }, { person: 'vera' }],
-      day,
-      session,
-    ),
-  )
+  const rated = [{ person: 'bruno', rating: 9 }, { person: 'vera' }]
+  await f.ok(tvWatched(browser, film, rated, day, session))
   await f.ok(report)
   expect(await f.ok(group())).toEqual(saved(789, [3, 3]))
   for (const person of attendees) {
@@ -1413,27 +1408,32 @@ test('episode position follows each viewer across devices and seasons', async ()
   const both = ['bruno', 'iara']
   const browser = { household: CASA }
   const bruno = ['bruno']
+  const next = { episode: 'tt9050713', season: 2, number: 1 }
+  const group = (ms?: number, rev?: number[]) =>
+    tvPosition(token, both, show, ms, rev, episode, 'iara')
+  await f.ok(tvPosition(token, bruno, show, 12000, [0], episode))
+  expect((await f.ok(group())).position).toBe(0)
+  await f.ok(tvPosition(token, ['iara'], show, 34000, [0], episode))
+  expect((await f.ok(group())).position).toBe(34000)
+  await f.ok(tvPosition(token, ['iara'], show, 56000, [1], next))
+  expect(await f.ok(group())).toMatchObject({ position: 0, revisions: [1, 2] })
+  await refuses(f.run(group(41234, [2, 1])))
   const read = tvPosition(browser, bruno, show, undefined, undefined, episode)
-  await f.ok(tvPosition(token, both, show, 41234, [0, 0], episode))
-  expect(await f.ok(read, {}, AS_BRUNO)).toMatchObject({
-    position: 41234,
-    revisions: [1],
-  })
+  await f.ok(group(41234, [1, 2]))
+  const point = { position: 41234, revisions: [2] }
+  expect(await f.ok(read, {}, AS_BRUNO)).toMatchObject(point)
   const shelf = async (person: string) =>
     (await f.ok(tvShelves(token, person))).unfinished
-  expect(await shelf('iara')).toMatchObject([
-    { id: show, episode, position: 41234 },
-  ])
+  const paused = [{ id: show, episode, position: 41234 }]
+  expect(await shelf('iara')).toMatchObject(paused)
   const done = { ...episode, completed: true }
-  const finish = tvPosition(token, bruno, show, 0, [1], done)
+  const finish = tvPosition(token, bruno, show, 0, [2], done)
   await f.ok(finish)
   await refuses(f.run(finish))
-  await refuses(f.run(tvPosition(token, both, show, 15000, [1, 1], episode)))
-  expect(await shelf('iara')).toMatchObject([{ episode, position: 41234 }])
-  expect(await shelf('bruno')).toMatchObject([
-    { episode: { episode: 'tt9050713', season: 2, number: 1 }, position: 0 },
-  ])
+  await refuses(f.run(group(15000, [2, 3])))
+  expect(await shelf('iara')).toMatchObject(paused)
+  expect(await shelf('bruno')).toMatchObject([{ episode: next, position: 0 }])
   const finale = { ...done, episode: 'tt9050715', season: 3, number: 1 }
-  await f.ok(tvPosition(token, bruno, show, 0, [2], finale))
+  await f.ok(tvPosition(token, bruno, show, 0, [3], finale))
   expect(await shelf('bruno')).toEqual([])
 })

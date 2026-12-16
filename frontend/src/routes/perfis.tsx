@@ -1,13 +1,14 @@
-import { createWebDiscovery } from '@filmes/finder/web-discovery'
+import {
+  createWebDiscovery,
+  WebProfilePicker,
+} from '@filmes/finder/web-discovery'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
-import { ProfilePicker } from '@filmes/finder/screens'
 import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
-import { Button } from '#/ui/ds/button'
 import { FilmPlayer } from '#/ui/film-watch'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { Alert } from '#/ui/ds/notice'
@@ -29,12 +30,17 @@ const readProfiles = createServerFn({ method: 'GET' })
     return householdView(getRequest(), data.person, data.session, data.explore)
   })
 
+function searchText(value: unknown) {
+  return typeof value === 'string' ? value : undefined
+}
+
 export const Route = createFileRoute('/perfis')({
   validateSearch: (search) => ({
-    sessao: typeof search.sessao === 'string' ? search.sessao : '',
-    pessoa: typeof search.pessoa === 'string' ? search.pessoa : '',
-    explorar: typeof search.explorar === 'string' ? search.explorar : undefined,
-    filme: typeof search.filme === 'string' ? search.filme : undefined,
+    escolha: searchText(search.escolha),
+    sessao: searchText(search.sessao) ?? '',
+    pessoa: searchText(search.pessoa) ?? '',
+    explorar: searchText(search.explorar),
+    filme: searchText(search.filme),
     erro:
       search.erro === 'perfis'
         ? 'perfis'
@@ -63,7 +69,7 @@ function Profiles() {
   const router = useRouter()
   const data = Route.useLoaderData()
   const selected = data?.selected
-  const first = selected?.viewers[0]
+  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
   const { pessoa, explorar, filme } = Route.useSearch()
   return (
     <OutsideShell>
@@ -83,7 +89,7 @@ function Profiles() {
                 </button>
               </form>
             </div>
-            {selected && first ? (
+            {selected && chooser ? (
               <Browser
                 selected={selected}
                 query={explorar}
@@ -92,13 +98,13 @@ function Profiles() {
                 refresh={() => router.invalidate()}
                 play={(film) => (
                   <FilmPlayer
-                    key={selected.session + first.person + film}
+                    key={selected.session + chooser.person + film}
                     household={data.household}
                     shared={selected}
-                    person={first.person}
+                    person={chooser.person}
                     film={film}
                     position={0}
-                    profile={first.playbackProfile}
+                    profile={chooser.playbackProfile}
                   />
                 )}
               />
@@ -190,39 +196,22 @@ function profileChoice(
 function Picker({ profiles }: { profiles: View['profiles'] }) {
   const { erro } = Route.useSearch()
   return (
-    <form
-      method="post"
-      action="/api/casa/escolher"
-      className="flex flex-col items-start gap-4"
+    <WebProfilePicker
+      profiles={profiles}
+      choice={profileChoice}
+      secondary={buttonClass({
+        variant: 'secondary',
+        className: 'mb-2 mr-2 ' + CHOSEN_PRESSED,
+      })}
+      primary={buttonClass({})}
     >
       {erro === 'perfis' && <Alert>Confira os perfis e tente de novo.</Alert>}
-      <ProfilePicker
-        profiles={profiles}
-        choice={profileChoice}
-        mode={(title, toggle) => (
-          <button
-            type="button"
-            onClick={toggle}
-            className={buttonClass({ variant: 'secondary' })}
-          >
-            {title}
-          </button>
-        )}
-        submit={(title, group) => (
-          <>
-            {group.map(({ person }) => (
-              <input key={person} type="hidden" name="pessoa" value={person} />
-            ))}
-            <Button type="submit">{title}</Button>
-          </>
-        )}
-      />
-    </form>
+    </WebProfilePicker>
   )
 }
 
 function Unlock({ person, name }: { person: string; name: string }) {
-  const { erro, pessoa, explorar, sessao } = Route.useSearch()
+  const { erro, pessoa, explorar, sessao, escolha } = Route.useSearch()
   return (
     <form
       method="post"
@@ -240,6 +229,7 @@ function Unlock({ person, name }: { person: string; name: string }) {
         </Alert>
       )}
       <input type="hidden" name="pessoa" value={person} />
+      {escolha && <input type="hidden" name="escolha" value={escolha} />}
       <input type="hidden" name="principal" value={pessoa} />
       <input type="hidden" name="sessao" value={sessao} />
       {explorar !== undefined && (

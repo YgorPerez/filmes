@@ -389,6 +389,7 @@ await test('only a unique catalog episode for the selected profile reaches the p
     film: target.film,
     household: 'casa',
     attendees: [profile.person],
+    chooser: profile.person,
     films: [],
     playbackProfile: profile.playbackProfile,
   }
@@ -485,15 +486,29 @@ await test('warm links supersede cold links and survive pairing until profile se
     home.household,
     home.profiles,
     client,
+    home.profiles[1],
   )
   assert.deepEqual(viewing, {
     film: 'tt9000103',
     household: 'casa',
     attendees: [profile.person, 'iara'],
+    chooser: 'iara',
     films: [],
     playbackProfile: profile.playbackProfile,
     episode,
   })
+  const remaining = await handoffViewing(
+    target,
+    home.household,
+    [home.profiles[0]],
+    client,
+    {
+      ...home.profiles[1],
+      playbackProfile: { ...profile.playbackProfile, subtitleSize: 'large' },
+    },
+  )
+  assert.equal(remaining?.chooser, 'bruno')
+  assert.deepEqual(remaining?.playbackProfile, profile.playbackProfile)
   close()
 })
 

@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 /**
  * The player settings one Finder playback uses, from the Perfil de reprodução of whoever chose
- * the film (the first profile, map #1802). Language codes are the player's (`pt-br`, `en`).
+ * the film (the designated chooser, #1859). Language codes are the player's (`pt-br`, `en`).
  *
  * [subtitlesOnlyWhenAudioDiffers] is the player's forced-subtitle mode: when the audio is in the
  * subtitle language, only forced subtitles show; otherwise the full ones do.

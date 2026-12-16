@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { ShelfFrame, Identity, Title, Original, Facts } from './platform'
 
 export type Film = {
@@ -84,13 +84,15 @@ export function ProfilePicker<T extends { person: string; name: string }>({
     selected: boolean | undefined,
     toggle: () => void,
   ) => ReactNode
-  mode: (title: string, toggle: () => void) => ReactNode
-  submit: (title: string, group: T[]) => ReactNode
+  mode: (title: string, toggle: () => void, active?: boolean) => ReactNode
+  submit: (title: string, group: T[], chooser: T) => ReactNode
 }) {
   const [ids, setIds] = useState<string[]>()
+  const [who, setWho] = useState<string>()
   const group = ids?.flatMap(
     (id) => profiles.find((p) => p.person === id) ?? [],
   )
+  const chooser = group?.find((p) => p.person === who)
   return (
     <>
       <Title as="h1">Quem está assistindo?</Title>
@@ -99,6 +101,7 @@ export function ProfilePicker<T extends { person: string; name: string }>({
           const id = profile.person
           const selected = ids?.includes(id)
           return choice(profile, selected, () => {
+            if (id === who) setWho(undefined)
             if (ids)
               setIds(
                 selected ? ids.filter((item) => item !== id) : [...ids, id],
@@ -107,12 +110,29 @@ export function ProfilePicker<T extends { person: string; name: string }>({
         })}
       </ShelfFrame>
       {profiles.length > 1 &&
-        mode(ids ? 'Assistir sozinho' : 'Assistir em grupo', () =>
-          setIds(ids ? undefined : []),
-        )}
-      {group &&
-        group.length >= 2 &&
-        submit(`Continuar com ${group.length} pessoas`, group)}
+        mode(ids ? 'Assistir sozinho' : 'Assistir em grupo', () => {
+          setWho(undefined)
+          setIds(ids ? undefined : [])
+        })}
+      {group && group.length >= 2 && (
+        <>
+          <Title as="h2">De quem é a escolha?</Title>
+          <Original>O filme começa onde essa pessoa parou.</Original>
+          <ShelfFrame>
+            {group.map(({ person, name }) => (
+              <Fragment key={person}>
+                {mode(
+                  'Quem escolhe · ' + name,
+                  () => setWho(person),
+                  who === person,
+                )}
+              </Fragment>
+            ))}
+          </ShelfFrame>
+          {chooser &&
+            submit(`Continuar com ${group.length} pessoas`, group, chooser)}
+        </>
+      )}
     </>
   )
 }

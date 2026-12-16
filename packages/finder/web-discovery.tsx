@@ -1,6 +1,6 @@
 import { viewerFilters } from './filter-fields'
 import { type ComponentType, useCallback } from 'react'
-import type { Film } from './screens'
+import { ProfilePicker, type Film } from './screens'
 import {
   DiscoveryFilters,
   discoveryStatus,
@@ -26,7 +26,75 @@ function address(
   return '/perfis?' + params.toString()
 }
 
+function GroupFields({
+  attendees,
+  chooser,
+}: {
+  attendees: string[]
+  chooser: string
+}) {
+  return (
+    <>
+      <input type="hidden" name="escolha" value={chooser} />
+      {attendees.map((id) => (
+        <input key={id} type="hidden" name="pessoa" value={id} />
+      ))}
+    </>
+  )
+}
+
+export function WebProfilePicker<T extends { person: string; name: string }>({
+  profiles,
+  choice,
+  primary,
+  secondary,
+  children,
+}: Pick<
+  React.ComponentProps<typeof ProfilePicker<T>>,
+  'profiles' | 'choice'
+> & {
+  primary: string
+  secondary: string
+  children: React.ReactNode
+}) {
+  return (
+    <form
+      method="post"
+      action="/api/casa/escolher"
+      className="flex flex-col items-start gap-4"
+    >
+      {children}
+      <ProfilePicker
+        profiles={profiles}
+        choice={choice}
+        mode={(title, toggle, active) => (
+          <button
+            type="button"
+            onClick={toggle}
+            aria-pressed={active}
+            className={secondary}
+          >
+            {title}
+          </button>
+        )}
+        submit={(title, group, chooser) => (
+          <>
+            <GroupFields
+              attendees={group.map((p) => p.person)}
+              chooser={chooser.person}
+            />
+            <button type="submit" className={primary}>
+              {title}
+            </button>
+          </>
+        )}
+      />
+    </form>
+  )
+}
+
 type Selection = {
+  chooser: string
   session: string
   viewers: readonly { person: string; name: string }[]
   shelves: readonly { slug: string; title: string; films: readonly Film[] }[]
@@ -116,6 +184,7 @@ export function createWebDiscovery({
           {page ? (
             <Explore
               key={query}
+              chooser={selected.chooser}
               page={page}
               person={person}
               applied={applied}
@@ -157,12 +226,14 @@ export function createWebDiscovery({
   }
 
   function Explore({
+    chooser,
     page,
     person,
     applied,
     session,
     refresh,
   }: {
+    chooser: string
     page: Discovery
     person: string
     applied: Filters
@@ -181,7 +252,12 @@ export function createWebDiscovery({
     const { title, notice } = discoveryStatus(page)
     return (
       <>
-        <ExploreForm person={person} groups={page.groups} state={state} />
+        <ExploreForm
+          chooser={chooser}
+          person={person}
+          groups={page.groups}
+          state={state}
+        />
         {notice && <Alert>{notice}</Alert>}
         <h2 className="text-title-m">{title}</h2>
         <Shelf
@@ -201,11 +277,13 @@ export function createWebDiscovery({
     )
   }
   function ExploreForm({
+    chooser,
     person,
     groups,
     state,
   }: {
     person: string
+    chooser: string
     groups: Discovery['groups']
     state: DiscoveryState
   }) {
@@ -227,9 +305,10 @@ export function createWebDiscovery({
       >
         {group && (
           <>
-            {group.map((id) => (
-              <input key={id} type="hidden" name="pessoa" value={id} />
-            ))}
+            <GroupFields
+              attendees={group}
+              chooser={group.includes(chooser) ? chooser : person}
+            />
             <input
               type="hidden"
               name="explorar"
