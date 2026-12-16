@@ -1972,6 +1972,7 @@ function FilmPlayback({ page }: { page: FilmPage }) {
     <FilmPlayer
       key={page.id}
       film={page.id}
+      details={page}
       person={viewer.person}
       {...viewer.playbackPosition}
     />

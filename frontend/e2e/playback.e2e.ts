@@ -447,6 +447,12 @@ test('Casa series playback resumes for each viewer and binds progress to the res
     .toBeGreaterThan(0)
   await pauseSharedEpisode(page, video)
   await snap(page, info, 'casa-player')
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  const details = page.getByRole('dialog', { name: 'Detalhes da série' })
+  await expect(details.getByText('T2E1 · Linha Nova')).toBeVisible()
+  await snap(page, info, 'series-info')
+  await page.keyboard.press('Escape')
+  await expect(video).toHaveJSProperty('currentTime', 17)
   const wrong = await page.request.post('/api/casa/posicao', {
     headers: { origin },
     data: { ...body, episodeId: 'tt9050732', season: 1, episode: 2 },
@@ -928,9 +934,41 @@ function playbackTracks(page: Page) {
   return { switchSource, switchAudio, addSubtitles }
 }
 
+async function verifyPlaybackPanels(
+  page: Page,
+  info: import('@playwright/test').TestInfo,
+) {
+  const video = page.getByLabel('Reprodução do filme')
+  const paused = await video.evaluate((v: HTMLVideoElement) => v.paused)
+  const tracks = page.getByRole('button', { name: 'Áudio e legendas' })
+  await tracks.click()
+  const panel = page.getByRole('dialog', { name: 'Áudio e legendas' })
+  await snap(page, info, 'tracks')
+  await panel
+    .getByRole('radio', { name: /português/i })
+    .first()
+    .check()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
+    .toBe('disabled')
+  await panel.getByRole('radio', { name: /inglês/i }).check()
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
+    .toBe('showing')
+  await page.keyboard.press('Escape')
+  await expect(tracks).toBeFocused()
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Detalhes do filme' }),
+  ).toBeVisible()
+  await snap(page, info, 'film-info')
+  await page.keyboard.press('Escape')
+  await expect(video).toHaveJSProperty('paused', paused)
+}
+
 test('automatic subtitles follow audio across sources until manually enabled or disabled', async ({
   page,
-}) => {
+}, info) => {
   await page.addInitScript(() => {
     const lists = new WeakMap<HTMLVideoElement, EventTarget>()
     Object.defineProperty(HTMLVideoElement.prototype, 'audioTracks', {
@@ -958,6 +996,7 @@ test('automatic subtitles follow audio across sources until manually enabled or 
   const video = page.getByLabel('Reprodução do filme')
   const { switchSource, switchAudio, addSubtitles } = playbackTracks(page)
   expect(await addSubtitles()).toBe('showing')
+  await verifyPlaybackPanels(page, info)
   await switchSource('Fonte 2')
   expect(await addSubtitles()).toBe('showing')
   expect(await switchAudio('pt')).toBe('disabled')

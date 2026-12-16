@@ -1044,6 +1044,8 @@ function Finder() {
               playbackProfile: selected.playbackProfile,
               film: id,
               title: film?.id === id ? film?.title : undefined,
+              details:
+                film && film.id === id ? playbackDetails(film) : undefined,
               resolution:
                 playback &&
                 playback.person === selected.person &&
@@ -1059,7 +1061,7 @@ function Finder() {
                     ...films,
                   ]
                     .filter((item) => item.kind !== 'show')
-                    .map(({ id, title }) => ({ id, title }))
+                    .map(playbackDetails)
                 : [],
             }),
           )
@@ -1484,6 +1486,18 @@ function Finder() {
     </View>
   )
 }
+function playbackDetails({
+  id,
+  title,
+  year,
+  synopsis,
+  genres,
+  runtimeMinutes,
+  imdbRating,
+}: Film) {
+  return { id, title, year, synopsis, genres, runtimeMinutes, imdbRating }
+}
+
 AppRegistry.registerComponent('Finder', () => Finder)
 
 function FiltersPanel({

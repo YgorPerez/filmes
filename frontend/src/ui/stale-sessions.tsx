@@ -658,6 +658,7 @@ function EpisodePlayback(props: EpisodePlaybackProps) {
       advance={(id) => advance(id, household)}
       household={household}
       film={page.id}
+      details={{ ...page, episodeTitle: episode.title }}
       person={page.viewer.person}
       position={0}
       profile={playback.profile}

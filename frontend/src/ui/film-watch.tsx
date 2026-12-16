@@ -1,9 +1,13 @@
+import { useEffect, useState, useId } from 'react'
+import { Sheet } from './ds/sheet'
+import { TmdbImage } from './ds/tmdb-image'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import {
   usePlayer,
+  mediaTracks,
   useCountdown,
   useViewing,
   type FilmPlayerProps,
@@ -172,6 +176,138 @@ export function EpisodeAction({
   )
 }
 
+function TrackPanel({ video }: { video: HTMLVideoElement }) {
+  const id = useId()
+  function refresh() {
+    setTracks(mediaTracks(video, refresh))
+  }
+  const [tracks, setTracks] = useState(() => mediaTracks(video, refresh))
+  useEffect(() => tracks.subscribe(), [tracks])
+  return (
+    <div className="flex flex-col gap-6">
+      {(['audio', 'subtitles'] as const).map((kind) => (
+        <fieldset key={kind}>
+          <legend className="mb-2 text-title-s">
+            {kind === 'audio' ? 'Áudio' : 'Legendas'}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {tracks[kind].map((item, index) => (
+              <Option
+                key={item.id}
+                type="radio"
+                name={id + kind}
+                value={String(index)}
+                checked={item.selected}
+                onChange={() => item.choose()}
+              >
+                {item.label}
+              </Option>
+            ))}
+            {!tracks[kind].length && (
+              <p className="text-body-m text-fg-2">
+                {kind === 'audio'
+                  ? 'O navegador não oferece outras faixas de áudio nesta fonte.'
+                  : 'Nenhuma legenda disponível nesta fonte.'}
+              </p>
+            )}
+          </div>
+        </fieldset>
+      ))}
+    </div>
+  )
+}
+
+function PlaybackDetails({
+  details,
+  episode,
+}: {
+  details: NonNullable<FilmPlayerProps['details']>
+  episode: FilmPlayerProps['episode']
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-end gap-4">
+        {details.poster && (
+          <TmdbImage
+            src={details.poster}
+            alt=""
+            kind="poster"
+            sizes="150px"
+            className="w-1/3 rounded-md object-cover"
+          />
+        )}
+        <div>
+          <h2 className="text-title-m">{details.title}</h2>
+          <p className="text-body-m text-fg-2">
+            {[
+              details.year,
+              details.duration,
+              details.imdbRating && 'IMDb ' + details.imdbRating,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
+      </div>
+      {episode && (
+        <p className="text-title-s">
+          {[episode.code, details.episodeTitle].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      {details.genres?.length ? (
+        <p className="text-caption text-fg-2">{details.genres.join(' · ')}</p>
+      ) : null}
+      {details.synopsis && <p className="text-body-m">{details.synopsis}</p>}
+    </div>
+  )
+}
+
+function PlaybackTools({
+  player,
+  details,
+  episode,
+}: {
+  player: ReturnType<typeof usePlayer>
+  details: FilmPlayerProps['details']
+  episode: FilmPlayerProps['episode']
+}) {
+  const [panel, show] = useState<'tracks' | 'details'>()
+  const video = panel && player.video()
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="secondary" onClick={() => show('tracks')}>
+        <InlineIcon name="sliders" className="size-[18px]" />
+        Áudio e legendas
+      </Button>
+      {details && (
+        <Button variant="secondary" onClick={() => show('details')}>
+          <InlineIcon name="info" className="size-[18px]" />
+          Detalhes
+        </Button>
+      )}
+      <Sheet
+        open={panel === 'tracks'}
+        title="Áudio e legendas"
+        onClose={() => show(undefined)}
+      >
+        {video && panel === 'tracks' && <TrackPanel video={video} />}
+      </Sheet>
+      {details && (
+        <Sheet
+          size="tall"
+          open={panel === 'details'}
+          title={episode ? 'Detalhes da série' : 'Detalhes do filme'}
+          onClose={() => show(undefined)}
+        >
+          {panel === 'details' && (
+            <PlaybackDetails details={details} episode={episode} />
+          )}
+        </Sheet>
+      )}
+    </div>
+  )
+}
+
 export function FilmPlayer(props: FilmPlayerProps) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
@@ -204,6 +340,14 @@ export function FilmPlayer(props: FilmPlayerProps) {
           onEnded={(event) => player.end(event.currentTarget)}
           onSeeking={player.seeking}
           onError={() => void play(source.next, true)}
+        />
+      )}
+      {source && !player.failure?.mediaFailed && (
+        <PlaybackTools
+          key={'tools' + source.next}
+          player={player}
+          details={props.details}
+          episode={props.episode}
         />
       )}
       {player.ended && source?.nextEpisode && props.advance && (

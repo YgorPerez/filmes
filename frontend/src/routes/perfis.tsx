@@ -137,6 +137,7 @@ function CasaPlayer({
     shared: selected,
     person: chooser.person,
     film: item.id,
+    details: item,
     position: 0,
     profile: chooser.playbackProfile,
   }
@@ -160,6 +161,7 @@ function CasaPlayer({
           <div>
             <EpisodeAction
               {...playback}
+              details={{ ...item, episodeTitle: episode.title }}
               playing={playing}
               select={select}
               episode={{
