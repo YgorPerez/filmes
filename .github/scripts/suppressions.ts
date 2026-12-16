@@ -101,7 +101,7 @@ const CONFIGURATION: { file: RegExp; line?: RegExp }[] = [
   { file: /^\.github\/suppression-ceiling\.json$/ },
   // The per-file test ceiling (`.github/scripts/test-ceiling.ts`).
   { file: /^\.github\/test-ceiling\.json$/ },
-  // The file-count and LOC ratchet (`scripts/code-budget.ts`).
+  // The LOC ratchet over the shipped code (`scripts/code-budget.ts`).
   { file: /^\.github\/code-budget\.json$/ },
   // The SQLite query/opens budget (`packages/engine/test/query-budget.test.ts`).
   { file: /^\.github\/query-budget\.json$/ },

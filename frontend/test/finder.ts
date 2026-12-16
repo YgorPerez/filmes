@@ -689,3 +689,9 @@ export async function pairedEpisodes(fixture: Fixture) {
   const saveNext = () => saveNextPosition(fixture, deviceToken, show)
   return { deviceToken, show, shelves, list, report, series, saveNext }
 }
+
+/** The playback position a TV or phone saved, with the revision of each viewer. */
+export const point = (position: number, ...revisions: number[]) => ({
+  position,
+  revisions,
+})

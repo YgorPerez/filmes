@@ -1,9 +1,12 @@
 // Bundle-size ratchet gate (#1753, map #1725).
 //
 // Scans `frontend/.output/public/assets/` right after `pnpm build`, measuring
-// raw and gzipped bytes for total JS, total CSS, the entry JS chunk, the
-// largest single JS chunk, and the JS chunk count, then enforces a strict
-// monotonic ratchet against `.github/bundle-budget.json`:
+// raw and gzipped bytes for total JS, the entry JS chunk and the largest
+// single JS chunk, gzipped bytes for total CSS, and the JS chunk count, then
+// enforces a strict monotonic ratchet against `.github/bundle-budget.json`.
+// CSS counts only gzipped: Tailwind's output is repetitive and compresses
+// well, so its raw size says little about what the browser downloads, while
+// raw JS still costs parse time on the phone.
 //
 // - Fails if any metric exceeds `ceiling * 1.03` (3% noise margin).
 // - Fails if any non-tiny metric drops below `ceiling * 0.90` without
@@ -38,7 +41,6 @@ export const MIN_TIGHTEN_COUNT = 5
 export type BundleMetrics = {
   totalJsRaw: number
   totalJsGzip: number
-  totalCssRaw: number
   totalCssGzip: number
   entryJsRaw: number
   entryJsGzip: number
@@ -58,7 +60,6 @@ type MetricSpec = {
 export const METRICS: readonly MetricSpec[] = [
   { key: 'totalJsRaw', label: 'Total JS (raw)', kind: 'bytes' },
   { key: 'totalJsGzip', label: 'Total JS (gzip)', kind: 'bytes' },
-  { key: 'totalCssRaw', label: 'Total CSS (raw)', kind: 'bytes' },
   { key: 'totalCssGzip', label: 'Total CSS (gzip)', kind: 'bytes' },
   { key: 'entryJsRaw', label: 'Entry JS (raw)', kind: 'bytes' },
   { key: 'entryJsGzip', label: 'Entry JS (gzip)', kind: 'bytes' },
@@ -135,7 +136,6 @@ export function measureBundle(assetsDir: string): BundleMetrics {
   return {
     totalJsRaw: sumRaw(jsFiles),
     totalJsGzip: sumGzip(jsFiles),
-    totalCssRaw: sumRaw(cssFiles),
     totalCssGzip: sumGzip(cssFiles),
     entryJsRaw: entry?.raw ?? 0,
     entryJsGzip: entry?.gzip ?? 0,
