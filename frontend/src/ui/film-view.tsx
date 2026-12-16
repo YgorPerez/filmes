@@ -1222,6 +1222,187 @@ function RatingForm({
   )
 }
 
+const ROW_ACTION = buttonClass({
+  variant: 'quiet',
+  className:
+    'w-full min-h-14 flex-col gap-1 px-0 text-caption text-fg hover:bg-sunken aria-expanded:bg-sunken aria-pressed:bg-brand-tint aria-pressed:font-bold',
+})
+
+/** Only explicit form submissions record a watch. The old Diário links
+ * still open the scale on this film, including without JavaScript. */
+function FilmPageActions({
+  page,
+  address,
+  notice,
+  refusal,
+}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal'> & { address: string }) {
+  const { viewer, id, title } = page
+  const action = filmActionPath(id)
+  const hydrated = useHydrated()
+  const [panel, setPanel] = useState<'seen' | 'more' | null>(
+    notice === 'nota' || notice === 'vez' ? 'seen' : null,
+  )
+  const seen = panel === 'seen'
+  const more = panel === 'more'
+  const listed = !!viewer?.watchlist
+  const watched = !!(viewer?.seen || viewer?.rating)
+  const login = signInPath(titlePath(id, 'film'))
+  const extra = useId()
+  useEffect(() => {
+    function openRating() {
+      if (window.location.hash === WATCH_HREF) setPanel('seen')
+    }
+    openRating()
+    window.addEventListener('hashchange', openRating)
+    return () => window.removeEventListener('hashchange', openRating)
+  }, [])
+  return (
+    <section
+      aria-label={FILM_ACTIONS.title.film}
+      className="flex flex-col gap-3"
+    >
+      <div className="grid grid-cols-[1fr_1fr_auto_1fr] items-start gap-1 [&>label]:col-span-full [&>label]:order-last">
+        {viewer ? (
+          <ValidatedForm
+            action={action}
+            submit={filmActionSubmit}
+            values={{ acao: listed ? 'tirar-da-lista' : 'quero-ver' }}
+          >
+            {(busy) => (
+              <button
+                type="submit"
+                aria-pressed={listed}
+                disabled={busy || (listed && !onOwnList(viewer))}
+                className={ROW_ACTION}
+              >
+                <Icon name={listed ? 'check' : 'bookmark'} size={20} />
+                {FILM_ACTIONS.want}
+              </button>
+            )}
+          </ValidatedForm>
+        ) : (
+          <AppLink href={login} className={ROW_ACTION}>
+            <Icon name="bookmark" size={20} />
+            {FILM_ACTIONS.want}
+          </AppLink>
+        )}
+        {viewer ? (
+          <button
+            type="button"
+            className={ROW_ACTION}
+            aria-pressed={watched}
+            aria-expanded={seen}
+            aria-controls={FILM_RATING_ID}
+            onClick={() => setPanel(seen ? null : 'seen')}
+          >
+            <Icon name={watched ? 'check' : 'eye'} size={20} />
+            <span>
+              Vi
+              {viewer.rating && (
+                <>
+                  {' '}
+                  · <span className="sr-only">Nota </span>
+                  {viewer.rating.value.toLocaleString('pt-BR')}/10
+                </>
+              )}
+            </span>
+          </button>
+        ) : (
+          <AppLink href={login} className={ROW_ACTION}>
+            <Icon name="eye" size={20} />
+            Vi
+          </AppLink>
+        )}
+        {hydrated ? (
+          <ShareButton
+            url={address}
+            title={title}
+            text={title}
+            icon={<Icon name="share" size={20} />}
+            className={ROW_ACTION}
+          />
+        ) : (
+          <ShareField url={address} />
+        )}
+        <button
+          type="button"
+          aria-expanded={more}
+          aria-controls={extra}
+          className={ROW_ACTION}
+          onClick={() => setPanel(more ? null : 'more')}
+        >
+          <Icon name="more" size={20} />
+          Mais
+        </button>
+      </div>
+      <FilmActionStatus notice={notice} refusal={refusal} />
+      <div
+        id={extra}
+        hidden={hydrated && !more}
+        className="flex flex-wrap gap-2"
+      >
+        <AppLink
+          href={viewer ? similarPath(id, 'film') : login}
+          className={TAP_FACE}
+        >
+          {FILM_ACTIONS.similar.film}
+        </AppLink>
+        {viewer &&
+          vetoTaps(viewer).map((tap) => (
+            <TapAction key={tap.key} tap={tap} action={action} />
+          ))}
+      </div>
+      {viewer && (
+        <div
+          id={FILM_RATING_ID}
+          hidden={hydrated && !seen}
+          className="flex scroll-mt-4 flex-col gap-3"
+        >
+          {!watched && (
+            <TapAction
+              action={action}
+              tap={{
+                key: 'seen',
+                kind: 'registrar',
+                label: 'Já vi',
+                icon: 'eye',
+              }}
+            />
+          )}
+          <RatingForm action={action} rating={viewer.rating} />
+          <details>
+            <summary
+              className={buttonClass({
+                variant: 'secondary',
+                className: 'w-full',
+              })}
+            >
+              <Icon name="plus" size={20} />
+              Registrar no diário
+            </summary>
+            <div className="pt-3">
+              <FilmWatchForm
+                action={action}
+                id={viewer.rating?.watch ? viewer.rating.id : undefined}
+                watch={viewer.rating?.watch ?? undefined}
+              />
+            </div>
+          </details>
+          {viewer.rating && (
+            <FilmWhy
+              action={action}
+              kind="film"
+              viewer={viewer}
+              rating={viewer.rating.value}
+              notice={notice}
+            />
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
 type FilmActionsProps = {
   film: string
   viewer: FilmPageViewer
@@ -1965,7 +2146,13 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
-function FilmPlayback({ page }: { page: FilmPage }) {
+function FilmPlayback({
+  page,
+  fullWidth,
+}: {
+  page: FilmPage
+  fullWidth: boolean
+}) {
   const { viewer } = page
   if (!viewer?.playbackPosition)
     return page.kind === 'film' ? (
@@ -1986,6 +2173,7 @@ function FilmPlayback({ page }: { page: FilmPage }) {
   return (
     <FilmPlayer
       key={page.id}
+      fullWidth={fullWidth}
       film={page.id}
       details={page}
       person={viewer.person}
@@ -2017,18 +2205,19 @@ function FilmView({
         film={headerFilm(page)}
         badge={<FactsAgeRating details={page.details} />}
       />
-      {address && (
+      {address && page.kind === 'show' && (
         <FilmShortcuts
           sections={sectionsOf(page, providers)}
           url={address}
           title={page.title}
         />
       )}
-      <FilmPlayback page={page} />
+      <FilmPlayback page={page} fullWidth={!!address && page.kind === 'film'} />
       {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>
           <OwnPart
+            address={page.kind === 'film' ? address : undefined}
             page={page}
             notice={notice}
             refusal={refusal}
@@ -2082,24 +2271,32 @@ function FilmCollectionsAndReviews({ page }: Pick<FilmViewProps, 'page'>) {
 /** Under the head: her part; for a visitor, the way in (#1175); and with no viewer otherwise (the sheet of a read that had
  * none), only what the last action said. */
 function OwnPart({
+  address,
   page,
   notice,
   refusal,
   visitor,
   vote,
-}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal'> & {
+}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal' | 'address'> & {
   visitor: boolean
   vote: string | null
 }) {
   if (page.viewer)
     return (
       <ViewerPart
+        address={address}
         page={page}
         viewer={page.viewer}
         notice={notice}
         refusal={refusal}
         vote={vote}
       />
+    )
+  if (visitor && address)
+    return (
+      <section aria-label={FILM_PAGE.you}>
+        <FilmPageActions key={page.id} page={page} address={address} />
+      </section>
     )
   if (visitor)
     return <FilmSignIn back={titlePath(page.id, page.kind)} kind={page.kind} />
@@ -2108,12 +2305,14 @@ function OwnPart({
 
 /** Her part: what she does most with the film, then what the app knows she did with it. */
 function ViewerPart({
+  address,
   page,
   viewer,
   notice,
   refusal,
   vote,
 }: {
+  address?: string
   page: FilmPage
   viewer: FilmPageViewer
   notice?: FilmNotice
@@ -2129,20 +2328,30 @@ function ViewerPart({
       aria-label={page.kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}
       className="flex flex-col gap-5"
     >
-      <FilmActions
-        film={page.id}
-        viewer={viewer}
-        kind={page.kind}
-        notice={notice}
-        vote={vote}
-        status={
-          <FilmActionStatus
-            notice={notice}
-            refusal={refusal}
-            kind={page.kind}
-          />
-        }
-      />
+      {address ? (
+        <FilmPageActions
+          key={page.id}
+          page={page}
+          address={address}
+          notice={notice}
+          refusal={refusal}
+        />
+      ) : (
+        <FilmActions
+          film={page.id}
+          viewer={viewer}
+          kind={page.kind}
+          notice={notice}
+          vote={vote}
+          status={
+            <FilmActionStatus
+              notice={notice}
+              refusal={refusal}
+              kind={page.kind}
+            />
+          }
+        />
+      )}
       {facts.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-body-m">
           {facts.map((fact) => (

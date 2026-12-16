@@ -38,8 +38,8 @@ export function FilmWatchForm({
   /** Where the film page's forms post. */
   action: string
   /** Her Nota's fato_id. */
-  id: string
-  watch: FilmPageWatch
+  id?: string
+  watch?: FilmPageWatch
 }) {
   return (
     <ValidatedForm
@@ -51,8 +51,8 @@ export function FilmWatchForm({
       {(busy) => (
         <>
           <h3 className="text-title-s">{FILM_WATCH.title}</h3>
-          <input type="hidden" name="acao" value="vez" />
-          <input type="hidden" name="id" value={id} />
+          <input type="hidden" name="acao" value={id ? 'vez' : 'registrar'} />
+          {id && <input type="hidden" name="id" value={id} />}
           <WatchDate watch={watch} />
           <TextArea
             name="achou"
@@ -60,13 +60,13 @@ export function FilmWatchForm({
             maxLength={WATCH_TEXT_MAX}
             label={FILM_WATCH.text}
             hint={FILM_WATCH.textHint}
-            defaultValue={watch.text ?? ''}
+            defaultValue={watch?.text ?? ''}
           />
           <div className="flex flex-wrap gap-2">
-            <Option name="spoiler" defaultChecked={watch.spoiler}>
+            <Option name="spoiler" defaultChecked={watch?.spoiler}>
               {FILM_WATCH.spoiler}
             </Option>
-            <Option name="so-eu" defaultChecked={watch.private}>
+            <Option name="so-eu" defaultChecked={watch?.private}>
               {FILM_WATCH.onlyMe}
             </Option>
           </div>
@@ -125,7 +125,7 @@ function ViewingPrompt({
   )
 }
 
-function WatchDate({ watch }: { watch: FilmPageWatch }) {
+function WatchDate({ watch }: { watch?: FilmPageWatch }) {
   return (
     <>
       <div className="flex flex-wrap items-end gap-2">
@@ -138,15 +138,15 @@ function WatchDate({ watch }: { watch: FilmPageWatch }) {
             autoComplete="off"
             placeholder={FILM_WATCH.dayFormat}
             pattern="\d{1,2}/\d{1,2}/\d{4}"
-            defaultValue={watch.watched ? brDay(watch.watched) : ''}
+            defaultValue={watch?.watched ? brDay(watch.watched) : ''}
           />
         </div>
-        <Option name="nao-lembro" defaultChecked={watch.watched === null}>
+        <Option name="nao-lembro" defaultChecked={watch?.watched === null}>
           {FILM_WATCH.forgot}
         </Option>
       </div>
       <div className="self-start">
-        <Option name="revisto" defaultChecked={watch.rewatch}>
+        <Option name="revisto" defaultChecked={watch?.rewatch}>
           {FILM_WATCH.rewatch}
         </Option>
       </div>
@@ -178,7 +178,10 @@ export function EpisodeAction({
 // The skin (#1939) and its engines load only when a source arrives to play.
 const FinderPlayer = lazy(() => import('./finder-player'))
 
-export function FilmPlayer(props: FilmPlayerProps) {
+export function FilmPlayer({
+  fullWidth,
+  ...props
+}: FilmPlayerProps & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
   const { source } = player
@@ -213,6 +216,7 @@ export function FilmPlayer(props: FilmPlayerProps) {
         </Suspense>
       )}
       <SourceActions
+        fullWidth={fullWidth}
         player={player}
         start={props.position}
         episode={props.episode?.code}
@@ -227,10 +231,12 @@ export function FilmPlayer(props: FilmPlayerProps) {
 }
 
 function SourceActions({
+  fullWidth,
   player,
   start,
   episode,
 }: {
+  fullWidth?: boolean
   episode?: string
   player: ReturnType<typeof usePlayer>
   start: number
@@ -239,7 +245,11 @@ function SourceActions({
   return (
     <>
       {!source ? (
-        <Button disabled={pending} onClick={() => void play(0)}>
+        <Button
+          className={fullWidth ? 'w-full @min-[56rem]:w-80' : undefined}
+          disabled={pending}
+          onClick={() => void play(0)}
+        >
           <InlineIcon name="play" className="size-[18px]" />
           {pending
             ? 'Preparando vídeo…'
