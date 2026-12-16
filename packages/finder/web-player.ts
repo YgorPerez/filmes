@@ -114,70 +114,24 @@ function playbackTracks(
   }
 }
 
-function trackName(track: { language: string; label?: string }, index: number) {
-  if (track.label) return track.label
-  try {
-    if (track.language)
-      return (
-        new Intl.DisplayNames(['pt-BR'], { type: 'language' }).of(
-          track.language,
-        ) ?? track.language
-      )
-  } catch {
-    return track.language
-  }
-  return 'Faixa ' + (index + 1)
-}
+/** The external subtitle the web player shows itself: an ASS/SSA file renders
+ * through JASSUB with its styles, which no browser `<track>` keeps. */
+export type StyledSubtitle = { url: string; language: string; label?: string }
 
-export function mediaTracks(video: HTMLVideoElement, changed: () => void) {
+/** Which ASS subtitle starts showing: the profile's language, unless the
+ * profile shows subtitles only when the audio is in another language and it
+ * is not. */
+export function styledDefault(
+  video: HTMLVideoElement,
+  tracks: readonly StyledSubtitle[],
+  profile: PlaybackProfile,
+) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
-  const text = video.textTracks
-  const spoken = Array.from(audio ?? [])
-  const subtitles = subtitleTracks(text)
-  const listen = (active: boolean) => {
-    for (const list of [audio, text])
-      for (const event of ['addtrack', 'removetrack', 'change']) {
-        if (active) list?.addEventListener(event, changed)
-        else list?.removeEventListener(event, changed)
-      }
-  }
-  function captions(selected?: TextTrack) {
-    for (const track of subtitles)
-      track.mode = track === selected ? 'showing' : 'disabled'
-    changed()
-  }
-  return {
-    subscribe() {
-      listen(true)
-      return () => listen(false)
-    },
-    audio: spoken.map((track, index) => ({
-      id: track.language + '-' + index,
-      label: trackName(track, index),
-      selected: track.enabled,
-      choose() {
-        for (const other of spoken) other.enabled = other === track
-        audio?.dispatchEvent(new Event('change'))
-      },
-    })),
-    subtitles: subtitles.length
-      ? [
-          {
-            id: 'off',
-            label: 'Sem legendas',
-            selected: !subtitles.some((t) => t.mode === 'showing'),
-            choose: () => captions(),
-          },
-          ...subtitles.map((track, index) => ({
-            id: track.language + '-' + index,
-            label: trackName(track, index),
-            selected: track.mode === 'showing',
-            choose: () => captions(track),
-          })),
-        ]
-      : [],
-  }
+  if (hideSubtitles(audio, profile)) return undefined
+  if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
+    return undefined
+  return preferred([...tracks], profile.subtitleLanguage)
 }
 
 export type FilmPlayerProps = {
@@ -205,6 +159,8 @@ export type FilmPlayerProps = {
 }
 export type Source = {
   manualFallback?: boolean
+  /** ASS/SSA subtitles beside the file, when a source has them. */
+  styledSubtitles?: StyledSubtitle[]
   nextEpisode?: { episode: string; code: string; title: string }
   url: string
   next: number
@@ -528,7 +484,9 @@ export function usePlayer(
     end(video: HTMLVideoElement) {
       pause(video)
       setEnded(true)
-      if (document.fullscreenElement === video) void document.exitFullscreen()
+      // An episode stays fullscreen: the next one's countdown is in the player.
+      if (!props.episode && document.fullscreenElement?.contains(video))
+        void document.exitFullscreen()
     },
     seeking: () => setEnded(false),
     started: () => {

@@ -1,0 +1,131 @@
+import { useId, type ReactNode } from 'react'
+import { InlineIcon } from './ds/icons'
+
+// The player's side panel (#1939, map #1932): audio, subtitles and source in one column at the right of the picture,
+// as on the Android player. It sits inside the player's container, so it stays on screen in fullscreen. It only draws:
+// the skin hands it the choices and what each one does.
+
+export type PanelChoice = {
+  value: string
+  label: string
+  /** A line under the label, such as "atual" for the source in play. */
+  note?: string
+}
+
+export type PanelGroup = {
+  label: string
+  value: string
+  choices: readonly PanelChoice[]
+  /** What the group says when it has nothing to choose. */
+  empty: string
+  choose: (value: string) => void
+}
+
+function Group({ group, disabled }: { group: PanelGroup; disabled: boolean }) {
+  const name = useId()
+  return (
+    <fieldset className="flex flex-col gap-1" disabled={disabled}>
+      <legend className="mb-2 text-title-s">{group.label}</legend>
+      {group.choices.length ? (
+        group.choices.map((choice) => (
+          <label
+            key={choice.value}
+            className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={choice.value}
+              checked={choice.value === group.value}
+              onChange={() => group.choose(choice.value)}
+              className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
+            />
+            <InlineIcon
+              name="check"
+              className="size-[18px] opacity-0 peer-checked:opacity-100"
+            />
+            <span className="flex flex-col">
+              {choice.label}
+              {choice.note && (
+                <span className="text-caption text-fg-2">{choice.note}</span>
+              )}
+            </span>
+          </label>
+        ))
+      ) : (
+        <p className="text-body-m text-fg-2">{group.empty}</p>
+      )}
+    </fieldset>
+  )
+}
+
+export function PlayerPanel({
+  groups,
+  busy = false,
+  onClose,
+  footer,
+}: {
+  groups: readonly PanelGroup[]
+  /** A source is loading: the choices wait for it. */
+  busy?: boolean
+  onClose: () => void
+  footer?: ReactNode
+}) {
+  const heading = useId()
+  return (
+    <dialog
+      open
+      aria-labelledby={heading}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        onClose()
+      }}
+      className="absolute inset-y-0 right-0 left-auto z-20 m-0 flex h-full max-h-none w-full max-w-80 flex-col gap-6 overflow-y-auto border-l border-line bg-raised p-4 text-fg"
+    >
+      <div className="flex items-center justify-between">
+        <h2 id={heading} className="text-title-m">
+          Áudio, legendas e fonte
+        </h2>
+        <button
+          type="button"
+          autoFocus
+          aria-label="Fechar"
+          onClick={onClose}
+          className="grid size-11 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg"
+        >
+          <InlineIcon name="close" className="size-5" />
+        </button>
+      </div>
+      {groups.map((group) => (
+        <Group key={group.label} group={group} disabled={busy} />
+      ))}
+      {footer}
+    </dialog>
+  )
+}
+
+/** What the paused picture says, as Android's pause screen: what is playing,
+ * the episode and the synopsis, over a dimmed frame. */
+export function PauseScreen({
+  title,
+  episode,
+  synopsis,
+}: {
+  title: string
+  episode?: string
+  synopsis?: string | null
+}) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-center bg-scrim p-6 text-fg sm:p-12">
+      <div className="flex max-w-xl flex-col gap-2">
+        <p className="text-caption text-fg-2">Você está assistindo</p>
+        <p className="text-title-l sm:text-display">{title}</p>
+        {episode && <p className="text-title-s">{episode}</p>}
+        {synopsis && (
+          <p className="line-clamp-4 text-body-m text-fg-2">{synopsis}</p>
+        )}
+      </div>
+    </div>
+  )
+}
