@@ -9,14 +9,14 @@ import org.json.JSONObject
 
 /** One-based choices within a prepared source. Read the selection back from the decoder. */
 internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
-    class Option(val selected: Boolean, val choose: (Boolean) -> Unit)
+    class Option(val selected: Boolean, val language: String?, val choose: (Boolean) -> Unit)
 
     constructor(media: MediaPlayer) : this({ audio ->
         val info = media.trackInfo
         val types = if (audio) listOf(TrackInfo.MEDIA_TRACK_TYPE_AUDIO)
             else listOf(TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE, TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT)
         info.indices.filter { info[it].trackType in types }.map { index ->
-            Option(media.getSelectedTrack(info[index].trackType) == index) { enabled ->
+            Option(media.getSelectedTrack(info[index].trackType) == index, info[index].language) { enabled ->
                 if (enabled) media.selectTrack(index) else media.deselectTrack(index)
             }
         }
@@ -25,7 +25,7 @@ internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
     constructor(media: Player) : this({ audio ->
         val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
         media.currentTracks.available(type).map { track ->
-            Option(track.group.isTrackSelected(track.index)) { enabled ->
+            Option(track.group.isTrackSelected(track.index), track.format.label ?: track.language) { enabled ->
                 val settings = media.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(type).setTrackTypeDisabled(type, !enabled)
                 if (enabled) settings.setOverrideForType(track.override())
@@ -48,13 +48,19 @@ internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
     }
 
     fun options(options: MutableList<Pair<String, () -> Unit>>, report: () -> Unit) {
-        val frame = JSONObject().also(this::report)
         for (audio in listOf(true, false)) {
-            val choices = frame.optJSONArray(if (audio) "audio" else "subtitles") ?: continue
-            val label = if (audio) "Áudio" else "Legenda"
-            for (n in (if (audio) 1 else 0)..choices.length()) {
-                val name = if (n == 0) "Sem legendas" else "$label $n"
-                options.add(name to { choose(audio, n); report() })
+            val choices = runCatching { read(audio) }.getOrNull().orEmpty()
+            if (choices.isEmpty()) continue
+            if (!audio) {
+                val label = if (choices.none { it.selected }) "✓ Sem legendas" else "Sem legendas"
+                options.add(label to { choose(false, 0); report() })
+            }
+            choices.forEachIndexed { index, track ->
+                val label = if (audio) "Áudio" else "Legenda"
+                val code = track.language?.takeUnless { it.isBlank() || it == "und" }
+                val name = code?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.forLanguageTag("pt-BR")).ifBlank { it } }
+                val mark = if (track.selected) "✓ " else ""
+                options.add("$mark$label ${index + 1}" + (name?.let { " · $it" } ?: "") to { choose(audio, index + 1); report() })
             }
         }
     }

@@ -6,7 +6,7 @@ type PlaybackProfile = Profile['playbackProfile']
 
 // HTMLMediaElement.audioTracks is optional in browsers. Leave native
 // selection alone when the file or browser exposes no matching language.
-type Audio = { language: string; enabled: boolean }
+type Audio = { language: string; label?: string; enabled: boolean }
 type Tracks = ArrayLike<Audio> & EventTarget
 
 const language = (code: string) => code.toLowerCase().split('-')[0]
@@ -114,7 +114,83 @@ function playbackTracks(
   }
 }
 
+function trackName(track: { language: string; label?: string }, index: number) {
+  if (track.label) return track.label
+  try {
+    if (track.language)
+      return (
+        new Intl.DisplayNames(['pt-BR'], { type: 'language' }).of(
+          track.language,
+        ) ?? track.language
+      )
+  } catch {
+    return track.language
+  }
+  return 'Faixa ' + (index + 1)
+}
+
+export function mediaTracks(video: HTMLVideoElement, changed: () => void) {
+  const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
+    .audioTracks
+  const text = video.textTracks
+  const spoken = Array.from(audio ?? [])
+  const subtitles = subtitleTracks(text)
+  const listen = (active: boolean) => {
+    for (const list of [audio, text])
+      for (const event of ['addtrack', 'removetrack', 'change']) {
+        if (active) list?.addEventListener(event, changed)
+        else list?.removeEventListener(event, changed)
+      }
+  }
+  function captions(selected?: TextTrack) {
+    for (const track of subtitles)
+      track.mode = track === selected ? 'showing' : 'disabled'
+    changed()
+  }
+  return {
+    subscribe() {
+      listen(true)
+      return () => listen(false)
+    },
+    audio: spoken.map((track, index) => ({
+      id: track.language + '-' + index,
+      label: trackName(track, index),
+      selected: track.enabled,
+      choose() {
+        for (const other of spoken) other.enabled = other === track
+        audio?.dispatchEvent(new Event('change'))
+      },
+    })),
+    subtitles: subtitles.length
+      ? [
+          {
+            id: 'off',
+            label: 'Sem legendas',
+            selected: !subtitles.some((t) => t.mode === 'showing'),
+            choose: () => captions(),
+          },
+          ...subtitles.map((track, index) => ({
+            id: track.language + '-' + index,
+            label: trackName(track, index),
+            selected: track.mode === 'showing',
+            choose: () => captions(track),
+          })),
+        ]
+      : [],
+  }
+}
+
 export type FilmPlayerProps = {
+  details?: {
+    title: string
+    year?: number | null
+    poster?: string | null
+    synopsis?: string | null
+    genres?: readonly string[]
+    duration?: string | null
+    imdbRating?: number | null
+    episodeTitle?: string
+  }
   advance?: (id: string) => void
   shared?: {
     session: string
@@ -385,6 +461,7 @@ export function usePlayer(
   )
   return {
     ...controls,
+    video: () => current.current,
     finished,
     loaded(video: HTMLVideoElement) {
       video.currentTime = position.current

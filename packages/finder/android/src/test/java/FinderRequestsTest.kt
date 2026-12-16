@@ -881,6 +881,17 @@ class FinderRequestsTest {
     }
 
     @Config(shadows = [SourceTest.SilentEpisode::class])
+    @Test fun receiverCodeIsOnlyInPlaybackOptions() = episodeTv {
+        receive(JSONObject("""{"type":"hosting","id":"test1234"}"""))
+        val buttons = window.decorView.allViews.filterIsInstance<android.widget.Button>().toList()
+        assertFalse(buttons.any { it.text == "Sair" || "Controles" in it.text || "1234" in it.text })
+        buttons.single { it.text == "Opções" }.performClick()
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertEquals("Controles conectados · TV 1234", dialog.listView.adapter.getItem(0))
+        dialog.dismiss()
+    }
+
+    @Config(shadows = [SourceTest.SilentEpisode::class])
     @Test fun senderCancelsThenTvSelectsAnotherFilm() = episodeTv(true) {
         endEpisode()
         receive(state().put("type","cancel"))

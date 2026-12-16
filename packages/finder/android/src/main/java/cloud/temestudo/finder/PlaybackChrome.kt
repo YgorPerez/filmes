@@ -83,6 +83,7 @@ internal fun AlertDialog.styleOptions() {
 }
 
 internal class PlaybackChrome(context: Context, title: TextView, seek: (Int) -> Unit) : LinearLayout(context) {
+    val tools = LinearLayout(context)
     val actions = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     private val clock = TextView(context).apply {
         typeface = cinemaFont("archivo-latin-500")
@@ -109,6 +110,7 @@ internal class PlaybackChrome(context: Context, title: TextView, seek: (Int) -> 
             gravity = Gravity.CENTER_VERTICAL
             addView(title, LayoutParams(0, -2, 1f))
             addView(clock)
+            addView(tools)
         })
         bar.apply {
             contentDescription = "Posição de reprodução"
@@ -178,4 +180,57 @@ internal class PlaybackChrome(context: Context, title: TextView, seek: (Int) -> 
         return if (s < 3600) String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
         else String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
     }
+}
+
+internal fun LinearLayout.playbackTools(audio: () -> Unit, details: () -> Unit) {
+    fun action(label: String, click: () -> Unit) {
+        addView(Button(context).apply {
+            cinemaStyle()
+            text = label
+            setOnClickListener { click() }
+        })
+    }
+    action("Áudio e legendas", audio)
+    action("Detalhes", details)
+}
+
+internal fun android.app.Activity.detailsPanel(title: String, facts: String, subtitle: String?, description: String?): android.app.Dialog {
+    val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar)
+    val body = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(24), dp(24), dp(24), dp(32))
+        fun line(value: String?, size: Float, color: Int = Color.WHITE) {
+            if (value.isNullOrBlank()) return
+            addView(TextView(context).apply {
+                text = value
+                textSize = size
+                setTextColor(color)
+                typeface = cinemaFont(if (size > 24) "archivo-condensed-latin-800" else "archivo-latin-500")
+                setPadding(0, 0, 0, dp(14))
+            })
+        }
+        addView(Button(context).apply {
+            cinemaStyle()
+            text = "Fechar"
+            setOnClickListener { dialog.dismiss() }
+            (layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.END; bottomMargin = dp(20) }
+        })
+        line(title, 32f)
+        line(subtitle, 20f, rose)
+        line(facts, 16f, 0xffdfd4da.toInt())
+        line(description, 17f)
+    }
+    dialog.setContentView(ScrollView(this).apply {
+        setBackgroundColor(0xff19141b.toInt())
+        addView(body)
+    })
+    dialog.setCanceledOnTouchOutside(true)
+    dialog.show()
+    dialog.window?.apply {
+        setGravity(Gravity.END)
+        setDimAmount(0.35f)
+        setLayout(minOf(body.dp(420), (resources.displayMetrics.widthPixels * .92f).toInt()), -1)
+    }
+    body.getChildAt(0).requestFocus()
+    return dialog
 }

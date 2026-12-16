@@ -30,7 +30,8 @@ class PhoneVideo(
     private val bar = LinearLayout(host)
     private val settings = LinearLayout(host)
     private val quality = Button(host)
-    var audioOptions: () -> List<Pair<String, () -> Unit>> = { emptyList() }
+    var showTracks: () -> Unit = {}
+    var showDetails: () -> Unit = {}
     private val action = host.packageName + ".toggle." + UUID.randomUUID()
     private var floating = false
     private val receiver = object : BroadcastReceiver() {
@@ -52,16 +53,23 @@ class PhoneVideo(
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(18), dp(12), dp(12), dp(32))
         bar.background = shade(false)
-        bar.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.orientation = LinearLayout.VERTICAL
+        bar.addView(title, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        val tools = LinearLayout(host)
+        bar.addView(HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tools)
+        }, LinearLayout.LayoutParams(-1, -2))
+        tools.playbackTools(showTracks, showDetails)
         addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         quality.visibility = GONE
         quality.isAllCaps = false
-        bar.addView(Button(host).apply {
+        tools.addView(Button(host).apply {
             cinemaStyle()
             text = "Opções"
             isAllCaps = false
             setOnClickListener {
-                val options = audioOptions().toMutableList()
+                val options = mutableListOf<Pair<String, () -> Unit>>()
                 for (i in 0 until settings.childCount) {
                     val button = settings.getChildAt(i) as Button
                     if (button.visibility == VISIBLE) options.add(button.text.toString() to { button.performClick() })
@@ -80,7 +88,7 @@ class PhoneVideo(
         }
         if (online && Build.VERSION.SDK_INT >= 26 &&
             host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            bar.addView(Button(host).apply {
+            tools.addView(Button(host).apply {
                 cinemaStyle()
                 text = "Janela flutuante"
                 isAllCaps = false

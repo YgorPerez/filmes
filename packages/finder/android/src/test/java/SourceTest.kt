@@ -127,6 +127,23 @@ class SourceTest {
         assertNull(shadowOf(phone).resultIntent)
     }
 
+    @Test fun phoneDetailsAndTracksAreSeparateAndKeepTheMovie() {
+        intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],"details":{"title":"Farol","synopsis":"Uma noite no mar."}}""")
+        start()
+        fun click(label: String) = screen.allViews.filterIsInstance<Button>().single { it.text == label }.performClick()
+        click("Detalhes")
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        val labels = dialog.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().map { it.text.toString() }.toList()
+        assertTrue(labels.containsAll(listOf("Farol", "Uma noite no mar.")))
+        dialog.dismiss()
+        click("Áudio e legendas")
+        val audio = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(audio !== dialog && audio.isShowing)
+        audio.dismiss()
+        assertEquals(1, phone.resolutions)
+        assertEquals("https://fixture.test/1", shadowOf(video).videoPath)
+    }
+
     @Test fun castKeepsTheTelevisionChooserAndViewers() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)

@@ -43,7 +43,7 @@ open class ViewingActivity : Activity() {
     private lateinit var video: VideoView
     private var episodeView: PlayerView? = null
     private lateinit var status: TextView
-    private lateinit var access: Button
+    private var receiverCode: String? = null
     private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>)
     private var prepared: Source? = null
     private val successor get() = prepared?.data?.optJSONObject("nextEpisode")
@@ -65,7 +65,7 @@ open class ViewingActivity : Activity() {
     private var chrome: PlaybackChrome? = null
     private var transport: View? = null
     private val hideTransport = Runnable {
-        if (controls.player?.isPlaying == true && !nextEpisode.offered) {
+        if (sidebar == null && controls.player?.isPlaying == true && !nextEpisode.offered) {
             transport?.visibility = View.INVISIBLE
             status.visibility = View.INVISIBLE
         }
@@ -148,6 +148,7 @@ open class ViewingActivity : Activity() {
         val current = store.libraryIfUnlocked(person)?.firstOrNull { it.id == film } ?: return finish()
         val file = store.localFile(person, current.id) ?: return finish()
         status.visibility = View.GONE
+        sidebar?.dismiss()
         phone.title.text = current.title
         download = current
         lastPosition = null
@@ -213,16 +214,8 @@ open class ViewingActivity : Activity() {
                     playing = phone.isPlaying
                 }
             }, save = ::savePosition)
-            phone.audioOptions = {
-                val player = controls.player
-                val tracks = offlineTracks
-                val options = mutableListOf<Pair<String, () -> Unit>>()
-                player?.trackOptions(options, ::report)
-                tracks?.options(options) {}
-                options.map { (name, choose) -> name to {
-                    if (!ended && player === controls.player && tracks === offlineTracks && !replacing) choose()
-                } }
-            }
+            phone.showTracks = ::showTracks
+            phone.showDetails = ::showDetails
             video = phone
             val layout = phone.screen(online = !offline) { choice ->
                 if (controls.player != null && !replacing && choice != prepared?.data?.optInt("resolution"))
@@ -248,6 +241,7 @@ open class ViewingActivity : Activity() {
         val panel = PlaybackChrome(this, status) { value ->
             if (!replacing && !restoring) controls.player?.seekTo(value)
         }
+        panel.tools.playbackTools(::showTracks, ::showDetails)
         chrome = panel
         transport = panel
         val actions = panel.actions
@@ -274,8 +268,6 @@ open class ViewingActivity : Activity() {
         }
         button("Opções") { playbackOptions() }
         val receiver = session.optBoolean("target")
-        if (receiver) access = button("Controles") { disconnect() }
-        button("Sair") { finish() }
         for (i in 4 until actions.childCount) (actions.getChildAt(i) as Button).cinemaStyle()
         layout.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         setContentView(layout)
@@ -291,21 +283,77 @@ open class ViewingActivity : Activity() {
         })
     }
 
+    private var sidebar: android.app.Dialog? = null
+
+    private fun showTracks() {
+        if (ended || replacing) return
+        val player = controls.player
+        val tracks = offlineTracks
+        val options = mutableListOf<Pair<String, () -> Unit>>()
+        player?.trackOptions(options, ::report)
+        tracks?.options(options) {}
+        val title = "Áudio e legendas"
+        if (options.isEmpty()) return present(detailsPanel(title, "", null, "Esta fonte não oferece outras faixas de áudio ou legendas."))
+        val dialog = AlertDialog.Builder(this).setTitle(title)
+        dialog.setItems(options.map { it.first }.toTypedArray()) { _, index ->
+            if (!ended && player === controls.player && tracks === offlineTracks && !replacing) options[index].second()
+        }
+        present(dialog.show().also { it.styleOptions() })
+    }
+
+    private fun present(dialog: android.app.Dialog) {
+        sidebar?.dismiss()
+        sidebar = dialog
+        dialog.setOnDismissListener {
+            if (sidebar === dialog) {
+                sidebar = null
+                if (!ended) {
+                    showTransport()
+                    (video as? PhoneVideo)?.showBar()
+                }
+            }
+        }
+    }
+
+    private fun showDetails() {
+        val local = download
+        val original = titleId == session.optString("film") && local == null
+        val card = (if (original) session.optJSONObject("details") else null)
+            ?: (0 until films.length()).asSequence().map { films.getJSONObject(it) }.firstOrNull { it.optString("id") == titleId }
+        val title = local?.title ?: filmTitle ?: card?.optString("title")?.takeIf { it.isNotBlank() }
+            ?: (if (original) session.optString("title") else "").ifBlank { episode?.title ?: status.text.toString() }
+        val subtitle = if (local?.show != null) "T${local.season}E${local.number}" else episode?.title?.takeUnless { it == title }
+        val genres = card?.optJSONArray("genres")
+        val facts = listOfNotNull(
+            card?.optInt("year")?.takeIf { it > 0 }?.toString(),
+            card?.optInt("runtimeMinutes")?.takeIf { it > 0 }?.let { "$it min" },
+            card?.optDouble("imdbRating")?.takeIf { it > 0 }?.let { "IMDb $it" },
+            (local?.quality ?: prepared?.data?.optInt("resolution"))?.takeIf { it > 0 }?.let { "${it}p" },
+            if (local != null) "Offline" else active.takeIf { it > 0 }?.let { "Fonte $it" },
+            genres?.let { (0 until it.length()).joinToString(" · ") { i -> genres.getString(i) } }
+        ).joinToString(" · ")
+        present(detailsPanel(title, facts, subtitle, card?.optString("synopsis")?.takeUnless { it == "null" }))
+    }
+
     private fun playbackOptions() {
-        val player = controls.prepared ?: return
+        val player = controls.prepared
         if (replacing || restoring) return
         val options = mutableListOf<Pair<String, () -> Unit>>()
-        if (successor != null) options.add("Próximo episódio" to { play(titleId, successor) })
-        if (controls.player != null) player.trackOptions(options, ::report)
-        if (choices.size > 1) options.add("Fonte $active · Trocar" to ::chooseSource)
+        val code = receiverCode
+        if (code != null) options.add("Controles conectados · TV $code" to ::disconnect)
+        if (player != null && successor != null) options.add("Próximo episódio" to { play(titleId, successor) })
+        if (player != null && choices.size > 1) options.add("Fonte $active · Trocar" to ::chooseSource)
         val data = prepared?.data
-        val qualities = data?.optJSONArray("qualities")
+        val qualities = if (player == null) null else data?.optJSONArray("qualities")
         if (qualities != null) for (index in 0 until qualities.length()) {
             val value = qualities.optInt(index)
-            if (value > 0 && value != data.optInt("resolution"))
+            if (value > 0 && value != data?.optInt("resolution"))
                 options.add("Qualidade · ${value}p" to { resolve(titleId, 0, value) })
         }
-        if (options.isEmpty()) return Toast.makeText(this, "Sem outras opções nesta fonte.", Toast.LENGTH_SHORT).show()
+        if (options.isEmpty()) {
+            val message = if (session.optBoolean("target")) "TV sem conexão com os controles." else "Sem outras opções nesta fonte."
+            return Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        }
         AlertDialog.Builder(this).setTitle("Opções de reprodução")
             .setItems(options.map { it.first }.toTypedArray()) { _, index ->
                 if (controls.prepared === player && !replacing) options[index].second()
@@ -390,6 +438,7 @@ open class ViewingActivity : Activity() {
 
     private fun clearAccess() {
         connected = false
+        receiverCode = null
         pending.values.forEach { it.dismiss() }
         pending.clear()
         controllers.clear()
@@ -401,7 +450,7 @@ open class ViewingActivity : Activity() {
         when (frame.getString("type")) {
             "hosting" -> {
                 connected = true
-                access.text = "TV " + frame.getString("id").takeLast(4).uppercase() + " · Controles"
+                receiverCode = frame.getString("id").takeLast(4).uppercase()
                 report()
             }
             "request" -> {
@@ -436,7 +485,6 @@ open class ViewingActivity : Activity() {
             "left" -> { pending.remove(id)?.dismiss(); controllers.remove(id) }
             "closed" -> {
                 clearAccess()
-                access.text = "Sem conexão"
                 if (!frame.optBoolean("revoked")) main.postDelayed(::connect, 3000)
             }
             else -> if (!replacing) controls.receive(frame)
@@ -544,6 +592,7 @@ open class ViewingActivity : Activity() {
                 retries.retire(previous)
             }
         }
+        sidebar?.dismiss()
         titleId = id
         chrome?.reset()
         filmTitle = if (item == null && isTelevision()) {
@@ -915,6 +964,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        sidebar?.dismiss()
         nextEpisode.clear()
         monitoring?.close()
         ++generation
