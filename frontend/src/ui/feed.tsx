@@ -340,6 +340,8 @@ function Results({
 
 type SocialPageProps = {
   title: ReactNode
+  /** Artwork alongside the title and its lead. */
+  poster?: ReactNode
   /** One line under the title. */
   lead?: ReactNode
   /** The screen one step up: a Perfil, Amigos. */
@@ -355,6 +357,7 @@ type SocialPageProps = {
 
 export function SocialPage({
   title,
+  poster,
   lead,
   back,
   busy = false,
@@ -386,15 +389,27 @@ export function SocialPage({
               {back.label}
             </AppLink>
           )}
-          {head === undefined && (
-            <div className="flex items-start justify-between gap-3">
-              <h1 className="min-w-0 text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">
-                {title}
-              </h1>
-              {aside}
+          {poster ? (
+            <div className="flex items-center gap-4">
+              {poster}
+              <div className="flex min-w-0 flex-col gap-2">
+                <h1 className="text-title-l text-balance wrap-anywhere font-stretch-condensed">
+                  {title}
+                </h1>
+                {lead}
+              </div>
             </div>
+          ) : (
+            head === undefined && (
+              <div className="flex items-start justify-between gap-3">
+                <h1 className="min-w-0 text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">
+                  {title}
+                </h1>
+                {aside}
+              </div>
+            )
           )}
-          {lead && (
+          {!poster && lead && (
             <div className="text-body-m text-pretty text-fg-2">{lead}</div>
           )}
           {busy && <p className="sr-only">Carregando…</p>}

@@ -31,8 +31,13 @@ const donasOf = (project: string) =>
       }
 
 /** Her public watch, once: a retry finds it there. */
-const writeEntry = (slug: string) =>
-  writeWatch(slug, { film: 'tt9000101', rating: 9, text: 'O farol no fim.' })
+const review =
+  'A luz do farol demora a aparecer. '.repeat(25) + '\n\nValeu esperar.'
+const writeEntry = (slug: string, withReview: boolean) =>
+  writeWatch(slug, {
+    film: 'tt9000101',
+    ...(withReview && { rating: 9, text: review }),
+  })
 
 /** The Lista's pair, apart from the entry's: the two tests run at once,
  * and a Dona's first login makes her Conta. */
@@ -83,7 +88,7 @@ async function postComment(page: Page, text: string) {
   await expect(notice(page)).toContainText('Comentário publicado.')
 }
 
-test('one Conta hearts and comments on another’s watch, which she removes', async ({
+test('one Conta hearts and comments on another’s watch, which she removes @layout', async ({
   page,
   browser,
 }, info) => {
@@ -97,7 +102,8 @@ test('one Conta hearts and comments on another’s watch, which she removes', as
   try {
     // B's first login makes her Conta, and so her Perfil.
     await loginAs(bPage, b.email)
-    await writeEntry(b.slug)
+    const withReview = info.project.name === 'desktop'
+    await writeEntry(b.slug, withReview)
     await loginAs(page, a.email)
     await page.goto(`/u/${b.slug}`)
     await page.getByRole('link', { name: 'O Farol de Areia (2012)' }).click()
@@ -105,16 +111,29 @@ test('one Conta hearts and comments on another’s watch, which she removes', as
     await expect(page).toHaveURL(new RegExp(`/u/${b.slug}/historico/[^/?]+$`))
     const path = new URL(page.url()).pathname
 
-    const heart = page.getByRole('button', { name: /^Curtir · 0 curtidas/ })
+    if (withReview) {
+      await expect(page.getByText('Valeu esperar.')).toBeVisible()
+      await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
+    } else {
+      await expect(page.getByRole('article')).toHaveCount(0)
+      await expect(page.getByLabel(/^nota .* de 10/)).toHaveCount(0)
+    }
+    const heart = page.getByRole('button', { name: /^Curtir 0 curtidas/ })
+    await expect(heart).toHaveAttribute('aria-pressed', 'false')
     await heart.click()
-    await expect(
-      page.getByRole('button', { name: /^Curtiu · 1 curtida/ }),
-    ).toHaveAttribute('aria-pressed', 'true')
+    const liked = page.getByRole('button', { name: /^Curtiu 1 curtida/ })
+    await expect(liked).toHaveAttribute('aria-pressed', 'true')
 
-    const comment = `Que farol! (${info.project.name})`
+    const field = page.getByLabel('Seu comentário')
+    const height = () => field.evaluate((area) => area.clientHeight)
+    const initial = await height()
+    const comment = `Que farol! (${info.project.name})\nQue final!\nAdorei.`
+    await field.fill(comment)
+    expect(await height()).toBeGreaterThan(initial)
     await postComment(page, comment)
     await expect(page.getByText(comment)).toBeVisible()
     await expect(page.getByLabel('Seu comentário')).toHaveValue('')
+    expect(await height()).toBe(initial)
     await snap(page, info, 'reactions-commented')
 
     // A visitor reads them, with the way in and no form.
@@ -128,6 +147,9 @@ test('one Conta hearts and comments on another’s watch, which she removes', as
     ).toBeVisible()
     await expect(anonymous.getByLabel('Seu comentário')).toHaveCount(0)
     await snap(anonymous, info, 'reactions-visitor')
+
+    await liked.click()
+    await expect(heart).toHaveAttribute('aria-pressed', 'false')
 
     // B removes A's comment on her entry.
     await bPage.goto(path)

@@ -15,6 +15,7 @@ import { Poster } from './ds/poster'
 // `/u/<handle>/historico/<id>` (#602, map #459, #1743; on the design system in #993): one watch of her Histórico, open to
 // whoever sees her Perfil. The way back to her Perfil ("Histórico de Ana"), the film (its poster and title open its page for
 // whoever is logged in, #1039), the day, the Nota and what she thought (a Spoiler folded), then its Curtidas and comments.
+// Since #1978 the header is a small poster beside the title, the day and the Nota, and the Resenha follows it at once.
 // Her own private watch shows to her alone, with nothing to heart or comment; an Oculto one, to her and the admins with the
 // notice.
 
@@ -45,6 +46,7 @@ export function HistoryWatchScreen({
 }) {
   return (
     <SocialPage
+      poster={<EntryCover watch={watch} cover={cover} linked={linked} />}
       title={<EntryTitle watch={watch} linked={linked} />}
       lead={<WatchMeta watch={watch} />}
       back={{
@@ -52,20 +54,27 @@ export function HistoryWatchScreen({
         label: `${PROFILE.entry.of} ${author.name}`,
       }}
     >
-      {cover && <EntryCover watch={watch} cover={cover} linked={linked} />}
-      <article className="flex flex-col gap-4">
-        {watch.hidden && (
-          <Notice tone="alert">
-            {REACTIONS.hidden(shortDate(watch.hidden.on), watch.hidden.reason)}
-          </Notice>
-        )}
-        {watch.visibility === 'private' && (
-          <Notice>{PROFILE.entry.private}</Notice>
-        )}
-        <WatchText watch={watch} />
-      </article>
+      {(watch.hidden ||
+        watch.visibility === 'private' ||
+        watch.text !== null) && (
+        <article className="flex flex-col gap-4">
+          {watch.hidden && (
+            <Notice tone="alert">
+              {REACTIONS.hidden(
+                shortDate(watch.hidden.on),
+                watch.hidden.reason,
+              )}
+            </Notice>
+          )}
+          {watch.visibility === 'private' && (
+            <Notice>{PROFILE.entry.private}</Notice>
+          )}
+          <WatchText watch={watch} />
+        </article>
+      )}
       {reactions && (
         <Reactions
+          compact
           data={reactions}
           back={watchPagePath(author.handle, watch)}
           answer={answer}
@@ -90,7 +99,7 @@ function EntryTitle({
   return (
     <a
       href={filmPath(watch.film)}
-      className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+      className="rounded-sm text-fg no-underline underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-brand-ink"
     >
       {watch.title}
     </a>
@@ -104,28 +113,28 @@ function EntryCover({
   linked,
 }: {
   watch: HistoryItem
-  cover: string
+  cover: string | null
   linked: boolean
 }) {
-  if (!linked)
-    return (
-      <Poster
-        src={cover}
-        title={watch.title}
-        sizes="160px"
-        priority
-        className="w-28 min-[560px]:w-40"
-      />
-    )
+  const poster = (
+    <Poster
+      src={cover}
+      title={watch.title}
+      sizes="72px"
+      priority
+      className="w-18 shrink-0"
+    />
+  )
+  if (!linked) return poster
   return (
-    // The title above is the link a screen reader hears.
+    // The title beside it is the link a screen reader hears.
     <a
       href={filmPath(watch.film)}
       tabIndex={-1}
       aria-hidden="true"
-      className="block w-28 min-[560px]:w-40"
+      className="shrink-0"
     >
-      <Poster src={cover} title={watch.title} sizes="160px" priority />
+      {poster}
     </a>
   )
 }
