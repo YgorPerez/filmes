@@ -76,6 +76,11 @@ export const TOKENS = {
     'error',
     'ok',
     'scrim',
+    'subtitle-white',
+    'subtitle-yellow',
+    'subtitle-cyan',
+    'subtitle-green',
+    'subtitle-edge',
   ],
   text: [
     'shelf',
