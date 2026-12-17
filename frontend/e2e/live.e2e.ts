@@ -613,9 +613,10 @@ test('the phone starts a shelf film, the TV keeps playing on disconnect and its 
     const last = (await persisted())!
     await page.reload()
     await snap(page, info, 'after-continue')
+    // The Finder's row (#2027): the card says the title and how much she saw.
     const link = page
       .getByRole('region', { name: 'Continuar assistindo' })
-      .getByRole('link', { name: selected.title + ' · ' + clockText(last) })
+      .getByRole('link', { name: selected.title })
     await link.click()
     await page
       .getByRole('button', { name: 'Continuar de ' + clockText(last) })

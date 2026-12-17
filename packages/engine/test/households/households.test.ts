@@ -75,6 +75,7 @@ import {
   restoreGroup,
   playbackPositions,
   tvShelves,
+  unfinishedFilms,
   tvSession,
   tvTonight,
   tvWatched,
@@ -1223,6 +1224,29 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
   })
   await f.ok(dismissPlayback(token, 'iara', VILA))
   expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
+})
+
+test("the web home's Continuar assistindo is the TV's: the same titles, with the length she played, Remover and her series", async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const play = (id: string, position: number) =>
+    tvPosition(token, ['bruno'], id, position, [0], '', 'bruno', 6_000_000)
+  await f.ok(play(film, 2_400_000))
+  await f.ok(play('tt9000302', 60_000))
+  await f.ok(play('tt9000303', 3_000_000))
+  await f.ok(dismissPlayback(token, 'bruno', 'tt9000303'))
+  await f.ok(
+    markEpisodes({ person: 'bruno', show: VILA, episodes: ['tt9050711'] }),
+  )
+  const tv = (await f.ok(tvShelves(token, 'bruno'))).unfinished
+  const web = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
+  // The TV's carry the backdrop besides.
+  expect(tv).toMatchObject(web)
+  expect(web).toMatchObject([
+    { id: 'tt9000303', position: 3_000_000, dismissed: true },
+    { id: 'tt9000302', position: 60_000, lengthMs: 6_000_000 },
+    { id: film, position: 2_400_000, lengthMs: 6_000_000, year: 2017 },
+    { id: VILA, kind: 'show', episode: { code: 'T1E2' } },
+  ])
 })
 
 test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {

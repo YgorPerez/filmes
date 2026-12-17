@@ -1,4 +1,3 @@
-import { resumeLabel } from '@filmes/finder/live'
 import { AppLink } from './ds/button'
 import { setupSkipSubmit } from '#/content/people-mutations'
 import {
@@ -53,6 +52,8 @@ import { ROW_MAX, shelfPath } from '#/content/paths'
 import { PosterCard, PosterCardSkeleton, ShelfRowSkeleton } from './ds/poster'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
+import type { HomeFilm } from './ds/finder-home'
+import { homeRows } from '@filmes/finder/home'
 import { LinkList } from './ds/fold-row'
 import { TAB_LANDINGS } from './dates'
 import { useInstallPath } from './page-pending'
@@ -69,6 +70,12 @@ const { ShelfRow, ShelfItem } = import.meta.env.SSR
         default: (await import('./ds/shelf-row')).ShelfItem,
       })),
     }
+
+const ContinueRow = import.meta.env.SSR
+  ? (await import('./ds/continue-row')).ContinueRow
+  : lazy(async () => ({
+      default: (await import('./ds/continue-row')).ContinueRow,
+    }))
 
 const InstallInvite = lazy(async () => ({
   default: (await import('./install-sheet')).InstallInvite,
@@ -1413,12 +1420,8 @@ function LatestOrNone({ home }: { home: HomeData }) {
 }
 
 type HomeProps = {
-  unfinished?: readonly {
-    id: string
-    title: string
-    position: number
-    episode?: { episode: string; code: string }
-  }[]
+  /** Her titles in progress, as the Finder lists them (#2027). */
+  unfinished?: readonly HomeFilm[]
   home: HomeData
   fractions?: Record<string, number>
   shelves?: Promise<HomeShelves> | HomeShelves
@@ -1435,17 +1438,31 @@ type HomeProps = {
   toTell?: string
 }
 
+/** The home's list of her shows under the Finder's row of the Continuar
+ * assistindo name (#2027): one heading per name on the page. */
+const OWN_SHOWS = 'Suas séries'
+
 function HomeShows({
   shows,
   showDone,
+  unfinished = [],
 }: {
   shows: ShowsView | null
   showDone?: ShowDone
+  /** With the Finder's Continuar assistindo above, the list takes a name
+   * of its own. */
+  unfinished?: HomeProps['unfinished']
 }) {
+  const under = homeRows({ shelves: [], unfinished }).length > 0
   if (!shows || (shows.watching.length === 0 && !showDone)) return null
   return (
     <Suspense fallback={null}>
-      <ShowProgress shows={shows} where="inicio" done={showDone} />
+      <ShowProgress
+        shows={shows}
+        where="inicio"
+        done={showDone}
+        title={under ? OWN_SHOWS : undefined}
+      />
     </Suspense>
   )
 }
@@ -1459,29 +1476,20 @@ function HomeInstallInvite() {
   )
 }
 
+/** A card's page: a series' at the episode to watch. */
+const continueHref = (film: HomeFilm) =>
+  film.kind === 'show'
+    ? titlePath(film.id, 'show') +
+      (film.episode?.episode ? '#' + film.episode.episode : '')
+    : filmPath(film.id)
+
+/** Continuar assistindo, the Finder's row (#2027). */
 function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
   if (!unfinished.length) return null
   return (
-    <section aria-labelledby="continuar-filmes" className="flex flex-col gap-3">
-      <h2 id="continuar-filmes" className="text-title-m">
-        Continuar assistindo
-      </h2>
-      <div className="flex flex-wrap gap-3">
-        {unfinished.map((film) => (
-          <AppLink
-            key={film.id}
-            href={
-              film.episode
-                ? titlePath(film.id, 'show') + '#' + film.episode.episode
-                : filmPath(film.id)
-            }
-            className={buttonClass({ variant: 'secondary' })}
-          >
-            {resumeLabel(film)}
-          </AppLink>
-        ))}
-      </div>
-    </section>
+    <Suspense fallback={null}>
+      <ContinueRow unfinished={unfinished} href={continueHref} />
+    </Suspense>
   )
 }
 
@@ -1501,7 +1509,9 @@ export function Home({
 }: HomeProps) {
   const setup = home.setup
   const continuing = <ContinueWatching unfinished={unfinished} />
-  const showRow = <HomeShows shows={shows} showDone={showDone} />
+  const showRow = (
+    <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
+  )
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
     return (

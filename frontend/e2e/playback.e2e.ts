@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { Locator, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import {
   createHousehold,
   editSessionAttendees,
@@ -1321,10 +1321,37 @@ async function playEpisode(page: Page) {
   return video
 }
 
+/** Saves Bruno's position in Estação Norte T2E1 through the browser's API. */
+async function saveEpisodePosition(
+  page: Page,
+  context: BrowserContext,
+  position: number,
+) {
+  const origin = new URL(page.url()).origin
+  const episode = {
+    household: 'casa-do-bruno',
+    person: 'bruno',
+    film: 'tt9050703',
+    season: 2,
+    episode: 1,
+    episodeId: 'tt9050733',
+  }
+  const post = (data: object) =>
+    context.request.post(origin + '/api/tv/posicao', {
+      headers: { origin },
+      data,
+    })
+  const { revisions } = await (await post(episode)).json()
+  expect((await post({ ...episode, position, revisions })).ok()).toBe(true)
+}
+
 test('the home shelf resumes the same episode at the confirmed seek', async ({
   page,
+  context,
 }, info) => {
   await loginAsBruno(page)
+  // Start away from 0:23, so a retry over the same data seeks there again.
+  await saveEpisodePosition(page, context, 5000)
   const video = await playEpisode(page)
   const failed = page.waitForEvent(
     'requestfailed',
@@ -1358,7 +1385,11 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   expect(reply.request().postDataJSON()).toEqual(interrupted)
   await page.goto('/')
   await snap(page, info, 'resume-home')
-  const resume = page.getByRole('link', { name: /Estação Norte · T2E1 · 0:23/ })
+  // The Finder's card in Continuar assistindo (#2027) opens the series at
+  // the episode, which resumes at the saved seek.
+  const resume = page
+    .getByRole('region', { name: 'Continuar assistindo' })
+    .getByRole('link', { name: /^Estação Norte \(\d{4}\), T2E1,/ })
   await resume.click()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
