@@ -493,7 +493,11 @@ async function filmPlayback(
     playbackPosition: household
       ? {
           household,
-          position: saved?.household === household ? saved.position : 0,
+          // Removed from Continuar assistindo, it plays from the start.
+          position:
+            saved?.household === household && !saved.dismissed
+              ? saved.position
+              : 0,
           profile,
         }
       : undefined,

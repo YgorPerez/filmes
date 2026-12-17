@@ -7,6 +7,7 @@ import { forgetSubtitles } from '../../server/subtitles/index'
 import { forgetLocal } from '../../server/subtitles/local'
 import { forgetSync } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
+import * as engines from './engine'
 import {
   tvOrigin,
   tvCasa,
@@ -194,6 +195,30 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await watched.json()).toEqual({ film, watched: '2026-11-20' })
   expect((await post('assistida', report)).ok).toBe(true)
   expect(await read()).toEqual(saved)
+})
+
+test('Finder playback: her signed-in browser removes a film from Continuar assistindo, the page plays it from the start and playing brings it back', async () => {
+  const film = 'tt9000102'
+  const target = { household: tvCasa, film }
+  const { post, engine } = personalPlayback(useFixture(), target)
+  const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  onTestFinished(() => app.mockRestore())
+  sources({ ...direct, film })
+  const pause = { person: 'bruno', position: 15000, revisions: [0] }
+  expect((await post('posicao', pause)).ok).toBe(true)
+  const remove = { person: 'bruno' }
+  const origin = 'https://other.example'
+  expect((await post('remover', remove, { origin })).status).toBe(403)
+  expect((await post('remover', { person: 'iara' })).ok).toBe(false)
+  expect((await post('remover', remove)).ok).toBe(true)
+  const read = async () => (await post('posicao', remove)).json()
+  expect(await read()).toMatchObject({ position: 0, revisions: [1] })
+  expect(await appFilmPage(film, tvOwner)).toMatchObject({
+    viewer: { playbackPosition: { household: tvCasa, position: 0 } },
+  })
+  const again = { ...pause, position: 4000, revisions: [1] }
+  expect((await post('posicao', again)).ok).toBe(true)
+  expect(await read()).toMatchObject({ position: 4000 })
 })
 
 test('Finder playback: an ambiguous episode number cannot mark either episode', async () => {

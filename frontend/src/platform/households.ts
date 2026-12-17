@@ -2533,7 +2533,8 @@ const personalAction = (action: string) =>
   action === 'resolver' ||
   action === 'legendas' ||
   action === 'posicao' ||
-  action === 'assistida'
+  action === 'assistida' ||
+  action === 'remover'
 
 function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   return (
@@ -2710,6 +2711,7 @@ async function personalPlayback(
     : undefined
   if (play) return play(engine, null, body, owner)
   const target = playbackTarget(body)
+  if (action === 'remover') return personalDismiss(engine, target, body, owner)
   if (!target || !(await personalSource(engine, owner, target, body)))
     return invalid()
   const { season, episode, viewers, day } = body
@@ -2719,6 +2721,22 @@ async function personalPlayback(
       ? watchEpisode(engine, body, owner, target)
       : personalWatch(engine, household, film, owner, viewers, day)
   return reportPosition(engine, { household }, body, owner)
+}
+
+/** Remover de Continuar assistindo from her own browser (#2030): the
+ * APK's removal, so the TV's row drops the title too. Needs no source. */
+async function personalDismiss(
+  engine: Engine,
+  target: ReturnType<typeof playbackTarget>,
+  { person }: Record<string, unknown>,
+  owner: Owner,
+) {
+  if (!target || (person !== undefined && typeof person !== 'string'))
+    return invalid()
+  const { household, film } = target
+  const who = person ?? owner.person
+  const dismiss = dismissPlayback({ household }, who, film)
+  return result(await engine.run(dismiss, { owner: owner.person }))
 }
 
 const validCheckpoint = (id: unknown): id is string | undefined =>

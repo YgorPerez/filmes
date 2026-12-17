@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ContinueRow } from './continue-row'
 import type { HomeFilm } from './finder-home'
 
@@ -52,6 +52,7 @@ const meta = {
   parameters: { axe: true, tapTargets: true },
   args: {
     unfinished,
+    onRemove: fn(async () => true),
     href: (film: HomeFilm) =>
       (film.kind === 'show' ? '/serie/' : '/filme/') +
       film.id +
@@ -112,5 +113,81 @@ export const Nothing: Story = {
         name: 'Continuar assistindo',
       }),
     ).toBeNull()
+  },
+}
+
+/** Remover de Continuar assistindo (#2030): the ⋯ of a card opens its one
+ * choice, which takes the card out of the row in place. */
+export const Remove: Story = {
+  play: async ({ args, canvasElement }) => {
+    const row = within(canvasElement).getByRole('region', {
+      name: 'Continuar assistindo',
+    })
+    await userEvent.click(
+      within(row).getByRole('button', { name: 'Opções: Cidade de Deus' }),
+    )
+    await userEvent.click(
+      within(row).getByRole('button', {
+        name: 'Remover de Continuar assistindo',
+      }),
+    )
+    await expect(args.onRemove).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'tt0317248' }),
+    )
+    await waitFor(() =>
+      expect(
+        within(row)
+          .getAllByRole('link')
+          .map((l) => l.getAttribute('aria-label')),
+      ).toEqual(['Vila Serena (2019), T2E5, continuar assistindo']),
+    )
+  },
+}
+
+/** By keyboard: Enter opens the ⋯, Escape closes it on its button. */
+export const KeyboardMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole('region', {
+      name: 'Continuar assistindo',
+    })
+    const more = within(row).getByRole('button', {
+      name: 'Opções: Vila Serena',
+    })
+    more.focus()
+    await userEvent.keyboard('{Enter}')
+    const remove = within(row).getByRole('button', {
+      name: 'Remover de Continuar assistindo',
+    })
+    await expect(remove).toBeVisible()
+    remove.focus()
+    await userEvent.keyboard('{Escape}')
+    await expect(more).toHaveFocus()
+    await expect(
+      within(row).queryByRole('button', {
+        name: 'Remover de Continuar assistindo',
+      }),
+    ).toBeNull()
+  },
+}
+
+/** The removal failed: the card stays and the row says so. */
+export const RemoveFails: Story = {
+  args: { onRemove: fn(async () => false) },
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole('region', {
+      name: 'Continuar assistindo',
+    })
+    await userEvent.click(
+      within(row).getByRole('button', { name: 'Opções: Cidade de Deus' }),
+    )
+    await userEvent.click(
+      within(row).getByRole('button', {
+        name: 'Remover de Continuar assistindo',
+      }),
+    )
+    await expect(
+      await within(canvasElement).findByRole('alert'),
+    ).toHaveTextContent('Não foi possível remover. Tente novamente.')
+    await expect(within(row).getAllByRole('link')).toHaveLength(2)
   },
 }
