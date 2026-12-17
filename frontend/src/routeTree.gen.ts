@@ -15,6 +15,7 @@ import { Route as CreditosRouteImport } from './routes/creditos'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as ExemploRouteImport } from './routes/exemplo'
 import { Route as ExplorarRouteImport } from './routes/explorar'
+import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
 import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as PerfisRouteImport } from './routes/perfis'
@@ -25,7 +26,6 @@ import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
-import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamentos'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
@@ -148,6 +148,11 @@ const ExplorarRoute = ExplorarRouteImport.update({
   path: '/explorar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LancamentosRoute = LancamentosRouteImport.update({
+  id: '/lancamentos',
+  path: '/lancamentos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
   id: '/meus-dados.zip',
   path: '/meus-dados.zip',
@@ -196,11 +201,6 @@ const OwnerDicaRoute = OwnerDicaRouteImport.update({
 const OwnerFeedRoute = OwnerFeedRouteImport.update({
   id: '/feed',
   path: '/feed',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerLancamentosRoute = OwnerLancamentosRouteImport.update({
-  id: '/lancamentos',
-  path: '/lancamentos',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
@@ -695,6 +695,7 @@ export interface FileRoutesByFullPath {
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
   '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
@@ -704,7 +705,6 @@ export interface FileRoutesByFullPath {
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
-  '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
@@ -804,6 +804,7 @@ export interface FileRoutesByTo {
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
   '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/perfis': typeof PerfisRoute
   '/reivindicar': typeof ReivindicarRoute
@@ -812,7 +813,6 @@ export interface FileRoutesByTo {
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
-  '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
@@ -915,6 +915,7 @@ export interface FileRoutesById {
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
   '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
@@ -924,7 +925,6 @@ export interface FileRoutesById {
   '/_owner/chegou': typeof OwnerChegouRoute
   '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/feed': typeof OwnerFeedRoute
-  '/_owner/lancamentos': typeof OwnerLancamentosRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
@@ -1028,6 +1028,7 @@ export interface FileRouteTypes {
     | '/entrar'
     | '/exemplo'
     | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
     | '/participar'
     | '/perfis'
@@ -1037,7 +1038,6 @@ export interface FileRouteTypes {
     | '/chegou'
     | '/dica'
     | '/feed'
-    | '/lancamentos'
     | '/operacoes'
     | '/tv'
     | '/voce'
@@ -1137,6 +1137,7 @@ export interface FileRouteTypes {
     | '/entrar'
     | '/exemplo'
     | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
     | '/perfis'
     | '/reivindicar'
@@ -1145,7 +1146,6 @@ export interface FileRouteTypes {
     | '/chegou'
     | '/dica'
     | '/feed'
-    | '/lancamentos'
     | '/operacoes'
     | '/tv'
     | '/voce'
@@ -1247,6 +1247,7 @@ export interface FileRouteTypes {
     | '/entrar'
     | '/exemplo'
     | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
     | '/participar'
     | '/perfis'
@@ -1256,7 +1257,6 @@ export interface FileRouteTypes {
     | '/_owner/chegou'
     | '/_owner/dica'
     | '/_owner/feed'
-    | '/_owner/lancamentos'
     | '/_owner/operacoes'
     | '/_owner/tv'
     | '/_owner/voce'
@@ -1359,6 +1359,7 @@ export interface RootRouteChildren {
   EntrarRoute: typeof EntrarRoute
   ExemploRoute: typeof ExemploRoute
   ExplorarRoute: typeof ExplorarRoute
+  LancamentosRoute: typeof LancamentosRoute
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
   PerfisRoute: typeof PerfisRoute
@@ -1456,6 +1457,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExplorarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/lancamentos': {
+      id: '/lancamentos'
+      path: '/lancamentos'
+      fullPath: '/lancamentos'
+      preLoaderRoute: typeof LancamentosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/meus-dados.zip': {
       id: '/meus-dados.zip'
       path: '/meus-dados.zip'
@@ -1524,13 +1532,6 @@ declare module '@tanstack/react-router' {
       path: '/feed'
       fullPath: '/feed'
       preLoaderRoute: typeof OwnerFeedRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/lancamentos': {
-      id: '/_owner/lancamentos'
-      path: '/lancamentos'
-      fullPath: '/lancamentos'
-      preLoaderRoute: typeof OwnerLancamentosRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/operacoes': {
@@ -2184,7 +2185,6 @@ interface OwnerRouteChildren {
   OwnerChegouRoute: typeof OwnerChegouRoute
   OwnerDicaRoute: typeof OwnerDicaRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
-  OwnerLancamentosRoute: typeof OwnerLancamentosRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
@@ -2233,7 +2233,6 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerChegouRoute: OwnerChegouRoute,
   OwnerDicaRoute: OwnerDicaRoute,
   OwnerFeedRoute: OwnerFeedRoute,
-  OwnerLancamentosRoute: OwnerLancamentosRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
@@ -2311,6 +2310,7 @@ const rootRouteChildren: RootRouteChildren = {
   EntrarRoute: EntrarRoute,
   ExemploRoute: ExemploRoute,
   ExplorarRoute: ExplorarRoute,
+  LancamentosRoute: LancamentosRoute,
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
   PerfisRoute: PerfisRoute,
