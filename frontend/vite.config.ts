@@ -166,7 +166,7 @@ export default defineConfig({
                 },
                 {
                   name: 'explore',
-                  test: /\/routes\/_owner\/explorar\.tsx\?/,
+                  test: /\/routes\/explorar\.tsx\?/,
                   priority: 5,
                   includeDependenciesRecursively: true,
                 },
