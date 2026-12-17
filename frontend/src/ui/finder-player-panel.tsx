@@ -149,6 +149,51 @@ function useSheetTop(sheet: boolean) {
 const SIDE =
   'absolute inset-y-0 right-0 left-auto z-20 h-full max-w-80 border-l'
 
+/** Fechar takes the focus as the panel opens; a menu then moves it to its
+ * row. One function, so React calls it only as the button arrives. */
+const focusOnOpen = (button: HTMLButtonElement | null) =>
+  button?.focus({ preventScroll: true })
+
+/** The frame's top: the way back from a submenu, the heading and Fechar. */
+function FrameHead({
+  heading,
+  title,
+  onClose,
+  onBack,
+}: {
+  heading: string
+  title: string
+  onClose: () => void
+  onBack?: () => void
+}) {
+  return (
+    <div className="flex items-center gap-1">
+      {onBack && (
+        <button
+          type="button"
+          aria-label="Voltar ao menu"
+          onClick={onBack}
+          className={round + ' -ml-2'}
+        >
+          <Icon name="back" size={20} />
+        </button>
+      )}
+      <h2 id={heading} className="flex-1 text-title-m">
+        {title}
+      </h2>
+      <button
+        type="button"
+        ref={focusOnOpen}
+        aria-label="Fechar"
+        onClick={onClose}
+        className={round}
+      >
+        <InlineIcon name="close" className="size-5" />
+      </button>
+    </div>
+  )
+}
+
 /** The side panel's frame: a dialog at the right of the picture with its
  * heading, the way back when it shows a submenu (`onBack`), and Fechar. */
 export function PanelFrame({
@@ -187,30 +232,12 @@ export function PanelFrame({
         (sheet ? 'finder-player-sheet' : SIDE)
       }
     >
-      <div className="flex items-center gap-1">
-        {onBack && (
-          <button
-            type="button"
-            aria-label="Voltar ao menu"
-            onClick={onBack}
-            className={round + ' -ml-2'}
-          >
-            <Icon name="back" size={20} />
-          </button>
-        )}
-        <h2 id={heading} className="flex-1 text-title-m">
-          {title}
-        </h2>
-        <button
-          type="button"
-          autoFocus
-          aria-label="Fechar"
-          onClick={onClose}
-          className={round}
-        >
-          <InlineIcon name="close" className="size-5" />
-        </button>
-      </div>
+      <FrameHead
+        heading={heading}
+        title={title}
+        onClose={onClose}
+        onBack={onBack}
+      />
       {children}
     </dialog>
   )
