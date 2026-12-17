@@ -126,15 +126,17 @@ describe('accounts', () => {
       onTestFinished(() => engine.dispose())
       const identity = google(`g-${email}`, email)
 
-      const [one, two] = await Promise.all([
-        engine.run(signIn(identity)),
-        engine.run(signIn(identity)),
-      ])
+      const login = async () => {
+        const outcome = await engine.run(signIn(identity))
+        if (outcome.exitCode !== 0 || outcome.output.kind !== 'account')
+          throw new Error(`no account: ${JSON.stringify(outcome)}`)
+        return outcome.output
+      }
 
-      if (one.output.kind !== 'account' || two.output.kind !== 'account')
-        throw new Error(`no account: ${JSON.stringify([one, two])}`)
-      expect(two.output.account).toBe(one.output.account)
-      expect(two.output.login).toEqual(one.output.login)
+      const [one, two] = await Promise.all([login(), login()])
+
+      expect(two.account).toBe(one.account)
+      expect(two.login).toEqual(one.login)
     })
   })
 

@@ -1119,11 +1119,14 @@ const ownPerson = (account: Account, identity: GoogleIdentity) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const missing = () =>
-      Effect.map(store.read(personFile(account.person)), (file) => file === null)
+      Effect.map(
+        store.read(personFile(account.person)),
+        (file) => file === null,
+      )
     if (yield* missing())
       yield* createOwn(account.person, identity, account.email).pipe(
         Effect.catchIf(
-          (e) => e.code === 'person_exists',
+          (e) => e._tag === 'EngineError' && e.code === 'person_exists',
           (e) =>
             Effect.flatMap(missing(), (still) =>
               still ? Effect.fail(e) : Effect.void,
