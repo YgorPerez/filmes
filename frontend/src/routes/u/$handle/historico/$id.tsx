@@ -15,6 +15,7 @@ import {
   HistoryWatchSkeleton,
 } from '#/ui/history-watch-page'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { noindexHead } from '#/ui/route-head'
 
 // One watch of a Pessoa's Histórico (#1743, map #1740), with its Curtidas and comments (#602, map #459), by its id or by the
 // id of the Diário entry it was (#1744; the old `/u/<h>/diario/<id>` comes here), or one import day of it, `<kind>.<day>`
@@ -42,7 +43,7 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
         : null
     return { page, reactions }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  head: noindexHead,
   headers: () => PROFILE_HEADERS,
   notFoundComponent: EntryNotFound,
   pendingComponent: EntryPending,

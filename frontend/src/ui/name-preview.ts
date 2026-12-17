@@ -1,5 +1,5 @@
 import type { NameFilm, NamePage, NameRole } from '@filmes/engine'
-import type { CardImage } from './link-preview'
+import { linkPreview, type CardImage } from './link-preview'
 
 // The name page's link preview (#1996, map #1993): what WhatsApp shows of `/nome/<QID>`. Her photo from TMDB (her
 // initials without one), her name, her main role (the one with most films) and that role's three most-voted films,
@@ -112,3 +112,8 @@ export const namePreview = (
     },
   }
 }
+
+/** The page's tags (`linkPreview`), for its loader; `origin` is the
+ * site's. */
+export const namePreviewMeta = (origin: string, preview: NamePreview) =>
+  linkPreview({ origin, ...preview })

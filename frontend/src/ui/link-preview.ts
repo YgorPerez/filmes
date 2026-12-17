@@ -59,7 +59,7 @@ const cardPath = (card: CardImage) =>
   `${card.path}${card.path.includes('?') ? '&' : '?'}v=${cardVersion(card.shows)}`
 
 /** A `<meta>` of the router's `head`. */
-type Meta =
+export type Meta =
   | { readonly title: string }
   | { readonly name: string; readonly content: string }
   | { readonly property: string; readonly content: string }

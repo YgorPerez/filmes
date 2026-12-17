@@ -89,17 +89,26 @@ afterEach(() => {
 })
 afterAll(() => engine?.dispose())
 
-/** The page's tags, by `property` or `name`, as its `head` writes them
- * from what its loader read. */
-const tagsOf = (read: Awaited<ReturnType<typeof appNamePage>>) => {
-  const { meta } = (
-    NameRoute.options as unknown as {
-      head: (ctx: object) => { meta: Record<string, string>[] }
-    }
-  ).head({
-    match: { context: { origin: 'https://finder.example' } },
-    loaderData: read,
+// The page's loader reads the name through its server function; here it
+// is the visitor's read, straight.
+vi.mock('#/content/film-page', async (original) => ({
+  ...(await original<object>()),
+  readNamePage: async ({ data }: { data: string }) =>
+    (await import('./film-page')).appNamePage(data, null),
+}))
+
+/** The page's tags, by `property` or `name`, as its loader and `head`
+ * write them for a visitor. */
+const tagsOf = async (id: string) => {
+  const { loader, head } = NameRoute.options as unknown as {
+    loader: (ctx: object) => Promise<object>
+    head: (ctx: object) => { meta: Record<string, string>[] }
+  }
+  const loaderData = await loader({
+    params: { id },
+    context: { origin: 'https://finder.example' },
   })
+  const { meta } = head({ loaderData })
   return (key: string) =>
     meta.find((m) => m.property === key || m.name === key)?.content
 }
@@ -125,9 +134,7 @@ it('the name card is cached a minute with a stale v or a photo that did not come
 })
 
 it('the name card is a 1200×630 JPEG of her photo and films, cached a day at the page’s v', async () => {
-  const read = await appNamePage('Q9001902', null)
-  if (read === 'unknown' || read.page === null) throw new Error('no page')
-  const tag = tagsOf(read)
+  const tag = await tagsOf('Q9001902')
   const image = tag('og:image') ?? ''
   expect(image).toMatch(
     /^https:\/\/finder\.example\/cartao\/nome\/Q9001902\.jpg\?v=\w+$/,
