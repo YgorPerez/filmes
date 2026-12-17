@@ -361,9 +361,12 @@ export function finderClient(request: Request) {
       }
       return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
     },
-    async shelf(person: string) {
+    /** Her rows; in a group's home, `attendees` keeps them to the
+     * youngest child among them (#1957). */
+    async shelf(person: string, attendees?: readonly string[]) {
       const { shelves, unfinished } = (await request('prateleiras', {
         person,
+        ...(attendees && { attendees }),
       })) as {
         shelves: ShelfData[]
         unfinished?: ShelfData['unfinished']

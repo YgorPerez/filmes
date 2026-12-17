@@ -1029,6 +1029,19 @@ test('Finder: a child profile is "Infantil" and sees and plays only what her age
   const group = await f.ok(tvSession(token, ['bruno', 'teo']))
   expect(group.films.length).toBeGreaterThan(0)
   for (const film of group.films) expect(UP_TO_12).toContain(film.id)
+  // In the group's home, the chooser's rows and progress keep to Teo too.
+  const adult = await f.ok(tvShelves(token, 'bruno'))
+  const allOf = (rows: typeof adult) => [
+    ...rows.unfinished,
+    ...rows.shelves.flatMap((row) => row.films),
+  ]
+  expect(allOf(adult).some((film) => !UP_TO_12.has(film.id))).toBe(true)
+  const together = await f.ok(
+    tvShelves(token, 'bruno', undefined, ['bruno', 'teo']),
+  )
+  expect(allOf(together).length).toBeGreaterThan(0)
+  for (const film of allOf(together)) expect(UP_TO_12).toContain(film.id)
+  await refuses(f.run(tvShelves(token, 'bruno', undefined, ['bruno', 'vera'])))
   const plays = (people: string[], film: string) =>
     f.ok(childMayPlay(people, film))
   expect(await plays(['bruno'], 'tt9000401')).toBe(true)

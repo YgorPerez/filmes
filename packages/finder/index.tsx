@@ -1826,11 +1826,12 @@ function Finder() {
   )
 }
 /** A group's home (#1953): its recommendation is Para você, and the other
- * rows and the progress are the chooser's. */
+ * rows and the progress are the chooser's, within the youngest child's
+ * limit (#1957). */
 async function groupHome(attendees: string[], chooser: string) {
   const [group, own] = await Promise.all([
     client.group(attendees),
-    client.shelf(chooser).catch(() => null),
+    client.shelf(chooser, attendees).catch(() => null),
   ])
   if (!own) return group
   return {
