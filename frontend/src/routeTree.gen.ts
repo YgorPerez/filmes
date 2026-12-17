@@ -77,6 +77,7 @@ import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/no
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
 import { Route as CartaoFilmeChar123idChar125DotjpgRouteImport } from './routes/cartao/filme/{$id}[.]jpg'
+import { Route as CartaoNomeChar123idChar125DotjpgRouteImport } from './routes/cartao/nome/{$id}[.]jpg'
 import { Route as CartaoPerfilChar123handleChar125DotjpgRouteImport } from './routes/cartao/perfil/{$handle}[.]jpg'
 import { Route as CartaoSerieChar123idChar125DotjpgRouteImport } from './routes/cartao/serie/{$id}[.]jpg'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
@@ -459,6 +460,12 @@ const CartaoFilmeChar123idChar125DotjpgRoute =
     path: '/cartao/filme/{$id}.jpg',
     getParentRoute: () => rootRouteImport,
   } as any)
+const CartaoNomeChar123idChar125DotjpgRoute =
+  CartaoNomeChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/nome/{$id}.jpg',
+    path: '/cartao/nome/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const CartaoPerfilChar123handleChar125DotjpgRoute =
   CartaoPerfilChar123handleChar125DotjpgRouteImport.update({
     id: '/cartao/perfil/{$handle}.jpg',
@@ -715,6 +722,7 @@ export interface FileRoutesByFullPath {
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
   '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
@@ -819,6 +827,7 @@ export interface FileRoutesByTo {
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
   '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
@@ -926,6 +935,7 @@ export interface FileRoutesById {
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
   '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
@@ -1033,6 +1043,7 @@ export interface FileRouteTypes {
     | '/api/casa/$action'
     | '/api/tv/$action'
     | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
     | '/cartao/perfil/{$handle}.jpg'
     | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
@@ -1137,6 +1148,7 @@ export interface FileRouteTypes {
     | '/api/casa/$action'
     | '/api/tv/$action'
     | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
     | '/cartao/perfil/{$handle}.jpg'
     | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
@@ -1243,6 +1255,7 @@ export interface FileRouteTypes {
     | '/api/casa/$action'
     | '/api/tv/$action'
     | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
     | '/cartao/perfil/{$handle}.jpg'
     | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
@@ -1321,6 +1334,7 @@ export interface RootRouteChildren {
   ApiCasaActionRoute: typeof ApiCasaActionRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
   CartaoFilmeChar123idChar125DotjpgRoute: typeof CartaoFilmeChar123idChar125DotjpgRoute
+  CartaoNomeChar123idChar125DotjpgRoute: typeof CartaoNomeChar123idChar125DotjpgRoute
   CartaoPerfilChar123handleChar125DotjpgRoute: typeof CartaoPerfilChar123handleChar125DotjpgRoute
   CartaoSerieChar123idChar125DotjpgRoute: typeof CartaoSerieChar123idChar125DotjpgRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
@@ -1821,6 +1835,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CartaoFilmeChar123idChar125DotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cartao/nome/{$id}.jpg': {
+      id: '/cartao/nome/{$id}.jpg'
+      path: '/cartao/nome/{$id}.jpg'
+      fullPath: '/cartao/nome/{$id}.jpg'
+      preLoaderRoute: typeof CartaoNomeChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cartao/perfil/{$handle}.jpg': {
       id: '/cartao/perfil/{$handle}.jpg'
       path: '/cartao/perfil/{$handle}.jpg'
@@ -2238,6 +2259,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTvActionRoute: ApiTvActionRoute,
   CartaoFilmeChar123idChar125DotjpgRoute:
     CartaoFilmeChar123idChar125DotjpgRoute,
+  CartaoNomeChar123idChar125DotjpgRoute: CartaoNomeChar123idChar125DotjpgRoute,
   CartaoPerfilChar123handleChar125DotjpgRoute:
     CartaoPerfilChar123handleChar125DotjpgRoute,
   CartaoSerieChar123idChar125DotjpgRoute:

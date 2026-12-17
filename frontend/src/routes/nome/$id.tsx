@@ -3,6 +3,8 @@ import { TITLE_HEADERS, readNamePage } from '#/content/film-page'
 import { signInPath } from '#/content/paths'
 import { NameScreen, UnknownName } from '#/ui/film-view'
 import { pendingShape } from '#/ui/page-pending'
+import { namePreviewMeta } from '#/ui/name-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 import { OpenShell } from '#/ui/shell'
 
 // A director's, actor's or writer's page (#474), by the Wikidata id. An id
@@ -12,12 +14,14 @@ import { OpenShell } from '#/ui/shell'
 // and no Dono action; a Dono reads it in the app shell, as before. Never
 // indexed (`noindex`, in the head and the header).
 export const Route = createFileRoute('/nome/$id')({
-  loader: async ({ params }) => {
+  loader: async ({ params, context: { origin } }) => {
     const read = await readNamePage({ data: params.id })
     if (read === 'unknown') throw notFound()
-    return read
+    // Its link preview (#1996): only the Catálogo's part and TMDB's.
+    const meta = read.preview ? namePreviewMeta(origin, read.preview) : []
+    return { ...read, meta }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  head: noindexPreviewHead,
   headers: () => TITLE_HEADERS,
   notFoundComponent: NameNotFound,
   component: NameRoute,
