@@ -31,6 +31,11 @@ describe('person', () => {
         autoSkip: true,
         preferredAudioLanguage: 'ja',
         subtitleSize: 'large',
+        // The Aparência da legenda (#2045).
+        subtitleEdge: 'shadow',
+        subtitleBackground: 50,
+        subtitleFont: 'mono',
+        subtitlePosition: 'higher',
       }
       assert.equal(
         (
@@ -50,6 +55,7 @@ describe('person', () => {
         ...profile,
         autoplay: undefined,
         autoSkip: undefined,
+        subtitleEdge: undefined,
         subtitleSize: 'small',
       }
       await person(c, {

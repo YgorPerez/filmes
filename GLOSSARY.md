@@ -17,7 +17,10 @@ A figura da galeria do Finder que uma Pessoa escolhe em Perfil (#1951): um dos B
 A página de Você onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
 
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
-As preferências de uma Pessoa no Finder para o áudio original ou um idioma preferido e outro alternativo, as legendas (idioma, regra de exibição, tamanho e estilo), a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+As preferências de uma Pessoa no Finder para o áudio original ou um idioma preferido e outro alternativo, as legendas (idioma, regra de exibição e Aparência da legenda), a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+
+**Aparência da legenda** [subtitle appearance, `SubtitleAppearance`]:
+Como a legenda aparece para uma Pessoa, parte do Perfil de reprodução: tamanho em cinco passos, cor do texto, borda (contorno, sombra, relevo ou nenhuma), fundo de 0 a 100%, fonte e posição. Os prontos são Padrão (branca, média, contorno escuro com sombra suave e sem fundo), Grande e legível, Amarelo clássico e Com fundo; o resto é Personalizada. Vale na web, no celular e na TV, e se muda em Opções do player ou em Reprodução (#2045).
 
 **Dono** [owner, `owner`]:
 A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).

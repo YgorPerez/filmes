@@ -313,6 +313,10 @@ export const audioProfileInput = input({
   subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
   subtitleSize: 'legenda-tamanho',
   subtitleStyle: 'legenda-estilo',
+  subtitleEdge: 'legenda-borda',
+  subtitleBackground: 'legenda-fundo',
+  subtitleFont: 'legenda-fonte',
+  subtitlePosition: 'legenda-posicao',
 })
 export type AudioProfileInput = ReturnType<typeof audioProfileInput.read>
 

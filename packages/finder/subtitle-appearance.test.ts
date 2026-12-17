@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import {
+  SUBTITLE_PRESETS,
+  appearanceOf,
+  assStyle,
+  cueData,
+  presetOf,
+} from './subtitle-appearance.ts'
+
+const padrao = {
+  subtitleSize: 'medium',
+  subtitleStyle: 'white',
+  subtitleEdge: 'outline',
+  subtitleBackground: 0,
+  subtitleFont: 'sans',
+  subtitlePosition: 'bottom',
+}
+
+void test('the presets are named in Portuguese, and Padrão is white, medium, outlined and boxless', () => {
+  assert.deepEqual(
+    SUBTITLE_PRESETS.map((preset) => preset.label),
+    ['Padrão', 'Grande e legível', 'Amarelo clássico', 'Com fundo'],
+  )
+  assert.equal(presetOf(padrao)?.label, 'Padrão')
+})
+
+void test('a profile matches a preset by its look, whatever else it holds; one step off is Personalizada', () => {
+  const profile = { ...padrao, subtitleLanguage: 'es', autoplay: false }
+  assert.equal(presetOf(profile)?.label, 'Padrão')
+  assert.equal(presetOf({ ...padrao, subtitleFont: 'serif' }), undefined)
+  assert.deepEqual(appearanceOf(profile), padrao)
+})
+
+void test('the cue carries its look as data attributes, the box as a percentage', () => {
+  assert.deepEqual(cueData({ ...padrao, subtitleBackground: 75 }), {
+    'data-size': 'medium',
+    'data-color': 'white',
+    'data-edge': 'outline',
+    'data-box': '75',
+    'data-font': 'sans',
+  })
+})
+
+const fileStyle = {
+  Name: 'Default',
+  FontName: 'Arial',
+  FontSize: 40,
+  PrimaryColour: 0xffffff00,
+  OutlineColour: 0x00000000,
+  BackColour: 0x00000080,
+  BorderStyle: 1,
+  Outline: 2,
+  Shadow: 1,
+  Alignment: 2,
+  MarginV: 20,
+}
+
+void test('an ASS subtitle keeps its own style with Padrão, and takes any other look over it', () => {
+  assert.equal(assStyle(padrao, fileStyle), undefined)
+  const yellow = assStyle(
+    { ...padrao, subtitleStyle: 'yellow', subtitleEdge: 'shadow' },
+    fileStyle,
+  )
+  assert.deepEqual(
+    [yellow?.PrimaryColour, yellow?.Outline, (yellow?.Shadow ?? 0) > 0],
+    [0xffeb3b00, 0, true],
+  )
+  const boxed = assStyle(
+    { ...padrao, subtitleEdge: 'none', subtitleBackground: 75 },
+    fileStyle,
+  )
+  // libass draws the box in the outline colour; 75% opaque is alpha 64.
+  assert.deepEqual([boxed?.BorderStyle, boxed?.OutlineColour], [3, 0x00000040])
+  const big = assStyle(
+    { ...padrao, subtitleSize: 'x-large', subtitlePosition: 'top' },
+    fileStyle,
+  )
+  assert.deepEqual([big?.FontSize, big?.Alignment], [60, 8])
+})

@@ -197,6 +197,36 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await read()).toEqual(saved)
 })
 
+test('Finder playback: the Aparência da legenda she picks in the player is saved on her account and reaches the TV (#2045)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post } = personalPlayback(fixture, { household: tvCasa })
+  const appearance = { subtitleStyle: 'yellow', subtitleBackground: 75 }
+  const origin = 'https://other.example'
+  expect((await post('aparencia', { appearance }, { origin })).status).toBe(403)
+  expect(
+    (await post('aparencia', { appearance: { subtitleLanguage: 'en' } }))
+      .status,
+  ).toBe(400)
+  expect((await post('aparencia', { appearance: [] })).status).toBe(400)
+  // Only a profile she may edit: her own, or one she keeps.
+  expect((await post('aparencia', { person: 'ana', appearance })).ok).toBe(
+    false,
+  )
+  expect((await post('aparencia', { appearance })).ok).toBe(true)
+  const tv = (await (await api('perfis', deviceToken)).json()) as {
+    profiles: { person: string; playbackProfile: object }[]
+  }
+  expect(
+    tv.profiles.find((p) => p.person === 'bruno')?.playbackProfile,
+  ).toMatchObject({
+    subtitleStyle: 'yellow',
+    subtitleBackground: 75,
+    subtitleEdge: 'outline',
+    subtitleLanguage: 'pt-BR',
+  })
+})
+
 test('Finder playback: her signed-in browser removes a film from Continuar assistindo, the page plays it from the start and playing brings it back', async () => {
   const film = 'tt9000102'
   const target = { household: tvCasa, film }

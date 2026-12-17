@@ -24,7 +24,38 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Reprodução' }),
   ).toBeVisible()
+  await chooseLanguages(page)
+  await chooseAppearance(page)
+  await page.getByRole('button', { name: 'Salvar preferências' }).click()
+  await expect(page).toHaveURL(/feito=salvo/u)
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await expect(
+    page.getByRole('combobox', { name: 'Idioma de áudio preferido' }),
+  ).toHaveValue('ja')
+  await expect(page.getByRole('combobox', { name: 'Fundo' })).toHaveValue('50')
+  await snap(page, info, 'audio-profile')
 
+  const saved = await engineRun((engine) =>
+    engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
+  )
+  const profile: PlaybackProfile = {
+    preferredAudioLanguage: 'ja',
+    fallbackAudioLanguage: 'pt-BR',
+    subtitleLanguage: 'es',
+    autoplay: false,
+    autoSkip: true,
+    subtitlesOnlyWhenAudioDiffers: false,
+    subtitleSize: 'large',
+    subtitleStyle: 'yellow',
+    subtitleEdge: 'shadow',
+    subtitleBackground: 50,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
+  }
+  expect(saved.profile).toEqual(profile)
+})
+
+async function chooseLanguages(page: Page) {
   const skip = page.getByLabel('Pular aberturas e resumos automaticamente')
   await expect(skip).not.toBeChecked()
   await skip.check()
@@ -43,37 +74,37 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     })
     .uncheck()
   await page
-    .getByRole('combobox', { name: 'Tamanho da legenda' })
-    .selectOption('large')
-  await page
-    .getByRole('combobox', { name: 'Cor da legenda' })
-    .selectOption('yellow')
-  await page
     .getByLabel('Reproduzir o próximo episódio automaticamente')
     .uncheck()
-  await page.getByRole('button', { name: 'Salvar preferências' }).click()
-  await expect(page).toHaveURL(/feito=salvo/u)
-  await expect(page.getByText('Preferências salvas.')).toBeVisible()
-  await expect(
-    page.getByRole('combobox', { name: 'Idioma de áudio preferido' }),
-  ).toHaveValue('ja')
-  await snap(page, info, 'audio-profile')
+}
 
-  const saved = await engineRun((engine) =>
-    engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
+/** Aparência da legenda (#2045): a preset, then Personalizar, each step
+ * drawn at once on the preview. */
+async function chooseAppearance(page: Page) {
+  const preview = page.getByRole('img', { name: /^Prévia da legenda/ })
+  const cue = preview.locator('[data-cue]')
+  await expect(preview).toHaveAccessibleName('Prévia da legenda: Padrão')
+  await expect(cue).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await page.getByRole('radio', { name: 'Amarelo clássico' }).check()
+  await expect(cue).toHaveCSS('color', 'rgb(255, 235, 59)')
+  const medium = await cue.evaluate((e) =>
+    parseFloat(getComputedStyle(e).fontSize),
   )
-  const profile: PlaybackProfile = {
-    preferredAudioLanguage: 'ja',
-    fallbackAudioLanguage: 'pt-BR',
-    subtitleLanguage: 'es',
-    autoplay: false,
-    autoSkip: true,
-    subtitlesOnlyWhenAudioDiffers: false,
-    subtitleSize: 'large',
-    subtitleStyle: 'yellow',
-  }
-  expect(saved.profile).toEqual(profile)
-})
+  await page.getByText('Personalizar', { exact: true }).click()
+  await page
+    .getByRole('combobox', { name: 'Tamanho', exact: true })
+    .selectOption('large')
+  await page.getByRole('combobox', { name: 'Fundo' }).selectOption('50')
+  await expect(preview).toHaveAccessibleName('Prévia da legenda: Personalizada')
+  // Black at half opacity, however the browser writes `color-mix`.
+  await expect(cue).toHaveCSS(
+    'background-color',
+    /\b0 0 0 \/ 0\.5\)$|0, 0, 0, 0\.5\)$/,
+  )
+  expect(
+    await cue.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
+  ).toBeCloseTo(medium * 1.25, 0)
+}
 
 test('a keeper protects a profile and switching viewers locks it again', async ({
   page,

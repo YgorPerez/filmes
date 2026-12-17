@@ -15,11 +15,31 @@ export const AUDIO_LANGUAGES = [
 ] as const
 export type AudioLanguage = (typeof AUDIO_LANGUAGES)[number]
 
-export const SUBTITLE_SIZES = ['small', 'medium', 'large'] as const
+export const SUBTITLE_SIZES = [
+  'x-small',
+  'small',
+  'medium',
+  'large',
+  'x-large',
+] as const
 export type SubtitleSize = (typeof SUBTITLE_SIZES)[number]
 
 export const SUBTITLE_STYLES = ['white', 'yellow', 'cyan', 'green'] as const
 export type SubtitleStyle = (typeof SUBTITLE_STYLES)[number]
+
+/** What draws the letters apart from the picture (#2045). */
+export const SUBTITLE_EDGES = ['none', 'outline', 'shadow', 'raised'] as const
+export type SubtitleEdge = (typeof SUBTITLE_EDGES)[number]
+
+/** The opacity of the box behind the text, in percent; 0 is no box. */
+export const SUBTITLE_BACKGROUNDS = [0, 25, 50, 75, 100] as const
+export type SubtitleBackground = (typeof SUBTITLE_BACKGROUNDS)[number]
+
+export const SUBTITLE_FONTS = ['sans', 'serif', 'mono'] as const
+export type SubtitleFont = (typeof SUBTITLE_FONTS)[number]
+
+export const SUBTITLE_POSITIONS = ['bottom', 'higher', 'top'] as const
+export type SubtitlePosition = (typeof SUBTITLE_POSITIONS)[number]
 
 /** A Pessoa's playback preferences across devices. */
 export interface PlaybackProfile {
@@ -31,7 +51,32 @@ export interface PlaybackProfile {
   readonly subtitlesOnlyWhenAudioDiffers: boolean
   readonly subtitleSize: SubtitleSize
   readonly subtitleStyle: SubtitleStyle
+  readonly subtitleEdge: SubtitleEdge
+  readonly subtitleBackground: SubtitleBackground
+  readonly subtitleFont: SubtitleFont
+  readonly subtitlePosition: SubtitlePosition
 }
+
+/** The Aparência da legenda (#2045): how a subtitle looks, the same on the
+ * web, the phone and the TV. */
+export type SubtitleAppearance = Pick<
+  PlaybackProfile,
+  | 'subtitleSize'
+  | 'subtitleStyle'
+  | 'subtitleEdge'
+  | 'subtitleBackground'
+  | 'subtitleFont'
+  | 'subtitlePosition'
+>
+
+export const SUBTITLE_APPEARANCE_FIELDS = [
+  'subtitleSize',
+  'subtitleStyle',
+  'subtitleEdge',
+  'subtitleBackground',
+  'subtitleFont',
+  'subtitlePosition',
+] as const satisfies readonly (keyof SubtitleAppearance)[]
 
 export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
   preferredAudioLanguage: 'original',
@@ -42,13 +87,38 @@ export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
   subtitlesOnlyWhenAudioDiffers: true,
   subtitleSize: 'medium',
   subtitleStyle: 'white',
+  subtitleEdge: 'outline',
+  subtitleBackground: 0,
+  subtitleFont: 'sans',
+  subtitlePosition: 'bottom',
 }
 
-const isOneOf = <T extends string>(
+const isOneOf = <T extends string | number>(
   values: readonly T[],
   value: unknown,
-): value is T =>
-  typeof value === 'string' && (values as readonly string[]).includes(value)
+): value is T => (values as readonly unknown[]).includes(value)
+
+/** The appearance fields an older client leaves out keep their value. */
+const checkAppearance = (
+  profile: Record<string, unknown>,
+  previous: PlaybackProfile,
+): Omit<SubtitleAppearance, 'subtitleSize' | 'subtitleStyle'> | string => {
+  const {
+    subtitleEdge = previous.subtitleEdge,
+    subtitleBackground = previous.subtitleBackground,
+    subtitleFont = previous.subtitleFont,
+    subtitlePosition = previous.subtitlePosition,
+  } = profile
+  if (!isOneOf(SUBTITLE_EDGES, subtitleEdge))
+    return `contorno da legenda inválido (use ${SUBTITLE_EDGES.join(', ')})`
+  if (!isOneOf(SUBTITLE_BACKGROUNDS, subtitleBackground))
+    return `fundo da legenda inválido (use ${SUBTITLE_BACKGROUNDS.join(', ')})`
+  if (!isOneOf(SUBTITLE_FONTS, subtitleFont))
+    return `fonte da legenda inválida (use ${SUBTITLE_FONTS.join(', ')})`
+  if (!isOneOf(SUBTITLE_POSITIONS, subtitlePosition))
+    return `posição da legenda inválida (use ${SUBTITLE_POSITIONS.join(', ')})`
+  return { subtitleEdge, subtitleBackground, subtitleFont, subtitlePosition }
+}
 
 /** Checks the complete profile sent by a screen or TV client. */
 export const checkPlaybackProfile = (
@@ -78,6 +148,8 @@ export const checkPlaybackProfile = (
     return `tamanho de legenda inválido (use ${SUBTITLE_SIZES.join(', ')})`
   if (!isOneOf(SUBTITLE_STYLES, profile['subtitleStyle']))
     return `estilo de legenda inválido (use ${SUBTITLE_STYLES.join(', ')})`
+  const appearance = checkAppearance(profile, previous)
+  if (typeof appearance === 'string') return appearance
   return {
     preferredAudioLanguage: profile['preferredAudioLanguage'],
     fallbackAudioLanguage: profile['fallbackAudioLanguage'],
@@ -87,5 +159,6 @@ export const checkPlaybackProfile = (
     subtitlesOnlyWhenAudioDiffers: profile['subtitlesOnlyWhenAudioDiffers'],
     subtitleSize: profile['subtitleSize'],
     subtitleStyle: profile['subtitleStyle'],
+    ...appearance,
   }
 }

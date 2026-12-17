@@ -1,0 +1,205 @@
+/** The Aparência da legenda (#2045, map #2041): how a subtitle looks, saved
+ * in the Perfil de reprodução and the same on the web, the phone and the TV.
+ * The fields are the engine's `SubtitleAppearance`. */
+export type SubtitleAppearance = {
+  subtitleSize: string
+  subtitleStyle: string
+  subtitleEdge: string
+  subtitleBackground: number
+  subtitleFont: string
+  subtitlePosition: string
+}
+
+export const APPEARANCE_FIELDS = [
+  'subtitleSize',
+  'subtitleStyle',
+  'subtitleEdge',
+  'subtitleBackground',
+  'subtitleFont',
+  'subtitlePosition',
+] as const satisfies readonly (keyof SubtitleAppearance)[]
+
+type Options = readonly (readonly [string, string])[]
+
+/** The five sizes, smallest first, with the engine's values. */
+export const SIZE_OPTIONS: Options = [
+  ['x-small', 'Muito pequena'],
+  ['small', 'Pequena'],
+  ['medium', 'Média'],
+  ['large', 'Grande'],
+  ['x-large', 'Muito grande'],
+]
+
+export const COLOR_OPTIONS: Options = [
+  ['white', 'Branca'],
+  ['yellow', 'Amarela'],
+  ['cyan', 'Ciano'],
+  ['green', 'Verde'],
+]
+
+export const EDGE_OPTIONS: Options = [
+  ['outline', 'Contorno'],
+  ['shadow', 'Sombra'],
+  ['raised', 'Relevo'],
+  ['none', 'Nenhuma'],
+]
+
+/** The box behind the text: its opacity, from none to solid. */
+export const BACKGROUND_OPTIONS: Options = [
+  ['0', 'Sem fundo'],
+  ['25', '25%'],
+  ['50', '50%'],
+  ['75', '75%'],
+  ['100', 'Sólido'],
+]
+
+export const FONT_OPTIONS: Options = [
+  ['sans', 'Sem serifa'],
+  ['serif', 'Com serifa'],
+  ['mono', 'Monoespaçada'],
+]
+
+export const POSITION_OPTIONS: Options = [
+  ['bottom', 'Embaixo'],
+  ['higher', 'Um pouco acima'],
+  ['top', 'No alto'],
+]
+
+/** Each choice of Personalizar: the field, its name and its options. */
+export const APPEARANCE_CHOICES = [
+  ['subtitleSize', 'Tamanho', SIZE_OPTIONS],
+  ['subtitleStyle', 'Cor do texto', COLOR_OPTIONS],
+  ['subtitleEdge', 'Borda', EDGE_OPTIONS],
+  ['subtitleBackground', 'Fundo', BACKGROUND_OPTIONS],
+  ['subtitleFont', 'Fonte', FONT_OPTIONS],
+  ['subtitlePosition', 'Posição', POSITION_OPTIONS],
+] as const
+
+const PADRAO: SubtitleAppearance = {
+  subtitleSize: 'medium',
+  subtitleStyle: 'white',
+  subtitleEdge: 'outline',
+  subtitleBackground: 0,
+  subtitleFont: 'sans',
+  subtitlePosition: 'bottom',
+}
+
+/** The ready-made looks; Padrão is a streaming service's: white, medium, a
+ * dark outline and a soft shadow, no box. */
+export const SUBTITLE_PRESETS: readonly {
+  id: string
+  label: string
+  values: SubtitleAppearance
+}[] = [
+  { id: 'padrao', label: 'Padrão', values: PADRAO },
+  {
+    id: 'grande',
+    label: 'Grande e legível',
+    values: { ...PADRAO, subtitleSize: 'x-large', subtitleBackground: 50 },
+  },
+  {
+    id: 'amarelo',
+    label: 'Amarelo clássico',
+    values: { ...PADRAO, subtitleStyle: 'yellow', subtitleEdge: 'shadow' },
+  },
+  {
+    id: 'fundo',
+    label: 'Com fundo',
+    values: { ...PADRAO, subtitleEdge: 'none', subtitleBackground: 75 },
+  },
+]
+
+/** Only the appearance of a whole profile. */
+export function appearanceOf(profile: SubtitleAppearance): SubtitleAppearance {
+  return Object.fromEntries(
+    APPEARANCE_FIELDS.map((field) => [field, profile[field]]),
+  ) as SubtitleAppearance
+}
+
+/** The preset that looks like this; none for a Personalizada one. */
+export function presetOf(profile: SubtitleAppearance) {
+  return SUBTITLE_PRESETS.find(({ values }) =>
+    APPEARANCE_FIELDS.every((field) => values[field] === profile[field]),
+  )
+}
+
+/** The cue's look, for the rules of `base.css` (the web's colours are
+ * the DESIGN.md tokens there). */
+export function cueData(appearance: SubtitleAppearance) {
+  return {
+    'data-size': appearance.subtitleSize,
+    'data-color': appearance.subtitleStyle,
+    'data-edge': appearance.subtitleEdge,
+    'data-box': String(appearance.subtitleBackground),
+    'data-font': appearance.subtitleFont,
+  }
+}
+
+const SCALES: Record<string, number> = {
+  'x-small': 0.75,
+  small: 0.875,
+  medium: 1,
+  large: 1.25,
+  'x-large': 1.5,
+}
+
+/** libass colours, 0xRRGGBBAA with AA the transparency; the same as the
+ * web's `--color-subtitle-*` tokens. */
+const ASS_COLOURS: Record<string, number> = {
+  white: 0xffffff00,
+  yellow: 0xffeb3b00,
+  cyan: 0x4dd0e100,
+  green: 0x8bc34a00,
+}
+
+const ASS_FONTS: Record<string, string> = {
+  sans: 'Arial',
+  serif: 'Georgia',
+  mono: 'Courier New',
+}
+
+/** The part of an ASS style (JASSUB's `ASSStyle`) the appearance sets. */
+type AssLook = {
+  FontName: string
+  FontSize: number
+  PrimaryColour: number
+  OutlineColour: number
+  BackColour: number
+  BorderStyle: number
+  Outline: number
+  Shadow: number
+  Alignment: number
+  MarginV: number
+}
+
+const opaque = (percent: number) => Math.round(255 * (1 - percent / 100))
+
+/** The style an ASS subtitle is drawn with under this appearance, over
+ * the file's first style; none with Padrão, which keeps the file's own
+ * typesetting. */
+export function assStyle<T extends AssLook>(
+  appearance: SubtitleAppearance,
+  file: T,
+): T | undefined {
+  if (presetOf(appearance)?.id === 'padrao') return undefined
+  const size = file.FontSize * (SCALES[appearance.subtitleSize] ?? 1)
+  const box = appearance.subtitleBackground
+  const edge = appearance.subtitleEdge
+  return {
+    ...file,
+    FontName: ASS_FONTS[appearance.subtitleFont] ?? 'Arial',
+    FontSize: size,
+    PrimaryColour: ASS_COLOURS[appearance.subtitleStyle] ?? ASS_COLOURS.white,
+    // With a box (BorderStyle 3) libass paints it in the outline colour.
+    BorderStyle: box > 0 ? 3 : 1,
+    OutlineColour: box > 0 ? opaque(box) : 0,
+    BackColour: 0x00000080,
+    Outline: box > 0 ? size / 8 : edge === 'outline' ? size / 16 : 0,
+    Shadow: edge === 'shadow' || edge === 'raised' ? size / 20 : 0,
+    Alignment: appearance.subtitlePosition === 'top' ? 8 : 2,
+    MarginV:
+      appearance.subtitlePosition === 'higher'
+        ? file.MarginV + size * 3
+        : file.MarginV,
+  }
+}

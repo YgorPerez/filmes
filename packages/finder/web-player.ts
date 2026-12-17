@@ -280,6 +280,17 @@ export async function saveSubtitleDelay(
   }).catch(() => undefined)
 }
 
+/** Saves the Aparência da legenda chosen in the player on her account
+ * (#2045), so the phone and the TV show it too. */
+export async function saveSubtitleAppearance(
+  props: FilmPlayerProps,
+  appearance: object,
+) {
+  await post(props, 'aparencia', { person: props.person, appearance }).catch(
+    () => undefined,
+  )
+}
+
 /** The subtitle delay of what plays (#1943): the one saved for the file
  * once the server says it, moved by the panel's − and +. Each press is saved
  * for the file, in order, so the phone and the TV show the same; before the
@@ -450,7 +461,13 @@ const problems: Record<string, string> = {
 
 async function post(
   { household, film, shared, episode, person }: FilmPlayerProps,
-  action: 'resolver' | 'posicao' | 'assistida' | 'legendas' | 'impressao',
+  action:
+    | 'resolver'
+    | 'posicao'
+    | 'assistida'
+    | 'legendas'
+    | 'impressao'
+    | 'aparencia',
   data: object,
 ) {
   const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
