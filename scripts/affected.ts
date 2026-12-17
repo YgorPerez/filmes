@@ -118,6 +118,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/export/, ['export.e2e.ts']],
   [/feedback|contar|tonight/, ['feedback.e2e.ts']],
   [/film-watch|playback|film-view|film-page|household/, ['playback.e2e.ts']],
+  [/subtitle|legenda|finder-player|web-player/, ['subtitle-sync.e2e.ts']],
   [
     /subtitle-appearance|subtitle-cue|finder-player|film-watch|audio-profile|reproducao/,
     ['subtitle-appearance.e2e.ts'],

@@ -546,6 +546,50 @@ export function LoadingScreen({
   )
 }
 
+/** Sincronização automática (#2048), under the subtitles when the chosen one
+ * came aligned to the file: Desfazer puts back the timing it came with, and
+ * Sincronizar de novo aligns it again around what is playing now. The delay
+ * below still moves it on top. */
+export function SyncControls({
+  synced,
+  onUndo,
+  onAgain,
+}: {
+  /** False after Desfazer. */
+  synced: boolean
+  onUndo: () => void
+  onAgain: () => void
+}) {
+  const heading = useId()
+  const action =
+    'min-h-11 rounded-full border border-line px-3 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
+      <h3 id={heading} className="text-title-s">
+        Sincronização
+      </h3>
+      <p role="status" className="text-body-m">
+        {synced
+          ? 'Sincronizada automaticamente'
+          : 'No tempo original da legenda'}
+      </p>
+      <div className="flex gap-2">
+        {synced && (
+          <button type="button" className={action} onClick={onUndo}>
+            Desfazer
+          </button>
+        )}
+        <button type="button" className={action} onClick={onAgain}>
+          Sincronizar de novo
+        </button>
+      </div>
+      <p className="text-caption text-fg-2">
+        Sincronizar de novo acerta a legenda pelo trecho que está passando.
+      </p>
+    </section>
+  )
+}
+
 /** The subtitle delay (#1943), under the subtitles: − and + move it a tenth
  * of a second, and it is kept for the file on every device. */
 export function DelayStepper({

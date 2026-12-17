@@ -60,6 +60,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
     subtitleStyle: 'yellow',
+    subtitleAutosync: false,
     subtitleEdge: 'shadow',
     subtitleBackground: 50,
     subtitleFont: 'sans',
@@ -84,6 +85,11 @@ async function chooseLanguages(page: Page) {
       name: 'Só mostrar legendas quando o áudio não estiver no meu idioma',
     })
     .uncheck()
+  const autosync = page.getByRole('checkbox', {
+    name: 'Sincronizar automaticamente as legendas feitas para outra versão do filme',
+  })
+  await expect(autosync).toBeChecked()
+  await autosync.uncheck()
   await page
     .getByLabel('Reproduzir o próximo episódio automaticamente')
     .uncheck()

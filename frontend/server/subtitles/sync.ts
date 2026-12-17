@@ -86,11 +86,11 @@ async function referenceOf(query: SubtitleQuery, listed: Listed[]) {
 type Listed = Omit<Subtitle, 'match'> & { match: string }
 
 /** The list with each subtitle found only by the title served aligned to a
- * hash-matched one. */
+ * hash-matched one; `raw` keeps its own timing, for Desfazer (#2048). */
 export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
   listed: T[],
-): Promise<(T & { synced?: true })[]> {
+): Promise<(T & { synced?: true; raw?: string })[]> {
   if (!listed.some((s) => s.match === 'imdb')) return listed
   const reference = await referenceOf(query, listed)
   if (!reference) return listed
@@ -101,25 +101,31 @@ export async function syncedSubtitles<T extends Listed>(
       .digest('hex')
       .slice(0, 32)
     store().offer(id, subtitle.id, reference.id)
-    return { ...subtitle, id, url: `/api/legendas/${id}.vtt`, synced: true }
+    const url = `/api/legendas/${id}.vtt`
+    return { ...subtitle, id, url, synced: true, raw: subtitle.url }
   })
 }
 
 /** A subtitle's WebVTT by the id the players got: an aligned one is
  * downloaded with its reference and aligned the first time anyone asks. When
- * the reference cannot be read, it is served as found, and asked again. */
-export async function servedSubtitle(id: string): Promise<string | null> {
+ * the reference cannot be read, it is served as found, and asked again.
+ * With `from` (ms), Sincronizar de novo (#2048): aligned again around that
+ * time, for whoever asked, and not kept. */
+export async function servedSubtitle(
+  id: string,
+  from?: number,
+): Promise<string | null> {
   if (!/^[0-9a-f]{32}$/.test(id)) return null
   const sync = store().sync(id)
   if (!sync) return subtitleFile(id)
-  if (sync.vtt !== null) return sync.vtt
+  if (sync.vtt !== null && from === undefined) return sync.vtt
   const [incoming, reference] = await Promise.all([
     subtitleFile(sync.subtitle),
     subtitleFile(sync.reference),
   ])
   if (incoming === null || reference === null) return incoming
-  const vtt = synced(reference, incoming)
-  store().keep(id, vtt)
+  const vtt = synced(reference, incoming, from)
+  if (from === undefined) store().keep(id, vtt)
   return vtt
 }
 
@@ -153,12 +159,13 @@ export function saveDelay(query: SubtitleQuery, delay: number) {
 
 /** The answer to a player's `legendas`: with `delay`, saves it for the file
  * (null when it cannot: no hash, or not a delay); otherwise the subtitles
- * `list` gives, aligned, and the delay saved for the file, when the player
- * read its hash. */
+ * `list` gives, aligned unless `autosync` is off (#2048), and the delay
+ * saved for the file, when the player read its hash. */
 export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   query: SubtitleQuery,
   delay: unknown,
   list: () => Promise<T>,
+  autosync = true,
 ) {
   if (delay !== undefined)
     return saveDelay(query, delay as number) ? { delay } : null
@@ -166,7 +173,9 @@ export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   const found = await list()
   const answer = {
     ...found,
-    subtitles: await syncedSubtitles(query, found.subtitles),
+    subtitles: autosync
+      ? await syncedSubtitles(query, found.subtitles)
+      : found.subtitles,
   }
   return saved === null ? answer : { ...answer, delay: saved }
 }

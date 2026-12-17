@@ -136,14 +136,17 @@ test('a subtitle found only by the title is served aligned to the speech the dev
   const answer = withLocalReading(film, 'pt-BR', { subtitles: listed })
   expect(answer.local).toBeUndefined()
   const [synced] = answer.subtitles
-  expect(synced).toMatchObject({
-    synced: true,
-    note: 'sincronizada pelo áudio',
-  })
+  expect(synced).toMatchObject({ synced: true, raw: listed[0]!.url })
+  expect(synced).not.toHaveProperty('note')
   expect(synced!.id).not.toBe(id)
   const served = spans((await audioSyncedFile(synced!.id))!)
   expect(Math.abs(served[10]!.start - lines[10]!.start)).toBeLessThan(150)
   expect(await audioSyncedFile(id)).toBeNull()
+  // With the automatic sync off, the list stays as found and the speech is
+  // never asked for.
+  expect(withLocalReading(film, 'pt-BR', { subtitles: listed }, false)).toEqual(
+    { subtitles: listed },
+  )
   // Without the file's hash, nothing changes.
   expect(
     withLocalReading({ imdb: film.imdb }, 'pt-BR', { subtitles: listed }),

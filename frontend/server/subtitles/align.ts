@@ -175,10 +175,31 @@ export const GAIN = 0.05
  * what was left to gain: a match by chance does not. */
 const STANDS_OUT = 0.5
 
+/** How far around the time a re-sync is asked from its lines count. */
+const AROUND = 5 * 60_000
+/** Fewer lines than this around that time: the whole file counts. */
+const FEWEST = 20
+
+/** The lines that count when a re-sync is asked from `from` (ms, the
+ * incoming file's time, #2048): those within AROUND of it, and the
+ * reference's within the reach of a shift; all of them when `from` is not
+ * given or too few lines are near it. */
+export function around(reference: Span[], incoming: Span[], from?: number) {
+  if (from === undefined) return { reference, incoming }
+  const near = (span: Span, reach: number) =>
+    span.end >= from - reach && span.start <= from + reach
+  const own = incoming.filter((span) => near(span, AROUND))
+  const theirs = reference.filter((span) => near(span, AROUND + REACH))
+  return own.length < FEWEST || theirs.length < FEWEST
+    ? { reference, incoming }
+    : { reference: theirs, incoming: own }
+}
+
 /** `incoming` moved onto `reference`'s timing, or as it was when no shift
- * fits clearly better. */
-export function synced(reference: string, incoming: string) {
-  const best = align(spans(reference), spans(incoming))
+ * fits clearly better; with `from`, fitted around that time (#2048). */
+export function synced(reference: string, incoming: string, from?: number) {
+  const lines = around(spans(reference), spans(incoming), from)
+  const best = align(lines.reference, lines.incoming)
   const clear = best.score - best.typical >= STANDS_OUT * (1 - best.typical)
   if (!clear || best.score < best.before + GAIN) return incoming
   return shifted(incoming, best)

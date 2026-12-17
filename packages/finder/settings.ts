@@ -26,6 +26,7 @@ export type PlaybackPreferences = {
   subtitlesOnlyWhenAudioDiffers: boolean
   subtitleSize: string
   subtitleStyle: string
+  subtitleAutosync: boolean
   subtitleEdge: string
   subtitleBackground: number
   subtitleFont: string
