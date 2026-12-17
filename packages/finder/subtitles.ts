@@ -144,7 +144,11 @@ export function subtitleSections(
   languages: readonly string[],
 ): SubtitleSection[] {
   const hers = languages.map(base)
-  const groups = Map.groupBy(tracks, (track) => base(track.language) ?? '')
+  const groups = new Map<string, ListedTrack[]>()
+  for (const track of tracks) {
+    const code = base(track.language) ?? ''
+    groups.set(code, [...(groups.get(code) ?? []), track])
+  }
   const rank = (code: string) =>
     hers.includes(code) ? hers.indexOf(code) : hers.length
   return [...groups.entries()]

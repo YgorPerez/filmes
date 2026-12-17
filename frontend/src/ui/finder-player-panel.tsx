@@ -112,10 +112,14 @@ export function Choices({
       {folded.length > 0 && (
         <details
           open={folded.some((choice) => choice.value === group.value)}
-          className="flex flex-col gap-1"
+          className="group flex flex-col gap-1"
         >
-          <summary className="flex min-h-11 cursor-pointer items-center rounded-sm px-2 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-sm px-2 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
             Outros idiomas
+            <InlineIcon
+              name="chevron"
+              className="size-5 transition-transform group-open:rotate-180"
+            />
           </summary>
           <Rows choices={folded} name={name} group={group} />
         </details>

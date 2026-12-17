@@ -252,24 +252,18 @@ function trackDescription(track: { id: string; label?: string }) {
 function useSubtitleGroup(
   styled: ReturnType<typeof useStyledChoice>,
 ): PanelGroup {
+  const captions = useCaptionsOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
-  const seen = useRef(new Map<string, ListedTrack>())
-  const captions = useCaptionsOptions({
-    formatTrack(track) {
-      const label = trackLabel(track)
-      const description = trackDescription(track)
-      seen.current.set(track.id, {
-        value: track.id,
-        language: track.language,
-        description,
-      })
-      return label
-    },
-  })
+  const tracks = useMediaStore((s) => s.textTrackList)
   const native = captions?.options ?? []
   const off = native[0]?.value ?? 'off'
-  const listed = [
-    ...native.slice(1).flatMap(({ value }) => seen.current.get(value) ?? []),
+  const listed: ListedTrack[] = [
+    ...native.slice(1).flatMap(({ value }) => {
+      const track = tracks.find((t) => t.id === value)
+      if (!track) return []
+      const description = trackDescription(track)
+      return [{ value, language: track.language, description }]
+    }),
     ...styled.styled.map((track, index) => ({
       value: 'ass' + index,
       language: track.language,

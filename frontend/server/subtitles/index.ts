@@ -69,6 +69,11 @@ async function offersOf(
   }
 }
 
+/** v3's subtitles in every language, from one request: cached, so asked
+ * once for a title. */
+const addonOffers = (query: SubtitleQuery) =>
+  offersOf('v3', query, '*', (signal) => openSubtitlesV3(query, signal))
+
 /** The subtitles in `language` for the file, the closest fit first: v3's,
  * else the first of the next sources (#1956) that has one. A source that
  * fails gives none: the film still plays. `login` is the Casa's
@@ -78,9 +83,7 @@ export async function findSubtitles(
   language: string,
   login?: LoginReader,
 ): Promise<Subtitle[]> {
-  const addon = await offersOf('v3', query, '*', (signal) =>
-    openSubtitlesV3(query, signal),
-  )
+  const addon = await addonOffers(query)
   let offers = addon?.filter((s) => group(s) === language) ?? []
   for (const next of NEXT_SOURCES) {
     if (offers.length) break
@@ -101,8 +104,10 @@ function listed(offers: Offer[], login?: LoginReader) {
   })
 }
 
-// v3 returns every language in one request. Ask the other providers only
-// for preferred languages and keep the rest of v3 for manual selection.
+/** The subtitles past the first language (#2047): each of her other
+ * languages as `findSubtitles` finds it, then v3's in every language she did
+ * not list, for the list's "Outros idiomas". The other sources are asked
+ * only for her languages. */
 export async function moreLanguages(
   query: SubtitleQuery,
   primary: string,
@@ -112,13 +117,9 @@ export async function moreLanguages(
   const others = await Promise.all(
     fallbacks.map((language) => findSubtitles(query, language, login)),
   )
-  const addon = store().lookup(`v2 v3 * ${resource(query)}`, LOOKUP_AGE)
-  const rest = addon
-    ? (JSON.parse(addon) as Offer[]).filter(
-        (s) => group(s) !== primary && !fallbacks.includes(group(s)),
-      )
-    : []
-  return [...others.flat(), ...listed(rest)]
+  const hers = new Set([primary, ...fallbacks])
+  const rest = (await addonOffers(query))?.filter((s) => !hers.has(group(s)))
+  return [...others.flat(), ...listed(rest ?? [])]
 }
 
 /** A file's WebVTT, downloaded the first time any Casa asks; null when the

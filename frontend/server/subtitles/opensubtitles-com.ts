@@ -149,6 +149,13 @@ export async function openSubtitlesCom(
   return offers.map(({ offer }) => offer)
 }
 
+/** Who made a listed subtitle and for which release (#2047). */
+const madeBy = (a: NonNullable<Listed['attributes']>) => ({
+  provider: 'OpenSubtitles',
+  release: releaseName(a.release, a.files?.[0]?.file_name),
+  hearingImpaired: a.hearing_impaired === true,
+})
+
 /** One listed subtitle with its place; none in another language. */
 function ranked(
   a: NonNullable<Listed['attributes']>,
@@ -163,9 +170,7 @@ function ranked(
   const match: Offer['match'] =
     hashed && a.moviehash_match === true ? 'hash' : 'imdb'
   const offer: Offer = {
-    provider: 'OpenSubtitles',
-    release: releaseName(a.release, a.files?.[0]?.file_name),
-    hearingImpaired: a.hearing_impaired === true,
+    ...madeBy(a),
     source: `opensubtitles:${file}`,
     language: TAG[code] ?? language,
     match,

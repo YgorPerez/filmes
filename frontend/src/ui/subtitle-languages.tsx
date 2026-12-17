@@ -54,7 +54,9 @@ export function SubtitleLanguages({ initial }: { initial: readonly string[] }) {
   const missing = LANGUAGES.filter(([value]) => !list.includes(value))
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-body text-ink">Idiomas das legendas, em ordem</p>
+      <p className="font-display text-field-label">
+        Idiomas das legendas, em ordem
+      </p>
       <input type="hidden" name="legenda-idioma" value={list[0]} />
       {list.slice(1).map((language) => (
         <input
@@ -76,8 +78,10 @@ export function SubtitleLanguages({ initial }: { initial: readonly string[] }) {
         ))}
       </ol>
       {missing.length > 0 && (
-        <label className="flex flex-col gap-2 text-body text-ink">
-          Adicionar idioma
+        <label className="flex flex-col gap-xs">
+          <span className="font-display text-field-label">
+            Adicionar idioma
+          </span>
           <select
             value=""
             onChange={(event) => set([...list, event.currentTarget.value])}
