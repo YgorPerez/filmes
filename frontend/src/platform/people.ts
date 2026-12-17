@@ -486,7 +486,7 @@ export async function galleryPage(
       title: cardOf.get(film.id)?.title ?? film.title,
       year: film.year,
       rating: ratingText(film.rating),
-      fraction: fractions[film.id],
+      ...(fractions[film.id] && { fraction: fractions[film.id] }),
       poster: cardOf.get(film.id)?.poster ?? null,
       seen: seen?.[film.id] ?? null,
       watchlist: lists?.[film.id] ?? null,
