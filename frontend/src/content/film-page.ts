@@ -105,8 +105,13 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
     }
   })
   .handler(async ({ context, data }) => {
-    const { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders } =
-      await import('#/platform/film-page')
+    const [
+      { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders },
+      { titlePreview },
+    ] = await Promise.all([
+      import('#/platform/film-page'),
+      import('#/platform/title-card'),
+    ])
     const [page, friends, providers, social] = await Promise.all([
       appFilmPage(data.id, context.owner),
       data.includeFriends && context.owner !== null
@@ -115,7 +120,21 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
       appWatchProviders(data.id),
       appFilmSocial(data.id, context.owner?.person ?? null),
     ])
-    return { page, friends, providers, social }
+    // The link preview (#1995): the Catálogo's part alone, as a visitor
+    // reads it, whoever is logged in.
+    const preview =
+      page === null || page === 'unknown' ? null : titlePreview(page)
+    return { page, friends, providers, social, preview }
+  })
+
+/** The link preview of a title (#1995) for `/entrar?voltar=` (`loginBack`):
+ * read as a visitor, with no Conta; null out of the Catálogo. */
+export const readTitlePreview = createServerFn({ method: 'GET' })
+  .validator(pathSlug)
+  .handler(async ({ data }) => {
+    const { appTitlePreview } = await import('#/platform/title-card')
+    const preview = await appTitlePreview(data)
+    return preview === 'unknown' ? null : preview
   })
 
 /** A page of `/filme/<id>/listas` (#1174): every public Lista with the
