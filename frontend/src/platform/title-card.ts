@@ -1,5 +1,5 @@
 import { filmPage, firstSentence, type FilmPage } from '@filmes/engine'
-import type { CardImage } from '#/ui/link-preview'
+import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
 
@@ -119,3 +119,13 @@ export async function titleCardResponse(
     props: preview.card.shows,
   })
 }
+
+/** A page's tags from a preview its server function built as a visitor
+ * reads it (`linkPreview`); none where a visitor sees nothing there, so the
+ * site's defaults stay (the Perfil and the Lista, #1999). */
+export const previewTags = (
+  origin: string,
+  path: string,
+  preview: Omit<Parameters<typeof linkPreview>[0], 'origin' | 'path'> | null,
+): readonly Meta[] =>
+  preview === null ? [] : linkPreview({ origin, path, ...preview })

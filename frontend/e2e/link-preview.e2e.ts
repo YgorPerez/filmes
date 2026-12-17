@@ -2,7 +2,13 @@
 // JavaScript, so it reads only the tags the server wrote. Every page carries the site's preview with the default
 // card, and the card behind `og:image` is a 1200×630 JPEG.
 
-import { history } from '@filmes/engine'
+import {
+  favoritesSet,
+  history,
+  listCreate,
+  setProfilePublic,
+  signIn,
+} from '@filmes/engine'
 import { BOT, jpegSize, metaOf } from './link-preview-tags'
 import {
   addOwner,
@@ -10,6 +16,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  ownName,
   test,
   writeWatch,
 } from './support'
@@ -106,6 +113,117 @@ test("the login that comes back to a film shows the film's card", async ({
   const meta = metaOf(await page.text())
   expect(meta.get('og:title')).toBe('O Farol de Areia')
   expect(meta.get('og:image')).toMatch(/\/cartao\/filme\/tt9000101\.jpg\?v=/)
+})
+
+/** A Pessoa with her own Conta, of this run of the test alone: her slug. */
+async function signUp(base: string) {
+  const name = ownName(base)
+  const sub = name.toLowerCase().replace(' ', '.')
+  const login = await engineRun((engine) =>
+    engine.run(signIn({ sub, email: `${sub}@example.org`, name })),
+  )
+  if (login.kind !== 'account') throw new Error('no account')
+  return { name, slug: login.login.person }
+}
+
+/** A Lista of hers with three films. */
+const newList = (
+  slug: string,
+  title: string,
+  visibility: 'public' | 'private',
+) =>
+  engineRun((engine) =>
+    engine.run(
+      listCreate({
+        title,
+        ranked: true,
+        visibility,
+        items: ['tt9000101', 'tt9000102', 'tt9000103'].map((film) => ({
+          film,
+        })),
+      }),
+      { owner: slug },
+    ),
+  )
+
+// A Perfil and a public Lista (#1999): their own cards, read as a visitor.
+test("a bot sees a Perfil's and a public Lista's cards", async ({
+  request,
+  baseURL,
+}) => {
+  const ana = await signUp('Perfil')
+  await engineRun((engine) =>
+    engine.run(
+      favoritesSet({ person: ana.slug, films: ['tt9000101', 'tt9000102'] }),
+      { owner: ana.slug },
+    ),
+  )
+  const list = await newList(ana.slug, ownName('Noites'), 'public')
+
+  for (const [path, title, card] of [
+    [`/u/${ana.slug}`, ana.name, `perfil/${ana.slug}`],
+    [
+      `/u/${ana.slug}/lista/${list.id}`,
+      list.title,
+      `lista/${ana.slug}/${list.id}`,
+    ],
+  ] as const) {
+    const page = await request.get(path, { headers: BOT })
+    expect(page.status()).toBe(200)
+    const meta = metaOf(await page.text())
+    expect(meta.get('robots')).toBe('noindex')
+    expect(meta.get('og:title')).toBe(title)
+    expect(meta.get('og:url')).toBe(`${baseURL}${path}`)
+    expect(meta.get('og:image:alt')).toBe(
+      `${title}: ${meta.get('og:description')}`,
+    )
+    const image = meta.get('og:image') ?? ''
+    expect(image.startsWith(`${baseURL}/cartao/${card}.jpg?v=`)).toBe(true)
+
+    const jpeg = await request.get(image)
+    expect(jpeg.status()).toBe(200)
+    expect(jpeg.headers()['content-type']).toBe('image/jpeg')
+    expect(jpegSize(await jpeg.body())).toEqual({ width: 1200, height: 630 })
+  }
+})
+
+// A private Lista and a closed Perfil (#1999): the default card, and no word of them.
+test('a closed Perfil and a private Lista get the default card and leak nothing', async ({
+  request,
+  baseURL,
+}) => {
+  const ana = await signUp('Fechada')
+  const title = ownName('Segredo')
+  const list = await newList(ana.slug, title, 'private')
+  const finder = await (await request.get('/cartao/finder.jpg')).body()
+
+  const hidden = await request.get(`/u/${ana.slug}/lista/${list.id}`, {
+    headers: BOT,
+  })
+  expect(hidden.status()).toBe(404)
+  const html = await hidden.text()
+  expect(html).not.toContain(title)
+  expect(metaOf(html).get('og:image')).toMatch(
+    new RegExp(`^${baseURL}/cartao/finder\\.jpg\\?v=`),
+  )
+  const listCard = await request.get(`/cartao/lista/${ana.slug}/${list.id}.jpg`)
+  expect(listCard.headers()['content-type']).toBe('image/jpeg')
+  expect((await listCard.body()).equals(finder)).toBe(true)
+
+  await engineRun((engine) =>
+    engine.run(setProfilePublic({ person: ana.slug, public: false }), {
+      owner: ana.slug,
+    }),
+  )
+  const closed = await request.get(`/u/${ana.slug}`, { headers: BOT })
+  expect(closed.status()).toBe(404)
+  const closedHtml = await closed.text()
+  expect(closedHtml).not.toContain(ana.name)
+  expect(metaOf(closedHtml).get('og:image')).toMatch(
+    /\/cartao\/finder\.jpg\?v=/,
+  )
+  const profileCard = await request.get(`/cartao/perfil/${ana.slug}.jpg`)
+  expect((await profileCard.body()).equals(finder)).toBe(true)
 })
 
 // The name page (#1996): Rita Lobo (Q9001902) acts in the fixture's films. What its card draws is the platform

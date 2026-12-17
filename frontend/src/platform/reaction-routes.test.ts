@@ -15,6 +15,10 @@ vi.mock('#/content/owner', async (actual) => ({
   readHistoryWatchPage: reads.entry,
 }))
 vi.mock('#/content/lists', () => ({ readPublicList: reads.list }))
+// The Lista's link preview (#1999), which its own test covers.
+vi.mock('#/content/social-preview', () => ({
+  readListPreview: () => Promise.resolve([]),
+}))
 vi.mock('#/content/household-collection', async (original) => ({
   ...(await original<object>()),
   readReactions: reads.reactions,

@@ -6,10 +6,11 @@ import jpegWasm from '@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm?inline'
 import { createElement, type FunctionComponent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import tokens from '#/ui/ds/tokens.css?raw'
+import { DefaultLinkCard } from '#/ui/ds/default-link-card'
 import {
+  cardVersion,
   DEFAULT_CARD,
   SITE,
-  cardVersion,
   type CardImage,
 } from '#/ui/link-preview'
 import archivoCondensed800 from '../fonts/archivo-condensed-latin-800.ttf?inline'
@@ -251,13 +252,11 @@ export async function cardResponse<Props extends object>(
   }
 }
 
-/** The default card's response (`/cartao/finder.jpg`), which a card route
- * also gives for what a visitor may not see or what is not there. */
-export async function defaultCardResponse(request: Request) {
-  const { DefaultLinkCard } = await import('#/ui/ds/default-link-card')
-  return cardResponse(request, {
+/** The default card's response, for a card route whose item a visitor does
+ * not see or that does not exist (#1999). */
+export const defaultCardResponse = (request: Request): Promise<Response> =>
+  cardResponse(request, {
     card: DEFAULT_CARD,
     component: DefaultLinkCard,
     props: { name: SITE.name, tagline: DEFAULT_CARD.shows.tagline },
   })
-}

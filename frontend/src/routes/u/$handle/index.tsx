@@ -32,6 +32,8 @@ import {
 } from '#/ui/social-queries'
 import { ProfileHistory } from '#/ui/history'
 import { myTastePath } from '#/content/paths'
+import { readProfilePreview } from '#/content/social-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`: a visitor reads it in the bar with the Finder mark and
 // Entrar, a Dono in the app shell with no tab marked, with the follow button on another's (#599). A closed Perfil, a Pessoa
@@ -54,12 +56,13 @@ export const Route = createFileRoute('/u/$handle/')({
       deps.como,
     )
     const query = profileQuery(params.handle, asFollower)
-    const [pages, follow] = await Promise.all([
+    const [pages, follow, , meta] = await Promise.all([
       context.queryClient.ensureInfiniteQueryData(query),
       readFollowState({ data: { handle: params.handle } }),
       context.queryClient.ensureInfiniteQueryData(
         profileHistoryQuery(params.handle, asFollower),
       ),
+      readProfilePreview({ data: params.handle }),
     ])
     const first = pages.pages[0] ?? null
     if (first === 'unknown' || first === null)
@@ -67,9 +70,10 @@ export const Route = createFileRoute('/u/$handle/')({
     if (first === 'unknown') throw notFound()
     // The engine cannot run here: the page that failed to open.
     if (first === null) throw new Error('profile unavailable')
-    return { follow }
+    return { follow, meta }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  // Its link preview (#1999), read as a visitor in the loader.
+  head: noindexPreviewHead,
   headers: () => PROFILE_HEADERS,
   notFoundComponent: ProfileNotFound,
   pendingComponent: ProfilePending,
