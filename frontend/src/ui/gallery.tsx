@@ -25,7 +25,6 @@ import {
   type ListState,
   newSessionLike,
   type NominationSession,
-  type SeenSaid,
 } from '#/content/gallery-search'
 import { Segmented, SegmentedLinks } from './ds/segmented'
 import { TriChip } from './ds/chip'
@@ -1325,7 +1324,7 @@ function NominateRows({
 // A poster of the Galeria (#556, #562, redrawn in #992): the poster card of
 // the design system that opens the film's page (`/filme/<id>`), the "Já vi"
 // seal with her Nota, and under it the one-tap "Já vi", which opens the
-// 1–10 strip (`SeenSheet`, at the foot of the screen), "Desfazer" for what
+// 1–10 strip (`Sheet`, at the foot of the screen), "Desfazer" for what
 // she has just said, "Quero ver" (#566; a bookmark beside "Já vi" and a
 // seal on the poster since #1043), and the "…" menu, where the Indicação
 // (#567, `NominateRows`) joins "Abrir a página do filme". The strip needs the script, as the rating
@@ -1663,6 +1662,7 @@ function GalleryPosterLink({
     >
       <div className="relative">
         <Poster
+          fraction={film.fraction}
           src={film.poster}
           title={film.title}
           sizes={GALLERY_SIZES}
@@ -1705,44 +1705,6 @@ const RatingStrip = lazy(async () => ({
  * raised tone, the sheet's rounded top, over the safe area. */
 export const FOOT =
   'sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-4 pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
-
-/** The open poster's 1–10 strip at the foot of the screen, and why the
- * last post wrote nothing. */
-function SeenSheet({
-  film,
-  mark,
-  refused,
-  onSay,
-  onClose,
-}: {
-  film: GalleryFilm | null
-  mark: Mark
-  refused: string | null
-  onSay: (said: SeenSaid) => void
-  onClose: () => void
-}) {
-  if (film === null && refused === null) return null
-  return (
-    <div data-action-bar="" className={FOOT}>
-      {refused !== null && (
-        <p role="status" className="text-body-m font-semibold">
-          {refused}
-        </p>
-      )}
-      {film !== null && (
-        <Suspense>
-          <RatingStrip
-            key={film.id}
-            title={film.title}
-            value={mark ?? undefined}
-            onRate={onSay}
-            onClose={onClose}
-          />
-        </Suspense>
-      )}
-    </div>
-  )
-}
 
 // The Galeria's editorial shelves (#658, map #461): not a page of their own, but a row of links that open the Galeria
 // filtered by a curated list, an award or the top rated. A shelf is on when the address says exactly its filters;
@@ -2317,6 +2279,15 @@ function usePosterActions(
   }
 }
 
+const posterStatus = (
+  seen: SeenMarks,
+  lists: WatchlistMarks,
+  nominations: Nominations,
+) =>
+  (seen.refused && GALLERY.seenRefusals[seen.refused]) ??
+  (lists.refused && GALLERY.listRefusals[lists.refused]) ??
+  nominations.reply
+
 /** The foot of the screen: the open poster's strip, and the last post's
  * refusal or the Indicação's reply. */
 function Sheet({
@@ -2328,18 +2299,28 @@ function Sheet({
   lists: WatchlistMarks
   nominations: Nominations
 }) {
-  const status =
-    (seen.refused && GALLERY.seenRefusals[seen.refused]) ??
-    (lists.refused && GALLERY.listRefusals[lists.refused]) ??
-    nominations.reply
+  const status = posterStatus(seen, lists, nominations)
+  const film = seen.open
+  if (film === null && status === null) return null
   return (
-    <SeenSheet
-      film={seen.open}
-      mark={seen.open && seen.markOf(seen.open)}
-      refused={status}
-      onSay={(said) => seen.open && void seen.say(seen.open, said)}
-      onClose={() => seen.setOpen(null)}
-    />
+    <div data-action-bar="" className={FOOT}>
+      {status !== null && (
+        <p role="status" className="text-body-m font-semibold">
+          {status}
+        </p>
+      )}
+      {film !== null && (
+        <Suspense>
+          <RatingStrip
+            key={film.id}
+            title={film.title}
+            value={seen.markOf(film) ?? undefined}
+            onRate={(said) => void seen.say(film, said)}
+            onClose={() => seen.setOpen(null)}
+          />
+        </Suspense>
+      )}
+    </div>
   )
 }
 

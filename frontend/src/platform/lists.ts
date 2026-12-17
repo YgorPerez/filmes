@@ -1,3 +1,4 @@
+import { playbackFractions } from './playback-fractions'
 import {
   type Result,
   authorize,
@@ -159,6 +160,7 @@ type ListViewer = 'owner' | 'other' | 'visitor'
 
 /** What `/u/<handle>/lista/<id>` shows. */
 export type PublicList = {
+  fractions?: Record<string, number>
   list: FilmListJson
   /** Her name, as her Perfil says it. */
   name: string
@@ -204,6 +206,19 @@ export async function listEditor(
   return outcome.output.owner === owner.person ? outcome.output : 'unknown'
 }
 
+async function listPosters(
+  engine: Engine,
+  list: FilmListJson,
+  viewer: string | null,
+) {
+  const films = list.items.map((item) => item.film)
+  const [covers, fractions] = await Promise.all([
+    engine.run(filmCovers({ films })),
+    viewer === null ? {} : playbackFractions(engine, viewer, films),
+  ])
+  return { covers: covers.exitCode === 0 ? covers.output : {}, fractions }
+}
+
 /** The Lista at `handle`'s Perfil, as `viewer` sees it. */
 export async function publicList(
   engine: Engine,
@@ -223,13 +238,10 @@ export async function publicList(
     }
   if (profile.exitCode !== 0 || list.exitCode !== 0) return null
   if (list.output.owner !== profile.output.handle) return 'unknown'
-  const covers = await engine.run(
-    filmCovers({ films: list.output.items.map((i) => i.film) }),
-  )
   return {
     list: list.output,
     name: profile.output.name,
-    covers: covers.exitCode === 0 ? covers.output : {},
+    ...(await listPosters(engine, list.output, viewer)),
     viewer:
       viewer === null
         ? 'visitor'
@@ -352,10 +364,7 @@ export async function appListEditor(owner: Owner, id: string) {
   const engine = appEngine()
   const list = await listEditor(engine, owner, id)
   if (list === null || list === 'unknown') return list
-  const covers = await engine.run(
-    filmCovers({ films: list.items.map((i) => i.film) }),
-  )
-  return { list, covers: covers.exitCode === 0 ? covers.output : {} }
+  return { list, ...(await listPosters(engine, list, owner.person)) }
 }
 
 /** A public Lista for the app. */

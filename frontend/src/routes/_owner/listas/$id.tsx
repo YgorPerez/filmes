@@ -32,7 +32,7 @@ export const Route = createFileRoute('/_owner/listas/$id')({
 
 function ListEditorRoute() {
   const { feito, erro } = Route.useSearch()
-  const { list, covers, search } = Route.useLoaderData()
+  const { list, covers, fractions, search } = Route.useLoaderData()
   // An app link away with changes not saved asks first (#968), in the
   // room's sheet (#1044).
   const { onUnsaved, sheet } = useLeaveSheet(LIST_EDITOR.leave)
@@ -41,6 +41,7 @@ function ListEditorRoute() {
       <FilmListEditor
         list={list}
         covers={covers}
+        fractions={fractions}
         search={search}
         done={feito}
         refusal={erro}

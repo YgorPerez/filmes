@@ -17,9 +17,9 @@ export const readSessions = createServerFn({ method: 'GET' })
   .validator((value: unknown) => value === true)
   .handler(async ({ context, data: pendingOnly }) => {
     requireOwner(context.owner)
-    const { appSessionList } = await import('#/platform/sessions')
+    const { appSessionRows } = await import('#/platform/sessions')
     return listedSessions(
-      await appSessionList(context.owner.person),
+      await appSessionRows(context.owner.person),
       pendingOnly,
     )
   })

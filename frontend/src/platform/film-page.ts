@@ -1,3 +1,4 @@
+import { playbackFractions } from './playback-fractions'
 import {
   episodeAvailability,
   addonHousehold,
@@ -860,6 +861,7 @@ function billboardsFromEngine(
  * engine could not make it: the reason is in the log), and what the last
  * reply or the form had to say. */
 export type CartazPage = {
+  fractions?: Record<string, number>
   session: SessionItem
   billboard: Billboard | null
   warnings: string[]
@@ -1059,24 +1061,31 @@ export async function appCartazPage(
   )
   if (!made || made === 'unknown') return made
   const { APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv()
-  const [deletion, visible, pairwise, wanted, sessionLink] = await Promise.all([
-    made.session.attendees.some((person) => person.owner)
-      ? engine.run(sessionDeletion(id), { owner: viewer })
-      : null,
-    engine.run(readVisiblePeople, { owner: viewer }),
-    pairwiseWaiting(id, engine),
-    made.billboard
-      ? cartazWanted(
-          engine,
-          { person: viewer },
-          made.billboard.household ?? null,
-        )
-      : Promise.resolve([]),
-    made.session.open
-      ? issueSessionLink(id, viewer, engine, AUTH_DATABASE_PATH, APP_ORIGIN)
-      : Promise.resolve(null),
-  ])
+  const [fractions, deletion, visible, pairwise, wanted, sessionLink] =
+    await Promise.all([
+      playbackFractions(
+        engine,
+        viewer,
+        made.billboard?.films.map((f) => f.id) ?? [],
+      ),
+      made.session.attendees.some((person) => person.owner)
+        ? engine.run(sessionDeletion(id), { owner: viewer })
+        : null,
+      engine.run(readVisiblePeople, { owner: viewer }),
+      pairwiseWaiting(id, engine),
+      made.billboard
+        ? cartazWanted(
+            engine,
+            { person: viewer },
+            made.billboard.household ?? null,
+          )
+        : Promise.resolve([]),
+      made.session.open
+        ? issueSessionLink(id, viewer, engine, AUTH_DATABASE_PATH, APP_ORIGIN)
+        : Promise.resolve(null),
+    ])
   const page: CartazPage = {
+    fractions,
     ...made,
     pairwise,
     wanted,
@@ -1393,17 +1402,8 @@ export async function appUnfinishedFilms(owner: string) {
     : []
 }
 
-export async function appPlaybackFractions(
-  owner: string,
-): Promise<Record<string, number>> {
-  const result = await appEngine().run(playbackPositions(), { owner })
-  if (result.exitCode !== 0) return {}
-  return Object.fromEntries(
-    Object.entries(result.output).flatMap(([id, point]) =>
-      point.fraction ? [[id, point.fraction]] : [],
-    ),
-  )
-}
+export const appPlaybackFractions = (owner: string) =>
+  playbackFractions(appEngine(), owner)
 
 export const appShows = (person: string) => showsOf(person, appShelf())
 
