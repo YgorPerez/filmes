@@ -200,3 +200,56 @@ test('the delay is saved per file and comes back with its subtitles on any devic
   ).toBeNull()
   expect(fileDelay(film)).toBe(-1200)
 })
+
+test('an aligned subtitle keeps the way back to the timing it came with', async () => {
+  addon()
+  const [found] = await findSubtitles(film, 'pt-BR')
+  const [subtitle] = await syncedSubtitles(film, [found!])
+  expect(subtitle!.raw).toBe(found!.url)
+  expect(subtitle!.url).not.toBe(found!.url)
+})
+
+test('with the automatic sync off, the list comes as found', async () => {
+  addon()
+  const answer = await subtitleAnswer(film, undefined, list(film), false)
+  const [found] = await findSubtitles(film, 'pt-BR')
+  expect(answer).toEqual({ subtitles: [found], delay: 0 })
+})
+
+test('Sincronizar de novo aligns around the time it is asked from', async () => {
+  // A release with a longer cut: the first 250 lines 4.2 s late, the rest
+  // 9 s late.
+  const cut = reference.map(({ start, end }, i) => {
+    const late = i < 250 ? 4200 : 9000
+    return { start: start + late, end: end + late }
+  })
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    if (url.pathname.startsWith('/subtitles/'))
+      return Response.json({
+        subtitles: [
+          { url: 'https://subs.test/pob-imdb', lang: 'pob', m: 'i' },
+          { url: 'https://subs.test/eng-hash', lang: 'eng', m: 'h' },
+        ],
+      })
+    if (url.pathname === '/eng-hash') return new Response(srt(reference))
+    if (url.pathname === '/pob-imdb') return new Response(srt(cut))
+    return new Response(null, { status: 404 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const [subtitle] = await syncedSubtitles(
+    film,
+    await findSubtitles(film, 'pt-BR'),
+  )
+  const first = spans((await servedSubtitle(subtitle!.id))!)
+  expect(Math.abs(first[10]!.start - reference[10]!.start)).toBeLessThan(40)
+  expect(Math.abs(first[350]!.start - reference[350]!.start)).toBeGreaterThan(
+    4000,
+  )
+  const again = spans((await servedSubtitle(subtitle!.id, cut[350]!.start))!)
+  expect(Math.abs(again[350]!.start - reference[350]!.start)).toBeLessThan(40)
+  // The kept alignment stays: asking again from the start gives the first.
+  expect(spans((await servedSubtitle(subtitle!.id))!)).toEqual(first)
+})

@@ -85,6 +85,10 @@ export type ExternalSubtitle = {
   /** What the label says after its name: "traduzida", "em inglês; a
    * tradução volta em 18 de dez." */
   note?: string
+  /** Sincronização automática (#2048): `url` serves it aligned to the
+   * file, `raw` with the timing it came with. */
+  synced?: true
+  raw?: string
 }
 
 const MATCH_WORD: Record<ExternalSubtitle['match'], string> = {

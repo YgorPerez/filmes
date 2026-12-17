@@ -66,14 +66,21 @@ import './finder-player.css'
 import {
   DelayStepper,
   FilmFacts,
+  SyncControls,
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
+  PlayingFacts,
   type PanelGroup,
+  type PlayingFact,
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
-import { audioSources, playingSource } from '@filmes/finder/source-details'
+import {
+  audioSources,
+  playingDetails,
+  playingSource,
+} from '@filmes/finder/source-details'
 import { Icon, InlineIcon } from './ds/icons'
 import { OverPicture } from './finder-skip'
 import { appearanceRow } from './finder-player-appearance'
@@ -314,16 +321,25 @@ function useAudioGroup(
 }
 
 /** What the list says of a track: what the server found (its label, from
- * `externalLabel`) or, for the file's own, "embutida" and its name. */
-function trackDescription(track: { id: string; label?: string }) {
-  if (track.id.startsWith('finder-')) return track.label ?? ''
-  return ['embutida', track.label].filter(Boolean).join(' · ')
+ * `externalLabel`, and whether it shows aligned, #2048) or, for the file's
+ * own, "embutida" and its name. */
+function trackDescription(
+  track: { id: string; label?: string },
+  sync: PlayerControls['subtitleSync'],
+) {
+  if (!track.id.startsWith('finder-'))
+    return ['embutida', track.label].filter(Boolean).join(' · ')
+  const synced = sync.state(track.id) === 'synced'
+  return [track.label, synced && 'sincronizada automaticamente']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws,
  * grouped by language, hers first (#2047). */
 function useSubtitleGroup(
   styled: ReturnType<typeof useStyledChoice>,
+  sync: PlayerControls['subtitleSync'],
 ): PanelGroup {
   const captions = useCaptionsOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
@@ -334,7 +350,7 @@ function useSubtitleGroup(
     ...native.slice(1).flatMap(({ value }) => {
       const track = tracks.find((t) => t.id === value)
       if (!track) return []
-      const description = trackDescription(track)
+      const description = trackDescription(track, sync)
       return [{ value, language: track.language, description }]
     }),
     ...styled.styled.map((track, index) => ({
@@ -491,12 +507,11 @@ function Panel({
   const store = useMediaStore()
   const tracks = [
     useAudioGroup(video, props.source, player),
-    useSubtitleGroup(styled),
+    useSubtitleGroup(styled, player.subtitleSync),
   ]
   const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
-  const { details } = props
   if (kind === 'options')
     return (
       <PlayerMenu
@@ -519,28 +534,127 @@ function Panel({
       onClose={onClose}
       footer={
         kind === 'tracks' ? (
-          <DelayStepper
-            value={delayLabel(player.subtitleDelay.value)}
-            onLess={() => player.subtitleDelay.shift(-1)}
-            onMore={() => player.subtitleDelay.shift(1)}
+          <TracksFooter
+            player={player}
+            video={video}
+            chosen={tracks[1]!.value}
           />
         ) : (
-          kind === 'details' &&
-          details && (
-            <FilmFacts
-              title={details.title}
-              episode={episodeLine(props)}
-              facts={[
-                details.year,
-                details.duration,
-                ...(details.genres ?? []),
-              ]}
-              synopsis={details.synopsis}
+          kind === 'details' && (
+            <DetailsBody
+              {...props}
+              playing={playingFacts(
+                props.source,
+                tracks,
+                player.subtitleDelay.value,
+              )}
             />
           )
         )
       }
     />
+  )
+}
+
+/** Detalhes (#2055): the film, then what is playing. */
+function DetailsBody({
+  details,
+  episode,
+  playing,
+}: Pick<Props, 'details' | 'episode'> & { playing: PlayingFact[] }) {
+  return (
+    <div className="flex flex-col gap-6">
+      {details && (
+        <FilmFacts
+          title={details.title}
+          episode={episodeLine({ details, episode })}
+          facts={[details.year, details.duration, ...(details.genres ?? [])]}
+          ageRating={details.ageRating}
+          ratings={ratingsOf(details)}
+          synopsis={details.synopsis}
+          directors={details.directors}
+          cast={details.cast}
+        />
+      )}
+      <PlayingFacts facts={playing} />
+    </div>
+  )
+}
+
+function ratingsOf({
+  score,
+  imdbRating,
+}: NonNullable<Props['details']>): string[] {
+  return [
+    score && (score.predicted ? 'Nota prevista ' : 'Sua nota ') + score.text,
+    imdbRating &&
+      'IMDb ' +
+        imdbRating.toLocaleString('pt-BR', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }),
+  ].filter((rating): rating is string => Boolean(rating))
+}
+
+/** The source, audio and subtitle in play, named as Opções › Fonte and Áudio
+ * e legendas name them. Without the browser's audio tracks, the audio is what
+ * the source says it carries. */
+function playingFacts(
+  source: Source,
+  [audio, subtitles]: PanelGroup[],
+  delay: number,
+): PlayingFact[] {
+  const playing = playingDetails(source)
+  const subtitle = subtitles.choices.find((c) => c.value === subtitles.value)
+  return [
+    {
+      label: 'Fonte',
+      value: playing.picture,
+      notes: [playing.provider, playing.release],
+    },
+    {
+      label: 'Áudio',
+      value: chosen(audio) ?? playing.audio ?? 'Faixa do arquivo',
+    },
+    {
+      label: 'Legenda',
+      value: subtitle?.label ?? 'Sem legendas',
+      notes: [
+        subtitle?.note,
+        delay !== 0 && subtitle && 'Atraso de ' + delayLabel(delay),
+      ],
+    },
+  ]
+}
+
+/** Under the audio and subtitles: the automatic sync of the chosen subtitle,
+ * when the server aligned it (#2048), and the delay on top. */
+function TracksFooter({
+  player,
+  video,
+  chosen,
+}: {
+  player: PlayerControls
+  video: HTMLVideoElement | null
+  chosen: string
+}) {
+  const { subtitleSync: sync, subtitleDelay: delay } = player
+  const state = sync.state(chosen)
+  return (
+    <>
+      {state && (
+        <SyncControls
+          synced={state === 'synced'}
+          onUndo={() => sync.undo(chosen)}
+          onAgain={() => sync.again(chosen, video?.currentTime ?? 0)}
+        />
+      )}
+      <DelayStepper
+        value={delayLabel(delay.value)}
+        onLess={() => delay.shift(-1)}
+        onMore={() => delay.shift(1)}
+      />
+    </>
   )
 }
 

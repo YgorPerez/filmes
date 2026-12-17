@@ -770,9 +770,8 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   expect((await resolve()).status).toBe(422)
 })
 
-test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads, by its hash, for whoever may play it (#1942)', async () => {
-  const { post } = personalPlayback(useFixture())
-  forgetSubtitles()
+// OpenSubtitles answers from its recordings; returns the paths it was asked.
+function recordedSubtitles(): string[] {
   const asked: string[] = []
   vi.stubGlobal('fetch', async (input: string) => {
     asked.push(new URL(input).pathname)
@@ -789,6 +788,13 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
+  return asked
+}
+
+test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads, by its hash, for whoever may play it (#1942)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const asked = recordedSubtitles()
   const request = {
     household: playback.household,
     film: 'tt9000102',
@@ -813,6 +819,17 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
   expect(asked).toEqual([
     '/subtitles/movie/tt9000102/videoHash=8e245d9679d31e12&videoSize=12909756.json',
   ])
+  // With the automatic sync off (#2048), none comes aligned.
+  const raw = await post('legendas', {
+    ...request,
+    ...file,
+    subtitleFallbacks: ['es'],
+    autosync: false,
+  })
+  const unsynced = ((await raw.json()) as { subtitles: object[] }).subtitles
+  expect(unsynced.length).toBe(subtitles.length)
+  expect(unsynced.filter((s) => 'synced' in s)).toEqual([])
+  expect(subtitles.filter((s) => 'synced' in s)).not.toEqual([])
   const byTitle = await post('legendas', request)
   expect(await byTitle.json()).toMatchObject({
     subtitles: expect.arrayContaining([
@@ -824,6 +841,7 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
     { hash: file.hash },
     { language: 'tlh' },
     { season: 1, episode: 999.5 },
+    { autosync: 'sim' },
   ])
     expect((await post('legendas', { ...request, ...wrong })).status).toBe(400)
   expect(

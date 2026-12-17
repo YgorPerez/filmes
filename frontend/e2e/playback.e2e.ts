@@ -309,6 +309,16 @@ test('Opções › Fonte groups the sources by resolution and says what each one
     )
     .toBe(56)
   await expect((await sourceGroups(page)).uhd).toBeChecked()
+  await expectPlaying(page, {
+    Fonte: [
+      '4K · HEVC · DV · HDR10 · 88,6 GB',
+      'Torrentio + MediaFusion',
+      SOURCE_DETAILS[1].release,
+    ],
+    // The browser lists no audio track: the source's own.
+    Áudio: ['EN · PT-BR 7.1'],
+    Legenda: ['Sem legendas'],
+  })
 })
 
 /** The fixture's sources as one in English and one dubbed, neither with
@@ -379,6 +389,28 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
     switched.getByRole('radio', { name: /^Outras fontes com áudio em Inglês/ }),
   ).toBeVisible()
 })
+
+/** Detalhes (#2055), from the top bar: each line of Em reprodução, as
+ * Opções and Áudio e legendas name it. */
+async function expectPlaying(
+  page: Page,
+  facts: Record<string, (string | RegExp)[]>,
+) {
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  const playing = page
+    .getByRole('dialog', { name: 'Detalhes' })
+    .getByRole('region', { name: 'Em reprodução' })
+  for (const [label, lines] of Object.entries(facts))
+    await expect(
+      playing
+        .locator('div')
+        .filter({
+          has: page.getByRole('term').getByText(label, { exact: true }),
+        })
+        .getByRole('definition'),
+    ).toHaveText(lines)
+}
 
 /** Holds the next source lookup until the returned function lets it go. */
 async function holdResolver(page: Page) {
@@ -893,6 +925,9 @@ test('a film without subtitles of its own shows the pt-BR one matched to its fil
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   await snap(page, info, 'hash-subtitle', video.locator('..'))
   await chooseSubtitleRelease(page, video)
+  await expectPlaying(page, {
+    Legenda: ['Português 2', /^do título · OpenSubtitles · Sal\.1080p/],
+  })
 })
 
 test('an unplayable last source offers an external player and a fresh attempt', async ({

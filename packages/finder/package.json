@@ -27,7 +27,7 @@
     "./avatars": "./avatars.ts"
   },
   "scripts": {
-    "test": "node --test avatars.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts skip-markers.test.ts source-details.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts",
+    "test": "node --test avatars.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
   },

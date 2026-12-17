@@ -188,3 +188,36 @@ export function audioSources(source: ListedSources): {
         })
   return { current, others: [...others.values()] }
 }
+
+/** The source playing, as Detalhes tells it (#2055): its picture and size,
+ * who lists it, its release name and its audio. */
+export type PlayingDetails = {
+  picture: string
+  provider?: string
+  release?: string
+  audio?: string
+}
+
+export function playingDetails(source: ListedSources): PlayingDetails {
+  const detail = detailsOf(source).find((d) => d.next === source.next) ?? {
+    next: source.next,
+  }
+  const { size, release, audio, channels } = detail
+  const picture = [
+    detail.resolution === undefined
+      ? undefined
+      : resolutionLabel(detail.resolution),
+    detail.codec,
+    ...(detail.hdr ?? []),
+    size === undefined ? undefined : sizeLabel(size),
+  ].filter(Boolean)
+  const said = {
+    picture: picture.length ? picture.join(' · ') : 'Fonte ' + detail.next,
+    provider: providerLabel(detail),
+    release,
+    audio: audioLabel(audio, channels),
+  }
+  return Object.fromEntries(
+    Object.entries(said).filter(([, value]) => value !== undefined),
+  ) as PlayingDetails
+}
