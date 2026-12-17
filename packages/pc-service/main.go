@@ -20,6 +20,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -120,7 +121,11 @@ func run(args []string) error {
 		Origins: keys(origins),
 		Memory:  memory,
 	}
-	gate := &Gate{Port: *port, Origins: origins, Version: Version, Engine: engine.Base, Quit: stop}
+	gate := &Gate{
+		Port: *port, Origins: origins, Version: Version, Engine: engine.Base, Quit: stop,
+		Remux: canRemux(filepath.Dir(self)),
+	}
+	gate.Thumbnails = thumbnails(layout.Data, filepath.Dir(self), engine.Base)
 	server := &http.Server{Handler: gate, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -162,6 +167,18 @@ func run(args []string) error {
 	}
 	logf("stopped")
 	return nil
+}
+
+// thumbnails makes the seek-bar thumbnails with the ffmpeg beside the service
+// or on the PATH; without one, the player shows only the time.
+func thumbnails(data, dir string, engine func() *url.URL) *Thumbnails {
+	t := &Thumbnails{Dir: filepath.Join(data, "thumbnails"), Engine: engine}
+	if bin := findFFmpeg(dir); bin != "" {
+		t.Grab = FFmpegGrab(bin)
+	} else {
+		logf("no ffmpeg: no seek-bar thumbnails")
+	}
+	return t
 }
 
 func allowedOrigins(extra string) map[string]bool {

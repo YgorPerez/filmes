@@ -87,6 +87,9 @@ export type Ranking = {
   cap?: number
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
+  /** The browser's computer runs the Motor do filmes with ffmpeg, which
+   * remuxes any file to HLS for it (#1940): every container plays. */
+  remux?: boolean
   /** The Casa resolves through Real-Debrid. */
   debrid: boolean
   /** The device plays a bare torrent itself (the Android app's engine). */
@@ -95,14 +98,17 @@ export type Ranking = {
   cached?: ReadonlySet<string>
 }
 
-function plays(stream: Stream, { debrid, browser, torrents }: Ranking) {
+/** Whether a browser opens the file as it is: MP4 and WebM, not MKV or AVI
+ * (a release without a file name is given the benefit of the doubt). */
+export function browserPlays(stream: Pick<Stream, 'filename'>) {
+  return !stream.filename || /\.(?:mp4|m4v|webm|mov)$/i.test(stream.filename)
+}
+
+function plays(stream: Stream, ranking: Ranking) {
+  const { debrid, browser, torrents, remux } = ranking
   // Without Real-Debrid, only a device with its own torrent engine plays.
   if (!debrid) return torrents === true && !browser
-  return (
-    !browser ||
-    !stream.filename ||
-    /\.(?:mp4|m4v|webm|mov)$/i.test(stream.filename)
-  )
+  return !browser || remux === true || browserPlays(stream)
 }
 
 /** Up to the cap, the highest first; above it, the lowest first, last. */

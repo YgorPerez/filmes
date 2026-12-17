@@ -21,6 +21,7 @@ import {
   PiPButton,
   PlayButton,
   SeekButton,
+  Slider,
   StatusAnnouncer,
   Time,
   TimeSlider,
@@ -55,6 +56,7 @@ import {
   type Source,
   type StyledSubtitle,
   type usePlayer,
+  useSeekThumbnails,
 } from '@filmes/finder/web-player'
 import './finder-player.css'
 import {
@@ -391,7 +393,34 @@ function Center() {
   )
 }
 
-function Progress() {
+/** Over the bar, where the pointer is: the frame there, when the Motor on
+ * this computer made it (#1948), over the time. */
+function SeekPreview({ src }: { src?: string }) {
+  const duration = useMediaStore((s) => s.duration)
+  const frames = useSeekThumbnails(src, duration)
+  return (
+    <TimeSlider.Preview className="pointer-events-none absolute bottom-full mb-2 flex flex-col items-center gap-1 opacity-0 transition-opacity group-data-pointing:opacity-100">
+      {frames.length > 0 && (
+        <Slider.Thumbnail.Root
+          thumbnails={frames}
+          data-seek-thumbnail
+          // Inline: the bounds Video.js sizes the frame to cost the
+          // player's stylesheet nothing.
+          style={{ maxWidth: 192, maxHeight: 108 }}
+          className="overflow-hidden rounded-sm bg-canvas data-hidden:hidden"
+        >
+          <Slider.Thumbnail.Image crossOrigin="anonymous" alt="" />
+        </Slider.Thumbnail.Root>
+      )}
+      <TimeSlider.Value
+        type="pointer"
+        className="rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
+      />
+    </TimeSlider.Preview>
+  )
+}
+
+function Progress({ src }: { src?: string }) {
   const time = 'min-w-12 text-caption tabular-nums'
   return (
     <div data-dpad className="flex items-center gap-3">
@@ -402,6 +431,7 @@ function Progress() {
           <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-brand" />
         </TimeSlider.Track>
         <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-brand transition-transform group-hover:scale-100 focus-visible:scale-100" />
+        <SeekPreview src={src} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
     </div>
@@ -682,12 +712,15 @@ function Chrome({
   details,
   episode,
   panel,
+  src,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
   Omit<Parameters<typeof Row>[0], 'hasDetails'> & {
     frame: HTMLElement | null
     /** A side panel is open: it takes the place of the pause screen. */
     panel: boolean
+    /** What the player reads, for the seek-bar thumbnails. */
+    src?: string
   }) {
   const idle = useFade(frame)
   const fade =
@@ -713,7 +746,7 @@ function Chrome({
         <TopBar details={details} episode={episode} />
         <Center />
         <div className="pointer-events-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5">
-          <Progress />
+          <Progress src={src} />
           <Row {...row} hasDetails={Boolean(details)} />
         </div>
       </Controls.Content>
@@ -938,6 +971,8 @@ function Skin(props: Props) {
           <Chrome
             frame={frame}
             panel={Boolean(panel)}
+            // A remuxed file's frames come from the file, not the playlist.
+            src={source.file ?? source.url}
             details={details}
             episode={episode}
             next={source.nextEpisode && next}

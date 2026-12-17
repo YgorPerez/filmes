@@ -1774,12 +1774,30 @@ async function addonPlayback(
   if (denied) return denied
   return response({
     url,
-    manualFallback: true,
-    next: resolved.next,
+    ...addonSource(resolved, body),
     title: body.title === true ? title : undefined,
     ...extras,
-    ...playbackOptions(resolved.choices, body, resolved.resolution),
   })
+}
+
+/** What the player learns of a Real-Debrid file beside its link. */
+function addonSource(
+  resolved: {
+    next: number
+    native: boolean
+    resolution?: unknown
+    choices: { next: number; resolution?: unknown }[]
+  },
+  body: Record<string, unknown>,
+) {
+  return {
+    manualFallback: true,
+    // A browser plays it through the remux on its computer, or tries it as
+    // it is and falls back (#1940).
+    remux: body.browser === true && !resolved.native ? true : undefined,
+    next: resolved.next,
+    ...playbackOptions(resolved.choices, body, resolved.resolution),
+  }
 }
 
 function sourceOptions(body: Record<string, unknown>) {
@@ -1789,6 +1807,7 @@ function sourceOptions(body: Record<string, unknown>) {
     language: AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR',
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
+    remux: body.remux === true,
     torrents: body.torrents === true,
   }
 }

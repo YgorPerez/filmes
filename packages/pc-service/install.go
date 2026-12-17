@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,6 +25,26 @@ func (l Layout) Service() string { return filepath.Join(l.Dir, serviceName+exeSu
 func (l Layout) Engine() string  { return filepath.Join(l.Dir, engineName()) }
 
 func engineName() string { return "rivulet-engine" + exeSuffix() }
+
+// remuxTools are the programs the engine remuxes with (#1940). The installers
+// carry them beside the service, whose folder leads the engine's PATH.
+func remuxTools() []string {
+	return []string{"ffmpeg" + exeSuffix(), "ffprobe" + exeSuffix()}
+}
+
+// canRemux says whether the engine finds both tools: beside the service in
+// dir, or on the PATH.
+func canRemux(dir string) bool {
+	for _, tool := range remuxTools() {
+		if info, err := os.Stat(filepath.Join(dir, tool)); err == nil && !info.IsDir() {
+			continue
+		}
+		if _, err := exec.LookPath(tool); err != nil {
+			return false
+		}
+	}
+	return true
+}
 
 func exeSuffix() string {
 	if isWindows {

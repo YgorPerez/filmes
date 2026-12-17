@@ -290,7 +290,9 @@ function SourceFailure({
   return (
     <>
       {links && <PlayerHandoff links={links} />}
-      {message && <p role="alert">{message}</p>}
+      {/* The hand-off already says it could not play. */}
+      {message && <p role={links ? undefined : 'alert'}>{message}</p>}
+      {installers && <MotorInstallers installers={installers} />}
     </>
   )
 }
