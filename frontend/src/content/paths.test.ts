@@ -14,6 +14,8 @@ import {
   releasesHref,
   releasesRequestOf,
   releasesSearch,
+  releasesAskForAPessoa,
+  visitorReleasesSearch,
   groupStatsPath,
 } from './paths'
 import { restoreSearch } from '#/content/person-action'
@@ -1202,6 +1204,36 @@ describe('paths', () => {
       ).toEqual({ onde: '8' })
       // Popularity is the bare address (#1971); the date has its own.
       expect(releasesSearch({ ordem: 'data' })).toEqual({ ordem: 'data' })
+    })
+  })
+
+  describe('the Lançamentos for a visitor (#2062)', () => {
+    it('keep the genres and the order by date, and drop what reads a Pessoa', () => {
+      const asked = releasesSearch({
+        genero: 'Drama',
+        ordem: 'nota',
+        onde: 'cinema',
+        lista: 'sim',
+        visto: 'nao',
+        prevista: 8,
+      })
+      expect(releasesAskForAPessoa(asked)).toBe(true)
+      expect(visitorReleasesSearch(asked)).toEqual({ genero: 'Drama' })
+      const plain = { genero: 'Drama', ordem: 'data' } as const
+      expect(releasesAskForAPessoa(plain)).toBe(false)
+      expect(visitorReleasesSearch(plain)).toEqual(plain)
+    })
+
+    it('take the Lançamentos back after Entrar, with the query', () => {
+      const filtered = releasesHref({ genero: 'Drama,Comédia', ordem: 'data' })
+      expect(loginBack('/lancamentos')).toBe('/lancamentos')
+      expect(loginBack(filtered)).toBe(filtered)
+      for (const other of [
+        '/lancamentos/x',
+        '/lancamentosx',
+        '/lancamentos?a=<b>',
+      ])
+        expect(loginBack(other)).toBeUndefined()
     })
   })
 

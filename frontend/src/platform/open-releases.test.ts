@@ -1,0 +1,95 @@
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  expect,
+  test,
+  vi,
+} from 'vite-plus/test'
+import { makeEngine, type Engine } from '@filmes/engine'
+import { suiteFixture } from '../../../packages/engine/test/fixture.ts'
+import { RECORDINGS } from '../../../packages/engine/test/sources/support'
+import * as engines from './engine'
+import {
+  appReleases,
+  appVisitorReleases,
+  type ReleasesPage,
+} from './operations'
+
+// The Lançamentos for a visitor (#2062, map #2059): Nos cinemas and Chegando by popularity or by date, with no Nota
+// prevista and nothing of a Pessoa; a Dono's page as before. Through the engine over the fixture and its TMDB
+// recordings (Today 2026-11-20), as the app reads it.
+
+const fixture = suiteFixture((copy) => copy)
+let engine: Engine | undefined
+beforeEach(() => {
+  engine ??= makeEngine({
+    ...fixture().vars,
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_GRAVACOES: RECORDINGS,
+  })
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+afterAll(() => engine?.dispose())
+
+const ids = (page: ReleasesPage | null) =>
+  page?.items.map((item) => item.tmdbId) ?? []
+
+// Guardiões: Hora Final is the most popular; Pequenos Milagres the oldest date.
+const BY_POPULARITY = [64006, 64004, 64001, 64002, 64005]
+const BY_DATE = [64001, 64002, 64006, 64004, 64005]
+
+test('a visitor reads the Lançamentos by popularity, with no taste of anyone', async () => {
+  const page = await appVisitorReleases({})
+  expect(page).not.toBeNull()
+  expect(page!.today).toBe('2026-11-20')
+  expect(ids(page)).toEqual(BY_POPULARITY)
+  for (const item of page!.items)
+    expect(item).toMatchObject({
+      predicted: null,
+      confidence: null,
+      safe: null,
+    })
+  expect(page!.services).toEqual([])
+  expect(page).not.toHaveProperty('outside')
+})
+
+test('a visitor sorts by date, and what reads a Pessoa is dropped', async () => {
+  expect(ids(await appVisitorReleases({ ordem: 'data' }))).toEqual(BY_DATE)
+  expect(
+    ids(
+      await appVisitorReleases({
+        ordem: 'nota',
+        lista: 'sim',
+        visto: 'nao',
+        prevista: 8,
+        onde: 'cinema',
+      }),
+    ),
+  ).toEqual(BY_POPULARITY)
+})
+
+test('the app keeps a visitor’s Lançamentos by the query', async () => {
+  const run = vi.spyOn(engine!, 'run')
+  const first = await appVisitorReleases({ genero: 'Drama' })
+  const calls = run.mock.calls.length
+  // The same query, with what a visitor cannot ask, is the same page.
+  expect(await appVisitorReleases({ genero: 'Drama', visto: 'sim' })).toBe(
+    first,
+  )
+  expect(run.mock.calls.length).toBe(calls)
+  await appVisitorReleases({ genero: 'Comédia' })
+  expect(run.mock.calls.length).toBeGreaterThan(calls)
+})
+
+test('a Dono’s Lançamentos still read her marks', async () => {
+  const unseen = await appReleases('bruno', { visto: 'nao' })
+  expect(unseen).not.toBeNull()
+  // Her Já vi filter keeps the Catálogo's films and says how many others left.
+  expect(unseen!.outside).toBeGreaterThan(0)
+  for (const item of unseen!.items) expect(item.filmId).not.toBeNull()
+  expect(ids(await appReleases('bruno', {}))).toEqual(BY_POPULARITY)
+})

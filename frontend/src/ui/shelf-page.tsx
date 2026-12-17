@@ -29,6 +29,7 @@ import { TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
 import { ExploreTabs } from './explore-tabs'
+import { useVisitorSignIn } from './visitor-sign-in'
 
 // A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
 // keeps (up to 100), in her taste order (the Recomendação's), as a grid of posters that grows as it scrolls, as the
@@ -278,6 +279,42 @@ function ReleasesFilters({
   search: ReleasesSearch
   go?: Go
 }) {
+  // A visitor (#2062) has the genres and the order alone.
+  const visitor = useVisitorSignIn() !== null
+  return (
+    <div className="relative flex flex-wrap items-start gap-2 py-2">
+      <QuickMenu
+        name={RELEASES.filters.genre}
+        single={false}
+        choices={listChoices(
+          search,
+          'genero',
+          page.genres.map((genre) => ({ value: genre, label: genre })),
+        )}
+        go={go}
+        hrefOf={releasesHref}
+      />
+      {!visitor && <OwnerFilters page={page} search={search} go={go} />}
+      <ReleasesOrder
+        search={search}
+        go={go}
+        orders={visitor ? VISITOR_ORDERS : ORDERS}
+      />
+    </div>
+  )
+}
+
+/** The filters about the Dono: Onde assistir (her Casa's services), Nota
+ * prevista mínima, Na minha lista and Já vi. */
+function OwnerFilters({
+  page,
+  search,
+  go,
+}: {
+  page: Pick<ReleasesPage, 'services'>
+  search: ReleasesSearch
+  go?: Go
+}) {
   const where = [
     { value: 'cinema', label: RELEASES.filters.cinema },
     ...page.services.map((s) => ({ value: String(s.id), label: s.name })),
@@ -295,20 +332,8 @@ function ReleasesFilters({
     current: search.visto === value,
     next: withValue(search, 'visto', value),
   }))
-  const order = search.ordem ?? 'popularidade'
   return (
-    <div className="relative flex flex-wrap items-start gap-2 py-2">
-      <QuickMenu
-        name={RELEASES.filters.genre}
-        single={false}
-        choices={listChoices(
-          search,
-          'genero',
-          page.genres.map((genre) => ({ value: genre, label: genre })),
-        )}
-        go={go}
-        hrefOf={releasesHref}
-      />
+    <>
       <QuickMenu
         name={RELEASES.filters.where}
         single={false}
@@ -358,24 +383,42 @@ function ReleasesFilters({
           })
         }
       />
-      <QuickMenu
-        name={RELEASES.sort.label}
-        single
-        words={RELEASES.sort.by(RELEASES.sort[order])}
-        choices={(['popularidade', 'data', 'nota'] as const).map((value) => ({
-          key: value,
-          label: RELEASES.sort[value],
-          on: value === order,
-          next: withValue(
-            search,
-            'ordem',
-            value === 'popularidade' ? undefined : value,
-          ),
-        }))}
-        go={go}
-        hrefOf={releasesHref}
-      />
-    </div>
+    </>
+  )
+}
+
+/** The Lançamentos' orders: a visitor's has no Nota prevista (#2062). */
+const ORDERS = ['popularidade', 'data', 'nota'] as const
+const VISITOR_ORDERS = ['popularidade', 'data'] as const
+
+function ReleasesOrder({
+  search,
+  go,
+  orders,
+}: {
+  search: ReleasesSearch
+  go?: Go
+  orders: ReadonlyArray<(typeof ORDERS)[number]>
+}) {
+  const order = search.ordem ?? 'popularidade'
+  return (
+    <QuickMenu
+      name={RELEASES.sort.label}
+      single
+      words={RELEASES.sort.by(RELEASES.sort[order])}
+      choices={orders.map((value) => ({
+        key: value,
+        label: RELEASES.sort[value],
+        on: value === order,
+        next: withValue(
+          search,
+          'ordem',
+          value === 'popularidade' ? undefined : value,
+        ),
+      }))}
+      go={go}
+      hrefOf={releasesHref}
+    />
   )
 }
 
