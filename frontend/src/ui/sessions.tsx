@@ -89,6 +89,7 @@ import { NOMINATE } from './gallery-query'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { openVoting, useVotingKept } from './vote-sides'
 import { FilmTitle } from './ds/film-cover'
+import { Poster } from './ds/poster'
 import { sessionNoteQuery } from './my-taste-queries'
 
 // The way in to an open Session from the Cartaz's head (#396, #1037): one "Chamar" (#1509), in the Session's ⋯ since #1533,
@@ -642,6 +643,7 @@ function SessionRow({
             <p className="font-medium text-pretty">
               {s.open ? shelfOf(s) : outcome(s)}
             </p>
+            <SessionPosters posters={s.posters} />
             {asked && (
               <p className="mt-2xs text-caption text-fg-2 wrap-anywhere">
                 {asked}
@@ -656,6 +658,17 @@ function SessionRow({
         </div>
       </Slip>
     </li>
+  )
+}
+
+function SessionPosters({ posters }: { posters: SessionItem['posters'] }) {
+  if (!posters?.length) return null
+  return (
+    <div className="mt-sm flex gap-sm">
+      {posters.map(({ id, ...poster }) => (
+        <Poster key={id} {...poster} sizes="64px" className="w-16" />
+      ))}
+    </div>
   )
 }
 
@@ -1847,6 +1860,7 @@ function ToldFirst({ page }: { page: CartazPage }) {
 }
 
 type SessionBillboardProps = {
+  fractions?: Record<string, number>
   id: string
   open: boolean
   /** The page came back from Enviar: the Cartaz says what changed where it is seen (#934). */
@@ -1868,6 +1882,7 @@ type SessionBillboardProps = {
 
 /** The Cartaz of the Session, or why it cannot show. */
 function SessionBillboard({
+  fractions,
   id,
   open,
   shelf,
@@ -1884,6 +1899,7 @@ function SessionBillboard({
     <PredictionBreakdownLoader value={ownerPredictionBreakdown}>
       <Billboard
         billboard={shelf}
+        fractions={fractions}
         action={`${sessionPath(id)}/responder`}
         post={{
           onSubmit: post.onSubmit,
@@ -2170,6 +2186,7 @@ function SessionView({
           id={s.id}
           open={s.open}
           shelf={shelf}
+          fractions={page.fractions}
           post={{ onSubmit, busy }}
           sent={
             sentReplies === 0 && (notice === 'regerada' || notice === 'anotada')

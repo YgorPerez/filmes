@@ -57,14 +57,13 @@ export function Poster({
           </div>
         )}
       />
-      {fraction !== undefined && fraction > 0 && fraction < 1 && (
-        <PlaybackBar fraction={fraction} />
-      )}
+      <PlaybackBar fraction={fraction} />
     </div>
   )
 }
 
-function PlaybackBar({ fraction }: { fraction: number }) {
+export function PlaybackBar({ fraction }: { fraction?: number }) {
+  if (fraction === undefined || fraction <= 0 || fraction >= 1) return null
   return (
     <span className="absolute inset-x-0 bottom-0 h-1 bg-line">
       <span

@@ -1327,6 +1327,7 @@ function PosterFace({
     <>
       <span className="relative block">
         <PosterImage
+          fraction={film.fraction}
           src={film.poster}
           title={film.title}
           sizes={GALLERY_SIZES}

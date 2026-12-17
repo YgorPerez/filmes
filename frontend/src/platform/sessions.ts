@@ -1,3 +1,4 @@
+import { playbackFractions } from './playback-fractions'
 import type {
   AttendeeEditCommand,
   RequestCommand,
@@ -231,6 +232,12 @@ export type { SessionPerson } from './households'
 
 /** A Session, as the list and its page show it. */
 export type SessionItem = {
+  posters?: {
+    id: string
+    title: string
+    src: string | null
+    fraction: number
+  }[]
   id: string
   date: string
   request: string | null
@@ -1157,8 +1164,7 @@ const appSessions = (viewer: string | null = null) =>
   })
 
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
-export const appSessionList = (viewer: string) =>
-  sessionList(appSessions(viewer))
+const appSessionList = (viewer: string) => sessionList(appSessions(viewer))
 
 /** The form's choices for the app, for the logged-in Dono `viewer`. */
 export const appRequestOptions = (viewer: string) =>
@@ -2390,3 +2396,32 @@ export const appShelfPage = (
   person: string,
   request: { slug: string; cursor: number; size: number },
 ) => shelfPageView(appEngine(), person, request)
+
+/** Rows name the first three recommendations or the film actually watched. */
+export async function appSessionRows(viewer: string) {
+  const sessions = await appSessionList(viewer)
+  if (!sessions) return null
+  const visible = sessions.map((s) =>
+    s.open ? s.recommendation.slice(0, 3) : s.chosen ? [s.chosen] : [],
+  )
+  const films = visible.flat().map((f) => f.id)
+  const fractions = await playbackFractions(appEngine(), viewer, films)
+  const ids = new Set(
+    Object.keys(fractions).filter(
+      (id) => fractions[id] > 0 && fractions[id] < 1,
+    ),
+  )
+  if (!ids.size) return sessions
+  const covers = await appShelf.covers([...ids])
+  return sessions.map((session, index) => ({
+    ...session,
+    posters: visible[index]
+      .filter((f) => ids.has(f.id))
+      .map((f) => ({
+        id: f.id,
+        title: f.title ?? '',
+        src: covers[f.id],
+        fraction: fractions[f.id],
+      })),
+  }))
+}

@@ -1663,6 +1663,7 @@ function GalleryPosterLink({
     >
       <div className="relative">
         <Poster
+          fraction={film.fraction}
           src={film.poster}
           title={film.title}
           sizes={GALLERY_SIZES}

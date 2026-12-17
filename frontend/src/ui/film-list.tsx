@@ -224,6 +224,7 @@ const buttonId = (film: string, what: 'up' | 'down' | 'remove') =>
   `lista-${what}-${film}`
 
 type EditorProps = {
+  fractions?: Record<string, number>
   list: FilmListJson
   /** Each film's poster, or null (#1044); a film put in by the search has
    * none until the page loads again. */
@@ -250,6 +251,7 @@ const SEARCH_FIELD = 'buscar'
 function Editor({
   initial,
   covers = {},
+  fractions = {},
   search,
   done,
   refusal,
@@ -431,6 +433,7 @@ function Editor({
                 renderItem={(item, index) => (
                   <Row
                     item={item}
+                    fraction={fractions[item.film]}
                     poster={covers[item.film] ?? null}
                     index={index}
                     count={items.length}
@@ -591,6 +594,7 @@ const ARROW = `${buttonClass({ variant: 'secondary' })} min-w-11 px-3`
  * buttons on the right, and a note she wrote goes under it, whole width:
  * at 100 px a row, 50 films were 5 000 px. */
 function Row({
+  fraction,
   item,
   poster,
   index,
@@ -603,6 +607,7 @@ function Row({
   onRemove,
   onDragStart,
 }: {
+  fraction?: number
   item: EditorItem
   poster: string | null
   index: number
@@ -649,6 +654,7 @@ function Row({
         {/* At 40px a title set on the box would clip ("O Far de"): without
             a cover, the box stays plain, and the heading names the film. */}
         <Poster
+          fraction={fraction}
           src={poster}
           title={poster ? item.title : ''}
           sizes="40px"
@@ -735,12 +741,14 @@ const filmYear = (item: { title: string; year: number | null }) =>
   item.year === null ? item.title : `${item.title} (${item.year})`
 
 export function FilmListScreen({
+  fractions = {},
   list,
   name,
   covers,
   viewer,
   reactions,
 }: {
+  fractions?: Record<string, number>
   list: FilmListJson
   /** Her name. */
   name: string
@@ -774,29 +782,13 @@ export function FilmListScreen({
           {list.items.map((item, index) => (
             <li key={item.film} className="flex min-w-0 flex-col gap-1.5">
               <div className="relative">
-                {viewer === 'visitor' ? (
-                  <Poster
-                    src={covers[item.film] ?? null}
-                    title={item.title}
-                    sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
-                    priority={index === 0}
-                  />
-                ) : (
-                  // The title below is the link a screen reader hears.
-                  <AppLink
-                    href={filmPath(item.film)}
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    className="block"
-                  >
-                    <Poster
-                      src={covers[item.film] ?? null}
-                      title={item.title}
-                      sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
-                      priority={index === 0}
-                    />
-                  </AppLink>
-                )}
+                <ListPoster
+                  item={item}
+                  visitor={viewer === 'visitor'}
+                  src={covers[item.film]}
+                  fraction={fractions[item.film]}
+                  priority={index === 0}
+                />
                 {list.ranked && (
                   <span
                     aria-hidden="true"
@@ -834,6 +826,42 @@ export function FilmListScreen({
       )}
       {reactions}
     </SocialPage>
+  )
+}
+
+function ListPoster({
+  item,
+  visitor,
+  src,
+  fraction,
+  priority,
+}: {
+  item: FilmListJson['items'][number]
+  visitor: boolean
+  src: string | null
+  fraction?: number
+  priority: boolean
+}) {
+  const poster = (
+    <Poster
+      fraction={visitor ? undefined : fraction}
+      src={src}
+      title={item.title}
+      sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
+      priority={priority}
+    />
+  )
+  if (visitor) return poster
+  // The title below is the link a screen reader hears.
+  return (
+    <AppLink
+      href={filmPath(item.film)}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="block"
+    >
+      {poster}
+    </AppLink>
   )
 }
 
