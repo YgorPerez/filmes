@@ -1238,7 +1238,12 @@ export const tvPosition = Effect.fnUntraced(function* (
 export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
   yield* signedIn
   const person = yield* requester
-  const points = (person.playbackPositions ?? []).filter(
+  // Saves are prepended. A newer zero must hide an older pause too.
+  const latest = new Map<string, Position>()
+  for (const point of person.playbackPositions ?? []) {
+    if (!latest.has(point.film)) latest.set(point.film, point)
+  }
+  const points = [...latest.values()].filter(
     (p) => p.position > 0 && !p.completed && (!film || film === p.film),
   )
   const allowed = new Set<string>()
@@ -1264,17 +1269,6 @@ export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
       ]
     }),
   )
-})
-
-export const playbackPosition = Effect.fnUntraced(function* (film: string) {
-  yield* signedIn
-  const owner = yield* requester
-  const saved = positionOf(owner, film)
-  if (!saved?.position) return null
-  const h = yield* readHouseholdFile(saved.household)
-  return h?.members.includes(owner.slug)
-    ? { household: h.slug, position: saved.position }
-    : null
 })
 
 const recordEpisode = Effect.fnUntraced(function* (

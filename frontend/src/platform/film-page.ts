@@ -372,13 +372,20 @@ async function filmPageFor(
   if (outcome.exitCode === 0) {
     const page = outcome.output
     if (viewer && page.viewer) {
-      if (page.kind === 'show') return showPlayback(run, page, viewer)
-      const playback = await filmPlayback(run, id, viewer)
-      if (playback)
-        return {
-          ...page,
-          viewer: { ...page.viewer, ...playback },
-        }
+      const context = await playbackContext(run, id, viewer)
+      if (!context) return page
+      const playback =
+        page.kind === 'show'
+          ? await showPlayback(run, page, viewer, context)
+          : await filmPlayback(run, id, viewer, context)
+      return {
+        ...page,
+        viewer: {
+          ...page.viewer,
+          playbackFraction: context.saved?.fraction,
+          ...playback,
+        },
+      }
     }
     return page
   }
@@ -417,14 +424,14 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   }
 }
 
+type PlaybackContext = NonNullable<Awaited<ReturnType<typeof playbackContext>>>
+
 async function showPlayback(
   run: Engine['run'],
   page: FilmPage,
   viewer: string,
+  { members, saved, profile }: PlaybackContext,
 ) {
-  const context = await playbackContext(run, page.id, viewer)
-  if (!page.viewer || !context) return page
-  const { members, saved, profile } = context
   const [households, addon] = await Promise.all([
     episodeHouseholds(run, viewer, page.id, members, saved?.household),
     addonHousehold(run, viewer, members, saved?.household),
@@ -437,27 +444,21 @@ async function showPlayback(
   const episodePlayback = Object.keys(households).length
     ? { households, profile }
     : undefined
-  return {
-    ...page,
-    viewer: {
-      ...page.viewer,
-      playbackFraction: saved?.fraction,
-      episodePlayback,
-    },
-  }
+  return { episodePlayback }
 }
 
-async function filmPlayback(run: Engine['run'], id: string, viewer: string) {
-  const context = await playbackContext(run, id, viewer)
-  if (!context) return
-  const { members, saved, profile } = context
+async function filmPlayback(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+  { members, saved, profile }: PlaybackContext,
+) {
   const addon = await addonHousehold(run, viewer, members, saved?.household)
   const available = members.filter((h) => hasFilmSource(h.household, id))
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
   const household = house?.household ?? addon
   return {
-    playbackFraction: saved?.fraction,
     playbackPosition: household
       ? {
           household,

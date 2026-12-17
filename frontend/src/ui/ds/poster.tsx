@@ -58,17 +58,23 @@ export function Poster({
         )}
       />
       {fraction !== undefined && fraction > 0 && fraction < 1 && (
-        <span className="absolute inset-x-0 bottom-0 h-1 bg-line">
-          <span
-            className="block h-full bg-brand"
-            style={{ width: Math.min(99, fraction * 100) + '%' }}
-          />
-          <span className="sr-only">
-            assistido {Math.min(99, Math.max(1, Math.round(fraction * 100)))}%
-          </span>
-        </span>
+        <PlaybackBar fraction={fraction} />
       )}
     </div>
+  )
+}
+
+function PlaybackBar({ fraction }: { fraction: number }) {
+  return (
+    <span className="absolute inset-x-0 bottom-0 h-1 bg-line">
+      <span
+        className="block h-full bg-brand"
+        style={{ width: Math.min(99, fraction * 100) + '%' }}
+      />
+      <span className="sr-only">
+        assistido {Math.min(99, Math.max(1, Math.round(fraction * 100)))}%
+      </span>
+    </span>
   )
 }
 
