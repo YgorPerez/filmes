@@ -2528,14 +2528,6 @@ async function debrid(engine: Engine, token: string) {
     : result(read)
 }
 
-const personalAction = (action: string) =>
-  action === 'verificar' ||
-  action === 'resolver' ||
-  action === 'legendas' ||
-  action === 'posicao' ||
-  action === 'assistida' ||
-  action === 'remover'
-
 function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   return (
     Array.isArray(viewers) &&
@@ -2717,6 +2709,17 @@ const PERSONAL_PLAY: Readonly<
   legendas: subtitlesPlayback,
   remover: personalDismiss,
 }
+
+/** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions but casting (`transmitir`,
+ * only for her own browser), and the ones `personalPlayback` answers on its own. */
+const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
+  'verificar',
+  'posicao',
+  'assistida',
+  ...Object.keys(PERSONAL_PLAY).filter((action) => action !== 'transmitir'),
+])
+
+const personalAction = (action: string) => PERSONAL_ACTIONS.has(action)
 
 async function personalPlayback(
   engine: Engine,

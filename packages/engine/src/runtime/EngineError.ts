@@ -118,6 +118,9 @@ const ERROR_REASONS = [
   // Não vi (#2029, `invalid_usage`): a Já visto of the film came from an
   // import or a Sessão, not hers to delete from the film page.
   'seen_elsewhere',
+  // Its "Desfazer" (`invalid_usage`): nothing of the film is held, or its due
+  // time passed.
+  'undo_expired',
   'trakt_off',
   // Taking a Pessoa out (#273, `invalid_usage`): she is a Dono, an import
   // holds her history, or a Session lists her.

@@ -349,6 +349,8 @@ Um `radiogroup`. Trilho sunken; o escolhido erguido (lifted) e em negrito. Para 
 
 A capa em 2:3, cantos sm. Sem imagem, o título escrito na capa, estreito. O card é a capa, o título, o ano e a duração, e a nota prevista em mark-ink, escrita "previsto 8,9", sem estrela ("para você" a mais para o leitor de tela). O selo âmbar no canto ("Escolha do app") é opcional.
 
+A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
+
 ### Cabeçalho da tela: `page-header.tsx`
 
 A volta para a página da aba ("‹ Explorar", 44px), o título estreito e uma linha do que a tela tem. Toda tela abaixo de uma aba começa assim, então a que esconde as abas com a própria barra de ação continua com a saída no topo.
@@ -360,6 +362,10 @@ O segmentado quando cada opção é um endereço (Filmes · Séries, Data · Not
 ### Prateleira: `shelf-row.tsx`
 
 Uma fileira com título de cards que rola de lado, três e um pedaço no celular, até a borda da tela. É o Carousel do shadcn (`shadcn/carousel.tsx`, sobre o Embla), como as outras fileiras de capas (o elenco, a Grade de sementes, as prateleiras e os serviços da Galeria): o dedo rola como sempre; com o mouse, a fileira se arrasta, as setas ao lado do título andam uma página (apagadas em cada ponta, sumidas quando tudo cabe) e as setas do teclado também. Carregando, o título e os cards em esqueleto. Cada página começa na borda da coluna, alinhada com o título: o primeiro card inteiro, a sobra só à direita. Uma Prateleira do Hoje que guarda mais que a fileira tem "Ver todos" ao lado das setas; perto do fim a fileira traz mais cards sozinha, com um card em esqueleto enquanto vêm, e termina no card "Ver todos", do tamanho de uma capa, com quantos filmes ela tem (#1479).
+
+### Continuar assistindo: `continue-row.tsx`
+
+A fileira do Finder (#1973) no Hoje de quem entrou (#2027): uma Prateleira com o card do título do Finder (a capa, a barra de progresso, a etiqueta do próximo episódio), na regra da fileira do Finder (`homeRows`: um filme entre 3% e 95%, não tirado, ou uma série com episódio por ver). Cada card tem o ⋯ no canto da capa, sempre à vista, sobre um círculo do tom da página: o `RowMenu` de `fold-row.tsx`, com um só item, "Remover de Continuar assistindo" (#2030), que tira o card da fileira no lugar e passa o foco ao primeiro card; se falha, o card fica e uma linha diz por quê. O texto vem por props (`labels`).
 
 ### Mais da lista: `load-more.tsx`
 

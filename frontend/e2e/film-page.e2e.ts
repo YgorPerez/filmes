@@ -170,6 +170,23 @@ test('Não vi: Vi taps off a seen film, and Desfazer brings it back', async ({
   ).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('Não vi: Desfazer goes when the server’s hold does, not 10 seconds after the page', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.clock.install()
+  // The server's hold ran out 2 seconds into its 10: the redirect says when.
+  const until = (await page.evaluate(() => Date.now())) + 2_000
+  await page.goto(`/filme/tt9000403?feito=nao-vi&ate=${until}`)
+  const undo = page.getByRole('button', { name: 'Desfazer' })
+  await reactHydrated(undo)
+  await expect(undo).toBeVisible()
+
+  await page.clock.fastForward(2_500)
+
+  await expect(undo).toBeHidden()
+})
+
 test('Não vi: a Já visto from an import stays, and the page names it', async ({
   page,
 }, info) => {

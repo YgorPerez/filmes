@@ -926,13 +926,13 @@ export {
 export {
   restoreUnseen,
   unseeFilm,
-  unseenToTrakt,
+  sendDueUnseen,
+  type DueUnseenResult,
+  type UnseenSent,
   type RestoreUnseenInput,
   type RestoreUnseenResult,
   type UnseeInput,
   type UnseeResult,
-  type UnseenToTraktInput,
-  type UnseenToTraktResult,
 } from './people/unsee.ts'
 export {
   AUDIO_LANGUAGES,

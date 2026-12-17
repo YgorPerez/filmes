@@ -1191,6 +1191,11 @@ function validReport(
   return validPosition(position, completed)
 }
 
+/** A title removed from Continuar assistindo starts over only in her signed-in browser, whose film page no longer
+ * offers "Continuar de" (#2030); the TV, the APK and a shared Finder resume it (#1973). */
+const resumesFrom = (prior: Position, access: PlaybackAccess) =>
+  prior.dismissed && !groupAccess(access) ? 0 : prior.position
+
 // Revisions always follow attendee order, independent of the starting point.
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
@@ -1223,7 +1228,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     if (index < 0) return yield* invalid()
     const prior = saved[index]
     const same = prior?.household === h.slug && prior.episode === episode
-    const start = same && !prior.dismissed ? prior.position : 0
+    const start = same ? resumesFrom(prior, access) : 0
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
     const follows = saved.every(
@@ -1254,7 +1259,8 @@ export const tvPosition = Effect.fnUntraced(function* (
   return warnings.length ? { ...result, warnings } : result
 })
 
-/** Saved positions across the viewer's Casas, including dismissed titles. */
+/** Saved positions across the viewer's Casas, including dismissed titles; `fraction`, the poster's bar, only where a
+ * poster shows one. */
 export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
   yield* signedIn
   const person = yield* requester
@@ -1279,12 +1285,16 @@ export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
   return Object.fromEntries(
     saved.map((p) => {
       const { lengthMs } = cardProgress(p, runtime?.get(p.film))
+      const share = lengthMs ? p.position / lengthMs : 0
+      const fraction = share > 0 && share < 1 ? share : undefined
       return [
         p.film,
         {
           household: p.household,
           position: p.position,
-          fraction: lengthMs ? p.position / lengthMs : undefined,
+          // The poster's bar: only strictly between 0 and 1, and none once
+          // she removed the title from Continuar assistindo (#2030).
+          ...(fraction !== undefined && !p.dismissed && { fraction }),
           ...(p.dismissed && { dismissed: true }),
         },
       ]

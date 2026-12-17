@@ -23,11 +23,8 @@ import { AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { filmActionSubmit } from '#/content/gallery'
-import { FILM_WATCH } from './social-labels'
-import {
-  REMOVE_CONTINUE,
-  removeFromContinue,
-} from '#/content/continue-watching'
+import { FILM_WATCH, REMOVE_CONTINUE } from './social-labels'
+import { removeFromContinue } from '#/content/continue-watching'
 
 // The watch of her Nota (#1742, map #1740): a Nota given on the page is a watch of today in her Histórico; under the scale
 // she says another day (dd/mm/aaaa, as the Diário asks it, never the browser's date field) or "Não lembro", "Já tinha visto

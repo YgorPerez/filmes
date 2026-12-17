@@ -2131,7 +2131,7 @@ test('Remover de Continuar assistindo takes a film out of the home row and the f
   await pause(2_400_000)
   await page.goto('/')
   await expect(card).toBeVisible()
-  const more = page.getByRole('button', { name: 'Opções: Maré Baixa' })
+  const more = page.getByLabel('Opções: Maré Baixa')
   await reactHydrated(more)
   await more.click()
   await snap(page, info, 'home-menu')

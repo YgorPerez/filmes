@@ -4,9 +4,10 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { makeUnseer, type Schedule } from './unsee'
+import { makeUnseenSends, type Schedule } from './unsee'
 
-// Não vi's "Desfazer" (#2029) holds what left her file until its time runs out; the rules of what leaves are the
+// Não vi's "Desfazer" (#2029): the engine holds what left her file in the DataStore until its due time, so any process
+// undoes it, and the app's timer sends it to Trakt once due. The rules of what leaves and what goes to Trakt are the
 // engine's (packages/engine/test/people/unsee.test.ts). The time is a hand-run schedule here, never a timer.
 
 const bruno = {
@@ -18,41 +19,81 @@ const bruno = {
 /** A Volta do Mar: a film Bruno never saw. */
 const FILM = 'tt9000403'
 
-/** Bruno, who rated the film in the app; the schedule's sends run only when the test runs them. */
-async function unseerOver(fixture: Fixture) {
+/** A process of the app: its engine over the fixture and the sends its schedule holds. */
+function processOver(fixture: Fixture, undoMs: number) {
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
-  await fixture.ok(
-    personSeen({ person: 'bruno', film: FILM, rating: '6/10', source: 'x' }),
-  )
-  const due = new Set<() => void>()
-  const schedule: Schedule = (send) => {
-    due.add(send)
-    return () => due.delete(send)
+  const due: number[] = []
+  const sends: Array<() => void> = []
+  const schedule: Schedule = (send, ms) => {
+    due.push(ms)
+    sends.push(send)
+    return () => undefined
   }
   const seen = async () => {
     const page = await engine.run(filmPage({ id: FILM, viewer: 'bruno' }))
     if (page.exitCode !== 0) throw new Error(JSON.stringify(page.output))
     return page.output.viewer?.seen !== null
   }
-  return { unseer: makeUnseer(engine, schedule), due, seen }
+  return {
+    holds: makeUnseenSends(engine, { undoMs, schedule }),
+    due,
+    seen,
+  }
 }
 
-test('Desfazer within the time brings the film back as seen', async () => {
-  const { unseer, seen } = await unseerOver(useFixture())
+/** Bruno, who rated the film in the app. */
+const rated = (fixture: Fixture) =>
+  fixture.ok(
+    personSeen({ person: 'bruno', film: FILM, rating: '6/10', source: 'x' }),
+  )
 
-  expect((await unseer.unsee(bruno, FILM)).exitCode).toBe(0)
+test('Desfazer within the time brings the film back as seen', async () => {
+  const fixture = useFixture()
+  await rated(fixture)
+  const { holds, seen } = processOver(fixture, 60_000)
+
+  expect((await holds.unsee(bruno, FILM)).exitCode).toBe(0)
   expect(await seen()).toBe(false)
-  expect(await unseer.restore(bruno, FILM)).toBe('restored')
+  expect(await holds.restore(bruno, FILM)).toBe('restored')
   expect(await seen()).toBe(true)
 })
 
 test('once the time ran out, Desfazer is too late and the film stays not seen', async () => {
-  const { unseer, due, seen } = await unseerOver(useFixture())
+  const fixture = useFixture()
+  await rated(fixture)
+  const { holds, seen } = processOver(fixture, 0)
 
-  await unseer.unsee(bruno, FILM)
-  for (const send of due) send()
+  await holds.unsee(bruno, FILM)
 
-  expect(await unseer.restore(bruno, FILM)).toBe('expired')
+  expect(await holds.restore(bruno, FILM)).toBe('expired')
   expect(await seen()).toBe(false)
+})
+
+test('the other container of a blue-green switch can undo it', async () => {
+  const fixture = useFixture()
+  await rated(fixture)
+  const blue = processOver(fixture, 60_000)
+  const green = processOver(fixture, 60_000)
+
+  await blue.holds.unsee(bruno, FILM)
+
+  expect(await green.holds.restore(bruno, FILM)).toBe('restored')
+  expect(await green.seen()).toBe(true)
+})
+
+test('a Não vi schedules its send for its due time, and a new process picks up a waiting one', async () => {
+  const fixture = useFixture()
+  await rated(fixture)
+  const blue = processOver(fixture, 60_000)
+  const green = processOver(fixture, 60_000)
+
+  await blue.holds.unsee(bruno, FILM)
+  await green.holds.start()
+
+  for (const { due } of [blue, green]) {
+    expect(due).toHaveLength(1)
+    expect(due[0]).toBeGreaterThan(50_000)
+    expect(due[0]).toBeLessThanOrEqual(60_000)
+  }
 })

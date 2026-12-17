@@ -4,6 +4,7 @@ import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
 import { startNotificationSender } from '#/platform/operations'
+import { appUnseenSends } from '#/platform/film-page'
 import {
   requestTimings,
   withRequestScope,
@@ -25,6 +26,11 @@ void warmEngine()
 // The daily Avisos (#584), once the engine is reloaded: every day at 12:00
 // in São Paulo, and now if today's run is missing.
 void ready.then(() => startNotificationSender())
+
+// The Não vi holds whose Desfazer ran out while no process had their timer
+// (a restart, the other container), sent to Trakt now; the timer for the
+// rest (#2029, `platform/unsee.ts`).
+void ready.then(() => appUnseenSends().start())
 
 // The TanStack Start server, with each request logged without the query
 // (`platform/server-env.ts`). The login's `/auth/*` answers before the app

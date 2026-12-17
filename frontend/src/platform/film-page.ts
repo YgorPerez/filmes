@@ -93,7 +93,7 @@ import {
   type ShowDone,
 } from '#/content/person-action'
 import type { Owner } from './owners'
-import { makeUnseer, type Unseer } from './unsee'
+import { makeUnseenSends, type UnseenSends } from './unsee'
 import {
   appPeople,
   type People,
@@ -309,29 +309,32 @@ function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
   return failureOf(outcome)
 }
 
-/** Não vi and its "Desfazer" (#2029): not `pessoa` actions, but the held removal of `unsee.ts`. */
+/** Não vi and its "Desfazer" (#2029): not `pessoa` actions, but the held removal of `unsee.ts`. Não vi's notice carries
+ * the hold's due time (`ate`, epoch ms), so the page's "Desfazer" goes when the server's hold does. */
 async function unseeAction(
   action: Extract<FilmAction, { kind: 'unsee' | 'restore' }>,
-  unseer: Unseer,
+  unseen: UnseenSends,
   owner: Owner,
   film: string,
 ): Promise<string> {
   if (action.kind === 'unsee') {
-    const done = await unseer.unsee(owner, film)
-    if (done.exitCode === 0) return 'feito=nao-vi'
+    const done = await unseen.unsee(owner, film)
+    if (done.exitCode === 0)
+      return `feito=nao-vi&ate=${Date.parse(done.output.due)}`
     if (done.output.error.reason === 'seen_elsewhere') return 'erro=visto-fora'
     return `erro=${refusalOf(done)}`
   }
-  const back = await unseer.restore(owner, film)
+  const back = await unseen.restore(owner, film)
   if (back === 'restored') return 'feito=desfeito'
   if (back === 'expired') return 'erro=expirou'
   return `erro=${back.exitCode === 0 ? 'falha' : refusalOf(back)}`
 }
 
-let processUnseer: Unseer | undefined
+let processUnseenSends: UnseenSends | undefined
 
-/** The process's Não vi, on the app's engine. */
-const appUnseer = (): Unseer => (processUnseer ??= makeUnseer(appEngine()))
+/** The process's Não vi and the timer of its sends to Trakt, on the app's engine. */
+export const appUnseenSends = (): UnseenSends =>
+  (processUnseenSends ??= makeUnseenSends(appEngine()))
 
 /** `POST /filme/<id>/acao`: runs the form's action as the logged-in Dono
  * on herself and goes back to the film's page saying what happened
@@ -343,7 +346,7 @@ async function filmAction(
   owner: Owner | null,
   people: People,
   origin: string | undefined,
-  unseer: Unseer,
+  unseen: UnseenSends,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
@@ -352,7 +355,7 @@ async function filmAction(
   const action = parseFilmAction(request.data)
   if (action === null) return back('erro=pedido')
   if (action.kind === 'unsee' || action.kind === 'restore')
-    return back(await unseeAction(action, unseer, poster, film))
+    return back(await unseeAction(action, unseen, poster, film))
   const outcome = await run(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
   const notice = outcome.output === 'igual' ? 'igual' : NOTICES[action.kind]
@@ -366,7 +369,7 @@ export const serveFilmAction = async (
   film: string,
 ) => {
   const { owner, origin } = await identity(request.http)
-  return filmAction(request, film, owner, appPeople(), origin, appUnseer())
+  return filmAction(request, film, owner, appPeople(), origin, appUnseenSends())
 }
 
 // The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.

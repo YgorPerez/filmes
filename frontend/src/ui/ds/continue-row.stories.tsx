@@ -52,6 +52,11 @@ const meta = {
   parameters: { axe: true, tapTargets: true },
   args: {
     unfinished,
+    labels: {
+      remove: 'Remover de Continuar assistindo',
+      failed: 'Não foi possível remover. Tente novamente.',
+      options: (title: string) => 'Opções: ' + title,
+    },
     onRemove: fn(async () => true),
     href: (film: HomeFilm) =>
       (film.kind === 'show' ? '/serie/' : '/filme/') +
@@ -116,6 +121,21 @@ export const Nothing: Story = {
   },
 }
 
+/** The ⋯ of `title`'s card and its choice, which lives in the ⋯'s own menu. */
+const menuOf = (row: HTMLElement, title: string) => {
+  const more = within(row).getByLabelText('Opções: ' + title)
+  const menu = more.closest('details')
+  if (!menu) throw new Error('no menu')
+  return {
+    more,
+    menu,
+    remove: () =>
+      within(menu).getByRole('button', {
+        name: 'Remover de Continuar assistindo',
+      }),
+  }
+}
+
 /** Remover de Continuar assistindo (#2030): the ⋯ of a card opens its one
  * choice, which takes the card out of the row in place. */
 export const Remove: Story = {
@@ -123,14 +143,9 @@ export const Remove: Story = {
     const row = within(canvasElement).getByRole('region', {
       name: 'Continuar assistindo',
     })
-    await userEvent.click(
-      within(row).getByRole('button', { name: 'Opções: Cidade de Deus' }),
-    )
-    await userEvent.click(
-      within(row).getByRole('button', {
-        name: 'Remover de Continuar assistindo',
-      }),
-    )
+    const { more, remove } = menuOf(row, 'Cidade de Deus')
+    await userEvent.click(more)
+    await userEvent.click(remove())
     await expect(args.onRemove).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'tt0317248' }),
     )
@@ -144,29 +159,20 @@ export const Remove: Story = {
   },
 }
 
-/** By keyboard: Enter opens the ⋯, Escape closes it on its button. */
+/** By keyboard: the ⋯ is a `<details>`, which Enter opens natively (Testing Library's keys are not trusted, so the
+ * play opens it with a click); Escape closes it on its summary. */
 export const KeyboardMenu: Story = {
   play: async ({ canvasElement }) => {
     const row = within(canvasElement).getByRole('region', {
       name: 'Continuar assistindo',
     })
-    const more = within(row).getByRole('button', {
-      name: 'Opções: Vila Serena',
-    })
-    more.focus()
-    await userEvent.keyboard('{Enter}')
-    const remove = within(row).getByRole('button', {
-      name: 'Remover de Continuar assistindo',
-    })
-    await expect(remove).toBeVisible()
-    remove.focus()
+    const { more, menu, remove } = menuOf(row, 'Vila Serena')
+    await userEvent.click(more)
+    await waitFor(() => expect(remove()).toBeVisible())
+    remove().focus()
     await userEvent.keyboard('{Escape}')
     await expect(more).toHaveFocus()
-    await expect(
-      within(row).queryByRole('button', {
-        name: 'Remover de Continuar assistindo',
-      }),
-    ).toBeNull()
+    await expect(menu).not.toHaveAttribute('open')
   },
 }
 
@@ -177,14 +183,9 @@ export const RemoveFails: Story = {
     const row = within(canvasElement).getByRole('region', {
       name: 'Continuar assistindo',
     })
-    await userEvent.click(
-      within(row).getByRole('button', { name: 'Opções: Cidade de Deus' }),
-    )
-    await userEvent.click(
-      within(row).getByRole('button', {
-        name: 'Remover de Continuar assistindo',
-      }),
-    )
+    const { more, remove } = menuOf(row, 'Cidade de Deus')
+    await userEvent.click(more)
+    await userEvent.click(remove())
     await expect(
       await within(canvasElement).findByRole('alert'),
     ).toHaveTextContent('Não foi possível remover. Tente novamente.')

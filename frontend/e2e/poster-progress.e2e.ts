@@ -1,4 +1,5 @@
 import {
+  dismissPlayback,
   listCreate,
   pairTv,
   tvPosition,
@@ -6,7 +7,7 @@ import {
 } from '@filmes/engine'
 import { engineRun, expect, loginAsBruno, test } from './support'
 
-test('Bruno sees his playback progress across posters', async ({
+test('Bruno sees his playback progress across posters, until he removes the title from Continuar assistindo', async ({
   page,
   isMobile,
   browser,
@@ -50,6 +51,21 @@ test('Bruno sees his playback progress across posters', async ({
     await expect(page.getByText('assistido 50%', { exact: true })).toHaveCount(
       1,
     )
+  }
+  // Removed from Continuar assistindo, no poster says how far he got (#2030).
+  await engineRun((engine) =>
+    engine.run(dismissPlayback(deviceToken, 'bruno', film)),
+  )
+  for (const url of [
+    '/filme/' + film,
+    '/explorar?q=horas lentas',
+    '/listas/' + list.id,
+    '/sessoes/' + session.id,
+    '/sessoes',
+  ]) {
+    await page.goto(url)
+    await expect(page.locator('main')).toBeVisible()
+    await expect(page.getByText(/assistido \d+%/)).toHaveCount(0)
   }
   const visitor = await browser.newPage()
   try {

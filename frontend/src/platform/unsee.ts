@@ -1,26 +1,31 @@
 import {
   restoreUnseen,
+  sendDueUnseen,
   unseeFilm,
-  unseenToTrakt,
   type Engine,
   type Outcome,
+  type UnseeResult,
 } from '@filmes/engine'
 import { UNSEE_UNDO_MS } from '#/content/person-action'
 import type { Owner } from './owners'
 
 // Não vi on the film page (#2029, map #2026). The engine deletes her app Já visto, Nota and logged watch of the film in one
-// write (`unseeFilm`) and gives back what it took out (`undo`). The app holds that here, in the process, for
-// `UNSEE_UNDO_MS`: "Desfazer" within it puts it all back (`restoreUnseen`) and nothing goes to Trakt; once it runs out, the
-// removal goes to her Trakt (`unseenToTrakt`), whether she is still on the page or not. A Trakt failure is a line in the
-// log, never an error on the page: the film stays not seen. A restart drops what it held: "Desfazer" is gone, and so is the
-// send to Trakt, as a write the app never finished. Server only.
+// write (`unseeFilm`) and holds what it took out in the DataStore until a due time `UNSEE_UNDO_MS` away: "Desfazer"
+// before it puts it all back (`restoreUnseen`), from this process or the other container of a blue-green switch. This
+// module holds only the timer of the sends: at each due time, and once as the app starts (a restart drops the timers),
+// it asks the engine to send the due holds to Trakt (`sendDueUnseen`), which claims each in a store transaction first,
+// so an undone one never goes and none goes twice. A Trakt failure is a line in the log, never an error on the page:
+// the film stays not seen. Server only.
 
 /** What "Desfazer" finds: back, nothing held (the time ran out), or the engine refused. */
 export type RestoreOutcome = 'restored' | 'expired' | Outcome<unknown>
 
-export interface Unseer {
-  unsee(owner: Owner, film: string): Promise<Outcome<unknown>>
+/** Não vi, its "Desfazer" and the timer of its sends to Trakt. */
+export interface UnseenSends {
+  unsee(owner: Owner, film: string): Promise<Outcome<UnseeResult>>
   restore(owner: Owner, film: string): Promise<RestoreOutcome>
+  /** Sends what is already due and sets the timer for the next one. */
+  start(): Promise<void>
 }
 
 /** Runs `send` after `ms`; the function cancels it. */
@@ -33,68 +38,75 @@ const timeout: Schedule = (send, ms) => {
   return () => clearTimeout(timer)
 }
 
-interface Held {
-  readonly undo: string
-  readonly cancel: () => void
-}
-
 const authorOf = (owner: Owner) => ({ name: owner.name, email: owner.email })
 
-/** Não vi with its "Desfazer" on `engine`, the Trakt send held by `schedule`. */
-export function makeUnseer(
-  engine: Engine,
-  schedule: Schedule = timeout,
-): Unseer {
-  const held = new Map<string, Held>()
-  const keyOf = (owner: Owner, film: string) => `${owner.person}\u0000${film}`
+/** Sends the due holds and logs what went wrong; the next due time, if any. */
+async function sendAndLog(engine: Engine): Promise<string | null> {
+  const out = await engine.run(sendDueUnseen)
+  if (out.exitCode !== 0) {
+    const { code, message } = out.output.error
+    console.error(`engine: unsee: ${code}: ${message}`)
+    return null
+  }
+  for (const { warnings = [] } of out.output.sent)
+    for (const warning of warnings) console.warn(`engine: unsee: ${warning}`)
+  return out.output.next
+}
 
-  const sendToTrakt = async (owner: Owner, film: string) => {
-    const sent = await engine.run(
-      unseenToTrakt({ person: owner.person, film }),
-      { owner: owner.person },
-    )
-    if (sent.exitCode !== 0)
-      console.error(
-        `engine: ${sent.output.error.code}: ${sent.output.error.message}`,
-      )
-    else
-      for (const warning of sent.output.warnings ?? [])
-        console.warn(`engine: unsee: ${warning}`)
+/** Não vi on `engine`, its sends timed by `schedule`. */
+export function makeUnseenSends(
+  engine: Engine,
+  {
+    undoMs = UNSEE_UNDO_MS,
+    schedule = timeout,
+  }: { readonly undoMs?: number; readonly schedule?: Schedule } = {},
+): UnseenSends {
+  /** The timer set, by its due time. */
+  let timer: { readonly at: number; readonly cancel: () => void } | null = null
+
+  const wake = (due: string) => {
+    const at = Date.parse(due)
+    if (timer !== null && timer.at <= at) return
+    timer?.cancel()
+    timer = {
+      at,
+      cancel: schedule(
+        () => {
+          timer = null
+          void sendDue()
+        },
+        Math.max(0, at - Date.now()),
+      ),
+    }
+  }
+
+  const sendDue = async () => {
+    const next = await sendAndLog(engine)
+    if (next !== null) wake(next)
   }
 
   return {
     async unsee(owner, film) {
       const done = await engine.run(
-        unseeFilm({ person: owner.person, film, author: authorOf(owner) }),
-        { owner: owner.person },
-      )
-      if (done.exitCode !== 0) return done
-      const key = keyOf(owner, film)
-      held.get(key)?.cancel()
-      const cancel = schedule(() => {
-        if (held.get(key)?.cancel !== cancel) return
-        held.delete(key)
-        void sendToTrakt(owner, film)
-      }, UNSEE_UNDO_MS)
-      held.set(key, { undo: done.output.undo, cancel })
-      return done
-    },
-    async restore(owner, film) {
-      const key = keyOf(owner, film)
-      const hold = held.get(key)
-      if (hold === undefined) return 'expired'
-      hold.cancel()
-      held.delete(key)
-      const back = await engine.run(
-        restoreUnseen({
+        unseeFilm({
           person: owner.person,
           film,
-          undo: hold.undo,
+          undoMs,
           author: authorOf(owner),
         }),
         { owner: owner.person },
       )
-      return back.exitCode === 0 ? 'restored' : back
+      if (done.exitCode === 0) wake(done.output.due)
+      return done
     },
+    async restore(owner, film) {
+      const back = await engine.run(
+        restoreUnseen({ person: owner.person, film, author: authorOf(owner) }),
+        { owner: owner.person },
+      )
+      if (back.exitCode === 0) return 'restored'
+      return back.output.error.reason === 'undo_expired' ? 'expired' : back
+    },
+    start: sendDue,
   }
 }

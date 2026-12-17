@@ -35,6 +35,7 @@ import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import type { StaleSession } from '@filmes/engine'
 import { PENDING_FEEDBACK_PATH, feedbackPath } from '#/content/paths'
+import { listed } from './dates'
 
 // The form of what a Programa marks: a Casa's Padrões (#489) and a
 // Programa on Meu gosto (#1154) are the same fields.
@@ -360,17 +361,8 @@ const SHOWS: Noun = {
 
 const nounOf = (show: boolean) => (show ? SHOWS : FILMS)
 
-/** "os serviços, a idade da criança e o Parecido". */
-const listed = (items: readonly string[]) =>
-  items.length <= 1
-    ? (items[0] ?? '')
-    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
-
 /** "A, B ou C", for the steps to loosen. */
-const either = (items: readonly string[]) =>
-  items.length <= 1
-    ? (items[0] ?? '')
-    : `${items.slice(0, -1).join(', ')} ou ${items.at(-1)}`
+const either = (items: readonly string[]) => listed(items, 'ou')
 
 const LIVE_COUNT = {
   /** "312 filmes passam", "1 série passa", "Nenhum filme passa". */
