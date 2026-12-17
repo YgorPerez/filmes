@@ -33,7 +33,12 @@ import {
 } from '@filmes/engine'
 import { logEngineError } from './engine'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { sessionLinkPath, type SessionLinkSearch } from '#/content/paths'
+import {
+  sessionCardPath,
+  sessionLinkPath,
+  type SessionLinkSearch,
+} from '#/content/paths'
+import type { CardImage } from '#/ui/link-preview'
 import { openAuthDatabase } from './server-env'
 
 // What the Link da Sessão's film sheet toggles of the Lista da Casa (#502): the Session's Casa and its films, when
@@ -212,6 +217,94 @@ function sign(session: string, key: Uint8Array) {
     .update('session-link:v1\0')
     .update(session)
     .digest('base64url')
+}
+
+// The Link da Sessão's preview card (#1997, map #1993): its address carries the Session and a key of its own, an
+// HMAC over the Session and the purpose "card" with the link's key. The card's key opens the card and nothing else:
+// a link-preview service keeps the image's address in its logs, and that address must never vote, join or name a
+// Presente. The voting link's key does not open the card either.
+
+const cardMac = (session: string, key: Uint8Array) =>
+  createHmac('sha256', key)
+    .update('session-link-card:v1\0')
+    .update(session)
+    .digest('base64url')
+
+/** Whether `chave` is the card key of `session`. */
+export function cardSigned(
+  session: string,
+  chave: string,
+  database: string,
+): boolean {
+  if (chave.length !== 43 || !/^[\w-]+$/u.test(chave)) return false
+  const key = signingKey(database, false)
+  return (
+    key !== null &&
+    timingSafeEqual(Buffer.from(chave), Buffer.from(cardMac(session, key)))
+  )
+}
+
+/** What the Link da Sessão's card shows: who opened the Session and the
+ * current version's films, in its order. Never a Voto or another
+ * Presente. */
+export type SessionCardView = {
+  owner: string | null
+  films: { id: string; title: string; poster: string | null }[]
+}
+
+/** The Link da Sessão's card, a `CardImage` the page's server function
+ * can send. */
+export type SessionCard = CardImage & {
+  readonly shows: { readonly revision: number } & SessionCardView
+}
+
+/** The card of `session` as its page's `og:image` names it: the path with
+ * the card's key, and what it shows, whose hash is the `v` (a redo that
+ * changes the list changes it). Null without a key yet. */
+export function sessionLinkCard(
+  session: string,
+  view: SessionCardView,
+  database: string,
+): SessionCard | null {
+  const key = signingKey(database, false)
+  return key
+    ? {
+        path: sessionCardPath(session, cardMac(session, key)),
+        shows: { revision: 1, ...view },
+      }
+    : null
+}
+
+/** What the card of the open `session` shows, or null when it is not
+ * open. */
+export async function sessionCardView(
+  session: string,
+  engine: Engine,
+): Promise<SessionCardView | null> {
+  const front = await openSession(engine, session)
+  if (!front) return null
+  const people = await engine.run(readPeople)
+  const owner = text(yamlToJson(front.get('owner') ?? null))
+  const name =
+    owner === null || people.exitCode !== 0
+      ? null
+      : (people.output.find((p) => p.slug === owner)?.name ?? null)
+  const screen = shownFilms(currentVersion(front))
+  const byId = await cardsById(
+    engine,
+    screen.map((f) => f.id),
+  )
+  return {
+    owner: name,
+    films: screen.map((film) => {
+      const card = byId.get(film.id)
+      return {
+        id: film.id,
+        title: card?.title ?? film.title ?? film.id,
+        poster: card?.poster ?? null,
+      }
+    }),
+  }
 }
 
 /** How long a Como foi link opens (#581): 14 days from the day it was
