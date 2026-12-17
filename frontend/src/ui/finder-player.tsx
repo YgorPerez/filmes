@@ -813,6 +813,8 @@ function Media({
   const label = episode
     ? 'Reprodução de ' + episode.code
     : 'Reprodução do filme'
+  const hls = HLS.test(source.url)
+  const committed = useCommittedSource(source.url, attach)
   const media = {
     className: 'absolute inset-0 size-full bg-canvas object-contain',
     'aria-label': label,
@@ -821,8 +823,9 @@ function Media({
     playsInline: true,
     // The engine on this computer answers only this site's origin (#1938).
     crossOrigin: source.local ? ('anonymous' as const) : undefined,
-    src: source.url,
-    ref: attach,
+    // hls.js loads the playlist itself, after the element is in the page.
+    src: hls ? source.url : undefined,
+    ref: hls ? attach : committed,
     fallback: null,
     onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
       player.loaded(event.currentTarget),
@@ -839,12 +842,33 @@ function Media({
     onSeeking: player.seeking,
     onError: () => void player.play(source.next, true),
   }
-  return HLS.test(source.url) ? (
+  return hls ? (
     <Suspense fallback={null}>
       <HlsJsVideo {...media} />
     </Suspense>
   ) : (
     <Video {...media} />
+  )
+}
+
+/** The element's ref, which gives it `url` only once React put it in the
+ * page. React sets a prop as it builds the element, before it commits it,
+ * and may throw that render away and build the element again: a `src` set
+ * then has the discarded element fetch the file too. With a source that
+ * fails, that element's error is the one nobody hears, and the committed
+ * element's own fetch may open what the first could not (#1932). */
+function useCommittedSource(
+  url: string,
+  attach: (video: HTMLVideoElement | null) => (() => void) | undefined,
+) {
+  return useCallback(
+    (video: HTMLVideoElement | null) => {
+      const detach = attach(video)
+      if (video && video.getAttribute('src') !== url)
+        video.setAttribute('src', url)
+      return detach
+    },
+    [attach, url],
   )
 }
 
