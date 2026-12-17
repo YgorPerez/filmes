@@ -540,8 +540,8 @@ _Evitar_: opinião, review
 O Fato de que uma Pessoa já assistiu a um filme. Pesa contra o filme e aparece como Motivo, mas não é Veto: rever um filme continua possível, e só sai se o Dono pedir como Restrição ou se o Já vi foi marcado na Sessão que está sendo refeita. Com um Já vi, mas reveria da Pessoa sobre o filme, não pesa. Um Episódio visto faz a Série de TV dele Já vista (#513).
 _Evitar_: assistido, histórico
 
-**Não vi** [unsee, `unseeFilm`, `restoreUnseen`, `unseenToTrakt`]:
-O toque no Vi de um filme que a Pessoa já viu, na página do filme: apaga numa gravação os Já vistos dela no próprio arquivo (o Já vi, a Nota dada no app, a vez registrada, a antiga entrada do Diário), com "Desfazer" por 10 segundos, que os traz de volta com os mesmos `fato_id`, datas e Fonte. Passados os 10 segundos, a retirada vai ao Trakt dela, se ela o conectou e consentiu. O Já visto de um import ou de uma Sessão não sai por ali: a página diz de onde ele veio (#2029).
+**Não vi** [unsee, `unseeFilm`, `restoreUnseen`, `sendDueUnseen`]:
+O toque no Vi de um filme que a Pessoa já viu, na página do filme: apaga numa gravação os Já vistos dela no próprio arquivo (o Já vi, a Nota dada no app, a vez registrada, a antiga entrada do Diário) e guarda o que saiu até uma hora em que vence. Antes dela, "Desfazer" os traz de volta com os mesmos `fato_id`, datas e Fonte; depois, a retirada vai ao Trakt dela, se ela o conectou e consentiu. O Já visto de um import ou de uma Sessão não sai por ali: a página diz de onde ele veio (#2029).
 _Evitar_: desmarcar, desver
 
 **Favorito** [favorite, `favoritesSet`]:
