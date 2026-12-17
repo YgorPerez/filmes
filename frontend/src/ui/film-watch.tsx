@@ -206,8 +206,8 @@ export function FilmPlayer({
                 ? () => props.advance?.(source.nextEpisode!.episode)
                 : undefined
             }
+            ended={player.ended}
             overlay={
-              player.ended &&
               source?.nextEpisode &&
               props.advance && (
                 <NextEpisode
@@ -290,7 +290,9 @@ function SourceFailure({
   return (
     <>
       {links && <PlayerHandoff links={links} />}
-      {message && <p role="alert">{message}</p>}
+      {/* The hand-off already says it could not play. */}
+      {message && <p role={links ? undefined : 'alert'}>{message}</p>}
+      {installers && <MotorInstallers installers={installers} />}
     </>
   )
 }

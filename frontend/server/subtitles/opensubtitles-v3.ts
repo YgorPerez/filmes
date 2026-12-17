@@ -1,0 +1,90 @@
+// Stremio's OpenSubtitles v3 addon (map #1932, the first subtitle source):
+// no key, and it matches the file by the OpenSubtitles hash the device
+// computes from the bytes it plays.
+
+/** The addon; the e2e points it at its fake (`FILMES_OPENSUBTITLES_URL`). */
+const base = () =>
+  process.env.FILMES_OPENSUBTITLES_URL ?? 'https://opensubtitles-v3.strem.io/'
+
+/** The title and, when the device read it, the file. */
+export type SubtitleQuery = {
+  imdb: string
+  season?: number
+  episode?: number
+  /** The OpenSubtitles hash of the file, 16 hex digits. */
+  hash?: string
+  size?: number
+}
+
+/** A subtitle the addon offers. `match` says how it found it: by the file's
+ * hash (it fits this release) or only by the title's IMDb id. */
+export type Offer = {
+  source: string
+  /** The player's tag: `pt-BR`, `pt`, `en`... */
+  language: string
+  match: 'hash' | 'imdb'
+}
+
+/** The addon's codes for each profile language, the closest first. */
+const CODES: Record<string, readonly string[]> = {
+  'pt-BR': ['pob', 'por'],
+  en: ['eng'],
+  es: ['spa', 'spn', 'ea'],
+  fr: ['fre', 'fra'],
+  de: ['ger', 'deu'],
+  it: ['ita'],
+  ja: ['jpn'],
+  ko: ['kor'],
+  zh: ['chi', 'zho', 'zht', 'zhe'],
+  ru: ['rus'],
+  hi: ['hin'],
+  ar: ['ara'],
+}
+const TAG: Record<string, string> = { pob: 'pt-BR', por: 'pt' }
+
+const subtitleCodes = (language: string) => CODES[language] ?? []
+
+/** The addon's resource for the query: `movie/tt1.json`,
+ * `series/tt1:2:3/videoHash=…&videoSize=….json`. */
+export function resource({ imdb, season, episode, hash, size }: SubtitleQuery) {
+  const id =
+    season && episode ? `series/${imdb}:${season}:${episode}` : `movie/${imdb}`
+  const extra = hash && size ? `/videoHash=${hash}&videoSize=${size}` : ''
+  return `subtitles/${id}${extra}.json`
+}
+
+type Listed = { url?: unknown; lang?: unknown; m?: unknown }
+
+/** The addon's subtitles in `language`: the hash matches first, then by the
+ * closest code (pt-BR before pt), then in the addon's order. */
+export async function openSubtitlesV3(
+  query: SubtitleQuery,
+  language: string,
+  signal: AbortSignal,
+): Promise<Offer[]> {
+  const codes = subtitleCodes(language)
+  if (!codes.length) return []
+  const reply = await fetch(base() + resource(query), { signal })
+  if (!reply.ok) throw new Error('opensubtitles ' + reply.status)
+  const { subtitles } = (await reply.json()) as { subtitles?: Listed[] }
+  const offers = (subtitles ?? []).flatMap(
+    (s): (Offer & { rank: number })[] => {
+      const code = typeof s.lang === 'string' ? s.lang : ''
+      const rank = codes.indexOf(code)
+      if (rank < 0 || typeof s.url !== 'string' || !/^https?:\/\//.test(s.url))
+        return []
+      const match = s.m === 'h' && query.hash ? 'hash' : 'imdb'
+      return [{ source: s.url, language: TAG[code] ?? language, match, rank }]
+    },
+  )
+  const order = (o: Offer & { rank: number }) =>
+    (o.match === 'hash' ? 0 : 10) + o.rank
+  return offers
+    .map((offer, index) => ({ offer, index }))
+    .sort((a, b) => order(a.offer) - order(b.offer) || a.index - b.index)
+    .map(({ offer: { source, language, match } }) => ({
+      source,
+      language,
+      match,
+    }))
+}

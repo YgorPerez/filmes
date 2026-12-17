@@ -15,6 +15,11 @@ import {
   reactHydrated,
 } from './support'
 
+// On desktop, the sign-in test and Continuar assistindo both configure the
+// Casa do Bruno: run in parallel, one's TV and saved position show up in the
+// other's Casa page and shelves.
+test.describe.configure({ mode: 'default' })
+
 async function checkMembershipChanges(page: Page, info: TestInfo) {
   const roster = page.getByRole('region', { name: 'Quem está' })
   await roster

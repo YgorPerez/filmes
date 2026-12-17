@@ -52,6 +52,7 @@ import {
 } from '@videojs/react/icons'
 import {
   styledDefault,
+  audioHint,
   type FilmPlayerProps,
   type Source,
   type StyledSubtitle,
@@ -67,6 +68,7 @@ import {
   type PanelGroup,
 } from './finder-player-panel'
 import { Icon, InlineIcon } from './ds/icons'
+import { OverPicture } from './finder-skip'
 
 // The Finder's web player (#1939, map #1932): Video.js 10 with a skin of our own, dark as the room, in the shape of a
 // streaming service's: the picture fills the frame, the controls fade in over a gradient, the pause screen says what is
@@ -102,8 +104,11 @@ export type FinderPlayerProps = {
   profile: FilmPlayerProps['profile']
   details?: FilmPlayerProps['details']
   episode?: FilmPlayerProps['episode']
-  /** Over the picture, bottom right: the next episode's countdown. */
+  /** Over the picture, bottom right: the next episode's countdown, shown
+   * from the credits (the episode's Marcadores, #1946) or at the end. */
   overlay?: ReactNode
+  /** The episode ended. */
+  ended?: boolean
   /** Plays the next episode, from the bottom row. */
   next?: () => void
 }
@@ -163,16 +168,17 @@ function useStyledChoice(
   profile: FinderPlayerProps['profile'],
 ) {
   const tracks = source.styledSubtitles
+  const hint = audioHint(source)
   const [chosen, choose] = useState<number | null>(null)
   useEffect(() => {
     if (!video || !tracks?.length) return
     const pick = () => {
-      const track = styledDefault(video, tracks, profile)
+      const track = styledDefault(video, tracks, profile, hint)
       if (track) choose(tracks.indexOf(track))
     }
     video.addEventListener('loadedmetadata', pick, { once: true })
     return () => video.removeEventListener('loadedmetadata', pick)
-  }, [video, tracks, profile])
+  }, [video, tracks, profile, hint])
   const styled = tracks ?? []
   return { styled, chosen, choose }
 }
@@ -918,16 +924,6 @@ function watchLoading(
 const frameClass =
   '@container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
 
-/** What the page puts over the picture, as the next episode's countdown. */
-function Overlay({ children }: { children: ReactNode }) {
-  if (!children) return null
-  return (
-    <div className="absolute right-4 bottom-32 z-30 w-[22rem] max-w-[calc(100%-2rem)]">
-      {children}
-    </div>
-  )
-}
-
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
   step,
@@ -952,7 +948,7 @@ function Loading({
 }
 
 function Skin(props: Props) {
-  const { source, player, details, episode, overlay, next } = props
+  const { source, player, details, episode, overlay, next, ended } = props
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const [panel, setPanel] = useState<PanelKind>()
@@ -977,7 +973,8 @@ function Skin(props: Props) {
           <Chrome
             frame={frame}
             panel={Boolean(panel)}
-            src={source.url}
+            // A remuxed file's frames come from the file, not the playlist.
+            src={source.file ?? source.url}
             details={details}
             episode={episode}
             next={source.nextEpisode && next}
@@ -986,7 +983,9 @@ function Skin(props: Props) {
               setPanel(kind)
             }}
           />
-          <Overlay>{overlay}</Overlay>
+          <OverPicture video={video} markers={source.markers} ended={ended}>
+            {overlay}
+          </OverPicture>
           {panel && (
             <Panel
               kind={panel}

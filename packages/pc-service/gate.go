@@ -23,6 +23,9 @@ type Gate struct {
 	Engine func() *url.URL
 	// Quit stops the service; a local process asks for it on uninstall.
 	Quit func()
+	// Remux says the engine has ffmpeg and ffprobe to remux a file the
+	// browser cannot open into HLS (#1940).
+	Remux bool
 	// Thumbnails answers /filmes/thumbnails (#1948); nil without them.
 	Thumbnails http.Handler
 }
@@ -33,6 +36,8 @@ type Status struct {
 	Version string `json:"version"`
 	Engine  string `json:"engine"`
 	Ready   bool   `json:"ready"`
+	// Remux: the site may send it an MKV, AC3 or DTS file to play as HLS.
+	Remux bool `json:"remux"`
 }
 
 const serviceName = "filmes-motor"
@@ -126,6 +131,7 @@ func (g *Gate) status(w http.ResponseWriter) {
 		Version: g.Version,
 		Engine:  EngineVersion,
 		Ready:   engine != nil,
+		Remux:   g.Remux,
 	})
 }
 
@@ -172,7 +178,8 @@ func cors(h http.Header, origin string) {
 // (Chrome 142+) asks the person instead; it still needs these CORS headers.
 func preflight(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
+	// DELETE ends a remux session when playback closes (#1940).
+	h.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS")
 	if asked := r.Header.Get("Access-Control-Request-Headers"); asked != "" {
 		h.Set("Access-Control-Allow-Headers", asked)
 	}

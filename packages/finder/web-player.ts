@@ -8,13 +8,23 @@ import {
   knownLocalService,
   motorInstallers,
   openLocal,
+  rememberedRemux,
+  rememberRemux,
   rememberLocalService,
   seekThumbnails,
   TorrentUnavailable,
   type LocalService,
+  type LocalSource,
   type LocalTorrent,
   type SeekThumbnail,
 } from './local-service'
+import {
+  chooseSubtitle,
+  fileHash,
+  sourceHash,
+  type ExternalSubtitle,
+  type SubtitleCandidate,
+} from './subtitles'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -32,8 +42,18 @@ function preferred<T extends { language: string }>(tracks: T[], code: string) {
   )
 }
 
-function hideSubtitles(audio: Tracks | undefined, profile: PlaybackProfile) {
-  const spoken = audio && Array.from(audio).find((t) => t.enabled)?.language
+/** The audio playing: the browser's track, or else the language the server
+ * says the source has, when it has only one. */
+function spokenLanguage(audio: Tracks | undefined, hint?: string | null) {
+  return (audio && Array.from(audio).find((t) => t.enabled)?.language) || hint
+}
+
+function hideSubtitles(
+  audio: Tracks | undefined,
+  profile: PlaybackProfile,
+  hint?: string | null,
+) {
+  const spoken = spokenLanguage(audio, hint)
   return (
     profile.subtitlesOnlyWhenAudioDiffers &&
     spoken &&
@@ -45,6 +65,8 @@ type Selection = {
   audio?: string
   subtitles?: string | null
   lastShown?: string | null
+  /** The source's one audio language, when the server knows it. */
+  hint?: string | null
 }
 
 function subtitleTracks(text: TextTrackList) {
@@ -84,12 +106,11 @@ function playbackTracks(
   function subtitles() {
     const hide =
       selection.subtitles === null ||
-      (!selection.subtitles && hideSubtitles(audio, profile))
+      (!selection.subtitles && hideSubtitles(audio, profile, selection.hint))
     const tracks = subtitleTracks(text)
-    const match = preferred(
-      tracks,
-      selection.subtitles ?? profile.subtitleLanguage,
-    )
+    const match = selection.subtitles
+      ? preferred(tracks, selection.subtitles)
+      : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
     if (hide || match)
       for (const track of tracks)
         track.mode = !hide && track === match ? 'showing' : 'disabled'
@@ -128,6 +149,84 @@ function playbackTracks(
   }
 }
 
+/** How a text track came: the external ones carry the server's match in
+ * their id (`finder-hash-0`); the rest are the file's own. */
+function candidate(track: TextTrack): SubtitleCandidate {
+  const origin = /^finder-(hash|imdb)-/.exec(track.id)?.[1]
+  return {
+    language: track.language,
+    origin: origin === 'hash' || origin === 'imdb' ? origin : 'embedded',
+    forced: /forced|forçad/i.test(track.label),
+  }
+}
+
+/** The track the choice order (subtitles.ts) starts showing. */
+function automatic(
+  tracks: TextTrack[],
+  audio: string | null | undefined,
+  profile: PlaybackProfile,
+) {
+  const index = chooseSubtitle(tracks.map(candidate), {
+    audio,
+    subtitleLanguage: profile.subtitleLanguage,
+    onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
+  })
+  return index === null ? undefined : tracks[index]
+}
+
+/** Puts the server's subtitles in the element as `<track>`s; the choice
+ * above starts the right one when each arrives. */
+export function addSubtitles(
+  video: HTMLVideoElement,
+  subtitles: readonly ExternalSubtitle[],
+) {
+  const added = subtitles.map((subtitle, index) => {
+    const track = document.createElement('track')
+    track.id = `finder-${subtitle.match}-${index}`
+    track.kind = 'subtitles'
+    track.srclang = subtitle.language
+    track.label =
+      subtitle.match === 'hash' ? 'Legenda deste arquivo' : 'Legenda do título'
+    track.src = subtitle.url
+    video.append(track)
+    return track
+  })
+  return () => {
+    for (const track of added) track.remove()
+  }
+}
+
+/** The external subtitles of the file the browser plays (the file itself,
+ * never the remux playlist): by its hash when the bytes answer a range (the
+ * local engine, or a link that allows it), else by the title alone. None
+ * when the server cannot say. */
+export async function externalSubtitles(
+  props: FilmPlayerProps,
+  source: Source,
+): Promise<ExternalSubtitle[]> {
+  const url = source.file ?? source.url
+  const file = await (
+    source.local && !source.file
+      ? fileHash(url)
+      : sourceHash(url, () => knownLocalService(browserStorage()))
+  ).catch(() => undefined)
+  try {
+    const response = await post(props, 'legendas', {
+      language: props.profile.subtitleLanguage,
+      ...file,
+    })
+    const data = (await response.json()) as { subtitles?: ExternalSubtitle[] }
+    return data.subtitles ?? []
+  } catch {
+    return []
+  }
+}
+
+/** The source's audio, when the server names one language only (a dual
+ * audio source leaves it to the browser's track). */
+export const audioHint = (source?: Source) =>
+  source?.audio?.length === 1 ? source.audio[0] : null
+
 /** The external subtitle the web player shows itself: an ASS/SSA file renders
  * through JASSUB with its styles, which no browser `<track>` keeps. */
 export type StyledSubtitle = { url: string; language: string; label?: string }
@@ -139,10 +238,11 @@ export function styledDefault(
   video: HTMLVideoElement,
   tracks: readonly StyledSubtitle[],
   profile: PlaybackProfile,
+  hint?: string | null,
 ) {
   const audio = (video as HTMLVideoElement & { audioTracks?: Tracks })
     .audioTracks
-  if (hideSubtitles(audio, profile)) return undefined
+  if (hideSubtitles(audio, profile, hint)) return undefined
   if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
     return undefined
   return preferred([...tracks], profile.subtitleLanguage)
@@ -174,8 +274,17 @@ export type FilmPlayerProps = {
   position: number
   profile: PlaybackProfile
 }
+/** Where an episode's recap, intro and credits are, in seconds from its
+ * start (IntroDB, #1946). */
+export type EpisodeMarkers = {
+  recap?: { start: number; end: number }
+  intro?: { start: number; end: number }
+  credits?: { start: number; end: number }
+}
 export type Source = {
   manualFallback?: boolean
+  /** The episode's Marcadores, for its skip buttons; none without them. */
+  markers?: EpisodeMarkers
   /** ASS/SSA subtitles beside the file, when a source has them. */
   styledSubtitles?: StyledSubtitle[]
   nextEpisode?: { episode: string; code: string; title: string }
@@ -185,6 +294,20 @@ export type Source = {
   /** Played through the engine on this computer: the media element asks it
    * with CORS, so the engine sees this site's origin. */
   local?: boolean
+  /** The source's audio languages, as the addons named them. */
+  audio?: string[]
+  /** The external subtitles the server found for this file (#1942). */
+  subtitles?: ExternalSubtitle[]
+  /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
+   * `remux` plays it through the engine's HLS remux, `direct` tries it as it
+   * is. Either falls back to the next source once on its own, then hands
+   * off. */
+  container?: 'remux' | 'direct'
+  /** The file as the server gave it, for the hand-off (`url` may be the
+   * engine's playlist). */
+  file?: string
+  /** It came from a fallback that was already automatic. */
+  retried?: boolean
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -215,7 +338,7 @@ const problems: Record<string, string> = {
 
 async function post(
   { household, film, shared, episode, person }: FilmPlayerProps,
-  action: 'resolver' | 'posicao' | 'assistida',
+  action: 'resolver' | 'posicao' | 'assistida' | 'legendas',
   data: object,
 ) {
   const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
@@ -250,6 +373,20 @@ async function post(
   }
   if (!response.ok) throw new Error('Playback request failed')
   return response
+}
+
+/** Seconds of play with no audio decoded before a file tried as it is counts
+ * as one the browser cannot hear. */
+const SILENCE_SECONDS = 2
+
+/** Chrome plays an MKV whose AC3 or DTS it cannot decode with no sound and no
+ * error (#1940). Past the first seconds, no decoded audio at all is that.
+ * Browsers without the counter never say so. */
+function silent(video: HTMLVideoElement) {
+  const decoded = (
+    video as HTMLVideoElement & { webkitAudioDecodedByteCount?: number }
+  ).webkitAudioDecodedByteCount
+  return decoded === 0 && video.currentTime > SILENCE_SECONDS
 }
 
 function watched(video: HTMLVideoElement) {
@@ -376,71 +513,117 @@ function useCheckpoint(props: FilmPlayerProps) {
   return { position, restore, save, rememberPosition, finished }
 }
 
+type Failure = {
+  mediaFailed: boolean
+  message?: string
+  links?: ReturnType<typeof playbackLinks>
+  torrents?: Torrent[]
+  /** No engine here: the Motor's installers for this computer. */
+  installers?: ReturnType<typeof motorInstallers>
+}
+
+/** What a failed play says, from what failed. */
+function failureOf(
+  error: unknown,
+  props: FilmPlayerProps,
+  { from, mediaFailed, source }: Attempt,
+): Failure {
+  if (error instanceof TorrentOnly) {
+    const installers = motorInstallers()
+    return {
+      mediaFailed,
+      message: installers.length
+        ? 'Sem Real-Debrid na Casa, este título toca por torrent. Instale o Motor do filmes neste computador e toque em Assistir de novo, ou abra no app.'
+        : 'Sem Real-Debrid na Casa, este título toca por torrent no app.',
+      links: [appLink(playbackTarget(props))],
+      torrents: error.torrents,
+      installers,
+    }
+  }
+  if (error instanceof NoSource && mediaFailed && source)
+    return handoff(props, source, mediaFailed)
+  return {
+    mediaFailed,
+    message:
+      error instanceof TorrentUnavailable
+        ? 'Nenhum torrent deste título respondeu. Tente de novo em instantes.'
+        : error instanceof PlaybackProblem
+          ? error.message
+          : error instanceof NoSource
+            ? from
+              ? 'Nenhuma outra fonte disponível.'
+              : 'Nenhuma fonte disponível para este título.'
+            : 'Não foi possível buscar a fonte. Tente novamente.',
+  }
+}
+
+/** The browser cannot play the title: an external player (or the app) gets
+ * the file itself, and a file it could not open as it is offers the Motor,
+ * which remuxes it (#1940). */
+function handoff(
+  props: FilmPlayerProps,
+  source: Source,
+  mediaFailed: boolean,
+): Failure {
+  const links = playbackLinks(playbackTarget(props), source.file ?? source.url)
+  if (source.container !== 'direct') return { mediaFailed, links }
+  const installers = motorInstallers()
+  return {
+    mediaFailed,
+    links,
+    installers,
+    message: installers.length
+      ? 'Este navegador não toca o formato ou o áudio deste arquivo. Instale o Motor do filmes neste computador e toque em Tentar novamente, ou abra em outro player.'
+      : undefined,
+  }
+}
+
+type Attempt = { from: number; mediaFailed: boolean; source?: Source }
+
+/** After a media error: where the next attempt starts, or the failure that
+ * ends this play. An MP4 that will not open waits for a choice; a remuxed or
+ * as-is MKV tries the next source once on its own, then hands off. */
+function afterMediaError(
+  props: FilmPlayerProps,
+  source: Source | undefined,
+): { retried: boolean } | Failure {
+  if (source?.container)
+    return source.retried ? handoff(props, source, true) : { retried: true }
+  if (source?.manualFallback)
+    return {
+      mediaFailed: true,
+      message:
+        'O navegador não conseguiu abrir este arquivo. Escolha outra fonte.',
+    }
+  return { retried: false }
+}
+
 function useSource(
   props: FilmPlayerProps,
   restore: () => Promise<void>,
   remember: () => void,
 ) {
   const [source, setSource] = useState<Source>()
-  const [failure, setFailure] = useState<{
-    mediaFailed: boolean
-    message?: string
-    links?: ReturnType<typeof playbackLinks>
-    torrents?: Torrent[]
-    /** No engine here: the Motor's installers for this computer. */
-    installers?: ReturnType<typeof motorInstallers>
-  }>()
+  const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
   const engine = useLocalEngine(props)
   async function play(from: number, mediaFailed = false) {
     if (pending) return
-    if (mediaFailed && source?.manualFallback) {
-      setFailure({
-        mediaFailed,
-        message:
-          'O navegador não conseguiu abrir este arquivo. Escolha outra fonte.',
-      })
+    const next = mediaFailed ? afterMediaError(props, source) : undefined
+    if (next && 'mediaFailed' in next) {
+      setFailure(next)
       return
     }
     setPending(true)
     setFailure(undefined)
     if (failure?.mediaFailed) setSource(undefined)
     try {
-      const next = await engine.resolve(from)
+      const chosen = await engine.resolve(from)
       await restore()
       remember()
-      setSource(next)
+      setSource(next?.retried ? { ...chosen, retried: true } : chosen)
     } catch (error) {
-      if (error instanceof TorrentOnly) {
-        const installers = motorInstallers()
-        setFailure({
-          mediaFailed,
-          message: installers.length
-            ? 'Sem Real-Debrid na Casa, este título toca por torrent. Instale o Motor do filmes neste computador e toque em Assistir de novo, ou abra no app.'
-            : 'Sem Real-Debrid na Casa, este título toca por torrent no app.',
-          links: [appLink(playbackTarget(props))],
-          torrents: error.torrents,
-          installers,
-        })
-      } else if (error instanceof NoSource && mediaFailed && source)
-        setFailure({
-          mediaFailed,
-          links: playbackLinks(playbackTarget(props), source.url),
-        })
-      else
-        setFailure({
-          mediaFailed,
-          message:
-            error instanceof TorrentUnavailable
-              ? 'Nenhum torrent deste título respondeu. Tente de novo em instantes.'
-              : error instanceof PlaybackProblem
-                ? error.message
-                : error instanceof NoSource
-                  ? from
-                    ? 'Nenhuma outra fonte disponível.'
-                    : 'Nenhuma fonte disponível para este título.'
-                  : 'Não foi possível buscar a fonte. Tente novamente.',
-        })
+      setFailure(failureOf(error, props, { from, mediaFailed, source }))
     }
     setPending(false)
   }
@@ -454,49 +637,101 @@ function useSource(
       startOnce()
     }
   }, [props.resumeNow])
-  return { source, pending, failure, play }
+  /** The server's subtitles for `shown`, while it is still the source. */
+  function found(shown: Source, subtitles: ExternalSubtitle[]) {
+    setSource((now) => (now === shown ? { ...shown, subtitles } : now))
+  }
+  return { source, pending, failure, play, found }
 }
 
 /** How many torrents a play tries before giving up: each one without peers
  * or metadata takes the engine a while. */
 const TORRENT_TRIES = 3
 
-/** The torrent engine on this computer (#1938), once a Casa without
- * Real-Debrid needs it: the server picks the torrent, the engine plays it,
- * and the torrent is dropped when another replaces it or the player closes. */
-function useLocalEngine(props: FilmPlayerProps) {
-  const service = useRef<LocalService | null>(null)
-  const opened = useRef<{ torrent: LocalTorrent }>(null)
-  useEffect(
-    () => () => {
-      if (service.current && opened.current)
-        closeLocal(service.current, opened.current)
-    },
-    [],
-  )
-  /** The source to play from `from` on: through the engine once the Casa
-   * turned out to play only torrents and this computer has one, else from the
-   * server, as the browser plays it. */
-  async function resolve(from: number): Promise<Source> {
-    if (!service.current) {
-      try {
-        const response = await post(props, 'resolver', {
-          from,
-          sources: true,
-          audio: props.profile.preferredAudioLanguage,
-          maxResolution: readMaxQuality(browserStorage()),
-          browser: true,
-          successor: props.episode ? true : undefined,
-        })
-        return (await response.json()) as Source
-      } catch (error) {
-        if (!(error instanceof TorrentOnly)) throw error
-        service.current = await findLocalService()
-        if (!service.current) throw error
-        rememberLocalService(browserStorage(), service.current)
-      }
+/** The engine on this computer (#1938), asked only once a play needs it: a
+ * torrent for a Casa without Real-Debrid, or a remux for a file the browser
+ * cannot open (#1940). Nothing listening is asked again on the next play, so
+ * an engine installed meanwhile is found. */
+function useEngineService() {
+  const service = useRef<Promise<LocalService | null>>(null)
+  const opened = useRef<{ local: LocalService; source: LocalSource }>(null)
+  useEffect(() => {
+    // Leaving the page unmounts nothing: the engine is told on the way out.
+    function close() {
+      if (opened.current)
+        closeLocal(opened.current.local, opened.current.source)
+      opened.current = null
     }
-    return playTorrent(service.current, from)
+    window.addEventListener('pagehide', close)
+    return () => {
+      window.removeEventListener('pagehide', close)
+      close()
+    }
+  }, [])
+  async function find() {
+    if (!service.current) service.current = findLocalService()
+    const found = await service.current
+    if (!found) service.current = null
+    // Found once, it may make seek-bar thumbnails later (#1948).
+    else rememberLocalService(browserStorage(), found)
+    return found
+  }
+  async function open(local: LocalService, source: LocalSource) {
+    const url = await openLocal(local, source)
+    if (opened.current) closeLocal(opened.current.local, opened.current.source)
+    opened.current = { local, source }
+    return url
+  }
+  return { find, open }
+}
+
+/** The source to play from `from` on: from the server, as the browser plays
+ * it or through the engine's remux; or, once the Casa turned out to play
+ * only torrents and this computer has an engine, a torrent in it. */
+function useLocalEngine(props: FilmPlayerProps) {
+  const engine = useEngineService()
+  const torrentOnly = useRef(false)
+  // Fixed for the play: the server numbers the sources in this order.
+  const [remux] = useState(() => rememberedRemux(browserStorage()))
+  const options = () => ({
+    sources: true,
+    audio: props.profile.preferredAudioLanguage,
+    maxResolution: readMaxQuality(browserStorage()),
+    successor: props.episode ? true : undefined,
+  })
+  async function resolve(from: number): Promise<Source> {
+    const local = torrentOnly.current ? await engine.find() : null
+    if (local) return playTorrent(local, from)
+    try {
+      const response = await post(props, 'resolver', {
+        ...options(),
+        from,
+        browser: true,
+        remux: remux || undefined,
+      })
+      return remuxed((await response.json()) as Source & { remux?: boolean })
+    } catch (error) {
+      if (!(error instanceof TorrentOnly)) throw error
+      const found = await engine.find()
+      if (!found) throw error
+      torrentOnly.current = true
+      return playTorrent(found, from)
+    }
+  }
+  /** A file the browser may not open plays through the remux when the
+   * engine has one, else as it is. */
+  async function remuxed({
+    remux: needed,
+    ...source
+  }: Source & { remux?: boolean }): Promise<Source> {
+    if (!needed) return source
+    const file = source.url
+    const local = await engine.find()
+    rememberRemux(browserStorage(), local?.remux === true)
+    if (!local?.remux) return { ...source, file, container: 'direct' }
+    const session = crypto.randomUUID().replaceAll('-', '')
+    const url = await engine.open(local, { remux: file, session })
+    return { ...source, url, file, local: true, container: 'remux' }
   }
   async function playTorrent(
     local: LocalService,
@@ -505,22 +740,17 @@ function useLocalEngine(props: FilmPlayerProps) {
     let after = from
     for (let tries = 0; ; tries++) {
       const response = await post(props, 'resolver', {
+        ...options(),
         from: after,
-        sources: true,
         torrents: true,
-        audio: props.profile.preferredAudioLanguage,
-        maxResolution: readMaxQuality(browserStorage()),
-        successor: props.episode ? true : undefined,
       })
       const chosen = (await response.json()) as Omit<Source, 'url'> & {
         torrent: LocalTorrent
       }
       try {
-        const url = await openLocal(local, { torrent: chosen.torrent })
-        if (opened.current) closeLocal(local, opened.current)
-        opened.current = { torrent: chosen.torrent }
-        const { next, sources, nextEpisode } = chosen
-        return { next, sources, nextEpisode, url, local: true }
+        const url = await engine.open(local, { torrent: chosen.torrent })
+        const { next, sources, nextEpisode, audio, markers } = chosen
+        return { next, sources, nextEpisode, audio, markers, url, local: true }
       } catch (error) {
         if (
           !(error instanceof TorrentUnavailable) ||
@@ -603,6 +833,26 @@ export function usePlayer(
       rememberTracks(video, selection.current)
     }
   })
+  const { found, ...shared } = controls
+  const shown = controls.source
+  const lookUp = useEffectEvent((source: Source) => {
+    void externalSubtitles(props, source).then((list) => found(source, list))
+  })
+  // Once the source plays (its metadata in), the server's subtitles for it;
+  // a source that never opens asks nothing.
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null)
+  useEffect(() => {
+    selection.current.hint = audioHint(shown)
+    if (!video || !shown) return
+    if (shown.subtitles) return addSubtitles(video, shown.subtitles)
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      lookUp(shown)
+      return
+    }
+    const ready = () => lookUp(shown)
+    video.addEventListener('loadedmetadata', ready, { once: true })
+    return () => video.removeEventListener('loadedmetadata', ready)
+  }, [shown, video])
   const startEpisode = useEffectEvent(() => {
     if (props.episode) void controls.play(0)
   })
@@ -615,14 +865,25 @@ export function usePlayer(
     rememberPosition(video)
     save(video)
   }
+  const silenced = useRef<Source>(undefined)
   function track(video: HTMLVideoElement) {
     if (video.readyState) rememberPosition(video)
     if (watched(video)) save(video)
     if (!props.episode) progress(video)
+    const playing = controls.source
+    if (
+      playing?.container === 'direct' &&
+      silenced.current !== playing &&
+      silent(video)
+    ) {
+      silenced.current = playing
+      void controls.play(playing.next, true)
+    }
   }
   const attach = useCallback(
     (video: HTMLVideoElement | null) => {
       current.current = video
+      setVideo(video)
       if (!video) return
       const detach = playbackTracks(video, profile, selection.current)
       const exit = () => save(video, true)
@@ -636,13 +897,14 @@ export function usePlayer(
         window.removeEventListener('online', retry)
         retry()
         current.current = null
+        setVideo(null)
         detach()
       }
     },
     [profile, save],
   )
   return {
-    ...controls,
+    ...shared,
     video: () => current.current,
     finished,
     loaded(video: HTMLVideoElement) {

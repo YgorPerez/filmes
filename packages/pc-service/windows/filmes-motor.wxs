@@ -7,7 +7,7 @@
   programs, the Run key and the service's data.
 
   build.sh builds it with WiX 5:
-    wix build -arch x64 -d Version=<x.y.z> -d Dist=<folder> filmes-motor.wxs
+    wix build -arch x64 -d Version=<x.y.z> -d Dist=<folder> -d Ffmpeg=1 filmes-motor.wxs
   LAUNCH=0 installs without starting it now (CI and tests).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -38,6 +38,12 @@
       <File Id="EngineExe" Source="$(Dist)\rivulet-engine.exe" />
       <File Id="EngineLicense" Source="$(Dist)\LICENSE-rivulet-engine.txt" />
       <File Id="Notice" Source="$(Dist)\NOTICE.txt" />
+      <?if $(Ffmpeg) = 1 ?>
+      <!-- The remux of a file the browser cannot open (#1940). -->
+      <File Id="FfmpegExe" Source="$(Dist)\ffmpeg.exe" />
+      <File Id="FfprobeExe" Source="$(Dist)\ffprobe.exe" />
+      <File Id="FfmpegLicense" Source="$(Dist)\LICENSE-ffmpeg.txt" />
+      <?endif?>
       <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
                      Name="FilmesMotor" Type="string"
                      Value="&quot;[INSTALLFOLDER]filmes-motor.exe&quot; run" />

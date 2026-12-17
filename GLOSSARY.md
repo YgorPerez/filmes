@@ -178,6 +178,9 @@ Uma cópia local de um título para uma Pessoa assistir sem internet no celular.
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
+**Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
+Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946).
+
 **Qualidade de reprodução** [playback quality, `resolution`]:
 A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes.
 
