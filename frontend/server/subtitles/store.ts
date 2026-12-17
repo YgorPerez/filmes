@@ -61,7 +61,7 @@ export function subtitleStore(path = defaultPath()): SubtitleStore {
   }
 }
 
-function defaultPath() {
+export function defaultPath() {
   const own = process.env.FILMES_SUBTITLES_DB
   if (own) return own
   const users = process.env.FILMES_USERS_DB

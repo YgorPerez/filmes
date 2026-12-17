@@ -4,6 +4,7 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
 import { forgetSubtitles } from '../../server/subtitles/index'
+import { forgetSync } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
 import {
   tvOrigin,
@@ -714,5 +715,49 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
     expect((await post('legendas', { ...request, ...wrong })).status).toBe(400)
   expect(
     (await post('legendas', { ...request, attendees: ['iara'] })).status,
+  ).not.toBe(200)
+})
+
+test('Finder subtitle delay: a delay saved for the file comes back with its subtitles, on any device (#1943)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  forgetSync()
+  vi.stubGlobal('fetch', async () => Response.json({ subtitles: [] }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+  }
+  const file = { hash: '8e245d9679d31e12', size: 12909756 }
+  expect(
+    await (await post('legendas', { ...request, ...file })).json(),
+  ).toEqual({ subtitles: [], delay: 0 })
+
+  const saved = await post('legendas', { ...request, ...file, delay: -700 })
+  expect(await saved.json()).toEqual({ delay: -700 })
+  expect(
+    await (await post('legendas', { ...request, ...file })).json(),
+  ).toEqual({ subtitles: [], delay: -700 })
+  for (const wrong of [
+    { delay: 50 },
+    { delay: 60_000 },
+    { hash: undefined, size: undefined, delay: 100 },
+  ])
+    expect(
+      (await post('legendas', { ...request, ...file, ...wrong })).status,
+    ).toBe(400)
+  expect(
+    (
+      await post('legendas', {
+        ...request,
+        ...file,
+        attendees: ['iara'],
+        delay: 0,
+      })
+    ).status,
   ).not.toBe(200)
 })

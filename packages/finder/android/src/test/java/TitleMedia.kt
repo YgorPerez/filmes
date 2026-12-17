@@ -9,10 +9,13 @@ import org.robolectric.annotation.RealObject
 
 /** The side-loaded subtitles the last title opened with. */
 var openedSubtitles: List<ExternalSubtitle> = emptyList()
+/** The playback of the last title opened. */
+var openedPlayback: TitlePlayback? = null
 
 /** A minute of silence in place of the source, opened where the title would open it. */
 private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
     openedSubtitles = subtitles
+    openedPlayback = real
     (media as ExoPlayer).setMediaSource(SilenceMediaSource.Factory().setDurationUs(60_000_000).setTag(url)
         .createMediaSource(), real.positionMs)
 }

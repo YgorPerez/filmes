@@ -58,9 +58,11 @@ import {
   type StyledSubtitle,
   type usePlayer,
   useSeekThumbnails,
+  delayLabel,
 } from '@filmes/finder/web-player'
 import './finder-player.css'
 import {
+  DelayStepper,
   FilmFacts,
   LoadingScreen,
   PauseScreen,
@@ -129,20 +131,48 @@ async function styledRenderer(
   return canvas.isConnected ? new JASSUB({ video, canvas, subUrl }) : undefined
 }
 
+type Renderer = Awaited<ReturnType<typeof styledRenderer>>
+
 /** Draws an ASS subtitle over the picture with JASSUB, on a canvas of its own
  * (a new one per file: a canvas hands its drawing to the worker once). */
 function StyledSubtitles({
   video,
   subtitle,
+  delay,
 }: {
   video: HTMLVideoElement
   subtitle: StyledSubtitle
+  /** The subtitle delay, in ms (#1943). */
+  delay: number
 }) {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
+  const renderer = useRef<Renderer>(undefined)
+  // JASSUB draws the cue of `time + timeOffset`: a later subtitle reads back.
+  const offset = -delay / 1000
+  const latest = useRef(offset)
+  useEffect(() => {
+    latest.current = offset
+    if (renderer.current) renderer.current.timeOffset = offset
+  }, [offset])
   useEffect(() => {
     if (!canvas) return
-    const renderer = styledRenderer(video, canvas, subtitle.url)
-    return () => void renderer.then((r) => r?.destroy())
+    // A JASSUB that fails to load draws nothing: the player plays on.
+    const made = styledRenderer(video, canvas, subtitle.url).catch(
+      () => undefined,
+    )
+    const stop = new AbortController()
+    const attach = async () => {
+      const r = await made
+      if (stop.signal.aborted) return
+      renderer.current = r
+      if (r) r.timeOffset = latest.current
+    }
+    void attach()
+    return () => {
+      stop.abort()
+      renderer.current = undefined
+      void made.then((r) => r?.destroy())
+    }
   }, [video, canvas, subtitle.url])
   return (
     <canvas
@@ -301,14 +331,26 @@ function Panel({
       busy={player.pending}
       onClose={onClose}
       footer={
-        kind === 'details' &&
-        details && (
-          <FilmFacts
-            title={details.title}
-            episode={episodeLine(props)}
-            facts={[details.year, details.duration, ...(details.genres ?? [])]}
-            synopsis={details.synopsis}
+        kind === 'tracks' ? (
+          <DelayStepper
+            value={delayLabel(player.subtitleDelay.value)}
+            onLess={() => player.subtitleDelay.shift(-1)}
+            onMore={() => player.subtitleDelay.shift(1)}
           />
+        ) : (
+          kind === 'details' &&
+          details && (
+            <FilmFacts
+              title={details.title}
+              episode={episodeLine(props)}
+              facts={[
+                details.year,
+                details.duration,
+                ...(details.genres ?? []),
+              ]}
+              synopsis={details.synopsis}
+            />
+          )
         )
       }
     />
@@ -993,6 +1035,7 @@ function Skin(props: Props) {
               key={subtitle.url}
               video={video}
               subtitle={subtitle}
+              delay={player.subtitleDelay.value}
             />
           )}
           <GoogleCast />

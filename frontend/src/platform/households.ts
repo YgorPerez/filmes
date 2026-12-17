@@ -6,6 +6,7 @@ import {
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
 import { checkOpenSubtitlesLogin } from '../../server/subtitles/opensubtitles-com'
+import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
 import {
@@ -2214,17 +2215,20 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  return translatedSubtitles(engine, wanted, request.household, true)
+  return translatedSubtitles(engine, wanted, request.household, body, true)
 }
 
-/** The subtitles and, with the Casa's DeepL key, a translation (#1944). The
- * key, and the Casa's OpenSubtitles login (#1956) when `withLogin`, are read
- * only after the playback was allowed, and never sent back. The shared-link
- * lookup goes without the login. */
+/** The subtitles and, with the Casa's DeepL key, a translation (#1944),
+ * the ones found by the title aligned, with the file's delay (#1943); with
+ * `delay` in the body, saves it instead. The key, and the Casa's
+ * OpenSubtitles login (#1956) when `withLogin`, are read only after the
+ * playback was allowed, and never sent back. The shared-link lookup goes
+ * without the login. */
 async function translatedSubtitles(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
+  body: Record<string, unknown>,
   withLogin = false,
 ) {
   const key = async () => {
@@ -2237,8 +2241,8 @@ async function translatedSubtitles(
         return read.exitCode === 0 ? read.output : null
       }
     : undefined
-  return response(
-    await subtitlesWithTranslation(
+  const answer = await subtitleAnswer(wanted.query, body.delay, () =>
+    subtitlesWithTranslation(
       wanted.query,
       wanted.language,
       household,
@@ -2247,6 +2251,7 @@ async function translatedSubtitles(
       login,
     ),
   )
+  return answer ? response(answer) : invalid()
 }
 
 async function sharedSubtitles(
@@ -2256,7 +2261,7 @@ async function sharedSubtitles(
 ) {
   const wanted = subtitleQuery(body, film)
   if (!wanted) return invalid()
-  return translatedSubtitles(appEngine(), wanted, household)
+  return translatedSubtitles(appEngine(), wanted, household, body)
 }
 
 async function curatedPlayback(

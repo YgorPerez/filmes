@@ -134,9 +134,11 @@ class SubtitlesTest {
         assertEquals(host.expected(), asked.single().getString("hash"))
         assertEquals(300_000, asked.single().getInt("size"))
         assertEquals("pt-BR", asked.single().getString("language"))
-        assertEquals(listOf(SubtitleOrigin.HASH, SubtitleOrigin.IMDB), found.map { it.origin })
-        assertEquals("$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", found.first().url)
-        assertEquals(SubtitleOrigin.HASH, ExternalSubtitle.origin("1:" + found.first().id))
+        assertEquals(listOf(SubtitleOrigin.HASH, SubtitleOrigin.IMDB), found.subtitles.map { it.origin })
+        assertEquals("$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", found.subtitles.first().url)
+        assertEquals(SubtitleOrigin.HASH, ExternalSubtitle.origin("1:" + found.subtitles.first().id))
+        // The server keeps no delay for this file yet: nothing to restore, nowhere to save it.
+        assertNull(found.file)
         store.signOut()
     }
 
@@ -153,10 +155,10 @@ class SubtitlesTest {
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
             answer = done
         }
-        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String): List<ExternalSubtitle> {
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String): FoundSubtitles {
             read += url
             assertEquals("pt-BR", language)
-            return listOf(ExternalSubtitle("finder-hash-0", "$ORIGIN/api/legendas/x.vtt", "pt-BR", SubtitleOrigin.HASH))
+            return FoundSubtitles(listOf(ExternalSubtitle("finder-hash-0", "$ORIGIN/api/legendas/x.vtt", "pt-BR", SubtitleOrigin.HASH)))
         }
     }
 
