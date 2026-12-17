@@ -333,7 +333,9 @@ async function expectPlaying(
     await expect(
       playing
         .locator('div')
-        .filter({ has: page.getByRole('term').getByText(label, { exact: true }) })
+        .filter({
+          has: page.getByRole('term').getByText(label, { exact: true }),
+        })
         .getByRole('definition'),
     ).toHaveText(lines)
 }
