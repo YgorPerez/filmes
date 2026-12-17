@@ -135,7 +135,7 @@ function lowerBound(sorted: number[], target: number) {
  * best: how much of the shorter file then overlaps (0 to 1, `score`), how
  * much it overlaps as it is (`before`), and at a typical shift (`typical`,
  * the median), which says how much any shift overlaps by chance. */
-export function align(reference: Span[], incoming: Span[]) {
+function align(reference: Span[], incoming: Span[]) {
   const ref = reference.map(clip).sort((x, y) => x.start - y.start)
   const own = incoming.map(clip)
   const total = Math.min(length(ref), length(own))
