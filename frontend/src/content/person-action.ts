@@ -231,6 +231,13 @@ const isFilmRefusal = within(FILM_REFUSALS)
 export const filmSearch = (search: Record<string, unknown>) => ({
   feito: isFilmNotice(search.feito) ? search.feito : undefined,
   erro: isFilmRefusal(search.erro) ? search.erro : undefined,
+  // Não vi's due time (epoch ms): the server's hold, which "Desfazer" counts down to (#2029).
+  ate:
+    search.feito === 'nao-vi' &&
+    Number.isSafeInteger(Number(search.ate)) &&
+    Number(search.ate) > 0
+      ? Number(search.ate)
+      : undefined,
 })
 
 /** How long "Desfazer" holds after a Não vi (#2029), before the removal goes to Trakt. */

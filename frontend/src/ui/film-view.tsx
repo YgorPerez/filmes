@@ -982,12 +982,15 @@ function FilmActionStatus({
   refusal,
   kind = 'film',
   action,
+  undoUntil,
 }: {
   notice?: FilmNotice
   refusal?: FilmRefusal
   kind?: Kind
   /** Where Não vi's "Desfazer" posts (#2029); without it, no Desfazer. */
   action?: string
+  /** When the server's hold of the Não vi runs out (epoch ms). */
+  undoUntil?: number
 }) {
   if (refusal)
     return (
@@ -1013,19 +1016,26 @@ function FilmActionStatus({
     >
       <Icon name="check" size={20} className="mt-0.5 shrink-0 text-ok" />
       <span className="flex-1">{shown}</span>
-      {notice === 'nao-vi' && action && <UnseeUndo action={action} />}
+      {notice === 'nao-vi' && action && (
+        <UnseeUndo action={action} until={undoUntil} />
+      )}
     </p>
   )
 }
 
-/** "Desfazer" after a Não vi (#2029): it goes away when its 10 seconds do; without the script it stays, and a late one is
+/** "Desfazer" after a Não vi (#2029): it goes away when the server's hold does (`until`, which the redirect carries), never
+ * later than `UNSEE_UNDO_MS` from now (a clock ahead of the server's); without the script it stays, and a late one is
  * refused (`expirou`). */
-function UnseeUndo({ action }: { action: string }) {
+function UnseeUndo({ action, until }: { action: string; until?: number }) {
   const [open, setOpen] = useState(true)
   useEffect(() => {
-    const timer = setTimeout(() => setOpen(false), UNSEE_UNDO_MS)
+    const left =
+      until === undefined
+        ? UNSEE_UNDO_MS
+        : Math.min(UNSEE_UNDO_MS, Math.max(0, until - Date.now()))
+    const timer = setTimeout(() => setOpen(false), left)
     return () => clearTimeout(timer)
-  }, [])
+  }, [until])
   if (!open) return null
   return (
     <ValidatedForm
@@ -1303,7 +1313,10 @@ function FilmPageActions({
   address,
   notice,
   refusal,
-}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal'> & { address: string }) {
+  undoUntil,
+}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal' | 'undoUntil'> & {
+  address: string
+}) {
   const { viewer, id } = page
   const action = filmActionPath(id)
   const hydrated = useHydrated()
@@ -1326,7 +1339,12 @@ function FilmPageActions({
         extra={extra}
       />
       {!hydrated && <ShareField url={address} />}
-      <FilmActionStatus notice={notice} refusal={refusal} action={action} />
+      <FilmActionStatus
+        notice={notice}
+        refusal={refusal}
+        action={action}
+        undoUntil={undoUntil}
+      />
       <MorePanel
         id={extra}
         film={id}
@@ -2292,6 +2310,8 @@ type FilmViewProps = {
   /** What the last action did, or why not. */
   notice?: FilmNotice
   refusal?: FilmRefusal
+  /** When Não vi's "Desfazer" stops (epoch ms, the server's hold, #2029). */
+  undoUntil?: number
   /** What a show's last marking did (#529). */
   done?: ShowDone
   /** The title's heading: `h1` on the page, `h2` in the sheet. */
@@ -2414,6 +2434,7 @@ function FilmView({
   social = null,
   notice,
   refusal,
+  undoUntil,
   done,
   heading = 'h1',
   address,
@@ -2447,6 +2468,7 @@ function FilmView({
             page={page}
             notice={notice}
             refusal={refusal}
+            undoUntil={undoUntil}
             visitor={visitor}
             vote={vote}
           />
@@ -2501,9 +2523,13 @@ function OwnPart({
   page,
   notice,
   refusal,
+  undoUntil,
   visitor,
   vote,
-}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal' | 'address'> & {
+}: Pick<
+  FilmViewProps,
+  'page' | 'notice' | 'refusal' | 'undoUntil' | 'address'
+> & {
   visitor: boolean
   vote: string | null
 }) {
@@ -2515,6 +2541,7 @@ function OwnPart({
         viewer={page.viewer}
         notice={notice}
         refusal={refusal}
+        undoUntil={undoUntil}
         vote={vote}
       />
     )
@@ -2536,6 +2563,7 @@ function ViewerPart({
   viewer,
   notice,
   refusal,
+  undoUntil,
   vote,
 }: {
   address?: string
@@ -2543,6 +2571,7 @@ function ViewerPart({
   viewer: FilmPageViewer
   notice?: FilmNotice
   refusal?: FilmRefusal
+  undoUntil?: number
   vote: string | null
 }) {
   // On a show, her progress says what she watched, beside the seasons.
@@ -2561,6 +2590,7 @@ function ViewerPart({
           address={address}
           notice={notice}
           refusal={refusal}
+          undoUntil={undoUntil}
         />
       ) : (
         <FilmActions
@@ -3434,6 +3464,8 @@ type FilmScreenProps = {
   page: FilmPage | null
   notice?: FilmNotice
   refusal?: FilmRefusal
+  /** When Não vi's "Desfazer" stops (epoch ms, #2029). */
+  undoUntil?: number
   friends?: FriendsWatchedData | null
   providers?: WatchProviders | null
   /** The Listas it is in and whose Favoritos (#1174). */
@@ -3452,6 +3484,7 @@ export function FilmScreen({
   page,
   notice,
   refusal,
+  undoUntil,
   friends = null,
   providers = null,
   social = null,
@@ -3485,6 +3518,7 @@ export function FilmScreen({
             social={social}
             notice={notice}
             refusal={refusal}
+            undoUntil={undoUntil}
             done={done}
             address={address}
             visitor={visitor}

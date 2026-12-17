@@ -84,7 +84,7 @@ function FilmNotFound() {
 function FilmRoute() {
   const { page, friends, providers, social, alert, origin } =
     Route.useLoaderData()
-  const { feito, erro } = Route.useSearch()
+  const { feito, erro, ate } = Route.useSearch()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
@@ -95,6 +95,7 @@ function FilmRoute() {
         social={social}
         notice={feito}
         refusal={erro}
+        undoUntil={ate}
         address={`${origin}${path}`}
         visitor={!owner}
       />
