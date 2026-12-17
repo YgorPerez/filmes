@@ -127,6 +127,69 @@ function outOfQuota(
   }
 }
 
+/** The translation of an English subtitle into `language`: its id comes
+ * from the source's, so every Casa finds the same one. */
+function translatedOf(source: Subtitle, language: string): ListedSubtitle {
+  const id = madeSubtitleId(`deepl ${language} ${source.id}`)
+  return {
+    id,
+    url: `/api/legendas/${id}.vtt`,
+    language,
+    match: 'translated',
+    note: TRANSLATED,
+  }
+}
+
+/** Whether the Casa's month still covers `size` characters; the list to
+ * give instead when it does not, or when DeepL cannot say. */
+async function quotaRefusal(
+  secret: string,
+  size: number,
+  household: string,
+  english: readonly Subtitle[],
+  now: number,
+): Promise<TranslatedSubtitles | null> {
+  try {
+    const usage = await deeplUsage(secret)
+    return usage.left < size
+      ? outOfQuota(household, english, usage.renews, now)
+      : null
+  } catch (error) {
+    if (error instanceof QuotaExceeded)
+      return outOfQuota(household, english, null, now)
+    // DeepL cannot say (a bad key, DeepL down): English, without a promise.
+    return { subtitles: english.map((s) => ({ ...s, note: ENGLISH })) }
+  }
+}
+
+/** Lists a translation to make on its first download. */
+function listTranslation(
+  secret: string,
+  household: string,
+  language: string,
+  target: string,
+  source: { subtitle: Subtitle; vtt: string },
+): ListedSubtitle {
+  const { texts, rebuild } = cueTexts(source.vtt)
+  const listed = translatedOf(source.subtitle, language)
+  pending.set(listed.id, {
+    at: Date.now(),
+    make: async () => {
+      try {
+        return rebuild(await deeplTranslate(secret, texts, target))
+      } catch (error) {
+        if (error instanceof QuotaExceeded)
+          exhausted.set(household, {
+            until: Date.now() + RECHECK,
+            returns: null,
+          })
+        throw error
+      }
+    },
+  })
+  return listed
+}
+
 /**
  * The subtitles in `language` for the file and, when there is none and the
  * Casa has a DeepL key (`key` is asked only then), a translation of the best
@@ -147,20 +210,10 @@ export async function subtitlesWithTranslation(
   if (found.length || !target) return { subtitles: found }
   const english = await findSubtitles(query, SOURCE_LANGUAGE)
   if (!english.length) return { subtitles: [] }
-  const translated = (source: Subtitle): ListedSubtitle => {
-    const id = madeSubtitleId(`deepl ${language} ${source.id}`)
-    return {
-      id,
-      url: `/api/legendas/${id}.vtt`,
-      language,
-      match: 'translated',
-      note: TRANSLATED,
-    }
-  }
-  const kept = english
-    .map(translated)
-    .find((subtitle) => keptSubtitle(subtitle.id) !== null)
   const inEnglish = english.map((s) => ({ ...s, note: ENGLISH }))
+  const kept = english
+    .map((s) => translatedOf(s, language))
+    .find((subtitle) => keptSubtitle(subtitle.id) !== null)
   if (kept) return { subtitles: [kept, ...inEnglish] }
 
   const secret = await key().catch(() => null)
@@ -170,35 +223,11 @@ export async function subtitlesWithTranslation(
     return outOfQuota(household, english, out.returns, now)
   const source = await sourceOf(english)
   if (!source) return { subtitles: [] }
-  const { texts, rebuild } = cueTexts(source.vtt)
-  try {
-    const usage = await deeplUsage(secret)
-    const size = texts.reduce((sum, text) => sum + text.length, 0)
-    if (usage.left < size)
-      return outOfQuota(household, english, usage.renews, now)
-  } catch (error) {
-    if (error instanceof QuotaExceeded)
-      return outOfQuota(household, english, null, now)
-    // DeepL cannot say (a bad key, DeepL down): English, without a promise.
-    return { subtitles: inEnglish }
-  }
+  const size = cueTexts(source.vtt).texts.join('').length
+  const refused = await quotaRefusal(secret, size, household, english, now)
+  if (refused) return refused
   exhausted.delete(household)
-  const listed = translated(source.subtitle)
-  pending.set(listed.id, {
-    at: Date.now(),
-    make: async () => {
-      try {
-        return rebuild(await deeplTranslate(secret, texts, target))
-      } catch (error) {
-        if (error instanceof QuotaExceeded)
-          exhausted.set(household, {
-            until: Date.now() + RECHECK,
-            returns: null,
-          })
-        throw error
-      }
-    },
-  })
+  const listed = listTranslation(secret, household, language, target, source)
   return { subtitles: [listed, ...inEnglish] }
 }
 

@@ -923,10 +923,9 @@ interface Households {
     household: string,
     owner: Owner,
   ): Promise<Outcome<HouseholdDebridStatus | null>>
-  deepl(
-    household: string,
-    owner: Owner,
-  ): Promise<Outcome<HouseholdDeeplStatus | null>>
+  /** When its DeepL key was saved; null without one or when the engine
+   * cannot say (the log says why). */
+  deepl(household: string, owner: Owner): Promise<HouseholdDeeplStatus | null>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
   act(
     household: string,
@@ -946,6 +945,15 @@ const shown = mapped((people: readonly Person[]) =>
   people.map(({ slug, name, owner }) => ({ person: slug, name, owner })),
 )
 
+/** The DeepL key's form (#1944): save it, or remove it. */
+const deeplChange = (
+  household: string,
+  action: Extract<HouseholdAction, { kind: 'deepl' | 'deepl-remove' }>,
+) =>
+  action.kind === 'deepl'
+    ? setHouseholdDeepl({ household, key: action.key })
+    : removeHouseholdDeepl({ household })
+
 export function householdsFromEngine(engine: Engine): Households {
   return {
     people: () => engine.run(readPeople).then(shown),
@@ -964,8 +972,12 @@ export function householdsFromEngine(engine: Engine): Households {
       engine.run(readHousehold({ household }), { owner: owner.person }),
     debrid: (household, owner) =>
       engine.run(readHouseholdDebrid({ household }), { owner: owner.person }),
-    deepl: (household, owner) =>
-      engine.run(readHouseholdDeepl({ household }), { owner: owner.person }),
+    deepl: async (household, owner) => {
+      const read = await engine.run(readHouseholdDeepl({ household }), {
+        owner: owner.person,
+      })
+      return read.exitCode === 0 ? read.output : failed(read)
+    },
     create: (input, owner) =>
       engine
         .run(createHousehold(input), { owner: owner.person })
@@ -1003,12 +1015,8 @@ export function householdsFromEngine(engine: Engine): Households {
         case 'debrid-remove':
           return engine.run(removeHouseholdDebrid({ household }), as)
         case 'deepl':
-          return engine.run(
-            setHouseholdDeepl({ household, key: action.key }),
-            as,
-          )
         case 'deepl-remove':
-          return engine.run(removeHouseholdDeepl({ household }), as)
+          return engine.run(deeplChange(household, action), as)
       }
     },
   }
@@ -1098,7 +1106,7 @@ async function householdPage(
     defaults: h.defaults,
     services: servicesOf(h, services),
     debrid: debrid.exitCode === 0 ? debrid.output : null,
-    deepl: deepl.exitCode === 0 ? deepl.output : null,
+    deepl,
     tvs: tvs.exitCode === 0 ? tvs.output : null,
     history: historyOf(history, people.output),
   }

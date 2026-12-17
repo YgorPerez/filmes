@@ -32,37 +32,50 @@ beforeEach(() => {
 
 type Asked = { host: string; path: string; body?: { text?: string[] } }
 
+/** The addon's recording with only its English subtitles. */
+function englishOnly() {
+  const all = JSON.parse(
+    recorded('legendas/opensubtitles-v3-movie-tt0816692.json'),
+  ) as { subtitles: { lang: string }[] }
+  return Response.json({
+    subtitles: all.subtitles.filter((s) => s.lang === 'eng'),
+  })
+}
+
+/** DeepL with its recordings: `usage`, then the translation or the
+ * `translate` status; another key is refused. */
+const deepl =
+  (usage: string, translate?: number) => (path: string, init?: RequestInit) => {
+    const key = new Headers(init?.headers).get('authorization')
+    if (key !== 'DeepL-Auth-Key ' + KEY)
+      return new Response(null, { status: 403 })
+    if (path === '/v2/usage') return new Response(recorded(usage))
+    return translate
+      ? new Response(null, { status: translate })
+      : new Response(recorded('deepl/translate-pt-br.json'))
+  }
+
+const bodyOf = (init?: RequestInit) =>
+  typeof init?.body === 'string'
+    ? (JSON.parse(init.body) as Asked['body'])
+    : undefined
+
 /** The addon lists only its English subtitles; a subtitle file is the
  * recorded English SubRip; DeepL answers `usage` and the translation. */
 function stub(usage = 'deepl/usage.json', translate?: number) {
   const asked: Asked[] = []
+  const hosts: Record<string, (path: string, init?: RequestInit) => Response> =
+    {
+      'opensubtitles-v3.strem.io': englishOnly,
+      'subs5.strem.io': () =>
+        new Response(recorded('legendas/opensubtitles-en-tt0816692.srt')),
+      'api-free.deepl.com': deepl(usage, translate),
+    }
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const url = new URL(input)
-    const body =
-      typeof init?.body === 'string'
-        ? (JSON.parse(init.body) as Asked['body'])
-        : undefined
-    asked.push({ host: url.host, path: url.pathname, body })
-    if (url.host === 'opensubtitles-v3.strem.io') {
-      const all = JSON.parse(
-        recorded('legendas/opensubtitles-v3-movie-tt0816692.json'),
-      ) as { subtitles: { lang: string }[] }
-      const subtitles = all.subtitles.filter((s) => s.lang === 'eng')
-      return Response.json({ subtitles })
-    }
-    if (url.host === 'subs5.strem.io')
-      return new Response(recorded('legendas/opensubtitles-en-tt0816692.srt'))
-    if (url.host === 'api-free.deepl.com') {
-      if (
-        new Headers(init?.headers).get('authorization') !==
-        'DeepL-Auth-Key ' + KEY
-      )
-        return new Response(null, { status: 403 })
-      if (url.pathname === '/v2/usage') return new Response(recorded(usage))
-      if (translate) return new Response(null, { status: translate })
-      return new Response(recorded('deepl/translate-pt-br.json'))
-    }
-    return new Response(null, { status: 404 })
+    asked.push({ host: url.host, path: url.pathname, body: bodyOf(init) })
+    const host = hosts[url.host]
+    return host ? host(url.pathname, init) : new Response(null, { status: 404 })
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()

@@ -4,9 +4,10 @@ import { createFileRoute } from '@tanstack/react-router'
  * every Casa and never changing, so any cache may keep it. */
 async function serve({ params }: { params: { file: string } }) {
   const id = /^([0-9a-f]{32})\.vtt$/.exec(params.file)?.[1]
-  const { subtitleFile } = await import('../../../../server/subtitles/index')
-  const { translatedFile } =
-    await import('../../../../server/subtitles/translate')
+  const [{ subtitleFile }, { translatedFile }] = await Promise.all([
+    import('../../../../server/subtitles/index'),
+    import('../../../../server/subtitles/translate'),
+  ])
   // A translation (#1944) is made on its first download.
   const vtt = id
     ? ((await translatedFile(id)) ?? (await subtitleFile(id)))

@@ -195,7 +195,7 @@ async function adminPage(
       name: name ?? 'Serviço ' + id,
     })),
     service: debrid.exitCode === 0 ? debrid.output?.service : undefined,
-    deepl: deepl.exitCode === 0 && deepl.output !== null,
+    deepl: deepl !== null,
   } satisfies Omit<AdminPage, 'saved'>
 }
 
