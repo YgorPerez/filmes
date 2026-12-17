@@ -783,6 +783,12 @@ export const GUEST_IMPORT = {
 /** "Tenho um código" on `/participar` (#646). */
 export const JOIN_CODE = {
   title: 'Tenho um código',
+  /** The page's preview in a chat (#1998). */
+  preview: {
+    title: 'Tem um código de Sessão?',
+    description:
+      'Digite as 6 letras e números do Cartaz e entre na Sessão para votar no filme da noite, sem conta.',
+  },
   lead: 'Digite as 6 letras e números que quem abriu a Sessão vê no Cartaz, junto do QR. Maiúscula ou minúscula, tanto faz.',
   label: 'Código da Sessão',
   /** The code's alphabet leaves out the look-alikes (#646, #1357). */

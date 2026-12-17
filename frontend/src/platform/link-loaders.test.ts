@@ -13,6 +13,7 @@ import { JOIN_CODE } from '#/ui/import-status'
 import { QUICK_REACTION } from '#/ui/social-labels'
 import { PARTICIPATION } from '#/ui/billboard-lines'
 import { cardVersion } from '#/ui/link-preview'
+import { quickReactionCard } from '#/content/paths'
 
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,
@@ -139,6 +140,24 @@ describe('the link’s page', () => {
       loaderData: titleOf({ participation: null, closed: null, typing: false }),
     }) as { meta: object[] }
     expect(head.meta).toEqual([])
+  })
+
+  it('previews "Tem um código de Sessão?" without a Sessão, on the default card', () => {
+    const head = option(
+      Participate,
+      'head',
+    )({
+      match: { context: { origin: 'https://f.example' } },
+      loaderData: titleOf({ participation: null, closed: null, typing: true }),
+    }) as { meta: { property?: string; content?: string }[] }
+    const tag = (key: string) =>
+      head.meta.find((m) => m.property === key)?.content
+    expect(tag('og:title')).toBe(JOIN_CODE.preview.title)
+    expect(tag('og:description')).toBe(JOIN_CODE.preview.description)
+    expect(tag('og:url')).toBe('https://f.example/participar')
+    expect(tag('og:image')).toMatch(
+      /^https:\/\/f\.example\/cartao\/finder\.jpg\?v=/u,
+    )
   })
 })
 
@@ -309,5 +328,39 @@ describe('the Como foi page', () => {
       name: 'Iara',
     }
     expect((await load()).title).toBe(QUICK_REACTION.ask('Cais 3', 'Iara'))
+  })
+})
+
+describe('the Como foi page’s preview', () => {
+  const headOf = (view: object) =>
+    (
+      option(
+        QuickReaction,
+        'head',
+      )({
+        match: { context: { origin: 'https://f.example' } },
+        params: { sessao: 's1', pessoa: 'iara' },
+        loaderData: { view },
+      }) as { meta: { property?: string; content?: string }[] }
+    ).meta
+
+  it('names the film on its card, never the key nor her name', () => {
+    const film = { id: 'tt9000100', title: 'Cais 3', poster: null }
+    const meta = headOf({ state: 'film', name: 'Iara', film })
+    const tag = (key: string) => meta.find((m) => m.property === key)?.content
+    expect(tag('og:title')).toBe('Como foi Cais 3?')
+    expect(tag('og:description')).toBe('Dá a nota em 1 toque')
+    expect(tag('og:url')).toBe('https://f.example/como-foi/s1/iara')
+    expect(tag('og:image')).toBe(
+      `https://f.example/cartao/como-foi.jpg?filme=tt9000100&v=${cardVersion(
+        quickReactionCard(film).shows,
+      )}`,
+    )
+    expect(JSON.stringify(meta)).not.toMatch(/chave|Iara/u)
+  })
+
+  it('leaves the default card to a link without a film or that expired', () => {
+    expect(headOf({ state: 'expired' }).length).toBe(0)
+    expect(headOf({ state: 'noFilm', tell: null, link: null }).length).toBe(0)
   })
 })

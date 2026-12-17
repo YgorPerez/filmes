@@ -63,6 +63,7 @@ export const Route = createFileRoute('/participar')({
   // broken), so this page's title is the tab's (pass 4 F7).
   loader: ({ context: { participation, closed, typing, card } }) => ({
     covers: !participation?.selected,
+    typing,
     title: participation?.selected
       ? PARTICIPATION.films
       : typing
@@ -85,19 +86,25 @@ export const Route = createFileRoute('/participar')({
   }),
   // Never the link's key in the tags: `og:url` is the page without it, and
   // the card's address carries a key that opens only the card (#1997).
-  head: ({ match, loaderData }) => ({
-    meta: loaderData?.preview
-      ? [
-          ...linkPreview({
-            origin: match.context.origin,
-            path: '/participar',
-            title: loaderData.preview.title,
-            description: loaderData.preview.description,
-            ...(loaderData.card && { card: loaderData.card }),
-          }),
-        ]
-      : [],
-  }),
+  // Without a Sessão, the page is "Tenho um código", with its own words on
+  // the default card (#1998).
+  head: ({ match, loaderData }) => {
+    const preview =
+      loaderData?.preview ?? (loaderData?.typing ? JOIN_CODE.preview : null)
+    return {
+      meta: preview
+        ? [
+            ...linkPreview({
+              origin: match.context.origin,
+              path: '/participar',
+              title: preview.title,
+              description: preview.description,
+              ...(loaderData?.card && { card: loaderData.card }),
+            }),
+          ]
+        : [],
+    }
+  },
   headers: () => sessionLinkHeaders,
   component: SessionLinkRoute,
 })
