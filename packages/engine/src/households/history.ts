@@ -471,7 +471,7 @@ const homeReleases = releases({}).pipe(
             {
               id: item.filmId,
               title: item.title,
-              originalTitle: null,
+              originalTitle: item.originalTitle,
               year: Number(item.date.slice(0, 4)),
               poster: item.poster,
               synopsis: null,
@@ -482,7 +482,10 @@ const homeReleases = releases({}).pipe(
           ],
     ),
   ),
-  Effect.orElseSucceed((): ReturnType<typeof card>[] => []),
+  // A broken database is not a failing source: it still fails the home.
+  Effect.catchTag('EngineError', () =>
+    Effect.succeed<ReturnType<typeof card>[]>([]),
+  ),
 )
 
 /** Each card with the TMDB still the Catálogo keeps, for the hero and the
@@ -735,9 +738,10 @@ const finderProgress = Effect.fnUntraced(function* (
   viewer: Person,
   household: string,
   available?: Availability,
+  attendees: ReadonlyArray<string> = [viewer.slug],
 ) {
   const entries = yield* forChildren(
-    [viewer.slug],
+    attendees,
     yield* unfinished(viewer, new Set([household]), available, household),
   )
   const tiles = yield* filmTileMeta(entries.map((e) => e.id))
@@ -788,9 +792,10 @@ export const tvShelves = Effect.fnUntraced(function* (
   token: string,
   person: string,
   available?: Availability,
+  attendees?: ReadonlyArray<string>,
 ) {
   const { h, members } = yield* paired(token)
-  return yield* memberShelves(h, members, person, available)
+  return yield* memberShelves(h, members, person, available, attendees)
 })
 
 export const sharedShelves = Effect.fnUntraced(function* (
@@ -798,12 +803,13 @@ export const sharedShelves = Effect.fnUntraced(function* (
   person: string,
   unlock = '',
   available?: Availability,
+  attendees?: ReadonlyArray<string>,
 ) {
   const h = yield* sharedHousehold(access)
   const members = yield* currentMembers(h)
   if ((yield* lockedProfiles(members, access.session, [unlock])).has(person))
     return yield* invalidPin()
-  return yield* memberShelves(h, members, person, available)
+  return yield* memberShelves(h, members, person, available, attendees)
 })
 
 /** The home's rows after her shelves (#1953): Para você with its
@@ -832,16 +838,26 @@ const homeSections = Effect.fnUntraced(function* (
   ]
 })
 
+/** Her rows, or in a group's home the chooser's (`person`) with the
+ * group's `attendees`: the youngest child among them sets the limit, so a
+ * row never shows what the group may not play (#1957). */
 const memberShelves = Effect.fnUntraced(function* (
   h: Household,
   members: readonly Person[],
   person: string,
   available?: Availability,
+  attendees: ReadonlyArray<string> = [person],
 ) {
   const viewer = members.find((p) => p.slug === person)
   if (!viewer) return yield* invalid()
+  const slugs = new Set(members.map((p) => p.slug))
+  if (!attendees.includes(person) || attendees.some((a) => !slugs.has(a)))
+    return yield* invalid()
   // A child's shelves keep only what her age allows (#1957).
-  const limit = profileLimit(viewer, yield* requestToday)
+  const limit =
+    attendees.length > 1
+      ? yield* groupLimit(attendees)
+      : profileLimit(viewer, yield* requestToday)
   const result = limit
     ? yield* allowedShelves({ person }, (ids) =>
         allowedTitles(ids, limit.maxRating),
@@ -864,7 +880,7 @@ const memberShelves = Effect.fnUntraced(function* (
   const shows = yield* recommend({ ...options, kind: 'show' })
   const films = shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
   const sections = yield* homeSections(rows, films, limit?.maxRating)
-  const progress = yield* finderProgress(viewer, h.slug, available)
+  const progress = yield* finderProgress(viewer, h.slug, available, attendees)
   const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
     (item) => item.id,
   )

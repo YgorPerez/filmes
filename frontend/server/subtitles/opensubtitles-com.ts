@@ -3,6 +3,7 @@
 // Casa linked one, its OpenSubtitles account. Searching is free; each
 // download costs the quota of the account, or the app key's anonymous one,
 // which is why every file is downloaded once and kept for every Casa.
+import { createHash } from 'node:crypto'
 import type { Offer, SubtitleQuery } from './opensubtitles-v3'
 
 export type OpenSubtitlesLogin = { username: string; password: string }
@@ -44,7 +45,14 @@ const headers = (token?: string) => ({
   ...(token && { Authorization: `Bearer ${token}` }),
 })
 
+/** Each login's token, by the user name and the password's hash: a Casa
+ * that kept an old password never rides another Casa's token for the same
+ * user. */
 const tokens = new Map<string, { token: string; base: string; until: number }>()
+const tokenKey = (login: OpenSubtitlesLogin) =>
+  login.username +
+  '\0' +
+  createHash('sha256').update(login.password).digest('base64url')
 const foundFor = new Map<string, LoginReader>()
 
 /** Forgets the tokens and who found what: for tests. */
@@ -76,7 +84,7 @@ async function logIn(login: OpenSubtitlesLogin, signal: AbortSignal) {
     base: `https://${host}/api/v1/`,
     until: Date.now() + TOKEN_AGE,
   }
-  tokens.set(login.username, session)
+  tokens.set(tokenKey(login), session)
   return session
 }
 
@@ -174,7 +182,7 @@ export function foundBy(source: string, login: LoginReader) {
 async function session(source: string, signal: AbortSignal) {
   const login = await foundFor.get(source)?.()
   if (!login) return null
-  const known = tokens.get(login.username)
+  const known = tokens.get(tokenKey(login))
   if (known && known.until > Date.now()) return { login, ...known }
   const done = await logIn(login, signal)
   return done === 'refused' ? null : { login, ...done }

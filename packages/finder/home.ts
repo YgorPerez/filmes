@@ -102,7 +102,8 @@ export function withProgress<F extends { id: string }>(
 
 /**
  * The rows of the home. `group` is the group's recommendation: in a group
- * it takes Para você's place, and the other rows stay the chooser's.
+ * it takes Para você's place, and the other rows stay the chooser's, which
+ * the server already kept to the group's youngest child (#1957).
  */
 export function homeRows<F extends { id: string } & CardProgress>({
   shelves,

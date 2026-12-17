@@ -2449,10 +2449,15 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof person === 'string' && typeof film === 'string'
       ? result(await engine.run(dismissPlayback(token, person, film)))
       : invalid(),
-  prateleiras: async (engine, token, { person }) =>
-    typeof person === 'string'
+  // In a group's home, `attendees` narrows the chooser's rows to the
+  // youngest child among them (#1957).
+  prateleiras: async (engine, token, { person, attendees }) =>
+    typeof person === 'string' &&
+    (attendees === undefined || strings(attendees))
       ? result(
-          await engine.run(tvShelves(token, person, episodeAvailability())),
+          await engine.run(
+            tvShelves(token, person, episodeAvailability(), attendees),
+          ),
         )
       : invalid(),
   sessao: async (engine, token, { attendees }) =>
@@ -3320,7 +3325,7 @@ async function homeShelves(
   enabled: boolean,
   group: StoredGroup | undefined,
 ) {
-  const own = await personalRows(access, person, enabled)
+  const own = await personalRows(access, person, enabled, group?.attendees)
   if (!group)
     return own && { shelves: own.shelves, home: { unfinished: own.unfinished } }
   const unfinished = own?.unfinished ?? []
@@ -3334,6 +3339,7 @@ async function personalRows(
   access: SharedSession['access'],
   person: string,
   enabled: boolean,
+  attendees?: readonly string[],
 ) {
   const result = await appEngine().run(
     sharedShelves(
@@ -3341,6 +3347,7 @@ async function personalRows(
       person,
       access.proofs.get(person),
       episodeAvailability(),
+      attendees,
     ),
   )
   if (result.exitCode !== 0) return null

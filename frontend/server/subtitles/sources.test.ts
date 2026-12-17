@@ -148,6 +148,26 @@ test('the Casa login pays the OpenSubtitles.com download, and the file is never 
   expect(asked).toHaveLength(before)
 })
 
+test('a Casa that kept an old password for the same user never rides the token another Casa got', async () => {
+  const asked: Asked[] = stub((url) => {
+    if (!url.pathname.endsWith('/login')) return undefined
+    const body = asked.at(-1)?.init?.body
+    const sent = JSON.parse(typeof body === 'string' ? body : '{}') as {
+      password?: string
+    }
+    return sent.password === LOGIN.password
+      ? undefined
+      : answer('opensubtitles-com-login-refused.json', 401)
+  })
+  expect(await checkOpenSubtitlesLogin(LOGIN)).toBe('ok')
+  const stale = { ...LOGIN, password: 'old-password' }
+  const [first] = await findSubtitles(LEON, 'pt-BR', async () => stale)
+
+  expect(await subtitleFile(first!.id)).toMatch(/^WEBVTT/)
+  const download = asked.find((a) => a.url.pathname.endsWith('/download'))!
+  expect(new Headers(download.init?.headers).has('authorization')).toBe(false)
+})
+
 test('without a Casa login the download goes on the app key alone', async () => {
   const asked = stub()
   const [first] = await findSubtitles(LEON, 'pt-BR')

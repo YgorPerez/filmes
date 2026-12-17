@@ -184,6 +184,16 @@ Os trechos de um episódio que o player oferece pular, em segundos desde o come�
 **Impressão do áudio** [audio fingerprint, `Fingerprint`]:
 O áudio de um arquivo de episódio reduzido a um número de 32 bits a cada oitavo de segundo, mais ou menos (uns 80 KB em 45 minutos). Quem lê é o aparelho que toca: o Motor do filmes no PC, pelo ffmpeg, e o app Android, do som que sai. Só a impressão vai ao servidor, que compara as da temporada: o trecho repetido no começo de dois episódios é a abertura, o repetido no fim são os créditos, e o começo que cita o meio de um episódio anterior é o resumo. Valem por arquivo, para todas as Casas, e outra versão do mesmo episódio recebe os marcadores alinhando as duas impressões. Nada vai ao IntroDB (#1947).
 
+**Legenda** [subtitle, `SubtitleCandidate`, `SubtitleQuery`; origem [`SubtitleOrigin`]]:
+O texto de um filme ou episódio que o player mostra por cima da imagem, num idioma. Vem embutida no arquivo, de uma fonte de fora casada pelo hash do arquivo ou pelo ID do IMDb (OpenSubtitles, Subdl, SubSource), sincronizada pelo texto ou pelo áudio, ou traduzida pelo DeepL da Casa. Quando o áudio não está no idioma do Perfil de reprodução, o player escolhe sozinho, nessa ordem. O atraso que alguém acerta à mão vale por arquivo [`subtitleDelay`] (mapa #1932, #1942–#1945, #1956).
+
+**Perfil infantil** [child profile, `ChildLimit`]:
+Uma Pessoa com Idade da criança, no Finder: o seletor a marca "Infantil", e o Finder só mostra e toca o que a "Classificação até" da idade dela deixa, nas prateleiras, em Continuar assistindo, na busca e na reprodução. Num grupo, vale a criança mais nova, também nas prateleiras de Quem escolhe (#1957).
+
+**Motor do filmes** [PC service, `packages/pc-service`]:
+O programa que roda no PC de quem assiste no site e toca torrent sem debrid: escuta só no loopback e só atende a origem do site. No celular, o mesmo papel é do servidor local dentro do app (#1938, #1940).
+_Evitar_: motor (o motor é o `packages/engine`)
+
 **Qualidade de reprodução** [playback quality, `resolution`]:
 A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes.
 
