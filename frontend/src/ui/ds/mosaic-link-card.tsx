@@ -34,7 +34,7 @@ const WALL_LEFT = 574
 const COLUMN_TOP = [-28, 12, -52, -8] as const
 
 /** How many posters the card shows. */
-export const MOSAIC_POSTERS = COLUMNS * ROWS
+const MOSAIC_POSTERS = COLUMNS * ROWS
 
 /** A short list's grids, by how many posters they hold, the biggest
  * first: a list of 7 shows 6, in three columns of two. */
