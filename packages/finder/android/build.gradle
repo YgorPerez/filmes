@@ -8,6 +8,10 @@ android {
     compileSdk 36
     buildFeatures { buildConfig true }
     testOptions.unitTests.includeAndroidResources = true
+    // Robolectric's native graphics parses vector path data with the C
+    // library's strtod, which reads the process locale: under pt_BR it stops
+    // at the decimal point, and inflating a ProgressBar fails. CI runs in C.
+    testOptions.unitTests.all { environment 'LC_ALL', 'C.UTF-8' }
     defaultConfig {
         applicationId 'cloud.temestudo.finder'
         minSdk 24

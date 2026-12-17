@@ -234,6 +234,14 @@ async function holdResolver(page: Page) {
   return answer
 }
 
+/** From here the page's clock moves only by runFor. The controls fade 3 s
+ * after the last activity, and on a busy runner the real seconds between two
+ * steps would otherwise fade them early. Pausing jumps 1 s ahead: the page's
+ * clock keeps running until the call lands, and it cannot go back. */
+async function holdClock(page: Page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+}
+
 test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
   page,
 }, info) => {
@@ -255,6 +263,7 @@ test('the player says the real step while loading, fades its controls after 3 s 
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
   await expect(step).toHaveCount(0)
+  await holdClock(page)
   const row = page.getByRole('group', { name: 'Controles' })
   const tracks = row.getByRole('button', { name: 'Áudio e legendas' })
   await tracks.focus()
@@ -910,16 +919,14 @@ test('a failed manual switch keeps the working source without handoff', async ({
 })
 
 /** Both sources fail. `attempts` has each source the browser fetched, in
- * order; the element at times fetches the same file twice in a row (the
- * second one 20 ms after the first, with no resolve between), which is one
- * try of that source. `resolved` has the `from` of each resolve the player
- * asked the server for: each source once. */
+ * order: each once, since only the element React put in the page gets a
+ * `src`. `resolved` has the `from` of each resolve the player asked the
+ * server for: each source once. */
 async function failBothSources(page: Page) {
   const attempts: string[] = []
   const resolved: number[] = []
   await page.route(/\/fixture(?:-96)?\.webm$/, async (route) => {
-    const source = new URL(route.request().url()).pathname
-    if (attempts.at(-1) !== source) attempts.push(source)
+    attempts.push(new URL(route.request().url()).pathname)
     await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
   })
   page.on('request', (request) => {
@@ -1249,7 +1256,9 @@ test('a search result leads to a playable episode on the series ficha', async ({
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/explorar?tipo=serie')
-  await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
+  await reactHydrated(poster)
+  await poster.click()
   await page
     .getByRole('dialog')
     .getByRole('link', { name: 'Abrir página' })

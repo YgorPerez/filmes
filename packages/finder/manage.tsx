@@ -179,6 +179,7 @@ function Settings({
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [key, setKey] = useState('')
+  const [deeplKey, setDeeplKey] = useState('')
   const [subtitleUser, setSubtitleUser] = useState('')
   const [subtitlePassword, setSubtitlePassword] = useState('')
   const [service, setService] = useState(data.service ?? 'premiumize')
@@ -346,6 +347,17 @@ function Settings({
           />
           {data.service &&
             confirm(page.debridRemove, { action: 'debrid-remover' })}
+        </>,
+      )}
+      {fold(
+        page.deepl,
+        <>
+          {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
+          {button(page.deeplSave, () => {
+            save({ action: 'deepl', key: deeplKey })
+            setDeeplKey('')
+          })}
+          {data.deepl && confirm(page.deeplRemove, { action: 'deepl-remover' })}
         </>,
       )}
       {fold(

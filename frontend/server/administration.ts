@@ -168,13 +168,14 @@ async function adminPage(
 ) {
   const data = port(engine)
   const { household } = entry
-  const [found, people, services, tvs, debrid, openSubtitles] =
+  const [found, people, services, tvs, debrid, deepl, openSubtitles] =
     await Promise.all([
       data.read(household, owner),
       data.pickable(owner),
       data.services(),
       data.tvs(household, owner),
       data.debrid(household, owner),
+      data.deepl(household, owner),
       data.openSubtitles(household, owner),
     ])
   if (
@@ -204,6 +205,7 @@ async function adminPage(
       name: name ?? 'Serviço ' + id,
     })),
     service: succeeded(debrid)?.service,
+    deepl: deepl !== null,
     openSubtitles: succeeded(openSubtitles)?.username,
   } satisfies Omit<AdminPage, 'saved'>
 }

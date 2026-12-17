@@ -115,6 +115,31 @@ open class ViewingActivity : Activity() {
         nextButton?.visibility = if (controls.player != null && successor != null && !replacing) View.VISIBLE else View.GONE
     }
 
+    /**
+     * Without IntroDB's markers the resolver names the episode's file (`audioFile`): the audio this
+     * device plays of it feeds its Impressão do áudio (#1947), uploaded when the file stops playing.
+     */
+    private fun listen(source: Source) {
+        val playback = media ?: return
+        val file = source.data.optString("audioFile").takeIf { it.isNotEmpty() && episode != null }
+        if (playback.heard?.file == file) return
+        uploadHeard()
+        playback.heard = file?.let(::HeardAudio)
+    }
+
+    /** Sends what was heard of the file, once; the server answers the markers on the next play. */
+    private fun uploadHeard() {
+        val playback = media ?: return
+        val heard = playback.heard ?: return
+        playback.heard = null
+        val body = episode?.resolve(0) ?: return
+        val token = token ?: return
+        torrentWorker.execute {
+            val points = heard.upload() ?: return@execute
+            runCatching { requests.save("impressao", token, body.put("audioFile", heard.file).put("points", points)) }
+        }
+    }
+
     /** The skip on offer where the online title is, and the next episode's countdown once its credits start. */
     private fun followMarkers() {
         val online = controls.prepared?.takeIf { controls.player != null && !replacing && !floating }
@@ -726,6 +751,7 @@ open class ViewingActivity : Activity() {
 
     private fun beginTitle(id: String, item: JSONObject?) {
         replacing = false
+        uploadHeard()
         checkpoint?.let { previous ->
             worker.execute {
                 if (revoked) return@execute
@@ -966,6 +992,7 @@ open class ViewingActivity : Activity() {
         }
         fun ready(current: LivePlayer) {
             prepared = source
+            listen(source)
             played = source.data.optInt("resolution")
             releaseTorrents(keep = source.torrent)
             active = source.next
@@ -1041,6 +1068,7 @@ open class ViewingActivity : Activity() {
             setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))
         }
         if (download != null && !paused) savePosition()
+        uploadHeard()
         if (monitoring != null) {
             if (!paused) savePosition()
             monitoring?.close()

@@ -90,6 +90,7 @@ import { FieldLabel } from './ds/chip'
 import { useMarkedAtHydration, useMutationSubmit } from './mutation-submit'
 import type { ShowDone } from '#/content/person-action'
 import { ShowListSection, type ShowFormTarget } from './stale-sessions'
+import { HouseholdDeeplSection } from './household-deepl'
 import { SHOW_PROGRESS } from './import-status'
 import type { GroupStatsPage } from '#/platform/stats'
 import { personColors } from '@filmes/engine/person-colors'
@@ -1694,6 +1695,10 @@ function HouseholdAdministration({
       <HouseholdDebridSection
         household={household.household}
         debrid={household.debrid}
+      />
+      <HouseholdDeeplSection
+        household={household.household}
+        deepl={household.deepl}
       />
       <HouseholdOpenSubtitlesSection
         household={household.household}

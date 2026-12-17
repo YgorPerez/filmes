@@ -311,7 +311,7 @@ const debridRow = (
       }
 }
 
-const encryptionKey = Effect.gen(function* () {
+export const encryptionKey = Effect.gen(function* () {
   const env = yield* RuntimeEnvironment
   if (env.debridKey === undefined)
     return yield* engineError(
@@ -620,6 +620,9 @@ export const deleteHousehold = (input: {
     Effect.tap((deleted) =>
       writeAccounts((db) => {
         db.prepare('DELETE FROM household_debrid WHERE household = ?').run(
+          deleted.household,
+        )
+        db.prepare('DELETE FROM household_deepl WHERE household = ?').run(
           deleted.household,
         )
         db.prepare(
