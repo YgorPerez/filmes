@@ -13,6 +13,7 @@ import {
   withRequestLog,
 } from '#/platform/server-env'
 import { handleTraktRequest } from '#/platform/imports'
+import { openPageResponse } from '#/platform/open-page'
 
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.
@@ -41,7 +42,9 @@ void ready.then(() => appUnseenSends().start())
 // need no database. Each request
 // runs in its own scope, where the login leaves the Conta it found
 // (`platform/server-env.ts`, #516) and the engine its calls' times,
-// which go back as `Server-Timing` (`platform/server-env.ts`, #888).
+// which go back as `Server-Timing` (`platform/server-env.ts`, #888). An
+// open page a visitor got may be kept for 10 minutes (`platform/open-page.ts`,
+// #2061).
 export default createServerEntry({
   fetch: withRequestLog(
     async (
@@ -59,7 +62,7 @@ export default createServerEntry({
             (await handleAuthRequest(request)) ??
               (await handleTraktRequest(request)) ??
               (await handleMcpRequest(request)) ??
-              (await handler.fetch(request, ...rest)),
+              openPageResponse(await handler.fetch(request, ...rest)),
             requestTimings(),
           ),
         `${request.method} ${loggedPath(request.url)}`,

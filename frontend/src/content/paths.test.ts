@@ -160,6 +160,21 @@ describe('paths', () => {
       expect(loginBack(other)).toBeUndefined()
   })
 
+  it('takes Explorar back with its filters (#2061)', () => {
+    const filtered = galleryHref({ genero: 'Horror', q: 'o iluminado' })
+    expect(loginBack('/explorar')).toBe('/explorar')
+    expect(loginBack(filtered)).toBe(filtered)
+    for (const other of [
+      '/explorar/x',
+      '/explorar?',
+      '/explorar?a=b#x',
+      '/explorar?a=<b>',
+      '/explorarx',
+      '//evil.example/explorar',
+    ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
   it('writes the way back into Entrar and into the login', () => {
     expect(signInPath('/filme/tt1')).toBe('/entrar?voltar=%2Ffilme%2Ftt1')
     expect(googleLoginPath('/filme/tt1')).toBe(
