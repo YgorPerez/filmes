@@ -12,6 +12,7 @@ import {
   madeSubtitleId,
   subtitleFile,
   type Subtitle,
+  type LoginReader,
   type SubtitleQuery,
 } from './index'
 import { deeplTarget, deeplTranslate, deeplUsage, QuotaExceeded } from './deepl'
@@ -204,12 +205,13 @@ export async function subtitlesWithTranslation(
   household: string,
   key: () => Promise<string | null>,
   now = Date.now(),
+  login?: LoginReader,
   own: readonly Subtitle[] = [],
 ): Promise<TranslatedSubtitles> {
-  const found = await findSubtitles(query, language)
+  const found = await findSubtitles(query, language, login)
   const target = deeplTarget(language)
   if (found.length || !target) return { subtitles: found }
-  const english = await findSubtitles(query, SOURCE_LANGUAGE)
+  const english = await findSubtitles(query, SOURCE_LANGUAGE, login)
   // The file's own English track (#1945) is the first source, and the
   // player has it already: it is not listed.
   const sources = [...own, ...english]

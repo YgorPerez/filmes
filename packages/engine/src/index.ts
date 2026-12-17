@@ -625,6 +625,7 @@ export {
   householdDeeplKey,
 } from './households/deepl.ts'
 export * from './households/history.ts'
+export * from './households/opensubtitles-login.ts'
 export {
   childMayPlay,
   groupLimit,

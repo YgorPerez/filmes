@@ -8,6 +8,7 @@ import {
   MemberList,
   HOUSEHOLDS,
   type AdminPage,
+  OPEN_SUBTITLES,
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
@@ -179,6 +180,8 @@ function Settings({
   const [password, setPassword] = useState('')
   const [key, setKey] = useState('')
   const [deeplKey, setDeeplKey] = useState('')
+  const [subtitleUser, setSubtitleUser] = useState('')
+  const [subtitlePassword, setSubtitlePassword] = useState('')
   const [service, setService] = useState(data.service ?? 'premiumize')
   const [chosen, setChosen] = useState(data.chosen)
   function fold(title: string, children: ReactNode) {
@@ -355,6 +358,40 @@ function Settings({
             setDeeplKey('')
           })}
           {data.deepl && confirm(page.deeplRemove, { action: 'deepl-remover' })}
+        </>,
+      )}
+      {fold(
+        OPEN_SUBTITLES.title,
+        <>
+          {data.openSubtitles && (
+            <Text style={body}>
+              {OPEN_SUBTITLES.linked(data.openSubtitles)}
+            </Text>
+          )}
+          {field(
+            OPEN_SUBTITLES.username,
+            subtitleUser,
+            setSubtitleUser,
+            false,
+            256,
+          )}
+          {field(
+            OPEN_SUBTITLES.password,
+            subtitlePassword,
+            setSubtitlePassword,
+            true,
+            256,
+          )}
+          {button(OPEN_SUBTITLES.link, () => {
+            save({
+              action: 'opensubtitles',
+              username: subtitleUser,
+              password: subtitlePassword,
+            })
+            setSubtitlePassword('')
+          })}
+          {data.openSubtitles &&
+            confirm(OPEN_SUBTITLES.unlink, { action: 'opensubtitles-remover' })}
         </>,
       )}
     </>

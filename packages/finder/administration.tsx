@@ -105,6 +105,8 @@ export const HOUSEHOLDS = {
     'debrid-removido': 'Chave do serviço removida.',
     deepl: 'Chave do DeepL salva.',
     'deepl-removido': 'Chave do DeepL removida.',
+    opensubtitles: 'Conta do OpenSubtitles ligada.',
+    'opensubtitles-removido': 'Conta do OpenSubtitles desligada.',
   },
   refusals: {
     nome: 'A Casa precisa de um nome.',
@@ -119,6 +121,11 @@ export const HOUSEHOLDS = {
       'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
     'chave-debrid': 'Digite a chave do serviço.',
     'chave-deepl': 'Cole a chave da API do DeepL, sem espaços.',
+    'login-opensubtitles': 'Digite o usuário e a senha do OpenSubtitles.',
+    'opensubtitles-recusado':
+      'O OpenSubtitles recusou esse usuário e senha. Confira e tente de novo.',
+    'opensubtitles-fora':
+      'O OpenSubtitles não respondeu agora. Tente de novo daqui a pouco.',
     acesso:
       'Não foi possível salvar o acesso. Confira a senha ou tente outro identificador.',
     acao: 'O formulário veio incompleto. Tente de novo.',
@@ -126,6 +133,22 @@ export const HOUSEHOLDS = {
     falha: 'Não deu para salvar. O erro ficou registrado.',
   },
 } as const
+
+/** The Casa's OpenSubtitles.com account (#1956), on the web Casa page and
+ * in the app's administration. */
+export const OPEN_SUBTITLES = {
+  title: 'Legendas do OpenSubtitles',
+  lead: 'Quando o Stremio não acha legenda no seu idioma, o servidor procura no OpenSubtitles.com, no Subdl e no SubSource. Com uma conta do OpenSubtitles, os downloads usam a cota dela; sem conta, a cota anônima do app, que é pequena. Cada legenda baixada fica guardada para todas as Casas.',
+  linked: (username: string, date?: string) =>
+    date ? `Conta ${username} ligada em ${date}.` : `Conta ${username} ligada.`,
+  username: 'Usuário do OpenSubtitles',
+  password: 'Senha',
+  passwordHint: 'A senha não será mostrada depois de salvar.',
+  link: 'Ligar conta',
+  linking: 'Conferindo…',
+  unlink: 'Desligar conta',
+  unlinking: 'Desligando…',
+}
 
 export type Member = { person: string; name: string; owner: boolean }
 export type AdminPage = {
@@ -138,6 +161,8 @@ export type AdminPage = {
   service?: string
   /** The Casa has a DeepL key (#1944); the key never comes back. */
   deepl?: boolean
+  /** The OpenSubtitles account linked (#1956), by user name. */
+  openSubtitles?: string
   saved: boolean
 }
 

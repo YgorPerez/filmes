@@ -13,6 +13,7 @@ import {
   setHouseholdLogin,
   tvProfiles,
   type Engine,
+  type Outcome,
 } from '@filmes/engine'
 import type {
   householdsFromEngine,
@@ -123,6 +124,10 @@ function adminChange(
   return householdChange(port(engine), household, owner, body)
 }
 
+/** The value of an outcome that went through; undefined otherwise. */
+const succeeded = <A>(outcome: Outcome<A>): A | undefined =>
+  outcome.exitCode === 0 ? outcome.output : undefined
+
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
 function householdChange(
@@ -131,7 +136,8 @@ function householdChange(
   owner: Owner,
   body: Record<string, unknown>,
 ) {
-  const { action, name, person, services, service, key } = body
+  const { action, name, person, services, service, key, username, password } =
+    body
   if (
     typeof action !== 'string' ||
     (action === 'servicos' && !strings(services))
@@ -144,6 +150,8 @@ function householdChange(
     services: strings(services) ? services : [],
     debridService: typeof service === 'string' ? [service] : [],
     key: text(key),
+    username: text(username),
+    password: text(password),
   })
   if (typeof change === 'string' || change.kind === 'delete') return null
   return async () => (await data.act(household, change, owner)).exitCode === 0
@@ -160,14 +168,16 @@ async function adminPage(
 ) {
   const data = port(engine)
   const { household } = entry
-  const [found, people, services, tvs, debrid, deepl] = await Promise.all([
-    data.read(household, owner),
-    data.pickable(owner),
-    data.services(),
-    data.tvs(household, owner),
-    data.debrid(household, owner),
-    data.deepl(household, owner),
-  ])
+  const [found, people, services, tvs, debrid, deepl, openSubtitles] =
+    await Promise.all([
+      data.read(household, owner),
+      data.pickable(owner),
+      data.services(),
+      data.tvs(household, owner),
+      data.debrid(household, owner),
+      data.deepl(household, owner),
+      data.openSubtitles(household, owner),
+    ])
   if (
     found.exitCode !== 0 ||
     people.exitCode !== 0 ||
@@ -194,8 +204,9 @@ async function adminPage(
       id,
       name: name ?? 'Serviço ' + id,
     })),
-    service: debrid.exitCode === 0 ? debrid.output?.service : undefined,
+    service: succeeded(debrid)?.service,
     deepl: deepl !== null,
+    openSubtitles: succeeded(openSubtitles)?.username,
   } satisfies Omit<AdminPage, 'saved'>
 }
 

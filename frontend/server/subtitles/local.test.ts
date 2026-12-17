@@ -207,6 +207,7 @@ test('the embedded track is the reference of a text sync and the source of a tra
     'casa',
     async () => 'key:fx',
     undefined,
+    undefined,
     [own],
   )
   expect(listed.subtitles).toEqual([
