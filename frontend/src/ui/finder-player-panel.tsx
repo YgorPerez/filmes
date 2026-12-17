@@ -428,26 +428,87 @@ function PauseAbout({
   )
 }
 
-/** The film or episode, as the Detalhes panel tells it. */
+/** The film or episode, as the Detalhes panel tells it (#2055): its facts,
+ * the ratings, the synopsis and who made it. */
 export function FilmFacts({
   title,
   episode,
   facts,
+  ageRating,
+  ratings = [],
   synopsis,
+  directors = [],
+  cast = [],
 }: {
   title: string
   episode?: string
   facts: readonly (string | number | null | undefined)[]
+  ageRating?: ClassIndRating | null
+  /** "Sua nota 8", "IMDb 7,9". */
+  ratings?: readonly string[]
   synopsis?: string | null
+  directors?: readonly { name: string }[]
+  cast?: readonly { name: string }[]
 }) {
   const line = facts.filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col gap-2">
       <p className="text-title-m">{title}</p>
       {episode && <p className="text-title-s">{episode}</p>}
-      {line && <p className="text-caption text-fg-2">{line}</p>}
+      {(line || ageRating) && (
+        <p className="flex items-center gap-2 text-caption text-fg-2">
+          {line}
+          {ageRating && <AgeRating rating={ageRating} />}
+        </p>
+      )}
+      {ratings.length > 0 && (
+        <p className="text-body-m">{ratings.join(' · ')}</p>
+      )}
       {synopsis && <p className="text-body-m text-fg-2">{synopsis}</p>}
+      {directors.length > 0 && (
+        <p className="text-caption text-fg-2">
+          Direção: <span className="text-fg">{names(directors)}</span>
+        </p>
+      )}
+      {cast.length > 0 && (
+        <p className="text-caption text-fg-2">
+          Elenco: <span className="text-fg">{names(cast.slice(0, 5))}</span>
+        </p>
+      )}
     </div>
+  )
+}
+
+/** One line of Em reprodução: what it is, then its notes. */
+export type PlayingFact = {
+  label: string
+  value: string
+  notes?: readonly (string | false | undefined)[]
+}
+
+/** What is playing (#2055): the source, the audio and the subtitle, as
+ * Opções and Áudio e legendas name them. */
+export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
+  const heading = useId()
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
+      <h3 id={heading} className="text-title-s">
+        Em reprodução
+      </h3>
+      <dl className="flex flex-col gap-3">
+        {facts.map(({ label, value, notes = [] }) => (
+          <div key={label} className="flex flex-col">
+            <dt className="text-caption text-fg-2">{label}</dt>
+            <dd className="text-body-m">{value}</dd>
+            {notes.filter(Boolean).map((note) => (
+              <dd key={note} className="text-caption break-all text-fg-2">
+                {note}
+              </dd>
+            ))}
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
