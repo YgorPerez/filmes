@@ -74,6 +74,7 @@ import {
   playbackCredential,
   restoreGroup,
   playbackPosition,
+  playbackPositions,
   tvShelves,
   tvSession,
   tvTonight,
@@ -1145,11 +1146,23 @@ test('playback position follows the group and rejects replay after completion', 
   expect(await position()).toBeNull()
   await f.ok(tvPosition(tv, ['bruno'], film, 900, [2]))
   expect(await position()).toEqual({ household: CASA, position: 900 })
+  expect(await asBruno(f, playbackPositions())).toMatchObject({
+    [film]: { household: CASA, position: 900, fraction: 900 / 7_560_000 },
+  })
+  await f.ok(
+    tvPosition(tv, ['bruno'], 'tt9000104', 49_000, [0], '', 'bruno', 100_000),
+  )
+  expect(await asBruno(f, playbackPositions())).toMatchObject({
+    [film]: { position: 900 },
+    tt9000104: { fraction: 0.49 },
+  })
+  expect(await f.ok(playbackPositions(), {}, AS_VERA)).toEqual({})
   expect(await f.ok(playbackPosition(film), {}, AS_VERA)).toBeNull()
   await f.ok(tvPosition(tv, ['bruno'], film, 0, [3]))
   await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 8 }]))
   await refuses(f.run(tvPosition(token, both, film, 1000, [0, 0])))
   expect(await position()).toBeNull()
+  expect(await asBruno(f, playbackPositions(film))).toEqual({})
   expect((await f.ok(tvShelves(tv, 'iara'))).unfinished).toHaveLength(1)
   expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
 })

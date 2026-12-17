@@ -47,7 +47,7 @@ export const Route = createFileRoute('/_owner/')({
 })
 
 function HomePage() {
-  const { home, shows, shelves, unfinished } = Route.useLoaderData()
+  const { home, shows, shelves, unfinished, fractions } = Route.useLoaderData()
   const { owner } = Route.useRouteContext()
   const search = Route.useSearch()
   // Hoje's landing is the home, and its end lists what lives under the
@@ -70,6 +70,7 @@ function HomePage() {
       loadShelf={loadShelf}
       shows={shows}
       unfinished={unfinished}
+      fractions={fractions}
       showDone={readShowDone(search)}
       toTell={PENDING_FEEDBACK_PATH}
     />

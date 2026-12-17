@@ -1234,6 +1234,38 @@ export const tvPosition = Effect.fnUntraced(function* (
   return warnings.length ? { ...result, warnings } : result
 })
 
+/** Saved positions across the viewer's Casas, including dismissed titles. */
+export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
+  yield* signedIn
+  const person = yield* requester
+  const points = (person.playbackPositions ?? []).filter(
+    (p) => p.position > 0 && !p.completed && (!film || film === p.film),
+  )
+  const allowed = new Set<string>()
+  for (const slug of new Set(points.map((p) => p.household))) {
+    const h = yield* readHouseholdFile(slug)
+    if (h?.members.includes(person.slug)) allowed.add(slug)
+  }
+  const saved = points.filter((p) => allowed.has(p.household))
+  const missing = saved.filter((p) => !p.duration).map((p) => p.film)
+  const runtime = missing.length
+    ? yield* (yield* Sqlite).read((db) => yearAndRuntime(db, missing))
+    : undefined
+  return Object.fromEntries(
+    saved.map((p) => {
+      const { lengthMs } = cardProgress(p, runtime?.get(p.film))
+      return [
+        p.film,
+        {
+          household: p.household,
+          position: p.position,
+          fraction: lengthMs ? p.position / lengthMs : undefined,
+        },
+      ]
+    }),
+  )
+})
+
 export const playbackPosition = Effect.fnUntraced(function* (film: string) {
   yield* signedIn
   const owner = yield* requester
