@@ -179,7 +179,10 @@ Uma cópia local de um título para uma Pessoa assistir sem internet no celular.
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
-Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946).
+Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
+
+**Impressão do áudio** [audio fingerprint, `Fingerprint`]:
+O áudio de um arquivo de episódio reduzido a um número de 32 bits a cada oitavo de segundo, mais ou menos (uns 80 KB em 45 minutos). Quem lê é o aparelho que toca: o Motor do filmes no PC, pelo ffmpeg, e o app Android, do som que sai. Só a impressão vai ao servidor, que compara as da temporada: o trecho repetido no começo de dois episódios é a abertura, o repetido no fim são os créditos, e o começo que cita o meio de um episódio anterior é o resumo. Valem por arquivo, para todas as Casas, e outra versão do mesmo episódio recebe os marcadores alinhando as duas impressões. Nada vai ao IntroDB (#1947).
 
 **Qualidade de reprodução** [playback quality, `resolution`]:
 A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes.

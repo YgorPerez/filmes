@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -30,6 +31,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         private set
     internal var playWhenReady = true
         private set
+
+    /** The file whose Impressão do áudio (#1947) the audio played feeds; none when IntroDB has markers. */
+    @Volatile internal var heard: HeardAudio? = null
 
     /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
     @Volatile var subtitleDelayMs = 0L
@@ -117,6 +121,11 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
         setEnableDecoderFallback(true)
     }
+
+    // The audio on its way out also feeds the episode's fingerprint (#1947).
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? =
+        super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+            ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
 
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
                                     extensionRendererMode: Int, out: ArrayList<Renderer>) {

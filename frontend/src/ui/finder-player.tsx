@@ -110,6 +110,9 @@ export type FinderPlayerProps = {
   ended?: boolean
   /** Plays the next episode, from the bottom row. */
   next?: () => void
+  /** The skip buttons' markers: the source's (IntroDB's), or those the
+   * episode's audio fingerprint found (#1947). */
+  markers?: Source['markers']
 }
 type Props = FinderPlayerProps & { source: Source }
 type PanelKind = 'tracks' | 'details' | 'options'
@@ -981,7 +984,11 @@ function Skin(props: Props) {
               setPanel(kind)
             }}
           />
-          <OverPicture video={video} markers={source.markers} ended={ended}>
+          <OverPicture
+            video={video}
+            markers={props.markers ?? source.markers}
+            ended={ended}
+          >
             {overlay}
           </OverPicture>
           {panel && (

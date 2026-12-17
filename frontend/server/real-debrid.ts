@@ -228,6 +228,9 @@ export async function resolveAddon(
     const url = await readLink(selected, key, signal)
     return {
       url,
+      /** The torrent file behind the link, which names it for the
+       * Impressão do áudio (#1947): the link itself changes. */
+      file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
       next: selected.next,
       resolution: selected.resolution,
       /** A browser opens it as it is; otherwise it goes through the remux. */

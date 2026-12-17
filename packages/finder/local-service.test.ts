@@ -9,6 +9,7 @@ import {
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
+  audioFingerprint,
   seekThumbnails,
   TorrentUnavailable,
   type LocalService,
@@ -311,4 +312,39 @@ await test('a Motor this browser found before is asked again, and nothing else',
   assert.deepEqual(await knownLocalService(storage, fetcher), motor)
   rememberLocalService(storage, { ...motor, kind: 'stremio' })
   assert.deepEqual(await knownLocalService(storage, fetcher), motor)
+})
+
+await test('the Motor gives the audio fingerprint of the file it reads once it has read it all', async () => {
+  const src = 'https://28.download.real-debrid.com/d/X/Show.S01E02.mkv'
+  const url =
+    'http://127.0.0.1:11471/filmes/fingerprint?src=' + encodeURIComponent(src)
+  let done = false
+  const { fetcher, calls } = loopback({
+    [url]: () => json(done ? { done, points: 'AQAAAA==' } : { done }),
+  })
+  assert.deepEqual(await audioFingerprint(motor, src, fetcher), {
+    done: false,
+    points: undefined,
+  })
+  done = true
+  assert.deepEqual(await audioFingerprint(motor, src, fetcher), {
+    done: true,
+    points: 'AQAAAA==',
+  })
+  assert.equal(calls[0]?.init?.cache, 'no-store')
+})
+
+await test('a Motor without ffmpeg, an older one or Stremio’s service reads no fingerprint', async () => {
+  const src = 'https://28.download.real-debrid.com/d/X/Show.S01E02.mkv'
+  const { fetcher } = loopback({
+    ['http://127.0.0.1:11471/filmes/fingerprint?src=' +
+    encodeURIComponent(src)]: () => json({ error: 'no ffmpeg' }, 501),
+  })
+  assert.equal(await audioFingerprint(motor, src, fetcher), null)
+  const stremio: LocalService = {
+    base: 'http://127.0.0.1:11470/',
+    kind: 'stremio',
+    remux: false,
+  }
+  assert.equal(await audioFingerprint(stremio, src, fetcher), null)
 })

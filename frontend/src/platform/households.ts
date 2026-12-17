@@ -6,6 +6,12 @@ import {
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
 import { episodeMarkers } from '../../server/introdb'
+import {
+  audioMarkers,
+  decodePoints,
+  fileKey,
+  recordFingerprint,
+} from '../../server/fingerprints'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
   discoverySearch,
@@ -1776,7 +1782,7 @@ async function addonPlayback(
     url,
     ...addonSource(resolved, body),
     title: body.title === true ? title : undefined,
-    ...extras,
+    ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
   })
 }
 
@@ -1843,7 +1849,11 @@ async function torrentPlayback(
     },
     next: selected.next,
     title: body.title === true ? title : undefined,
-    ...(await episodeExtras(engine, request, body, torrentCredential)),
+    ...audioExtras(
+      await episodeExtras(engine, request, body, torrentCredential),
+      request,
+      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
+    ),
     ...playbackOptions(found.choices, body, selected.resolution),
   })
 }
@@ -1930,6 +1940,24 @@ async function episodeExtras(
       : undefined,
   ])
   return { nextEpisode, markers }
+}
+
+/** Without IntroDB's markers, an episode's source names its file
+ * (`audioFile`), for the device to upload the Impressão do áudio of it
+ * (#1947), and brings the markers the season's fingerprints show. */
+function audioExtras<T extends { markers?: unknown }>(
+  extras: T,
+  request: PlaybackRequest,
+  key: string | undefined,
+) {
+  if (
+    typeof request.season !== 'number' ||
+    typeof request.episode !== 'number' ||
+    extras.markers ||
+    !key
+  )
+    return extras
+  return { ...extras, audioFile: key, markers: audioMarkers(key) }
 }
 
 async function receiverTitle(
@@ -2028,7 +2056,8 @@ async function curatedPlayback(
   if (title instanceof Response) return title
   const { url, next } = selected
   const info = playbackOptions(choices, body, selected.resolution)
-  return response({ url, next, title, ...extras, ...info })
+  const audio = audioExtras(extras, request, fileKey(url))
+  return response({ url, next, title, ...audio, ...info })
 }
 
 const validDownloadQuality = (value: unknown): value is number | undefined =>
@@ -2185,6 +2214,10 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof session === 'string' && typeof film === 'string'
       ? result(await engine.run(tvTonight(token, session, film)))
       : invalid(),
+  impressao: async (engine, token, body) => {
+    const access = await engine.run(tvProfiles(token))
+    return access.exitCode === 0 ? fingerprintUpload(body) : result(access)
+  },
   assistida: async (engine, token, { film, viewers, day }) =>
     typeof film === 'string' &&
     Array.isArray(viewers) &&
@@ -2192,6 +2225,33 @@ const PLAY: Readonly<Record<string, Play>> = {
     (day === undefined || typeof day === 'string')
       ? result(await engine.run(tvWatched(token, film, viewers, day)))
       : invalid(),
+}
+
+/** The Impressão do áudio of the file a device played (#1947): kept, and
+ * the markers found for that file answered. */
+function fingerprintUpload(body: Record<string, unknown>) {
+  const { film: show, season, episode, audioFile } = body
+  const points = decodePoints(body.points)
+  if (
+    typeof show !== 'string' ||
+    typeof season !== 'number' ||
+    typeof episode !== 'number' ||
+    !points
+  )
+    return invalid()
+  const found = recordFingerprint({ show, season, episode }, audioFile, points)
+  return found ? response(found) : invalid()
+}
+
+async function personalFingerprint(
+  engine: Engine,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
+  const target = playbackTarget(body)
+  if (!target || !(await personalSource(engine, owner, target, body)))
+    return invalid()
+  return fingerprintUpload(body)
 }
 
 function play(engine: Engine, action: string, token: string, body: unknown) {
@@ -2451,16 +2511,19 @@ export async function tvRequest(
         )
       : response({ error: 'unavailable' }, 503)
   if (
-    (action === 'transmitir' || personalAction(action)) &&
+    (action === 'transmitir' ||
+      action === 'impressao' ||
+      personalAction(action)) &&
     owner &&
     !request.headers.has('authorization')
   ) {
     if (!origin || request.headers.get('origin') !== origin)
       return response({ error: 'forbidden' }, 403)
     const body: unknown = await request.json().catch(() => null)
-    return object(body)
-      ? personalPlayback(engine, action, body, owner)
-      : invalid()
+    if (!object(body)) return invalid()
+    return action === 'impressao'
+      ? personalFingerprint(engine, body, owner)
+      : personalPlayback(engine, action, body, owner)
   }
   return deviceRequest(request, action, engine, exchange)
 }
@@ -2551,6 +2614,7 @@ export async function serveTv(request: Request, action: string) {
   if (
     (action === 'aprovar' ||
       action === 'transmitir' ||
+      action === 'impressao' ||
       personalAction(action)) &&
     !request.headers.has('authorization')
   ) {
