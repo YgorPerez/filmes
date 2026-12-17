@@ -161,6 +161,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/release|lancamento/, ['releases.e2e.ts']],
   [/seen-check|ja-vi/, ['seen-check.e2e.ts']],
   [/session-link|participar|cartao/, ['session-link-card.e2e.ts']],
+  [/quick-reaction|como-foi|participar|cartao/, ['quick-reaction-card.e2e.ts']],
   [
     /session|sessoes|recommendation|evidence|reading|sources/,
     ['sessions.e2e.ts'],
