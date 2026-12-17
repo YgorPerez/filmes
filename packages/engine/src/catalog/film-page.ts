@@ -50,7 +50,11 @@ import {
 import { compareTuple, pyRound } from '../compat/text.ts'
 import { formatRating } from '../data/yaml.ts'
 import { LETTERBOXD_KIND } from '../imports/letterboxd.ts'
-import { readRatingScale, reactionFromDb } from '../people/facts.ts'
+import {
+  readRatingScale,
+  reactionFromDb,
+  seenElsewhere,
+} from '../people/facts.ts'
 import type { StatementReaction } from '../people/Person.ts'
 import { resolvePanel } from '../recommendation/programs.ts'
 import {
@@ -589,6 +593,9 @@ export interface FilmPageViewer {
     | null
   /** Her latest Já visto (a Nota is one too). */
   readonly seen: ViewerFact | null
+  /** The Fontes of her Já vistos an import or a Sessão gave (#2029): while one is there, Não vi does not delete the
+   * film's Já visto from here, and the page says where it came from. Empty when every Já visto of the film is hers. */
+  readonly seenElsewhere: readonly string[]
   /** Her latest watchlist entry. */
   readonly watchlist: ViewerFact | null
   /** Her Vetos that take the film out: on the film itself, or on one of
@@ -902,6 +909,7 @@ const viewerOf = (
               watch: yield* watchOf(db, text(rating, 'fato_id')),
             },
       seen,
+      seenElsewhere: yield* seenElsewhere(db, person, id),
       watchlist,
       vetoes: vetoes.map((v) => ({
         id: text(v, 'fato_id'),

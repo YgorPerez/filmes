@@ -134,6 +134,59 @@ test('Bruno wants a film from its page, rates it under Vi, and Meu gosto → Not
   await expect(page.getByText('sua nota 7 de 10')).toBeVisible()
 })
 
+test('Não vi: Vi taps off a seen film, and Desfazer brings it back', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
+  await loginAsBruno(page)
+  // A Volta do Mar: a film Bruno never saw.
+  await page.goto('/filme/tt9000403')
+  const you = page.getByRole('region', { name: 'Você e este filme' })
+  const actions = page.getByRole('region', {
+    name: 'O que fazer com este filme',
+  })
+  const vi = you.getByRole('button', { name: /^Vi/ })
+  await reactHydrated(vi)
+  await vi.click()
+  await actions.getByRole('button', { name: 'Nota 6', exact: true }).click()
+  await expect(vi).toHaveAttribute('aria-pressed', 'true')
+  // After a Nota, "Quer dizer por quê?" opens in a sheet (#1542).
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await snap(page, info, 'filme-visto')
+
+  await vi.click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Não vi:' }),
+  ).toBeVisible()
+  await expect(vi).toHaveAttribute('aria-pressed', 'false')
+  await snap(page, info, 'filme-nao-vi')
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Desfeito' }),
+  ).toBeVisible()
+  await expect(
+    you.getByRole('button', { name: /Vi .*Nota 6\/10/ }),
+  ).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('Não vi: a Já visto from an import stays, and the page names it', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  // O Farol de Areia: Bruno's Letterboxd rated it.
+  await page.goto('/filme/tt9000101')
+  const vi = page
+    .getByRole('region', { name: 'Você e este filme' })
+    .getByRole('button', { name: /^Vi/ })
+  await reactHydrated(vi)
+  await expect(vi).toHaveAttribute('aria-expanded', 'false')
+  await vi.click()
+  await expect(page.getByText(/Você viu por Letterboxd do Bruno/)).toBeVisible()
+  await expect(vi).toHaveAttribute('aria-pressed', 'true')
+  await snap(page, info, 'filme-visto-fora')
+})
+
 test('she sees whom she follows on the film and logs that she saw it', async ({
   page,
   browser,

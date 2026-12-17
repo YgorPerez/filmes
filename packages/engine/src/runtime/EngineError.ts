@@ -115,6 +115,9 @@ const ERROR_REASONS = [
   'trakt_user_missing',
   'trakt_private',
   'trakt_not_linked',
+  // Não vi (#2029, `invalid_usage`): a Já visto of the film came from an
+  // import or a Sessão, not hers to delete from the film page.
+  'seen_elsewhere',
   'trakt_off',
   // Taking a Pessoa out (#273, `invalid_usage`): she is a Dono, an import
   // holds her history, or a Session lists her.

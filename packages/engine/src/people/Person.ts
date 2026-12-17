@@ -338,6 +338,14 @@ const seen = (g: Groups): Seen => ({
   ...(g.edited === undefined ? {} : { edited: g.edited }),
 })
 
+/** The Já visto a body line holds, or null when the line is out of the format. */
+export const seenOfLine = (line: string): Seen | null => {
+  const match = SEEN_LINE.exec(line)
+  return match?.groups && isIsoDate(match.groups.date ?? '')
+    ? seen(match.groups)
+    : null
+}
+
 /** Every group of `GROUP_PICK_LINE` is in a line it matched. */
 const groupPick = (g: Groups): GroupPick => ({
   date: g.date!,
