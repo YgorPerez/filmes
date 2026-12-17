@@ -29,6 +29,7 @@ import {
 } from './subtitles'
 export { delayLabel } from './subtitle-delay'
 import { applyDelay, steppedDelay } from './subtitle-delay'
+import { useLocalReading, type LocalNeed } from './local-reading'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -216,19 +217,36 @@ export async function externalSubtitles(
       ? fileHash(url)
       : sourceHash(url, () => knownLocalService(browserStorage()))
   ).catch(() => undefined)
+  return listedSubtitles(props, file)
+}
+
+/** The server's subtitles for `file`, sending what the Motor read of it
+ * (`reading`, #1945) when there is any. */
+async function listedSubtitles(
+  props: FilmPlayerProps,
+  file: SubtitleFile | undefined,
+  reading: object = {},
+): Promise<FoundSubtitles> {
   try {
     const response = await post(props, 'legendas', {
       language: props.profile.subtitleLanguage,
       ...file,
+      ...reading,
     })
     const data = (await response.json()) as {
       subtitles?: ExternalSubtitle[]
       delay?: number
+      local?: LocalNeed[]
     }
     const subtitles = data.subtitles ?? []
-    return file && typeof data.delay === 'number'
-      ? { subtitles, subtitleFile: file, subtitleDelay: data.delay }
-      : { subtitles }
+    if (!file || typeof data.delay !== 'number') return { subtitles }
+    // A list without needs clears the ones the last list had.
+    return {
+      subtitles,
+      subtitleFile: file,
+      subtitleDelay: data.delay,
+      localNeeds: data.local ?? [],
+    }
   } catch {
     return { subtitles: [] }
   }
@@ -237,7 +255,7 @@ export async function externalSubtitles(
 type SubtitleFile = { hash: string; size: number }
 type FoundSubtitles = Pick<
   Source,
-  'subtitles' | 'subtitleFile' | 'subtitleDelay'
+  'subtitles' | 'subtitleFile' | 'subtitleDelay' | 'localNeeds'
 >
 
 /** Saves the subtitle delay of the file `source` plays, for every device
@@ -383,6 +401,8 @@ export type Source = {
   subtitleFile?: SubtitleFile
   /** The delay saved for that file, in ms. */
   subtitleDelay?: number
+  /** What the server asks the Motor to read of that file (#1945). */
+  localNeeds?: LocalNeed[]
   /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
    * is. Either falls back to the next source once on its own, then hands
@@ -979,6 +999,17 @@ export function usePlayer(
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const subtitleDelay = useSubtitleDelay(props, shown, video)
+  // What the Motor reads of the file comes back as a new list (#1945).
+  const file = shown?.subtitleFile
+  useLocalReading(
+    file && !props.shared ? `${file.hash}-${file.size}` : undefined,
+    shown && (shown.file ?? shown.url),
+    shown?.localNeeds,
+    () => knownLocalService(browserStorage()),
+    async (reading) => {
+      if (shown) found(shown, await listedSubtitles(props, file, reading))
+    },
+  )
   useEffect(() => {
     selection.current.hint = audioHint(shown)
     if (!video || !shown) return

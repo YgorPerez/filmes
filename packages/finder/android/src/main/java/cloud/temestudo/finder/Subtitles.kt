@@ -111,5 +111,6 @@ internal fun findSubtitles(
     val query = JSONObject(body.toString()).put("language", language)
     runCatching { fileHash(quick, url) }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
     val answer = runCatching { requests.subtitles(token, query) }.getOrNull()
-    return FoundSubtitles(ExternalSubtitle.list(answer?.optJSONArray("subtitles")), SubtitleFile.answered(query, answer))
+    val needs = answer?.optJSONArray("local")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
+    return FoundSubtitles(ExternalSubtitle.list(answer?.optJSONArray("subtitles")), SubtitleFile.answered(query, answer), needs)
 }

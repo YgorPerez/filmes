@@ -14,6 +14,7 @@ import {
   type Subtitle,
   type SubtitleQuery,
 } from './index'
+import { embeddedSubtitle } from './local'
 import { defaultPath } from './store'
 
 const SCHEMA = `
@@ -68,11 +69,17 @@ export function forgetSync(path = ':memory:') {
 }
 
 /** The hash-matched subtitle the others align to: one in the list, else
- * one in English, which most releases carry. None without the file's hash. */
+ * one in English, which most releases carry, else the file's own embedded
+ * track its device sent (#1945). None without the file's hash. */
 async function referenceOf(query: SubtitleQuery, listed: Listed[]) {
   const own = listed.find((s) => s.match === 'hash')
   if (own || !query.hash) return own
-  return (await findSubtitles(query, 'en')).find((s) => s.match === 'hash')
+  const english = await findSubtitles(query, 'en')
+  return (
+    english.find((s) => s.match === 'hash') ??
+    embeddedSubtitle(query) ??
+    undefined
+  )
 }
 
 /** A subtitle as a list gives it: found, or translated (#1944). */
