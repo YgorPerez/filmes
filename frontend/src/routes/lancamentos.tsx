@@ -11,6 +11,8 @@ import { adminPushAlert } from '#/content/push-alert'
 import { arrivalsTab } from '#/ui/social-queries'
 import { Releases } from '#/ui/shelf-page'
 import { OpenPage, OpenPagePending } from '#/ui/open-page'
+import { readReleasesPreview } from '#/content/releases-preview'
+import { previewHead } from '#/ui/route-head'
 
 // The Lançamentos (#641): Nos cinemas and Chegando by popularity, by date or, with
 // `?ordem=nota`, by the Dono's Nota prevista, with the filters of #1543 in
@@ -20,6 +22,10 @@ import { OpenPage, OpenPagePending } from '#/ui/open-page'
 // them by popularity or by date, with the genres, in the outside shell
 // (`OpenPage`), and her page may be kept 10 minutes (`openPageHeaders`).
 // A Dono reads them as before.
+//
+// Its link preview (#2065), built in the loader as a visitor reads the page,
+// on the server only: a bot runs no JavaScript, and a change of filters in
+// the browser asks nothing more.
 export const Route = createFileRoute('/lancamentos')({
   // The popularity order and a filter off are the bare address.
   validateSearch: (search): ReleasesSearch => releasesSearch(search),
@@ -34,13 +40,18 @@ export const Route = createFileRoute('/lancamentos')({
       })
   },
   loader: async ({ deps, context: { owner, queryClient } }) => {
-    const [page, arrivals, alert] = await Promise.all([
+    const preview = import.meta.env.SSR
+      ? readReleasesPreview({ data: deps.search }).catch(() => [])
+      : []
+    const [page, arrivals, alert, meta] = await Promise.all([
       readReleases({ data: deps.search }),
       owner !== null && arrivalsTab(queryClient),
       adminPushAlert(owner, queryClient),
+      preview,
     ])
-    return { page, arrivals, alert }
+    return { page, arrivals, alert, meta }
   },
+  head: previewHead,
   headers: ({ match }) => openPageHeaders(match.context.owner),
   component: ReleasesRoute,
   pendingComponent: OpenPagePending,
