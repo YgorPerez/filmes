@@ -4,6 +4,7 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
 import { forgetSubtitles } from '../../server/subtitles/index'
+import { forgetLocal } from '../../server/subtitles/local'
 import { forgetSync } from '../../server/subtitles/sync'
 import { appFilmPage } from './film-page'
 import {
@@ -718,6 +719,48 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
   ).not.toBe(200)
 })
 
+test('Finder local reading: the device sends what it read of the file, text and timings only, and the server stops asking (#1945)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  forgetSync()
+  forgetLocal()
+  vi.stubGlobal('fetch', async () => Response.json({ subtitles: [] }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+    hash: '8e245d9679d31e12',
+    size: 12909756,
+  }
+  const track = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello'
+  for (const wrong of [
+    { speech: [[10, 5]] },
+    { speech: 'audio' },
+    { embedded: { language: 'en', vtt: 'no cues' } },
+    { hash: undefined, size: undefined, embedded: false },
+  ])
+    expect((await post('legendas', { ...request, ...wrong })).status).toBe(400)
+  const read = await post('legendas', {
+    ...request,
+    speech: [[1000, 2000]],
+    embedded: { language: 'en', vtt: track },
+  })
+  expect(await read.json()).toEqual({ subtitles: [], delay: 0 })
+  expect(
+    (
+      await post('legendas', {
+        ...request,
+        attendees: ['iara'],
+        embedded: false,
+      })
+    ).status,
+  ).not.toBe(200)
+})
+
 test('Finder subtitle delay: a delay saved for the file comes back with its subtitles, on any device (#1943)', async () => {
   const { post } = personalPlayback(useFixture())
   forgetSubtitles()
@@ -733,15 +776,16 @@ test('Finder subtitle delay: a delay saved for the file comes back with its subt
     language: 'pt-BR',
   }
   const file = { hash: '8e245d9679d31e12', size: 12909756 }
+  forgetLocal()
   expect(
     await (await post('legendas', { ...request, ...file })).json(),
-  ).toEqual({ subtitles: [], delay: 0 })
+  ).toEqual({ subtitles: [], delay: 0, local: ['embedded'] })
 
   const saved = await post('legendas', { ...request, ...file, delay: -700 })
   expect(await saved.json()).toEqual({ delay: -700 })
   expect(
     await (await post('legendas', { ...request, ...file })).json(),
-  ).toEqual({ subtitles: [], delay: -700 })
+  ).toEqual({ subtitles: [], delay: -700, local: ['embedded'] })
   for (const wrong of [
     { delay: 50 },
     { delay: 60_000 },

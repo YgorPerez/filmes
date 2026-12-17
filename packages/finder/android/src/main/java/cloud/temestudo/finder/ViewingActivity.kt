@@ -60,6 +60,8 @@ open class ViewingActivity : Activity() {
         val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles"))
         /** The file by its hash, with its saved subtitle delay (#1943); null when the hash was not read. */
         val subtitleFile get() = SubtitleFile.of(data.optJSONObject("subtitleFile"))
+        /** What the server asks this device to read of the file (#1945). */
+        val subtitleNeeds get() = data.optJSONArray("subtitleNeeds")?.let { n -> List(n.length()) { n.optString(it) } }.orEmpty()
     }
     /** The engine that plays torrents without debrid; none in a build without it. */
     internal open val torrentEngine: TorrentEngine? by lazy { TorrentEngine.of(this, LiveSocket.http) }
@@ -127,6 +129,27 @@ open class ViewingActivity : Activity() {
         if (playback.heard?.file == file) return
         uploadHeard()
         playback.heard = file?.let(::HeardAudio)
+    }
+
+    private var reading: Pair<Source, FileReading>? = null
+
+    /** Reads of the source's file what the server asked for its subtitles (#1945), once per source. */
+    private fun readFile(source: Source) {
+        if (reading?.first == source) return
+        stopReading()
+        val playback = media ?: return
+        val file = source.subtitleFile ?: return
+        val device = token ?: return
+        if (source.subtitleNeeds.isEmpty()) return
+        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, send = { requests.subtitles(device, it) })
+        reading = source to read
+        read.start(playback)
+    }
+
+    private fun stopReading() {
+        val (_, read) = reading ?: return
+        reading = null
+        media?.let(read::stop)
     }
 
     /** Sends what was heard of the file, once; the server answers the markers on the next play. */
@@ -754,6 +777,7 @@ open class ViewingActivity : Activity() {
     private fun beginTitle(id: String, item: JSONObject?) {
         replacing = false
         uploadHeard()
+        stopReading()
         checkpoint?.let { previous ->
             worker.execute {
                 if (revoked) return@execute
@@ -897,6 +921,7 @@ open class ViewingActivity : Activity() {
                         .put("match", it.origin.name.lowercase())
                 }))
                 found.file?.let { opened.put("subtitleFile", it.json()) }
+                if (found.needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(found.needs))
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
@@ -1014,6 +1039,7 @@ open class ViewingActivity : Activity() {
         fun ready(current: LivePlayer) {
             prepared = source
             listen(source)
+            readFile(source)
             played = source.data.optInt("resolution")
             releaseTorrents(keep = source.torrent)
             active = source.next
@@ -1090,6 +1116,7 @@ open class ViewingActivity : Activity() {
         }
         if (download != null && !paused) savePosition()
         uploadHeard()
+        stopReading()
         if (monitoring != null) {
             if (!paused) savePosition()
             monitoring?.close()

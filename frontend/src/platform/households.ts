@@ -5,6 +5,11 @@ import {
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
+import {
+  embeddedSubtitle,
+  keepReading,
+  withLocalReading,
+} from '../../server/subtitles/local'
 import { checkOpenSubtitlesLogin } from '../../server/subtitles/opensubtitles-com'
 import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
@@ -2235,6 +2240,10 @@ async function translatedSubtitles(
     const read = await engine.run(householdDeeplKey(household))
     return read.exitCode === 0 ? read.output : null
   }
+  // What the device's local server read from the file (#1945) comes first:
+  // its embedded track is a reference and a translation source.
+  if (!keepReading(wanted.query, body)) return invalid()
+  const own = embeddedSubtitle(wanted.query, 'en')
   const login = withLogin
     ? async () => {
         const read = await engine.run(openSubtitlesLoginOf(household))
@@ -2249,9 +2258,11 @@ async function translatedSubtitles(
       key,
       Date.now(),
       login,
+      own ? [own] : [],
     ),
   )
-  return answer ? response(answer) : invalid()
+  if (!answer) return invalid()
+  return response(withLocalReading(wanted.query, wanted.language, answer))
 }
 
 async function sharedSubtitles(

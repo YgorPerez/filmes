@@ -127,6 +127,7 @@ func run(args []string) error {
 	}
 	gate.Thumbnails = thumbnails(layout.Data, filepath.Dir(self), engine.Base)
 	gate.Fingerprints = fingerprints(layout.Data, filepath.Dir(self), engine.Base)
+	gate.Listening = listening(layout.Data, filepath.Dir(self), engine.Base)
 	server := &http.Server{Handler: gate, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -190,6 +191,20 @@ func fingerprints(data, dir string, engine func() *url.URL) *Fingerprints {
 		f.Decode = FFmpegDecode(bin)
 	}
 	return f
+}
+
+// listening reads the speech and the embedded track for the subtitles
+// (#1945) with the same ffmpeg, and ffprobe; without ffmpeg, the site aligns
+// subtitles only by text.
+func listening(data, dir string, engine func() *url.URL) *Listening {
+	l := &Listening{Dir: filepath.Join(data, "listening"), Engine: engine}
+	if bin := findFFmpeg(dir); bin != "" {
+		l.Speech = FFmpegSpeech(bin)
+		if probe := findFFprobe(dir); probe != "" {
+			l.Tracks, l.Extract = FFprobeTracks(probe), FFmpegExtract(bin)
+		}
+	}
+	return l
 }
 
 func allowedOrigins(extra string) map[string]bool {

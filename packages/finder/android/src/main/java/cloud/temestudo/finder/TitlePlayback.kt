@@ -33,6 +33,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** The file whose Impressão do áudio (#1947) the audio played feeds; none when IntroDB has markers. */
     @Volatile internal var heard: HeardAudio? = null
+    /** The speech heard of the file, when the server asked for it (#1945). */
+    @Volatile internal var speech: HeardSpeech? = null
 
     /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
     @Volatile var subtitleDelayMs = 0L
@@ -138,6 +140,8 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? =
         super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
+            // And the speech the server aligns subtitles to (#1945).
+            ?.let { sink -> HeardAudioSink(sink) { playback?.speech } }
 
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
                                     extensionRendererMode: Int, out: ArrayList<Renderer>) {

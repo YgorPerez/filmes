@@ -169,11 +169,19 @@ internal class Resampler(private val rate: Int, private val out: (Float) -> Unit
     }
 }
 
+/** What listens to the mono audio this device plays: the fingerprint (#1947), the speech (#1945). */
+internal interface Heard {
+    /** A stretch of the file starts at [mediaUs], decoded at [rate] Hz. */
+    fun start(mediaUs: Long, rate: Int)
+    fun feed(mono: Float)
+    fun stop()
+}
+
 /**
  * What this device heard of one file, point by point where it was in the file: a seek leaves the
  * points it skipped unknown (0), and the server fills them from another play.
  */
-internal class HeardAudio(val file: String) {
+internal class HeardAudio(val file: String) : Heard {
     private var points = IntArray(0)
     private var run: Fingerprinter? = null
     private var resampler: Resampler? = null
@@ -181,7 +189,7 @@ internal class HeardAudio(val file: String) {
     private var taken = 0
 
     /** A stretch of the file starts at [mediaUs], decoded at [rate] Hz. */
-    @Synchronized fun start(mediaUs: Long, rate: Int) {
+    @Synchronized override fun start(mediaUs: Long, rate: Int) {
         val fp = Fingerprinter()
         run = fp
         taken = 0
@@ -193,11 +201,11 @@ internal class HeardAudio(val file: String) {
         }
     }
 
-    @Synchronized fun feed(mono: Float) {
+    @Synchronized override fun feed(mono: Float) {
         resampler?.feed(mono)
     }
 
-    @Synchronized fun stop() {
+    @Synchronized override fun stop() {
         run = null
         resampler = null
     }
@@ -233,12 +241,12 @@ internal class HeardAudio(val file: String) {
  * a torrent's or a Real-Debrid link's alike, without reading the file a second time. The buffer's
  * time is the media's, past the renderer's offset.
  */
-internal class HeardAudioSink(sink: AudioSink, private val heard: () -> HeardAudio?) : ForwardingAudioSink(sink) {
+internal class HeardAudioSink(sink: AudioSink, private val heard: () -> Heard?) : ForwardingAudioSink(sink) {
     private var encoding = C.ENCODING_INVALID
     private var channels = 0
     private var rate = 0
     private var offsetUs = 0L
-    private var started: HeardAudio? = null
+    private var started: Heard? = null
     private var lastBuffer: ByteBuffer? = null
     private var lastTimeUs = C.TIME_UNSET
 

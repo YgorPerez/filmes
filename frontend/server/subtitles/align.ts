@@ -5,7 +5,7 @@
 // change and the shift that make the two files' lines overlap the most.
 
 /** A line's time on screen, in ms. */
-type Span = { start: number; end: number }
+export type Span = { start: number; end: number }
 
 /** How a subtitle's times move: `t × ratio + offset`. */
 export type Alignment = { ratio: number; offset: number; score: number }
@@ -135,7 +135,7 @@ function lowerBound(sorted: number[], target: number) {
  * best: how much of the shorter file then overlaps (0 to 1, `score`), how
  * much it overlaps as it is (`before`), and at a typical shift (`typical`,
  * the median), which says how much any shift overlaps by chance. */
-function align(reference: Span[], incoming: Span[]) {
+export function align(reference: Span[], incoming: Span[]) {
   const ref = reference.map(clip).sort((x, y) => x.start - y.start)
   const own = incoming.map(clip)
   const total = Math.min(length(ref), length(own))
@@ -170,7 +170,7 @@ function median(values: Float64Array) {
 
 /** A better fit than the file as it is must win by this much of the
  * overlap: two files that already agree stay as they are. */
-const GAIN = 0.05
+export const GAIN = 0.05
 /** The best shift must stand this far out of the typical one, as part of
  * what was left to gain: a match by chance does not. */
 const STANDS_OUT = 0.5

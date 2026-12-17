@@ -206,14 +206,18 @@ export async function subtitlesWithTranslation(
   key: () => Promise<string | null>,
   now = Date.now(),
   login?: LoginReader,
+  own: readonly Subtitle[] = [],
 ): Promise<TranslatedSubtitles> {
   const found = await findSubtitles(query, language, login)
   const target = deeplTarget(language)
   if (found.length || !target) return { subtitles: found }
   const english = await findSubtitles(query, SOURCE_LANGUAGE, login)
-  if (!english.length) return { subtitles: [] }
+  // The file's own English track (#1945) is the first source, and the
+  // player has it already: it is not listed.
+  const sources = [...own, ...english]
+  if (!sources.length) return { subtitles: [] }
   const inEnglish = english.map((s) => ({ ...s, note: ENGLISH }))
-  const kept = english
+  const kept = sources
     .map((s) => translatedOf(s, language))
     .find((subtitle) => keptSubtitle(subtitle.id) !== null)
   if (kept) return { subtitles: [kept, ...inEnglish] }
@@ -223,7 +227,7 @@ export async function subtitlesWithTranslation(
   const out = exhausted.get(household)
   if (out && now < out.until)
     return outOfQuota(household, english, out.returns, now)
-  const source = await sourceOf(english)
+  const source = await sourceOf(sources)
   if (!source) return { subtitles: [] }
   const size = cueTexts(source.vtt).texts.join('').length
   const refused = await quotaRefusal(secret, size, household, english, now)
