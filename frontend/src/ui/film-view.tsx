@@ -2432,15 +2432,11 @@ function FilmView({
   friends = null,
   providers = null,
   social = null,
-  notice,
-  refusal,
-  undoUntil,
   done,
   heading = 'h1',
   address,
-  visitor = false,
   session,
-  vote = null,
+  ...own
 }: FilmViewProps) {
   const { viewer } = page
   const pageAddress = addressOf(page, address)
@@ -2463,15 +2459,7 @@ function FilmView({
       {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>
-          <OwnPart
-            address={pageAddress.film}
-            page={page}
-            notice={notice}
-            refusal={refusal}
-            undoUntil={undoUntil}
-            visitor={visitor}
-            vote={vote}
-          />
+          <OwnPart {...own} address={pageAddress.film} page={page} />
           <FilmViewWatch providers={providers} />
         </div>
         <div className={READ}>
@@ -2524,15 +2512,12 @@ function OwnPart({
   notice,
   refusal,
   undoUntil,
-  visitor,
-  vote,
+  visitor = false,
+  vote = null,
 }: Pick<
   FilmViewProps,
-  'page' | 'notice' | 'refusal' | 'undoUntil' | 'address'
-> & {
-  visitor: boolean
-  vote: string | null
-}) {
+  'page' | 'notice' | 'refusal' | 'undoUntil' | 'address' | 'visitor' | 'vote'
+>) {
   if (page.viewer)
     return (
       <ViewerPart

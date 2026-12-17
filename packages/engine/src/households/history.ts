@@ -1191,6 +1191,11 @@ function validReport(
   return validPosition(position, completed)
 }
 
+/** A title removed from Continuar assistindo starts over only in her signed-in browser, whose film page no longer
+ * offers "Continuar de" (#2030); the TV, the APK and a shared Finder resume it (#1973). */
+const resumesFrom = (prior: Position, access: PlaybackAccess) =>
+  prior.dismissed && !groupAccess(access) ? 0 : prior.position
+
 // Revisions always follow attendee order, independent of the starting point.
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
@@ -1223,11 +1228,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     if (index < 0) return yield* invalid()
     const prior = saved[index]
     const same = prior?.household === h.slug && prior.episode === episode
-    // A title she removed from Continuar assistindo still resumes on the TV,
-    // the APK and a shared Finder (#1973); her signed-in browser, whose film
-    // page no longer offers "Continuar de", starts it over (#2030).
-    const over = prior?.dismissed && !groupAccess(access)
-    const start = same && !over ? prior.position : 0
+    const start = same ? resumesFrom(prior, access) : 0
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
     const follows = saved.every(

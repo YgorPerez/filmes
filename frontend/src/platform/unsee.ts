@@ -40,6 +40,19 @@ const timeout: Schedule = (send, ms) => {
 
 const authorOf = (owner: Owner) => ({ name: owner.name, email: owner.email })
 
+/** Sends the due holds and logs what went wrong; the next due time, if any. */
+async function sendAndLog(engine: Engine): Promise<string | null> {
+  const out = await engine.run(sendDueUnseen)
+  if (out.exitCode !== 0) {
+    const { code, message } = out.output.error
+    console.error(`engine: unsee: ${code}: ${message}`)
+    return null
+  }
+  for (const { warnings = [] } of out.output.sent)
+    for (const warning of warnings) console.warn(`engine: unsee: ${warning}`)
+  return out.output.next
+}
+
 /** Não vi on `engine`, its sends timed by `schedule`. */
 export function makeUnseenSends(
   engine: Engine,
@@ -68,16 +81,8 @@ export function makeUnseenSends(
   }
 
   const sendDue = async () => {
-    const out = await engine.run(sendDueUnseen)
-    if (out.exitCode !== 0) {
-      console.error(
-        `engine: unsee: ${out.output.error.code}: ${out.output.error.message}`,
-      )
-      return
-    }
-    for (const { warnings = [] } of out.output.sent)
-      for (const warning of warnings) console.warn(`engine: unsee: ${warning}`)
-    if (out.output.next !== null) wake(out.output.next)
+    const next = await sendAndLog(engine)
+    if (next !== null) wake(next)
   }
 
   return {

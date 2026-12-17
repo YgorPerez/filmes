@@ -1,5 +1,5 @@
 import { CONTINUE_TITLE, cardLabel, homeRows } from '@filmes/finder/home'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppLink } from './button'
 import { MENU_ROW } from './button-class'
 import { cx } from './cx'
@@ -58,22 +58,20 @@ export function ContinueRow({
       <ShelfRow title={CONTINUE_TITLE}>
         {row.films.map((film, i) => (
           <ShelfItem key={film.id}>
-            <div className="relative">
-              <AppLink
-                href={href(film)}
-                aria-label={cardLabel(film) + ', continuar assistindo'}
-                className="block rounded-md no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-              >
-                <FinderCard film={film} priority={i < 3} />
-              </AppLink>
-              {remove && (
-                <CardMenu
-                  title={film.title}
-                  labels={labels}
-                  onRemove={() => remove(film)}
-                />
-              )}
-            </div>
+            <ContinueCard
+              film={film}
+              href={href(film)}
+              priority={i < 3}
+              menu={
+                remove && (
+                  <CardMenu
+                    title={film.title}
+                    labels={labels}
+                    onRemove={() => remove(film)}
+                  />
+                )
+              }
+            />
           </ShelfItem>
         ))}
       </ShelfRow>
@@ -82,6 +80,32 @@ export function ContinueRow({
           {labels.failed}
         </p>
       )}
+    </div>
+  )
+}
+
+/** One card of the row: its page, and the ⋯ over its corner. */
+function ContinueCard({
+  film,
+  href,
+  priority,
+  menu,
+}: {
+  film: HomeFilm
+  href: string
+  priority: boolean
+  menu: ReactNode
+}) {
+  return (
+    <div className="relative">
+      <AppLink
+        href={href}
+        aria-label={cardLabel(film) + ', continuar assistindo'}
+        className="block rounded-md no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+      >
+        <FinderCard film={film} priority={priority} />
+      </AppLink>
+      {menu}
     </div>
   )
 }
