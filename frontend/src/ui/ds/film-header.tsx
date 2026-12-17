@@ -23,6 +23,7 @@ type FilmHeaderFilm = {
   originalTitle?: string | null
   /** "1994 · 2h 22 · Drama" */
   facts: string
+  fraction?: number
   posterUrl?: string | null
   /** A wide still from the film, behind the head. */
   backdropUrl?: string | null
@@ -173,6 +174,7 @@ export function FilmHeader({
       <div className="flex gap-4">
         <Poster
           src={film.posterUrl}
+          fraction={film.fraction}
           title={film.title}
           sizes="(min-width: 900px) 180px, 120px"
           priority

@@ -1,6 +1,8 @@
 import { AppLink } from './ds/button'
 import { setupSkipSubmit } from '#/content/people-mutations'
 import {
+  createContext,
+  useContext,
   useEffect,
   useState,
   type ReactNode,
@@ -1226,6 +1228,8 @@ function GrowingRow({
   )
 }
 
+const PlaybackFractions = createContext<Record<string, number>>({})
+
 export function FilmCard({
   film,
   priority,
@@ -1237,6 +1241,7 @@ export function FilmCard({
     <PosterCard
       href={filmPath(film.id)}
       film={{
+        fraction: useContext(PlaybackFractions)[film.id],
         title: film.title,
         year: film.year,
         posterUrl: film.poster,
@@ -1418,6 +1423,7 @@ type HomeProps = {
   /** Her titles in progress, as the Finder lists them (#2027). */
   unfinished?: readonly HomeFilm[]
   home: HomeData
+  fractions?: Record<string, number>
   shelves?: Promise<HomeShelves> | HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
   loadShelf?: ShelfLoader
@@ -1489,6 +1495,7 @@ function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
 export function Home({
+  fractions = {},
   home,
   shelves,
   loadShelf,
@@ -1531,12 +1538,14 @@ export function Home({
         <Ask another={tonight !== null} />
         {continuing}
         {shelves && (
-          <HomeShelvesRows
-            shelves={shelves}
-            goal={setup && { ratings: setup.ratings, needed: setup.needed }}
-            few={setup?.fewRatings ?? false}
-            load={loadShelf}
-          />
+          <PlaybackFractions value={fractions}>
+            <HomeShelvesRows
+              shelves={shelves}
+              goal={setup && { ratings: setup.ratings, needed: setup.needed }}
+              few={setup?.fewRatings ?? false}
+              load={loadShelf}
+            />
+          </PlaybackFractions>
         )}
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}
