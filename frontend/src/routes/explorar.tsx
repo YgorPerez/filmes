@@ -34,6 +34,8 @@ import { openPageHeaders } from '#/content/open-page'
 import { OpenPage, OpenPagePending } from '#/ui/open-page'
 import { useVisitorSignIn } from '#/ui/visitor-sign-in'
 import { adminPushAlert } from '#/content/push-alert'
+import { readExplorePreview } from '#/content/explore-preview'
+import { previewHead } from '#/ui/route-head'
 
 // Dar notas loads only in the rating mode (#1977): Explorar's own
 // navigation stays within its network budget.
@@ -56,6 +58,10 @@ const RatingMode = import.meta.env.SSR
 // that writes a link to Entrar that comes back here (`OpenPage`); her
 // page may be kept 10 minutes (`openPageHeaders`). A Dono reads it as
 // before. Dar notas is a Dono's: a visitor goes to Entrar.
+//
+// Its link preview (#2064), built in the loader as a visitor reads the page,
+// on the server only: a bot runs no JavaScript, and a change of filters in
+// the browser asks nothing more.
 
 export const Route = createFileRoute('/explorar')({
   validateSearch: exploreSearch,
@@ -84,9 +90,14 @@ export const Route = createFileRoute('/explorar')({
     const arrivals = deps.avaliar
       ? ratingModeArrivals(deps, queryClient)
       : catalogArrivals(deps, owner !== null, queryClient, cause === 'stay')
-    const [shown, tab] = await Promise.all([alert, arrivals])
-    return { arrivals: tab, alert: shown }
+    const preview =
+      import.meta.env.SSR && !deps.avaliar
+        ? readExplorePreview({ data: deps }).catch(() => [])
+        : []
+    const [shown, tab, meta] = await Promise.all([alert, arrivals, preview])
+    return { arrivals: tab, alert: shown, meta }
   },
+  head: previewHead,
   headers: ({ match }) => openPageHeaders(match.context.owner),
   component: ExploreRoute,
   pendingComponent: OpenPagePending,

@@ -33,6 +33,7 @@ import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
 import { Route as CartaoComoFoiDotjpgRouteImport } from './routes/cartao/como-foi[.]jpg'
+import { Route as CartaoExplorarDotjpgRouteImport } from './routes/cartao/explorar[.]jpg'
 import { Route as CartaoFinderDotjpgRouteImport } from './routes/cartao/finder[.]jpg'
 import { Route as CartaoHistoricoDotjpgRouteImport } from './routes/cartao/historico[.]jpg'
 import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
@@ -236,6 +237,11 @@ const AvisosInscricaoRoute = AvisosInscricaoRouteImport.update({
 const CartaoComoFoiDotjpgRoute = CartaoComoFoiDotjpgRouteImport.update({
   id: '/cartao/como-foi.jpg',
   path: '/cartao/como-foi.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoExplorarDotjpgRoute = CartaoExplorarDotjpgRouteImport.update({
+  id: '/cartao/explorar.jpg',
+  path: '/cartao/explorar.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
@@ -712,6 +718,7 @@ export interface FileRoutesByFullPath {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
@@ -820,6 +827,7 @@ export interface FileRoutesByTo {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
@@ -932,6 +940,7 @@ export interface FileRoutesById {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
@@ -1045,6 +1054,7 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
     | '/cartao/sessao.jpg'
@@ -1153,6 +1163,7 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
     | '/cartao/sessao.jpg'
@@ -1264,6 +1275,7 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
     | '/cartao/sessao.jpg'
@@ -1369,6 +1381,7 @@ export interface RootRouteChildren {
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
   CartaoComoFoiDotjpgRoute: typeof CartaoComoFoiDotjpgRoute
+  CartaoExplorarDotjpgRoute: typeof CartaoExplorarDotjpgRoute
   CartaoFinderDotjpgRoute: typeof CartaoFinderDotjpgRoute
   CartaoHistoricoDotjpgRoute: typeof CartaoHistoricoDotjpgRoute
   CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
@@ -1580,6 +1593,13 @@ declare module '@tanstack/react-router' {
       path: '/cartao/como-foi.jpg'
       fullPath: '/cartao/como-foi.jpg'
       preLoaderRoute: typeof CartaoComoFoiDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/explorar.jpg': {
+      id: '/cartao/explorar.jpg'
+      path: '/cartao/explorar.jpg'
+      fullPath: '/cartao/explorar.jpg'
+      preLoaderRoute: typeof CartaoExplorarDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cartao/finder.jpg': {
@@ -2321,6 +2341,7 @@ const rootRouteChildren: RootRouteChildren = {
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
   CartaoComoFoiDotjpgRoute: CartaoComoFoiDotjpgRoute,
+  CartaoExplorarDotjpgRoute: CartaoExplorarDotjpgRoute,
   CartaoFinderDotjpgRoute: CartaoFinderDotjpgRoute,
   CartaoHistoricoDotjpgRoute: CartaoHistoricoDotjpgRoute,
   CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
