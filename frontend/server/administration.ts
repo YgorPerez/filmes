@@ -13,6 +13,7 @@ import {
   setHouseholdLogin,
   tvProfiles,
   type Engine,
+  type Outcome,
 } from '@filmes/engine'
 import type {
   householdsFromEngine,
@@ -123,6 +124,10 @@ function adminChange(
   return householdChange(port(engine), household, owner, body)
 }
 
+/** The value of an outcome that went through; undefined otherwise. */
+const succeeded = <A>(outcome: Outcome<A>): A | undefined =>
+  outcome.exitCode === 0 ? outcome.output : undefined
+
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
 function householdChange(
@@ -198,9 +203,8 @@ async function adminPage(
       id,
       name: name ?? 'Serviço ' + id,
     })),
-    service: debrid.exitCode === 0 ? debrid.output?.service : undefined,
-    openSubtitles:
-      openSubtitles.exitCode === 0 ? openSubtitles.output?.username : undefined,
+    service: succeeded(debrid)?.service,
+    openSubtitles: succeeded(openSubtitles)?.username,
   } satisfies Omit<AdminPage, 'saved'>
 }
 

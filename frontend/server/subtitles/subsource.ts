@@ -3,7 +3,13 @@
 // id, found by the IMDb id (one per season for a series), lists its
 // subtitles by language and sends each in a ZIP.
 import type { Offer, SubtitleQuery } from './opensubtitles-v3'
-import { chosenFile, episodeMark, marked, zipSubtitles } from './zip'
+import {
+  chosenFile,
+  episodeMark,
+  marked,
+  namesEpisode,
+  zipSubtitles,
+} from './zip'
 
 const API = 'https://api.subsource.net/api/v1/'
 
@@ -84,28 +90,36 @@ export async function subsource(
     `subtitles?${params.toString()}`,
     signal,
   )
-  const named =
-    query.season && query.episode
-      ? new RegExp(`s0*${query.season}[ ._-]*e0*${query.episode}(?!\\d)`, 'i')
-      : null
   return (data ?? [])
-    .flatMap((s, index) => {
-      const code = typeof s.language === 'string' ? s.language : ''
-      const rank = codes.indexOf(code)
-      if (rank < 0 || typeof s.subtitleId !== 'number') return []
-      const release = Array.isArray(s.releaseInfo)
-        ? s.releaseInfo.join(' ')
-        : ''
-      const other = named && !named.test(release) ? 1 : 0
-      const offer: Offer = {
-        source: `subsource:${s.subtitleId}${episodeMark(query)}`,
-        language: TAG[code] ?? language,
-        match: 'imdb',
-      }
-      return [{ offer, order: rank * 2 + other, index }]
-    })
+    .flatMap((s, index) => ranked(s, index, codes, query, language))
     .sort((a, b) => a.order - b.order || a.index - b.index)
     .map(({ offer }) => offer)
+}
+
+/** One listed subtitle with its place: by language, then, for an episode,
+ * the ones named for it before the season's. None in another language. */
+function ranked(
+  s: Listed,
+  index: number,
+  codes: readonly string[],
+  query: SubtitleQuery,
+  language: string,
+) {
+  const code = typeof s.language === 'string' ? s.language : ''
+  const rank = codes.indexOf(code)
+  if (rank < 0 || typeof s.subtitleId !== 'number') return []
+  const release = Array.isArray(s.releaseInfo) ? s.releaseInfo.join(' ') : ''
+  const episode =
+    query.season && query.episode
+      ? { season: query.season, episode: query.episode }
+      : undefined
+  const other = episode && !namesEpisode(release, episode) ? 1 : 0
+  const offer: Offer = {
+    source: `subsource:${s.subtitleId}${episodeMark(query)}`,
+    language: TAG[code] ?? language,
+    match: 'imdb',
+  }
+  return [{ offer, order: rank * 2 + other, index }]
 }
 
 /** The subtitle's text, out of its ZIP: the episode's file in a season. */

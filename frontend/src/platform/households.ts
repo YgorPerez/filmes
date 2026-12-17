@@ -973,7 +973,7 @@ export function householdsFromEngine(engine: Engine): Households {
       engine
         .run(createHousehold(input), { owner: owner.person })
         .then(mapped((made) => made.household)),
-    async act(household, action, owner) {
+    act(household, action, owner) {
       const as = { owner: owner.person }
       switch (action.kind) {
         case 'rename':
@@ -1005,23 +1005,41 @@ export function householdsFromEngine(engine: Engine): Households {
           )
         case 'debrid-remove':
           return engine.run(removeHouseholdDebrid({ household }), as)
-        case 'opensubtitles': {
-          const { username, password } = action
-          const read = await engine.run(readHousehold({ household }), as)
-          if (read.exitCode !== 0) return read
-          const checked = await checkOpenSubtitlesLogin({ username, password })
-          if (checked !== 'ok') return loginRefused(checked)
-          return engine.run(
-            setHouseholdOpenSubtitles({ household, username, password }),
-            as,
-          )
-        }
-        case 'opensubtitles-remove':
-          return engine.run(removeHouseholdOpenSubtitles({ household }), as)
+        default:
+          return openSubtitlesAct(engine, household, action, as)
       }
     },
   }
 }
+
+/** Links or unlinks the Casa's OpenSubtitles account (#1956): the login
+ * is checked against OpenSubtitles first, for a Dono of the Casa only. */
+async function openSubtitlesAct(
+  engine: Engine,
+  household: string,
+  action: Extract<
+    HouseholdAction,
+    { kind: 'opensubtitles' | 'opensubtitles-remove' }
+  >,
+  as: { owner: string },
+): Promise<Outcome<unknown>> {
+  if (action.kind === 'opensubtitles-remove')
+    return engine.run(removeHouseholdOpenSubtitles({ household }), as)
+  const { username, password } = action
+  const read = await engine.run(readHousehold({ household }), as)
+  if (read.exitCode !== 0) return read
+  const checked = await checkOpenSubtitlesLogin({ username, password })
+  if (checked !== 'ok') return loginRefused(checked)
+  return engine.run(
+    setHouseholdOpenSubtitles({ household, username, password }),
+    as,
+  )
+}
+
+/** The value of an outcome that went through; null otherwise (the page
+ * leaves out what did not open). */
+const succeeded = <A>(outcome: Outcome<A>): A | null =>
+  outcome.exitCode === 0 ? outcome.output : null
 
 /** OpenSubtitles refused the login, or could not be asked (#1956): the
  * form goes back saying which, and the login is not kept. */
@@ -1122,9 +1140,9 @@ async function householdPage(
     others: pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
     services: servicesOf(h, services),
-    debrid: debrid.exitCode === 0 ? debrid.output : null,
-    openSubtitles: os.exitCode === 0 ? os.output : null,
-    tvs: tvs.exitCode === 0 ? tvs.output : null,
+    debrid: succeeded(debrid),
+    openSubtitles: succeeded(os),
+    tvs: succeeded(tvs),
     history: historyOf(history, people.output),
   }
 }

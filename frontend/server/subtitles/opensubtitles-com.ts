@@ -132,30 +132,33 @@ export async function openSubtitlesCom(
   })
   if (!reply.ok) throw new Error('opensubtitles.com ' + reply.status)
   const { data } = (await reply.json()) as { data?: Listed[] }
-  const offers = (data ?? []).flatMap((s) => {
-    const a = s.attributes
-    const code = typeof a?.language === 'string' ? a.language.toLowerCase() : ''
-    const rank = codes.indexOf(code)
-    const file = a?.files?.[0]?.file_id
-    if (rank < 0 || typeof file !== 'number') return []
-    const match: Offer['match'] =
-      a?.moviehash_match === true && query.hash ? 'hash' : 'imdb'
-    const downloads =
-      typeof a?.download_count === 'number' ? a.download_count : 0
-    return [
-      {
-        offer: {
-          source: `opensubtitles:${file}`,
-          language: TAG[code] ?? language,
-          match,
-        },
-        order: (match === 'hash' ? 0 : 10) + rank,
-        downloads,
-      },
-    ]
-  })
+  const offers = (data ?? []).flatMap((s) =>
+    ranked(s.attributes ?? {}, codes, Boolean(query.hash), language),
+  )
   offers.sort((a, b) => a.order - b.order || b.downloads - a.downloads)
   return offers.map(({ offer }) => offer)
+}
+
+/** One listed subtitle with its place; none in another language. */
+function ranked(
+  a: NonNullable<Listed['attributes']>,
+  codes: readonly string[],
+  hashed: boolean,
+  language: string,
+) {
+  const code = String(a.language).toLowerCase()
+  const rank = codes.indexOf(code)
+  const file = a.files?.[0]?.file_id
+  if (rank < 0 || typeof file !== 'number') return []
+  const match: Offer['match'] =
+    hashed && a.moviehash_match === true ? 'hash' : 'imdb'
+  const offer: Offer = {
+    source: `opensubtitles:${file}`,
+    language: TAG[code] ?? language,
+    match,
+  }
+  const order = (match === 'hash' ? 0 : 10) + rank
+  return [{ offer, order, downloads: Number(a.download_count) || 0 }]
 }
 
 /** Notes the Casa that found a file, also from the cached lookup, so its

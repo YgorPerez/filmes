@@ -1343,6 +1343,28 @@ export function parseNewHousehold(
   }
 }
 
+/** The OpenSubtitles login the form links (#1956), or why not. */
+function openSubtitlesLogin(form: HouseholdActionInput) {
+  const username = form.username?.trim() ?? ''
+  const password = form.password ?? ''
+  const fits = (value: string) => value.length > 0 && value.length <= 256
+  return fits(username) && fits(password)
+    ? ({ kind: 'opensubtitles', username, password } as const)
+    : ('login-opensubtitles' as const)
+}
+
+/** The actions read by a parser of their own. */
+const OWN_PARSERS: Partial<
+  Record<
+    (typeof ACTIONS)[number],
+    (form: HouseholdActionInput) => HouseholdAction | HouseholdRefusal
+  >
+> = {
+  'debrid-remover': () => ({ kind: 'debrid-remove' }),
+  'opensubtitles-remover': () => ({ kind: 'opensubtitles-remove' }),
+  opensubtitles: openSubtitlesLogin,
+}
+
 /** The action of a Casa page's form, or why not. */
 export function parseHouseholdAction(
   form: HouseholdActionInput,
@@ -1361,19 +1383,8 @@ export function parseHouseholdAction(
       ? { kind: 'services', services: ids }
       : 'servico'
   }
-  if (action === 'debrid-remover') return { kind: 'debrid-remove' }
-  if (action === 'opensubtitles-remover')
-    return { kind: 'opensubtitles-remove' }
-  if (action === 'opensubtitles') {
-    const username = form.username?.trim() ?? ''
-    const password = form.password ?? ''
-    return username &&
-      password &&
-      username.length <= 256 &&
-      password.length <= 256
-      ? { kind: 'opensubtitles', username, password }
-      : 'login-opensubtitles'
-  }
+  const own = action && OWN_PARSERS[action]
+  if (own) return own(form)
   if (action === 'debrid') {
     const service = oneOf(
       ['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const,

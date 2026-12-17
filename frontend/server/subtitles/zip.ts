@@ -70,12 +70,20 @@ export function chosenFile(
   episode?: { season: number; episode: number },
 ) {
   if (!episode) return files[0]
-  const { season: s, episode: e } = episode
-  const pattern = new RegExp(
-    `(^|[^0-9])(s0*${s}[ ._-]*e0*${e}|0*${s}x0*${e})([^0-9]|$)`,
-    'i',
+  return files.find((f) => namesEpisode(f.name, episode)) ?? files[0]
+}
+
+const EPISODE_CODES = /(?:^|\D)(?:s(\d+)[ ._-]*e(\d+)|(\d+)x(\d+))(?!\d)/gi
+
+/** Whether a release or file name names the episode (`S02E03`, `2x03`). */
+export function namesEpisode(
+  name: string,
+  { season, episode }: { season: number; episode: number },
+) {
+  return [...name.matchAll(EPISODE_CODES)].some(
+    ([, s1, e1, s2, e2]) =>
+      Number(s1 ?? s2) === season && Number(e1 ?? e2) === episode,
   )
-  return files.find((f) => pattern.test(f.name)) ?? files[0]
 }
 
 /** `#2:3` after a source names its episode; nothing for a film. */

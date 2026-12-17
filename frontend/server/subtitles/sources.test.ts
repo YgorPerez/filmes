@@ -41,46 +41,53 @@ beforeEach(() => {
 
 type Asked = { url: URL; init?: RequestInit }
 
+const byImdb =
+  (param: string, imdb: string, found: string, none: string) => (url: URL) =>
+    url.searchParams.get(param) === imdb ? found : none
+
+const OPENSUBTITLES: Record<string, string> = {
+  login: 'opensubtitles-com-login.json',
+  download: 'opensubtitles-com-download.json',
+}
+const SUBSOURCE: Record<string, string> = {
+  search: 'subsource-search-tt0903747-season-2.json',
+  subtitles: 'subsource-subtitles-98765.json',
+}
+const last = (url: URL) => url.pathname.split('/').at(-1) ?? ''
+
+/** The recording each host answers with. */
+const ROUTES: Record<string, (url: URL) => string> = {
+  'opensubtitles-v3.strem.io': () => 'opensubtitles-v3-english-only.json',
+  'api.opensubtitles.com': (url) =>
+    OPENSUBTITLES[last(url)] ??
+    byImdb(
+      'imdb_id',
+      '110413',
+      'opensubtitles-com-subtitles-tt0110413.json',
+      'opensubtitles-com-subtitles-empty.json',
+    )(url),
+  'www.opensubtitles.com': () => 'opensubtitles-com-4600003.srt',
+  'api.subdl.com': byImdb(
+    'imdb_id',
+    'tt0099685',
+    'subdl-movie-tt0099685.json',
+    'subdl-empty.json',
+  ),
+  'dl.subdl.com': () => 'subdl-3000002-3100002.zip',
+  'api.subsource.net': (url) => SUBSOURCE[last(url)] ?? 'subsource-555002.zip',
+}
+
 /** Every source answers from its recordings. */
 function stub(override?: (url: URL) => Response | undefined) {
   const asked: Asked[] = []
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const url = new URL(input)
     asked.push({ url, init })
-    const own = override?.(url)
-    if (own) return own
-    const path = url.pathname
-    switch (url.host) {
-      case 'opensubtitles-v3.strem.io':
-        return answer('opensubtitles-v3-english-only.json')
-      case 'api.opensubtitles.com':
-        if (path.endsWith('/login'))
-          return answer('opensubtitles-com-login.json')
-        if (path.endsWith('/download'))
-          return answer('opensubtitles-com-download.json')
-        return answer(
-          url.searchParams.get('imdb_id') === '110413'
-            ? 'opensubtitles-com-subtitles-tt0110413.json'
-            : 'opensubtitles-com-subtitles-empty.json',
-        )
-      case 'www.opensubtitles.com':
-        return answer('opensubtitles-com-4600003.srt')
-      case 'api.subdl.com':
-        return answer(
-          url.searchParams.get('imdb_id') === 'tt0099685'
-            ? 'subdl-movie-tt0099685.json'
-            : 'subdl-empty.json',
-        )
-      case 'dl.subdl.com':
-        return answer('subdl-3000002-3100002.zip')
-      case 'api.subsource.net':
-        if (path.endsWith('/movies/search'))
-          return answer('subsource-search-tt0903747-season-2.json')
-        if (path.endsWith('/subtitles'))
-          return answer('subsource-subtitles-98765.json')
-        return answer('subsource-555002.zip')
-    }
-    return new Response(null, { status: 404 })
+    const route = ROUTES[url.host]
+    return (
+      override?.(url) ??
+      (route ? answer(route(url)) : new Response(null, { status: 404 }))
+    )
   })
   return asked
 }
