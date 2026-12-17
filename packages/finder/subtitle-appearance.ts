@@ -125,22 +125,24 @@ export function presetOf(profile: SubtitleAppearance) {
 
 /** The cue's look, for the rules of `base.css` (the web's colours are
  * the DESIGN.md tokens there). */
-export function cueData(appearance: SubtitleAppearance) {
-  return {
-    'data-size': appearance.subtitleSize,
-    'data-color': appearance.subtitleStyle,
-    'data-edge': appearance.subtitleEdge,
-    'data-box': String(appearance.subtitleBackground),
-    'data-font': appearance.subtitleFont,
-  }
-}
-
 const SCALES: Record<string, number> = {
   'x-small': 0.75,
   small: 0.875,
   medium: 1,
   large: 1.25,
   'x-large': 1.5,
+}
+
+export function cueData(appearance: SubtitleAppearance) {
+  return {
+    'data-color': appearance.subtitleStyle,
+    'data-edge': appearance.subtitleEdge,
+    'data-font': appearance.subtitleFont,
+    style: {
+      '--cue-scale': SCALES[appearance.subtitleSize] ?? 1,
+      '--cue-box': `${appearance.subtitleBackground}%`,
+    },
+  }
 }
 
 /** libass colours, 0xRRGGBBAA with AA the transparency; the same as the

@@ -32,14 +32,16 @@ void test('a profile matches a preset by its look, whatever else it holds; one s
   assert.deepEqual(appearanceOf(profile), padrao)
 })
 
-void test('the cue carries its look as data attributes, the box as a percentage', () => {
-  assert.deepEqual(cueData({ ...padrao, subtitleBackground: 75 }), {
-    'data-size': 'medium',
-    'data-color': 'white',
-    'data-edge': 'outline',
-    'data-box': '75',
-    'data-font': 'sans',
-  })
+void test('the cue carries its look as data attributes, its size and box as CSS variables', () => {
+  assert.deepEqual(
+    cueData({ ...padrao, subtitleSize: 'large', subtitleBackground: 75 }),
+    {
+      'data-color': 'white',
+      'data-edge': 'outline',
+      'data-font': 'sans',
+      style: { '--cue-scale': 1.25, '--cue-box': '75%' },
+    },
+  )
 })
 
 const fileStyle = {

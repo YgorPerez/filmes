@@ -3,9 +3,10 @@ import {
   cueData,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
+import './subtitle-cue.css'
 
 // The subtitle as the Finder draws it on the web (#2045, map #2041): the player hides the browser's own cue and draws the
-// lines of the track that shows here, with the Aparência da legenda of the profile (`base.css`, `[data-cue]`), so every
+// lines of the track that shows here, with the Aparência da legenda of the profile (`subtitle-cue.css`, `[data-cue]`), so every
 // option changes the cue at once and the cue moves up out of the way of the controls. The preview in Reprodução draws
 // the same line over a still.
 
@@ -51,6 +52,12 @@ export function CueArea({
   )
 }
 
+/** The look as the span's data attributes and its CSS variables. */
+function cueAttributes(appearance: SubtitleAppearance) {
+  const { style, ...data } = cueData(appearance)
+  return { ...data, style: style as CSSProperties }
+}
+
 /** One line, styled by the appearance; a cue keeps its italics and the
  * rest of its markup (`getCueAsHTML`). */
 export function CueLine({
@@ -65,7 +72,7 @@ export function CueLine({
   return (
     <span
       data-cue
-      {...cueData(appearance)}
+      {...cueAttributes(appearance)}
       ref={(element) => {
         if (element && cue) element.replaceChildren(cue.getCueAsHTML())
       }}
