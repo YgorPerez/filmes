@@ -25,24 +25,34 @@ function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
 
 /** A page of the Galeria the query asks for, as the logged-in Dono sees it
  * (`galleryPage`): her Já vistos and her Watchlist are the ones "Já vi"
- * and "Na minha lista" read. */
+ * and "Na minha lista" read. With no Dono, as a visitor reads it (#2061):
+ * the Catálogo alone, the same for every visitor. */
 export const readGallery = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(pageQuery(gallerySearch))
   .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appGallery } = await import('#/platform/people')
-    return appGallery(context.owner.person, data.search, data.cursor)
+    const { appGallery, appVisitorGallery } = await import('#/platform/people')
+    return context.owner
+      ? appGallery(context.owner.person, data.search, data.cursor)
+      : appVisitorGallery(data.search, data.cursor)
   })
 
-// The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone.
+// The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone. A
+// visitor (#2061) gets the grid alone: Chegou and the Indicação are a Dono's.
 export const readExploreLanding = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) =>
     gallerySearch((value ?? {}) as Record<string, unknown>),
   )
   .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
+    if (!context.owner) {
+      const { appVisitorGallery } = await import('#/platform/people')
+      return {
+        gallery: await appVisitorGallery(data),
+        arrivals: null,
+        sessions: [],
+      }
+    }
     const viewer = context.owner.person
     const [{ appGallery }, { appArrivalsPage }, { appNominationSessions }] =
       await Promise.all([
@@ -71,7 +81,7 @@ export const readPosterMark = createServerFn({ method: 'GET' })
 
 /** How many films the Galeria's filters leave (#989), for the filter
  * sheet's button as she taps: about `pessoa` in the rating mode, the
- * logged-in Dono otherwise. */
+ * logged-in Dono otherwise, and with no Dono as a visitor (#2061). */
 export const readGalleryCount = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
@@ -86,8 +96,9 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
     }
   })
   .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appGalleryCount } = await import('#/platform/people')
+    const { appGalleryCount, appVisitorGalleryCount } =
+      await import('#/platform/people')
+    if (!context.owner) return appVisitorGalleryCount(data.search)
     return appGalleryCount(context.owner.person, data.search, data.pessoa)
   })
 
@@ -113,9 +124,9 @@ export const readRatingMode = createServerFn({ method: 'GET' })
     return appRatingMode(context.owner, data.search, data.cursor)
   })
 
-/** The Galeria's saga and credit searches (#1692). */
+/** The Galeria's saga and credit searches (#1692): the Catálogo's, so a
+ * visitor's filter sheet has them too (#2061). */
 export const readFilterItems = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const { field, query } = (value ?? {}) as Record<string, unknown>
     const text = searchParam(query)
@@ -126,8 +137,7 @@ export const readFilterItems = createServerFn({ method: 'GET' })
       throw new Error('invalid filter search')
     return { field, query: text } as const
   })
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
+  .handler(async ({ data }) => {
     const { appFilterItems } = await import('#/platform/people')
     return appFilterItems(data.field, data.query)
   })
