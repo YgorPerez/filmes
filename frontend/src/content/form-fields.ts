@@ -311,6 +311,7 @@ export const audioProfileInput = input(
     subtitleLanguage: 'legenda-idioma',
     autoplay: 'reproducao-automatica',
     autoSkip: 'pular-aberturas',
+    maxResolution: 'qualidade',
     subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
     subtitleSize: 'legenda-tamanho',
     subtitleStyle: 'legenda-estilo',

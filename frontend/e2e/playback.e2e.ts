@@ -383,9 +383,7 @@ async function walkOptions(
   await expect(source).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  await expect(
-    menu.getByRole('button', { name: /^Janela flutuante/ }),
-  ).toBeFocused()
+  await expect(menu.getByRole('button', { name: /^Qualidade/ })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowRight')
   await expect(speeds.getByRole('radio', { name: '1,5×' })).toBeFocused()
@@ -397,6 +395,42 @@ async function walkOptions(
   await expect(opener).toBeFocused()
   return { opener, menu, speeds }
 }
+
+test('Qualidade switches to the best source under the cap at the paused time for this film only', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000106')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 18
+  })
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
+  const request = page.waitForRequest('**/api/tv/resolver')
+  await page.getByRole('radio', { name: '1080p' }).click()
+  expect((await request).postDataJSON()).toMatchObject({
+    maxResolution: 1080,
+    from: 0,
+  })
+  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveJSProperty('currentTime', 18)
+  await expect(video).toHaveJSProperty('paused', true)
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
+    '1080p',
+  )
+  await page.goto('/reproducao')
+  await expect(page.getByRole('combobox', { name: 'Qualidade' })).toHaveValue(
+    '0',
+  )
+})
 
 test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
   page,

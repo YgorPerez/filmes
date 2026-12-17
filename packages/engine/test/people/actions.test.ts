@@ -1409,6 +1409,7 @@ describe('taste', () => {
       subtitleLanguage: 'pt-BR',
       autoplay: true,
       autoSkip: false,
+      maxResolution: 0,
     })
 
     const profile = {

@@ -542,6 +542,7 @@ const AUDIO_PROFILE_KEYS = [
   ['subtitle_fallbacks', 'subtitleFallbacks'],
   ['autoplay', 'autoplay'],
   ['auto_skip', 'autoSkip'],
+  ['max_resolution', 'maxResolution'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
   ['subtitle_size', 'subtitleSize'],
   ['subtitle_style', 'subtitleStyle'],
@@ -575,8 +576,10 @@ const encodeAudioProfile = (
   profile = DEFAULT_AUDIO_PROFILE,
 ) => {
   const values = new Map<string, YamlValue>()
-  for (const [key, field] of profileOverrides(profile))
-    values.set(key, profile[field])
+  for (const [key, field] of profileOverrides(profile)) {
+    const value = profile[field]
+    values.set(key, typeof value === 'number' ? pyInt(value) : value)
+  }
   if (values.size) front.set('audio_profile', values)
 }
 

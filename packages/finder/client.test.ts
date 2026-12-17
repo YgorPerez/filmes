@@ -29,6 +29,7 @@ const profile = {
     subtitleFallbacks: [],
     autoplay: true,
     autoSkip: false,
+    maxResolution: 0,
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'small',
     subtitleStyle: 'yellow',

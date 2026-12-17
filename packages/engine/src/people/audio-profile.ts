@@ -29,6 +29,7 @@ export interface PlaybackProfile {
   readonly subtitleFallbacks: readonly AudioLanguage[]
   readonly autoplay: boolean
   readonly autoSkip: boolean
+  readonly maxResolution: 0 | 720 | 1080 | 2160
   readonly subtitlesOnlyWhenAudioDiffers: boolean
   readonly subtitleSize: SubtitleSize
   readonly subtitleStyle: SubtitleStyle
@@ -41,6 +42,7 @@ export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
   subtitleFallbacks: [],
   autoplay: true,
   autoSkip: false,
+  maxResolution: 0,
   subtitlesOnlyWhenAudioDiffers: true,
   subtitleSize: 'medium',
   subtitleStyle: 'white',
@@ -101,6 +103,14 @@ export const checkPlaybackProfile = (
   )
   if (typeof fallbacks === 'string') return fallbacks
   const { autoplay = previous.autoplay, autoSkip = previous.autoSkip } = profile
+  const { maxResolution = previous.maxResolution } = profile
+  if (
+    maxResolution !== 0 &&
+    maxResolution !== 720 &&
+    maxResolution !== 1080 &&
+    maxResolution !== 2160
+  )
+    return 'qualidade inválida (use Auto, 4K, 1080p ou 720p)'
   if (typeof autoSkip !== 'boolean')
     return 'pular aberturas e resumos deve ser sim ou não'
   if (typeof autoplay !== 'boolean')
@@ -118,6 +128,7 @@ export const checkPlaybackProfile = (
     subtitleFallbacks: fallbacks,
     autoplay,
     autoSkip,
+    maxResolution,
     subtitlesOnlyWhenAudioDiffers: profile['subtitlesOnlyWhenAudioDiffers'],
     subtitleSize: profile['subtitleSize'],
     subtitleStyle: profile['subtitleStyle'],

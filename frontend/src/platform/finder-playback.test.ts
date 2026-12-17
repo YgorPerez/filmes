@@ -66,6 +66,24 @@ test('Finder playback: a phone can switch between authorized resolutions of this
   expect((await resolve(9000)).status).toBe(400)
 })
 
+test('Finder playback: the cap holds for curated sources and their retries', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const { low } = phoneResolutions()
+  const resolve = (from: number) =>
+    api('resolver', deviceToken, {
+      ...playback,
+      maxResolution: 720,
+      from,
+      sources: true,
+    })
+  expect(await (await resolve(0)).json()).toMatchObject({
+    url: low,
+    next: 3,
+    sources: [3],
+  })
+  expect((await resolve(3)).status).toBe(404)
+})
+
 test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {
   const { api, act, deviceToken, id } = await pairedDevice(useFixture())
   sources(

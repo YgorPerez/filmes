@@ -36,6 +36,9 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     page.getByRole('heading', { level: 1, name: 'Reprodução' }),
   ).toBeVisible()
 
+  const quality = page.getByRole('combobox', { name: 'Qualidade' })
+  await expect(quality).toHaveValue('0')
+  await quality.selectOption('1080')
   const skip = page.getByLabel('Pular aberturas e resumos automaticamente')
   await expect(skip).not.toBeChecked()
   await skip.check()
@@ -78,6 +81,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     subtitleFallbacks: ['en', 'pt-BR'],
     autoplay: false,
     autoSkip: true,
+    maxResolution: 1080,
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
     subtitleStyle: 'yellow',

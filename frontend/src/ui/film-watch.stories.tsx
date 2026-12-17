@@ -18,6 +18,7 @@ const meta = {
       subtitleFallbacks: [],
       autoplay: true,
       autoSkip: false,
+      maxResolution: 0,
       subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',
