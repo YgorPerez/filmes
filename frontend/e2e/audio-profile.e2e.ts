@@ -98,7 +98,11 @@ async function chooseAppearance(page: Page) {
   const preview = page.getByRole('img', { name: /^Prévia da legenda/ })
   const cue = preview.locator('[data-cue]')
   await expect(preview).toHaveAccessibleName('Prévia da legenda: Padrão')
-  await expect(cue).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // Transparent, however the browser writes `color-mix` at 0%.
+  await expect(cue).toHaveCSS(
+    'background-color',
+    /\b0 0 0 \/ 0\)$|0, 0, 0, 0\)$/,
+  )
   await page.getByRole('radio', { name: 'Amarelo clássico' }).check()
   await expect(cue).toHaveCSS('color', 'rgb(255, 235, 59)')
   const medium = await cue.evaluate((e) =>

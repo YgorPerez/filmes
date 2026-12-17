@@ -46,7 +46,11 @@ test('Opções › Aparência da legenda changes the cue at once over the paused
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   // Padrão: white, outlined, no box.
   await expect(cue).toHaveCSS('color', 'rgb(255, 255, 255)')
-  await expect(cue).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // Transparent, however the browser writes `color-mix` at 0%.
+  await expect(cue).toHaveCSS(
+    'background-color',
+    /\b0 0 0 \/ 0\)$|0, 0, 0, 0\)$/,
+  )
   await expect(cue).not.toHaveCSS('-webkit-text-stroke-width', '0px')
   await snap(page, info, 'subtitle-padrao', video.locator('..'))
   const panel = await openAppearance(page)
@@ -90,7 +94,11 @@ async function customize(page: Page, panel: Locator, cue: Locator) {
   await panel.getByRole('radio', { name: 'Muito grande' }).click()
   await expect.poll(size).toBeCloseTo(before * 1.5, 0)
   await panel.getByRole('radio', { name: 'Sólido' }).click()
-  await expect(cue).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  // Opaque black, however the browser writes `color-mix` at 100%.
+  await expect(cue).toHaveCSS(
+    'background-color',
+    /^(rgb\(0, 0, 0\)|color\(srgb 0 0 0\))$/,
+  )
   await panel.getByRole('radio', { name: 'Com serifa' }).click()
   await expect(cue).toHaveCSS('font-family', /Georgia/)
   await panel.getByRole('radio', { name: 'No alto' }).click()
