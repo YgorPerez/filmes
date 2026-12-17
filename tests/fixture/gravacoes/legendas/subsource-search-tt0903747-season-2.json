@@ -1,0 +1,21 @@
+{
+ "success": true,
+ "data": [
+  {
+   "movieId": 98765,
+   "title": "Breaking Bad",
+   "alternateTitle": null,
+   "type": "tvseries",
+   "releaseYear": 2009,
+   "imdbId": "tt0903747",
+   "tmdbId": "1396",
+   "season": 2,
+   "subtitleCount": 40,
+   "posters": {
+    "small": null,
+    "medium": null,
+    "large": null
+   }
+  }
+ ]
+}

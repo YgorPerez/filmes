@@ -201,6 +201,11 @@ const ERROR_REASONS = [
   // A Retrospectiva of a year not offered yet (#927, `invalid_usage`): the
   // current one before December 1st, or a year to come.
   'not_offered',
+  // The Casa's OpenSubtitles login (#1956, `invalid_usage`): empty or too
+  // long, refused by OpenSubtitles, or OpenSubtitles could not be asked.
+  'opensubtitles_login',
+  'opensubtitles_refused',
+  'opensubtitles_unavailable',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

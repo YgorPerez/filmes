@@ -1,0 +1,46 @@
+{
+ "status": true,
+ "results": [
+  {
+   "sd_id": 11223,
+   "type": "movie",
+   "name": "Goodfellas",
+   "imdb_id": "tt0099685",
+   "tmdb_id": 769,
+   "first_air_date": null,
+   "year": 1990
+  }
+ ],
+ "subtitles": [
+  {
+   "release_name": "Goodfellas.1990.1080p.BluRay.x264",
+   "name": "SUBDL::goodfellas-pt.zip",
+   "lang": "portuguese",
+   "author": "anon",
+   "url": "/subtitle/3000001-3100001.zip",
+   "subtitlePage": "/s/info/abc/goodfellas",
+   "season": null,
+   "episode": null,
+   "language": "PT",
+   "hi": false,
+   "episode_from": null,
+   "episode_end": null,
+   "full_season": false
+  },
+  {
+   "release_name": "Goodfellas.1990.REMASTERED.1080p.BluRay",
+   "name": "SUBDL::goodfellas-ptbr.zip",
+   "lang": "brazillian portuguese",
+   "author": "legendas",
+   "url": "/subtitle/3000002-3100002.zip",
+   "subtitlePage": "/s/info/abc/goodfellas",
+   "season": null,
+   "episode": null,
+   "language": "BR_PT",
+   "hi": false,
+   "episode_from": null,
+   "episode_end": null,
+   "full_season": false
+  }
+ ]
+}

@@ -1251,6 +1251,8 @@ export type HouseholdAction =
       key: string
     }
   | { kind: 'debrid-remove' }
+  | { kind: 'opensubtitles'; username: string; password: string }
+  | { kind: 'opensubtitles-remove' }
 
 const ACTIONS = [
   'renomear',
@@ -1260,6 +1262,8 @@ const ACTIONS = [
   'servicos',
   'debrid',
   'debrid-remover',
+  'opensubtitles',
+  'opensubtitles-remover',
 ] as const
 
 /** What a Casa page says after a form went through. */
@@ -1276,6 +1280,8 @@ const HOUSEHOLD_NOTICES = [
   'servicos',
   'debrid',
   'debrid-removido',
+  'opensubtitles',
+  'opensubtitles-removido',
 ] as const
 export type HouseholdNotice = (typeof HOUSEHOLD_NOTICES)[number]
 const isHouseholdNotice = within(HOUSEHOLD_NOTICES)
@@ -1301,6 +1307,11 @@ const HOUSEHOLD_REFUSALS = [
   // Debrid credential form validation.
   'chave-debrid',
   'acesso',
+  // The OpenSubtitles login (#1956): a field left empty, the login
+  // OpenSubtitles refused, and OpenSubtitles not answering.
+  'login-opensubtitles',
+  'opensubtitles-recusado',
+  'opensubtitles-fora',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.
@@ -1351,6 +1362,18 @@ export function parseHouseholdAction(
       : 'servico'
   }
   if (action === 'debrid-remover') return { kind: 'debrid-remove' }
+  if (action === 'opensubtitles-remover')
+    return { kind: 'opensubtitles-remove' }
+  if (action === 'opensubtitles') {
+    const username = form.username?.trim() ?? ''
+    const password = form.password ?? ''
+    return username &&
+      password &&
+      username.length <= 256 &&
+      password.length <= 256
+      ? { kind: 'opensubtitles', username, password }
+      : 'login-opensubtitles'
+  }
   if (action === 'debrid') {
     const service = oneOf(
       ['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const,

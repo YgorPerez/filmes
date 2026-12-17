@@ -6,6 +6,7 @@ import {
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
 import { findSubtitles } from '../../server/subtitles/index'
+import { checkOpenSubtitlesLogin } from '../../server/subtitles/opensubtitles-com'
 import { episodeMarkers } from '../../server/introdb'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
@@ -93,6 +94,11 @@ import {
   readHouseholdDebrid,
   enableTorrentio,
   removeHouseholdDebrid,
+  readHouseholdOpenSubtitles,
+  setHouseholdOpenSubtitles,
+  removeHouseholdOpenSubtitles,
+  openSubtitlesLoginOf,
+  type HouseholdOpenSubtitlesStatus,
   readPeople,
   readVisiblePeople,
   removeHouseholdMember,
@@ -892,6 +898,8 @@ export type HouseholdPage = HouseholdEntry & {
   defaults: HouseholdDefaults
   services: HouseholdServices
   debrid: HouseholdDebridStatus | null
+  /** The OpenSubtitles account linked (#1956); null without one. */
+  openSubtitles: HouseholdOpenSubtitlesStatus | null
   /** Null when it did not open (the log says why). */
   tvs: TvDevice[] | null
   history: HouseholdHistoryView | null
@@ -916,6 +924,10 @@ interface Households {
     household: string,
     owner: Owner,
   ): Promise<Outcome<HouseholdDebridStatus | null>>
+  openSubtitles(
+    household: string,
+    owner: Owner,
+  ): Promise<Outcome<HouseholdOpenSubtitlesStatus | null>>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
   act(
     household: string,
@@ -953,11 +965,15 @@ export function householdsFromEngine(engine: Engine): Households {
       engine.run(readHousehold({ household }), { owner: owner.person }),
     debrid: (household, owner) =>
       engine.run(readHouseholdDebrid({ household }), { owner: owner.person }),
+    openSubtitles: (household, owner) =>
+      engine.run(readHouseholdOpenSubtitles({ household }), {
+        owner: owner.person,
+      }),
     create: (input, owner) =>
       engine
         .run(createHousehold(input), { owner: owner.person })
         .then(mapped((made) => made.household)),
-    act(household, action, owner) {
+    async act(household, action, owner) {
       const as = { owner: owner.person }
       switch (action.kind) {
         case 'rename':
@@ -989,10 +1005,39 @@ export function householdsFromEngine(engine: Engine): Households {
           )
         case 'debrid-remove':
           return engine.run(removeHouseholdDebrid({ household }), as)
+        case 'opensubtitles': {
+          const { username, password } = action
+          const read = await engine.run(readHousehold({ household }), as)
+          if (read.exitCode !== 0) return read
+          const checked = await checkOpenSubtitlesLogin({ username, password })
+          if (checked !== 'ok') return loginRefused(checked)
+          return engine.run(
+            setHouseholdOpenSubtitles({ household, username, password }),
+            as,
+          )
+        }
+        case 'opensubtitles-remove':
+          return engine.run(removeHouseholdOpenSubtitles({ household }), as)
       }
     },
   }
 }
+
+/** OpenSubtitles refused the login, or could not be asked (#1956): the
+ * form goes back saying which, and the login is not kept. */
+const loginRefused = (why: 'refused' | 'unavailable'): Outcome<never> => ({
+  exitCode: 2,
+  output: {
+    error: {
+      code: 'invalid_usage',
+      message: 'o OpenSubtitles não aceitou o login',
+      reason:
+        why === 'refused'
+          ? 'opensubtitles_refused'
+          : 'opensubtitles_unavailable',
+    },
+  },
+})
 
 /** The members by name; one whose file is gone keeps her slug. */
 export const householdMembers = (
@@ -1050,7 +1095,7 @@ async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people, pickable, services, history, debrid, tvs] =
+  const [found, people, pickable, services, history, debrid, tvs, os] =
     await Promise.all([
       households.read(household, owner),
       households.people(),
@@ -1059,6 +1104,7 @@ async function householdPage(
       households.history(household, owner),
       households.debrid(household, owner),
       households.tvs(household, owner),
+      households.openSubtitles(household, owner),
     ])
   if (found.exitCode !== 0)
     return found.output.error.code === 'unknown_household'
@@ -1077,6 +1123,7 @@ async function householdPage(
     defaults: h.defaults,
     services: servicesOf(h, services),
     debrid: debrid.exitCode === 0 ? debrid.output : null,
+    openSubtitles: os.exitCode === 0 ? os.output : null,
     tvs: tvs.exitCode === 0 ? tvs.output : null,
     history: historyOf(history, people.output),
   }
@@ -1147,6 +1194,9 @@ const REFUSALS: Partial<Record<ErrorReason, HouseholdRefusal>> = {
   not_member: 'fora',
   last_owner: 'ultimo-dono',
   unknown_service: 'servico',
+  opensubtitles_login: 'login-opensubtitles',
+  opensubtitles_refused: 'opensubtitles-recusado',
+  opensubtitles_unavailable: 'opensubtitles-fora',
 }
 
 function refusalOf(outcome: { output: ErrorOutput }): HouseholdRefusal {
@@ -1197,6 +1247,8 @@ const NOTICES: Record<
   services: 'servicos',
   debrid: 'debrid',
   'debrid-remove': 'debrid-removido',
+  opensubtitles: 'opensubtitles',
+  'opensubtitles-remove': 'opensubtitles-removido',
 }
 
 /** `POST /casas/<slug>/acao`: runs the form's action on the Casa as the
@@ -2038,7 +2090,17 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  const subtitles = await findSubtitles(wanted.query, wanted.language)
+  const household = request.household
+  const subtitles = await findSubtitles(
+    wanted.query,
+    wanted.language,
+    household
+      ? async () => {
+          const login = await engine.run(openSubtitlesLoginOf(household))
+          return login.exitCode === 0 ? login.output : null
+        }
+      : undefined,
+  )
   return response({ subtitles })
 }
 

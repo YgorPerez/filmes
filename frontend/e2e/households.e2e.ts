@@ -4,7 +4,12 @@
 // pages are made for. `E2E_SCREENSHOTS=<folder>` saves a capture of each
 // screen there.
 
-import { listSessions, pairTv, tvDebrid } from '@filmes/engine'
+import {
+  listSessions,
+  pairTv,
+  setHouseholdOpenSubtitles,
+  tvDebrid,
+} from '@filmes/engine'
 import {
   callPresente,
   engineRun,
@@ -352,3 +357,45 @@ test(
     )
   },
 )
+
+test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that cannot be checked is not kept', async ({
+  page,
+}, info) => {
+  const slug = await newCasa(
+    page,
+    `Legendas ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
+    [],
+  )
+  const section = page.getByRole('region', {
+    name: 'Legendas do OpenSubtitles',
+  })
+  await reactHydrated(section.getByLabel('Usuário do OpenSubtitles'))
+  await section.getByLabel('Usuário do OpenSubtitles').fill('casa-e2e')
+  await section.getByLabel('Senha').fill('fake-e2e-password')
+  await section.getByRole('button', { name: 'Ligar conta' }).click()
+  // The e2e server has no OpenSubtitles key, so the login cannot be checked.
+  await expect(page.getByRole('alert')).toContainText(
+    'O OpenSubtitles não respondeu agora.',
+  )
+  await expect(section).not.toContainText('ligada em')
+
+  await engineRun(
+    (engine) =>
+      engine.run(
+        setHouseholdOpenSubtitles({
+          household: slug,
+          username: 'casa-e2e',
+          password: 'fake-e2e-password',
+        }),
+        { owner: 'bruno' },
+      ),
+    { FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key' },
+  )
+  await page.reload()
+  await expect(section).toContainText('Conta casa-e2e ligada em')
+  await expect(section).not.toContainText('fake-e2e-password')
+  await snap(page, info, 'casa-opensubtitles-ligada')
+  await section.getByRole('button', { name: 'Desligar conta' }).click()
+  await expect(notice(page)).toHaveText('Conta do OpenSubtitles desligada.')
+  await expect(section).not.toContainText('ligada em')
+})

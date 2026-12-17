@@ -618,6 +618,7 @@ export {
   removeFromCollection,
 } from './households/households.ts'
 export * from './households/history.ts'
+export * from './households/opensubtitles-login.ts'
 export {
   childMayPlay,
   groupLimit,
