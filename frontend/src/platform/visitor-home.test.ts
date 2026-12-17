@@ -4,7 +4,9 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import * as engines from './engine'
 import { appHomeShelves } from './sessions'
-import { appVisitorHome, visitorHome } from './visitor-home'
+import { logEngineError } from './engine'
+import { appVisitorHome } from './operations'
+import { visitorHome } from './visitor-home'
 
 // Hoje for a visitor (#2063): Nos cinemas and the Catálogo's most voted films by genre, nothing of a Pessoa; a Dono's
 // Prateleiras as before. Through the engine over the fixture, as the app reads it.
@@ -22,7 +24,7 @@ function useFixtureEngine() {
 
 test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste of anyone', async () => {
   const engine = useFixtureEngine()
-  const { hidden, shelves } = await visitorHome(engine)
+  const { hidden, shelves } = await visitorHome(engine, logEngineError)
   expect(hidden).toBe(false)
   const [cinema, ...genres] = shelves
   expect(cinema).toMatchObject({
