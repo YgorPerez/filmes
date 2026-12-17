@@ -125,7 +125,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/group-stats|stats|estatistica/, ['group-stats.e2e.ts']],
   [/home|inicio/, ['home.e2e.ts']],
   [/intro/, ['intro.e2e.ts']],
-  [/link-preview|link-card|card-image|cartao/, ['link-preview.e2e.ts']],
+  [
+    /link-preview|link-card|card-image|title-card|cartao/,
+    ['link-preview.e2e.ts'],
+  ],
   [/household-collection|acervo/, ['household-collection.e2e.ts']],
   [/household-list/, ['household-list.e2e.ts']],
   [/household-shows/, ['household-shows.e2e.ts']],
