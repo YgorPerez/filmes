@@ -3,6 +3,7 @@
 // key that opens the card and nothing else; a redo draws a new card.
 
 import { recommendSession } from '@filmes/engine'
+import type { APIRequestContext, Page } from '@playwright/test'
 import {
   engineRun,
   expect,
@@ -48,11 +49,9 @@ const jpegSize = (jpeg: Buffer) => {
 
 const BOT = { 'User-Agent': 'WhatsApp/2.23.20.0' }
 
-test('a bot sees the Link da Sessão’s card, and its key opens nothing else', async ({
-  page,
-  request,
-  baseURL,
-}) => {
+/** Opens a Session of 3 films as Bruno with a Presente of this run and
+ * gives its id, films and link, as the Cartaz's Chamar shares it. */
+async function sharedSession(page: Page) {
   const { person } = await ownPerson('Cartão')
   const attendees = ['dono', person]
   const opened = await engineRun((engine) =>
@@ -61,19 +60,30 @@ test('a bot sees the Link da Sessão’s card, and its key opens nothing else', 
   await loginAsBruno(page)
   await page.goto(`/sessoes/${opened.session.id}`)
   const link = new URL(await sessionLinkOn(page))
-  const voteKey = link.searchParams.get('chave') ?? ''
+  return { person, attendees, opened, link }
+}
 
-  /** The link's preview as a bot reads it, with no login. */
-  const preview = async () => {
-    const served = await request.get(`${link.pathname}${link.search}`, {
-      headers: BOT,
-    })
-    expect(served.status()).toBe(200)
-    expect(served.headers()['cache-control']).toMatch(/private, no-store/u)
-    return metaOf(await served.text())
-  }
+/** The link's preview as a bot reads it, with no login. */
+async function previewOf(request: APIRequestContext, link: URL) {
+  const served = await request.get(`${link.pathname}${link.search}`, {
+    headers: BOT,
+  })
+  expect(served.status()).toBe(200)
+  expect(served.headers()['cache-control']).toMatch(/private, no-store/u)
+  return metaOf(await served.text())
+}
 
-  const meta = await preview()
+/** The card's address on the link's preview. */
+const cardOf = async (request: APIRequestContext, link: URL) =>
+  new URL((await previewOf(request, link)).get('og:image') ?? '')
+
+test('a bot sees the Link da Sessão’s title, description and card', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const { opened, link } = await sharedSession(page)
+  const meta = await previewOf(request, link)
   expect(meta.get('og:title')).toBe('Bruno chamou você pra escolher o filme')
   expect(meta.get('og:description')).toMatch(/^Escolha o filme com /u)
   expect(meta.get('og:url')).toBe(`${baseURL}/participar`)
@@ -83,8 +93,6 @@ test('a bot sees the Link da Sessão’s card, and its key opens nothing else', 
   const image = new URL(meta.get('og:image') ?? '')
   expect(image.pathname).toBe('/cartao/sessao.jpg')
   expect(image.searchParams.get('sessao')).toBe(opened.session.id)
-  const cardKey = image.searchParams.get('chave') ?? ''
-  expect(cardKey).not.toBe(voteKey)
 
   const card = await request.get(image.href)
   expect(card.status()).toBe(200)
@@ -93,26 +101,40 @@ test('a bot sees the Link da Sessão’s card, and its key opens nothing else', 
   const jpeg = await card.body()
   expect(jpegSize(jpeg)).toEqual({ width: 1200, height: 630 })
   expect(jpeg.length).toBeLessThan(300_000)
+})
 
-  // A forged key, or the voting link's, never opens the card.
+test('the card’s key opens only the card, and the link’s key not the card', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const { person, opened, link } = await sharedSession(page)
+  const voteKey = link.searchParams.get('chave') ?? ''
+  const image = await cardOf(request, link)
+  const cardKey = image.searchParams.get('chave') ?? ''
+  expect(cardKey).not.toBe(voteKey)
+
   for (const chave of [voteKey, `${cardKey.slice(0, -1)}A`, 'x']) {
     const wrong = new URL(image)
     wrong.searchParams.set('chave', chave)
     expect((await request.get(wrong.href)).status()).toBe(404)
   }
 
-  // The card's key opens no vote and no Presente: the link does not open.
+  // No vote and no Presente: the link with the card's key does not open.
   const asLink = new URL('/participar', baseURL)
   asLink.searchParams.set('sessao', opened.session.id)
   asLink.searchParams.set('chave', cardKey)
   asLink.searchParams.set('presente', person)
-  const refused = await request.get(asLink.href, { headers: BOT })
-  expect(await refused.text()).toContain('Esse link não abre')
-  expect(metaOf(await refused.text()).get('og:image')).toMatch(
-    /\/cartao\/finder\.jpg\?v=/u,
-  )
+  const refused = await (
+    await request.get(asLink.href, { headers: BOT })
+  ).text()
+  expect(refused).toContain('Esse link não abre')
+  expect(metaOf(refused).get('og:image')).toMatch(/\/cartao\/finder\.jpg\?v=/u)
+})
 
-  // A redo that swaps a film draws a new card.
+test('a redo that swaps a film draws a new card', async ({ page, request }) => {
+  const { attendees, opened, link } = await sharedSession(page)
+  const before = await cardOf(request, link)
   const [first, ...rest] = opened.films.map((film) => film.id)
   await engineRun((engine) =>
     engine.run(
@@ -126,8 +148,8 @@ test('a bot sees the Link da Sessão’s card, and its key opens nothing else', 
       { owner: 'bruno' },
     ),
   )
-  const redone = new URL((await preview()).get('og:image') ?? '')
-  expect(redone.searchParams.get('chave')).toBe(cardKey)
-  expect(redone.searchParams.get('v')).not.toBe(image.searchParams.get('v'))
-  expect((await request.get(redone.href)).status()).toBe(200)
+  const after = await cardOf(request, link)
+  expect(after.searchParams.get('chave')).toBe(before.searchParams.get('chave'))
+  expect(after.searchParams.get('v')).not.toBe(before.searchParams.get('v'))
+  expect((await request.get(after.href)).status()).toBe(200)
 })
