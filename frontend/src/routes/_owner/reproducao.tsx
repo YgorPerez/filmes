@@ -66,6 +66,21 @@ const LANGUAGE_OPTIONS = options(LANGUAGES)
 const SIZE = options(SUBTITLE_SIZES)
 const STYLE = options(SUBTITLE_STYLES)
 
+/** The page when her preferences could not be read. */
+function Unreadable({ title, back }: ReturnType<typeof headOf>) {
+  return (
+    <Screen
+      title={title}
+      lead="Preferências de reprodução do Finder."
+      back={back}
+    >
+      <Alert>
+        Não deu para ler suas preferências agora. Tente de novo daqui a pouco.
+      </Alert>
+    </Screen>
+  )
+}
+
 function PlaybackSettings({
   profile,
   other,
@@ -78,18 +93,7 @@ function PlaybackSettings({
   refusal?: boolean
 }) {
   const { title, back } = headOf(profile, other)
-  if (profile === null)
-    return (
-      <Screen
-        title={title}
-        lead="Preferências de reprodução do Finder."
-        back={back}
-      >
-        <Alert>
-          Não deu para ler suas preferências agora. Tente de novo daqui a pouco.
-        </Alert>
-      </Screen>
-    )
+  if (profile === null) return <Unreadable title={title} back={back} />
   const { profile: values } = profile
   return (
     <Screen
