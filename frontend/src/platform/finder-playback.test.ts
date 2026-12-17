@@ -28,6 +28,11 @@ import {
   point,
 } from '../../test/finder'
 import { tvPairing, tvRequest } from './households'
+import { closeFingerprints } from '../../server/fingerprints'
+import { fingerprints, uploaded } from '../../test/fingerprints'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
   const { api, deviceToken, engine } = await pairedDevice(useFixture())
@@ -119,7 +124,11 @@ test('Finder playback: a same-origin personal session resolves only its own prof
   sources(direct, { ...direct, season: 1, episode: 2, url })
   const resolve = (owner = tvOwner, origin = tvOrigin, attendees = ['bruno']) =>
     post('resolver', { attendees }, { origin }, owner)
-  expect(await (await resolve()).json()).toEqual({ url, next: 1 })
+  expect(await (await resolve()).json()).toEqual({
+    url,
+    next: 1,
+    audioFile: 'link:/s01e02.mp4',
+  })
   expect((await resolve(tvOwner, 'https://other.example')).status).toBe(403)
   expect(
     (await resolve({ ...tvOwner, person: 'vera' }, tvOrigin, ['vera'])).status,
@@ -346,6 +355,7 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
     url: direct.url,
     next: 1,
     nextEpisode,
+    audioFile: 'link:/film.mp4',
   })
 })
 
@@ -379,6 +389,69 @@ test('the resolver sends an episode its IntroDB markers, and none to an episode 
     'markers',
   )
   expect(await resolve(marked)).not.toHaveProperty('markers')
+})
+
+test("without IntroDB markers, an episode gets the ones its season's audio fingerprints show (#1947)", async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9050703'
+  const episodes = [1, 2].map((episode) => ({
+    ...direct,
+    film,
+    season: 1,
+    episode,
+    url: `https://media.example/estacao-${episode}.mp4?token=abc`,
+  }))
+  sources(...episodes)
+  const store = mkdtempSync(join(tmpdir(), 'markers-'))
+  vi.stubEnv('FILMES_MARKERS_DB', join(store, 'markers.sqlite'))
+  onTestFinished(() => {
+    closeFingerprints()
+    rmSync(store, { recursive: true, force: true })
+  })
+  const ask = (episode: number) =>
+    api('resolver', deviceToken, {
+      household: tvCasa,
+      attendees: ['bruno'],
+      film,
+      season: 1,
+      episode,
+      successor: true,
+    }).then((r) => r.json() as Promise<Record<string, unknown>>)
+  const upload = (episode: number, points: Uint32Array, token = deviceToken) =>
+    api('impressao', token, {
+      film,
+      season: 1,
+      episode,
+      audioFile: `link:/estacao-${episode}.mp4`,
+      points: uploaded(points),
+    })
+  const { episode } = fingerprints()
+
+  const first = await ask(1)
+  // The file is named by its path: the link's token changes every time.
+  expect(first.audioFile).toBe('link:/estacao-1.mp4')
+  expect(first).not.toHaveProperty('markers')
+
+  expect(await (await upload(1, episode(120))).json()).toEqual({})
+  expect((await upload(2, episode(40), 'other.' + 'x'.repeat(43))).status).toBe(
+    401,
+  )
+  const second = (await (await upload(2, episode(40))).json()) as {
+    markers: { intro: { start: number } }
+  }
+  expect(second.markers.intro.start).toBeCloseTo(40, -0.5)
+
+  const again = await ask(1)
+  expect(again.markers).toMatchObject({
+    intro: { start: expect.closeTo(120, 0) },
+    credits: { start: expect.closeTo(1370, 0) },
+  })
+  // IntroDB's markers, where it has them, still win.
+  expect((await ask(2)).markers).toEqual({
+    recap: { start: 0, end: 8.5 },
+    intro: { start: 10, end: 30 },
+    credits: { start: 50, end: 60 },
+  })
 })
 
 test('offline playback requires a current device and membership and validates the viewing', async () => {

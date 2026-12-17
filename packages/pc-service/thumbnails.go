@@ -113,11 +113,17 @@ func (t *Thumbnails) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // source is what ffmpeg reads for the URL the player reads, and the file's
 // identity, the same each time that file is asked for.
 func (t *Thumbnails) source(src string) (input, identity string, err error) {
+	return playedFile(t.Engine(), src)
+}
+
+// playedFile is the one way the service reads the file a player plays, for
+// the thumbnails and the audio fingerprint (#1947): what ffmpeg opens, and
+// the file's identity.
+func playedFile(engine *url.URL, src string) (input, identity string, err error) {
 	u, err := url.Parse(src)
 	if err != nil {
 		return "", "", errors.New("src")
 	}
-	engine := t.Engine()
 	switch {
 	case u.Scheme == "https" && u.Host != "":
 		// Real-Debrid serves one file from many hosts and adds a token: the

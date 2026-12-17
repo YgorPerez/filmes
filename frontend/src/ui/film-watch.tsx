@@ -4,6 +4,7 @@ import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
 import {
+  useAudioMarkers,
   usePlayer,
   useCountdown,
   useViewing,
@@ -185,6 +186,7 @@ export function FilmPlayer({
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
   const { source } = player
+  const markers = useAudioMarkers(props, source)
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
@@ -207,6 +209,7 @@ export function FilmPlayer({
                 : undefined
             }
             ended={player.ended}
+            markers={markers}
             overlay={
               source?.nextEpisode &&
               props.advance && (

@@ -11,6 +11,7 @@ import {
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
+  audioFingerprint,
   seekThumbnails,
   TorrentUnavailable,
   type LocalService,
@@ -285,6 +286,9 @@ export type Source = {
   manualFallback?: boolean
   /** The episode's Marcadores, for its skip buttons; none without them. */
   markers?: EpisodeMarkers
+  /** Without IntroDB's markers, the file whose Impressão do áudio (#1947)
+   * the Motor may read for the server. */
+  audioFile?: string
   /** ASS/SSA subtitles beside the file, when a source has them. */
   styledSubtitles?: StyledSubtitle[]
   nextEpisode?: { episode: string; code: string; title: string }
@@ -338,7 +342,7 @@ const problems: Record<string, string> = {
 
 async function post(
   { household, film, shared, episode, person }: FilmPlayerProps,
-  action: 'resolver' | 'posicao' | 'assistida' | 'legendas',
+  action: 'resolver' | 'posicao' | 'assistida' | 'legendas' | 'impressao',
   data: object,
 ) {
   const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
@@ -797,6 +801,58 @@ export function useSeekThumbnails(
     return () => stop.abort()
   }, [url, length])
   return found.key === key ? found.frames : []
+}
+
+/** How long the player waits before asking the Motor again whether it has
+ * read the whole audio: it reads at twice the speed of play. */
+const FINGERPRINT_POLL = 20_000
+
+/** The markers of an episode IntroDB has none for (#1947): the Motor on this
+ * computer reads the audio of the file being played, the player uploads its
+ * Impressão do áudio, and the server answers what the season's fingerprints
+ * show. Until then, and without the Motor, the source's own. A shared
+ * viewing (`/api/casa/`) does not upload. */
+export function useAudioMarkers(
+  props: FilmPlayerProps,
+  source: Source | undefined,
+): EpisodeMarkers | undefined {
+  const audioFile = props.shared ? undefined : source?.audioFile
+  const src = source && (source.file ?? source.url)
+  const [found, setFound] = useState<{
+    key: string
+    markers?: EpisodeMarkers
+  }>()
+  const upload = useEffectEvent(async (file: string, points: string) => {
+    const response = await post(props, 'impressao', { audioFile: file, points })
+    return ((await response.json()) as { markers?: EpisodeMarkers }).markers
+  })
+  useEffect(() => {
+    if (!audioFile || !src) return
+    const stop = new AbortController()
+    async function read(service: LocalService) {
+      for (;;) {
+        const reading = await audioFingerprint(service, src as string)
+        if (stop.signal.aborted || !reading) return
+        if (reading.done) {
+          if (!reading.points) return
+          const markers = await upload(audioFile as string, reading.points)
+          if (!stop.signal.aborted && markers && Object.keys(markers).length)
+            setFound({ key: audioFile as string, markers })
+          return
+        }
+        await pause(FINGERPRINT_POLL, stop.signal)
+        if (stop.signal.aborted) return
+      }
+    }
+    void knownLocalService(browserStorage())
+      .then((service) => {
+        if (service && !stop.signal.aborted) return read(service)
+      })
+      .catch(() => undefined)
+    return () => stop.abort()
+  }, [audioFile, src])
+  const detected = found?.key === audioFile ? found?.markers : undefined
+  return source?.markers ?? detected
 }
 
 /** Waits `ms`, or less when `signal` aborts. */
