@@ -374,6 +374,14 @@ export type FilmPlayerProps = {
     duration?: string | null
     imdbRating?: number | null
     episodeTitle?: string
+    /** What the pause screen tells besides (#2050): ClassInd's rating,
+     * else another country's on its scale. */
+    ageRating?: 'L' | '10' | '12' | '14' | '16' | '18' | null
+    directors?: readonly { name: string }[]
+    /** The top-billed first. */
+    cast?: readonly { name: string }[]
+    /** Her Nota, else her Nota prevista, as "8". */
+    score?: { predicted: boolean; text: string } | null
   }
   advance?: (id: string) => void
   shared?: {
