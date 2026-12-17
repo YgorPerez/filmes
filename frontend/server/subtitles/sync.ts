@@ -70,29 +70,27 @@ export function forgetSync(path = ':memory:') {
   shared = syncStore(path)
 }
 
-/** The hash-matched subtitle the others align to: in the language asked,
- * else in English, which most releases carry. None without the file's hash. */
-async function referenceOf(
-  query: SubtitleQuery,
-  language: string,
-  found: Subtitle[],
-) {
-  const own = found.find((s) => s.match === 'hash')
-  if (own || !query.hash || language === 'en') return own
+/** The hash-matched subtitle the others align to: one in the list, else
+ * one in English, which most releases carry. None without the file's hash. */
+async function referenceOf(query: SubtitleQuery, listed: Listed[]) {
+  const own = listed.find((s) => s.match === 'hash')
+  if (own || !query.hash) return own
   return (await findSubtitles(query, 'en')).find((s) => s.match === 'hash')
 }
 
-/** The file's subtitles in `language` (findSubtitles), with each one found
- * only by the title served aligned to a hash-matched one. */
-export async function syncedSubtitles(
+/** A subtitle as a list gives it: found, or translated (#1944). */
+type Listed = Omit<Subtitle, 'match'> & { match: string }
+
+/** The list with each subtitle found only by the title served aligned to a
+ * hash-matched one. */
+export async function syncedSubtitles<T extends Listed>(
   query: SubtitleQuery,
-  language: string,
-): Promise<SyncedSubtitle[]> {
-  const found = await findSubtitles(query, language)
-  if (!found.some((s) => s.match === 'imdb')) return found
-  const reference = await referenceOf(query, language, found)
-  if (!reference) return found
-  return found.map((subtitle) => {
+  listed: T[],
+): Promise<(T & { synced?: true })[]> {
+  if (!listed.some((s) => s.match === 'imdb')) return listed
+  const reference = await referenceOf(query, listed)
+  if (!reference) return listed
+  return listed.map((subtitle) => {
     if (subtitle.match !== 'imdb') return subtitle
     const id = createHash('sha256')
       .update(`sync ${subtitle.id} ${reference.id}`)
@@ -150,16 +148,21 @@ export function saveDelay(query: SubtitleQuery, delay: number) {
 }
 
 /** The answer to a player's `legendas`: with `delay`, saves it for the file
- * (null when it cannot: no hash, or not a delay); otherwise the list `list`
- * gives and the delay saved for the file, when the player read its hash. */
-export async function subtitleAnswer<T extends object>(
+ * (null when it cannot: no hash, or not a delay); otherwise the subtitles
+ * `list` gives, aligned, and the delay saved for the file, when the player
+ * read its hash. */
+export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
   query: SubtitleQuery,
   delay: unknown,
   list: () => Promise<T>,
-): Promise<T | { delay: number } | (T & { delay: number }) | null> {
+) {
   if (delay !== undefined)
-    return saveDelay(query, delay as number) ? { delay: delay as number } : null
+    return saveDelay(query, delay as number) ? { delay } : null
   const saved = fileDelay(query)
-  const listed = await list()
-  return saved === null ? listed : { ...listed, delay: saved }
+  const found = await list()
+  const answer = {
+    ...found,
+    subtitles: await syncedSubtitles(query, found.subtitles),
+  }
+  return saved === null ? answer : { ...answer, delay: saved }
 }

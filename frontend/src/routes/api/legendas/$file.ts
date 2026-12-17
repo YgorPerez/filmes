@@ -8,8 +8,8 @@ async function serve({ params }: { params: { file: string } }) {
     import('../../../../server/subtitles/sync'),
     import('../../../../server/subtitles/translate'),
   ])
-  // A translation (#1944) is made, and an aligned subtitle (#1943) aligned,
-  // on its first download.
+  // A translation (#1944) is made on its first download; a subtitle found
+  // by the title, aligned on its first (#1943).
   const vtt = id
     ? ((await translatedFile(id)) ?? (await servedSubtitle(id)))
     : null

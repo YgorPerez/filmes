@@ -14,7 +14,6 @@ import {
   type Subtitle,
   type SubtitleQuery,
 } from './index'
-import { syncedSubtitles } from './sync'
 import { deeplTarget, deeplTranslate, deeplUsage, QuotaExceeded } from './deepl'
 
 /** A subtitle as the players get it, a translation too. `note` goes beside
@@ -206,8 +205,7 @@ export async function subtitlesWithTranslation(
   key: () => Promise<string | null>,
   now = Date.now(),
 ): Promise<TranslatedSubtitles> {
-  // Found only by the title, a subtitle comes aligned to the file (#1943).
-  const found = await syncedSubtitles(query, language)
+  const found = await findSubtitles(query, language)
   const target = deeplTarget(language)
   if (found.length || !target) return { subtitles: found }
   const english = await findSubtitles(query, SOURCE_LANGUAGE)

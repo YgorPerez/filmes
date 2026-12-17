@@ -2135,9 +2135,10 @@ async function subtitlesPlayback(
   return translatedSubtitles(engine, wanted, request.household, body)
 }
 
-/** The subtitles and, with the Casa's DeepL key, a translation (#1944). The
- * key is read only after the playback was allowed, and never sent back. With
- * `delay`, the body saves the file's delay instead (#1943). */
+/** The subtitles and, with the Casa's DeepL key, a translation (#1944),
+ * the ones found by the title aligned, with the file's delay (#1943); with
+ * `delay` in the body, saves it instead. The key is read only after the
+ * playback was allowed, and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
