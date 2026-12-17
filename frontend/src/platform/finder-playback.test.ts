@@ -770,9 +770,8 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   expect((await resolve()).status).toBe(422)
 })
 
-test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads, by its hash, for whoever may play it (#1942)', async () => {
-  const { post } = personalPlayback(useFixture())
-  forgetSubtitles()
+// OpenSubtitles answers from its recordings; returns the paths it was asked.
+function recordedSubtitles(): string[] {
   const asked: string[] = []
   vi.stubGlobal('fetch', async (input: string) => {
     asked.push(new URL(input).pathname)
@@ -789,6 +788,13 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
+  return asked
+}
+
+test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads, by its hash, for whoever may play it (#1942)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const asked = recordedSubtitles()
   const request = {
     household: playback.household,
     film: 'tt9000102',
