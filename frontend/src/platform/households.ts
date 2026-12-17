@@ -11,6 +11,7 @@ import {
   withLocalReading,
 } from '../../server/subtitles/local'
 import { checkOpenSubtitlesLogin } from '../../server/subtitles/opensubtitles-com'
+import { moreLanguages } from '../../server/subtitles'
 import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
@@ -2254,8 +2255,10 @@ async function translatedSubtitles(
         return read.exitCode === 0 ? read.output : null
       }
     : undefined
-  const answer = await subtitleAnswer(wanted.query, body.delay, () =>
-    subtitlesWithTranslation(
+  const fallbacks = body.subtitleFallbacks
+  if (fallbacks !== undefined && (!Array.isArray(fallbacks) || fallbacks.length >= AUDIO_LANGUAGES.length || !fallbacks.every(l=>AUDIO_LANGUAGES.includes(l)) || new Set([wanted.language,...fallbacks]).size!==fallbacks.length+1)) return invalid()
+  const answer = await subtitleAnswer(wanted.query, body.delay, async () => {
+    const found = await subtitlesWithTranslation(
       wanted.query,
       wanted.language,
       household,
@@ -2263,8 +2266,12 @@ async function translatedSubtitles(
       Date.now(),
       login,
       own ? [own] : [],
-    ),
-  )
+    )
+    if (!fallbacks) return found
+    const more = await moreLanguages(wanted.query,wanted.language,fallbacks,login)
+    const ids = new Set(found.subtitles.map(s=>s.id))
+    return {...found, subtitles:[...found.subtitles,...more.filter(s=>!ids.has(s.id))]}
+  })
   if (!answer) return invalid()
   return response(withLocalReading(wanted.query, wanted.language, answer))
 }

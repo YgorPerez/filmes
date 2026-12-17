@@ -97,6 +97,7 @@ const hosts = (asked: Asked[]) => asked.map((a) => a.url.host)
 test('with no pt-BR on v3, OpenSubtitles.com answers: the file matched by its hash first, then pt-BR before pt', async () => {
   const asked = stub()
   const found = await findSubtitles(LEON, 'pt-BR')
+  expect(found[0]).toMatchObject({provider:'OpenSubtitles',release:'Leon.1994.1080p.BluRay.x264',hearingImpaired:false})
 
   expect(found.map((s) => [s.match, s.language])).toEqual([
     ['hash', 'pt-BR'],
@@ -180,6 +181,7 @@ test('without a Casa login the download goes on the app key alone', async () => 
 test('with none on OpenSubtitles.com, Subdl answers, pt-BR first, and its ZIP in Windows-1252 becomes WebVTT', async () => {
   const asked = stub()
   const found = await findSubtitles(GOODFELLAS, 'pt-BR')
+  expect(found[0]).toMatchObject({provider:'Subdl',release:'Goodfellas.1990.REMASTERED.1080p.BluRay',hearingImpaired:false})
 
   expect(found.map((s) => s.language)).toEqual(['pt-BR', 'pt'])
   expect(hosts(asked)).toEqual([
@@ -201,6 +203,7 @@ test('with none on OpenSubtitles.com, Subdl answers, pt-BR first, and its ZIP in
 test('with none on Subdl either, SubSource answers by the season: the episode named first, its file taken out of the season pack', async () => {
   const asked = stub()
   const found = await findSubtitles(BREAKING_BAD, 'pt-BR')
+  expect(found[0]).toMatchObject({provider:'SubSource',release:'Breaking.Bad.S02E03.720p.BluRay',hearingImpaired:false})
 
   expect(found).toHaveLength(2)
   expect(found.every((s) => s.language === 'pt-BR')).toBe(true)

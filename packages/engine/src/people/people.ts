@@ -539,6 +539,7 @@ const AUDIO_PROFILE_KEYS = [
   ['preferred_audio_language', 'preferredAudioLanguage'],
   ['fallback_audio_language', 'fallbackAudioLanguage'],
   ['subtitle_language', 'subtitleLanguage'],
+  ['subtitle_fallbacks', 'subtitleFallbacks'],
   ['autoplay', 'autoplay'],
   ['auto_skip', 'autoSkip'],
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],

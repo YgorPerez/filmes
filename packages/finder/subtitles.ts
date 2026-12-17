@@ -18,6 +18,7 @@ export type SubtitleWish = {
   /** The audio playing, when the player knows it. */
   audio?: string | null
   subtitleLanguage: string
+  subtitleFallbacks?: readonly string[]
   /** The profile's default: subtitles only when the audio is in another
    * language. Off, the profile asks for them always. */
   onlyWhenAudioDiffers: boolean
@@ -38,14 +39,17 @@ const base = (tag: string) => tag.toLowerCase().split('-')[0]
  * file's hash > external by the title's IMDb id > translated. */
 export function chooseSubtitle(
   candidates: readonly SubtitleCandidate[],
-  { audio, subtitleLanguage, onlyWhenAudioDiffers }: SubtitleWish,
+  { audio, subtitleLanguage, subtitleFallbacks = [], onlyWhenAudioDiffers }: SubtitleWish,
 ): number | null {
-  const wanted = base(subtitleLanguage)
+  const primary = base(subtitleLanguage)
+  const dubbed = Boolean(audio) && base(audio!) === primary
+  const wanted = dubbed && onlyWhenAudioDiffers ? primary :
+    [subtitleLanguage,...subtitleFallbacks].map(base).find(code=>candidates.some(track=>base(track.language)===code))
+  if (!wanted) return null
   const inLanguage = candidates
     .map((candidate, index) => ({ candidate, index }))
     .filter(({ candidate }) => base(candidate.language) === wanted)
   const forced = inLanguage.find(({ candidate }) => candidate.forced)
-  const dubbed = Boolean(audio) && base(audio!) === wanted
   if (dubbed && onlyWhenAudioDiffers) return forced?.index ?? null
   const full = inLanguage
     .filter(({ candidate }) => !candidate.forced)
@@ -60,6 +64,9 @@ export function chooseSubtitle(
 /** An external subtitle as the server lists it. */
 export type ExternalSubtitle = {
   id: string
+  provider?:string
+  release?:string
+  hearingImpaired?:boolean
   url: string
   language: string
   /** `translated`: the server translated an English one (#1944). */

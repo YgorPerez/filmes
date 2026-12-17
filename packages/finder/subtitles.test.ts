@@ -193,3 +193,12 @@ void test('a translated subtitle says so, and an English one says when translati
     'Legenda do título',
   )
 })
+
+void test('language priority beats match quality and only listed languages start automatically', () => {
+ const choices: SubtitleCandidate[]=[{language:'en',origin:'embedded'},{language:'es',origin:'imdb'}]
+ const profile={...wish,subtitleFallbacks:['es','en']}
+ assert.equal(chooseSubtitle(choices,profile),1)
+ assert.equal(chooseSubtitle([...choices,pt('translated')], profile),2)
+ assert.equal(chooseSubtitle(choices,{...profile,audio:'pt'}),null)
+ assert.equal(chooseSubtitle(choices,{...profile,subtitleFallbacks:['fr']}),null)
+})

@@ -64,6 +64,7 @@ test('the file matched by its hash comes first, then by the title, only in the l
     ['imdb', 'pt-BR'],
     ['imdb', 'pt-BR'],
     ['imdb', 'pt-BR'],
+    ['imdb', 'pt-BR'],
   ])
   expect(found[0]!.url).toBe(`/api/legendas/${found[0]!.id}.vtt`)
   expect(await findSubtitles(film, 'en')).toHaveLength(2)
@@ -110,4 +111,17 @@ test('SubRip becomes WebVTT: dots in the times, no cue numbers, no font tags nor
   )
   expect(toVtt('WEBVTT\n\n00:01.000 --> 00:02.000\nx\n')).toMatch(/^WEBVTT/)
   expect(toVtt('not a subtitle')).toBeNull()
+})
+
+test('ten subtitles per language across matches keep the release and accessibility metadata', async () => {
+  const subtitles = Array.from({ length: 14 }, (_, i) => ({
+    url: 'https://subs.test/' + i, lang: 'pob', m: i > 10 ? 'h' : 'i',
+    movieReleaseName: 'Film.' + i, hearingImpaired: i === 11,
+  }))
+  vi.stubGlobal('fetch', async () => Response.json({ subtitles }))
+  onTestFinished(() => {vi.unstubAllGlobals()})
+  const found = await findSubtitles(film, 'pt-BR')
+  expect(found).toHaveLength(10)
+  expect(found[0]).toMatchObject({match:'hash', provider:'OpenSubtitles',release:'Film.11',hearingImpaired:true})
+  expect(found[9]).toMatchObject({match:'imdb',release:'Film.6'})
 })

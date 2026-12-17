@@ -102,6 +102,7 @@ test('a film with only English gets a pt-BR "traduzida" track whose timings are 
     ['imdb', 'en', 'em inglês'],
   ])
   const [translated, english] = subtitles
+  expect(translated).toMatchObject({provider:'DeepL', release: english!.release, hearingImpaired: false})
   expect(translated!.url).toBe(`/api/legendas/${translated!.id}.vtt`)
 
   const vtt = await translatedFile(translated!.id)
