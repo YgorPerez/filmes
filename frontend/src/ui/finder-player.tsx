@@ -70,11 +70,13 @@ import {
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
+  PlayingFacts,
   type PanelGroup,
+  type PlayingFact,
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
-import { playingSource } from '@filmes/finder/source-details'
+import { playingDetails, playingSource } from '@filmes/finder/source-details'
 import { Icon, InlineIcon } from './ds/icons'
 import { OverPicture } from './finder-skip'
 import { appearanceRow } from './finder-player-appearance'
@@ -479,7 +481,6 @@ function Panel({
   const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
-  const { details } = props
   if (kind === 'options')
     return (
       <PlayerMenu
@@ -508,23 +509,91 @@ function Panel({
             chosen={tracks[1]!.value}
           />
         ) : (
-          kind === 'details' &&
-          details && (
-            <FilmFacts
-              title={details.title}
-              episode={episodeLine(props)}
-              facts={[
-                details.year,
-                details.duration,
-                ...(details.genres ?? []),
-              ]}
-              synopsis={details.synopsis}
+          kind === 'details' && (
+            <DetailsBody
+              {...props}
+              playing={playingFacts(
+                props.source,
+                tracks,
+                player.subtitleDelay.value,
+              )}
             />
           )
         )
       }
     />
   )
+}
+
+/** Detalhes (#2055): the film, then what is playing. */
+function DetailsBody({
+  details,
+  episode,
+  playing,
+}: Pick<Props, 'details' | 'episode'> & { playing: PlayingFact[] }) {
+  return (
+    <div className="flex flex-col gap-6">
+      {details && (
+        <FilmFacts
+          title={details.title}
+          episode={episodeLine({ details, episode })}
+          facts={[details.year, details.duration, ...(details.genres ?? [])]}
+          ageRating={details.ageRating}
+          ratings={ratingsOf(details)}
+          synopsis={details.synopsis}
+          directors={details.directors}
+          cast={details.cast}
+        />
+      )}
+      <PlayingFacts facts={playing} />
+    </div>
+  )
+}
+
+function ratingsOf({
+  score,
+  imdbRating,
+}: NonNullable<Props['details']>): string[] {
+  return [
+    score && (score.predicted ? 'Nota prevista ' : 'Sua nota ') + score.text,
+    imdbRating &&
+      'IMDb ' +
+        imdbRating.toLocaleString('pt-BR', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }),
+  ].filter((rating): rating is string => Boolean(rating))
+}
+
+/** The source, audio and subtitle in play, named as Opções › Fonte and Áudio
+ * e legendas name them. Without the browser's audio tracks, the audio is what
+ * the source says it carries. */
+function playingFacts(
+  source: Source,
+  [audio, subtitles]: PanelGroup[],
+  delay: number,
+): PlayingFact[] {
+  const playing = playingDetails(source)
+  const subtitle = subtitles.choices.find((c) => c.value === subtitles.value)
+  return [
+    {
+      label: 'Fonte',
+      value: playing.picture,
+      notes: [playing.provider, playing.release],
+    },
+    {
+      label: 'Áudio',
+      value: chosen(audio) ?? playing.audio ?? 'Faixa do arquivo',
+    },
+    {
+      label: 'Legenda',
+      value: subtitle?.label ?? 'Sem legendas',
+      notes: [
+        subtitle?.note,
+        delay !== 0 && subtitle && 'Atraso de ' + delayLabel(delay),
+      ],
+    },
+  ]
 }
 
 /** Under the audio and subtitles: the automatic sync of the chosen subtitle,
