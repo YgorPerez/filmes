@@ -219,7 +219,7 @@ test('A failing or throttled addon leaves the others; only all failing fails the
   })
 })
 
-test('Two addons listing one torrent make one source, with the higher seed count', async () => {
+test('Two addons listing one torrent make one source, with the higher seed count and both names', async () => {
   const hash = 'a'.repeat(40)
   stub({
     torrentio: () =>
@@ -251,6 +251,8 @@ test('Two addons listing one torrent make one source, with the higher seed count
         resolution: 1080,
         seeds: 40,
         audio: ['en', 'pt-BR'],
+        addons: ['torrentio', 'brazuca'],
+        release: 'X',
         filename: undefined,
         index: undefined,
       },

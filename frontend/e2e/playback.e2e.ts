@@ -221,6 +221,93 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
   await snap(page, info, 'switched', video.locator('..'))
 })
 
+/** What the addons say of the fixture's two sources, as the server reads it
+ * from their release names (#2046). */
+const SOURCE_DETAILS = [
+  {
+    next: 1,
+    resolution: 1080,
+    release: 'Interestelar.2014.1080p.BluRay.5.1.x264.DUAL-WWW.BLUDV.COM.mkv',
+    codec: 'H.264',
+    size: 2_995_739_771,
+    audio: ['pt-BR', 'en'],
+    channels: '5.1',
+    seeds: 31,
+    addons: ['torrentio'],
+    site: 'Comando',
+  },
+  {
+    next: 2,
+    resolution: 2160,
+    release:
+      'Interstellar.2014.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-KC',
+    codec: 'HEVC',
+    hdr: ['DV', 'HDR10'],
+    size: 95_100_000_000,
+    audio: ['en', 'pt-BR'],
+    channels: '7.1',
+    seeds: 24,
+    addons: ['torrentio', 'mediafusion'],
+  },
+]
+
+/** The fixture's sources, described as the addons' would be. */
+async function describedSources(page: Page) {
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { sources?: number[] }
+    const sourceDetails = json.sources?.map((n) => SOURCE_DETAILS[n - 1])
+    await route.fulfill({ response, json: { ...json, sourceDetails } })
+  })
+}
+
+/** Opções › Fonte, its resolution groups in order, and their radios. */
+async function sourceGroups(page: Page) {
+  const panel = await openSources(page)
+  const groups = panel.getByRole('group')
+  await expect(groups.nth(0)).toHaveAccessibleName('4K')
+  await expect(groups.nth(1)).toHaveAccessibleName('1080p')
+  return {
+    panel,
+    best: groups.nth(1).getByRole('radio'),
+    uhd: groups.nth(0).getByRole('radio'),
+  }
+}
+
+test('Opções › Fonte groups the sources by resolution and says what each one is', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await describedSources(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+  })
+  const { panel, best, uhd } = await sourceGroups(page)
+  await snap(page, info, 'sources', video.locator('..'))
+  await expect(best).toBeChecked()
+  await expect(best).toHaveAccessibleName(
+    /^H\.264 2,8 GB PT-BR · EN 5\.1 31 seeds Torrentio · Comando.*recomendada · em reprodução$/,
+  )
+  await expect(panel.getByText(SOURCE_DETAILS[0].release)).toBeVisible()
+  await expect(uhd).toHaveAccessibleName(
+    /^HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 24 seeds Torrentio \+ MediaFusion/,
+  )
+  await uhd.click()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await expect((await sourceGroups(page)).uhd).toBeChecked()
+})
+
 /** Holds the next source lookup until the returned function lets it go. */
 async function holdResolver(page: Page) {
   let answer = () => {}
@@ -361,7 +448,7 @@ async function walkOptions(
   await opener.click()
   const menu = page.getByRole('dialog', { name: 'Opções' })
   await expect(menu.getByRole('button', { name: /^Fonte/ })).toContainText(
-    'Fonte 1',
+    '48p',
   )
   const speed = menu.getByRole('button', { name: /^Velocidade/ })
   await expect(speed).toContainText('Normal')

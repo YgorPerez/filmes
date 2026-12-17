@@ -72,6 +72,8 @@ import {
   type PanelGroup,
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
+import { SourceList } from './finder-player-sources'
+import { playingSource } from '@filmes/finder/source-details'
 import { Icon, InlineIcon } from './ds/icons'
 import { OverPicture } from './finder-skip'
 
@@ -295,20 +297,6 @@ function useSubtitleGroup(
   }
 }
 
-function sourceGroup(source: Source, player: PlayerControls): PanelGroup {
-  return {
-    label: 'Fonte',
-    value: String(source.next),
-    choices: source.sources.map((n) => ({
-      value: String(n),
-      label: 'Fonte ' + n,
-      note: n === source.next ? 'em reprodução' : undefined,
-    })),
-    empty: 'Só esta fonte.',
-    choose: (value) => void player.play(Number(value) - 1),
-  }
-}
-
 function qualityGroup(player: PlayerControls): PanelGroup {
   return {
     label: 'Qualidade',
@@ -346,15 +334,30 @@ const PANEL_TITLES = {
 const chosen = (group: PanelGroup) =>
   group.choices.find((choice) => choice.value === group.value)?.label
 
+/** Opções › Fonte (#2046): the sources by resolution, with what each is. */
+function sourceRow(source: Source, player: PlayerControls): MenuRow {
+  return {
+    label: 'Fonte',
+    value: playingSource(source),
+    page: (
+      <SourceList
+        source={source}
+        disabled={player.pending}
+        choose={(next) => void player.play(next - 1)}
+      />
+    ),
+  }
+}
+
 /** Opções (#2043): a row per submenu, each with its current value, then
  * Janela flutuante and Transmitir, which act at once. */
 function optionRows(
-  source: PanelGroup,
+  source: MenuRow,
   speed: PanelGroup,
   quality: PanelGroup,
 ): MenuRow[] {
   return [
-    { label: 'Fonte', value: chosen(source), list: source },
+    source,
     {
       label: 'Velocidade',
       value: chosen(speed),
@@ -422,7 +425,7 @@ function Panel({
       <PlayerMenu
         title="Opções"
         rows={optionRows(
-          sourceGroup(props.source, player),
+          sourceRow(props.source, player),
           speed,
           qualityGroup(player),
         )}
