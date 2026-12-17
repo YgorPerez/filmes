@@ -1223,9 +1223,11 @@ export const tvPosition = Effect.fnUntraced(function* (
     if (index < 0) return yield* invalid()
     const prior = saved[index]
     const same = prior?.household === h.slug && prior.episode === episode
-    // A title she removed from Continuar assistindo still resumes here, on
-    // the TV and the APK (#1973); only the web film page starts it over.
-    const start = same ? prior.position : 0
+    // A title she removed from Continuar assistindo still resumes on the TV,
+    // the APK and a shared Finder (#1973); her signed-in browser, whose film
+    // page no longer offers "Continuar de", starts it over (#2030).
+    const over = prior?.dismissed && !groupAccess(access)
+    const start = same && !over ? prior.position : 0
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
     const follows = saved.every(

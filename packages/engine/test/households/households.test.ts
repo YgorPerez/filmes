@@ -1271,18 +1271,20 @@ test("Remover on the web is the TV's: her signed-in removal drops the title from
   await refuses(f.run(dismissPlayback(casa, 'iara', film), {}, AS_BRUNO))
   await f.ok(dismissPlayback(casa, 'bruno', film), {}, AS_BRUNO)
   const tv = (await f.ok(tvShelves(token, 'bruno'))).unfinished
-  const web = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
+  const row = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
   expect(tv.find((t) => t.id === film)).toMatchObject({ dismissed: true })
-  expect(web.find((t) => t.id === film)).toMatchObject({ dismissed: true })
+  expect(row.find((t) => t.id === film)).toMatchObject({ dismissed: true })
   const saved = await f.ok(playbackPositions(film), {}, AS_BRUNO)
   expect(saved).toMatchObject({
     [film]: { dismissed: true, position: 2_400_000 },
   })
   // Removed, no poster shows how far she got.
   expect(saved[film]?.fraction).toBeUndefined()
-  // The TV and the APK resume it as before (#1973); only the web page starts over.
+  // The TV and the APK resume it as before (#1973); only her signed-in browser starts over.
   const read = await f.ok(tvPosition(token, ['bruno'], film), {}, AS_BRUNO)
   expect(read).toMatchObject({ position: 2_400_000, revisions: [1] })
+  const web = await f.ok(tvPosition(casa, ['bruno'], film), {}, AS_BRUNO)
+  expect(web).toMatchObject({ position: 0, revisions: [1] })
   await f.ok(play(60_000, 1))
   const back = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
   expect(back.find((t) => t.id === film)?.dismissed).toBeUndefined()
