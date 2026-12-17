@@ -182,4 +182,4 @@ As decisões do Dono (e as do agente que ele aceitou) sobre o comportamento do m
 - `docs/decisions/tv-series.md`: Série de TV, Episódios, Progresso, imports de séries, página da série, Sessão de séries.
 - `docs/decisions/households.md`: Casa, Padrões da Casa, Serviços, Coleção, Lista da Casa, Satisfação e Progresso da Casa, Chegou.
 - `docs/decisions/app.md`: nome Finder, barra e abas, navegação, `/entrar`, instalar o app, Avisos (push, Lembrete, Convite).
-- `docs/decisions/finder-tv.md`: Finder TV, API da TV, Perfil de reprodução, debrid, Stremio.
+- `docs/decisions/finder-tv.md`: Finder TV, API da TV, Perfil de reprodução, Avatar, debrid, Stremio.

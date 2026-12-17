@@ -369,7 +369,7 @@ function FinderRow({
 
 type BarViewer = {
   name: string
-  avatar?: { initial: string; color?: number }
+  avatar?: { initial: string; color?: number; id?: string }
 }
 
 /** Whether a click leaves the menu: outside it, or on a choice in it. */
@@ -415,6 +415,7 @@ function MenuFace({ viewers }: { viewers: readonly BarViewer[] }) {
             name: viewer.name,
             initial: viewer.avatar?.initial ?? viewer.name.slice(0, 1),
             color: viewer.avatar?.color ?? 1,
+            ...(viewer.avatar?.id && { id: viewer.avatar.id }),
           }}
         />
       ))}

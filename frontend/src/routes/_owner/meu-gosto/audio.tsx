@@ -1,8 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readAudioProfile } from '#/content/people'
 import type { PlaybackProfile, PlaybackProfileJson } from '@filmes/engine'
-import { audioProfileSubmit } from '#/content/people-mutations'
-import { AUDIO_PROFILE_ACTION, personPath } from '#/content/paths'
+import { audioProfileSubmit, avatarSubmit } from '#/content/people-mutations'
+import {
+  AUDIO_PROFILE_ACTION,
+  AVATAR_ACTION,
+  personPath,
+} from '#/content/paths'
+import { AvatarGallery } from '#/ui/ds/avatar-gallery'
 import { Alert, PlainNotice } from '#/ui/ds/notice'
 import { buttonClass } from '#/ui/ds/button-class'
 import { Screen } from '#/ui/ds/page-head'
@@ -21,7 +26,9 @@ export const Route = createFileRoute('/_owner/meu-gosto/audio')({
         ? search.pessoa
         : undefined,
     feito:
-      search.feito === 'pin' || search.feito === 'removido'
+      search.feito === 'pin' ||
+      search.feito === 'removido' ||
+      search.feito === 'avatar'
         ? search.feito
         : search.feito === 'salvo'
           ? ('salvo' as const)
@@ -89,6 +96,7 @@ function AudioProfilePage({
       {refusal && (
         <Alert>Não deu para salvar. Confira as opções e tente de novo.</Alert>
       )}
+      <AvatarSection profile={profile} />
       <ValidatedForm
         submit={audioProfileSubmit}
         values={{ pessoa: profile.person }}
@@ -110,6 +118,43 @@ function AudioProfilePage({
       </ValidatedForm>
       <PinSettings profile={profile} />
     </Screen>
+  )
+}
+
+/** Her Avatar (#1951): the picker on the phone, the TV and the web shows
+ * it in her initial's place. */
+function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
+  const { feito } = Route.useSearch()
+  return (
+    <Section
+      id="avatar"
+      title="Avatar"
+      lead="Aparece em “Quem está assistindo?” e no menu, no navegador, no celular e na TV."
+    >
+      {feito === 'avatar' && <PlainNotice>Avatar salvo.</PlainNotice>}
+      <ValidatedForm
+        submit={avatarSubmit}
+        values={{ pessoa: profile.person }}
+        key={profile.avatar ?? ''}
+        action={AVATAR_ACTION}
+        label="Avatar"
+        className="flex flex-col gap-4"
+      >
+        {(busy) => (
+          <>
+            <AvatarGallery
+              person={{
+                name: profile.name,
+                initial: profile.name.slice(0, 1).toUpperCase(),
+                color: 1,
+              }}
+              {...(profile.avatar && { current: profile.avatar })}
+            />
+            <Submit disabled={busy}>Salvar avatar</Submit>
+          </>
+        )}
+      </ValidatedForm>
+    </Section>
   )
 }
 

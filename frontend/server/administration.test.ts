@@ -365,6 +365,47 @@ test('Perfil on the device saves her playback preferences and PIN, and only hers
   expect(await locked.json()).toMatchObject({ saved: true, pin: true })
 })
 
+test('Perfil on the device chooses her Avatar from the gallery, and only one it lists (#1951)', async () => {
+  const { start, confirm, send } = await administrationDevices(useFixture())
+  const { code, proof } = await start('bruno')
+  expect((await confirm(code)).status).toBe(303)
+  const opened = (await (await send({ action: 'open', proof })).json()) as {
+    proof: string
+  }
+  expect(opened).not.toHaveProperty('avatar')
+  const odd = await send({
+    action: 'avatar',
+    person: 'bruno',
+    avatar: 'segredo',
+    proof: opened.proof,
+  })
+  // An id the gallery lacks ends the grant, as any malformed change.
+  expect(odd.status).not.toBe(200)
+  const second = await start('bruno')
+  expect((await confirm(second.code)).status).toBe(303)
+  const reopened = (await (
+    await send({ action: 'open', proof: second.proof })
+  ).json()) as { proof: string }
+  const chosen = (await (
+    await send({
+      action: 'avatar',
+      person: 'bruno',
+      avatar: 'anime/amber',
+      proof: reopened.proof,
+    })
+  ).json()) as { proof: string }
+  expect(chosen).toMatchObject({ saved: true, avatar: 'anime/amber' })
+  const cleared = await send({
+    action: 'avatar',
+    person: 'bruno',
+    avatar: null,
+    proof: chosen.proof,
+  })
+  const page = await cleared.json()
+  expect(page).toMatchObject({ saved: true })
+  expect(page).not.toHaveProperty('avatar')
+})
+
 test('Casa administration never changes a playback profile or PIN (#1952)', async () => {
   const { start, approve, send, tv } = await administrationDevices(useFixture())
   const casa = await start()
@@ -375,6 +416,7 @@ test('Casa administration never changes a playback profile or PIN (#1952)', asyn
   for (const action of [
     { action: 'playback', person: 'bruno', profile: {} },
     { action: 'pin', person: 'bruno', pin: '1234' },
+    { action: 'avatar', person: 'bruno', avatar: 'fox' },
   ])
     expect((await send({ ...action, proof: opened.proof })).status).toBe(403)
 })

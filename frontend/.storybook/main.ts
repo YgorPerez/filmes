@@ -3,6 +3,8 @@ import type { StorybookConfig } from '@storybook/react-vite'
 const config: StorybookConfig = {
   // Each story lives next to its piece, in `src/ui/ds/` (ADR 0008).
   stories: ['../src/ui/ds/**/*.stories.tsx'],
+  // The Avatar gallery (#1951) at the address the app serves it.
+  staticDirs: [{ from: '../src/ui/avatars', to: '/avatares' }],
   framework: {
     name: '@storybook/react-vite',
     // The app's `vite.config.ts` builds TanStack Start and nitro, and

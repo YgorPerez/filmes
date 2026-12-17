@@ -315,6 +315,10 @@ export const audioProfileInput = input({
 })
 export type AudioProfileInput = ReturnType<typeof audioProfileInput.read>
 
+/** Her Avatar under Perfil (#1951): a gallery id, or empty for her initial. */
+export const avatarInput = input({ person: 'pessoa', avatar: 'avatar' })
+export type AvatarInput = ReturnType<typeof avatarInput.read>
+
 // The day of a watch as its forms write it (#923): dd/mm/aaaa, whatever the browser's language, not the browser's own date
 // field. Shared by the pages and the server, so nothing here imports the engine.
 

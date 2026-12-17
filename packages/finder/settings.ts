@@ -4,7 +4,7 @@ export const SETTINGS = {
   menu: 'Configurações',
   profile: {
     title: 'Perfil',
-    lead: 'Áudio, legendas, próximo episódio e PIN deste perfil.',
+    lead: 'Avatar, áudio, legendas, próximo episódio e PIN deste perfil.',
   },
   device: {
     title: 'Conta e aparelho',

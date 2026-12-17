@@ -53,6 +53,7 @@ import {
   choiceSettingsSet,
   audioProfile,
   audioProfileSet,
+  avatarSet,
   type PlaybackProfileJson,
   previewLinkWeight,
   type ChoiceSettingsJson,
@@ -99,7 +100,8 @@ import {
   REWATCH_TEXT,
 } from '@filmes/engine'
 import { audioProfilePathOf } from '#/content/paths'
-import { type AudioProfileInput } from '#/content/form-fields'
+import { type AudioProfileInput, type AvatarInput } from '#/content/form-fields'
+import { avatarOf } from '@filmes/finder/avatars'
 import type {
   PersonActionInput,
   PersonActionCommand,
@@ -1944,6 +1946,32 @@ export const serveAudioProfile = async (request: {
   )
   const path = audioProfilePathOf(person === poster.person ? undefined : person)
   if (saved.exitCode === 0) return destination(`${path}?feito=salvo`)
+  if (saved.output.error.code === 'invalid_usage')
+    return destination(`${path}?erro=invalido`)
+  logEngineError(saved)
+  return destination(`${path}?erro=${failureOf(saved)}`)
+}
+
+/** Chooses her Avatar, or the one of a Pessoa she keeps (#1951); an id
+ * the gallery does not list is refused, and empty gives the initial back. */
+export const serveAvatarChoice = async (request: {
+  http: Request
+  headers: Headers
+  data: AvatarInput
+}) => {
+  const { owner, origin } = await identity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const { person: target, avatar: chosen = '' } = request.data
+  const person = target || poster.person
+  const path = audioProfilePathOf(person === poster.person ? undefined : person)
+  const avatar = chosen === '' ? null : (avatarOf(chosen)?.id ?? undefined)
+  if (avatar === undefined) return destination(`${path}?erro=invalido`)
+  const saved = await appEngine().run(
+    avatarSet({ author: ownerAuthor(poster), person, avatar }),
+    { owner: poster.person },
+  )
+  if (saved.exitCode === 0) return destination(`${path}?feito=avatar`)
   if (saved.output.error.code === 'invalid_usage')
     return destination(`${path}?erro=invalido`)
   logEngineError(saved)

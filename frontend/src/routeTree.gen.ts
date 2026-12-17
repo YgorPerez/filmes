@@ -29,6 +29,7 @@ import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamento
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
+import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
 import { Route as CartaoComoFoiDotjpgRouteImport } from './routes/cartao/como-foi[.]jpg'
@@ -216,6 +217,11 @@ const OwnerVoceRoute = OwnerVoceRouteImport.update({
   id: '/voce',
   path: '/voce',
   getParentRoute: () => OwnerRoute,
+} as any)
+const AvataresSplatRoute = AvataresSplatRouteImport.update({
+  id: '/avatares/$',
+  path: '/avatares/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AvisosChaveRoute = AvisosChaveRouteImport.update({
   id: '/avisos/chave',
@@ -702,6 +708,7 @@ export interface FileRoutesByFullPath {
   '/operacoes': typeof OwnerOperacoesRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
+  '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
@@ -809,6 +816,7 @@ export interface FileRoutesByTo {
   '/operacoes': typeof OwnerOperacoesRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
+  '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
@@ -920,6 +928,7 @@ export interface FileRoutesById {
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
+  '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
@@ -1032,6 +1041,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/tv'
     | '/voce'
+    | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
@@ -1139,6 +1149,7 @@ export interface FileRouteTypes {
     | '/operacoes'
     | '/tv'
     | '/voce'
+    | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
@@ -1249,6 +1260,7 @@ export interface FileRouteTypes {
     | '/_owner/operacoes'
     | '/_owner/tv'
     | '/_owner/voce'
+    | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
@@ -1351,6 +1363,7 @@ export interface RootRouteChildren {
   ReivindicarRoute: typeof ReivindicarRoute
   SaudeRoute: typeof SaudeRoute
   TraktRoute: typeof TraktRoute
+  AvataresSplatRoute: typeof AvataresSplatRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
   CartaoComoFoiDotjpgRoute: typeof CartaoComoFoiDotjpgRoute
@@ -1537,6 +1550,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/voce'
       preLoaderRoute: typeof OwnerVoceRouteImport
       parentRoute: typeof OwnerRoute
+    }
+    '/avatares/$': {
+      id: '/avatares/$'
+      path: '/avatares/$'
+      fullPath: '/avatares/$'
+      preLoaderRoute: typeof AvataresSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/avisos/chave': {
       id: '/avisos/chave'
@@ -2298,6 +2318,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReivindicarRoute: ReivindicarRoute,
   SaudeRoute: SaudeRoute,
   TraktRoute: TraktRoute,
+  AvataresSplatRoute: AvataresSplatRoute,
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
   CartaoComoFoiDotjpgRoute: CartaoComoFoiDotjpgRoute,

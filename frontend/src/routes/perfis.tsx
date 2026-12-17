@@ -196,6 +196,7 @@ function Settings({ data, className }: { data: View; className: string }) {
       {ajustes === 'perfil' ? (
         <ProfileSettings
           name={chooser?.name}
+          {...(chooser && { avatar: chooser.avatar })}
           playback={chooser?.playbackProfile}
         />
       ) : (

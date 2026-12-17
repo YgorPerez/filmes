@@ -14,7 +14,11 @@ import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body, accent } from './cinema'
 import { Choice, Credential, label } from './access'
-import { PinSettings, PlaybackSettings } from './settings-screens'
+import {
+  AvatarSettings,
+  PinSettings,
+  PlaybackSettings,
+} from './settings-screens'
 
 type Command = Record<string, unknown>
 type Props = {
@@ -22,6 +26,8 @@ type Props = {
   id: string
   code: string
   personal?: string
+  /** The app's address, where the Avatars are (#1951). */
+  origin: string
   send: (
     command: Command,
   ) => Promise<AdminPage | AccountPage | { kind: 'login' }>
@@ -42,6 +48,7 @@ export function Manage({
   id,
   code,
   personal,
+  origin,
   send,
   exit,
   signedOut,
@@ -135,6 +142,13 @@ export function Manage({
       {data &&
         ('person' in data ? (
           <>
+            <AvatarSettings
+              person={data.person}
+              name={data.name}
+              {...(data.avatar && { avatar: data.avatar })}
+              origin={origin}
+              save={(command) => void change(command)}
+            />
             <PlaybackSettings
               key={JSON.stringify(data.playback)}
               person={data.person}

@@ -66,6 +66,7 @@ import {
   tvDebrid,
   householdTvs,
   tvProfiles,
+  avatarSet,
   setProfilePin,
   unlockProfile,
   tvPosition,
@@ -948,6 +949,18 @@ test('Finder TV: only Iara turns off autoplay and changes her audio and subtitle
   const { profiles } = await f.ok(tvProfiles(token))
   const audio = profiles.map((p) => p.playbackProfile)
   expect(audio).toEqual([defaults, iara, defaults])
+})
+
+test('Finder TV: the picker shows the Avatar Iara chose, and the initial for the others (#1951)', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  await asBruno(f, avatarSet({ person: 'iara', avatar: 'anime/amber' }))
+  const { profiles } = await f.ok(tvProfiles(token))
+  expect(profiles.map((p) => p.avatar.id)).toEqual([
+    undefined,
+    'anime/amber',
+    undefined,
+  ])
+  expect(profiles[1]?.avatar.initial).toBe('I')
 })
 
 test('Finder TV: profiles and shelves use current members only and reveal no personal evidence', async () => {

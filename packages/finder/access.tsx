@@ -13,18 +13,21 @@ import {
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import { CHILD_BADGE, childDescription, type Profile } from './client'
 import type { LastViewers } from './last-viewers'
+import { avatarImage } from './avatars'
 
-/** The person's picture where she chose one (#1951), else her initial on a
- * colour. */
-function ProfileAvatar({
+/** The person's Avatar where she chose one (#1951), the app's PNG from
+ * `origin`, else her initial on a colour. */
+export function ProfileAvatar({
   profile,
   size,
+  origin,
 }: {
   profile: Pick<Profile, 'name' | 'avatar'>
   size: number
+  origin: string
 }) {
   const round = { width: size, height: size, borderRadius: size / 2 }
-  const image = profile.avatar?.image
+  const image = avatarImage(profile.avatar?.id, 'png', origin)
   if (image)
     return (
       <Image
@@ -315,6 +318,7 @@ const CONTINUE = 'viewers/continue'
 export function Viewers({
   unlock,
   television,
+  origin,
   profiles,
   last,
   choose,
@@ -322,6 +326,8 @@ export function Viewers({
 }: {
   unlock: (person: string, pin: string) => Promise<void>
   television: boolean
+  /** The app's address, where the Avatars are (#1951). */
+  origin: string
   profiles: Profile[]
   last?: LastViewers
   choose: (viewers: Profile[], chooser: Profile) => void
@@ -389,7 +395,7 @@ export function Viewers({
             selected === undefined ? () => start([profile], profile) : toggle
           }
         >
-          <ProfileAvatar profile={profile} size={56} />
+          <ProfileAvatar profile={profile} size={56} origin={origin} />
           <Text numberOfLines={2} style={{ ...label, textAlign: 'center' }}>
             {profile.name}
             {profile.locked ? ' · PIN' : ''}

@@ -15,6 +15,7 @@ import { AppLink } from '#/ui/outside-shell'
 import { buttonClass } from '#/ui/ds/button-class'
 import { FINDER_MENU_ITEM } from '#/ui/ds/finder-home'
 import { useHydrated } from '#/ui/post-form'
+import { Avatar } from '#/ui/ds/avatar'
 
 export type SettingsArea = 'perfil' | 'aparelho'
 
@@ -57,9 +58,12 @@ export function SettingsMenu({
  * change them: she signs in with her Conta, in this same browser. */
 export function ProfileSettings({
   name,
+  avatar,
   playback,
 }: {
   name?: string
+  /** Her face on the picker: the Avatar she chose, or her initial (#1951). */
+  avatar?: { initial: string; color?: number; id?: string }
   playback?: PlaybackPreferences
 }) {
   return (
@@ -68,6 +72,17 @@ export function ProfileSettings({
         {SETTINGS.profile.title}
         {name ? ` · ${name}` : ''}
       </h2>
+      {name && avatar && (
+        <div className="flex items-center gap-4">
+          <Avatar
+            large
+            person={{ ...avatar, color: avatar.color ?? 1, name }}
+          />
+          <p className="text-body-m text-ink-2">
+            {avatar.id ? 'Avatar escolhido.' : 'Sem avatar: aparece a inicial.'}
+          </p>
+        </div>
+      )}
       {playback ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
           {PLAYBACK_CHOICES.map(([field, title, options]) => (
@@ -89,8 +104,8 @@ export function ProfileSettings({
         <p>Escolha um perfil para ver o áudio, as legendas e o PIN dele.</p>
       )}
       <p className="text-body-m text-ink-2">
-        Para mudar áudio, legendas, próximo episódio e PIN, entre com a sua
-        Conta. O acesso da Casa não muda o perfil de ninguém.
+        Para mudar avatar, áudio, legendas, próximo episódio e PIN, entre com a
+        sua Conta. O acesso da Casa não muda o perfil de ninguém.
       </p>
       <AppLink href="/meu-gosto/audio" data-reload className={secondary}>
         Mudar com a minha Conta

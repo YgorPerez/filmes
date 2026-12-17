@@ -47,6 +47,7 @@ import {
   readPersonBySlug,
   resolvePerson,
   ownerEmail,
+  AVATAR_ID,
 } from './people.ts'
 import {
   engineError,
@@ -371,6 +372,8 @@ export interface PlaybackProfileJson {
   readonly person: string
   readonly name: string
   readonly profile: PlaybackProfile
+  /** Her Avatar's id (#1951); absent while she keeps her initial. */
+  readonly avatar?: string
 }
 
 export interface PlaybackProfileInput {
@@ -400,7 +403,49 @@ export const audioProfile = (
       name: person.name,
       ...(hasPin && { protected: true }),
       profile: person.audioProfile ?? DEFAULT_AUDIO_PROFILE,
+      ...(person.avatar !== undefined && { avatar: person.avatar }),
     }
+  })
+
+export interface AvatarSetInput extends WrittenBy {
+  readonly person: string
+  /** The gallery's id (`fox`, `anime/amber`), or null for her initial. */
+  readonly avatar: string | null
+}
+
+/** Chooses her Avatar under Perfil (#1951), or gives her initial back with
+ * null. The engine checks the id's shape; the gallery knows which exist. */
+export const avatarSet = (
+  input: AvatarSetInput,
+): Effect.Effect<
+  {
+    readonly person: string
+    readonly avatar: string | null
+    readonly new: boolean
+  },
+  PersonWriteError,
+  PersonServices
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(input.person)
+    const avatar = input.avatar
+    if (
+      avatar !== null &&
+      (typeof avatar !== 'string' || !AVATAR_ID.test(avatar))
+    )
+      return yield* engineError(
+        'invalid_usage',
+        `avatar desconhecido: ${String(avatar)}`,
+      )
+    const result = { person: person.slug, avatar }
+    if ((person.avatar ?? null) === avatar) return { ...result, new: false }
+    yield* writePerson(input, `pessoa avatar ${person.slug}`, (db) =>
+      Effect.gen(function* () {
+        yield* yield* profileApproval
+        yield* savePersonAndSync(db, { ...person, avatar: avatar ?? undefined })
+      }),
+    )
+    return { ...result, new: true }
   })
 
 /** Saves the complete audio and subtitle profile for a Pessoa (#1811). */

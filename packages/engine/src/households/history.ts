@@ -450,6 +450,8 @@ function profileList(
       avatar: {
         initial: member.name.slice(0, 1).toUpperCase(),
         color: colors.get(member.slug),
+        // Her Avatar from the gallery (#1951); without it, the initial.
+        ...(member.avatar !== undefined && { id: member.avatar }),
       },
       // "Infantil" on the picker, and what the Finder shows her (#1957).
       ...childOf(member, today),

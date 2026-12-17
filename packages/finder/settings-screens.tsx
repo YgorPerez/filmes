@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { Alert, Text, View } from 'react-native'
-import { Choice, Credential, label } from './access'
+import { avatarGroups, avatarOf } from './avatars'
+import { Choice, Credential, label, ProfileAvatar } from './access'
 import { body, heading } from './cinema'
 import {
   MAX_QUALITIES,
@@ -19,20 +20,26 @@ const hint = { ...theme.text.bodyM, color: theme.color.fg2 }
  * (switching profile, from the shelves). */
 export function SettingsMenu({
   name,
+  avatar,
   profile,
   device,
   children,
 }: {
   name?: string
+  /** Her face over the menu (#1951): her Avatar, or her initial. */
+  avatar?: ReactNode
   profile: () => void
   device: () => void
   children?: ReactNode
 }) {
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
-        {name ?? SETTINGS.menu}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+        {avatar}
+        <Text accessibilityRole="header" style={{ ...heading, flexShrink: 1 }}>
+          {name ?? SETTINGS.menu}
+        </Text>
+      </View>
       {(
         [
           [SETTINGS.profile, profile],
@@ -102,6 +109,82 @@ export function PlaybackSettings({
           {changed ? 'Salvar preferências' : 'Preferências salvas'}
         </Text>
       </Choice>
+    </View>
+  )
+}
+
+/** Her Avatar (#1951): her initial first, then each group of the gallery.
+ * A tap (OK on the remote) saves it, as the other choices of a page do. */
+export function AvatarSettings({
+  person,
+  name,
+  avatar,
+  origin,
+  save,
+}: {
+  person: string
+  name: string
+  avatar?: string
+  /** The app's address, where the Avatars' PNGs are. */
+  origin: string
+  save: (command: {
+    action: 'avatar'
+    person: string
+    avatar: string | null
+  }) => void
+}) {
+  const current = avatarOf(avatar)?.id ?? null
+  const tile = (id: string | null, title: string, face: ReactNode) => (
+    <Choice
+      key={id ?? ''}
+      width={112}
+      selected={current === id}
+      accessibilityLabel={title + (current === id ? ', escolhido' : '')}
+      onPress={() =>
+        current !== id && save({ action: 'avatar', person, avatar: id })
+      }
+    >
+      {face}
+      <Text numberOfLines={1} style={{ ...hint, textAlign: 'center' }}>
+        {current === id ? '✓ ' : ''}
+        {title}
+      </Text>
+    </Choice>
+  )
+  return (
+    <View style={{ gap: 10 }}>
+      <Text accessibilityRole="header" style={label}>
+        Avatar
+      </Text>
+      <Text style={body}>
+        Aparece em “Quem está assistindo?” e no menu, no celular, na TV e no
+        navegador.
+      </Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {tile(
+          null,
+          'Só a inicial',
+          <ProfileAvatar profile={{ name }} size={72} origin={origin} />,
+        )}
+      </View>
+      {avatarGroups().map(({ group, title, avatars }) => (
+        <View key={group} style={{ gap: 8 }}>
+          <Text style={hint}>{title}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {avatars.map(({ id, name }) =>
+              tile(
+                id,
+                name,
+                <ProfileAvatar
+                  profile={{ name, avatar: { initial: '', id } }}
+                  size={72}
+                  origin={origin}
+                />,
+              ),
+            )}
+          </View>
+        </View>
+      ))}
     </View>
   )
 }

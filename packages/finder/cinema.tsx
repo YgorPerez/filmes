@@ -49,7 +49,13 @@ export function Brand() {
     />
   )
 }
-type Destination = { icon: string; name: string; go: () => void }
+/** `image`: her Avatar on the avatar menu's entry (#1951), in the icon's place. */
+type Destination = {
+  icon: string
+  name: string
+  go: () => void
+  image?: string | null
+}
 export function Navigation({
   items,
   current,
@@ -90,7 +96,7 @@ export function Navigation({
             }
       }
     >
-      {items.map(({ name, go, icon }) => {
+      {items.map(({ name, go, icon, image }) => {
         const here = current === icon
         const focus = active === icon
         const tint = focus ? color.fg : here ? accent : muted.color
@@ -139,10 +145,17 @@ export function Navigation({
                 }}
               />
             )}
-            <Image
-              source={asset(icon)}
-              style={{ height: 24, width: 24, tintColor: tint }}
-            />
+            {image ? (
+              <Image
+                source={{ uri: image }}
+                style={{ height: 24, width: 24, borderRadius: 12 }}
+              />
+            ) : (
+              <Image
+                source={asset(icon)}
+                style={{ height: 24, width: 24, tintColor: tint }}
+              />
+            )}
             {(!vertical || !current || active !== '') && (
               <Text
                 numberOfLines={1}
