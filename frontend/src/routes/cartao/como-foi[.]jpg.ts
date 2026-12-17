@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { quickReactionCard } from '#/content/paths'
 
 // The Como foi link's preview card (#1998, map #1993): `?filme=`, a film of the Catálogo, drawn as "Como foi <filme>?"
 // with its poster. The card is the film's alone, so its address carries neither the link's key nor the Presente:
@@ -10,13 +9,19 @@ export const Route = createFileRoute('/cartao/como-foi.jpg')({
     handlers: {
       GET: async ({ request }) => {
         const id = new URL(request.url).searchParams.get('filme') ?? ''
-        const [{ appQuickReactionCardFilm }, { cardResponse }, card, labels] =
-          await Promise.all([
-            import('#/platform/imports'),
-            import('#/platform/card-image'),
-            import('#/ui/ds/quick-reaction-card'),
-            import('#/ui/social-labels'),
-          ])
+        const [
+          { appQuickReactionCardFilm },
+          { cardResponse },
+          card,
+          labels,
+          { quickReactionCard },
+        ] = await Promise.all([
+          import('#/platform/imports'),
+          import('#/platform/card-image'),
+          import('#/ui/ds/quick-reaction-card'),
+          import('#/ui/social-labels'),
+          import('#/ui/quick-reaction-preview'),
+        ])
         const film = /^tt\d+$/u.test(id)
           ? await appQuickReactionCardFilm(id)
           : null

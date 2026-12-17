@@ -2,7 +2,6 @@ import { within } from './form-fields'
 import { IMPORT_REFUSALS, type ImportRefusal } from './gallery-search'
 import type { ReleasesRequest } from '@filmes/engine'
 import { redirect } from '@tanstack/react-router'
-import type { CardImage } from '#/ui/link-preview'
 
 // "Tenho um código" on `/participar` (#646): the Session's six characters, typed on a TV browser or a borrowed phone
 // instead of the long link, post to `/participar/codigo`, which sends her to the link. Shared by the page and the
@@ -712,23 +711,6 @@ export const pairwiseSearch = (search: Record<string, unknown>) => ({
 
 export const quickReactionPath = (session: string, person: string) =>
   `/como-foi/${encodeURIComponent(session)}/${encodeURIComponent(person)}`
-
-/** The Como foi link's preview card (#1998): the film alone, so the
- * image's address carries neither the link's key nor her name. */
-const quickReactionCardPath = (film: string) =>
-  `/cartao/como-foi.jpg?${new URLSearchParams({ filme: film })}`
-
-/** The Como foi card of `film` as its page's `og:image` names it, and
- * what it draws: the Catálogo's title and poster, whose hash is the `v`. */
-export const quickReactionCard = (film: {
-  id: string
-  title: string
-  poster: string | null
-}) =>
-  ({
-    path: quickReactionCardPath(film.id),
-    shows: { revision: 1, title: film.title, poster: film.poster },
-  }) satisfies CardImage
 
 /** The page with its key, where the answer goes back to. */
 export const quickReactionHome = (

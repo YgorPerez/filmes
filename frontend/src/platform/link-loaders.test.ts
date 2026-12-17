@@ -13,7 +13,7 @@ import { JOIN_CODE } from '#/ui/import-status'
 import { QUICK_REACTION } from '#/ui/social-labels'
 import { PARTICIPATION } from '#/ui/billboard-lines'
 import { cardVersion } from '#/ui/link-preview'
-import { quickReactionCard } from '#/content/paths'
+import { quickReactionCard } from '#/ui/quick-reaction-preview'
 
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,

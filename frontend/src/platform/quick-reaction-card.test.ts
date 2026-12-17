@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { Route as QuickReactionCard } from '#/routes/cartao/como-foi[.]jpg'
-import { quickReactionCard } from '#/content/paths'
-import { cardVersion } from '#/ui/link-preview'
+import {
+  quickReactionCard,
+  quickReactionMeta,
+} from '#/ui/quick-reaction-preview'
 
 // The Como foi link's preview card (#1998, map #1993): the route draws the film's card from the Catálogo, read with
 // no Conta and no key, and a film the Catálogo does not have, or an id that is not a film's, is a 404. The engine is
@@ -40,8 +42,17 @@ describe('the Como foi card', () => {
 
   it('draws the film’s card from the Catálogo, read once with no Conta, cached for a day when current', async () => {
     ran.length = 0
-    const v = cardVersion(quickReactionCard(FILM).shows)
-    const response = await get(`${base}?filme=tt9000100&v=${v}`)
+    // The address the page's `og:image` names, with its `v`.
+    const image = quickReactionMeta({
+      origin: 'https://f.example',
+      session: 's1',
+      person: 'iara',
+      film: FILM,
+    }).find((m) => 'property' in m && m.property === 'og:image')
+    expect(image && 'content' in image && image.content).toMatch(
+      /^https:\/\/f\.example\/cartao\/como-foi\.jpg\?filme=tt9000100&v=\w+$/u,
+    )
+    const response = await get(image && 'content' in image ? image.content : '')
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('image/jpeg')
     expect(response.headers.get('cache-control')).toBe('public, max-age=86400')

@@ -1,16 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import {
-  NOT_SEEN,
-  quickReactionCard,
-  quickReactionHome,
-  quickReactionPath,
-} from '#/content/paths'
+import { NOT_SEEN, quickReactionHome, quickReactionPath } from '#/content/paths'
 import { readQuickReaction } from '#/content/session-link'
 import { sessionLinkHeaders } from '#/content/paths'
 import { SiteFooter } from '#/ui/feed'
 import { QuickReaction } from '#/ui/operations'
 import { QUICK_REACTION } from '#/ui/social-labels'
-import { linkPreview } from '#/ui/link-preview'
+import { quickReactionMeta } from '#/ui/quick-reaction-preview'
 import { previewHead } from '#/ui/route-head'
 
 // The Como foi page (#581): one Presente's Nota in one tap, from the
@@ -45,12 +40,11 @@ export const Route = createFileRoute('/como-foi/$sessao/$pessoa/')({
       // opens, the root's default card names none.
       meta:
         view.state === 'film'
-          ? linkPreview({
+          ? quickReactionMeta({
               origin,
-              path: quickReactionPath(params.sessao, params.pessoa),
-              title: QUICK_REACTION.preview.title(view.film.title),
-              description: QUICK_REACTION.preview.description,
-              card: quickReactionCard(view.film),
+              session: params.sessao,
+              person: params.pessoa,
+              film: view.film,
             })
           : [],
     }
