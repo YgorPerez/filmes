@@ -26,15 +26,15 @@ export function ContinueRow({
   href: (film: HomeFilm) => string
   onRemove?: (film: HomeFilm) => Promise<boolean>
 }) {
-  const [removed, setRemoved] = useState<readonly string[]>([])
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const [failed, setFailed] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   // The removed card took the focus with it: the row's first card has it.
   useEffect(() => {
-    if (removed.length) wrap.current?.querySelector('a')?.focus()
+    if (removed.size) wrap.current?.querySelector('a')?.focus()
   }, [removed])
   const shown = unfinished.map((film) =>
-    removed.includes(film.id) ? { ...film, dismissed: true } : film,
+    removed.has(film.id) ? { ...film, dismissed: true } : film,
   )
   const [row] = homeRows<HomeFilm>({ shelves: [], unfinished: shown })
   if (!row) return null
@@ -42,7 +42,7 @@ export function ContinueRow({
     onRemove &&
     (async (film: HomeFilm) => {
       setFailed(false)
-      if (await onRemove(film)) setRemoved((ids) => [...ids, film.id])
+      if (await onRemove(film)) setRemoved((ids) => new Set(ids).add(film.id))
       else setFailed(true)
     })
   return (
@@ -130,9 +130,12 @@ function CardMenu({
             disabled={busy}
             onClick={async () => {
               setBusy(true)
-              await onRemove()
-              setBusy(false)
-              setOpen(false)
+              try {
+                await onRemove()
+              } finally {
+                setBusy(false)
+                setOpen(false)
+              }
             }}
             className={cx(MENU_ROW, 'w-full text-left')}
           >

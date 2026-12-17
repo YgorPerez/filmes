@@ -2682,6 +2682,24 @@ async function personalSource(
     episode: body.episode,
   })?.length
 }
+/** Remover de Continuar assistindo from her own browser (#2030): the
+ * APK's removal, so the TV's row drops the title too. Needs no source. */
+async function personalDismiss(
+  engine: Engine,
+  _token: null,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
+  const target = playbackTarget(body)
+  const { person } = body
+  if (!target || (person !== undefined && typeof person !== 'string'))
+    return invalid()
+  const { household, film } = target
+  const who = person ?? owner.person
+  const dismiss = dismissPlayback({ household }, who, film)
+  return result(await engine.run(dismiss, { owner: owner.person }))
+}
+
 /** What a signed-in browser asks for itself, as a device would. */
 const PERSONAL_PLAY: Readonly<
   Record<
@@ -2697,6 +2715,7 @@ const PERSONAL_PLAY: Readonly<
   transmitir: casting,
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
+  remover: personalDismiss,
 }
 
 async function personalPlayback(
@@ -2711,7 +2730,6 @@ async function personalPlayback(
     : undefined
   if (play) return play(engine, null, body, owner)
   const target = playbackTarget(body)
-  if (action === 'remover') return personalDismiss(engine, target, body, owner)
   if (!target || !(await personalSource(engine, owner, target, body)))
     return invalid()
   const { season, episode, viewers, day } = body
@@ -2721,22 +2739,6 @@ async function personalPlayback(
       ? watchEpisode(engine, body, owner, target)
       : personalWatch(engine, household, film, owner, viewers, day)
   return reportPosition(engine, { household }, body, owner)
-}
-
-/** Remover de Continuar assistindo from her own browser (#2030): the
- * APK's removal, so the TV's row drops the title too. Needs no source. */
-async function personalDismiss(
-  engine: Engine,
-  target: ReturnType<typeof playbackTarget>,
-  { person }: Record<string, unknown>,
-  owner: Owner,
-) {
-  if (!target || (person !== undefined && typeof person !== 'string'))
-    return invalid()
-  const { household, film } = target
-  const who = person ?? owner.person
-  const dismiss = dismissPlayback({ household }, who, film)
-  return result(await engine.run(dismiss, { owner: owner.person }))
 }
 
 const validCheckpoint = (id: unknown): id is string | undefined =>

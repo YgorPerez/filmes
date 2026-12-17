@@ -190,7 +190,7 @@ export function FilmPlayer({
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
   // Removed from Continuar assistindo (#2030), it plays from the start.
-  const [start, setStart] = useState(props.position)
+  const [removed, setRemoved] = useState(false)
   const { source } = player
   const markers = useAudioMarkers(props, source)
   const { profile } = props
@@ -232,14 +232,14 @@ export function FilmPlayer({
       <SourceActions
         fullWidth={fullWidth}
         player={player}
-        start={start}
+        start={removed ? 0 : props.position}
         episode={props.episode?.code}
         onRemove={
           props.shared || props.episode
             ? undefined
             : async () => {
                 const done = await removeFromContinue(props)
-                if (done) setStart(0)
+                setRemoved(done)
                 return done
               }
         }
@@ -254,57 +254,61 @@ export function FilmPlayer({
 }
 
 function SourceActions({
-  fullWidth,
   player,
-  start,
-  episode,
-  onRemove,
-}: {
-  fullWidth?: boolean
-  episode?: string
-  player: ReturnType<typeof usePlayer>
-  start: number
-  /** Remover de Continuar assistindo, true once it did (#2030). */
-  onRemove?: () => Promise<boolean>
-}) {
-  const { source, pending, failure, play } = player
-  const actions = useRef<HTMLDivElement>(null)
+  ...play
+}: PlayRowProps & { player: ReturnType<typeof usePlayer> }) {
+  const { source, pending, failure } = player
   return (
     <>
       {!source
         ? // While it looks, the player says the step (#1972).
-          !pending && (
-            <div
-              ref={actions}
-              className="flex w-full flex-wrap items-center gap-2"
-            >
-              <Button
-                className={fullWidth ? 'w-full max-w-88' : undefined}
-                onClick={() => void play(0)}
-              >
-                <InlineIcon name="play" className="size-[18px]" />
-                {start
-                  ? 'Continuar de ' + clockText(start)
-                  : episode
-                    ? 'Reproduzir ' + episode
-                    : 'Assistir filme'}
-              </Button>
-              {onRemove && (
-                <RemoveFromContinue
-                  resumes={start > 0}
-                  onRemove={onRemove}
-                  removed={() =>
-                    actions.current?.querySelector('button')?.focus()
-                  }
-                />
-              )}
-            </div>
-          )
+          !pending && <PlayRow {...play} play={() => void player.play(0)} />
         : failure?.mediaFailed && (
             <SourceChoices player={player} source={source} />
           )}
       {failure && <SourceFailure failure={failure} />}
     </>
+  )
+}
+
+type PlayRowProps = {
+  fullWidth?: boolean
+  episode?: string
+  start: number
+  /** Remover de Continuar assistindo, true once it did (#2030). */
+  onRemove?: () => Promise<boolean>
+}
+
+/** Play, from where she stopped when she did, and beside it the removal. */
+function PlayRow({
+  fullWidth,
+  episode,
+  start,
+  onRemove,
+  play,
+}: PlayRowProps & { play: () => void }) {
+  const actions = useRef<HTMLDivElement>(null)
+  return (
+    <div ref={actions} className="flex w-full flex-wrap items-center gap-2">
+      <Button
+        className={fullWidth ? 'w-full max-w-88' : undefined}
+        onClick={play}
+      >
+        <InlineIcon name="play" className="size-[18px]" />
+        {start
+          ? 'Continuar de ' + clockText(start)
+          : episode
+            ? 'Reproduzir ' + episode
+            : 'Assistir filme'}
+      </Button>
+      {onRemove && (
+        <RemoveFromContinue
+          resumes={start > 0}
+          onRemove={onRemove}
+          removed={() => actions.current?.querySelector('button')?.focus()}
+        />
+      )}
+    </div>
   )
 }
 
