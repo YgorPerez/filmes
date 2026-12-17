@@ -28,6 +28,8 @@ type Gate struct {
 	Remux bool
 	// Thumbnails answers /filmes/thumbnails (#1948); nil without them.
 	Thumbnails http.Handler
+	// Fingerprints answers /filmes/fingerprint (#1947); nil without it.
+	Fingerprints http.Handler
 }
 
 // Status is what GET /filmes answers: how the site tells the service is here.
@@ -73,6 +75,14 @@ func (g *Gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.NotFound(w, r)
+		return
+	}
+	if r.URL.Path == fingerprintPath {
+		if g.Fingerprints == nil {
+			http.NotFound(w, r)
+			return
+		}
+		g.Fingerprints.ServeHTTP(w, r)
 		return
 	}
 	if r.URL.Path == thumbnailsPath || strings.HasPrefix(r.URL.Path, thumbnailsPath+"/") {

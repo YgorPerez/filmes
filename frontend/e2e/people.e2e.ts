@@ -191,7 +191,10 @@ test('the Dono answers or skips an open question', async ({ page }, info) => {
     await snap(page, info, 'pergunta-aberta')
     await questions.getByText('Responder com palavras', { exact: true }).click()
     const answer = questions.getByRole('form', { name: /^Responder/ })
-    await answer.getByLabel('A resposta de Quim').fill('adora')
+    const said = answer.getByLabel('A resposta de Quim')
+    // Hydration would empty a text typed before it.
+    await reactHydrated(said)
+    await said.fill('adora')
     await answer.getByLabel(/^Reação/).selectOption({ label: 'ama' })
     await answer.getByRole('button', { name: 'Salvar' }).click()
     await expect(notice(page)).toContainText('Resposta salva como Declarado')

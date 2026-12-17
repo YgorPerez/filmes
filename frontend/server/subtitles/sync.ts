@@ -122,10 +122,10 @@ export async function servedSubtitle(id: string): Promise<string | null> {
 }
 
 /** The most a delay moves the subtitles, either way: the players' own cap. */
-export const MAX_DELAY = 10_000
+const MAX_DELAY = 10_000
 
 /** A delay the players may save: whole tenths of a second, within the cap. */
-export const validDelay = (delay: unknown): delay is number =>
+const validDelay = (delay: unknown): delay is number =>
   Number.isInteger(delay) &&
   Math.abs(delay as number) <= MAX_DELAY &&
   (delay as number) % 100 === 0
@@ -150,16 +150,16 @@ export function saveDelay(query: SubtitleQuery, delay: number) {
 }
 
 /** The answer to a player's `legendas`: with `delay`, saves it for the file
- * (null when it cannot: no hash, or not a delay); otherwise the subtitles
- * and the delay saved for the file, when the player read its hash. */
-export async function subtitleAnswer(
+ * (null when it cannot: no hash, or not a delay); otherwise the list `list`
+ * gives and the delay saved for the file, when the player read its hash. */
+export async function subtitleAnswer<T extends object>(
   query: SubtitleQuery,
-  language: string,
   delay: unknown,
-) {
+  list: () => Promise<T>,
+): Promise<T | { delay: number } | (T & { delay: number }) | null> {
   if (delay !== undefined)
-    return saveDelay(query, delay as number) ? { delay } : null
+    return saveDelay(query, delay as number) ? { delay: delay as number } : null
   const saved = fileDelay(query)
-  const subtitles = await syncedSubtitles(query, language)
-  return saved === null ? { subtitles } : { subtitles, delay: saved }
+  const listed = await list()
+  return saved === null ? listed : { ...listed, delay: saved }
 }

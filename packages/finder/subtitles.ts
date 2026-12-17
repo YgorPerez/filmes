@@ -62,8 +62,22 @@ export type ExternalSubtitle = {
   id: string
   url: string
   language: string
-  match: 'hash' | 'imdb'
+  /** `translated`: the server translated an English one (#1944). */
+  match: 'hash' | 'imdb' | 'translated'
+  /** What the label says after its name: "traduzida", "em inglês; a
+   * tradução volta em 18 de dez." */
+  note?: string
 }
+
+const BASE_LABEL: Record<ExternalSubtitle['match'], string> = {
+  hash: 'Legenda deste arquivo',
+  imdb: 'Legenda do título',
+  translated: 'Legenda',
+}
+
+/** The name a player gives an external subtitle. */
+export const externalLabel = ({ match, note }: ExternalSubtitle) =>
+  BASE_LABEL[match] + (note ? ' · ' + note : '')
 
 const CHUNK = 65536
 

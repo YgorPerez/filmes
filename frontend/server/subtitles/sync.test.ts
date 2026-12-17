@@ -9,6 +9,7 @@ import {
   subtitleAnswer,
   syncedSubtitles,
 } from './sync'
+import { subtitlesWithTranslation } from './translate'
 import { toVtt } from './vtt'
 
 beforeEach(() => {
@@ -164,17 +165,26 @@ test('a reference that cannot be read serves the subtitle as found, and tries ag
 test('the delay is saved per file and comes back with its subtitles on any device', async () => {
   addon()
   expect(fileDelay(film)).toBe(0)
-  expect(await subtitleAnswer(film, 'pt-BR', -1200)).toEqual({ delay: -1200 })
-  const answer = await subtitleAnswer(film, 'pt-BR', undefined)
+  // What the player's `legendas` lists: the subtitles, a translation too.
+  const list = (query: { imdb: string; hash?: string; size?: number }) => () =>
+    subtitlesWithTranslation(query, 'pt-BR', 'casa', async () => null)
+  expect(await subtitleAnswer(film, -1200, list(film))).toEqual({
+    delay: -1200,
+  })
+  const answer = await subtitleAnswer(film, undefined, list(film))
   expect(answer).toMatchObject({ delay: -1200 })
-  expect(answer!.subtitles).toHaveLength(1)
+  expect(answer).toHaveProperty('subtitles', [
+    expect.objectContaining({ language: 'pt-BR' }),
+  ])
   expect(fileDelay({ ...film, size: 1 })).toBe(0)
   // By the title alone there is no file to keep it for.
   expect(
-    await subtitleAnswer({ imdb: film.imdb }, 'pt-BR', undefined),
+    await subtitleAnswer({ imdb: film.imdb }, undefined, list({ imdb: film.imdb })),
   ).not.toHaveProperty('delay')
   for (const wrong of [150, 20_000, '100', null, 0.5])
     expect(saveDelay(film, wrong as number)).toBe(false)
-  expect(await subtitleAnswer({ imdb: film.imdb }, 'pt-BR', 100)).toBeNull()
+  expect(
+    await subtitleAnswer({ imdb: film.imdb }, 100, list(film)),
+  ).toBeNull()
   expect(fileDelay(film)).toBe(-1200)
 })

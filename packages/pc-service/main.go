@@ -126,6 +126,7 @@ func run(args []string) error {
 		Remux: canRemux(filepath.Dir(self)),
 	}
 	gate.Thumbnails = thumbnails(layout.Data, filepath.Dir(self), engine.Base)
+	gate.Fingerprints = fingerprints(layout.Data, filepath.Dir(self), engine.Base)
 	server := &http.Server{Handler: gate, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -179,6 +180,16 @@ func thumbnails(data, dir string, engine func() *url.URL) *Thumbnails {
 		logf("no ffmpeg: no seek-bar thumbnails")
 	}
 	return t
+}
+
+// fingerprints reads the audio with the same ffmpeg; without one, the
+// player keeps only IntroDB's markers.
+func fingerprints(data, dir string, engine func() *url.URL) *Fingerprints {
+	f := &Fingerprints{Dir: filepath.Join(data, "fingerprints"), Engine: engine}
+	if bin := findFFmpeg(dir); bin != "" {
+		f.Decode = FFmpegDecode(bin)
+	}
+	return f
 }
 
 func allowedOrigins(extra string) map[string]bool {
