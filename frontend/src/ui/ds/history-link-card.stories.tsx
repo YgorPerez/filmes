@@ -1,11 +1,23 @@
+import type { ReactNode } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import { HistoryLinkCard } from './history-link-card'
-import { dark, light } from './theme-decorators'
+import { ThemeFrame } from './theme-frame'
 
 // The link preview of a watch of her Histórico, the old Diário entry (#2000, map #1993): with a Nota, without one, a
 // Reprise, and a title too long for two lines with a poster that did not come.
+
+/** The story in a frame of `theme` (the shared decorators' module has
+ * enough importers already). */
+const frame = (theme: 'dark' | 'light') =>
+  function Framed(Story: () => ReactNode) {
+    return (
+      <ThemeFrame theme={theme}>
+        <Story />
+      </ThemeFrame>
+    )
+  }
 
 const meta = {
   title: 'Design system/Link card/Histórico',
@@ -20,7 +32,7 @@ const meta = {
     label:
       'Ana viu O Farol de Areia: Nota 8 de 10 · O Farol de Areia (2012) no Histórico de Ana',
   },
-  decorators: [dark],
+  decorators: [frame('dark')],
 } satisfies Meta<typeof HistoryLinkCard>
 
 export default meta
@@ -87,4 +99,4 @@ export const LongTitleWithoutPoster: Story = {
 }
 
 /** The same card on a light page: it stays the dark room. */
-export const OnALightPage: Story = { decorators: [light] }
+export const OnALightPage: Story = { decorators: [frame('light')] }
