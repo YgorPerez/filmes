@@ -45,6 +45,7 @@ const meta = {
       fallbackAudioLanguage: 'en',
       subtitleLanguage: 'pt-BR',
       autoplay: true,
+      autoSkip: false,
       subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',

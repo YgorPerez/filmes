@@ -1,6 +1,6 @@
 import type { Page, BrowserContext } from '@playwright/test'
 // Finder TV's per-Pessoa audio and subtitle preferences (#1811): edit in
-// Meu gosto, save through the page, and read the same profile from engine.
+// Reprodução, save through the page, and read the same profile from engine.
 
 import {
   setHouseholdLogin,
@@ -15,11 +15,19 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
   await loginAsBruno(page)
   await page.goto('/meu-gosto')
-  await page.getByRole('link', { name: 'Áudio e legendas' }).click()
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Áudio e legendas' }),
+    page.getByRole('link', { name: /Áudio e legendas|Reprodução/ }),
+  ).toHaveCount(0)
+  await page.goto('/voce')
+  await page.getByRole('link', { name: /^Reprodução/ }).click()
+  await expect(page).toHaveURL(/\/reproducao$/u)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reprodução' }),
   ).toBeVisible()
 
+  const skip = page.getByLabel('Pular aberturas e resumos automaticamente')
+  await expect(skip).not.toBeChecked()
+  await skip.check()
   await page
     .getByRole('combobox', { name: 'Idioma de áudio preferido' })
     .selectOption('ja')
@@ -59,6 +67,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     fallbackAudioLanguage: 'pt-BR',
     subtitleLanguage: 'es',
     autoplay: false,
+    autoSkip: true,
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
     subtitleStyle: 'yellow',

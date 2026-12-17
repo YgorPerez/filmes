@@ -208,6 +208,7 @@ const ROOTS: readonly [Tab, readonly string[]][] = [
     'you',
     [
       '/voce',
+      '/reproducao',
       '/meu-gosto',
       '/diario',
       '/historico',

@@ -1056,6 +1056,7 @@ function Skin(props: Props) {
           <OverPicture
             video={video}
             markers={props.markers ?? source.markers}
+            autoSkip={props.profile.autoSkip}
             ended={ended}
           >
             {overlay}

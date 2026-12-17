@@ -20,6 +20,7 @@ import {
   fileKey,
   recordFingerprint,
 } from '../../server/fingerprints'
+import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
   discoverySearch,
@@ -1966,7 +1967,10 @@ function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
     resolution: body.resolution,
-    language: AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR',
+    language:
+      audio === 'original'
+        ? audio
+        : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
     remux: body.remux === true,
@@ -3662,7 +3666,7 @@ async function savePin(owner: Owner, person: string, form: FormData) {
   const done = remove ? 'feito=removido' : 'feito=pin'
   const query = person === owner.person ? '' : 'pessoa=' + person + '&'
   const status = saved.exitCode === 0 ? done : 'erro=pin'
-  return sharedRedirect('/meu-gosto/audio?' + query + status + '#pin')
+  return sharedRedirect(AUDIO_PROFILE_PATH + '?' + query + status + '#pin')
 }
 
 function validLookupQuery(query: unknown): query is string {

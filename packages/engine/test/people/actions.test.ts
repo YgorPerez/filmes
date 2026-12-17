@@ -1397,10 +1397,18 @@ describe('taste', () => {
   test('Perfil de reprodução: reads defaults and saves per-Pessoa preferences in her file', async () => {
     const fixture = useFixture()
 
-    expect(await fixture.ok(audioProfile({ person: 'iara' }))).toEqual({
+    const initial = await fixture.ok(audioProfile({ person: 'iara' }))
+    expect(initial).toEqual({
       person: 'iara',
       name: 'Iara',
       profile: DEFAULT_AUDIO_PROFILE,
+    })
+    expect(initial.profile).toMatchObject({
+      preferredAudioLanguage: 'original',
+      subtitlesOnlyWhenAudioDiffers: true,
+      subtitleLanguage: 'pt-BR',
+      autoplay: true,
+      autoSkip: false,
     })
 
     const profile = {

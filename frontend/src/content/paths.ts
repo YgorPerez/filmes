@@ -1025,7 +1025,7 @@ export function moved(path: string, search: string): never {
 }
 
 // The audio and subtitle preferences (#1802) of the logged-in Dono or a Person she keeps.
-export const AUDIO_PROFILE_PATH = '/meu-gosto/audio'
+export const AUDIO_PROFILE_PATH = '/reproducao'
 export const AUDIO_PROFILE_ACTION = `${AUDIO_PROFILE_PATH}/enviar`
 
 /** Her Avatar's form, on the same page (#1951). */

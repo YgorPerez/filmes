@@ -18,6 +18,7 @@ export type PlaybackPreferences = {
   fallbackAudioLanguage: string
   subtitleLanguage: string
   autoplay: boolean
+  autoSkip: boolean
   subtitlesOnlyWhenAudioDiffers: boolean
   subtitleSize: string
   subtitleStyle: string
@@ -41,6 +42,11 @@ export const LANGUAGES: Options = [
   ['ar', 'Árabe'],
 ]
 
+export const PREFERRED_AUDIO: Options = [
+  ['original', 'Áudio original'],
+  ...LANGUAGES,
+]
+
 export const SUBTITLE_SIZES: Options = [
   ['small', 'Pequena'],
   ['medium', 'Média'],
@@ -56,7 +62,7 @@ export const SUBTITLE_STYLES: Options = [
 
 /** Each choice of Perfil: the field, its title and its options. */
 export const PLAYBACK_CHOICES = [
-  ['preferredAudioLanguage', 'Idioma de áudio preferido', LANGUAGES],
+  ['preferredAudioLanguage', 'Idioma de áudio preferido', PREFERRED_AUDIO],
   ['fallbackAudioLanguage', 'Idioma de áudio alternativo', LANGUAGES],
   ['subtitleLanguage', 'Idioma das legendas', LANGUAGES],
   ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],

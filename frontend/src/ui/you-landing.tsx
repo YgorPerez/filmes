@@ -1,6 +1,11 @@
 import { lazy, Suspense } from 'react'
 import { HISTORY_PATH, BLOCKED_PATH } from '#/content/person-action'
-import { followerViewPath, ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
+import {
+  AUDIO_PROFILE_PATH,
+  followerViewPath,
+  ACCOUNT_PAGE,
+  MY_DATA_PAGE,
+} from '#/content/paths'
 import { TAB_LANDINGS } from './dates'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
@@ -142,6 +147,7 @@ export function YouLanding({
 /** Her account and devices, Operações for an admin, and the sources'
  * credits, last (#1537). */
 const settingsLinks = (admin: boolean, pushFailing: boolean) => [
+  { href: AUDIO_PROFILE_PATH, ...you.playback },
   { href: MY_DATA_PAGE, ...you.data },
   { href: `${ACCOUNT_PAGE}#avisos`, ...you.notifications },
   { href: ACCOUNT_PAGE, ...you.account },
