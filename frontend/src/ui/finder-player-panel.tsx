@@ -1,6 +1,9 @@
 import { useId, type ReactNode, type Ref } from 'react'
 import { SpinnerIcon } from '@videojs/react/icons'
+import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
+import { ratingText } from './ds/nota'
+import { AgeRating } from './film-details'
 import './finder-player.css'
 
 // The player's side panel (#1939, map #1932): what a button of the bottom row opens (#1972), in one column at the right
@@ -167,28 +170,98 @@ export function PlayerPanel({
   )
 }
 
-/** What the paused picture says, as Android's pause screen: what is playing,
- * the episode and the synopsis, over a dimmed frame. */
+/** What the paused picture says once it has sat still about 5 s (#2050),
+ * as a streaming service's: on a gradient from the left that leaves the
+ * frame in sight, what is playing, its facts, the Nota, the synopsis and who
+ * made it. */
 export function PauseScreen({
   title,
   episode,
+  facts = [],
+  ageRating,
+  genres = [],
+  score,
   synopsis,
+  directors = [],
+  cast = [],
 }: {
   title: string
   episode?: string
+  /** Year and duration. */
+  facts?: readonly (string | number | null | undefined)[]
+  ageRating?: ClassIndRating | null
+  genres?: readonly string[]
+  /** Her Nota, else her Nota prevista. */
+  score?: { predicted: boolean; text: string } | null
   synopsis?: string | null
+  directors?: readonly { name: string }[]
+  cast?: readonly { name: string }[]
+}) {
+  const heading = useId()
+  const line = facts.filter(Boolean).join(' · ')
+  return (
+    <section
+      aria-labelledby={heading}
+      className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-full flex-col justify-center bg-linear-to-r from-canvas/90 via-canvas/60 via-55% to-transparent p-4 pr-16 text-fg transition-opacity duration-700 starting:opacity-0 @lg:w-2/3 @lg:p-12 @lg:pr-24"
+    >
+      <div className="flex max-w-[36rem] flex-col gap-1 @lg:gap-2">
+        <p id={heading} className="text-caption text-fg-2">
+          Você está assistindo
+        </p>
+        <p className="line-clamp-2 text-title-m @lg:text-display">{title}</p>
+        {episode && <p className="text-title-s">{episode}</p>}
+        {(line || ageRating) && (
+          <p className="flex items-center gap-2 text-body-m text-fg-2">
+            {line}
+            {ageRating && <AgeRating rating={ageRating} />}
+          </p>
+        )}
+        {genres.length > 0 && (
+          <p className="text-body-m text-fg-2">{genres.join(', ')}</p>
+        )}
+        {score && (
+          <p className="text-body-m">
+            {score.predicted ? 'Nota prevista: ' : 'Sua nota: '}
+            <span className="font-semibold">{ratingText(score.text)}</span>
+          </p>
+        )}
+        <PauseAbout synopsis={synopsis} directors={directors} cast={cast} />
+      </div>
+    </section>
+  )
+}
+
+const names = (people: readonly { name: string }[]) =>
+  people.map((p) => p.name).join(', ')
+
+/** The pause screen's synopsis and credits, left out on a small frame. */
+function PauseAbout({
+  synopsis,
+  directors,
+  cast,
+}: {
+  synopsis?: string | null
+  directors: readonly { name: string }[]
+  cast: readonly { name: string }[]
 }) {
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-center bg-scrim p-6 text-fg @lg:p-12">
-      <div className="flex max-w-[36rem] flex-col gap-2">
-        <p className="text-caption text-fg-2">Você está assistindo</p>
-        <p className="text-title-l @lg:text-display">{title}</p>
-        {episode && <p className="text-title-s">{episode}</p>}
-        {synopsis && (
-          <p className="line-clamp-4 text-body-m text-fg-2">{synopsis}</p>
-        )}
-      </div>
-    </div>
+    <>
+      {synopsis && (
+        <p className="mt-1 hidden text-body-m text-fg-2 @md:line-clamp-3">
+          {synopsis}
+        </p>
+      )}
+      {directors.length > 0 && (
+        <p className="hidden text-caption text-fg-2 @md:block">
+          Direção: <span className="text-fg">{names(directors)}</span>
+        </p>
+      )}
+      {cast.length > 0 && (
+        <p className="hidden text-caption text-fg-2 @md:block">
+          Elenco: <span className="text-fg">{names(cast.slice(0, 3))}</span>
+        </p>
+      )}
+    </>
   )
 }
 
