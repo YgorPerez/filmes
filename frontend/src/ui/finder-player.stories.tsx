@@ -8,6 +8,7 @@ import {
   type PanelGroup,
 } from './finder-player-panel'
 import { dark } from './ds/theme-decorators'
+import { SkipButton } from './finder-skip'
 import type { usePlayer } from '@filmes/finder/web-player'
 
 // The skin with no media behind it (top bar, middle and bottom row, as when a file fails to load), the loading screen at
@@ -208,4 +209,22 @@ export const Paused: StoryObj<typeof meta> = {
       synopsis="Na cidade pequena, a chegada de uma família muda o verão de todos."
     />
   ),
+}
+
+/** Over the picture, while the episode's intro passes (IntroDB, #1946). */
+export const SkipIntro: StoryObj<typeof meta> = {
+  decorators: [
+    dark,
+    (Story: () => React.ReactNode) => (
+      <div className="@container relative aspect-video w-full overflow-hidden rounded-md bg-sunken">
+        <Story />
+      </div>
+    ),
+  ],
+  render: () => <SkipButton label="Pular abertura" onSkip={choose} />,
+}
+
+export const SkipRecap: StoryObj<typeof meta> = {
+  ...SkipIntro,
+  render: () => <SkipButton label="Pular resumo" onSkip={choose} />,
 }

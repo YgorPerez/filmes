@@ -90,6 +90,10 @@ open class ViewingActivity : Activity() {
     private var nextButton: Button? = null
     /** Our controls over the title, the same on phone and TV (#1941). */
     private lateinit var overlay: PlayerControls
+    /** "Pular resumo" and "Pular abertura" from the episode's Marcadores (#1946). */
+    private lateinit var skip: SkipButton
+    /** In picture-in-picture: no button over the small window. */
+    private var floating = false
 
     private fun refreshControls() {
         if (!::overlay.isInitialized) return
@@ -104,6 +108,27 @@ open class ViewingActivity : Activity() {
             else -> overlay.update(0, 0, false, false)
         }
         nextButton?.visibility = if (controls.player != null && successor != null && !replacing) View.VISIBLE else View.GONE
+    }
+
+    /** The skip on offer where the online title is, and the next episode's countdown once its credits start. */
+    private fun followMarkers() {
+        val online = controls.prepared?.takeIf { controls.player != null && !replacing && !floating }
+        val source = prepared
+        val view = titleView
+        val markers = EpisodeMarkers.of(source?.data?.optJSONObject("markers")?.takeIf { online != null })
+        val position = online?.currentPosition?.toLong() ?: 0L
+        skip.update(markers, position)
+        if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
+        if (online.isPlaying && !nextEpisode.offered) offerNext(titleId, source, view)
+    }
+
+    /** The next episode's countdown, or its button when autoplay is off or the viewing is paused. */
+    private fun offerNext(id: String, source: Source, view: PlayerView) {
+        val next = source.data.optJSONObject("nextEpisode") ?: return
+        val autoplay = !paused && session.getJSONObject("playbackProfile").optBoolean("autoplay", true)
+        nextEpisode.show(next.getString("code"), autoplay) {
+            if (!ended && titleView === view) play(id, next)
+        }
     }
 
     private fun showTransport() {
@@ -316,6 +341,8 @@ open class ViewingActivity : Activity() {
                 if (shown) .3f else androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
         }
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
+        skip.attach(layout)
         val toggle = if (offline) Button(this).apply {
             setOnClickListener {
                 val local = titleView?.player ?: return@setOnClickListener
@@ -338,7 +365,10 @@ open class ViewingActivity : Activity() {
         if (!offline) nextButton = overlay.action("Próximo episódio", R.drawable.player_next) {
             if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
         }.apply { visibility = View.GONE }
-        phone?.onFloating = { active -> overlay.pictureMode(active) }
+        phone?.onFloating = { active ->
+            floating = active
+            overlay.pictureMode(active)
+        }
         setContentView(layout)
         overlay.focusToggle()
         // The clock and the seek bar follow the title on screen, local or online.
@@ -346,6 +376,7 @@ open class ViewingActivity : Activity() {
             override fun run() {
                 if (ended) return
                 refreshControls()
+                followMarkers()
                 loadingStep()
                 main.postDelayed(this, 500)
             }
@@ -459,6 +490,12 @@ open class ViewingActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            // With the controls away, OK takes the skip on screen, as on a streaming service's TV app.
+            if (skip.shown && !overlay.shown &&
+                event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) {
+                skip.button.performClick()
+                return true
+            }
             if (!nextEpisode.offered && event.keyCode in listOf(
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT,
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
@@ -1047,13 +1084,8 @@ open class ViewingActivity : Activity() {
                     if (controls.player == null || replacing) return
                     completePlayback()
                     phone?.refreshAction()
-                    val next = source.data.optJSONObject("nextEpisode") ?: return
-                    val autoplay = !paused && session.getJSONObject("playbackProfile").optBoolean("autoplay", true)
-                    nextEpisode.show(next.getString("code"), autoplay) {
-                        if (!ended && titleView === view) {
-                            play(id, next)
-                        }
-                    }
+                    // The credits may already have offered it (#1946): the countdown goes on as it was.
+                    if (!nextEpisode.offered) offerNext(id, source, view)
                 } else if (state == Player.STATE_READY) {
                     nextEpisode.clear()
                     val current = controls.titleReady { LivePlayer(media, id, version, source.next) } ?: return
