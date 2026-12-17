@@ -68,8 +68,9 @@ export const Catalog: Story = {
   },
 }
 
-/** A filter that leaves few films, with a title too long for three
- * lines: the wall has what there is, and the title is cut. */
+/** A filter that leaves three films, with a title too long for three
+ * lines: a row of three, and the title cut. A film without a poster
+ * shows its title. */
 export const FewFilms: Story = {
   args: {
     title:
@@ -84,6 +85,42 @@ export const FewFilms: Story = {
     })
     await expect(card.querySelectorAll('rect[rx="6"]')).toHaveLength(3)
     await expect(texts(card).some((text) => text.endsWith('…'))).toBe(true)
+  },
+}
+
+/** One film: a single big poster, centred on the right. */
+export const OnePoster: Story = {
+  args: {
+    title: 'Busca por “farol”',
+    subtitle: '1 filme, dos mais votados',
+    films: FILMS.slice(0, 1),
+    label: 'Busca por “farol” no Finder: 1 filme',
+  },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole('img', {
+      name: /^Busca por “farol” no Finder: /u,
+    })
+    const posters = card.querySelectorAll('rect[rx="6"]')
+    await expect(posters).toHaveLength(1)
+    await expect(Number(posters[0]?.getAttribute('height'))).toBeGreaterThan(
+      400,
+    )
+  },
+}
+
+/** Five films: the even grid of four, two by two, with no hole. */
+export const FivePosters: Story = {
+  args: {
+    title: 'Terror dos anos 30',
+    subtitle: '5 filmes, dos mais votados',
+    films: FILMS.slice(0, 5),
+    label: 'Terror dos anos 30 no Finder: 5 filmes',
+  },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole('img', {
+      name: /^Terror dos anos 30 no Finder: /u,
+    })
+    await expect(card.querySelectorAll('rect[rx="6"]')).toHaveLength(4)
   },
 }
 

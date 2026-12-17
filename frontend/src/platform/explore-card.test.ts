@@ -4,6 +4,8 @@ import { Route as ExploreCard } from '#/routes/cartao/explorar[.]jpg'
 import { explorePath, explorePreview } from './explore-card'
 import type { GalleryFilm, GalleryPage } from './people'
 import { previewTags } from './title-card'
+import { cardSvg, defaultCardResponse } from './card-image'
+import { MosaicLinkCard } from '#/ui/ds/mosaic-link-card'
 
 // Explorar's link preview (#2064, map #2059): the card route and the page's words read the first page as a visitor
 // reads it (`appVisitorGallery`, faked here: its own tests read the engine), with the same filters as the page, and
@@ -260,5 +262,86 @@ describe('the preview', () => {
       content:
         'Terror no Finder: 1.234 filmes no Catálogo do Finder, dos mais votados.',
     })
+  })
+})
+
+describe('a short list', () => {
+  /** The posters' rectangles of the card the preview draws. */
+  const drawn = (films: number, changes: Partial<GalleryFilm> = {}) => {
+    const { card } = explorePreview(
+      { q: 'farol' },
+      page({
+        films: Array.from({ length: films }, (_, i) => ({
+          ...film(i + 1),
+          ...changes,
+        })),
+        total: films,
+      }),
+    )
+    const svg = cardSvg(MosaicLinkCard, card.shows)
+    return {
+      films: card.shows.films.length,
+      posters: [...svg.matchAll(/<rect [^>]*rx="6"[^>]*>/g)].map((rect) => {
+        const [, x, y, w, h] =
+          /x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(
+            rect[0],
+          ) ?? []
+        return { x: Number(x), y: Number(y), w: Number(w), h: Number(h) }
+      }),
+    }
+  }
+
+  it('draws one, three or four of five films in an even grid, inside the card', () => {
+    for (const [films, shown] of [
+      [1, 1],
+      [3, 3],
+      [5, 4],
+      [7, 6],
+    ] as const) {
+      const card = drawn(films)
+      expect(card.films).toBe(shown)
+      expect(card.posters).toHaveLength(shown)
+      for (const { x, y, w, h } of card.posters) {
+        expect(x).toBeGreaterThanOrEqual(574)
+        expect(x + w).toBeLessThanOrEqual(1136)
+        expect(y).toBeGreaterThanOrEqual(64)
+        expect(y + h).toBeLessThanOrEqual(566)
+      }
+      // Every row is full: as many posters at each height.
+      const rows = Map.groupBy(card.posters, (p) => p.y)
+      expect(new Set([...rows.values()].map((row) => row.length)).size).toBe(1)
+    }
+    expect(drawn(1).posters[0]?.h).toBeGreaterThan(400)
+  })
+
+  it('skips a film with no poster when the others fill the grid', () => {
+    const { card } = explorePreview(
+      {},
+      page({
+        films: [
+          { ...film(1), poster: null },
+          ...Array.from({ length: 4 }, (_, i) => film(i + 2)),
+        ],
+      }),
+    )
+    expect(card.shows.films.map((f) => f.id)).toEqual([
+      'tt9000102',
+      'tt9000103',
+      'tt9000104',
+      'tt9000105',
+    ])
+    // Too few posters for the grid: the film shows its title.
+    expect(drawn(3, { poster: null }).films).toBe(3)
+  })
+
+  it('is the default card with no film', async () => {
+    visitor.page = page({ films: [], total: 0 })
+    const empty = await get('https://finder.example/cartao/explorar.jpg?q=zz')
+    const fallback = await defaultCardResponse(
+      new Request('https://finder.example/cartao/finder.jpg'),
+    )
+    expect(new Uint8Array(await empty.arrayBuffer())).toEqual(
+      new Uint8Array(await fallback.arrayBuffer()),
+    )
   })
 })

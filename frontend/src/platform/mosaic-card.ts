@@ -1,4 +1,4 @@
-import { MOSAIC_POSTERS, type MosaicCardShows } from '#/ui/ds/mosaic-link-card'
+import { mosaicFilms, type MosaicCardShows } from '#/ui/ds/mosaic-link-card'
 
 // The link preview of a page of posters (#2064, map #2059): Explorar now, Lançamentos next (#2065). A page gives its
 // card's address, its words and the films it shows first, as a visitor reads them (ADR 0015); this module makes the
@@ -13,7 +13,7 @@ export interface MosaicPreview {
 }
 
 /** Bump when the drawing changes and its data does not. */
-const REVISION = 1
+const REVISION = 2
 
 /** A film the page shows: its id, title and poster. */
 type PageFilm = {
@@ -50,9 +50,13 @@ export function mosaicPreview({
         revision: REVISION,
         title: cardTitle,
         subtitle,
-        films: films
-          .slice(0, MOSAIC_POSTERS)
-          .map(({ id, title: name, poster }) => ({ id, title: name, poster })),
+        films: mosaicFilms(
+          films.map(({ id, title: name, poster }) => ({
+            id,
+            title: name,
+            poster,
+          })),
+        ),
         label: `${title}: ${description}`,
       },
     },
@@ -60,7 +64,7 @@ export function mosaicPreview({
 }
 
 /** The response of a mosaic's card route: its JPEG, or the default card
- * when the page could not be read (`preview` null). */
+ * when the page could not be read (`preview` null) or shows no film. */
 export async function mosaicCardResponse(
   request: Request,
   preview: MosaicPreview | null,
@@ -70,7 +74,8 @@ export async function mosaicCardResponse(
       import('./card-image'),
       import('#/ui/ds/mosaic-link-card'),
     ])
-  if (preview === null) return defaultCardResponse(request)
+  if (preview === null || preview.card.shows.films.length === 0)
+    return defaultCardResponse(request)
   return cardResponse(request, {
     card: preview.card,
     component: MosaicLinkCard,
