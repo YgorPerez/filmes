@@ -2275,31 +2275,41 @@ async function translatedSubtitles(
     : undefined
   const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
   if (fallbacks === null) return invalid()
-  const answer = await subtitleAnswer(wanted.query, body.delay, async () => {
-    const found = await subtitlesWithTranslation(
-      wanted.query,
-      wanted.language,
-      household,
-      key,
-      Date.now(),
-      login,
-      own ? [own] : [],
-    )
-    if (!fallbacks) return found
-    const more = await moreLanguages(
-      wanted.query,
-      wanted.language,
-      fallbacks,
-      login,
-    )
-    const ids = new Set(found.subtitles.map((s) => s.id))
-    return {
-      ...found,
-      subtitles: [...found.subtitles, ...more.filter((s) => !ids.has(s.id))],
-    }
-  })
+  // Sincronização automática (#2048): on unless the player turns it off.
+  const autosync = body.autosync ?? true
+  if (typeof autosync !== 'boolean') return invalid()
+  const answer = await subtitleAnswer(
+    wanted.query,
+    body.delay,
+    async () => {
+      const found = await subtitlesWithTranslation(
+        wanted.query,
+        wanted.language,
+        household,
+        key,
+        Date.now(),
+        login,
+        own ? [own] : [],
+      )
+      if (!fallbacks) return found
+      const more = await moreLanguages(
+        wanted.query,
+        wanted.language,
+        fallbacks,
+        login,
+      )
+      const ids = new Set(found.subtitles.map((s) => s.id))
+      return {
+        ...found,
+        subtitles: [...found.subtitles, ...more.filter((s) => !ids.has(s.id))],
+      }
+    },
+    autosync,
+  )
   if (!answer) return invalid()
-  return response(withLocalReading(wanted.query, wanted.language, answer))
+  return response(
+    withLocalReading(wanted.query, wanted.language, answer, autosync),
+  )
 }
 
 async function sharedSubtitles(

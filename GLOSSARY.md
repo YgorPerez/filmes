@@ -196,6 +196,9 @@ O áudio de um arquivo de episódio reduzido a um número de 32 bits a cada oita
 **Legenda** [subtitle, `SubtitleCandidate`, `SubtitleQuery`; origem [`SubtitleOrigin`]]:
 O texto de um filme ou episódio que o player mostra por cima da imagem, num idioma. Vem embutida no arquivo, de uma fonte de fora casada pelo hash do arquivo ou pelo ID do IMDb (OpenSubtitles, Subdl, SubSource), sincronizada pelo texto ou pelo áudio, ou traduzida pelo DeepL da Casa. Quando o áudio não está no idioma do Perfil de reprodução, o player escolhe sozinho, nessa ordem. O atraso que alguém acerta à mão vale por arquivo [`subtitleDelay`] (mapa #1932, #1942–#1945, #1956).
 
+**Sincronização automática** [subtitle autosync, `subtitleAutosync`; desfazer [`undo`]; sincronizar de novo [`again`]]:
+O acerto que o servidor faz no tempo de uma Legenda achada só pelo título: ela vem alinhada à Legenda casada pelo hash do arquivo, à faixa embutida ou à fala que o aparelho leu, e o player a marca "sincronizada automaticamente". Desfazer volta ao tempo com que ela chegou; Sincronizar de novo alinha outra vez pelo trecho que está passando. O atraso feito à mão soma por cima e continua valendo por arquivo. Fica no Perfil de reprodução, ligada por padrão (#2048, mapa #2041).
+
 **Perfil infantil** [child profile, `ChildLimit`]:
 Uma Pessoa com Idade da criança, no Finder: o seletor a marca "Infantil", e o Finder só mostra e toca o que a "Classificação até" da idade dela deixa, nas prateleiras, em Continuar assistindo, na busca e na reprodução. Num grupo, vale a criança mais nova, também nas prateleiras de Quem escolhe (#1957).
 
@@ -611,7 +614,7 @@ A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do 
 _Evitar_: login do Trakt, integração
 
 **Leitura do Trakt** [Trakt sync, `syncTrakt`]:
-O que o Finder lê do Trakt de uma Pessoa pela API: o histórico, as notas e a watchlist de filmes, da conta dela pela Conexão com o Trakt ou de um perfil público pelo nome. Fica em filmes-dados como um Import `trakt-api`, uma foto que a seguinte substitui, e carrega como o ZIP do Trakt. Roda no "Ler agora" do import e quando uma Sessão nova abre, para cada Presente conectado ou com nome; uma falha vira aviso. Se o Trakt recusou a Conexão dela, a leitura vai pelo nome do perfil, quando ela tem um, e leva o mesmo aviso do Envio ao Trakt: reconectar o Trakt. "Sincronizar" vale aqui, e só aqui: trazer agora o Trakt dela para o Finder, num sentido só, trocando a foto anterior.
+O que o Finder lê do Trakt de uma Pessoa pela API: o histórico, as notas e a watchlist de filmes, da conta dela pela Conexão com o Trakt ou de um perfil público pelo nome. Fica em filmes-dados como um Import `trakt-api`, uma foto que a seguinte substitui, e carrega como o ZIP do Trakt. Roda no "Ler agora" do import e quando uma Sessão nova abre, para cada Presente conectado ou com nome; uma falha vira aviso. Se o Trakt recusou a Conexão dela, a leitura vai pelo nome do perfil, quando ela tem um, e leva o mesmo aviso do Envio ao Trakt: reconectar o Trakt. "Sincronizar" vale aqui, e fora da Sincronização automática das legendas só aqui: trazer agora o Trakt dela para o Finder, num sentido só, trocando a foto anterior.
 
 **Envio ao Trakt** [Trakt write-back, `syncTraktFeedback`]:
 O que o Finder grava no Trakt de cada Presente com Conexão com o Trakt, depois de gravar o Feedback: o Filme escolhido e os Já vi do Cartaz no histórico, e as Notas, de 1 a 10. Também os episódios que uma Pessoa marca como vistos, depois da marcação, e as notas deles (#533). Filme que o Trakt não conhece fica de fora, com um aviso que o nomeia, e o resto segue. Se o Trakt falhar, o Feedback fica salvo e o resultado leva um aviso.

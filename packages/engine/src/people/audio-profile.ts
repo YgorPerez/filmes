@@ -53,6 +53,9 @@ export interface PlaybackProfile {
   readonly subtitlesOnlyWhenAudioDiffers: boolean
   readonly subtitleSize: SubtitleSize
   readonly subtitleStyle: SubtitleStyle
+  /** Sincronização automática (#2048): a subtitle found only by the title
+   * comes aligned to the file. */
+  readonly subtitleAutosync: boolean
   readonly subtitleEdge: SubtitleEdge
   readonly subtitleBackground: SubtitleBackground
   readonly subtitleFont: SubtitleFont
@@ -91,6 +94,7 @@ export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
   subtitlesOnlyWhenAudioDiffers: true,
   subtitleSize: 'medium',
   subtitleStyle: 'white',
+  subtitleAutosync: true,
   subtitleEdge: 'outline',
   subtitleBackground: 0,
   subtitleFont: 'sans',
@@ -149,6 +153,36 @@ function subtitleFallbacks(
     : list
 }
 
+/** The switches and the quality an older client leaves out keep their
+ * value. */
+const checkToggles = (
+  profile: Record<string, unknown>,
+  previous: PlaybackProfile,
+):
+  | Pick<
+      PlaybackProfile,
+      'autoplay' | 'autoSkip' | 'maxResolution' | 'subtitleAutosync'
+    >
+  | string => {
+  const { autoplay = previous.autoplay, autoSkip = previous.autoSkip } = profile
+  const { maxResolution = previous.maxResolution } = profile
+  const { subtitleAutosync = previous.subtitleAutosync } = profile
+  if (
+    maxResolution !== 0 &&
+    maxResolution !== 720 &&
+    maxResolution !== 1080 &&
+    maxResolution !== 2160
+  )
+    return 'qualidade inválida (use Auto, 4K, 1080p ou 720p)'
+  if (typeof subtitleAutosync !== 'boolean')
+    return 'a sincronização automática deve ser sim ou não'
+  if (typeof autoSkip !== 'boolean')
+    return 'pular aberturas e resumos deve ser sim ou não'
+  if (typeof autoplay !== 'boolean')
+    return 'a reprodução automática deve ser sim ou não'
+  return { autoplay, autoSkip, maxResolution, subtitleAutosync }
+}
+
 /** Checks the complete profile sent by a screen or TV client. */
 export const checkPlaybackProfile = (
   value: unknown,
@@ -172,19 +206,8 @@ export const checkPlaybackProfile = (
     previous,
   )
   if (typeof fallbacks === 'string') return fallbacks
-  const { autoplay = previous.autoplay, autoSkip = previous.autoSkip } = profile
-  const { maxResolution = previous.maxResolution } = profile
-  if (
-    maxResolution !== 0 &&
-    maxResolution !== 720 &&
-    maxResolution !== 1080 &&
-    maxResolution !== 2160
-  )
-    return 'qualidade inválida (use Auto, 4K, 1080p ou 720p)'
-  if (typeof autoSkip !== 'boolean')
-    return 'pular aberturas e resumos deve ser sim ou não'
-  if (typeof autoplay !== 'boolean')
-    return 'a reprodução automática deve ser sim ou não'
+  const toggles = checkToggles(profile, previous)
+  if (typeof toggles === 'string') return toggles
   if (typeof profile['subtitlesOnlyWhenAudioDiffers'] !== 'boolean')
     return 'a regra das legendas deve ser sim ou não'
   if (!isOneOf(SUBTITLE_SIZES, profile['subtitleSize']))
@@ -198,9 +221,7 @@ export const checkPlaybackProfile = (
     fallbackAudioLanguage: profile['fallbackAudioLanguage'],
     subtitleLanguage: profile['subtitleLanguage'],
     subtitleFallbacks: fallbacks,
-    autoplay,
-    autoSkip,
-    maxResolution,
+    ...toggles,
     subtitlesOnlyWhenAudioDiffers: profile['subtitlesOnlyWhenAudioDiffers'],
     subtitleSize: profile['subtitleSize'],
     subtitleStyle: profile['subtitleStyle'],

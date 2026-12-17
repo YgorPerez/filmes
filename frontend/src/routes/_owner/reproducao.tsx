@@ -255,6 +255,19 @@ function SubtitleSection({ values }: { values: PlaybackProfile }) {
           Só mostrar legendas quando o áudio não estiver no meu idioma
         </span>
       </label>
+      <label className="flex min-h-touch items-start gap-3 text-body text-ink">
+        <input
+          type="checkbox"
+          name="legenda-sincronizar"
+          value="sim"
+          defaultChecked={values.subtitleAutosync}
+          className="mt-1 size-5 shrink-0 accent-ink"
+        />
+        <span>
+          Sincronizar automaticamente as legendas feitas para outra versão do
+          filme
+        </span>
+      </label>
     </Section>
   )
 }

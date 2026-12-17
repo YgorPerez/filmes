@@ -66,6 +66,7 @@ import './finder-player.css'
 import {
   DelayStepper,
   FilmFacts,
+  SyncControls,
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
@@ -287,16 +288,25 @@ function useAudioGroup(video: HTMLVideoElement | null): PanelGroup {
 }
 
 /** What the list says of a track: what the server found (its label, from
- * `externalLabel`) or, for the file's own, "embutida" and its name. */
-function trackDescription(track: { id: string; label?: string }) {
-  if (track.id.startsWith('finder-')) return track.label ?? ''
-  return ['embutida', track.label].filter(Boolean).join(' · ')
+ * `externalLabel`, and whether it shows aligned, #2048) or, for the file's
+ * own, "embutida" and its name. */
+function trackDescription(
+  track: { id: string; label?: string },
+  sync: PlayerControls['subtitleSync'],
+) {
+  if (!track.id.startsWith('finder-'))
+    return ['embutida', track.label].filter(Boolean).join(' · ')
+  const synced = sync.state(track.id) === 'synced'
+  return [track.label, synced && 'sincronizada automaticamente']
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws,
  * grouped by language, hers first (#2047). */
 function useSubtitleGroup(
   styled: ReturnType<typeof useStyledChoice>,
+  sync: PlayerControls['subtitleSync'],
 ): PanelGroup {
   const captions = useCaptionsOptions({ formatTrack: trackLabel })
   // The options carry only the track's id; its language comes from here.
@@ -307,7 +317,7 @@ function useSubtitleGroup(
     ...native.slice(1).flatMap(({ value }) => {
       const track = tracks.find((t) => t.id === value)
       if (!track) return []
-      const description = trackDescription(track)
+      const description = trackDescription(track, sync)
       return [{ value, language: track.language, description }]
     }),
     ...styled.styled.map((track, index) => ({
@@ -462,7 +472,10 @@ function Panel({
   onClose: () => void
 }) {
   const store = useMediaStore()
-  const tracks = [useAudioGroup(video), useSubtitleGroup(styled)]
+  const tracks = [
+    useAudioGroup(video),
+    useSubtitleGroup(styled, player.subtitleSync),
+  ]
   const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
@@ -489,10 +502,10 @@ function Panel({
       onClose={onClose}
       footer={
         kind === 'tracks' ? (
-          <DelayStepper
-            value={delayLabel(player.subtitleDelay.value)}
-            onLess={() => player.subtitleDelay.shift(-1)}
-            onMore={() => player.subtitleDelay.shift(1)}
+          <TracksFooter
+            player={player}
+            video={video}
+            chosen={tracks[1]!.value}
           />
         ) : (
           kind === 'details' &&
@@ -511,6 +524,37 @@ function Panel({
         )
       }
     />
+  )
+}
+
+/** Under the audio and subtitles: the automatic sync of the chosen subtitle,
+ * when the server aligned it (#2048), and the delay on top. */
+function TracksFooter({
+  player,
+  video,
+  chosen,
+}: {
+  player: PlayerControls
+  video: HTMLVideoElement | null
+  chosen: string
+}) {
+  const { subtitleSync: sync, subtitleDelay: delay } = player
+  const state = sync.state(chosen)
+  return (
+    <>
+      {state && (
+        <SyncControls
+          synced={state === 'synced'}
+          onUndo={() => sync.undo(chosen)}
+          onAgain={() => sync.again(chosen, video?.currentTime ?? 0)}
+        />
+      )}
+      <DelayStepper
+        value={delayLabel(delay.value)}
+        onLess={() => delay.shift(-1)}
+        onMore={() => delay.shift(1)}
+      />
+    </>
   )
 }
 
