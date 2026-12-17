@@ -5,7 +5,7 @@ import {
   useLocation,
 } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/film-page'
-import { pushAlertQuery, readPushAlert } from '#/content/operations'
+import { adminPushAlert } from '#/content/push-alert'
 import { loginBack, tabPath } from '#/content/paths'
 import { NotFound } from '#/ui/outside-shell'
 import { SearchCoversProvider } from '#/ui/film-search'
@@ -40,12 +40,7 @@ export const Route = createFileRoute('/_owner')({
       })
     return { owner }
   },
-  loader: ({ context }) =>
-    context.owner.admin
-      ? context.queryClient
-        ? context.queryClient.ensureQueryData(pushAlertQuery)
-        : readPushAlert()
-      : null,
+  loader: ({ context }) => adminPushAlert(context.owner, context.queryClient),
   component: OwnerLayout,
   notFoundComponent: OwnerNotFound,
 })
