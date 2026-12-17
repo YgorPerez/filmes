@@ -81,7 +81,7 @@ export const Route = createFileRoute('/participar')({
         )
       : null,
     // The posters of tonight's list and who calls (#1997).
-    card: participation ? card : null,
+    card,
   }),
   // Never the link's key in the tags: `og:url` is the page without it, and
   // the card's address carries a key that opens only the card (#1997).

@@ -22,7 +22,11 @@ const TITLES = [
 ]
 
 const films = (count: number) =>
-  TITLES.slice(0, count).map((title) => ({ title, poster: null }))
+  TITLES.slice(0, count).map((title, i) => ({
+    id: `tt900010${i}`,
+    title,
+    poster: null,
+  }))
 
 const meta = {
   title: 'Design system/Link card/Link da Sessão',

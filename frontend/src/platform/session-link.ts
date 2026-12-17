@@ -249,7 +249,7 @@ export function cardSigned(
  * Presente. */
 export type SessionCardView = {
   owner: string | null
-  films: { title: string; poster: string | null }[]
+  films: { id: string; title: string; poster: string | null }[]
 }
 
 /** The Link da Sessão's card, a `CardImage` the page's server function
@@ -299,6 +299,7 @@ export async function sessionCardView(
     films: screen.map((film) => {
       const card = byId.get(film.id)
       return {
+        id: film.id,
         title: card?.title ?? film.title ?? film.id,
         poster: card?.poster ?? null,
       }

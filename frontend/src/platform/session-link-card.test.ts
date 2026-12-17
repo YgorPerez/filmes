@@ -21,9 +21,9 @@ import {
 const VIEW: SessionCardView = {
   owner: 'Bruno',
   films: [
-    { title: 'Cais 2', poster: null },
-    { title: 'Sal e Ferrugem', poster: null },
-    { title: 'Deserto Branco', poster: null },
+    { id: 'tt9000100', title: 'Cais 2', poster: null },
+    { id: 'tt9000101', title: 'Sal e Ferrugem', poster: null },
+    { id: 'tt9000102', title: 'Deserto Branco', poster: null },
   ],
 }
 

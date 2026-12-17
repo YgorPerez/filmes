@@ -23,7 +23,7 @@ export function SessionLinkCard({
   /** "10 filmes na lista". */
   count: string
   /** The current list, in its order. */
-  films: readonly { title: string; poster: string | null }[]
+  films: readonly { id: string; title: string; poster: string | null }[]
 }) {
   // A list longer than the row keeps its last place for how many more.
   const more = films.length > ROW ? films.length - (ROW - 1) : 0
@@ -36,7 +36,7 @@ export function SessionLinkCard({
       </CardLine>
       {shown.map((film, i) => (
         <CardPoster
-          key={`${i}-${film.title}`}
+          key={film.id}
           title={film.title}
           poster={film.poster}
           x={x(i)}
@@ -45,31 +45,7 @@ export function SessionLinkCard({
           height={HEIGHT}
         />
       ))}
-      {more > 0 && (
-        <g>
-          <rect
-            x={x(ROW - 1)}
-            y={TOP}
-            width={WIDTH}
-            height={HEIGHT}
-            rx={6}
-            fill="var(--color-sunken)"
-            stroke="var(--color-line)"
-            strokeWidth={2}
-          />
-          <text
-            x={x(ROW - 1) + WIDTH / 2}
-            y={TOP + HEIGHT / 2 + 28}
-            textAnchor="middle"
-            {...fontOf(CONDENSED)}
-            fontWeight={800}
-            fontSize={84}
-            fill="var(--color-fg)"
-          >
-            +{more}
-          </text>
-        </g>
-      )}
+      {more > 0 && <MoreTile x={x(ROW - 1)} more={more} />}
       <CardLine
         x={1136}
         y={574}
@@ -81,5 +57,34 @@ export function SessionLinkCard({
         {count}
       </CardLine>
     </LinkCard>
+  )
+}
+
+/** The row's last place for a longer list: how many more films. */
+function MoreTile({ x, more }: { x: number; more: number }) {
+  return (
+    <g>
+      <rect
+        x={x}
+        y={TOP}
+        width={WIDTH}
+        height={HEIGHT}
+        rx={6}
+        fill="var(--color-sunken)"
+        stroke="var(--color-line)"
+        strokeWidth={2}
+      />
+      <text
+        x={x + WIDTH / 2}
+        y={TOP + HEIGHT / 2 + 28}
+        textAnchor="middle"
+        {...fontOf(CONDENSED)}
+        fontWeight={800}
+        fontSize={84}
+        fill="var(--color-fg)"
+      >
+        +{more}
+      </text>
+    </g>
   )
 }
