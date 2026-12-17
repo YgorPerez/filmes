@@ -254,7 +254,10 @@ test(
   'a shared browser signs in without a personal Conta',
   { tag: '@layout' },
   async ({ page, context }, info) => {
-    test.setTimeout(90000)
+    // The whole shared-browser path in one test: about 50 s on GitHub's
+    // runner, and past 90 s on the phone project of a local run, which
+    // starts it with every worker busy.
+    test.setTimeout(180_000)
     const setup = await configureCasa(page, info)
     const { slug, identifier, password } = setup
     const profiles = await signInDevice(page, setup)

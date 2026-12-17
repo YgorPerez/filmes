@@ -274,6 +274,10 @@ test('the player says the real step while loading, fades its controls after 3 s 
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
   await expect(step).toHaveCount(0)
+  // The controls fade 3 s after the last activity. From here the page's
+  // clock moves only by runFor: on a busy runner, the real seconds between
+  // two steps would otherwise fade them early.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1))
   const row = page.getByRole('group', { name: 'Controles' })
   const tracks = row.getByRole('button', { name: 'Áudio e legendas' })
   await tracks.focus()
