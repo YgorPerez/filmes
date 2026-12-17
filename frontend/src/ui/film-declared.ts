@@ -21,6 +21,7 @@ import type {
 import { createContext, useContext } from 'react'
 import { MONTH_NAMES } from './dates'
 import { yearInReviewTitle } from './page-pending'
+import { listed } from './listed'
 
 type ByKind = { readonly film: string; readonly show: string }
 
@@ -104,7 +105,7 @@ export const FILM_ACTIONS = {
   undo: 'Desfazer',
   /** A Já visto an import or a Sessão gave (#2029): where it came from, in her words ("seu Trakt", "Sessão de 20 nov"). */
   seenElsewhere: (sources: readonly string[]) =>
-    `Você viu por ${joinSources(sources)}: isso não sai por aqui.`,
+    `Você viu por ${listed(sources)}: isso não sai por aqui.`,
   /** What a show's page says in place of the film's. */
   showNotices: {
     vetado: 'Veto gravado: a série não aparece mais nas suas Sessões.',
@@ -120,12 +121,6 @@ export const FILM_ACTIONS = {
       'Passaram os 10 segundos do Desfazer. Marque Vi de novo se quiser.',
   } satisfies Record<FilmRefusal, string>,
 } as const
-
-/** "a, b e c". */
-function joinSources(sources: readonly string[]) {
-  if (sources.length <= 1) return sources.join('')
-  return `${sources.slice(0, -1).join(', ')} e ${sources.at(-1)}`
-}
 
 /** The Ficha técnica's words (#561). A pair is the label for one and for
  * more than one. */

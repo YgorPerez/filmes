@@ -7,6 +7,7 @@ import {
   type PublicProfile,
 } from '@filmes/engine'
 import { shortDate } from '#/ui/dates'
+import { listed } from '#/ui/listed'
 import { PROFILE } from '#/ui/social-labels'
 import type { ProfileCardShows } from '#/ui/ds/profile-link-card'
 import type { ListCardShows } from '#/ui/ds/list-link-card'
@@ -27,12 +28,7 @@ export interface SocialPreview<Shows> {
 
 /** What the cards and the descriptions say. */
 const COPY = {
-  favorites: (titles: readonly string[]) =>
-    `Favoritos: ${
-      titles.length === 1
-        ? titles[0]
-        : `${titles.slice(0, -1).join(', ')} e ${titles.at(-1)}`
-    }`,
+  favorites: (titles: readonly string[]) => `Favoritos: ${listed(titles)}`,
   listOf: (name: string) => `Uma Lista de ${name}`,
   films: (n: number) =>
     `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,

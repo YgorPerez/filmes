@@ -1,5 +1,6 @@
 import type { NameFilm, NamePage, NameRole } from '@filmes/engine'
 import { linkPreview, type CardImage } from './link-preview'
+import { listed } from './listed'
 
 // The name page's link preview (#1996, map #1993): what WhatsApp shows of `/nome/<QID>`. Her photo from TMDB (her
 // initials without one), her name, her main role (the one with most films) and that role's three most-voted films,
@@ -41,12 +42,6 @@ export const nameCardFilmIds = (page: NamePage): readonly string[] => {
   const role = mainRole(page)
   return role === null ? [] : mostVoted(role.films).map((film) => film.id)
 }
-
-/** "A, B e C". */
-const listed = (items: readonly string[]) =>
-  items.length < 2
-    ? (items[0] ?? '')
-    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
 
 const filmsText = (count: number) =>
   `${count.toLocaleString('pt-BR')} ${count === 1 ? 'filme' : 'filmes'}`

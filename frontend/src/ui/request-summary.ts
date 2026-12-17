@@ -31,6 +31,7 @@ import { WATCH } from './service-ids'
 import { ratingText } from './ds/nota'
 import type { SessionLinkView } from '#/platform/session-link'
 import { openStorage } from './billboard-marks'
+import { listed as inWords } from './listed'
 
 // What a Programa (#402) or a Casa's Padrões (#489) mark, in one line, as the bar says the night: "leve, pra rir ·
 // nada assustador · com criança". A Casa's Painel steps (#505) lead it, as the Painel's line has them.
@@ -273,10 +274,9 @@ export const REQUEST_STEPS = {
       state === 'include' ? mood : `nada de ${mood}`,
     only: 'Só esses climas',
     onlyHint: (moods: readonly string[]) =>
-      `Fica só o filme de ${moods.length <= 1 ? (moods[0] ?? '') : `${moods.slice(0, -1).join(', ')} ou ${moods.at(-1)}`}.`,
+      `Fica só o filme de ${inWords(moods, 'ou')}.`,
     /** The summary's line with the switch on: "só leve e pra rir". */
-    onlyLine: (moods: readonly string[]) =>
-      `só ${moods.length <= 1 ? (moods[0] ?? '') : `${moods.slice(0, -1).join(', ')} e ${moods.at(-1)}`}`,
+    onlyLine: (moods: readonly string[]) => `só ${inWords(moods)}`,
   },
   /** The first step's ways to fill the rest at once. */
   shortcuts: {
@@ -293,10 +293,7 @@ export const REQUEST_STEPS = {
     change: (step: string, value: string) => `${step}: ${value}. Mudar`,
   },
   /** "Você, Iara e Teo". */
-  people: (names: readonly string[]) =>
-    names.length <= 1
-      ? (names[0] ?? '')
-      : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`,
+  people: (names: readonly string[]) => inWords(names),
   you: 'Você',
   /** Só o que temos, by the services. */
   where: (services: readonly string[]) =>
@@ -329,7 +326,7 @@ export const REQUEST_STEPS = {
         compra: 'compra',
       }
       const said = offers.map((offer) => words[offer] ?? offer)
-      return `conta ${said.length <= 1 ? (said[0] ?? '') : `${said.slice(0, -1).join(', ')} e ${said.at(-1)}`}`
+      return `conta ${inWords(said)}`
     },
     topRated: 'Só os 250 de maior nota no IMDb',
     topRatedLine: 'os 250 de maior nota',
@@ -375,7 +372,7 @@ export function decadesLine(decades: readonly number[]): string | null {
   if (sorted.length === 0) return null
   if (sorted.length === 1) return REQUEST_STEPS.decade(sorted[0] as number)
   const words = sorted.map(short)
-  return `anos ${words.slice(0, -1).join(', ')} e ${words.at(-1)}`
+  return `anos ${inWords(words)}`
 }
 
 const number = (n: number) => n.toLocaleString('pt-BR')

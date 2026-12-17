@@ -18,6 +18,7 @@ import { ratingFromFive } from './ds/nota'
 import { buttonClass } from './ds/button-class'
 import type { Bonus } from '@filmes/engine'
 import { HOME } from './session-actions'
+import { listed } from './listed'
 
 export const LOGIN = {
   title: 'Entrar',
@@ -878,12 +879,6 @@ export const PERSON = {
  * chat, is not one to show. */
 const namesOnly = (aliases: readonly string[]) =>
   aliases.filter((alias) => alias.trim().toLowerCase() !== 'eu')
-
-/** "Vetos, Declarados e Relatos". */
-const listed = (titles: readonly string[]) =>
-  titles.length === 1
-    ? (titles[0] ?? '')
-    : `${titles.slice(0, -1).join(', ')} e ${titles.at(-1)}`
 
 const REQUIRED: Record<string, string> = {
   texto: 'Falta o texto: o que foi dito.',
