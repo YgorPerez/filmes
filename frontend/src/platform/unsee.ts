@@ -6,7 +6,6 @@ import {
   type Outcome,
 } from '@filmes/engine'
 import { UNSEE_UNDO_MS } from '#/content/person-action'
-import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 
 // Não vi on the film page (#2029, map #2026). The engine deletes her app Já visto, Nota and logged watch of the film in one
@@ -54,7 +53,10 @@ export function makeUnseer(
       unseenToTrakt({ person: owner.person, film }),
       { owner: owner.person },
     )
-    if (sent.exitCode !== 0) logEngineError(sent)
+    if (sent.exitCode !== 0)
+      console.error(
+        `engine: ${sent.output.error.code}: ${sent.output.error.message}`,
+      )
     else
       for (const warning of sent.output.warnings ?? [])
         console.warn(`engine: unsee: ${warning}`)
@@ -96,8 +98,3 @@ export function makeUnseer(
     },
   }
 }
-
-let app: Unseer | undefined
-
-/** The process's Não vi, on the app's engine. */
-export const appUnseer = (): Unseer => (app ??= makeUnseer(appEngine()))

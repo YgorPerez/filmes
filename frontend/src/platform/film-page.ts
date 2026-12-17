@@ -92,7 +92,7 @@ import {
   type ShowDone,
 } from '#/content/person-action'
 import type { Owner } from './owners'
-import { appUnseer, type Unseer } from './unsee'
+import { makeUnseer, type Unseer } from './unsee'
 import {
   appPeople,
   type People,
@@ -184,7 +184,10 @@ export const appContentNotes = (
 /** Where what the page writes says it came from. */
 const SOURCE = 'página do filme'
 
-const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
+/** A film action made of `pessoa` actions: all but Não vi and its "Desfazer" (`unseeAction`). */
+type PersonFilmAction = Exclude<FilmAction, { kind: 'unsee' | 'restore' }>
+
+const NOTICES: Record<PersonFilmAction['kind'], FilmNotice> = {
   rate: 'nota',
   veto: 'vetado',
   unveto: 'veto-removido',
@@ -192,8 +195,6 @@ const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
   want: 'na-lista',
   unwant: 'fora-da-lista',
   watch: 'vez',
-  unsee: 'nao-vi',
-  restore: 'desfeito',
 }
 
 const rating = (r: number) => `${r}/10`
@@ -253,7 +254,7 @@ function stateActions(
 }
 
 /** The `pessoa` actions that make up the film action, run in turn. */
-function personActions(action: FilmAction, film: string): PersonAction[] {
+function personActions(action: PersonFilmAction, film: string): PersonAction[] {
   switch (action.kind) {
     case 'rate':
       return rateActions(action, film)
@@ -272,9 +273,6 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
       return [{ kind: 'want', film }]
     case 'unwant':
       return [{ kind: 'unwant', film }]
-    case 'unsee':
-    case 'restore':
-      return []
   }
 }
 
@@ -284,7 +282,7 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
 async function run(
   people: People,
   owner: Owner,
-  action: FilmAction,
+  action: PersonFilmAction,
   film: string,
 ): Promise<Outcome<PersonDone>> {
   let done: Outcome<PersonDone> = { exitCode: 0, output: 'igual' }
@@ -328,6 +326,11 @@ async function unseeAction(
   if (back === 'expired') return 'erro=expirou'
   return `erro=${back.exitCode === 0 ? 'falha' : refusalOf(back)}`
 }
+
+let processUnseer: Unseer | undefined
+
+/** The process's Não vi, on the app's engine. */
+const appUnseer = (): Unseer => (processUnseer ??= makeUnseer(appEngine()))
 
 /** `POST /filme/<id>/acao`: runs the form's action as the logged-in Dono
  * on herself and goes back to the film's page saying what happened

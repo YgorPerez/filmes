@@ -1496,7 +1496,31 @@ function SeenToggle({
       </AppLink>
     )
   const watched = !!(viewer.seen || viewer.rating)
-  const face = (
+  const face = <SeenFace viewer={viewer} watched={watched} />
+  if (unseeable(viewer)) return <UnseeButton action={action} face={face} />
+  return (
+    <button
+      type="button"
+      className={rowAction(open)}
+      aria-pressed={watched}
+      aria-expanded={open}
+      aria-controls={FILM_RATING_ID}
+      onClick={onToggle}
+    >
+      {face}
+    </button>
+  )
+}
+
+/** Vi's face: her Nota beside it once she gave one. */
+function SeenFace({
+  viewer,
+  watched,
+}: {
+  viewer: FilmPageViewer
+  watched: boolean
+}) {
+  return (
     <>
       <Icon name={watched ? 'check' : 'eye'} size={20} />
       <span>
@@ -1511,37 +1535,40 @@ function SeenToggle({
       </span>
     </>
   )
-  if (unseeable(viewer))
-    return (
-      <ValidatedForm
-        action={action}
-        submit={filmActionSubmit}
-        values={{ acao: 'nao-vi' }}
-        className="flex"
-      >
-        {(busy) => (
-          <button
-            type="submit"
-            aria-pressed
-            disabled={busy}
-            className={ROW_ACTION}
-          >
-            {face}
-          </button>
-        )}
-      </ValidatedForm>
-    )
+}
+
+/** Vi on a film she saw, pressed: a tap is Não vi (#2029). */
+function UnseeButton({ action, face }: { action: string; face: ReactNode }) {
   return (
-    <button
-      type="button"
-      className={rowAction(open)}
-      aria-pressed={watched}
-      aria-expanded={open}
-      aria-controls={FILM_RATING_ID}
-      onClick={onToggle}
+    <ValidatedForm
+      action={action}
+      submit={filmActionSubmit}
+      values={{ acao: 'nao-vi' }}
+      className="flex"
     >
-      {face}
-    </button>
+      {(busy) => (
+        <button
+          type="submit"
+          aria-pressed
+          disabled={busy}
+          className={ROW_ACTION}
+        >
+          {face}
+        </button>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** Where her Já vistos of the film came from, when an import or a Sessão gave one: Não vi leaves them (#2029). */
+function SeenElsewhere({ sources }: { sources: readonly string[] }) {
+  if (sources.length === 0) return null
+  return (
+    <p className="text-body-m text-fg-2">
+      {FILM_ACTIONS.seenElsewhere(
+        sources.map((source) => ownSourceText(source) ?? source),
+      )}
+    </p>
   )
 }
 
@@ -1564,15 +1591,7 @@ function SeenPanel({
       hidden={hidden}
       className="flex scroll-mt-4 flex-col gap-3"
     >
-      {viewer.seenElsewhere.length > 0 && (
-        <p className="text-body-m text-fg-2">
-          {FILM_ACTIONS.seenElsewhere(
-            viewer.seenElsewhere.map(
-              (source) => ownSourceText(source) ?? source,
-            ),
-          )}
-        </p>
-      )}
+      <SeenElsewhere sources={viewer.seenElsewhere} />
       {!(viewer.seen || rating) && (
         <TapAction
           action={action}

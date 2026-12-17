@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Effect } from 'effect'
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   filmPage,
   importTrakt,
@@ -87,198 +87,192 @@ const withTraktImport = (fixture: Fixture) =>
     }),
   )
 
-describe('Não vi', () => {
-  test('one tap deletes her app Já vistos and Nota of the film, and the page shows it not seen', async () => {
-    const fixture = useFixture()
-    await withAppWatches(fixture)
-    expect(await facts(fixture)).toHaveLength(2)
+test('one tap deletes her app Já vistos and Nota of the film, and the page shows it not seen', async () => {
+  const fixture = useFixture()
+  await withAppWatches(fixture)
+  expect(await facts(fixture)).toHaveLength(2)
 
-    const done = await fixture.ok(unseeFilm({ person: 'teo', film: FILM }))
+  const done = await fixture.ok(unseeFilm({ person: 'teo', film: FILM }))
 
-    expect(done.removed).toBe(2)
-    expect(await facts(fixture)).toEqual([])
-    const page = await fixture.ok(filmPage({ id: FILM, viewer: 'teo' }))
-    expect(page.viewer).toMatchObject({
-      seen: null,
-      rating: null,
-      seenElsewhere: [],
-    })
-  })
-
-  test('Desfazer brings back the same Fatos: ids, dates and Fonte', async () => {
-    const fixture = useFixture()
-    await withAppWatches(fixture)
-    const before = await facts(fixture)
-
-    const done = await fixture.ok(unseeFilm({ person: 'teo', film: FILM }))
-    await fixture.ok(
-      restoreUnseen({ person: 'teo', film: FILM, undo: done.undo }),
-    )
-
-    expect(await facts(fixture)).toEqual(before)
-    const page = await fixture.ok(filmPage({ id: FILM, viewer: 'teo' }))
-    expect(page.viewer?.rating).toMatchObject({ value: 8 })
-  })
-
-  test('an undo of another film is refused', async () => {
-    const fixture = useFixture()
-    await withAppWatches(fixture)
-    const done = await fixture.ok(unseeFilm({ person: 'teo', film: FILM }))
-
-    const out = await fixture.run(
-      restoreUnseen({ person: 'teo', film: TRAKT_FILM, undo: done.undo }),
-    )
-
-    expect(out).toMatchObject({
-      exitCode: 2,
-      output: { error: { code: 'invalid_usage' } },
-    })
-  })
-
-  test('a film she has no app Já visto of is unknown_seen', async () => {
-    const fixture = useFixture()
-
-    const out = await fixture.run(unseeFilm({ person: 'teo', film: FILM }))
-
-    expect(out).toMatchObject({ output: { error: { code: 'unknown_seen' } } })
-  })
-
-  test('a Já visto from an import stays, and the refusal and the page name where it came from', async () => {
-    const fixture = useFixture()
-    await withTraktImport(fixture)
-    await fixture.ok(
-      personSeen({
-        person: 'teo',
-        film: TRAKT_FILM,
-        rating: '7/10',
-        source: 'página do filme',
-      }),
-    )
-    const before = await facts(fixture, TRAKT_FILM)
-
-    const out = await fixture.run(
-      unseeFilm({ person: 'teo', film: TRAKT_FILM }),
-    )
-
-    expect(out).toMatchObject({
-      exitCode: 2,
-      output: {
-        error: {
-          code: 'invalid_usage',
-          reason: 'seen_elsewhere',
-          message: expect.stringContaining('Trakt de Teo'),
-        },
-      },
-    })
-    expect(await facts(fixture, TRAKT_FILM)).toEqual(before)
-    const page = await fixture.ok(filmPage({ id: TRAKT_FILM, viewer: 'teo' }))
-    expect(page.viewer?.seenElsewhere).toEqual(['Trakt de Teo'])
+  expect(done.removed).toBe(2)
+  expect(await facts(fixture)).toEqual([])
+  const page = await fixture.ok(filmPage({ id: FILM, viewer: 'teo' }))
+  expect(page.viewer).toMatchObject({
+    seen: null,
+    rating: null,
+    seenElsewhere: [],
   })
 })
 
-describe('Não vi on Trakt', () => {
-  type Post = { path: string; body: unknown; response: unknown }
+test('Desfazer brings back the same Fatos: ids, dates and Fonte', async () => {
+  const fixture = useFixture()
+  await withAppWatches(fixture)
+  const before = await facts(fixture)
 
-  /** Recordings of Trakt's answers to exactly these POSTs. */
-  const recordings = (posts: readonly Post[]) => {
-    const dir = mkdtempSync(join(tmpdir(), 'unsee-'))
-    mkdirSync(join(dir, 'trakt'))
-    for (const { path, body, response } of posts) {
-      const hash = createHash('sha256')
-        .update(JSON.stringify(body))
-        .digest('hex')
-        .slice(0, 12)
-      const kind = path.slice('/sync/'.length).replace('/', '-')
-      writeFileSync(
-        join(dir, 'trakt', `post-${kind}-${hash}.json`),
-        JSON.stringify({ request: { path, body }, response }),
-      )
-    }
-    return dir
-  }
+  const done = await fixture.ok(unseeFilm({ person: 'teo', film: FILM }))
+  await fixture.ok(
+    restoreUnseen({ person: 'teo', film: FILM, undo: done.undo }),
+  )
 
-  const engineFor = (fixture: Fixture, dir: string): Engine => {
-    const connection: TraktConnection = {
-      clientId: 'fixture',
-      accessToken: async () => 'fixture-token',
-      connected: async (person) => person === 'teo',
-    }
-    return makeEngine(
-      { ...fixture.vars, FILMES_GRAVACOES: dir },
-      { trakt: connection },
-    )
-  }
+  expect(await facts(fixture)).toEqual(before)
+  const page = await fixture.ok(filmPage({ id: FILM, viewer: 'teo' }))
+  expect(page.viewer?.rating).toMatchObject({ value: 8 })
+})
 
-  const ok = async <A>(running: Promise<Outcome<A>>): Promise<A> => {
-    const done = await running
-    if (done.exitCode !== 0) throw new Error(JSON.stringify(done.output))
-    return done.output
-  }
+test('an undo of another film is refused', async () => {
+  const fixture = useFixture()
+  await withAppWatches(fixture)
+  const done = await fixture.ok(unseeFilm({ person: 'teo', film: FILM }))
 
-  const NONE_MISSING = { not_found: { movies: [] } }
-  const REMOVALS: Post[] = [
-    {
-      path: '/sync/history/remove',
-      body: { movies: [{ ids: { imdb: FILM } }] },
-      response: { deleted: { movies: 1 }, ...NONE_MISSING },
-    },
-    {
-      path: '/sync/ratings/remove',
-      body: { movies: [{ ids: { imdb: FILM } }] },
-      response: { deleted: { movies: 1 }, ...NONE_MISSING },
-    },
-  ]
+  const out = await fixture.run(
+    restoreUnseen({ person: 'teo', film: TRAKT_FILM, undo: done.undo }),
+  )
 
-  const run = async <A>(engine: Engine, task: (e: Engine) => Promise<A>) => {
-    try {
-      return await task(engine)
-    } finally {
-      await engine.dispose()
-    }
-  }
+  expect(out).toMatchObject({
+    exitCode: 2,
+    output: { error: { code: 'invalid_usage' } },
+  })
+})
 
-  test('the removal goes to her Trakt history and ratings', async () => {
-    const fixture = useFixture()
-    await withAppWatches(fixture)
+test('a film she has no app Já visto of is unknown_seen', async () => {
+  const fixture = useFixture()
 
-    const sent = await run(
-      engineFor(fixture, recordings(REMOVALS)),
-      async (e) => {
-        await ok(e.run(unseeFilm({ person: 'teo', film: FILM })))
-        return ok(e.run(unseenToTrakt({ person: 'teo', film: FILM })))
+  const out = await fixture.run(unseeFilm({ person: 'teo', film: FILM }))
+
+  expect(out).toMatchObject({ output: { error: { code: 'unknown_seen' } } })
+})
+
+test('a Já visto from an import stays, and the refusal and the page name where it came from', async () => {
+  const fixture = useFixture()
+  await withTraktImport(fixture)
+  await fixture.ok(
+    personSeen({
+      person: 'teo',
+      film: TRAKT_FILM,
+      rating: '7/10',
+      source: 'página do filme',
+    }),
+  )
+  const before = await facts(fixture, TRAKT_FILM)
+
+  const out = await fixture.run(unseeFilm({ person: 'teo', film: TRAKT_FILM }))
+
+  expect(out).toMatchObject({
+    exitCode: 2,
+    output: {
+      error: {
+        code: 'invalid_usage',
+        reason: 'seen_elsewhere',
+        message: expect.stringContaining('Trakt de Teo'),
       },
+    },
+  })
+  expect(await facts(fixture, TRAKT_FILM)).toEqual(before)
+  const page = await fixture.ok(filmPage({ id: TRAKT_FILM, viewer: 'teo' }))
+  expect(page.viewer?.seenElsewhere).toEqual(['Trakt de Teo'])
+})
+
+type Post = { path: string; body: unknown; response: unknown }
+
+/** Recordings of Trakt's answers to exactly these POSTs. */
+const recordings = (posts: readonly Post[]) => {
+  const dir = mkdtempSync(join(tmpdir(), 'unsee-'))
+  mkdirSync(join(dir, 'trakt'))
+  for (const { path, body, response } of posts) {
+    const hash = createHash('sha256')
+      .update(JSON.stringify(body))
+      .digest('hex')
+      .slice(0, 12)
+    const kind = path.slice('/sync/'.length).replace('/', '-')
+    writeFileSync(
+      join(dir, 'trakt', `post-${kind}-${hash}.json`),
+      JSON.stringify({ request: { path, body }, response }),
     )
+  }
+  return dir
+}
 
-    expect(sent).toEqual({ person: 'teo', film: FILM, sent: true })
-  })
+const engineFor = (fixture: Fixture, dir: string): Engine => {
+  const connection: TraktConnection = {
+    clientId: 'fixture',
+    accessToken: async () => 'fixture-token',
+    connected: async (person) => person === 'teo',
+  }
+  return makeEngine(
+    { ...fixture.vars, FILMES_GRAVACOES: dir },
+    { trakt: connection },
+  )
+}
 
-  test('nothing reaches Trakt once she undid it', async () => {
-    const fixture = useFixture()
-    await withAppWatches(fixture)
+const ok = async <A>(running: Promise<Outcome<A>>): Promise<A> => {
+  const done = await running
+  if (done.exitCode !== 0) throw new Error(JSON.stringify(done.output))
+  return done.output
+}
 
-    // No recording: any post would come back as a failure warning.
-    const sent = await run(engineFor(fixture, recordings([])), async (e) => {
-      const done = await ok(e.run(unseeFilm({ person: 'teo', film: FILM })))
-      await ok(
-        e.run(restoreUnseen({ person: 'teo', film: FILM, undo: done.undo })),
-      )
-      return ok(e.run(unseenToTrakt({ person: 'teo', film: FILM })))
-    })
+const NONE_MISSING = { not_found: { movies: [] } }
+const REMOVALS: Post[] = [
+  {
+    path: '/sync/history/remove',
+    body: { movies: [{ ids: { imdb: FILM } }] },
+    response: { deleted: { movies: 1 }, ...NONE_MISSING },
+  },
+  {
+    path: '/sync/ratings/remove',
+    body: { movies: [{ ids: { imdb: FILM } }] },
+    response: { deleted: { movies: 1 }, ...NONE_MISSING },
+  },
+]
 
-    expect(sent).toEqual({ person: 'teo', film: FILM, sent: false })
-  })
+const run = async <A>(engine: Engine, task: (e: Engine) => Promise<A>) => {
+  try {
+    return await task(engine)
+  } finally {
+    await engine.dispose()
+  }
+}
 
-  test('a Trakt failure is a warning, and the film stays not seen', async () => {
-    const fixture = useFixture()
-    await withAppWatches(fixture)
+test('Não vi on Trakt: the removal goes to her Trakt history and ratings', async () => {
+  const fixture = useFixture()
+  await withAppWatches(fixture)
 
-    const sent = await run(engineFor(fixture, recordings([])), async (e) => {
+  const sent = await run(
+    engineFor(fixture, recordings(REMOVALS)),
+    async (e) => {
       await ok(e.run(unseeFilm({ person: 'teo', film: FILM })))
       return ok(e.run(unseenToTrakt({ person: 'teo', film: FILM })))
-    })
+    },
+  )
 
-    expect(sent.sent).toBe(false)
-    expect(sent.warnings).toEqual([expect.stringContaining('Trakt')])
-    expect(await facts(fixture)).toEqual([])
+  expect(sent).toEqual({ person: 'teo', film: FILM, sent: true })
+})
+
+test('Não vi on Trakt: nothing reaches Trakt once she undid it', async () => {
+  const fixture = useFixture()
+  await withAppWatches(fixture)
+
+  // No recording: any post would come back as a failure warning.
+  const sent = await run(engineFor(fixture, recordings([])), async (e) => {
+    const done = await ok(e.run(unseeFilm({ person: 'teo', film: FILM })))
+    await ok(
+      e.run(restoreUnseen({ person: 'teo', film: FILM, undo: done.undo })),
+    )
+    return ok(e.run(unseenToTrakt({ person: 'teo', film: FILM })))
   })
+
+  expect(sent).toEqual({ person: 'teo', film: FILM, sent: false })
+})
+
+test('Não vi on Trakt: a Trakt failure is a warning, and the film stays not seen', async () => {
+  const fixture = useFixture()
+  await withAppWatches(fixture)
+
+  const sent = await run(engineFor(fixture, recordings([])), async (e) => {
+    await ok(e.run(unseeFilm({ person: 'teo', film: FILM })))
+    return ok(e.run(unseenToTrakt({ person: 'teo', film: FILM })))
+  })
+
+  expect(sent.sent).toBe(false)
+  expect(sent.warnings).toEqual([expect.stringContaining('Trakt')])
+  expect(await facts(fixture)).toEqual([])
 })
