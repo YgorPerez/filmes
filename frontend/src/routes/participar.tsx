@@ -21,6 +21,7 @@ import {
 import { SiteFooter } from '#/ui/feed'
 import { BrandBar } from '#/ui/outside-shell'
 import { PARTICIPATION } from '#/ui/billboard-lines'
+import { linkPreview } from '#/ui/link-preview'
 
 /** How long a read of the link serves the next preload or tap. */
 const SHARED_MS = 5_000
@@ -42,7 +43,7 @@ export const Route = createFileRoute('/participar')({
   // (#1041). A post through `useMutationSubmit` marks it stale.
   beforeLoad: async ({ search, location, context: { queryClient } }) => {
     const asked = askedLinkPage(location.pathname)
-    const { link, closed } = await queryClient.fetchQuery({
+    const { link, closed, card } = await queryClient.fetchQuery({
       queryKey: ['participar', search],
       queryFn: () => readSessionLink({ data: search }),
       staleTime: SHARED_MS,
@@ -50,6 +51,7 @@ export const Route = createFileRoute('/participar')({
     return {
       participation: link,
       closed,
+      card,
       home: sessionLinkHome(search),
       asked,
       // No link at all: the page is "Tenho um código" (#646).
@@ -59,7 +61,7 @@ export const Route = createFileRoute('/participar')({
   // The link's preview in a chat: who calls and with whom. `covers`: no
   // child page shows (no Presente chosen, or the link is closed or
   // broken), so this page's title is the tab's (pass 4 F7).
-  loader: ({ context: { participation, closed, typing } }) => ({
+  loader: ({ context: { participation, closed, typing, card } }) => ({
     covers: !participation?.selected,
     title: participation?.selected
       ? PARTICIPATION.films
@@ -78,16 +80,21 @@ export const Route = createFileRoute('/participar')({
           participation.attendees.map((p) => p.name),
         )
       : null,
+    // The posters of tonight's list and who calls (#1997).
+    card: participation ? card : null,
   }),
-  head: ({ loaderData }) => ({
+  // Never the link's key in the tags: `og:url` is the page without it, and
+  // the card's address carries a key that opens only the card (#1997).
+  head: ({ match, loaderData }) => ({
     meta: loaderData?.preview
       ? [
-          { property: 'og:title', content: loaderData.preview.title },
-          {
-            property: 'og:description',
-            content: loaderData.preview.description,
-          },
-          { name: 'description', content: loaderData.preview.description },
+          ...linkPreview({
+            origin: match.context.origin,
+            path: '/participar',
+            title: loaderData.preview.title,
+            description: loaderData.preview.description,
+            ...(loaderData.card && { card: loaderData.card }),
+          }),
         ]
       : [],
   }),

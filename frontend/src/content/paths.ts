@@ -69,6 +69,11 @@ export function sessionLinkPath(
   return `/participar?${query}`
 }
 
+/** The Link da Sessão's preview card (#1997): the Session and the card's
+ * own key, which opens the card and nothing else. */
+export const sessionCardPath = (session: string, key: string): string =>
+  `/cartao/sessao.jpg?${new URLSearchParams({ sessao: session, chave: key })}`
+
 /** The link's film list for the chosen Presente, where its child pages go
  * back to; null for a link without its Session and key. */
 export function sessionLinkHome({
