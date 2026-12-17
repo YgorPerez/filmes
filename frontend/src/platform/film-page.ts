@@ -92,6 +92,7 @@ import {
   type ShowDone,
 } from '#/content/person-action'
 import type { Owner } from './owners'
+import { appUnseer, type Unseer } from './unsee'
 import {
   appPeople,
   type People,
@@ -191,6 +192,8 @@ const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
   want: 'na-lista',
   unwant: 'fora-da-lista',
   watch: 'vez',
+  unsee: 'nao-vi',
+  restore: 'desfeito',
 }
 
 const rating = (r: number) => `${r}/10`
@@ -269,6 +272,9 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
       return [{ kind: 'want', film }]
     case 'unwant':
       return [{ kind: 'unwant', film }]
+    case 'unsee':
+    case 'restore':
+      return []
   }
 }
 
@@ -304,6 +310,25 @@ function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
   return failureOf(outcome)
 }
 
+/** Não vi and its "Desfazer" (#2029): not `pessoa` actions, but the held removal of `unsee.ts`. */
+async function unseeAction(
+  action: Extract<FilmAction, { kind: 'unsee' | 'restore' }>,
+  unseer: Unseer,
+  owner: Owner,
+  film: string,
+): Promise<string> {
+  if (action.kind === 'unsee') {
+    const done = await unseer.unsee(owner, film)
+    if (done.exitCode === 0) return 'feito=nao-vi'
+    if (done.output.error.reason === 'seen_elsewhere') return 'erro=visto-fora'
+    return `erro=${refusalOf(done)}`
+  }
+  const back = await unseer.restore(owner, film)
+  if (back === 'restored') return 'feito=desfeito'
+  if (back === 'expired') return 'erro=expirou'
+  return `erro=${back.exitCode === 0 ? 'falha' : refusalOf(back)}`
+}
+
 /** `POST /filme/<id>/acao`: runs the form's action as the logged-in Dono
  * on herself and goes back to the film's page saying what happened
  * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
@@ -314,6 +339,7 @@ async function filmAction(
   owner: Owner | null,
   people: People,
   origin: string | undefined,
+  unseer: Unseer,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
@@ -321,6 +347,8 @@ async function filmAction(
     destination(`/filme/${encodeURIComponent(film)}?${query}`)
   const action = parseFilmAction(request.data)
   if (action === null) return back('erro=pedido')
+  if (action.kind === 'unsee' || action.kind === 'restore')
+    return back(await unseeAction(action, unseer, poster, film))
   const outcome = await run(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
   const notice = outcome.output === 'igual' ? 'igual' : NOTICES[action.kind]
@@ -334,7 +362,7 @@ export const serveFilmAction = async (
   film: string,
 ) => {
   const { owner, origin } = await identity(request.http)
-  return filmAction(request, film, owner, appPeople(), origin)
+  return filmAction(request, film, owner, appPeople(), origin, appUnseer())
 }
 
 // The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
