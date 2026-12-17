@@ -5,7 +5,8 @@ import type { CardImage } from './link-preview'
 // initials without one), her name, her main role (the one with most films) and that role's three most-voted films,
 // with "Direção de A, B e C · 12 filmes" under it. Only the Catálogo and TMDB, never anything of the Pessoa who
 // shares the link (ADR 0015). The page's `head` and the card's route (`/cartao/nome/<QID>.jpg`) build it from the
-// same read, so `shows` hashes the same on both. Plain code, no component: the route's head loads it with the page.
+// same read, so `shows` hashes the same on both: the server builds it with the page's read (`platform/film-page.ts`),
+// and the head only writes it, so none of this reaches the browser's entry chunk.
 
 /** How many films the card shows as posters. */
 const CARD_FILMS = 3
@@ -65,9 +66,18 @@ export interface NameCardShows {
   /** "Direção · 12 filmes"; null when the name has no film. */
   readonly role: string | null
   readonly films: ReadonlyArray<{
+    readonly id: string
     readonly title: string
     readonly poster: string | null
   }>
+}
+
+/** The name page's preview: what `linkPreview` takes. */
+export interface NamePreview {
+  readonly path: string
+  readonly title: string
+  readonly description: string
+  readonly card: CardImage & { readonly shows: NameCardShows }
 }
 
 /** The name's card, its title and its description, from what the page
@@ -75,15 +85,12 @@ export interface NameCardShows {
 export const namePreview = (
   page: NamePage,
   covers: Readonly<Record<string, string | null>>,
-): {
-  readonly title: string
-  readonly description: string
-  readonly card: CardImage & { readonly shows: NameCardShows }
-} => {
+): NamePreview => {
   const role = mainRole(page)
   const films = role === null ? [] : mostVoted(role.films)
   const count = role === null ? '' : filmsText(role.films.length)
   return {
+    path: `/nome/${encodeURIComponent(page.id)}`,
     title: page.name,
     description:
       role === null
@@ -97,6 +104,7 @@ export const namePreview = (
         photo: page.person?.photo ? cardPhoto(page.person.photo) : null,
         role: role === null ? null : `${ROLES[role.role].label} · ${count}`,
         films: films.map((film) => ({
+          id: film.id,
           title: film.title,
           poster: cardPoster(covers[film.id]),
         })),

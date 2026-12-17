@@ -24,24 +24,11 @@ const initialsOf = (name: string) =>
     .join('')
     .toLocaleUpperCase('pt-BR')
 
-export function NameLinkCard({
-  name,
-  photo,
-  role,
-  films,
-  description,
-}: {
-  name: string
-  /** TMDB's photo, or null for the initials. */
-  photo: string | null
-  /** "Direção · 12 filmes"; null when she has no film. */
-  role: string | null
-  films: ReadonlyArray<{ title: string; poster: string | null }>
-  /** What the screen reader hears after the name. */
-  description: string
-}) {
+/** Her photo in the circle, over her initials, which show when there is
+ * no photo or it does not come. */
+function NamePhoto({ name, photo }: { name: string; photo: string | null }) {
   return (
-    <LinkCard label={`${name}: ${description}`}>
+    <>
       <defs>
         <clipPath id="name-card-photo">
           <circle {...PHOTO} />
@@ -76,6 +63,29 @@ export function NameLinkCard({
           clipPath="url(#name-card-photo)"
         />
       )}
+    </>
+  )
+}
+
+export function NameLinkCard({
+  name,
+  photo,
+  role,
+  films,
+  description,
+}: {
+  name: string
+  /** TMDB's photo, or null for the initials. */
+  photo: string | null
+  /** "Direção · 12 filmes"; null when she has no film. */
+  role: string | null
+  films: ReadonlyArray<{ id: string; title: string; poster: string | null }>
+  /** What the screen reader hears after the name. */
+  description: string
+}) {
+  return (
+    <LinkCard label={`${name}: ${description}`}>
+      <NamePhoto name={name} photo={photo} />
       {role !== null && (
         <CardLine
           x={LEFT}
@@ -92,7 +102,7 @@ export function NameLinkCard({
       </CardLine>
       {films.map((film, i) => (
         <CardPoster
-          key={`${i}-${film.title}`}
+          key={film.id}
           title={film.title}
           poster={film.poster}
           x={LEFT + i * (POSTER.width + POSTER.gap)}

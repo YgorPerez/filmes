@@ -4,7 +4,6 @@ import { signInPath } from '#/content/paths'
 import { NameScreen, UnknownName } from '#/ui/film-view'
 import { pendingShape } from '#/ui/page-pending'
 import { linkPreview } from '#/ui/link-preview'
-import { namePreview } from '#/ui/name-preview'
 import { OpenShell } from '#/ui/shell'
 
 // A director's, actor's or writer's page (#474), by the Wikidata id. An id
@@ -19,27 +18,15 @@ export const Route = createFileRoute('/nome/$id')({
     if (read === 'unknown') throw notFound()
     return read
   },
-  head: ({ match, loaderData }) => {
-    const page = loaderData?.page
-    // The link preview (#1996): only the Catálogo's part and TMDB's.
-    const preview = page
-      ? {
-          ...namePreview(page, loaderData.covers),
-          path: `/nome/${encodeURIComponent(page.id)}`,
-        }
-      : null
-    return {
-      meta: [
-        { name: 'robots', content: 'noindex' },
-        ...(preview === null
-          ? []
-          : linkPreview({
-              origin: match.context.origin,
-              ...preview,
-            })),
-      ],
-    }
-  },
+  head: ({ match, loaderData }) => ({
+    meta: [
+      { name: 'robots', content: 'noindex' },
+      // The link preview (#1996): only the Catálogo's part and TMDB's.
+      ...(loaderData?.preview
+        ? linkPreview({ origin: match.context.origin, ...loaderData.preview })
+        : []),
+    ],
+  }),
   headers: () => TITLE_HEADERS,
   notFoundComponent: NameNotFound,
   component: NameRoute,

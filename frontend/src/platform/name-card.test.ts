@@ -15,7 +15,6 @@ import { Route as DefaultCard } from '#/routes/cartao/finder[.]jpg'
 import { Route as NameCard } from '#/routes/cartao/nome/{$id}[.]jpg'
 import { Route as NameRoute } from '#/routes/nome/$id'
 import { cardVersion } from '#/ui/link-preview'
-import { namePreview } from '#/ui/name-preview'
 import { tvOwner } from '../../test/finder'
 import { cardSvg, drawCard } from './card-image'
 import * as engines from './engine'
@@ -120,9 +119,9 @@ describe('the name card', () => {
   // First: a drawing the next test keeps would answer this one.
   it('is cached a minute with a stale v or a photo that did not come', async () => {
     const read = await appNamePage('Q9001902', null)
-    if (read === 'unknown' || read.page === null) throw new Error()
+    if (read === 'unknown' || read.preview === null) throw new Error()
     const path = '/cartao/nome/Q9001902.jpg'
-    const v = cardVersion(namePreview(read.page, read.covers).card.shows)
+    const v = cardVersion(read.preview.card.shows)
 
     tmdbImages(await png())
     const stale = await get(NameCard, cardUrl(path, 'old'), 'Q9001902')
@@ -165,9 +164,9 @@ describe('the name card', () => {
   it('shows the initials of a name with no photo, and never the Dono who shares it', async () => {
     const visitor = await appNamePage('Q9000001', null)
     const bruno = await appNamePage('Q9000001', tvOwner)
-    if (visitor === 'unknown' || visitor.page === null) throw new Error()
+    if (visitor === 'unknown' || visitor.preview === null) throw new Error()
     if (bruno === 'unknown' || bruno.page === null) throw new Error()
-    const preview = namePreview(visitor.page, visitor.covers)
+    const { preview } = visitor
 
     expect(preview.card.shows).toMatchObject({
       name: 'Helena Prado',
@@ -178,7 +177,7 @@ describe('the name card', () => {
     expect(preview.description).toMatch(/^Direção de .+, .+ e .+ · \d+ filmes$/)
     // The page Bruno reads has his Notas; its card is the visitor's.
     expect(bruno.page.viewer).not.toBeNull()
-    expect(namePreview(bruno.page, bruno.covers)).toEqual(preview)
+    expect(bruno.preview).toEqual(preview)
   })
 
   it('is the default card for a name out of the Catálogo', async () => {

@@ -12,24 +12,22 @@ export const Route = createFileRoute('/cartao/nome/{$id}.jpg')({
         const [
           { cardResponse },
           { appNamePage },
-          { namePreview },
           { NameLinkCard },
           { DefaultLinkCard },
         ] = await Promise.all([
           import('#/platform/card-image'),
           import('#/platform/film-page'),
-          import('#/ui/name-preview'),
           import('#/ui/ds/name-link-card'),
           import('#/ui/ds/default-link-card'),
         ])
         const read = await appNamePage(params.id, null)
-        if (read === 'unknown' || read.page === null)
+        const preview = read === 'unknown' ? null : read.preview
+        if (preview === null)
           return cardResponse(request, {
             card: DEFAULT_CARD,
             component: DefaultLinkCard,
             props: { name: SITE.name, tagline: DEFAULT_CARD.shows.tagline },
           })
-        const preview = namePreview(read.page, read.covers)
         return cardResponse(request, {
           card: preview.card,
           component: NameLinkCard,

@@ -21,9 +21,9 @@ const meta = {
     photo: PHOTO,
     role: 'Elenco · 4 filmes',
     films: [
-      { title: 'O Farol de Areia', poster: farol },
-      { title: 'Milagres de Domingo', poster: milagres },
-      { title: 'Cais', poster: null },
+      { id: 'tt9000101', title: 'O Farol de Areia', poster: farol },
+      { id: 'tt9000601', title: 'Milagres de Domingo', poster: milagres },
+      { id: 'tt9000301', title: 'Cais', poster: null },
     ],
     description:
       'No elenco de O Farol de Areia, Milagres de Domingo e Cais · 4 filmes',

@@ -96,7 +96,11 @@ import {
   type Owner as ShowProgressOwner,
 } from './people'
 import { shelfFilmIds } from '#/content/gallery-search'
-import { nameCardFilmIds } from '#/ui/name-preview'
+import {
+  nameCardFilmIds,
+  namePreview,
+  type NamePreview,
+} from '#/ui/name-preview'
 import type {
   PairwiseAnswerCommand,
   VotesCommand,
@@ -565,12 +569,13 @@ async function namePageFor(
   return null
 }
 
-/** What the screen gets: the page, or null, and the posters by film id of
- * its shelves and of its link preview's card (#1996; none where TMDB has
- * none). */
+/** What the screen gets: the page, or null, the posters by film id of
+ * its shelves and of its link preview's card (none where TMDB has none),
+ * and that preview (#1996), from the Catálogo's part alone. */
 interface NameRead {
   readonly page: NamePage | null
   readonly covers: Readonly<Record<string, string | null>>
+  readonly preview: NamePreview | null
 }
 
 /** The page and its shelves' posters; `unknown` as `namePageFor`. */
@@ -581,10 +586,11 @@ async function nameReadFor(
 ): Promise<NameRead | 'unknown'> {
   const page = await namePageFor(run, id, viewer)
   if (page === 'unknown') return page
-  if (page === null) return { page, covers: {} }
+  if (page === null) return { page, covers: {}, preview: null }
   const films = [...new Set([...shelfFilmIds(page), ...nameCardFilmIds(page)])]
-  const covers = await run(filmCovers({ films }))
-  return { page, covers: covers.exitCode === 0 ? covers.output : {} }
+  const read = await run(filmCovers({ films }))
+  const covers = read.exitCode === 0 ? read.output : {}
+  return { page, covers, preview: namePreview(page, covers) }
 }
 
 /** The page for the app: the process's engine, the logged-in Dono or
