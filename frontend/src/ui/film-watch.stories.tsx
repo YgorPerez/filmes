@@ -17,6 +17,7 @@ const meta = {
       subtitleLanguage: 'pt-BR',
       autoplay: true,
       autoSkip: false,
+      maxResolution: 0,
       subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',

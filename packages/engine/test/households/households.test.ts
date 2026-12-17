@@ -945,6 +945,7 @@ test('Finder TV: only Iara enables auto-skip, disables autoplay and changes her 
     preferredAudioLanguage: 'en',
     autoplay: false,
     autoSkip: true,
+    maxResolution: 1080,
     subtitleStyle: 'yellow',
   } as const
   await asBruno(f, audioProfileSet({ person: 'iara', profile: iara }))

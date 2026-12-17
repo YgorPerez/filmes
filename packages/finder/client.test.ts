@@ -28,6 +28,7 @@ const profile = {
     subtitleLanguage: 'pt-BR',
     autoplay: true,
     autoSkip: false,
+    maxResolution: 0,
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'small',
     subtitleStyle: 'yellow',

@@ -29,6 +29,7 @@ describe('person', () => {
         ...DEFAULT_AUDIO_PROFILE,
         autoplay: false,
         autoSkip: true,
+        maxResolution: 720,
         preferredAudioLanguage: 'ja',
         subtitleSize: 'large',
       }
@@ -50,6 +51,7 @@ describe('person', () => {
         ...profile,
         autoplay: undefined,
         autoSkip: undefined,
+        maxResolution: undefined,
         subtitleSize: 'small',
       }
       await person(c, {
