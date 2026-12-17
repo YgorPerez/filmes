@@ -100,7 +100,8 @@ const sessions: MyDataKind = {
 
 // The Casas she is a member of (#485) and their Coleções (#656), filed by the Casa, not by her. The restore leaves
 // them out: a Casa is shared with its other members (#928). The offers each Casa last saw (`household-offers/`) are
-// the TMDB's, a cache of the Chegou check, and stay out of the ZIP.
+// the TMDB's, a cache of the Chegou check, and stay out of the ZIP. So does a Não vi waiting for its due time
+// (`unseen/`, #2029): it lives seconds, and what it holds is either back in her file or gone from it.
 
 const byHousehold =
   (prefix: string, extension: string) =>
