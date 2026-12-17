@@ -312,3 +312,37 @@ test('a bot sees the card of a public watch, and the default card of a "só eu" 
   expect(fallback.get('og:image')).toMatch(/\/cartao\/finder\.jpg\?v=/)
   expect(fallback.get('og:title')).toBeUndefined()
 })
+
+// A page behind login (#2058): a person with no session is sent to `/entrar`; a link-preview bot reads the site's
+// default card instead, kept out of the index.
+test('a bot sees the default card on a private page, and a person is sent to log in', async ({
+  request,
+  baseURL,
+}) => {
+  const page = await request.get('/sessoes', {
+    headers: BOT,
+    maxRedirects: 0,
+  })
+  expect(page.status()).toBe(200)
+  expect(page.headers()['cache-control']).toBe('private, no-store')
+  const meta = metaOf(await page.text())
+  expect(meta.get('og:title')).toBe('Finder')
+  expect(meta.get('description')).toMatch(/^O Finder escolhe/)
+  expect(meta.get('og:url')).toBe(`${baseURL}/sessoes`)
+  expect(meta.get('robots')).toBe('noindex')
+  expect(meta.get('og:image')).toMatch(
+    new RegExp(`^${baseURL}/cartao/finder\\.jpg\\?v=\\w+$`),
+  )
+
+  const person = await request.get('/sessoes', {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36',
+    },
+    maxRedirects: 0,
+  })
+  expect(person.status()).toBe(307)
+  expect(new URL(person.headers().location ?? '', baseURL).pathname).toBe(
+    '/entrar',
+  )
+})
