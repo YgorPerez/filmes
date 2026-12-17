@@ -75,6 +75,8 @@ import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/i
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
+import { Route as CartaoFilmeChar123idChar125DotjpgRouteImport } from './routes/cartao/filme/{$id}[.]jpg'
+import { Route as CartaoSerieChar123idChar125DotjpgRouteImport } from './routes/cartao/serie/{$id}[.]jpg'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FilmeIdIndexRouteImport } from './routes/filme/$id/index'
 import { Route as FilmeIdListasRouteImport } from './routes/filme/$id/listas'
@@ -443,6 +445,18 @@ const ApiTvActionRoute = ApiTvActionRouteImport.update({
   path: '/api/tv/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CartaoFilmeChar123idChar125DotjpgRoute =
+  CartaoFilmeChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/filme/{$id}.jpg',
+    path: '/cartao/filme/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CartaoSerieChar123idChar125DotjpgRoute =
+  CartaoSerieChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/serie/{$id}.jpg',
+    path: '/cartao/serie/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const FeedbackSessaoIndexRoute = FeedbackSessaoIndexRouteImport.update({
   id: '/feedback/$sessao/',
   path: '/feedback/$sessao/',
@@ -679,6 +693,8 @@ export interface FileRoutesByFullPath {
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -778,6 +794,8 @@ export interface FileRoutesByTo {
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -880,6 +898,8 @@ export interface FileRoutesById {
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id_/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -982,6 +1002,8 @@ export interface FileRouteTypes {
     | '/sessoes/nova'
     | '/api/casa/$action'
     | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
     | '/u/$handle/estatisticas'
@@ -1081,6 +1103,8 @@ export interface FileRouteTypes {
     | '/sessoes/nova'
     | '/api/casa/$action'
     | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
     | '/u/$handle/estatisticas'
@@ -1182,6 +1206,8 @@ export interface FileRouteTypes {
     | '/_owner/sessoes/nova'
     | '/api/casa/$action'
     | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id_/listas'
     | '/u/$handle/estatisticas'
@@ -1255,6 +1281,8 @@ export interface RootRouteChildren {
   NotasIndexRoute: typeof NotasIndexRoute
   ApiCasaActionRoute: typeof ApiCasaActionRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
+  CartaoFilmeChar123idChar125DotjpgRoute: typeof CartaoFilmeChar123idChar125DotjpgRoute
+  CartaoSerieChar123idChar125DotjpgRoute: typeof CartaoSerieChar123idChar125DotjpgRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
   SerieIdListasRoute: typeof SerieIdListasRoute
   UHandleEstatisticasRoute: typeof UHandleEstatisticasRoute
@@ -1738,6 +1766,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTvActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cartao/filme/{$id}.jpg': {
+      id: '/cartao/filme/{$id}.jpg'
+      path: '/cartao/filme/{$id}.jpg'
+      fullPath: '/cartao/filme/{$id}.jpg'
+      preLoaderRoute: typeof CartaoFilmeChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/serie/{$id}.jpg': {
+      id: '/cartao/serie/{$id}.jpg'
+      path: '/cartao/serie/{$id}.jpg'
+      fullPath: '/cartao/serie/{$id}.jpg'
+      preLoaderRoute: typeof CartaoSerieChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/feedback/$sessao/': {
       id: '/feedback/$sessao/'
       path: '/feedback/$sessao'
@@ -2131,6 +2173,10 @@ const rootRouteChildren: RootRouteChildren = {
   NotasIndexRoute: NotasIndexRoute,
   ApiCasaActionRoute: ApiCasaActionRoute,
   ApiTvActionRoute: ApiTvActionRoute,
+  CartaoFilmeChar123idChar125DotjpgRoute:
+    CartaoFilmeChar123idChar125DotjpgRoute,
+  CartaoSerieChar123idChar125DotjpgRoute:
+    CartaoSerieChar123idChar125DotjpgRoute,
   FilmeIdListasRoute: FilmeIdListasRoute,
   SerieIdListasRoute: SerieIdListasRoute,
   UHandleEstatisticasRoute: UHandleEstatisticasRoute,
