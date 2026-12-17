@@ -372,7 +372,9 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   })
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
   const switched = await audioGroup(page)
-  await expect(switched.getByRole('radio', { name: /^Português/ })).toBeChecked()
+  await expect(
+    switched.getByRole('radio', { name: /^Português/ }),
+  ).toBeChecked()
   await expect(
     switched.getByRole('radio', { name: /^Outras fontes com áudio em Inglês/ }),
   ).toBeVisible()

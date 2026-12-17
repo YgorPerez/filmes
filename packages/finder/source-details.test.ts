@@ -17,7 +17,7 @@ const dual = {
   audio: ['pt-BR', 'en', 'es'],
 }
 
-test('the audio of the source playing, and the best source for each other language', () => {
+void test('the audio of the source playing, and the best source for each other language', () => {
   assert.deepEqual(
     audioSources({
       next: 1,
@@ -44,7 +44,7 @@ test('the audio of the source playing, and the best source for each other langua
   )
 })
 
-test('a source with dual audio offers only the languages it lacks', () => {
+void test('a source with dual audio offers only the languages it lacks', () => {
   const { current, others } = audioSources({
     next: 3,
     sources: [1, 2, 3],
@@ -54,7 +54,7 @@ test('a source with dual audio offers only the languages it lacks', () => {
   assert.deepEqual(others, [])
 })
 
-test('without what the server read, the source’s own audio, and nothing to switch to', () => {
+void test('without what the server read, the source’s own audio, and nothing to switch to', () => {
   assert.deepEqual(
     audioSources({ next: 1, sources: [1, 2], audio: ['pt-BR'] }),
     { current: 'Português', others: [] },
