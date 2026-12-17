@@ -8,27 +8,32 @@ import { downloadSubsource, subsource } from './subsource'
 
 export type NextSource = {
   name: string
+  /** The prefix of its offers' `source` (`subdl:<id>`), whose file
+   * `download` fetches. */
+  scheme: string
   find(
     query: SubtitleQuery,
     language: string,
     signal: AbortSignal,
   ): Promise<Offer[]>
+  download(source: string, signal: AbortSignal): Promise<string | null>
 }
 
 export const NEXT_SOURCES: readonly NextSource[] = [
-  { name: 'opensubtitles.com', find: openSubtitlesCom },
-  { name: 'subdl', find: subdl },
-  { name: 'subsource', find: subsource },
+  {
+    name: 'opensubtitles.com',
+    scheme: 'opensubtitles',
+    find: openSubtitlesCom,
+    download: downloadOpenSubtitles,
+  },
+  { name: 'subdl', scheme: 'subdl', find: subdl, download: downloadSubdl },
+  {
+    name: 'subsource',
+    scheme: 'subsource',
+    find: subsource,
+    download: downloadSubsource,
+  },
 ]
-
-const DOWNLOADS: Record<
-  string,
-  (source: string, signal: AbortSignal) => Promise<string | null>
-> = {
-  opensubtitles: downloadOpenSubtitles,
-  subdl: downloadSubdl,
-  subsource: downloadSubsource,
-}
 
 /** A source's file, whichever source it is: v3's are addresses. */
 export async function downloadSource(
@@ -36,8 +41,8 @@ export async function downloadSource(
   signal: AbortSignal,
 ): Promise<string | null> {
   const scheme = /^([a-z]+):/.exec(source)?.[1] ?? ''
-  const download = DOWNLOADS[scheme]
-  if (download) return download(source, signal)
+  const next = NEXT_SOURCES.find((s) => s.scheme === scheme)
+  if (next) return next.download(source, signal)
   const reply = await fetch(source, { signal })
   return reply.ok ? reply.text() : null
 }
