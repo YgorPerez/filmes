@@ -4,6 +4,7 @@ import { signInPath, listsPage, titleListsPath } from '#/content/paths'
 import { FilmListsScreen } from '#/ui/film-list'
 import { UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
+import { noindexHead } from '#/ui/link-preview'
 
 // Every public Lista a film is in (#1174), 50 a page (`?pagina=`), as
 // whoever looks may see them. Outside `_owner` and `noindex`, as the film's
@@ -20,7 +21,7 @@ export const Route = createFileRoute('/filme/$id/listas')({
     if (lists === 'unknown') throw notFound()
     return { lists }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  head: noindexHead,
   headers: () => TITLE_HEADERS,
   notFoundComponent: FilmListsNotFound,
   component: FilmListsRoute,

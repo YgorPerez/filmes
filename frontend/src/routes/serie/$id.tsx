@@ -8,7 +8,7 @@ import { signInPath, titlePath } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/person-action'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
-import { linkPreview } from '#/ui/link-preview'
+import { linkPreview, noindexPreviewHead } from '#/ui/link-preview'
 
 // A Série de TV's page (#529), by its IMDb id: the film page with the
 // seasons and the Dono's progress. A film's id goes to its `/filme` page;
@@ -26,22 +26,23 @@ export const Route = createFileRoute('/serie/$id')({
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'film')
       throw redirect({ href: titlePath(page.id, 'film'), statusCode: 301 })
-    return { page, providers, social, preview, alert, origin }
-  },
-  // Its link preview (#1995): the Catálogo's part, the same for a visitor
-  // and a Dono; without the page, the site's.
-  head: ({ match, params, loaderData }) => ({
-    meta: [
-      { name: 'robots', content: 'noindex' },
-      ...(loaderData?.preview
+    return {
+      page,
+      providers,
+      social,
+      alert,
+      origin,
+      meta: preview
         ? linkPreview({
-            origin: match.context.origin,
+            origin,
             path: titlePath(params.id, 'show'),
-            ...loaderData.preview,
+            ...preview,
           })
-        : []),
-    ],
-  }),
+        : [],
+    }
+  },
+  // Its link preview (#1995), built in the loader.
+  head: noindexPreviewHead,
   headers: () => TITLE_HEADERS,
   pendingComponent: ShowPending,
   notFoundComponent: ShowNotFound,

@@ -8,7 +8,7 @@ import {
 import { signInPath, titlePath } from '#/content/paths'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
-import { linkPreview } from '#/ui/link-preview'
+import { linkPreview, noindexPreviewHead } from '#/ui/link-preview'
 
 // A film's page (#472), by its IMDb id, with "Amigos que viram" (#600)
 // and Onde assistir (#990); while it loads, its skeleton.
@@ -31,22 +31,24 @@ export const Route = createFileRoute('/filme/$id/')({
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'show')
       throw redirect({ href: titlePath(page.id, 'show'), statusCode: 301 })
-    return { page, friends, providers, social, preview, alert, origin }
-  },
-  // Its link preview (#1995): the Catálogo's part, the same for a visitor
-  // and a Dono; without the page, the site's.
-  head: ({ match, params, loaderData }) => ({
-    meta: [
-      { name: 'robots', content: 'noindex' },
-      ...(loaderData?.preview
+    return {
+      page,
+      friends,
+      providers,
+      social,
+      alert,
+      origin,
+      meta: preview
         ? linkPreview({
-            origin: match.context.origin,
+            origin,
             path: titlePath(params.id, 'film'),
-            ...loaderData.preview,
+            ...preview,
           })
-        : []),
-    ],
-  }),
+        : [],
+    }
+  },
+  // Its link preview (#1995), built in the loader.
+  head: noindexPreviewHead,
   headers: () => TITLE_HEADERS,
   pendingComponent: FilmPending,
   notFoundComponent: FilmNotFound,

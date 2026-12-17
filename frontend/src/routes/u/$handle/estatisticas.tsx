@@ -5,6 +5,7 @@ import { kindSearch, searchKind, searchYear } from '#/content/stats'
 import { PublicStatsScreen } from '#/ui/stats'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { pendingShape } from '#/ui/page-pending'
+import { noindexHead } from '#/ui/link-preview'
 
 // Her Estatísticas on her Perfil (#627, map #586), open to anyone where
 // the Perfil is: a closed one, a Pessoa without her own Conta and an
@@ -23,7 +24,7 @@ export const Route = createFileRoute('/u/$handle/estatisticas')({
     if (page === 'unknown') throw notFound()
     return { page }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  head: noindexHead,
   headers: () => PROFILE_HEADERS,
   notFoundComponent: PublicStatsNotFound,
   component: PublicStatsRoute,

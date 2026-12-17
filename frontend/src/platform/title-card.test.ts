@@ -50,6 +50,20 @@ vi.mock('#/content/film-page', async (original) => ({
     const preview = await appTitlePreview(data)
     return preview === 'unknown' ? null : preview
   },
+  // The page's own read: the title as `filmPage` gives it, and its preview
+  // as the server function builds it.
+  readTitleBundle: async ({ data }: { data: { id: string } }) => {
+    const { titlePreview: preview } = await import('./title-card')
+    const page = { ...(engine.page as FilmPage), id: data.id }
+    return {
+      page,
+      friends: null,
+      providers: null,
+      social: null,
+      preview: preview(page),
+    }
+  },
+  readTitleFrame: () => Promise.resolve([null, 'https://finder.example']),
 }))
 
 const POSTER = 'https://image.tmdb.org/t/p/w500/arrival.jpg'
@@ -204,36 +218,44 @@ describe('the page’s head', () => {
   const tag = (meta: Record<string, string>[], key: string) =>
     meta.find((m) => m.property === key || m.name === key)?.content
 
-  it('of the film writes its preview and stays noindex', () => {
-    const preview = titlePreview(film())
-    const meta = head(FilmRoute, {
-      match: { context: { origin: 'https://finder.example' } },
+  it('of the film writes its preview and stays noindex', async () => {
+    engine.page = film()
+    const options = FilmRoute.options as unknown as {
+      loader: (ctx: object) => Promise<object>
+    }
+    const loaderData = await options.loader({
       params: { id: 'tt2543164' },
-      loaderData: { preview },
+      context: { owner: null },
     })
+    const meta = head(FilmRoute, { loaderData })
+    const { card } = titlePreview(film())
     expect(tag(meta, 'robots')).toBe('noindex')
     expect(tag(meta, 'og:title')).toBe('A Chegada')
     expect(tag(meta, 'og:url')).toBe('https://finder.example/filme/tt2543164')
     expect(tag(meta, 'og:image')).toBe(
-      `https://finder.example/cartao/filme/tt2543164.jpg?v=${cardVersion(preview.card.shows)}`,
+      `https://finder.example/cartao/filme/tt2543164.jpg?v=${cardVersion(card.shows)}`,
     )
+    // Its 404 stays out of the search engines.
+    expect(head(FilmRoute, {})).toEqual([
+      { name: 'robots', content: 'noindex' },
+    ])
   })
 
   it('of /entrar coming back to a film reads it as a visitor and shows its card', async () => {
     engine.page = film()
     const options = LoginRoute.options as unknown as {
-      loader: (ctx: object) => Promise<{ preview: unknown }>
+      loader: (ctx: object) => Promise<object>
     }
-    const data = await options.loader({ deps: { voltar: '/filme/tt2543164' } })
+    const data = await options.loader({
+      deps: { voltar: '/filme/tt2543164' },
+      context: { origin: 'https://finder.example' },
+    })
     expect(engine.asked).toEqual([{ id: 'tt2543164' }])
     expect(engine.options).toEqual([undefined])
-    const meta = head(LoginRoute, {
-      match: {
-        context: { origin: 'https://finder.example' },
-        search: { voltar: '/filme/tt2543164' },
-      },
-      loaderData: data,
-    })
+    const meta = head(LoginRoute, { loaderData: data })
+    expect(tag(meta, 'og:url')).toBe(
+      'https://finder.example/entrar?voltar=%2Ffilme%2Ftt2543164',
+    )
     expect(tag(meta, 'og:title')).toBe('A Chegada')
     expect(tag(meta, 'og:image')).toMatch(/\/cartao\/filme\/tt2543164\.jpg\?v=/)
   })
