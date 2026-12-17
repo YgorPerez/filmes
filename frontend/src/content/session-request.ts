@@ -1363,7 +1363,9 @@ function openSubtitlesLogin(form: HouseholdActionInput) {
 
 /** The actions read by a parser of their own. */
 /** A Casa's DeepL key (#1944): one word, up to 200 letters. */
-function deeplKey(form: HouseholdActionInput): HouseholdAction | HouseholdRefusal {
+function deeplKey(
+  form: HouseholdActionInput,
+): HouseholdAction | HouseholdRefusal {
   const key = form.key?.trim() ?? ''
   return key.length > 0 && key.length <= 200 && !/\s/.test(key)
     ? { kind: 'deepl', key }
