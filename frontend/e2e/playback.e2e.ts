@@ -252,11 +252,14 @@ const SOURCE_DETAILS = [
 ]
 
 /** The fixture's sources, described as the addons' would be. */
-async function describedSources(page: Page) {
+async function describedSources(
+  page: Page,
+  details: readonly object[] = SOURCE_DETAILS,
+) {
   await page.route('**/api/tv/resolver', async (route) => {
     const response = await route.fetch()
     const json = (await response.json()) as { sources?: number[] }
-    const sourceDetails = json.sources?.map((n) => SOURCE_DETAILS[n - 1])
+    const sourceDetails = json.sources?.map((n) => details[n - 1])
     await route.fulfill({ response, json: { ...json, sourceDetails } })
   })
 }
@@ -306,6 +309,73 @@ test('Opções › Fonte groups the sources by resolution and says what each one
     )
     .toBe(56)
   await expect((await sourceGroups(page)).uhd).toBeChecked()
+})
+
+/** The fixture's sources as one in English and one dubbed, neither with
+ * tracks the browser can switch (#2049). */
+const AUDIO_DETAILS = [
+  { next: 1, resolution: 1080, codec: 'H.264', audio: ['en'], channels: '5.1' },
+  { next: 2, resolution: 720, codec: 'H.264', audio: ['pt-BR'] },
+]
+
+/** Áudio e legendas' Áudio group. */
+async function audioGroup(page: Page) {
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  return page
+    .getByRole('dialog', { name: 'Áudio e legendas' })
+    .getByRole('group', { name: 'Áudio' })
+}
+
+/** The video's subtitle shown, by language. */
+const shownSubtitle = (video: Locator) =>
+  video.evaluate(
+    (v: HTMLVideoElement) =>
+      Array.from(v.textTracks).find((t) => t.mode === 'showing')?.language,
+  )
+
+async function pauseWithSubtitles(video: Locator) {
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
+  })
+  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+}
+
+test('without tracks to switch, Áudio names the source’s audio and plays another source with the chosen one at the same time and subtitle', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await describedSources(page, AUDIO_DETAILS)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await pauseWithSubtitles(video)
+  const audio = await audioGroup(page)
+  await expect(audio.getByRole('radio', { name: /^Inglês 5\.1/ })).toBeChecked()
+  await snap(page, info, 'audio-sources', video.locator('..'))
+  await audio
+    .getByRole('radio', { name: /^Outras fontes com áudio em Português 720p/ })
+    .click()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+  const switched = await audioGroup(page)
+  await expect(switched.getByRole('radio', { name: /^Português/ })).toBeChecked()
+  await expect(
+    switched.getByRole('radio', { name: /^Outras fontes com áudio em Inglês/ }),
+  ).toBeVisible()
 })
 
 /** Holds the next source lookup until the returned function lets it go. */
