@@ -1,8 +1,9 @@
 // What sits over the web player's picture besides its controls: "Pular
-// resumo" and "Pular abertura" from the episode's Marcadores (#1946), bottom
-// right and up even while the controls fade, as a streaming service shows
-// them, and the page's next-episode countdown, from where the credits start
-// or, without a credits marker, at the end.
+// resumo" and "Pular abertura" from the episode's Marcadores (#1946), up even
+// while the controls fade, as a streaming service shows them, and the page's
+// next-episode countdown, from where the credits start or, without a credits
+// marker, at the end. The two never show at once, so they share a place,
+// bottom right.
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
 import type { EpisodeMarkers } from '@filmes/finder/web-player'
 import { inCredits, skipAt } from '@filmes/finder/skip-markers'
@@ -43,7 +44,7 @@ export function SkipButton({
     <button
       type="button"
       onClick={onSkip}
-      className="absolute right-4 bottom-28 z-20 min-h-11 rounded-sm border border-fg/70 bg-scrim/70 px-5 text-control-m text-fg transition-colors hover:bg-fg hover:text-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg @lg:right-6 @lg:bottom-36"
+      className="absolute right-4 bottom-32 z-30 min-h-11 rounded-sm bg-scrim/50 px-5 text-control-m text-fg transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-fg"
     >
       {label}
     </button>
