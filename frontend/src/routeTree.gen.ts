@@ -32,6 +32,7 @@ import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
 import { Route as CartaoFinderDotjpgRouteImport } from './routes/cartao/finder[.]jpg'
+import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdListaDotcsvRouteImport } from './routes/exportar/letterboxd-lista[.]csv'
@@ -222,6 +223,11 @@ const AvisosInscricaoRoute = AvisosInscricaoRouteImport.update({
 const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
   id: '/cartao/finder.jpg',
   path: '/cartao/finder.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoSessaoDotjpgRoute = CartaoSessaoDotjpgRouteImport.update({
+  id: '/cartao/sessao.jpg',
+  path: '/cartao/sessao.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
@@ -653,6 +659,7 @@ export interface FileRoutesByFullPath {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -752,6 +759,7 @@ export interface FileRoutesByTo {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -855,6 +863,7 @@ export interface FileRoutesById {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -959,6 +968,7 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/finder.jpg'
+    | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -1058,6 +1068,7 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/finder.jpg'
+    | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -1160,6 +1171,7 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/finder.jpg'
+    | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -1254,6 +1266,7 @@ export interface RootRouteChildren {
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
   CartaoFinderDotjpgRoute: typeof CartaoFinderDotjpgRoute
+  CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
   ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -1449,6 +1462,13 @@ declare module '@tanstack/react-router' {
       path: '/cartao/finder.jpg'
       fullPath: '/cartao/finder.jpg'
       preLoaderRoute: typeof CartaoFinderDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/sessao.jpg': {
+      id: '/cartao/sessao.jpg'
+      path: '/cartao/sessao.jpg'
+      fullPath: '/cartao/sessao.jpg'
+      preLoaderRoute: typeof CartaoSessaoDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exportar/': {
@@ -2137,6 +2157,7 @@ const rootRouteChildren: RootRouteChildren = {
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
   CartaoFinderDotjpgRoute: CartaoFinderDotjpgRoute,
+  CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
   ExportarLetterboxdWatchlistDotcsvRoute:

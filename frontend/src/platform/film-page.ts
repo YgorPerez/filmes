@@ -60,6 +60,9 @@ import {
   issueSessionLink,
   joinCodeFor,
   resolveSessionLink,
+  cardSigned,
+  sessionCardView,
+  sessionLinkCard,
   type WantedList,
 } from './session-link'
 import type { FilmActionCommand, ShowActionCommand } from '#/content/gallery'
@@ -1056,6 +1059,23 @@ export const appSessionLink = (
     serverEnv().AUTH_DATABASE_PATH,
     viewer,
   )
+
+/** The Link da Sessão's preview card (#1997) of the open `session`, whose
+ * link the page already checked; null when it closed meanwhile. */
+export async function appSessionCard(session: string) {
+  const view = await sessionCardView(session, appLinkEngine())
+  return view && sessionLinkCard(session, view, serverEnv().AUTH_DATABASE_PATH)
+}
+
+/** The card of `session` and what it shows, when `chave` is its card key
+ * and the Session is open; null otherwise (the card route's 404). */
+export async function appSessionCardView(session: string, chave: string) {
+  const database = serverEnv().AUTH_DATABASE_PATH
+  if (!cardSigned(session, chave, database)) return null
+  const view = await sessionCardView(session, appLinkEngine())
+  const card = view && sessionLinkCard(session, view, database)
+  return view && card ? { view, card } : null
+}
 
 /** A link issued for a Session that closed since (#275), for the app. */
 export const appClosedSessionLink = (search: SessionLinkSearch) =>

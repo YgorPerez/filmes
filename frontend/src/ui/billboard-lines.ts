@@ -578,6 +578,9 @@ export const PARTICIPATION = {
       : 'Escolha o filme da noite',
     description: `Escolha o filme com ${listed(names)}. Sem login: é só tocar no seu nome.`,
   }),
+  /** Under the posters of the link's preview card (#1997). */
+  cardCount: (films: number) =>
+    films === 1 ? '1 filme na lista' : `${films} filmes na lista`,
   /** Before the day, which the screen sets on one line (#1359). */
   invited: (owner: string | null) =>
     owner
