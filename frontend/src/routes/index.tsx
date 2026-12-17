@@ -10,8 +10,12 @@ import { ROW_PAGE } from '#/content/paths'
 import { readHomeShelves, readShelfPage } from '#/content/gallery'
 import { nameSearch, readProblemParam } from '#/content/person-action'
 import { PENDING_FEEDBACK_PATH } from '#/content/paths'
+import { openPageHeaders } from '#/content/open-page'
+import { adminPushAlert } from '#/content/push-alert'
+import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
-import { pendingShape } from '#/ui/page-pending'
+import { OpenPage, OpenPagePending } from '#/ui/open-page'
+import { PageSkeleton } from '#/ui/page-skeleton'
 
 const GuideName = import.meta.env.SSR
   ? (await import('#/ui/people')).GuideName
@@ -19,7 +23,17 @@ const GuideName = import.meta.env.SSR
       default: (await import('#/ui/people')).GuideName,
     }))
 
-export const Route = createFileRoute('/_owner/')({
+// A visitor's Hoje is its own chunk: a Dono's never loads it (#2063).
+const VisitorHome = import.meta.env.SSR
+  ? (await import('#/ui/visitor-home')).VisitorHome
+  : lazy(async () => ({
+      default: (await import('#/ui/visitor-home')).VisitorHome,
+    }))
+
+// Hoje, the home. An open page (#2063, map #2059): out of the Dono gate, a visitor reads a Hoje without taste (the
+// invitation to Entrar, Nos cinemas, the Catálogo's most voted films by genre) in the outside shell, and her page may
+// be kept 10 minutes (`openPageHeaders`); its preview is the site's, titled "Finder". A Dono reads her Hoje as before.
+export const Route = createFileRoute('/')({
   // What the last marking of a show did (#520), and what the guide's name
   // form did (#926).
   validateSearch: (
@@ -36,20 +50,54 @@ export const Route = createFileRoute('/_owner/')({
   // the script never takes them streamed, so `?prateleiras=agora` (the
   // skeleton's <noscript> link) waits for them (#1280).
   loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
-  loader: async ({ deps }) => {
+  loader: async ({ deps, context: { owner, queryClient } }) => {
+    if (!owner) return visitorLanding()
     const shelves = readHomeShelves()
     void shelves.catch(() => undefined)
-    const landing = await readHomeLanding()
-    return { ...landing, shelves: deps.now ? await shelves : shelves }
+    const [landing, alert] = await Promise.all([
+      readHomeLanding(),
+      adminPushAlert(owner, queryClient),
+    ])
+    return {
+      visitor: null,
+      alert,
+      ...landing,
+      shelves: deps.now ? await shelves : shelves,
+    }
   },
-  component: HomePage,
-  pendingComponent: pendingShape('home'),
+  head: () => ({ meta: [{ property: 'og:title', content: SITE.name }] }),
+  headers: ({ match }) => openPageHeaders(match.context.owner),
+  component: HomeRoute,
+  pendingComponent: OpenPagePending,
 })
 
+/** A visitor's rows, read on her way in alone. */
+async function visitorLanding() {
+  const { readVisitorHome } = await import('#/content/visitor-home')
+  return { visitor: await readVisitorHome(), alert: null }
+}
+
+function HomeRoute() {
+  const data = Route.useLoaderData()
+  return (
+    <OpenPage alert={data.alert}>
+      {data.visitor === null ? (
+        <HomePage />
+      ) : (
+        <Suspense fallback={<PageSkeleton shape="home" />}>
+          <VisitorHome shelves={data.visitor} />
+        </Suspense>
+      )}
+    </OpenPage>
+  )
+}
+
 function HomePage() {
-  const { home, shows, shelves, unfinished, fractions } = Route.useLoaderData()
+  const data = Route.useLoaderData()
   const { owner } = Route.useRouteContext()
   const search = Route.useSearch()
+  if (data.visitor !== null || !owner) return null
+  const { home, shows, shelves, unfinished, fractions } = data
   // Hoje's landing is the home, and its end lists what lives under the
   // tab besides it (#987), `toTell` among them.
   return (

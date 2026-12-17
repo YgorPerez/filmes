@@ -147,7 +147,6 @@ describe('paths', () => {
       undefined,
       7,
       '',
-      '/',
       '/operacoes',
       '/filme/x',
       '/filme/tt1/acao',
@@ -174,6 +173,12 @@ describe('paths', () => {
       '/explorarx',
       '//evil.example/explorar',
     ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
+  it('takes Hoje back, bare (#2063)', () => {
+    expect(loginBack('/')).toBe('/')
+    for (const other of ['/?a=b', '/#membros', '//', '/ '])
       expect(loginBack(other)).toBeUndefined()
   })
 

@@ -151,7 +151,7 @@ export default defineConfig({
                 },
                 {
                   name: 'home',
-                  test: /\/routes\/_owner\/index\.tsx\?/,
+                  test: /\/routes\/index\.tsx\?/,
                   priority: 8,
                   includeDependenciesRecursively: true,
                 },

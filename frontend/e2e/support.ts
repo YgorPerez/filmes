@@ -165,7 +165,7 @@ export async function addOwner(name: string, email: string) {
  * fixture has two: Bruno (`bruno@example.org`), whom `operations.e2e.ts`
  * makes admin on its own copy, and Vera (`vera@example.org`), who is not. */
 export async function loginAs(page: Page, email: string) {
-  await page.goto('/')
+  await page.goto('/entrar')
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByRole('button', { name: 'Continuar' }).click()

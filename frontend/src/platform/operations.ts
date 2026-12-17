@@ -106,6 +106,7 @@ import {
 import type { Owner } from './owners'
 import { ownerAuthor, galleryServiceRow, type GalleryService } from './people'
 import { visitorCache } from './open-page'
+import { visitorHome } from './visitor-home'
 
 // Web push by our own code (ADR 0011, #577): each message is encrypted for the browser's keys with aes128gcm (RFC
 // 8291) and signed with a VAPID JWT (RFC 8292), with `node:crypto` only. The VAPID private key is
@@ -1502,6 +1503,13 @@ async function releasesPage(
 
 export const appReleases = (viewer: string, search: ReleasesSearch) =>
   releasesPage(appEngine(), viewer, search)
+
+/** Hoje's rows as visitors read them (#2063), kept 10 minutes. */
+const visitorHomes = visitorCache<Awaited<ReturnType<typeof visitorHome>>>()
+
+/** Hoje's rows for a visitor in the app: Nos cinemas and the genres'. */
+export const appVisitorHome = () =>
+  visitorHomes.read('home', () => visitorHome(appEngine(), logEngineError))
 
 /** The Lançamentos as visitors read them, kept 10 minutes (#2062). */
 const visitorReleases = visitorCache<ReleasesPage | null>()

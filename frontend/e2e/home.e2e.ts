@@ -17,6 +17,7 @@ import {
   tab,
   test,
 } from './support'
+import { metaOf } from './link-preview-tags'
 
 /** Films Bruno had not rated, none of them a neighbour of his Notas. */
 const MORE = [
@@ -65,6 +66,69 @@ test('Para você on the home, and a tap opens the film', async ({
   expect(href).toMatch(/^\/filme\/tt\d+$/)
   await first.click()
   await expect(page).toHaveURL(new RegExp(`${href}$`))
+})
+
+// Hoje open to a visitor (#2063, map #2059): no taste, but the invitation
+// to Entrar, Nos cinemas and the Catálogo's most voted films by genre, each
+// poster on the film's page. Her page may be kept 10 minutes, is indexable
+// and has the site's preview; Entrar brings her back, to Bruno's Hoje,
+// which stays private.
+test('a visitor opens Hoje without taste, and Entrar brings her back', async ({
+  page,
+}, info) => {
+  const response = await page.goto('/')
+  expect(response?.status()).toBe(200)
+  expect(response?.headers()['cache-control']).toBe('public, max-age=600')
+  expect(response?.headers()['x-robots-tag']).toBeUndefined()
+  const html = await response!.text()
+  expect(html).not.toMatch(/noindex/)
+  expect(html).not.toMatch(/bruno/i)
+  const meta = metaOf(html)
+  expect(meta.get('og:title')).toBe('Finder')
+  expect(meta.get('description')).toMatch(/^O Finder escolhe/)
+  expect(meta.get('og:image')).toMatch(/\/cartao\/finder\.jpg\?v=\w+$/)
+
+  const main = page.getByRole('main')
+  await expect(
+    main.getByRole('heading', {
+      level: 1,
+      name: 'Entre e o Finder escolhe o filme da noite para o seu grupo',
+    }),
+  ).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
+    0,
+  )
+  const cinema = page.getByRole('region', { name: 'Nos cinemas' })
+  await expect(cinema).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Drama' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Comédia' })).toBeVisible()
+  await expect(page.locator('[aria-label*="Nota prevista"]')).toHaveCount(0)
+  // A cold open plays the intro over the page (#1808).
+  await expect(page.locator('#intro')).toBeHidden({ timeout: 3000 })
+  await snap(page, info, 'home-visitante')
+
+  const film = cinema.locator('a[href^="/filme/"]').first()
+  const href = await film.getAttribute('href')
+  expect(href).toMatch(/^\/filme\/tt\d+$/)
+  await film.click()
+  await expect(page).toHaveURL(new RegExp(`${href}$`))
+  await page.goBack()
+
+  const signIn = main.getByRole('link', { name: 'Entrar', exact: true })
+  await expect(signIn).toHaveAttribute('href', '/entrar?voltar=%2F')
+  await signIn.click()
+  await expect(page).toHaveURL(/\/entrar\?voltar=%2F$/)
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(
+    page.getByRole('heading', { name: 'O que vai ser hoje?' }),
+  ).toBeVisible()
+  await expect(tab(page, 'Hoje')).toBeVisible()
+
+  const owner = await page.goto('/')
+  expect(owner?.headers()['cache-control']).toBe('private, no-store')
 })
 
 /** Whether a card is whole inside its row's viewport. */
