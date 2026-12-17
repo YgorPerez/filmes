@@ -2415,7 +2415,18 @@ function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
       key={page.id}
       fullWidth={paged}
       film={page.id}
-      details={{ ...page, backdrop: page.details.backdrop }}
+      details={{
+        ...page,
+        backdrop: page.details.backdrop,
+        ageRating:
+          page.details.ageRating ?? page.details.convertedRating?.rating,
+        score: viewer.rating
+          ? { predicted: false, text: viewer.rating.text }
+          : viewer.predicted && {
+              predicted: true,
+              text: viewer.predicted.text,
+            },
+      }}
       person={viewer.person}
       {...viewer.playbackPosition}
     />
