@@ -159,7 +159,7 @@ test('the top bar keeps one edge on every tab, wide page or narrow', async ({
     await page.goto(path)
     const bar = page.getByRole('navigation', { name: 'Principal' })
     const brand = await bar.getByRole('img', { name: 'Finder' }).boundingBox()
-    const tabs = await bar.getByRole('link').first().boundingBox()
+    const tabs = await tab(page, 'Hoje').boundingBox()
     edges.add(`${brand?.x} ${tabs?.x}`)
   }
   expect([...edges]).toHaveLength(1)
@@ -257,3 +257,24 @@ test(
     expect(loads).toEqual([])
   },
 )
+
+test('the Finder logo goes home without reloading the document', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'the bottom bar has no logo')
+  await loginAsBruno(page)
+  await page.goto('/sessoes')
+  await reactHydrated(tab(page, 'Hoje'))
+  const bar = page.getByRole('navigation', { name: 'Principal' })
+  const logo = bar.getByRole('link', { name: 'Finder, início' })
+  await expect(logo).toHaveAttribute('href', '/')
+  await tab(page, 'Hoje').focus()
+  await page.keyboard.press('Shift+Tab')
+  await expect(logo).toBeFocused()
+  await expect(logo).toHaveCSS('outline-style', 'solid')
+  await snap(page, info, 'finder-bar', bar)
+  const start = await page.evaluate(() => performance.timeOrigin)
+  await logo.click()
+  await expect(page).toHaveURL('/')
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(start)
+})
