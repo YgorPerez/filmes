@@ -533,7 +533,6 @@ export const PlaybackProgress: PosterStory = {
     <div className="flex flex-wrap gap-2">
       <Poster {...args} />
       <Poster {...args} fraction={0.49} />
-      <Poster {...args} fraction={1} />
     </div>
   ),
   play: async ({ canvasElement }) => {

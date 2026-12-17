@@ -2406,11 +2406,7 @@ export async function appSessionRows(viewer: string) {
   )
   const films = visible.flat().map((f) => f.id)
   const fractions = await playbackFractions(appEngine(), viewer, films)
-  const ids = new Set(
-    Object.keys(fractions).filter(
-      (id) => fractions[id] > 0 && fractions[id] < 1,
-    ),
-  )
+  const ids = new Set(Object.keys(fractions))
   if (!ids.size) return sessions
   const covers = await appShelf.covers([...ids])
   return sessions.map((session, index) => ({

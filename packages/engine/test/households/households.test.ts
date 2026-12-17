@@ -1156,6 +1156,11 @@ playback_positions:
   })
   save(0)
   expect(await asBruno(f, playbackPositions())).toEqual({})
+  // Past its length, the poster has no bar: a fraction is only strictly between 0 and 1.
+  save(120_000)
+  expect(
+    (await asBruno(f, playbackPositions()))[film]?.fraction,
+  ).toBeUndefined()
 })
 
 test('playback position follows the group and rejects replay after completion', async () => {
@@ -1249,7 +1254,7 @@ test("the web home's Continuar assistindo is the TV's: the same titles, with the
   ])
 })
 
-test("Remover on the web is the TV's: her signed-in removal drops the title from both rows, the page plays from the start, and playing brings it back", async () => {
+test("Remover on the web is the TV's: her signed-in removal drops the title from both rows and its poster bar, the TV still resumes it, and playing brings it back", async () => {
   const { f, token, film } = await viewingFixture(useFixture())
   const play = (position: number, revision: number) =>
     tvPosition(
@@ -1269,11 +1274,15 @@ test("Remover on the web is the TV's: her signed-in removal drops the title from
   const web = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
   expect(tv.find((t) => t.id === film)).toMatchObject({ dismissed: true })
   expect(web.find((t) => t.id === film)).toMatchObject({ dismissed: true })
-  expect(await f.ok(playbackPositions(film), {}, AS_BRUNO)).toMatchObject({
-    [film]: { dismissed: true },
+  const saved = await f.ok(playbackPositions(film), {}, AS_BRUNO)
+  expect(saved).toMatchObject({
+    [film]: { dismissed: true, position: 2_400_000 },
   })
+  // Removed, no poster shows how far she got.
+  expect(saved[film]?.fraction).toBeUndefined()
+  // The TV and the APK resume it as before (#1973); only the web page starts over.
   const read = await f.ok(tvPosition(token, ['bruno'], film), {}, AS_BRUNO)
-  expect(read).toMatchObject({ position: 0, revisions: [1] })
+  expect(read).toMatchObject({ position: 2_400_000, revisions: [1] })
   await f.ok(play(60_000, 1))
   const back = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
   expect(back.find((t) => t.id === film)?.dismissed).toBeUndefined()
