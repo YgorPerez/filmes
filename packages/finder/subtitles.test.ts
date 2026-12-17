@@ -248,6 +248,21 @@ void test('the list groups by language, hers first in her order, the rest folded
   })
 })
 
+void test('an entry’s note leaves out the track’s name when it only repeats the language', () => {
+  const sections = subtitleSections(
+    [
+      { value: 'a', language: 'pt-BR', description: 'embutida · Português' },
+      { value: 'b', language: 'en', description: 'embutida · English' },
+      { value: 'c', language: 'en', description: 'embutida · English SDH' },
+    ],
+    ['pt-BR'],
+  )
+  assert.deepEqual(
+    sections.flatMap((s) => s.entries.map((e) => e.note)),
+    ['embutida', 'embutida', 'embutida · English SDH'],
+  )
+})
+
 void test('language priority beats match quality and only listed languages start automatically', () => {
   const choices: SubtitleCandidate[] = [
     { language: 'en', origin: 'embedded' },

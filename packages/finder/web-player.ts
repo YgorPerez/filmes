@@ -506,6 +506,8 @@ export type Source = {
   file?: string
   /** It came from a fallback that was already automatic. */
   retried?: boolean
+  /** Played in place of a source that would not open. */
+  replaced?: boolean
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -833,7 +835,12 @@ function useSource(
       await restore()
       remember()
       setMaxResolution(quality)
-      setSource(next?.retried ? { ...chosen, retried: true } : chosen)
+      setSource({
+        ...chosen,
+        ...(next?.retried && { retried: true }),
+        // The player says the last one did not open (#2052).
+        ...(mediaFailed && { replaced: true }),
+      })
     } catch (error) {
       setFailure(failureOf(error, props, { from, mediaFailed, source }))
     }

@@ -141,6 +141,21 @@ export function languageName(code: string) {
   }
 }
 
+const ENGLISH_NAMES = new Intl.DisplayNames(['en'], { type: 'language' })
+
+/** A note without a part that only names the language ("embutida ·
+ * Português" under Português): the heading already says it. */
+function withoutLanguage(note: string, code: string) {
+  if (!code) return note
+  const names = [languageName(code), ENGLISH_NAMES.of(code), code].map((n) =>
+    n?.toLocaleLowerCase('pt-BR'),
+  )
+  return note
+    .split(' · ')
+    .filter((part) => !names.includes(part.toLocaleLowerCase('pt-BR')))
+    .join(' · ')
+}
+
 /** The subtitle list grouped by language (#2047): her languages first, in
  * her order, then the others by name, folded; each entry numbered within its
  * language (Português 1, 2…), so no two share a label. */
@@ -166,7 +181,7 @@ export function subtitleSections(
         entries: list.map((track, index) => ({
           value: track.value,
           label: `${name} ${index + 1}`,
-          note: track.description,
+          note: withoutLanguage(track.description, code),
         })),
       }
     })

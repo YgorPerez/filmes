@@ -23,6 +23,8 @@
   inset-inline: 0;
   bottom: 0;
   z-index: 30;
+  /* A dialog is as tall as its content: down to the screen's foot. */
+  height: auto;
   max-width: none;
   border-top: 1px solid var(--color-line);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -30,4 +32,40 @@
   overscroll-behavior: contain;
   font-family: var(--font-ui);
   color-scheme: dark;
+}
+
+/* Under a mouse, an icon of the bar says its name and key on hover or
+ * focus (#2052): `data-hint`, drawn here, since a `title` never opens on
+ * touch. Over the button, under it at the top, kept inside the frame. */
+@media (hover: hover) and (pointer: fine) {
+  [data-hint] {
+    position: relative;
+  }
+  [data-hint]:is(:hover, :focus-visible)::after {
+    content: attr(data-hint);
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 50%;
+    translate: -50% 0;
+    padding: 0.125rem 0.5rem;
+    border-radius: var(--radius-xs);
+    background: var(--color-raised);
+    color: var(--color-fg);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  [data-controls-top] [data-hint]::after {
+    top: calc(100% + 0.5rem);
+    bottom: auto;
+  }
+  [data-hint]:first-child::after {
+    left: 0;
+    translate: none;
+  }
+  [data-hint]:last-child::after {
+    left: auto;
+    right: 0;
+    translate: none;
+  }
 }

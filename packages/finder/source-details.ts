@@ -161,6 +161,8 @@ export type AudioSource = {
   summary: string
 }
 
+const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
+
 const languageOf = (code: string) => code.toLowerCase().split('-')[0] ?? code
 
 /** The audio of the source playing (`Inglês 5.1`), and for each language it
@@ -173,7 +175,8 @@ export function audioSources(source: ListedSources): {
   const details = detailsOf(source)
   const playing = details.find((d) => d.next === source.next)
   const spoken = (playing?.audio ?? source.audio ?? []).map(languageOf)
-  const names = [...new Set(spoken)].map(languageName).join(' · ')
+  // "Português e Inglês": the file carries both; "·" read as a choice.
+  const names = AND.format([...new Set(spoken)].map(languageName))
   const current =
     [names, names && playing?.channels].filter(Boolean).join(' ') || undefined
   const others = new Map<string, AudioSource>()

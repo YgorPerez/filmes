@@ -162,6 +162,13 @@ test('a search link opens the ficha and a failed source advances to the next aut
         .evaluate((v: HTMLVideoElement) => v.currentTime),
     )
     .toBeGreaterThan(0)
+  // Detalhes says the source was swapped on its own (#2052).
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Detalhes' })
+      .getByText('no lugar de uma fonte que não abriu'),
+  ).toBeVisible()
 })
 
 test('switching sources keeps a paused film, its subtitles and one viewing', async ({
@@ -316,7 +323,7 @@ test('Opções › Fonte groups the sources by resolution and says what each one
       SOURCE_DETAILS[1].release,
     ],
     // The browser lists no audio track: the source's own, as Áudio names it (#2049).
-    Áudio: ['Inglês · Português 7.1'],
+    Áudio: ['Inglês e Português 7.1'],
     Legenda: ['Sem legendas'],
   })
 })
@@ -559,6 +566,10 @@ async function walkOptions(
   await expect(
     menu.getByRole('button', { name: /^Janela flutuante/ }),
   ).toBeVisible()
+  // Her preferences are one tap out of the player (#2052).
+  await expect(
+    menu.getByRole('link', { name: 'Preferências de reprodução' }),
+  ).toHaveAttribute('href', '/reproducao')
   await snap(page, info, 'options', video.locator('..'))
   await speed.click()
   const speeds = page.getByRole('dialog', { name: 'Velocidade' })
@@ -635,6 +646,7 @@ test('the bar puts the title in the middle and Opções opens a menu whose rows 
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
+  await expectInView(page, video.locator('..'), 0)
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   const row = page.getByRole('group', { name: 'Controles' })
   await expectBar(page, info, row, video)
@@ -666,6 +678,15 @@ test('the bar puts the title in the middle and Opções opens a menu whose rows 
   await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeChecked()
 })
 
+/** The whole player shows as it starts, clear of the app's bar at the
+ * screen's foot (`foot` px, the phone's tabs) (#2052). */
+async function expectInView(page: Page, frame: Locator, foot: number) {
+  const box = (await frame.boundingBox())!
+  const { height } = page.viewportSize()!
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(height - foot + 1)
+}
+
 /** Every button the player shows, the bar's and the picture's, takes a
  * finger: 44 px each way (#2051). */
 async function expectTargets(frame: Locator) {
@@ -682,6 +703,12 @@ async function expectTargets(frame: Locator) {
   expect(small).toEqual([])
 }
 
+/** No volume and no Velocidade on a phone's bar: speed is in Opções. */
+async function expectPhoneBar(row: Locator) {
+  await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
+  await expect(row.getByRole('slider', { name: /volume/i })).toBeHidden()
+}
+
 /** Each panel of the bar opens over the page's foot, under the picture,
  * which stays in view whole above it (#2051). */
 async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
@@ -695,11 +722,17 @@ async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
     await opener.click()
     const sheet = page.getByRole('dialog', { name })
     await expect(sheet).toBeVisible()
+    // The controls stay while a sheet is open, past their 3 s (#2052).
+    await page.clock.runFor(4000)
+    await expect(
+      page.locator('[data-controls-bottom]').locator('..'),
+    ).not.toHaveAttribute('data-idle')
     const picture = (await frame.boundingBox())!
     const box = (await sheet.boundingBox())!
     expect(picture.y).toBeGreaterThanOrEqual(0)
     expect(box.y).toBeGreaterThanOrEqual(picture.y + picture.height - 1)
-    expect(box.y + box.height).toBeLessThanOrEqual(844 + 1)
+    // Down to the screen's foot, over the tabs (#2052).
+    expect(box.y + box.height).toBeCloseTo(844, 0)
     expect(box.width).toBeGreaterThanOrEqual(389)
     await expectTargets(sheet)
     await snap(page, info, 'sheet-' + name, undefined)
@@ -740,17 +773,22 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   })
   await reactHydrated(start)
   const video = await startFilm(page, start)
+  await holdClock(page)
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   const frame = video.locator('..')
+  await expectInView(page, frame, 88)
   const row = page.getByRole('group', { name: 'Controles' })
-  // No volume and no Velocidade on the bar: the phone's buttons, and speed in Opções.
-  await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
-  await expect(row.getByRole('slider', { name: /volume/i })).toBeHidden()
+  await expectPhoneBar(row)
   await expectTargets(frame)
   await snap(page, info, 'bar-portrait', undefined)
   await expectSheets(page, info, frame)
 
+  // Sideways, the picture fits over the tabs, and the bar is still the
+  // phone's: play in the middle, no volume (#2052).
   await page.setViewportSize({ width: 844, height: 390 })
+  expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(390 - 88)
+  await expectPhoneBar(row)
+  await expect(frame.locator('[data-controls-middle]')).toBeVisible()
   await expectSidePanel(page, info, frame)
 
   await page.setViewportSize({ width: 390, height: 844 })

@@ -52,7 +52,15 @@ function Row({
         )}{' '}
         {row.notes.length > 0 && (
           <span className="text-caption font-semibold">
-            {row.notes.join(' · ')}
+            {row.notes.map((note, i) => (
+              <Fragment key={note}>
+                {i > 0 && ' · '}
+                {/* The app's pick wears its light (DESIGN, Two Lights). */}
+                <span className={note === 'recomendada' ? 'text-mark-ink' : ''}>
+                  {note}
+                </span>
+              </Fragment>
+            ))}
           </span>
         )}
       </span>

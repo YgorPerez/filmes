@@ -101,7 +101,7 @@ void test('a source with dual audio offers only the languages it lacks', () => {
     sources: [1, 2, 3],
     sourceDetails: [english, dubbed, dual],
   })
-  assert.equal(current, 'Português · Inglês · Espanhol')
+  assert.equal(current, 'Português, Inglês e Espanhol')
   assert.deepEqual(others, [])
 })
 

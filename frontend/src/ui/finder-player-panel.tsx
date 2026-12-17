@@ -371,7 +371,9 @@ export function PauseScreen({
         <p id={heading} className="text-caption text-fg-2">
           Você está assistindo
         </p>
-        <p className="line-clamp-2 text-title-m @lg:text-display">{title}</p>
+        <p className="line-clamp-2 text-title-m font-stretch-condensed @lg:text-display">
+          {title}
+        </p>
         {episode && <p className="text-title-s">{episode}</p>}
         {(line || ageRating) && (
           <p className="flex items-center gap-2 text-body-m text-fg-2">
@@ -453,7 +455,7 @@ export function FilmFacts({
   const line = facts.filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-title-m">{title}</p>
+      <p className="text-title-m font-stretch-condensed">{title}</p>
       {episode && <p className="text-title-s">{episode}</p>}
       {(line || ageRating) && (
         <p className="flex items-center gap-2 text-caption text-fg-2">
