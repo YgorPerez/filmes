@@ -617,6 +617,13 @@ export {
   addToCollection,
   removeFromCollection,
 } from './households/households.ts'
+export {
+  type HouseholdDeeplStatus,
+  readHouseholdDeepl,
+  setHouseholdDeepl,
+  removeHouseholdDeepl,
+  householdDeeplKey,
+} from './households/deepl.ts'
 export * from './households/history.ts'
 export {
   childMayPlay,

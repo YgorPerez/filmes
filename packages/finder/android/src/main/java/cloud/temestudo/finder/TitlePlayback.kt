@@ -111,7 +111,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
                 .setId(it.id)
                 .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
                 .setLanguage(it.language)
-                .setLabel(if (it.origin == SubtitleOrigin.HASH) "Legenda deste arquivo" else "Legenda do título")
+                .setLabel(it.label)
                 .build()
         }).build()
         media.setMediaItem(item, positionMs)

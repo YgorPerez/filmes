@@ -1251,6 +1251,8 @@ export type HouseholdAction =
       key: string
     }
   | { kind: 'debrid-remove' }
+  | { kind: 'deepl'; key: string }
+  | { kind: 'deepl-remove' }
 
 const ACTIONS = [
   'renomear',
@@ -1260,6 +1262,8 @@ const ACTIONS = [
   'servicos',
   'debrid',
   'debrid-remover',
+  'deepl',
+  'deepl-remover',
 ] as const
 
 /** What a Casa page says after a form went through. */
@@ -1276,6 +1280,8 @@ const HOUSEHOLD_NOTICES = [
   'servicos',
   'debrid',
   'debrid-removido',
+  'deepl',
+  'deepl-removido',
 ] as const
 export type HouseholdNotice = (typeof HOUSEHOLD_NOTICES)[number]
 const isHouseholdNotice = within(HOUSEHOLD_NOTICES)
@@ -1300,6 +1306,8 @@ const HOUSEHOLD_REFUSALS = [
   'servicos-fora',
   // Debrid credential form validation.
   'chave-debrid',
+  // A DeepL key that is empty, has a space or is too long (#1944).
+  'chave-deepl',
   'acesso',
   // A form with no action the page has.
   'acao',
@@ -1351,6 +1359,13 @@ export function parseHouseholdAction(
       : 'servico'
   }
   if (action === 'debrid-remover') return { kind: 'debrid-remove' }
+  if (action === 'deepl-remover') return { kind: 'deepl-remove' }
+  if (action === 'deepl') {
+    const key = form.key?.trim() ?? ''
+    return key.length > 0 && key.length <= 200 && !/\s/.test(key)
+      ? { kind: 'deepl', key }
+      : 'chave-deepl'
+  }
   if (action === 'debrid') {
     const service = oneOf(
       ['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const,
