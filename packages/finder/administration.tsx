@@ -76,6 +76,13 @@ export const HOUSEHOLDS = {
     debridRemoving: 'Removendo…',
     debridConfigured: (service: string, date: string) =>
       `${service} configurado em ${date}`,
+    deepl: 'Tradução de legendas',
+    deeplLead:
+      'Sem legenda no idioma do perfil, o filmes traduz a melhor em inglês com o DeepL Free desta Casa. Só o texto vai ao DeepL; a tradução fica guardada para todos e aparece como “traduzida”.',
+    deeplKey: 'Chave do DeepL (API Free)',
+    deeplSave: 'Salvar chave do DeepL',
+    deeplRemove: 'Remover chave do DeepL',
+    deeplConfigured: (date: string) => `Chave do DeepL salva em ${date}`,
     debridServices: {
       'real-debrid': 'Real-Debrid',
       torbox: 'TorBox',
@@ -96,6 +103,8 @@ export const HOUSEHOLDS = {
     servicos: 'Serviços salvos.',
     debrid: 'Serviço de debrid salvo.',
     'debrid-removido': 'Chave do serviço removida.',
+    deepl: 'Chave do DeepL salva.',
+    'deepl-removido': 'Chave do DeepL removida.',
   },
   refusals: {
     nome: 'A Casa precisa de um nome.',
@@ -109,6 +118,7 @@ export const HOUSEHOLDS = {
     'servicos-fora':
       'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
     'chave-debrid': 'Digite a chave do serviço.',
+    'chave-deepl': 'Cole a chave da API do DeepL, sem espaços.',
     acesso:
       'Não foi possível salvar o acesso. Confira a senha ou tente outro identificador.',
     acao: 'O formulário veio incompleto. Tente de novo.',
@@ -126,6 +136,8 @@ export type AdminPage = {
   chosen: number[]
   offered: { id: number; name: string }[]
   service?: string
+  /** The Casa has a DeepL key (#1944); the key never comes back. */
+  deepl?: boolean
   saved: boolean
 }
 

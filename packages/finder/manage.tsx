@@ -178,6 +178,7 @@ function Settings({
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [key, setKey] = useState('')
+  const [deeplKey, setDeeplKey] = useState('')
   const [service, setService] = useState(data.service ?? 'premiumize')
   const [chosen, setChosen] = useState(data.chosen)
   function fold(title: string, children: ReactNode) {
@@ -343,6 +344,17 @@ function Settings({
           />
           {data.service &&
             confirm(page.debridRemove, { action: 'debrid-remover' })}
+        </>,
+      )}
+      {fold(
+        page.deepl,
+        <>
+          {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
+          {button(page.deeplSave, () => {
+            save({ action: 'deepl', key: deeplKey })
+            setDeeplKey('')
+          })}
+          {data.deepl && confirm(page.deeplRemove, { action: 'deepl-remover' })}
         </>,
       )}
     </>

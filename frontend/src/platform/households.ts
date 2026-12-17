@@ -5,7 +5,7 @@ import {
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
-import { findSubtitles } from '../../server/subtitles/index'
+import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
@@ -91,6 +91,11 @@ import {
   listHouseholds,
   readHousehold,
   readHouseholdDebrid,
+  householdDeeplKey,
+  readHouseholdDeepl,
+  setHouseholdDeepl,
+  removeHouseholdDeepl,
+  type HouseholdDeeplStatus,
   enableTorrentio,
   removeHouseholdDebrid,
   readPeople,
@@ -892,6 +897,8 @@ export type HouseholdPage = HouseholdEntry & {
   defaults: HouseholdDefaults
   services: HouseholdServices
   debrid: HouseholdDebridStatus | null
+  /** When its DeepL key was saved (#1944), or null. */
+  deepl: HouseholdDeeplStatus | null
   /** Null when it did not open (the log says why). */
   tvs: TvDevice[] | null
   history: HouseholdHistoryView | null
@@ -916,6 +923,10 @@ interface Households {
     household: string,
     owner: Owner,
   ): Promise<Outcome<HouseholdDebridStatus | null>>
+  deepl(
+    household: string,
+    owner: Owner,
+  ): Promise<Outcome<HouseholdDeeplStatus | null>>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
   act(
     household: string,
@@ -953,6 +964,8 @@ export function householdsFromEngine(engine: Engine): Households {
       engine.run(readHousehold({ household }), { owner: owner.person }),
     debrid: (household, owner) =>
       engine.run(readHouseholdDebrid({ household }), { owner: owner.person }),
+    deepl: (household, owner) =>
+      engine.run(readHouseholdDeepl({ household }), { owner: owner.person }),
     create: (input, owner) =>
       engine
         .run(createHousehold(input), { owner: owner.person })
@@ -989,6 +1002,13 @@ export function householdsFromEngine(engine: Engine): Households {
           )
         case 'debrid-remove':
           return engine.run(removeHouseholdDebrid({ household }), as)
+        case 'deepl':
+          return engine.run(
+            setHouseholdDeepl({ household, key: action.key }),
+            as,
+          )
+        case 'deepl-remove':
+          return engine.run(removeHouseholdDeepl({ household }), as)
       }
     },
   }
@@ -1050,7 +1070,7 @@ async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people, pickable, services, history, debrid, tvs] =
+  const [found, people, pickable, services, history, debrid, tvs, deepl] =
     await Promise.all([
       households.read(household, owner),
       households.people(),
@@ -1059,6 +1079,7 @@ async function householdPage(
       households.history(household, owner),
       households.debrid(household, owner),
       households.tvs(household, owner),
+      households.deepl(household, owner),
     ])
   if (found.exitCode !== 0)
     return found.output.error.code === 'unknown_household'
@@ -1077,6 +1098,7 @@ async function householdPage(
     defaults: h.defaults,
     services: servicesOf(h, services),
     debrid: debrid.exitCode === 0 ? debrid.output : null,
+    deepl: deepl.exitCode === 0 ? deepl.output : null,
     tvs: tvs.exitCode === 0 ? tvs.output : null,
     history: historyOf(history, people.output),
   }
@@ -1197,6 +1219,8 @@ const NOTICES: Record<
   services: 'servicos',
   debrid: 'debrid',
   'debrid-remove': 'debrid-removido',
+  deepl: 'deepl',
+  'deepl-remove': 'deepl-removido',
 }
 
 /** `POST /casas/<slug>/acao`: runs the form's action on the Casa as the
@@ -2038,15 +2062,38 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  const subtitles = await findSubtitles(wanted.query, wanted.language)
-  return response({ subtitles })
+  return translatedSubtitles(engine, wanted, request.household)
 }
 
-async function sharedSubtitles(body: Record<string, unknown>, film: string) {
+/** The subtitles and, with the Casa's DeepL key, a translation (#1944). The
+ * key is read only after the playback was allowed, and never sent back. */
+async function translatedSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
+) {
+  const key = async () => {
+    const read = await engine.run(householdDeeplKey(household))
+    return read.exitCode === 0 ? read.output : null
+  }
+  return response(
+    await subtitlesWithTranslation(
+      wanted.query,
+      wanted.language,
+      household,
+      key,
+    ),
+  )
+}
+
+async function sharedSubtitles(
+  body: Record<string, unknown>,
+  film: string,
+  household: string,
+) {
   const wanted = subtitleQuery(body, film)
   if (!wanted) return invalid()
-  const subtitles = await findSubtitles(wanted.query, wanted.language)
-  return response({ subtitles })
+  return translatedSubtitles(appEngine(), wanted, household)
 }
 
 async function curatedPlayback(
@@ -3211,7 +3258,8 @@ async function sharedPlayback(request: Request, action: string) {
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
   if (entry.playing.get(key) !== binding) return invalid()
-  if (action === 'legendas') return sharedSubtitles(body, selection.film)
+  if (action === 'legendas')
+    return sharedSubtitles(body, selection.film, entry.access.household)
   if (typeof selection.episode === 'object') return invalid()
   return sharedWatch(entry.access, selection, body)
 }

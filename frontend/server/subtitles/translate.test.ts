@@ -1,0 +1,203 @@
+import { readFileSync } from 'node:fs'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { forgetSubtitles, subtitleFile } from './index'
+import {
+  cueTexts,
+  forgetTranslations,
+  subtitlesWithTranslation,
+  translatedFile,
+} from './translate'
+
+// Translated subtitles (#1944): the addon has only English for the file, and
+// DeepL answers from its recordings.
+
+const recorded = (name: string) =>
+  readFileSync(
+    new URL('../../../tests/fixture/gravacoes/' + name, import.meta.url),
+    'utf8',
+  )
+
+const film = { imdb: 'tt0816692', hash: '8e245d9679d31e12', size: 12909756 }
+const KEY = 'fake-deepl-key-for-tests:fx'
+const CASA = 'casa-do-bruno'
+const withKey = async () => KEY
+const noKey = async () => null
+/** 2026-11-20, the fixture's Hoje. */
+const NOW = Date.parse('2026-11-20T12:00:00Z')
+
+beforeEach(() => {
+  forgetSubtitles()
+  forgetTranslations()
+})
+
+type Asked = { host: string; path: string; body?: { text?: string[] } }
+
+/** The addon lists only its English subtitles; a subtitle file is the
+ * recorded English SubRip; DeepL answers `usage` and the translation. */
+function stub(usage = 'deepl/usage.json', translate?: number) {
+  const asked: Asked[] = []
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const url = new URL(input)
+    const body =
+      typeof init?.body === 'string'
+        ? (JSON.parse(init.body) as Asked['body'])
+        : undefined
+    asked.push({ host: url.host, path: url.pathname, body })
+    if (url.host === 'opensubtitles-v3.strem.io') {
+      const all = JSON.parse(
+        recorded('legendas/opensubtitles-v3-movie-tt0816692.json'),
+      ) as { subtitles: { lang: string }[] }
+      const subtitles = all.subtitles.filter((s) => s.lang === 'eng')
+      return Response.json({ subtitles })
+    }
+    if (url.host === 'subs5.strem.io')
+      return new Response(recorded('legendas/opensubtitles-en-tt0816692.srt'))
+    if (url.host === 'api-free.deepl.com') {
+      if (
+        new Headers(init?.headers).get('authorization') !==
+        'DeepL-Auth-Key ' + KEY
+      )
+        return new Response(null, { status: 403 })
+      if (url.pathname === '/v2/usage') return new Response(recorded(usage))
+      if (translate) return new Response(null, { status: translate })
+      return new Response(recorded('deepl/translate-pt-br.json'))
+    }
+    return new Response(null, { status: 404 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return asked
+}
+
+const timings = (vtt: string) =>
+  vtt.split('\n').filter((line) => line.includes('-->'))
+
+test('a film with only English gets a pt-BR "traduzida" track whose timings are the source’s', async () => {
+  const asked = stub()
+  const { subtitles, translation } = await subtitlesWithTranslation(
+    film,
+    'pt-BR',
+    CASA,
+    withKey,
+    NOW,
+  )
+  expect(translation).toBeUndefined()
+  expect(subtitles.map((s) => [s.match, s.language, s.note])).toEqual([
+    ['translated', 'pt-BR', 'traduzida'],
+    ['imdb', 'en', 'em inglês'],
+    ['imdb', 'en', 'em inglês'],
+  ])
+  const [translated, english] = subtitles
+  expect(translated!.url).toBe(`/api/legendas/${translated!.id}.vtt`)
+
+  const vtt = await translatedFile(translated!.id)
+  const source = await subtitleFile(english!.id)
+  expect(timings(vtt!)).toEqual(timings(source!))
+  expect(vtt).toContain('<i>Meu pai era agricultor.</i>')
+  expect(vtt).toContain('É claro que ele\nnão começou assim.')
+
+  // Only the cue texts went to DeepL, never a timing.
+  const sent = asked.filter((a) => a.path === '/v2/translate')
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body!.text).toEqual(cueTexts(source!).texts)
+  expect(JSON.stringify(sent[0]!.body)).not.toContain('-->')
+})
+
+test('the translation is kept for every Casa, even one without a key, and DeepL is not asked again', async () => {
+  const asked = stub()
+  const first = await subtitlesWithTranslation(
+    film,
+    'pt-BR',
+    CASA,
+    withKey,
+    NOW,
+  )
+  const id = first.subtitles[0]!.id
+  const vtt = await translatedFile(id)
+  const before = asked.length
+
+  const other = await subtitlesWithTranslation(
+    film,
+    'pt-BR',
+    'outra',
+    noKey,
+    NOW,
+  )
+  expect(other.subtitles[0]).toEqual(first.subtitles[0])
+  expect(await translatedFile(id)).toBe(vtt)
+  expect(asked.slice(before).some((a) => a.host === 'api-free.deepl.com')).toBe(
+    false,
+  )
+})
+
+test('without the Casa’s key no translation is offered, and an unknown id is null', async () => {
+  const asked = stub()
+  expect(
+    await subtitlesWithTranslation(film, 'pt-BR', CASA, noKey, NOW),
+  ).toEqual({ subtitles: [] })
+  expect(asked.some((a) => a.host === 'api-free.deepl.com')).toBe(false)
+  expect(await translatedFile('0'.repeat(32))).toBeNull()
+})
+
+test('a month out of quota falls back to English, which says when translation returns', async () => {
+  const asked = stub('deepl/usage-exhausted.json')
+  const out = await subtitlesWithTranslation(film, 'pt-BR', CASA, withKey, NOW)
+  expect(out.translation).toEqual({ quota: true, returns: '2026-12-18' })
+  expect(out.subtitles.map((s) => [s.language, s.note])).toEqual([
+    ['en', 'em inglês; a tradução volta em 18 de dez.'],
+    ['en', 'em inglês; a tradução volta em 18 de dez.'],
+  ])
+  expect(asked.some((a) => a.path === '/v2/translate')).toBe(false)
+
+  // Until then the Casa does not ask DeepL again.
+  const before = asked.length
+  const again = await subtitlesWithTranslation(
+    film,
+    'pt-BR',
+    CASA,
+    withKey,
+    NOW,
+  )
+  expect(again.translation).toEqual(out.translation)
+  expect(asked.slice(before).some((a) => a.host === 'api-free.deepl.com')).toBe(
+    false,
+  )
+})
+
+test('DeepL’s 456 while translating gives no file, and the next list falls back to English', async () => {
+  stub('deepl/usage.json', 456)
+  const listed = await subtitlesWithTranslation(
+    film,
+    'pt-BR',
+    CASA,
+    withKey,
+    NOW,
+  )
+  expect(await translatedFile(listed.subtitles[0]!.id)).toBeNull()
+
+  const next = await subtitlesWithTranslation(film, 'pt-BR', CASA, withKey, NOW)
+  expect(next.translation).toEqual({ quota: true, returns: null })
+  expect(
+    next.subtitles.every(
+      (s) => s.note === 'em inglês; a tradução volta no mês que vem',
+    ),
+  ).toBe(true)
+})
+
+test('a subtitle already in the language, or English asked, is not translated', async () => {
+  const asked = stub()
+  const english = await subtitlesWithTranslation(film, 'en', CASA, withKey, NOW)
+  expect(english.subtitles.every((s) => s.match !== 'translated')).toBe(true)
+  expect(asked.some((a) => a.host === 'api-free.deepl.com')).toBe(false)
+})
+
+test('the cues keep their header, numbers and timings; only the text changes', () => {
+  const vtt =
+    'WEBVTT\n\nNOTE a comment\n\n1\n00:00:01.000 --> 00:00:02.000 line:90%\n<i>Hi</i>\nthere\n\n00:00:03.000 --> 00:00:04.000\nBye\n'
+  const { texts, rebuild } = cueTexts(vtt)
+  expect(texts).toEqual(['<i>Hi</i><br>there', 'Bye'])
+  expect(rebuild(['<i>Oi</i><br>você', 'Tchau --> já'])).toBe(
+    'WEBVTT\n\nNOTE a comment\n\n1\n00:00:01.000 --> 00:00:02.000 line:90%\n<i>Oi</i>\nvocê\n\n00:00:03.000 --> 00:00:04.000\nTchau → já\n',
+  )
+})

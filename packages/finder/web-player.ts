@@ -20,6 +20,7 @@ import {
 } from './local-service'
 import {
   chooseSubtitle,
+  externalLabel,
   fileHash,
   sourceHash,
   type ExternalSubtitle,
@@ -152,10 +153,13 @@ function playbackTracks(
 /** How a text track came: the external ones carry the server's match in
  * their id (`finder-hash-0`); the rest are the file's own. */
 function candidate(track: TextTrack): SubtitleCandidate {
-  const origin = /^finder-(hash|imdb)-/.exec(track.id)?.[1]
+  const origin = /^finder-(hash|imdb|translated)-/.exec(track.id)?.[1]
   return {
     language: track.language,
-    origin: origin === 'hash' || origin === 'imdb' ? origin : 'embedded',
+    origin:
+      origin === 'hash' || origin === 'imdb' || origin === 'translated'
+        ? origin
+        : 'embedded',
     forced: /forced|forçad/i.test(track.label),
   }
 }
@@ -185,8 +189,7 @@ export function addSubtitles(
     track.id = `finder-${subtitle.match}-${index}`
     track.kind = 'subtitles'
     track.srclang = subtitle.language
-    track.label =
-      subtitle.match === 'hash' ? 'Legenda deste arquivo' : 'Legenda do título'
+    track.label = externalLabel(subtitle)
     track.src = subtitle.url
     video.append(track)
     return track
