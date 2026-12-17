@@ -77,6 +77,52 @@ function Seal({
   )
 }
 
+/** The Brazilian title, in two lines at most, from `top`. */
+function TitleLines({ lines, top }: { lines: readonly string[]; top: number }) {
+  return (
+    <text
+      {...fontOf(CONDENSED)}
+      fontWeight={800}
+      fontSize={TITLE_SIZE}
+      letterSpacing={-0.01 * TITLE_SIZE}
+      fill="var(--color-fg)"
+    >
+      {lines.map((line, i) => (
+        <tspan key={line} x={LEFT} y={top + i * TITLE_LEADING}>
+          {line}
+        </tspan>
+      ))}
+    </text>
+  )
+}
+
+/** The ClassInd seal, then the year and the runtime (or the years and
+ * the seasons), on the line at `y`. */
+function Facts({
+  facts,
+  ageRating,
+  y,
+}: {
+  facts: readonly string[]
+  ageRating: ClassIndRating | null
+  y: number
+}) {
+  const text = facts.join(' · ')
+  const x = ageRating === null ? LEFT : LEFT + SEAL + 20
+  return (
+    <>
+      {ageRating !== null && (
+        <Seal rating={ageRating} x={LEFT} y={y - SEAL / 2 - 12} />
+      )}
+      {text !== '' && (
+        <CardLine x={x} y={y} role="body" size={36}>
+          {fitText(text, LEFT + WIDTH - x, 36, ARCHIVO)}
+        </CardLine>
+      )}
+    </>
+  )
+}
+
 export function TitleLinkCard({
   title,
   originalTitle,
@@ -88,66 +134,37 @@ export function TitleLinkCard({
   label,
 }: Omit<TitleCardShows, 'revision'>) {
   const titleLines = wrapText(title, WIDTH, TITLE_SIZE, 2, CONDENSED)
-  let y = 132
-  const titleTop = y
-  y += (titleLines.length - 1) * TITLE_LEADING
+  const titleTop = 132
+  const titleEnd = titleTop + (titleLines.length - 1) * TITLE_LEADING
   const original =
     originalTitle === null ? null : fitText(originalTitle, WIDTH, 34, ARCHIVO)
-  const originalY = y + 56
-  if (original !== null) y = originalY
-  const factsY = y + 80
-  const factsText = facts.join(' · ')
-  const factsX = ageRating === null ? LEFT : LEFT + SEAL + 20
+  const originalY = titleEnd + 56
+  const factsY = (original === null ? titleEnd : originalY) + 80
   const imdbY = factsY + 72
   const creditY = (imdb === null ? factsY : imdbY) + 64
+  const secondary = {
+    x: LEFT,
+    role: 'body',
+    size: 34,
+    fill: 'var(--color-fg-2)',
+  } as const
   return (
     <LinkCard label={label}>
       <CardPoster title={title} poster={poster} {...POSTER} />
-      <text
-        {...fontOf(CONDENSED)}
-        fontWeight={800}
-        fontSize={TITLE_SIZE}
-        letterSpacing={-0.01 * TITLE_SIZE}
-        fill="var(--color-fg)"
-      >
-        {titleLines.map((line, i) => (
-          <tspan key={line} x={LEFT} y={titleTop + i * TITLE_LEADING}>
-            {line}
-          </tspan>
-        ))}
-      </text>
+      <TitleLines lines={titleLines} top={titleTop} />
       {original !== null && (
-        <CardLine
-          x={LEFT}
-          y={originalY}
-          role="body"
-          size={34}
-          fill="var(--color-fg-2)"
-        >
+        <CardLine {...secondary} y={originalY}>
           {original}
         </CardLine>
       )}
-      {ageRating !== null && (
-        <Seal rating={ageRating} x={LEFT} y={factsY - SEAL / 2 - 12} />
-      )}
-      {factsText !== '' && (
-        <CardLine x={factsX} y={factsY} role="body" size={36}>
-          {fitText(factsText, LEFT + WIDTH - factsX, 36, ARCHIVO)}
-        </CardLine>
-      )}
+      <Facts facts={facts} ageRating={ageRating} y={factsY} />
       {imdb !== null && (
         <CardLine x={LEFT} y={imdbY} role="display" size={48}>
           {imdb}
         </CardLine>
       )}
       {credit !== null && (
-        <CardLine
-          x={LEFT}
-          y={creditY}
-          role="body"
-          size={34}
-          fill="var(--color-fg-2)"
-        >
+        <CardLine {...secondary} y={creditY}>
           {fitText(credit, WIDTH, 34, ARCHIVO)}
         </CardLine>
       )}
