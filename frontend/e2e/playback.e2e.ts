@@ -329,6 +329,36 @@ async function holdClock(page: Page) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
 }
 
+/** Paused, the controls fade too, and about 5 s after the last move the
+ * pause screen says what is playing (#2050), on a gradient from the left
+ * that leaves the frame in sight; any move puts the controls back. */
+async function pauseScreen(
+  page: Page,
+  info: TestInfo,
+  video: Locator,
+  shown: () => Promise<string>,
+) {
+  const box = (await video.boundingBox())!
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const watching = page.getByRole('region', { name: 'Você está assistindo' })
+  await expect(watching).toHaveCount(0)
+  await page.clock.runFor(3500)
+  await expect.poll(shown).toBe('0')
+  await expect(watching).toHaveCount(0)
+  await page.clock.runFor(1600)
+  await expect(watching).toBeVisible()
+  await expect(watching.getByText('O Farol de Areia')).toBeVisible()
+  await expect(watching.getByText('Helena Prado')).toBeVisible()
+  await expect(watching.getByRole('img', { name: /livre/i })).toBeVisible()
+  const cover = (await watching.boundingBox())!
+  expect(cover.width).toBeLessThan(box.width * 0.75)
+  await snap(page, info, 'paused', video.locator('..'))
+  // Any move puts the controls back in its place.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20)
+  await expect(watching).toHaveCount(0)
+  await expect.poll(shown).toBe('1')
+}
+
 test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
   page,
 }, info) => {
@@ -374,14 +404,7 @@ test('the player says the real step while loading, fades its controls after 3 s 
   await expect.poll(shown).toBe('1')
   await page.clock.runFor(2500)
   await expect.poll(shown).toBe('1')
-  // Paused, they fade too, into what is playing, as on Android.
-  await video.evaluate((v: HTMLVideoElement) => v.pause())
-  const watching = page.getByText('Você está assistindo')
-  await expect(watching).toHaveCount(0)
-  await page.clock.runFor(3500)
-  await expect.poll(shown).toBe('0')
-  await expect(watching).toBeVisible()
-  await snap(page, info, 'paused', video.locator('..'))
+  await pauseScreen(page, info, video, shown)
 })
 
 /** The bar (#2043): the title in the middle, Áudio e legendas, Velocidade,
@@ -447,9 +470,7 @@ async function walkOptions(
   await expect(source).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  await expect(
-    menu.getByRole('button', { name: /^Janela flutuante/ }),
-  ).toBeFocused()
+  await expect(menu.getByRole('button', { name: /^Qualidade/ })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowRight')
   await expect(speeds.getByRole('radio', { name: '1,5×' })).toBeFocused()
@@ -461,6 +482,42 @@ async function walkOptions(
   await expect(opener).toBeFocused()
   return { opener, menu, speeds }
 }
+
+test('Qualidade switches to the best source under the cap at the paused time for this film only', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000106')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 18
+  })
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
+  const request = page.waitForRequest('**/api/tv/resolver')
+  await page.getByRole('radio', { name: '1080p' }).click()
+  expect((await request).postDataJSON()).toMatchObject({
+    maxResolution: 1080,
+    from: 0,
+  })
+  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveJSProperty('currentTime', 18)
+  await expect(video).toHaveJSProperty('paused', true)
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
+    '1080p',
+  )
+  await page.goto('/reproducao')
+  await expect(page.getByRole('combobox', { name: 'Qualidade' })).toHaveValue(
+    '0',
+  )
+})
 
 test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
   page,

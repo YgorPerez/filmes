@@ -59,6 +59,7 @@ import {
   useSeekThumbnails,
   delayLabel,
 } from '@filmes/finder/web-player'
+import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import './finder-player.css'
 import {
   DelayStepper,
@@ -270,6 +271,16 @@ function useSubtitleGroup(
   }
 }
 
+function qualityGroup(player: PlayerControls): PanelGroup {
+  return {
+    label: 'Qualidade',
+    value: String(player.maxResolution),
+    choices: PLAYBACK_QUALITIES,
+    empty: '',
+    choose: (value) => void player.play(0, false, Number(value)),
+  }
+}
+
 function useSpeedGroup(): PanelGroup {
   const speed = usePlaybackRateOptions()
   return {
@@ -314,7 +325,11 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
 
 /** Opções (#2043): a row per submenu, each with its current value, then
  * Janela flutuante and Transmitir, which act at once. */
-function optionRows(source: MenuRow, speed: PanelGroup): MenuRow[] {
+function optionRows(
+  source: MenuRow,
+  speed: PanelGroup,
+  quality: PanelGroup,
+): MenuRow[] {
   return [
     source,
     {
@@ -322,6 +337,12 @@ function optionRows(source: MenuRow, speed: PanelGroup): MenuRow[] {
       value: chosen(speed),
       icon: <SpeedIcon />,
       list: speed,
+    },
+    {
+      label: quality.label,
+      value: chosen(quality),
+      icon: <Icon name="film" size={20} />,
+      list: quality,
     },
     {
       label: 'Janela flutuante',
@@ -377,7 +398,11 @@ function Panel({
     return (
       <PlayerMenu
         title="Opções"
-        rows={optionRows(sourceRow(props.source, player), speed)}
+        rows={optionRows(
+          sourceRow(props.source, player),
+          speed,
+          qualityGroup(player),
+        )}
         busy={player.pending}
         onClose={onClose}
       />
@@ -421,17 +446,54 @@ function episodeLine({ details, episode }: Pick<Props, 'details' | 'episode'>) {
   )
 }
 
-/** Once the controls fade on a paused film, as on Android: what is playing. */
-function Pause(props: Pick<Props, 'details' | 'episode'>) {
+const REST_MS = 5000
+
+/** True once the film has sat paused about 5 s with no move, tap or key
+ * (#2050): `idle` comes 3 s after the last one, and the pause itself may be
+ * later. Any move ends it. */
+function useRest(paused: boolean, idle: boolean) {
+  const since = useRef(0)
+  const [rested, setRested] = useState(false)
+  useEffect(() => {
+    if (paused) since.current = Date.now()
+  }, [paused])
+  useEffect(() => {
+    if (!paused || !idle) return
+    const wait = Math.max(
+      REST_MS - IDLE_MS,
+      REST_MS - (Date.now() - since.current),
+    )
+    const timer = setTimeout(() => setRested(true), wait)
+    return () => {
+      clearTimeout(timer)
+      setRested(false)
+    }
+  }, [paused, idle])
+  return paused && idle && rested
+}
+
+/** A paused film that sat still: what is playing, over the frame. */
+function Pause({
+  idle,
+  details,
+  episode,
+}: Pick<Props, 'details' | 'episode'> & { idle: boolean }) {
   const paused = useMediaStore(
     (s) => s.paused && s.started && !s.ended && !s.seeking,
   )
-  if (!paused || !props.details) return null
+  const rested = useRest(paused, idle)
+  if (!rested || !details) return null
   return (
     <PauseScreen
-      title={props.details.title}
-      episode={episodeLine(props)}
-      synopsis={props.details.synopsis}
+      title={details.title}
+      episode={episodeLine({ details, episode })}
+      facts={[details.year, details.duration]}
+      ageRating={details.ageRating}
+      genres={details.genres}
+      score={details.score}
+      synopsis={details.synopsis}
+      directors={details.directors}
+      cast={details.cast}
     />
   )
 }
@@ -819,7 +881,7 @@ function Chrome({
   }, [])
   return (
     <Controls.Root>
-      {idle && !panel && <Pause details={details} episode={episode} />}
+      {!panel && <Pause idle={idle} details={details} episode={episode} />}
       <Controls.Backdrop
         data-idle={idle || undefined}
         className={'pointer-events-none absolute inset-0 bg-scrim/50 ' + fade}

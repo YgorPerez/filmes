@@ -18,6 +18,7 @@ import { ValidatedForm } from '#/ui/post-form'
 import {
   LANGUAGES,
   PREFERRED_AUDIO,
+  PLAYBACK_QUALITIES,
   SUBTITLE_SIZES,
   SUBTITLE_STYLES,
 } from '@filmes/finder/settings'
@@ -117,6 +118,18 @@ function PlaybackSettings({
           <>
             <AudioSection values={values} />
             <SubtitleSection values={values} />
+            <Section
+              id="video"
+              title="Vídeo"
+              lead="Em Auto, o Finder segue o limite do aparelho. Para economizar dados, escolha 720p."
+            >
+              <SelectField
+                name="qualidade"
+                label="Qualidade"
+                options={PLAYBACK_QUALITIES}
+                defaultValue={String(values.maxResolution)}
+              />
+            </Section>
             <EpisodeSection values={values} />
             <Submit variant="primary" disabled={busy}>
               Salvar preferências
