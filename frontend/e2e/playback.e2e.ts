@@ -315,8 +315,8 @@ test('Opções › Fonte groups the sources by resolution and says what each one
       'Torrentio + MediaFusion',
       SOURCE_DETAILS[1].release,
     ],
-    // The browser lists no audio track: the source's own.
-    Áudio: ['EN · PT-BR 7.1'],
+    // The browser lists no audio track: the source's own, as Áudio names it (#2049).
+    Áudio: ['Inglês · Português 7.1'],
     Legenda: ['Sem legendas'],
   })
 })
