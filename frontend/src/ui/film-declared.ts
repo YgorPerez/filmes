@@ -19,9 +19,8 @@ import type {
   StatsFilm,
 } from '@filmes/engine'
 import { createContext, useContext } from 'react'
-import { MONTH_NAMES } from './dates'
+import { listed, MONTH_NAMES } from './dates'
 import { yearInReviewTitle } from './page-pending'
-import { listed } from './listed'
 
 type ByKind = { readonly film: string; readonly show: string }
 

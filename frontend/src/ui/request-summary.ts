@@ -31,7 +31,7 @@ import { WATCH } from './service-ids'
 import { ratingText } from './ds/nota'
 import type { SessionLinkView } from '#/platform/session-link'
 import { openStorage } from './billboard-marks'
-import { listed as inWords } from './listed'
+import { listed as inWords } from './dates'
 
 // What a Programa (#402) or a Casa's Padrões (#489) mark, in one line, as the bar says the night: "leve, pra rir ·
 // nada assustador · com criança". A Casa's Painel steps (#505) lead it, as the Painel's line has them.

@@ -35,7 +35,7 @@ import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import type { StaleSession } from '@filmes/engine'
 import { PENDING_FEEDBACK_PATH, feedbackPath } from '#/content/paths'
-import { listed } from './listed'
+import { listed } from './dates'
 
 // The form of what a Programa marks: a Casa's Padrões (#489) and a
 // Programa on Meu gosto (#1154) are the same fields.

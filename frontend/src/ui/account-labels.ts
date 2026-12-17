@@ -13,12 +13,11 @@ import {
   FLAG_REASON_LABELS,
   FLAG_REASONS,
 } from '#/content/person-action'
-import { MONTHS } from './dates'
+import { listed, MONTHS } from './dates'
 import { ratingFromFive } from './ds/nota'
 import { buttonClass } from './ds/button-class'
 import type { Bonus } from '@filmes/engine'
 import { HOME } from './session-actions'
-import { listed } from './listed'
 
 export const LOGIN = {
   title: 'Entrar',

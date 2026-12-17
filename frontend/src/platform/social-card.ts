@@ -6,8 +6,7 @@ import {
   type Outcome,
   type PublicProfile,
 } from '@filmes/engine'
-import { shortDate } from '#/ui/dates'
-import { listed } from '#/ui/listed'
+import { listed, shortDate } from '#/ui/dates'
 import { PROFILE } from '#/ui/social-labels'
 import type { ProfileCardShows } from '#/ui/ds/profile-link-card'
 import type { ListCardShows } from '#/ui/ds/list-link-card'
