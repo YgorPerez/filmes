@@ -131,7 +131,8 @@ export type SubtitleSection = {
 
 const LANGUAGE_NAMES = new Intl.DisplayNames(['pt-BR'], { type: 'language' })
 
-function languageName(code: string) {
+/** A language code by its name in Portuguese: `Inglês`. */
+export function languageName(code: string) {
   try {
     const name = LANGUAGE_NAMES.of(code) ?? code
     return name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)

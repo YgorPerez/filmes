@@ -3,6 +3,8 @@
 // sends it beside the sources' numbers; Opções › Fonte groups it by
 // resolution.
 
+import { languageName } from './subtitles.ts'
+
 export type SourceDetail = {
   /** The source's number, as `Source.sources` lists it: its rank. */
   next: number
@@ -134,6 +136,8 @@ export type ListedSources = {
   next: number
   sources: readonly number[]
   sourceDetails?: readonly SourceDetail[]
+  /** The playing source's audio languages, when the server read only them. */
+  audio?: readonly string[]
 }
 
 /** What the server said of each source; a server that said nothing gives
@@ -145,6 +149,44 @@ export const detailsOf = (source: ListedSources): readonly SourceDetail[] =>
 export function playingSource(source: ListedSources) {
   const playing = detailsOf(source).find((d) => d.next === source.next)
   return sourceSummary(playing ?? { next: source.next })
+}
+
+/** A language other sources speak, and the best ranked of them. */
+export type AudioSource = {
+  /** The language, without its region: `pt`. */
+  language: string
+  label: string
+  next: number
+  /** What that source is, as the row of Opções says it. */
+  summary: string
+}
+
+const languageOf = (code: string) => code.toLowerCase().split('-')[0] ?? code
+
+/** The audio of the source playing (`Inglês 5.1`), and for each language it
+ * lacks, the best ranked source that has it (#2049): what the web offers when
+ * the browser cannot switch the file's own tracks. */
+export function audioSources(source: ListedSources): {
+  current?: string
+  others: AudioSource[]
+} {
+  const details = detailsOf(source)
+  const playing = details.find((d) => d.next === source.next)
+  const spoken = (playing?.audio ?? source.audio ?? []).map(languageOf)
+  const names = [...new Set(spoken)].map(languageName).join(' · ')
+  const current =
+    [names, names && playing?.channels].filter(Boolean).join(' ') || undefined
+  const others = new Map<string, AudioSource>()
+  for (const detail of [...details].sort((a, b) => a.next - b.next))
+    for (const language of (detail.audio ?? []).map(languageOf))
+      if (!spoken.includes(language) && !others.has(language))
+        others.set(language, {
+          language,
+          label: 'Outras fontes com áudio em ' + languageName(language),
+          next: detail.next,
+          summary: sourceSummary(detail),
+        })
+  return { current, others: [...others.values()] }
 }
 
 /** The source playing, as Detalhes tells it (#2055): its picture and size,
