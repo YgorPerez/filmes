@@ -35,7 +35,12 @@ type PlaybackProfile = Profile['playbackProfile']
 
 // HTMLMediaElement.audioTracks is optional in browsers. Leave native
 // selection alone when the file or browser exposes no matching language.
-type Audio = { language: string; label?: string; enabled: boolean }
+type Audio = {
+  kind?: string
+  language: string
+  label?: string
+  enabled: boolean
+}
 type Tracks = ArrayLike<Audio> & EventTarget
 
 const language = (code: string) => code.toLowerCase().split('-')[0]
@@ -126,8 +131,10 @@ function playbackTracks(
       const tracks = Array.from(audio)
       const choice =
         (selection.audio && preferred(tracks, selection.audio)) ||
-        (preferred(tracks, profile.preferredAudioLanguage) ??
-          preferred(tracks, profile.fallbackAudioLanguage))
+        (profile.preferredAudioLanguage === 'original'
+          ? tracks.find((track) => track.kind === 'main')
+          : (preferred(tracks, profile.preferredAudioLanguage) ??
+            preferred(tracks, profile.fallbackAudioLanguage)))
       if (choice) for (const track of tracks) track.enabled = track === choice
     }
     subtitles()

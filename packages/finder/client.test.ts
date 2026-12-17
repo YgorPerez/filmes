@@ -27,6 +27,7 @@ const profile = {
     fallbackAudioLanguage: 'en',
     subtitleLanguage: 'pt-BR',
     autoplay: true,
+    autoSkip: false,
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'small',
     subtitleStyle: 'yellow',

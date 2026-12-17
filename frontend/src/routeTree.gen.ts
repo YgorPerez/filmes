@@ -27,6 +27,7 @@ import { Route as OwnerExplorarRouteImport } from './routes/_owner/explorar'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamentos'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
@@ -206,6 +207,11 @@ const OwnerLancamentosRoute = OwnerLancamentosRouteImport.update({
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   id: '/operacoes',
   path: '/operacoes',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerReproducaoRoute = OwnerReproducaoRouteImport.update({
+  id: '/reproducao',
+  path: '/reproducao',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerTvRoute = OwnerTvRouteImport.update({
@@ -706,6 +712,7 @@ export interface FileRoutesByFullPath {
   '/feed': typeof OwnerFeedRoute
   '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/avatares/$': typeof AvataresSplatRoute
@@ -814,6 +821,7 @@ export interface FileRoutesByTo {
   '/feed': typeof OwnerFeedRoute
   '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
   '/avatares/$': typeof AvataresSplatRoute
@@ -926,6 +934,7 @@ export interface FileRoutesById {
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/lancamentos': typeof OwnerLancamentosRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/_owner/reproducao': typeof OwnerReproducaoRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
   '/avatares/$': typeof AvataresSplatRoute
@@ -1039,6 +1048,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/lancamentos'
     | '/operacoes'
+    | '/reproducao'
     | '/tv'
     | '/voce'
     | '/avatares/$'
@@ -1147,6 +1157,7 @@ export interface FileRouteTypes {
     | '/feed'
     | '/lancamentos'
     | '/operacoes'
+    | '/reproducao'
     | '/tv'
     | '/voce'
     | '/avatares/$'
@@ -1258,6 +1269,7 @@ export interface FileRouteTypes {
     | '/_owner/feed'
     | '/_owner/lancamentos'
     | '/_owner/operacoes'
+    | '/_owner/reproducao'
     | '/_owner/tv'
     | '/_owner/voce'
     | '/avatares/$'
@@ -1535,6 +1547,13 @@ declare module '@tanstack/react-router' {
       path: '/operacoes'
       fullPath: '/operacoes'
       preLoaderRoute: typeof OwnerOperacoesRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/reproducao': {
+      id: '/_owner/reproducao'
+      path: '/reproducao'
+      fullPath: '/reproducao'
+      preLoaderRoute: typeof OwnerReproducaoRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/tv': {
@@ -2185,6 +2204,7 @@ interface OwnerRouteChildren {
   OwnerFeedRoute: typeof OwnerFeedRoute
   OwnerLancamentosRoute: typeof OwnerLancamentosRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
+  OwnerReproducaoRoute: typeof OwnerReproducaoRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
   OwnerIndexRoute: typeof OwnerIndexRoute
@@ -2237,6 +2257,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerFeedRoute: OwnerFeedRoute,
   OwnerLancamentosRoute: OwnerLancamentosRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
+  OwnerReproducaoRoute: OwnerReproducaoRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
   OwnerIndexRoute: OwnerIndexRoute,

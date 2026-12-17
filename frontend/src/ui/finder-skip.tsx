@@ -4,7 +4,12 @@
 // next-episode countdown, from where the credits start or, without a credits
 // marker, at the end. The two never show at once, so they share a place,
 // bottom right.
-import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import type { EpisodeMarkers } from '@filmes/finder/web-player'
 import { inCredits, skipAt } from '@filmes/finder/skip-markers'
 
@@ -56,16 +61,34 @@ export function SkipButton({
 export function OverPicture({
   video,
   markers,
+  autoSkip,
   ended,
   children,
 }: {
   video: HTMLVideoElement | null
   markers?: EpisodeMarkers
+  autoSkip: boolean
   ended?: boolean
   children?: ReactNode
 }) {
   const time = useMediaTime(video)
-  const skip = video && skipAt(markers, time)
+  const skip = !autoSkip && video && skipAt(markers, time)
+  useEffect(() => {
+    if (!autoSkip || !video || !markers) return
+    const advance = () => {
+      if (video.paused) return
+      const segment = skipAt(markers, video.currentTime)
+      if (segment) jump(video, segment.to)
+    }
+    // Markers can arrive after playback starts, or cover the very first frame.
+    advance()
+    video.addEventListener('playing', advance)
+    video.addEventListener('timeupdate', advance)
+    return () => {
+      video.removeEventListener('playing', advance)
+      video.removeEventListener('timeupdate', advance)
+    }
+  }, [video, markers, autoSkip])
   const countdown = children && (ended || inCredits(markers, time))
   return (
     <>

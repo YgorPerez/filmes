@@ -23,20 +23,22 @@ export type SubtitleStyle = (typeof SUBTITLE_STYLES)[number]
 
 /** A Pessoa's playback preferences across devices. */
 export interface PlaybackProfile {
-  readonly preferredAudioLanguage: AudioLanguage
+  readonly preferredAudioLanguage: AudioLanguage | 'original'
   readonly fallbackAudioLanguage: AudioLanguage
   readonly subtitleLanguage: AudioLanguage
   readonly autoplay: boolean
+  readonly autoSkip: boolean
   readonly subtitlesOnlyWhenAudioDiffers: boolean
   readonly subtitleSize: SubtitleSize
   readonly subtitleStyle: SubtitleStyle
 }
 
 export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
-  preferredAudioLanguage: 'pt-BR',
+  preferredAudioLanguage: 'original',
   fallbackAudioLanguage: 'en',
   subtitleLanguage: 'pt-BR',
   autoplay: true,
+  autoSkip: false,
   subtitlesOnlyWhenAudioDiffers: true,
   subtitleSize: 'medium',
   subtitleStyle: 'white',
@@ -51,18 +53,23 @@ const isOneOf = <T extends string>(
 /** Checks the complete profile sent by a screen or TV client. */
 export const checkPlaybackProfile = (
   value: unknown,
-  defaultAutoplay = DEFAULT_AUDIO_PROFILE.autoplay,
+  previous = DEFAULT_AUDIO_PROFILE,
 ): PlaybackProfile | string => {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     return 'informe um perfil de reprodução'
   const profile = value as Record<string, unknown>
-  if (!isOneOf(AUDIO_LANGUAGES, profile['preferredAudioLanguage']))
-    return `idioma de áudio preferido inválido (use ${AUDIO_LANGUAGES.join(', ')})`
+  if (
+    profile['preferredAudioLanguage'] !== 'original' &&
+    !isOneOf(AUDIO_LANGUAGES, profile['preferredAudioLanguage'])
+  )
+    return `idioma de áudio preferido inválido (use original, ${AUDIO_LANGUAGES.join(', ')})`
   if (!isOneOf(AUDIO_LANGUAGES, profile['fallbackAudioLanguage']))
     return `idioma de áudio alternativo inválido (use ${AUDIO_LANGUAGES.join(', ')})`
   if (!isOneOf(AUDIO_LANGUAGES, profile['subtitleLanguage']))
     return `idioma de legenda inválido (use ${AUDIO_LANGUAGES.join(', ')})`
-  const { autoplay = defaultAutoplay } = profile
+  const { autoplay = previous.autoplay, autoSkip = previous.autoSkip } = profile
+  if (typeof autoSkip !== 'boolean')
+    return 'pular aberturas e resumos deve ser sim ou não'
   if (typeof autoplay !== 'boolean')
     return 'a reprodução automática deve ser sim ou não'
   if (typeof profile['subtitlesOnlyWhenAudioDiffers'] !== 'boolean')
@@ -76,6 +83,7 @@ export const checkPlaybackProfile = (
     fallbackAudioLanguage: profile['fallbackAudioLanguage'],
     subtitleLanguage: profile['subtitleLanguage'],
     autoplay,
+    autoSkip,
     subtitlesOnlyWhenAudioDiffers: profile['subtitlesOnlyWhenAudioDiffers'],
     subtitleSize: profile['subtitleSize'],
     subtitleStyle: profile['subtitleStyle'],

@@ -309,6 +309,7 @@ export const audioProfileInput = input({
   fallbackAudioLanguage: 'audio-alternativo',
   subtitleLanguage: 'legenda-idioma',
   autoplay: 'reproducao-automatica',
+  autoSkip: 'pular-aberturas',
   subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
   subtitleSize: 'legenda-tamanho',
   subtitleStyle: 'legenda-estilo',
