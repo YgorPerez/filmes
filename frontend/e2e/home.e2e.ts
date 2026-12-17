@@ -8,7 +8,15 @@
 
 import { personRate } from '@filmes/engine'
 import type { Locator, Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, snap, tab, test } from './support'
+import {
+  engineRun,
+  expect,
+  loginAsBruno,
+  reactHydrated,
+  snap,
+  tab,
+  test,
+} from './support'
 
 /** Films Bruno had not rated, none of them a neighbour of his Notas. */
 const MORE = [
@@ -91,6 +99,8 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   await expect(tab(page, 'Hoje')).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'shelf-page')
   const links = grid.getByRole('link')
+  // The arrows move focus only once the grid hydrated.
+  await reactHydrated(links.first())
   await links.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(links.nth(1)).toBeFocused()

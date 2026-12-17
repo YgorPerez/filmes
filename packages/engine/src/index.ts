@@ -617,7 +617,21 @@ export {
   addToCollection,
   removeFromCollection,
 } from './households/households.ts'
+export {
+  type HouseholdDeeplStatus,
+  readHouseholdDeepl,
+  setHouseholdDeepl,
+  removeHouseholdDeepl,
+  householdDeeplKey,
+} from './households/deepl.ts'
 export * from './households/history.ts'
+export * from './households/opensubtitles-login.ts'
+export {
+  childMayPlay,
+  groupLimit,
+  stricterRating,
+  type ChildLimit,
+} from './households/child-limit.ts'
 export {
   householdProgress,
   markHouseholdEpisodes,

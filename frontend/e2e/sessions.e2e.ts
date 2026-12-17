@@ -909,7 +909,9 @@ test('the Dono shares the current films with a Presente who has no login', async
       })
       if (!(await fold.evaluate((d) => (d as HTMLDetailsElement).open)))
         await fold.getByText('Não estou na lista').click()
-      await fold.getByRole('textbox', { name: /Seu nome/u }).fill(typed)
+      const field = fold.getByRole('textbox', { name: /Seu nome/u })
+      await reactHydrated(field)
+      await field.fill(typed)
       await fold.getByRole('button', { name: 'Entrar na noite' }).click()
     }
     await join(name.toLocaleLowerCase('pt-BR'))
@@ -954,9 +956,10 @@ test('a guest joins, brings a Saga from her taste step and is back on the films'
   const href = await sessionLinkOn(page)
   await asParticipant(browser, href, async (participant) => {
     await participant.getByText('Não estou na lista').click()
-    await participant
-      .getByRole('textbox', { name: /Seu nome/u })
-      .fill(ownName('Hóspede'))
+    const field = participant.getByRole('textbox', { name: /Seu nome/u })
+    // Hydration would empty a name typed before it.
+    await reactHydrated(field)
+    await field.fill(ownName('Hóspede'))
     await participant.getByRole('button', { name: 'Entrar na noite' }).click()
     await expect(
       participant.getByRole('heading', { level: 1, name: 'Traga o seu gosto' }),
@@ -1727,8 +1730,8 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     })
     const nominate = participant.getByRole('button', { name: /^Indicar / })
     // The search marks the film her Veto keeps out before she taps
-    // (#1077), by its target, not by her words. Enter searches before the
-    // page hydrates; after, the search runs as she types.
+    // (#1077), by its target, not by her words. The search runs as she
+    // types; what she typed before the page hydrated is searched then.
     await field.fill(vetoed.id)
     await field.press('Enter')
     await expect(

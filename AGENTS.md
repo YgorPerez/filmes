@@ -27,11 +27,13 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/<área>/              o resto: people, episodes (o histórico de Episódios vistos e o Progresso), households, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult, social (o Perfil e a regra de Visibilidade)
   test/                    Vitest pela costura de test/fixture.ts; o global-setup monta a fixture com o `rebuild` do motor
 packages/finder/           cliente compartilhado do Finder, adaptadores Web e React Native TV e o aplicativo Android em android/ (#1873)
+packages/pc-service/       o Motor do filmes (#1938): o motor de torrent do app no PC, em Go, atrás de um portão que só aceita a origem do site no loopback; instala no login no Windows (MSI) e no Linux, e .github/workflows/pc-service.yml publica os instaladores na tag motor-v*
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<domínio>.ts, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz
   scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, anon-copy.ts com anonymize.ts, db-build.ts, db-rebuild.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, embeddings.ts com o run.py da GPU em embeddings/, tag-labels.ts com a tag-labels-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh, cloudflare-wizard.sh, finder-wizard.sh (a mudança para o finder.temestudo.cloud, #1807) e cloudflare.ts, a zona do Cloudflare; ADR 0006) e o login do MCP para o Claude Code (mcp-token.ts)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), folders.ts, que confere esta árvore no `pnpm check`, e stories.ts: primitiva de src/ui/ds/ sem história falha
   nginx/                   vhost, TLS, os IPs do Cloudflare (cloudflare-ips.conf), formato de log sem query e rotação que o deploy instala na VPS
+  server/addons/           os add-ons do Stremio que a resolução de fontes do Finder pergunta, um arquivo cada (stremio.ts dá o protocolo), listados em index.ts; server/sources.ts junta as respostas por infoHash, guarda por título e as ordena
   Dockerfile               a imagem: só o .output do build
   .storybook/              o Storybook: histórias das primitivas de src/ui/ds/ (ADR 0008)
   src/ui/ds/                o sistema de design do redesenho ("Sala de cinema", DESIGN.md, ADR 0013): tokens.css e uma peça por arquivo; as telas mudam para ele ticket a ticket, e as que não mudaram seguem docs/design/locadora-de-bairro.md

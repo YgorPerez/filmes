@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { theme } from './theme'
 import { View, Text } from 'react-native'
 
 export function ShelfFrame({
@@ -30,9 +31,8 @@ export function Title({ children }: { as: 'h1' | 'h2'; children: string }) {
     <Text
       accessibilityRole="header"
       style={{
-        fontSize: 32,
-        fontFamily: 'archivo-condensed-latin-800',
-        color: '#f6eff2',
+        ...theme.text.display,
+        color: theme.color.fg,
       }}
     >
       {children}
@@ -44,9 +44,8 @@ export function Original({ children }: { children: string }) {
   return (
     <Text
       style={{
-        color: '#d8ccd0',
-        fontSize: 16,
-        fontFamily: 'archivo-latin-500',
+        ...theme.text.bodyL,
+        color: theme.color.fg2,
       }}
     >
       {children}

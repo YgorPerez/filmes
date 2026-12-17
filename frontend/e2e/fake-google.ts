@@ -102,7 +102,47 @@ function userinfo(request: IncomingMessage): Reply {
   return json(200, { sub: email, email, email_verified: true })
 }
 
+/** The OpenSubtitles hash of a clip, as the players compute it: its size
+ * and its 64 KiB ends (the whole of a smaller file at each end). */
+function clipHash(path: string) {
+  const clip = readFileSync(new URL('.' + path, import.meta.url))
+  const chunk = Math.min(65536, clip.length)
+  let total = BigInt(clip.length)
+  for (const end of [clip.subarray(0, chunk), clip.subarray(-chunk)])
+    for (let at = 0; at + 8 <= end.length; at += 8)
+      total += end.readBigUInt64LE(at)
+  return (total & 0xffffffffffffffffn).toString(16).padStart(16, '0')
+}
+
+/** Stremio's OpenSubtitles v3 addon (#1942) for one film, Sal e Ferrugem:
+ * a Portuguese subtitle matched by the clip's hash, another by the title
+ * alone; none for any other title. */
+function openSubtitles(path: string): Reply {
+  const file = /^\/opensubtitles-v3\/file\/(hash|title)\.srt$/.exec(path)?.[1]
+  if (file)
+    return {
+      status: 200,
+      type: 'text/plain; charset=utf-8',
+      body: `1\r\n00:00:00,000 --> 00:00:59,000\r\n${file === 'hash' ? 'Legenda achada pelo arquivo' : 'Legenda achada pelo título'}\r\n`,
+    }
+  const hash = /videoHash=([0-9a-f]{16})/.exec(path)?.[1]
+  if (!path.includes('/movie/tt9000105')) return json(200, { subtitles: [] })
+  const origin = `http://localhost:${process.env.PORT ?? 4513}/opensubtitles-v3/file/`
+  const matched = ['/fixture.webm', '/fixture-96.webm'].some(
+    (clip) => clipHash(clip) === hash,
+  )
+  const subtitles = [
+    { id: '2', url: origin + 'title.srt', lang: 'pob', m: 'i' },
+    ...(matched
+      ? [{ id: '1', url: origin + 'hash.srt', lang: 'pob', m: 'h' }]
+      : []),
+  ]
+  return json(200, { subtitles })
+}
+
 async function route(request: IncomingMessage, url: URL): Promise<Reply> {
+  if (url.pathname.startsWith('/opensubtitles-v3/'))
+    return openSubtitles(decodeURIComponent(url.pathname))
   switch (url.pathname) {
     case '/authorize':
       return authorize(url.searchParams)
@@ -133,18 +173,20 @@ function serveClip(
   response: ServerResponse,
 ) {
   const clip = readFileSync(new URL('.' + path, import.meta.url))
-  const start = Number(/^bytes=(\d+)-/.exec(range ?? '')?.[1] ?? 0)
+  const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(range ?? '') ?? []
+  const start = Number(from ?? 0)
+  const end = Math.min(to ? Number(to) : clip.length - 1, clip.length - 1)
   if (range)
-    response.setHeader(
-      'content-range',
-      `bytes ${start}-${clip.length - 1}/${clip.length}`,
-    )
+    response.setHeader('content-range', `bytes ${start}-${end}/${clip.length}`)
   response.writeHead(range ? 206 : 200, {
     'content-type': 'video/webm',
     'accept-ranges': 'bytes',
-    'content-length': clip.length - start,
+    'content-length': end + 1 - start,
+    // The page reads both ends of the clip for its subtitles' hash (#1942).
+    'access-control-allow-origin': '*',
+    'access-control-expose-headers': 'content-range',
   })
-  response.end(clip.subarray(start))
+  response.end(clip.subarray(start, end + 1))
 }
 
 async function handle(request: IncomingMessage, response: ServerResponse) {

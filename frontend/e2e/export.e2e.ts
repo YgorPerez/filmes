@@ -69,7 +69,7 @@ test('the Dono downloads her own IMDb CSV and a Pessoa’s, equal to the engine�
   })
   await expect(page).toHaveURL(/\/meu-gosto\/levar$/)
 
-  await openVia(page, 'Amigos', 'Pessoas')
+  await openVia(page, 'Você', 'Pessoas')
   await page.getByRole('link', { name: /Iara/ }).click()
   await download(page, 'iara')
   await expect(page).toHaveURL(/\/pessoas\/iara\/levar$/)
@@ -79,7 +79,7 @@ test('the Dono downloads a Pessoa’s Letterboxd CSV, equal to the engine’s', 
   page,
 }) => {
   await loginAsBruno(page)
-  await openVia(page, 'Amigos', 'Pessoas')
+  await openVia(page, 'Você', 'Pessoas')
   await page.getByRole('link', { name: /Iara/ }).click()
   await download(page, 'iara', 'letterboxd')
   await expect(page).toHaveURL(/\/pessoas\/iara\/levar$/)

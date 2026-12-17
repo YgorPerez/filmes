@@ -7,8 +7,11 @@ import {
   updateLibrary,
   discoveryViewers,
   screenNavigation,
+  childRating,
+  childDescription,
 } from './client.ts'
 import {
+  appLink,
   playbackLinks,
   readHandoff,
   handoffViewing,
@@ -48,6 +51,12 @@ await test('a paired viewer opens their first populated shelf with their playbac
   assert.deepEqual(await client.shelf(viewer.person), {
     title: 'Para você',
     films: [film],
+    home: {
+      shelves: [
+        { title: 'Vazia', films: [] },
+        { title: 'Para você', films: [film] },
+      ],
+    },
   })
 })
 
@@ -1240,4 +1249,33 @@ await test('stale buttons leave the same episode’s new controls usable', async
   next!.run()
   buttons[1]!.run()
   assert.deepEqual(sent.slice(2), [{ type: 'pause', nonce: 'resumed' }])
+})
+
+await test('Without Real-Debrid the page opens the title in the app: an intent on Android, the finder link elsewhere', () => {
+  const target = { film: 'tt9000102', season: 2, episode: 7 } as const
+  const page = 'https://finder.temestudo.cloud/filme/tt9000102'
+  assert.deepEqual(appLink(target, 'Windows', page), {
+    label: 'Abrir no app',
+    href: 'finder://play/tt9000102/2/7',
+  })
+  assert.match(
+    appLink(target, 'Android', page).href,
+    /^intent:\/\/play\/tt9000102\/2\/7#Intent;scheme=finder;package=cloud\.temestudo\.finder;/,
+  )
+})
+
+void test('a group keeps to its youngest child, and the picker says her limit (#1957)', () => {
+  const at = (age: number, maxRating: string) => ({ child: { age, maxRating } })
+  assert.equal(childRating([{}, {}]), null)
+  assert.equal(childRating([at(12, '12'), {}, at(9, 'L')]), 'L')
+  assert.equal(childRating([at(15, '14'), at(10, '10')]), '10')
+  assert.equal(
+    childDescription(at(12, '12')),
+    ', perfil infantil, classificação até 12 anos',
+  )
+  assert.equal(
+    childDescription(at(7, 'L')),
+    ', perfil infantil, classificação livre',
+  )
+  assert.equal(childDescription({}), '')
 })

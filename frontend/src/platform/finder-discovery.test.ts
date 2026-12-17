@@ -1,7 +1,18 @@
 import { expect, test } from 'vite-plus/test'
-import { computePredictions, recommendSession } from '@filmes/engine'
+import {
+  computePredictions,
+  recommendSession,
+  childBirthYearSet,
+} from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { tvCasa, pairedDevice, protectedPair } from '../../test/finder'
+import {
+  tvCasa,
+  pairedDevice,
+  protectedPair,
+  sources,
+  direct,
+  playback,
+} from '../../test/finder'
 import { galleryPage } from './people'
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
@@ -59,6 +70,36 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
       expect.objectContaining({ label: 'Helena Prado' }),
     ]),
   })
+})
+
+test('Finder: a child profile explores and plays only what her age allows (#1957)', async () => {
+  const { engine, api, deviceToken, explore } = await pairedDevice(useFixture())
+  // Born in 2013: 12 on the fixture's day; "Classificação até 12".
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const ids = async (filters: object, person: string) =>
+    (
+      (await (await explore(filters, person)).json()) as {
+        films: { id: string }[]
+      }
+    ).films
+      .map((film) => film.id)
+      .sort()
+  const allowed = await galleryPage(engine, 'teo', { classificacao: 12 })
+  const expected = allowed!.films.map((film) => film.id).sort()
+  expect(expected.length).toBeGreaterThan(0)
+  expect(await ids({}, 'teo')).toEqual(expected)
+  expect(await ids({ classificacao: '16' }, 'teo')).toEqual(expected)
+  expect(await ids({}, 'bruno')).toContain('tt9000401')
+  const attendees = ['bruno', 'teo']
+  sources({ ...direct, film: 'tt9000401' }, { ...direct, film: 'tt9000104' })
+  const play = (film: string, people = attendees) =>
+    api('resolver', deviceToken, { ...playback, attendees: people, film })
+  const blocked = await play('tt9000401')
+  expect(blocked.status).toBe(403)
+  expect(await blocked.json()).toEqual({ error: 'age_rating' })
+  expect((await play('tt9000104')).status).toBe(200)
+  expect((await play('tt9000401', ['bruno'])).status).toBe(200)
 })
 
 test('Finder discovery warns when streaming is unavailable and never counts unfiltered titles', async () => {

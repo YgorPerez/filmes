@@ -10,11 +10,13 @@ import {
   expect,
   loginAs,
   notice,
+  reactHydrated,
   snap,
   tab,
   test,
   writeWatch,
 } from './support'
+import type { Locator, Page } from '@playwright/test'
 
 /** The two Donas of the project: who follows, and whom. */
 const donasOf = (project: string) =>
@@ -104,6 +106,19 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   // The day she watched, not the day she wrote it (#1108).
   await expect(page.getByText('em 17 nov 2026')).toBeVisible()
   await snap(page, info, 'feed')
+  // Amigos and Você at the phone's width and the desktop's, for the PR.
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await page.goto('/amigos')
+    await page.evaluate(() => document.fonts.ready.then(() => true))
+    await snap(page, info, `amigos-${width}`)
+    await page.goto('/voce')
+    await expect(page.getByText('Seu registro')).toBeVisible()
+    await snap(page, info, `voce-${width}`)
+    await page.locator('summary', { hasText: 'Amigos e privacidade' }).click()
+    await snap(page, info, `voce-amigos-${width}`)
+  }
+  await page.goto('/amigos')
 
   // The item opens the entry's own page, where she hearts and comments,
   // and its title opens the film's (#1039).
@@ -135,4 +150,117 @@ test('the lists of a Pessoa without a Perfil, and of an unknown handle, are the 
     const response = await page.goto(path)
     expect(response?.status()).toBe(404)
   }
+})
+
+/** From Resenhas, the header search finds the writer's Perfil, and going
+ * back from it keeps the results, the text and the selected feed. */
+async function searchAndComeBack(
+  page: Page,
+  {
+    search,
+    field,
+    feeds,
+    writer,
+    handle,
+  }: {
+    search: Locator
+    field: Locator
+    feeds: Locator
+    writer: string
+    handle: string
+  },
+) {
+  await reactHydrated(search)
+  await search.press('Enter')
+  await expect(field).toBeFocused()
+  await field.fill(writer)
+  await field.press('Enter')
+  const result = page.getByRole('link', { name: new RegExp(`/u/${handle}`) })
+  await expect(result).toBeVisible()
+  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await result.click()
+  await expect(page).toHaveURL(`/u/${handle}`)
+  await page.goBack()
+  await expect(result).toBeVisible()
+  await expect(field).toHaveValue(writer)
+  await reactHydrated(search)
+  await field.press('Escape')
+  await expect(search).toBeFocused()
+  await expect(field).toBeHidden()
+  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+}
+
+/** Amigos no longer lists her follows, Pessoas and Bloqueados: Você's
+ * "Amigos e privacidade" fold opens each one, by keyboard, and it reloads. */
+async function expectPrivacyLinksInVoce(page: Page, slug: string) {
+  const destinations = [
+    ['Seguindo', `/u/${slug}/seguindo`],
+    ['Seguidores', `/u/${slug}/seguidores`],
+    ['Como os outros me veem', `/u/${slug}?como=seguidor`],
+    ['Pessoas', '/pessoas'],
+    ['Bloqueados', '/amigos/bloqueados'],
+  ] as const
+  for (const [, path] of destinations)
+    await expect(page.locator(`main a[href="${path}"]`)).toHaveCount(0)
+  for (const [name, path] of destinations) {
+    await page.goto('/voce')
+    await page
+      .locator('summary', { hasText: 'Amigos e privacidade' })
+      .press('Enter')
+    const link = page.getByRole('link', { name, exact: true })
+    await expect(link).toHaveAttribute('href', path)
+    await link.press('Enter')
+    await expect(page).toHaveURL(path)
+    expect((await page.reload())?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+  }
+}
+
+test('Amigos keeps the search and selected feed while Você opens her own links @layout', async ({
+  page,
+  browser,
+}, info) => {
+  const mobile = info.project.name === 'mobile'
+  const reader = mobile ? 'Luisa' : 'Elisa'
+  const writer = mobile ? 'Flora' : 'Diana'
+  const slug = reader.toLowerCase()
+  const handle = writer.toLowerCase()
+  await addOwner(reader, `${slug}@example.org`)
+  await addOwner(writer, `${handle}@example.org`)
+  const other = await browser.newPage()
+  try {
+    await loginAs(other, `${handle}@example.org`)
+  } finally {
+    await other.close()
+  }
+  await loginAs(page, `${slug}@example.org`)
+  await page.goto('/amigos')
+  const search = page.locator('summary[aria-label="Buscar pessoas"]')
+  const field = page.getByRole('searchbox', {
+    name: 'Nome ou endereço do Perfil',
+  })
+  // Her Feed is empty: the search opens with its suggestions (#929).
+  await expect(field).toBeVisible()
+  await expect(field).not.toBeFocused()
+  const feeds = page.getByRole('navigation', { name: 'O que ver em Amigos' })
+  await expect(feeds.getByText('Seguindo')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await feeds.getByText('Resenhas').click()
+  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(page).toHaveURL('/amigos?aba=resenhas')
+  await expect(page.getByRole('region', { name: 'Resenhas' })).toBeVisible()
+  await expect(field).toBeHidden()
+  await searchAndComeBack(page, { search, field, feeds, writer, handle })
+  await expectPrivacyLinksInVoce(page, slug)
 })

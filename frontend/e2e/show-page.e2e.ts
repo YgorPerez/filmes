@@ -12,6 +12,7 @@ import {
   expect,
   loginAs,
   notice,
+  reactHydrated,
   snap,
   test,
 } from './support'
@@ -34,7 +35,10 @@ test('a Dono opens a show she is watching and marks up to an episode', async ({
   await page.goto('/explorar?tipo=serie')
   // #990: the poster opens the show in a sheet over the Galeria, with
   // its seasons; the sheet links the page.
-  await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  // Before hydration the poster is a plain link to the page, not the sheet.
+  const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
+  await reactHydrated(poster)
+  await poster.click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('list', { name: 'Temporada 2' })).toBeVisible()
   await snap(page, info, 'serie-folha')

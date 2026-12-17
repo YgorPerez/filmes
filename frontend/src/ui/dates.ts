@@ -114,8 +114,12 @@ export const TAB_LANDINGS = {
   },
   friends: {
     title: 'Amigos',
-    /** The row of Amigos' other places, over the Feed (#1456). */
-    places: 'Mais em Amigos',
+    /** Under her Perfil in Você (#1976): her follows, the Pessoas and
+     * Bloqueados, which used to crowd Amigos' Feed. */
+    privacy: {
+      label: 'Amigos e privacidade',
+      hint: 'Quem você segue, quem segue você, Pessoas, bloqueados',
+    },
     feed: 'Feed',
     following: 'Seguindo',
     followers: 'Seguidores',

@@ -114,6 +114,32 @@ describe('accounts', () => {
     })
   })
 
+  describe('two first logins of one Google account at once', () => {
+    test.each([
+      ['a Dono of before sign-up', 'vera@example.org'],
+      ['a new sign-up', 'lia@example.org'],
+    ])('%s gets the same account in both', async (_, email) => {
+      // One engine, as the app has: login.e2e.ts logs Bruno in from the
+      // desktop and the phone at once, and one came back `reivindicar`.
+      const fixture = useFixture()
+      const engine = makeEngine(fixture.vars)
+      onTestFinished(() => engine.dispose())
+      const identity = google(`g-${email}`, email)
+
+      const login = async () => {
+        const outcome = await engine.run(signIn(identity))
+        if (outcome.exitCode !== 0 || outcome.output.kind !== 'account')
+          throw new Error(`no account: ${JSON.stringify(outcome)}`)
+        return outcome.output
+      }
+
+      const [one, two] = await Promise.all([login(), login()])
+
+      expect(two.account).toBe(one.account)
+      expect(two.login).toEqual(one.login)
+    })
+  })
+
   describe('the account of a login', () => {
     test('is no one when her Pessoa stops being Dono, or for an unknown id', async () => {
       const fixture = useFixture()

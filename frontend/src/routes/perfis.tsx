@@ -1,7 +1,14 @@
 import {
   createWebDiscovery,
+  forgetLastViewers,
+  homeLinks,
   WebProfilePicker,
 } from '@filmes/finder/web-discovery'
+import {
+  FINDER_MENU_ITEM,
+  FinderBarActions,
+  FinderHome,
+} from '#/ui/ds/finder-home'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
@@ -9,12 +16,20 @@ import { AppLink, OutsideShell } from '#/ui/outside-shell'
 import { HouseholdLoginForm } from '#/ui/login'
 import { buttonClass, CHOSEN_PRESSED } from '#/ui/ds/button-class'
 import { Avatar } from '#/ui/ds/avatar'
+import { type ComponentProps, useState } from 'react'
+import { cardInfo } from '@filmes/finder/home'
 import { EpisodePicker, type Film } from '@filmes/finder/screens'
 import { EpisodeAction, FilmPlayer } from '#/ui/film-watch'
 import { ProfileFilm, ProfileShelf } from '#/ui/shelf-page'
 import { useCount } from '#/ui/list-filters'
 import { TriChip } from '#/ui/ds/chip'
 import { Alert } from '#/ui/ds/notice'
+import {
+  DeviceSettings,
+  ProfileSettings,
+  SettingsMenu,
+  type SettingsArea,
+} from '#/ui/finder-settings'
 
 const readProfiles = createServerFn({ method: 'GET' })
   .validator(
@@ -53,8 +68,12 @@ export const Route = createFileRoute('/perfis')({
     pessoa: searchText(search.pessoa) ?? '',
     explorar: searchText(search.explorar),
     filme: searchText(search.filme),
+    continuar: searchText(search.continuar),
     erro: ['perfis', 'limite', 'pin', 'entrada'].find(
       (error) => error === search.erro,
+    ),
+    ajustes: (['perfil', 'aparelho'] as const).find(
+      (area) => area === search.ajustes,
     ),
   }),
   loaderDeps: ({ search }) => ({
@@ -72,54 +91,123 @@ export const Route = createFileRoute('/perfis')({
 })
 
 function Profiles() {
-  const router = useRouter()
   const data = Route.useLoaderData()
+  const { explorar, filme } = Route.useSearch()
   const selected = data?.selected
-  const { pessoa, explorar, filme } = Route.useSearch()
+  // After the picker, the home spans the screen under its hero (#1953).
+  const home = selected && explorar === undefined && !filme ? selected : null
+  const frame = home ? FRAME.home : FRAME.page
   return (
-    <OutsideShell>
-      <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
-        {!data ? (
-          <SharedLogin />
+    <OutsideShell
+      dark
+      wide={!!home}
+      aside={data && <Bar data={data} home={!!home} />}
+    >
+      <div className={frame.page}>
+        {data ? (
+          <Casa data={data} settings={frame.settings} />
         ) : (
-          <>
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-title-m">{data.name}</p>
-              <form method="post" action="/api/casa/sair">
-                <button type="submit" className={quiet}>
-                  Sair da Casa
-                </button>
-              </form>
-            </div>
-            {selected ? (
-              <Browser
-                selected={selected}
-                query={explorar}
-                person={pessoa}
-                film={filme}
-                refresh={() => router.invalidate()}
-                play={(item) => (
-                  <CasaPlayer
-                    key={selected.session + selected.chooser + item.id}
-                    household={data.household}
-                    selected={selected}
-                    item={item}
-                  />
-                )}
-              />
-            ) : data.locked ? (
-              <Unlock person={data.locked.person} name={data.locked.name} />
-            ) : (
-              <Picker profiles={data.profiles} />
-            )}
-          </>
+          <SharedLogin />
         )}
       </div>
     </OutsideShell>
   )
 }
 
+/** The signed-in Casa: its settings, then the picker or what was picked. */
+function Casa({ data, settings }: { data: View; settings: string }) {
+  const router = useRouter()
+  const { pessoa, explorar, filme } = Route.useSearch()
+  const { selected } = data
+  return (
+    <>
+      <Settings data={data} className={settings} />
+      {selected ? (
+        <Browser
+          selected={selected}
+          query={explorar}
+          person={pessoa}
+          film={filme}
+          refresh={() => router.invalidate()}
+          play={(item) => (
+            <CasaPlayer
+              key={selected.session + selected.chooser + item.id}
+              household={data.household}
+              selected={selected}
+              item={item}
+            />
+          )}
+        />
+      ) : data.locked ? (
+        <Unlock person={data.locked.person} name={data.locked.name} />
+      ) : (
+        <Picker household={data.household} profiles={data.profiles} />
+      )}
+    </>
+  )
+}
+
+const FRAME = {
+  page: {
+    page: 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8',
+    settings: 'contents',
+  },
+  home: {
+    page: 'flex w-full flex-col',
+    settings: 'flex flex-col gap-4 px-4 pb-4 sm:px-8 lg:px-12',
+  },
+}
+
+/** The bar on every screen of the Casa (#1953): Explorar on the home, and
+ * the avatars, whose menu has the Casa, Trocar perfis and the settings. */
+function Bar({ data, home }: { data: View; home: boolean }) {
+  const search = Route.useSearch()
+  const { selected } = data
+  return (
+    <FinderBarActions
+      explore={home && selected ? homeLinks(selected).explore : undefined}
+      viewers={selected?.viewers ?? []}
+      label="Menu do perfil"
+    >
+      <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
+      {selected && (
+        <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
+          Trocar perfis
+        </AppLink>
+      )}
+      <SettingsMenu
+        current={search.ajustes}
+        href={(area) => settingsPath(search, area)}
+      />
+    </FinderBarActions>
+  )
+}
+
 type View = NonNullable<Awaited<ReturnType<typeof readProfiles>>>
+
+/** The settings area the avatar menu opened (#1952), if any. */
+function Settings({ data, className }: { data: View; className: string }) {
+  const { ajustes } = Route.useSearch()
+  const { selected } = data
+  const chooser = selected?.viewers.find((p) => p.person === selected.chooser)
+  if (!ajustes) return null
+  return (
+    <div className={className}>
+      {ajustes === 'perfil' ? (
+        <ProfileSettings
+          name={chooser?.name}
+          playback={chooser?.playbackProfile}
+        />
+      ) : (
+        <DeviceSettings
+          name={data.name}
+          household={data.household}
+          signOut={forgetLastViewers}
+        />
+      )}
+    </div>
+  )
+}
 
 function CasaPlayer({
   household,
@@ -130,9 +218,16 @@ function CasaPlayer({
   selected: NonNullable<View['selected']>
   item: Film
 }) {
+  const { continuar } = Route.useSearch()
   const chooser = selected.viewers.find((p) => p.person === selected.chooser)
   if (!chooser) return null
+  const continuing = cardInfo(item).continuing
+  const resumeNow = continuar === 'sim' && continuing
+  const remove = continuing && (
+    <RemoveFromContinue household={household} selected={selected} item={item} />
+  )
   const playback = {
+    resumeNow,
     household,
     shared: selected,
     person: chooser.person,
@@ -141,12 +236,100 @@ function CasaPlayer({
     position: 0,
     profile: chooser.playbackProfile,
   }
-  if (item.kind !== 'show') return <FilmPlayer {...playback} />
+  if (item.kind !== 'show')
+    return (
+      <>
+        <FilmPlayer {...playback} />
+        {remove}
+      </>
+    )
   if (!selected.seasons.length)
-    return <p>Nenhum episódio disponível nesta Casa.</p>
+    return (
+      <>
+        <p>Nenhum episódio disponível nesta Casa.</p>
+        {remove}
+      </>
+    )
+  return (
+    <>
+      {remove}
+      <CasaEpisodes
+        playback={playback}
+        seasons={selected.seasons}
+        resume={resumeNow ? item.episode?.episode : undefined}
+      />
+    </>
+  )
+}
+
+/** Takes the title out of Continuar assistindo and goes back to the home,
+ * whose row no longer has it (#1973). */
+function RemoveFromContinue({
+  household,
+  selected,
+  item,
+}: {
+  household: string
+  selected: NonNullable<View['selected']>
+  item: Film
+}) {
+  const [failed, fail] = useState(false)
+  async function dismiss() {
+    const response = await fetch('/api/casa/posicao', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        household,
+        film: item.id,
+        session: selected.session,
+        attendees: selected.viewers.map((v) => v.person),
+        dismiss: true,
+      }),
+    }).catch(() => null)
+    if (!response?.ok) {
+      fail(true)
+      return
+    }
+    const home = new URL(window.location.href)
+    home.searchParams.delete('filme')
+    home.searchParams.delete('continuar')
+    window.location.assign(home)
+  }
+  return (
+    <>
+      <button
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'self-start',
+        })}
+        onClick={() => void dismiss()}
+      >
+        Remover de Continuar assistindo
+      </button>
+      {failed && <p role="alert">Não foi possível remover. Tente novamente.</p>}
+    </>
+  )
+}
+
+/** A series' seasons, each episode with its play button. */
+function CasaEpisodes({
+  playback,
+  seasons,
+  resume,
+}: {
+  playback: Omit<
+    ComponentProps<typeof EpisodeAction>,
+    'playing' | 'select' | 'episode' | 'advance'
+  > & {
+    details: Film
+  }
+  seasons: NonNullable<View['selected']>['seasons']
+  resume: string | undefined
+}) {
   return (
     <EpisodePicker
-      seasons={selected.seasons}
+      resume={resume}
+      seasons={seasons}
       season={(number, children) => (
         <section key={number} className="flex flex-col gap-3">
           <h2 className="text-title-m">Temporada {number}</h2>
@@ -161,7 +344,7 @@ function CasaPlayer({
           <div>
             <EpisodeAction
               {...playback}
-              details={{ ...item, episodeTitle: episode.title }}
+              details={{ ...playback.details, episodeTitle: episode.title }}
               playing={playing}
               select={select}
               episode={{
@@ -170,13 +353,25 @@ function CasaPlayer({
                 episode: episode.number,
                 code: episode.code,
               }}
-              advance={(id) => advance(id, household)}
+              advance={(id) => advance(id, playback.household)}
             />
           </div>
         </li>
       )}
     />
   )
+}
+
+/** This page with the settings area opened or closed, the rest kept. */
+function settingsPath(
+  search: Record<string, string | undefined>,
+  area: SettingsArea | undefined,
+) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries({ ...search, ajustes: area }))
+    if (value) params.set(key, value)
+  const query = params.toString()
+  return '/perfis' + (query ? '?' + query : '')
 }
 
 const panel =
@@ -213,23 +408,32 @@ function SharedLogin() {
   )
 }
 
-function Picker({ profiles }: { profiles: View['profiles'] }) {
+/** The profile this browser chose last carries the velvet border, as a
+ * chosen button does, until another is picked. */
+const LAST_CHOICE =
+  'data-last:border-brand data-last:bg-brand-tint data-last:font-bold'
+
+function Picker({
+  household,
+  profiles,
+}: {
+  household: string
+  profiles: View['profiles']
+}) {
   const { erro } = Route.useSearch()
   return (
     <WebProfilePicker
+      household={household}
       profiles={profiles}
       choiceClass={buttonClass({
         variant: 'secondary',
-        className: 'mb-3 mr-3 min-h-16 ' + CHOSEN_PRESSED,
+        className: `mb-3 mr-3 h-auto w-32 flex-col gap-2 py-4 align-top ${CHOSEN_PRESSED} ${LAST_CHOICE}`,
       })}
       avatar={({ avatar, name }) => (
-        <Avatar person={{ ...avatar, color: avatar.color ?? 0, name }} />
+        <Avatar large person={{ ...avatar, color: avatar.color ?? 0, name }} />
       )}
-      secondary={buttonClass({
-        variant: 'secondary',
-        className: 'mb-2 mr-2 ' + CHOSEN_PRESSED,
-      })}
-      primary={buttonClass({})}
+      secondary={buttonClass({ variant: 'quiet', className: 'self-start' })}
+      primary={buttonClass({ className: 'self-start' })}
     >
       {erro === 'perfis' && <Alert>Confira os perfis e tente de novo.</Alert>}
     </WebProfilePicker>
@@ -311,6 +515,7 @@ const count = createServerFn({ method: 'GET' })
 const countDraft = (data: Parameters<typeof count>[0]['data']) =>
   count({ data })
 const Browser = createWebDiscovery({
+  Home: FinderHome,
   TriChip,
   useTotal: (person, filters) =>
     useCount(

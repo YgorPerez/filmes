@@ -103,6 +103,11 @@ test('Finder TV: the bearer opens shelves and a session, confirms the film and r
   expect((await api('prateleiras', token, { person: 1 })).status).toBe(400)
   expect((await api('prateleiras', token, { person: 'vera' })).status).toBe(400)
   expect((await api('prateleiras', token, { person: 'iara' })).status).toBe(200)
+  const shelvesWith = (attendees: unknown) =>
+    api('prateleiras', token, { person: 'iara', attendees })
+  expect((await shelvesWith('bruno')).status).toBe(400)
+  expect((await shelvesWith(['iara', 'vera'])).status).toBe(400)
+  expect((await shelvesWith(['iara', 'bruno'])).status).toBe(200)
   expect((await api('sessao', token, { attendees: [{}] })).status).toBe(400)
   const response = await api('sessao', token, {
     attendees: ['bruno', 'iara'],

@@ -198,10 +198,22 @@ export async function expectSignedInAs(page: Page, name: string) {
 export const landingLink = (page: Page, name: string) =>
   page.getByRole('link', { name: new RegExp(`^${name}(\\s|$)`, 'u') })
 
+/** Você's rows inside the "Amigos e privacidade" fold (#1976). */
+const PRIVACY_ROWS = new Set([
+  'Seguindo',
+  'Seguidores',
+  'Como os outros me veem',
+  'Pessoas',
+  'Bloqueados',
+])
+
 /** A screen through its tab (#987): the tab, then the row of its landing
- * (Hoje's rows are at the end of the home). */
+ * (Hoje's rows are at the end of the home; Você's follows, Pessoas and
+ * Bloqueados inside "Amigos e privacidade"). */
 export async function openVia(page: Page, tabName: string, row: string) {
   await tab(page, tabName).click()
+  if (tabName === 'Você' && PRIVACY_ROWS.has(row))
+    await page.locator('summary', { hasText: 'Amigos e privacidade' }).click()
   await landingLink(page, row).click()
 }
 

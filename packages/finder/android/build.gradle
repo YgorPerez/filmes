@@ -8,8 +8,12 @@ android {
     compileSdk 36
     buildFeatures { buildConfig true }
     testOptions.unitTests.includeAndroidResources = true
+    // Robolectric's native graphics parses vector path data with the C
+    // library's strtod, which reads the process locale: under pt_BR it stops
+    // at the decimal point, and inflating a ProgressBar fails. CI runs in C.
     // Robolectric fetches android-all itself; send it to the same mirror as settings.gradle.
     testOptions.unitTests.all {
+        environment 'LC_ALL', 'C.UTF-8'
         systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
         systemProperty 'robolectric.dependency.repo.id', 'central-mirror'
     }
@@ -20,7 +24,7 @@ android {
         versionCode 1088
         versionName '1.2.0-beta.9'
         buildConfigField 'String', 'ORIGIN', '"https://finder.temestudo.cloud"'
-        manifestPlaceholders = [cleartext: 'false']
+        manifestPlaceholders = [networkSecurity: '@xml/network_security']
     }
     signingConfigs {
         release {
@@ -41,7 +45,7 @@ android {
             if (project.hasProperty('finderFixture')) {
                 applicationIdSuffix '.fixture'
                 buildConfigField 'String', 'ORIGIN', '"http://localhost:5182"'
-                manifestPlaceholders = [cleartext: 'true']
+                manifestPlaceholders = [networkSecurity: '@xml/network_security_fixture']
             }
         }
         release {
@@ -60,6 +64,8 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.8.0'
     implementation 'androidx.media3:media3-ui:1.8.0'
     implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    // FFmpeg audio decoders (AC3, E-AC3, DTS, TrueHD) for Media3, built by Jellyfin (GPLv3).
+    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.8.0+1'
     implementation 'com.google.zxing:core:3.5.3'
     implementation 'io.github.react-native-tvos:react-android:0.81.5-2'
     implementation 'io.github.react-native-tvos:hermes-android:0.81.5-2'
@@ -89,6 +95,22 @@ def bundle = tasks.register('bundleFinder', Exec) {
 }
 android.sourceSets.main.assets.srcDir('build/generated/finder')
 tasks.named('preBuild').configure { dependsOn bundle }
+
+// The torrent engine (#1937), built from its pinned source for the ABIs the
+// APK carries. `-PfinderNoEngine` builds without it: that app does not play
+// torrents (no Go or NDK needed).
+if (!project.hasProperty('finderNoEngine')) {
+    def engineAbis = project.hasProperty('finderEmulator') ? ['x86_64'] : ['armeabi-v7a', 'arm64-v8a']
+    def engineOut = file('build/generated/engine')
+    def engine = tasks.register('torrentEngine', Exec) {
+        inputs.files('engine/build.sh', 'engine/engine_jni.c', 'engine/pin.env')
+        inputs.property('abis', engineAbis)
+        outputs.dir(engineOut)
+        commandLine(['engine/build.sh', engineOut.absolutePath] + engineAbis)
+    }
+    android.sourceSets.main.jniLibs.srcDir(new File(engineOut, 'jniLibs'))
+    tasks.named('preBuild').configure { dependsOn engine }
+}
 
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
     doFirst {

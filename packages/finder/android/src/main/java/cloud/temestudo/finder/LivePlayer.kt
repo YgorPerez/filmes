@@ -1,6 +1,5 @@
 package cloud.temestudo.finder
 
-import android.media.MediaPlayer
 import android.os.SystemClock
 import androidx.media3.common.Player
 import org.json.JSONArray
@@ -21,12 +20,8 @@ class LivePlayer private constructor(
     private val seek: (Int) -> Unit,
     internal val media3: Player? = null
 ) {
-    constructor(media: MediaPlayer, film: String, generation: Int, source: Int = 1, now: () -> Long = SystemClock::elapsedRealtime) :
-        this(film, generation, source, LiveTracks(media), now, media::isPlaying, media::getCurrentPosition, media::getDuration,
-            media::start, media::pause, media::seekTo)
-
-    constructor(media: Player, film: String, generation: Int, source: Int = 1) :
-        this(film, generation, source, LiveTracks(media), SystemClock::elapsedRealtime, media::getPlayWhenReady,
+    constructor(media: Player, film: String, generation: Int, source: Int = 1, now: () -> Long = SystemClock::elapsedRealtime) :
+        this(film, generation, source, LiveTracks(media), now, media::getPlayWhenReady,
             { media.currentPosition.toInt() }, { media.duration.coerceAtLeast(0).toInt() },
             media::play, media::pause, { media.seekTo(it.toLong()) }, media)
 

@@ -1,0 +1,68 @@
+<!--
+  The Windows installer of the PC service (#1938): a per-user MSI, with no
+  administrator prompt. It puts filmes-motor.exe and rivulet-engine.exe in
+  %LOCALAPPDATA%\Programs\filmes-motor, starts the service on login (the
+  user's Run key) and right after installing, and lists "Motor do filmes"
+  under the installed apps, whose Uninstall stops the service and removes the
+  programs, the Run key and the service's data.
+
+  build.sh builds it with WiX 5:
+    wix build -arch x64 -d Version=<x.y.z> -d Dist=<folder> -d Ffmpeg=1 filmes-motor.wxs
+  LAUNCH=0 installs without starting it now (CI and tests).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Motor do filmes" Manufacturer="filmes" Version="$(Version)"
+           UpgradeCode="8982e722-c443-4829-b687-6b2841b37b01" Scope="perUser"
+           Language="1046" Codepage="1252">
+    <SummaryInformation Description="Toca torrents no filmes, neste computador" />
+    <MajorUpgrade DowngradeErrorMessage="Uma versão mais nova do Motor do filmes já está instalada." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="motor.exe" SourceFile="$(Dist)\filmes-motor.exe" />
+    <Property Id="ARPPRODUCTICON" Value="motor.exe" />
+    <Property Id="ARPURLINFOABOUT" Value="https://finder.temestudo.cloud" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="LAUNCH" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="filmes-motor" />
+      </Directory>
+    </StandardDirectory>
+
+    <!-- A per-user install keeps its key path in HKCU. -->
+    <Component Id="Service" Directory="INSTALLFOLDER" Guid="5b1f4f0e-9c6c-4a0e-9a57-2f0f43d7e3a1">
+      <RegistryValue Root="HKCU" Key="Software\filmes\filmes-motor" Name="installed"
+                     Type="integer" Value="1" KeyPath="yes" />
+      <File Id="MotorExe" Source="$(Dist)\filmes-motor.exe" />
+      <File Id="EngineExe" Source="$(Dist)\rivulet-engine.exe" />
+      <File Id="EngineLicense" Source="$(Dist)\LICENSE-rivulet-engine.txt" />
+      <File Id="Notice" Source="$(Dist)\NOTICE.txt" />
+      <?if $(Ffmpeg) = 1 ?>
+      <!-- The remux of a file the browser cannot open (#1940). -->
+      <File Id="FfmpegExe" Source="$(Dist)\ffmpeg.exe" />
+      <File Id="FfprobeExe" Source="$(Dist)\ffprobe.exe" />
+      <File Id="FfmpegLicense" Source="$(Dist)\LICENSE-ffmpeg.txt" />
+      <?endif?>
+      <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                     Name="FilmesMotor" Type="string"
+                     Value="&quot;[INSTALLFOLDER]filmes-motor.exe&quot; run" />
+      <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      <RemoveFolder Id="RemoveUserPrograms" Directory="UserPrograms" On="uninstall" />
+      <RemoveRegistryKey Root="HKCU" Key="Software\filmes" Action="removeOnUninstall" />
+    </Component>
+
+    <!-- Before files are replaced or removed, the running service stops; on
+         uninstall it also removes its data. -->
+    <CustomAction Id="StopService" Directory="INSTALLFOLDER" Return="ignore" Execute="immediate"
+                  ExeCommand="&quot;[INSTALLFOLDER]filmes-motor.exe&quot; uninstall" />
+    <CustomAction Id="StartService" Directory="INSTALLFOLDER" Return="asyncNoWait" Execute="immediate"
+                  ExeCommand="&quot;[INSTALLFOLDER]filmes-motor.exe&quot; run" />
+    <InstallExecuteSequence>
+      <Custom Action="StopService" Before="InstallValidate"
+              Condition="Installed OR WIX_UPGRADE_DETECTED" />
+      <Custom Action="StartService" After="InstallFinalize"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND LAUNCH=&quot;1&quot;" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

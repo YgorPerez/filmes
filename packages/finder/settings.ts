@@ -1,0 +1,127 @@
+/** The avatar menu's two areas (#1952), the same on the phone, the TV and
+ * the web: Perfil is hers, Conta e aparelho is this device and its Casa. */
+export const SETTINGS = {
+  menu: 'Configurações',
+  profile: {
+    title: 'Perfil',
+    lead: 'Áudio, legendas, próximo episódio e PIN deste perfil.',
+  },
+  device: {
+    title: 'Conta e aparelho',
+    lead: 'Nome e qualidade deste aparelho, downloads, Casa e debrid.',
+  },
+} as const
+
+/** A Pessoa's playback preferences, as the engine's `PlaybackProfile`. */
+export type PlaybackPreferences = {
+  preferredAudioLanguage: string
+  fallbackAudioLanguage: string
+  subtitleLanguage: string
+  autoplay: boolean
+  subtitlesOnlyWhenAudioDiffers: boolean
+  subtitleSize: string
+  subtitleStyle: string
+}
+
+type Options = readonly (readonly [string, string])[]
+
+/** The engine's `AUDIO_LANGUAGES`, named in Portuguese. */
+export const LANGUAGES: Options = [
+  ['pt-BR', 'Português (Brasil)'],
+  ['en', 'Inglês'],
+  ['es', 'Espanhol'],
+  ['fr', 'Francês'],
+  ['de', 'Alemão'],
+  ['it', 'Italiano'],
+  ['ja', 'Japonês'],
+  ['ko', 'Coreano'],
+  ['zh', 'Chinês'],
+  ['ru', 'Russo'],
+  ['hi', 'Hindi'],
+  ['ar', 'Árabe'],
+]
+
+export const SUBTITLE_SIZES: Options = [
+  ['small', 'Pequena'],
+  ['medium', 'Média'],
+  ['large', 'Grande'],
+]
+
+export const SUBTITLE_STYLES: Options = [
+  ['white', 'Branca'],
+  ['yellow', 'Amarela'],
+  ['cyan', 'Ciano'],
+  ['green', 'Verde'],
+]
+
+/** Each choice of Perfil: the field, its title and its options. */
+export const PLAYBACK_CHOICES = [
+  ['preferredAudioLanguage', 'Idioma de áudio preferido', LANGUAGES],
+  ['fallbackAudioLanguage', 'Idioma de áudio alternativo', LANGUAGES],
+  ['subtitleLanguage', 'Idioma das legendas', LANGUAGES],
+  ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],
+  ['subtitleStyle', 'Cor da legenda', SUBTITLE_STYLES],
+] as const
+
+export const PLAYBACK_SWITCHES = [
+  ['autoplay', 'Reproduzir o próximo episódio automaticamente'],
+  [
+    'subtitlesOnlyWhenAudioDiffers',
+    'Só mostrar legendas quando o áudio não estiver no meu idioma',
+  ],
+] as const
+
+/** The label of a value, or the value itself when it is not listed. */
+export const optionLabel = (options: Options, value: string) =>
+  options.find(([v]) => v === value)?.[1] ?? value
+
+/** The next option after `value`, for a remote that cycles through them. */
+export const nextOption = (options: Options, value: string) =>
+  options[(options.findIndex(([v]) => v === value) + 1) % options.length][0]
+
+/** The highest resolution this device asks for. Each device keeps its own:
+ * Android in its preferences, the web in the browser. */
+export const MAX_QUALITIES = [
+  [2160, '4K (2160p)'],
+  [1080, 'Full HD (1080p)'],
+  [720, 'HD (720p)'],
+  [480, 'SD (480p)'],
+] as const
+export const DEFAULT_MAX_QUALITY = 2160
+
+const QUALITY_KEY = 'finder-max-quality'
+
+/** The browser's storage, or nothing where there is none or reading it
+ * throws (a private window, blocked site data, the server). */
+export function browserStorage() {
+  try {
+    return globalThis.localStorage
+  } catch {
+    return undefined
+  }
+}
+
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
+
+/** This browser's maximum quality; a stored value that is not offered, or a
+ * storage that throws, reads as the default. */
+export function readMaxQuality(storage: Storage | undefined) {
+  try {
+    const stored = Number(storage?.getItem(QUALITY_KEY))
+    return MAX_QUALITIES.some(([v]) => v === stored)
+      ? stored
+      : DEFAULT_MAX_QUALITY
+  } catch {
+    return DEFAULT_MAX_QUALITY
+  }
+}
+
+export function saveMaxQuality(storage: Storage | undefined, value: number) {
+  if (!MAX_QUALITIES.some(([v]) => v === value)) return false
+  try {
+    storage?.setItem(QUALITY_KEY, String(value))
+    return storage !== undefined
+  } catch {
+    return false
+  }
+}

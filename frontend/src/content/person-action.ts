@@ -23,12 +23,13 @@ const FILM_ACTIONS = [
   'declarar',
   'quero-ver',
   'tirar-da-lista',
+  'registrar',
   'vez',
 ] as const
 
 /** A Nota, a Veto on the film or one taken out, a Declarado about the film, or the film put on her Lista do Finder or taken
  * off it (#970). A Nota that `replaces` her current one edits it in place, when it is in her file; a Declarado that
- * `replaces` one of hers edits it (#1542). Já vi with no Nota and Já vi, mas reveria are only the swipe's (#1542). A
+ * `replaces` one of hers edits it (#1542). A watch with no id records a new Já visto. A
  * Declarado with no `reaction` is the misto: it weighs neither way, and only the Nota counts. */
 export type FilmAction =
   | { kind: 'rate'; rating: number; replaces?: string }
@@ -42,7 +43,7 @@ export type FilmAction =
     }
   | { kind: 'want' }
   | { kind: 'unwant' }
-  | ({ kind: 'watch'; id: string } & FilmWatch)
+  | ({ kind: 'watch'; id?: string } & FilmWatch)
 
 /** What she says of the watch of her Nota (#1742): the day (`today`, a date, or null for "não lembro"), "já tinha visto", "o
  * que achou" with its spoiler, and "só eu". */
@@ -129,24 +130,50 @@ const FILM_ACTION_READERS: Record<
   },
   'quero-ver': () => ({ kind: 'want' }),
   'tirar-da-lista': () => ({ kind: 'unwant' }),
-  vez: (form) => {
-    const id = form.id?.trim() || undefined
-    if (!id || !FACT_ID.test(id)) return null
-    const typed = form.day?.trim() || undefined
-    const day = typed === undefined ? TODAY : dayOf(typed)
-    if (day === undefined) return null
-    const text = form.thought?.trim() || null
-    if (text !== null && text.length > WATCH_TEXT_MAX) return null
-    return {
-      kind: 'watch',
-      id,
-      watched: form.unknownDay === undefined ? day : null,
-      rewatch: form.rewatch !== undefined,
-      text,
-      spoiler: text !== null && form.spoiler !== undefined,
-      private: form.onlyMe !== undefined,
-    }
-  },
+  vez: readWatch,
+  registrar: readWatch,
+}
+
+function readWatch(form: FilmActionInput): FilmAction | null {
+  const edit = form.action === 'vez'
+  const id = watchIdOf(form.id)
+  if (edit && id === undefined) return null
+  const day = watchDayOf(form.day)
+  const text = watchTextOf(form.thought)
+  if (day === undefined || text === undefined) return null
+  return {
+    kind: 'watch',
+    id: edit ? id : undefined,
+    watched: form.unknownDay === undefined ? day : null,
+    ...watchFlagsOf(form, text),
+  }
+}
+
+/** Her Nota's fato_id, or undefined when absent or not one. */
+function watchIdOf(raw: string | undefined) {
+  const id = raw?.trim()
+  return id && FACT_ID.test(id) ? id : undefined
+}
+
+/** The day typed (today when left empty), or undefined when it is no date. */
+function watchDayOf(raw: string | undefined) {
+  const typed = raw?.trim()
+  return typed ? dayOf(typed) : TODAY
+}
+
+/** What she thought (null when empty), or undefined when it runs past the limit. */
+function watchTextOf(raw: string | undefined) {
+  const text = raw?.trim() || null
+  return text !== null && text.length > WATCH_TEXT_MAX ? undefined : text
+}
+
+function watchFlagsOf(form: FilmActionInput, text: string | null) {
+  return {
+    rewatch: form.rewatch !== undefined,
+    text,
+    spoiler: text !== null && form.spoiler !== undefined,
+    private: form.onlyMe !== undefined,
+  }
 }
 
 /** The form's action, or null when a field is missing or holds what the page never sends. */
@@ -367,14 +394,12 @@ type Statement = {
 export type PersonAction =
   | ({ kind: 'state' } & Statement)
   | ({ kind: 'report' } & Statement)
-  | {
+  | ({
       kind: 'seen'
       film: string
       rating?: string
       source?: string
-      /** The day she watched it (#1742): `today`, a date, or null for "não lembro"; absent, no day. */
-      watched?: string | null
-    }
+    } & Partial<FilmWatch>)
   | { kind: 'veto'; text: string; target: string; group: boolean }
   | { kind: 'skip'; text: string; subject?: string }
   | { kind: 'answer'; question: string; text: string; reaction?: Reaction }
