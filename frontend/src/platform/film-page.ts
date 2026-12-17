@@ -13,7 +13,7 @@ import {
   filmCovers,
   favoritedBy,
   filmPage,
-  playbackPosition,
+  playbackPositions,
   unfinishedFilms,
   audioProfile,
   listHouseholds,
@@ -372,13 +372,20 @@ async function filmPageFor(
   if (outcome.exitCode === 0) {
     const page = outcome.output
     if (viewer && page.viewer) {
-      if (page.kind === 'show') return showPlayback(run, page, viewer)
-      const playback = await filmPlayback(run, id, viewer)
-      if (playback)
-        return {
-          ...page,
-          viewer: { ...page.viewer, playbackPosition: playback },
-        }
+      const context = await playbackContext(run, id, viewer)
+      if (!context) return page
+      const playback =
+        page.kind === 'show'
+          ? await showPlayback(run, page, viewer, context)
+          : await filmPlayback(run, id, viewer, context)
+      return {
+        ...page,
+        viewer: {
+          ...page.viewer,
+          playbackFraction: context.saved?.fraction,
+          ...playback,
+        },
+      }
     }
     return page
   }
@@ -404,7 +411,7 @@ function excludeAmbiguousEpisodes(
 async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   const owner = { owner: viewer }
   const [saved, houses, audio] = await Promise.all([
-    run(playbackPosition(id), owner),
+    run(playbackPositions(id), owner),
     run(listHouseholds({}), owner),
     run(audioProfile({ person: viewer }), owner),
   ])
@@ -413,18 +420,18 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   return {
     members: houses.output.households,
     profile: audio.output.profile,
-    saved: saved.output,
+    saved: saved.output[id],
   }
 }
+
+type PlaybackContext = NonNullable<Awaited<ReturnType<typeof playbackContext>>>
 
 async function showPlayback(
   run: Engine['run'],
   page: FilmPage,
   viewer: string,
+  { members, saved, profile }: PlaybackContext,
 ) {
-  const context = await playbackContext(run, page.id, viewer)
-  if (!page.viewer || !context) return page
-  const { members, saved, profile } = context
   const [households, addon] = await Promise.all([
     episodeHouseholds(run, viewer, page.id, members, saved?.household),
     addonHousehold(run, viewer, members, saved?.household),
@@ -434,26 +441,32 @@ async function showPlayback(
       for (const e of season.episodes)
         households[e.season + ':' + e.number] = addon
   excludeAmbiguousEpisodes(page, households)
-  if (!Object.keys(households).length) return page
-  const episodePlayback = { households, profile }
-  return { ...page, viewer: { ...page.viewer, episodePlayback } }
+  const episodePlayback = Object.keys(households).length
+    ? { households, profile }
+    : undefined
+  return { episodePlayback }
 }
 
-async function filmPlayback(run: Engine['run'], id: string, viewer: string) {
-  const context = await playbackContext(run, id, viewer)
-  if (!context) return
-  const { members, saved, profile } = context
+async function filmPlayback(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+  { members, saved, profile }: PlaybackContext,
+) {
   const addon = await addonHousehold(run, viewer, members, saved?.household)
   const available = members.filter((h) => hasFilmSource(h.household, id))
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
   const household = house?.household ?? addon
-  if (household)
-    return {
-      household,
-      position: saved?.household === household ? saved.position : 0,
-      profile,
-    }
+  return {
+    playbackPosition: household
+      ? {
+          household,
+          position: saved?.household === household ? saved.position : 0,
+          profile,
+        }
+      : undefined,
+  }
 }
 
 /** The page for the app: the process's engine, the logged-in Dono or
@@ -1347,6 +1360,18 @@ export async function appUnfinishedFilms(owner: string) {
           process.env.FILMES_PLAYBACK_SOURCES === undefined,
       )
     : []
+}
+
+export async function appPlaybackFractions(
+  owner: string,
+): Promise<Record<string, number>> {
+  const result = await appEngine().run(playbackPositions(), { owner })
+  if (result.exitCode !== 0) return {}
+  return Object.fromEntries(
+    Object.entries(result.output).flatMap(([id, point]) =>
+      point.fraction ? [[id, point.fraction]] : [],
+    ),
+  )
 }
 
 export const appShows = (person: string) => showsOf(person, appShelf())
