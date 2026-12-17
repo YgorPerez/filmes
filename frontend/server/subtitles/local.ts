@@ -100,23 +100,25 @@ const fileKey = ({ hash, size }: SubtitleQuery) =>
 const LONGEST = 4 * 3600_000
 const MOST_SPANS = 20_000
 
+/** One `[start, end]` pair in whole ms, or null. */
+function spanOf(pair: unknown): Span | null {
+  if (!Array.isArray(pair) || pair.length !== 2) return null
+  const [start, end] = pair as unknown[]
+  if (typeof start !== 'number' || typeof end !== 'number') return null
+  const whole = Number.isInteger(start) && Number.isInteger(end)
+  return whole && start < end && end <= LONGEST ? { start, end } : null
+}
+
 /** Speech timings as a device sends them: `[start, end]` in ms, in order,
  * apart; null when they are not. */
-export function speechSpans(value: unknown): Span[] | null {
+function speechSpans(value: unknown): Span[] | null {
   if (!Array.isArray(value) || !value.length || value.length > MOST_SPANS)
     return null
-  let last = -1
-  const out: Span[] = []
-  for (const pair of value) {
-    if (!Array.isArray(pair) || pair.length !== 2) return null
-    const [start, end] = pair as unknown[]
-    if (!Number.isInteger(start) || !Number.isInteger(end)) return null
-    const [s, e] = [start as number, end as number]
-    if (s < last || e <= s || e > LONGEST) return null
-    out.push({ start: s, end: e })
-    last = e
-  }
-  return out
+  const spans = value.map(spanOf)
+  const ordered = spans.every(
+    (span, i) => span && (i === 0 || span.start >= (spans[i - 1]?.end ?? 0)),
+  )
+  return ordered ? (spans as Span[]) : null
 }
 
 const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})/
