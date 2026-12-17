@@ -54,11 +54,24 @@ const VIEW = {
 
 describe('the link’s page', () => {
   const titleOf = (context: object) =>
-    option(Participate, 'loader')({ context }) as {
+    option(
+      Participate,
+      'loader',
+    )({ context: { origin: 'https://f.example', ...context } }) as {
       covers: boolean
       title: string
-      preview: { title: string; description: string } | null
+      meta: { property?: string; content?: string }[]
     }
+  /** The page's tags, as the loader built them and `head` writes them. */
+  const headOf = (context: object) =>
+    (
+      option(Participate, 'head')({ loaderData: titleOf(context) }) as {
+        meta: { property?: string; content?: string }[]
+      }
+    ).meta
+  const tagOf =
+    (meta: { property?: string; content?: string }[]) => (key: string) =>
+      meta.find((m) => m.property === key)?.content
 
   it('reads the link before the page, and knows a page with no link at all', async () => {
     answers.link = { link: VIEW, closed: null }
@@ -86,28 +99,16 @@ describe('the link’s page', () => {
     const picker = titleOf({ participation: VIEW, closed: null, typing: false })
     expect(picker.title).toBe(PARTICIPATION.pick)
     expect(picker.covers).toBe(true)
-    expect(picker.preview).toEqual(
-      PARTICIPATION.preview('Bruno', ['Bruno', 'Iara']),
-    )
     const card = {
       path: '/cartao/sessao.jpg?sessao=s1&chave=c',
       shows: { revision: 1, owner: 'Bruno', films: [] },
     }
-    const head = option(
-      Participate,
-      'head',
-    )({
-      match: { context: { origin: 'https://f.example' } },
-      loaderData: titleOf({
-        participation: VIEW,
-        closed: null,
-        typing: false,
-        card,
-      }),
-    }) as { meta: { property?: string; content?: string }[] }
-    const tag = (key: string) =>
-      head.meta.find((m) => m.property === key)?.content
-    expect(tag('og:title')).toBe(picker.preview?.title)
+    const tag = tagOf(
+      headOf({ participation: VIEW, closed: null, typing: false, card }),
+    )
+    const preview = PARTICIPATION.preview('Bruno', ['Bruno', 'Iara'])
+    expect(tag('og:title')).toBe(preview.title)
+    expect(tag('og:description')).toBe(preview.description)
     // The card's own key, never the link's: `og:url` is the bare page.
     expect(tag('og:url')).toBe('https://f.example/participar')
     expect(tag('og:image')).toBe(
@@ -132,26 +133,15 @@ describe('the link’s page', () => {
     expect(titled('deleted')).toBe(PARTICIPATION.unavailable.deleted)
     expect(titled({ film: 'Cais 3' })).toBe(PARTICIPATION.unavailable.closed)
     expect(titled(null)).toBe(PARTICIPATION.unavailable.broken)
-    const head = option(
-      Participate,
-      'head',
-    )({
-      match: { context: { origin: 'https://f.example' } },
-      loaderData: titleOf({ participation: null, closed: null, typing: false }),
-    }) as { meta: object[] }
-    expect(head.meta).toEqual([])
+    expect(
+      headOf({ participation: null, closed: null, typing: false }),
+    ).toEqual([])
   })
 
   it('previews "Tem um código de Sessão?" without a Sessão, on the default card', () => {
-    const head = option(
-      Participate,
-      'head',
-    )({
-      match: { context: { origin: 'https://f.example' } },
-      loaderData: titleOf({ participation: null, closed: null, typing: true }),
-    }) as { meta: { property?: string; content?: string }[] }
-    const tag = (key: string) =>
-      head.meta.find((m) => m.property === key)?.content
+    const tag = tagOf(
+      headOf({ participation: null, closed: null, typing: true }),
+    )
     expect(tag('og:title')).toBe(JOIN_CODE.preview.title)
     expect(tag('og:description')).toBe(JOIN_CODE.preview.description)
     expect(tag('og:url')).toBe('https://f.example/participar')
@@ -296,6 +286,7 @@ describe('the Como foi page', () => {
     )({
       params: { sessao: 's1', pessoa: 'iara' },
       deps: { chave: 'k' },
+      context: { origin: 'https://f.example' },
     }) as Promise<{ title: string }>
 
   it('keeps only the answers it knows', () => {
@@ -332,21 +323,27 @@ describe('the Como foi page', () => {
 })
 
 describe('the Como foi page’s preview', () => {
-  const headOf = (view: object) =>
-    (
-      option(
-        QuickReaction,
-        'head',
-      )({
-        match: { context: { origin: 'https://f.example' } },
-        params: { sessao: 's1', pessoa: 'iara' },
-        loaderData: { view },
-      }) as { meta: { property?: string; content?: string }[] }
+  /** The page's tags as the loader and `head` write them for `view`. */
+  const headOf = async (view: object) => {
+    answers.reaction = view
+    const loaderData = await option(
+      QuickReaction,
+      'loader',
+    )({
+      params: { sessao: 's1', pessoa: 'iara' },
+      deps: { chave: 'k' },
+      context: { origin: 'https://f.example' },
+    })
+    return (
+      option(QuickReaction, 'head')({ loaderData }) as {
+        meta: { property?: string; content?: string }[]
+      }
     ).meta
+  }
 
-  it('names the film on its card, never the key nor her name', () => {
+  it('names the film on its card, never the key nor her name', async () => {
     const film = { id: 'tt9000100', title: 'Cais 3', poster: null }
-    const meta = headOf({ state: 'film', name: 'Iara', film })
+    const meta = await headOf({ state: 'film', name: 'Iara', film })
     const tag = (key: string) => meta.find((m) => m.property === key)?.content
     expect(tag('og:title')).toBe('Como foi Cais 3?')
     expect(tag('og:description')).toBe('Dá a nota em 1 toque')
@@ -359,8 +356,10 @@ describe('the Como foi page’s preview', () => {
     expect(JSON.stringify(meta)).not.toMatch(/chave|Iara/u)
   })
 
-  it('leaves the default card to a link without a film or that expired', () => {
-    expect(headOf({ state: 'expired' }).length).toBe(0)
-    expect(headOf({ state: 'noFilm', tell: null, link: null }).length).toBe(0)
+  it('leaves the default card to a link without a film or that expired', async () => {
+    expect(await headOf({ state: 'expired' })).toEqual([])
+    expect(await headOf({ state: 'noFilm', tell: null, link: null })).toEqual(
+      [],
+    )
   })
 })

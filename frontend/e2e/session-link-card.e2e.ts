@@ -79,7 +79,9 @@ test('the card’s key opens only the card, and the link’s key not the card', 
   const cardKey = image.searchParams.get('chave') ?? ''
   expect(cardKey).not.toBe(voteKey)
 
-  for (const chave of [voteKey, `${cardKey.slice(0, -1)}A`, 'x']) {
+  // A forged key differs from the card's in its last letter, whatever it is.
+  const forged = `${cardKey.slice(0, -1)}${cardKey.endsWith('A') ? 'E' : 'A'}`
+  for (const chave of [voteKey, forged, 'x']) {
     const wrong = new URL(image)
     wrong.searchParams.set('chave', chave)
     expect((await request.get(wrong.href)).status()).toBe(404)

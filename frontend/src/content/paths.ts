@@ -715,7 +715,7 @@ export const quickReactionPath = (session: string, person: string) =>
 
 /** The Como foi link's preview card (#1998): the film alone, so the
  * image's address carries neither the link's key nor her name. */
-export const quickReactionCardPath = (film: string) =>
+const quickReactionCardPath = (film: string) =>
   `/cartao/como-foi.jpg?${new URLSearchParams({ filme: film })}`
 
 /** The Como foi card of `film` as its page's `og:image` names it, and
