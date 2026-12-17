@@ -471,7 +471,7 @@ const homeReleases = releases({}).pipe(
             {
               id: item.filmId,
               title: item.title,
-              originalTitle: null,
+              originalTitle: item.originalTitle,
               year: Number(item.date.slice(0, 4)),
               poster: item.poster,
               synopsis: null,
@@ -482,7 +482,10 @@ const homeReleases = releases({}).pipe(
           ],
     ),
   ),
-  Effect.orElseSucceed((): ReturnType<typeof card>[] => []),
+  // A broken database is not a failing source: it still fails the home.
+  Effect.catchTag('EngineError', () =>
+    Effect.succeed<ReturnType<typeof card>[]>([]),
+  ),
 )
 
 /** Each card with the TMDB still the Catálogo keeps, for the hero and the

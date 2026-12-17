@@ -998,6 +998,11 @@ test('Finder TV: the home leads with a trailer where TMDB has one and lists the 
     'tt9000701',
     'tt9000601',
   ])
+  // The original title the Lançamentos page shows comes along (#1971).
+  expect(releases?.films.map((film) => film.originalTitle)).toEqual([
+    null,
+    'Small Miracles',
+  ])
 })
 
 // The films of the fixture a child of 12 may see: a rating at or under 12
