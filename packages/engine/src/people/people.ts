@@ -577,7 +577,7 @@ const encodeAudioProfile = (
   const values = new Map<string, YamlValue>()
   for (const [key, field] of profileOverrides(profile)) {
     const value = profile[field]
-    values.set(key, typeof value === "number" ? pyInt(value) : value)
+    values.set(key, typeof value === 'number' ? pyInt(value) : value)
   }
   if (values.size) front.set('audio_profile', values)
 }

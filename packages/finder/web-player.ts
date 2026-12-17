@@ -718,9 +718,15 @@ function useSource(
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
-  const [maxResolution, setMaxResolution] = useState(props.profile.maxResolution)
+  const [maxResolution, setMaxResolution] = useState(
+    props.profile.maxResolution,
+  )
   const engine = useLocalEngine(props)
-  async function play(from: number, mediaFailed = false, quality = maxResolution) {
+  async function play(
+    from: number,
+    mediaFailed = false,
+    quality = maxResolution,
+  ) {
     if (pending) return
     const next = mediaFailed ? afterMediaError(props, source) : undefined
     if (next && 'mediaFailed' in next) {

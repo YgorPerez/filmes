@@ -71,8 +71,13 @@ export const checkPlaybackProfile = (
     return `idioma de legenda inválido (use ${AUDIO_LANGUAGES.join(', ')})`
   const { autoplay = previous.autoplay, autoSkip = previous.autoSkip } = profile
   const { maxResolution = previous.maxResolution } = profile
-  if (maxResolution !== 0 && maxResolution !== 720 && maxResolution !== 1080 && maxResolution !== 2160)
-    return "qualidade inválida (use Auto, 4K, 1080p ou 720p)"
+  if (
+    maxResolution !== 0 &&
+    maxResolution !== 720 &&
+    maxResolution !== 1080 &&
+    maxResolution !== 2160
+  )
+    return 'qualidade inválida (use Auto, 4K, 1080p ou 720p)'
   if (typeof autoSkip !== 'boolean')
     return 'pular aberturas e resumos deve ser sim ou não'
   if (typeof autoplay !== 'boolean')

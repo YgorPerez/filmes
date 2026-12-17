@@ -68,9 +68,19 @@ test('Finder playback: a phone can switch between authorized resolutions of this
 
 test('Finder playback: the cap holds for curated sources and their retries', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
-  const {low} = phoneResolutions()
-  const resolve = (from:number) => api('resolver',deviceToken,{...playback,maxResolution:720,from,sources:true})
-  expect(await (await resolve(0)).json()).toMatchObject({url:low,next:3,sources:[3]})
+  const { low } = phoneResolutions()
+  const resolve = (from: number) =>
+    api('resolver', deviceToken, {
+      ...playback,
+      maxResolution: 720,
+      from,
+      sources: true,
+    })
+  expect(await (await resolve(0)).json()).toMatchObject({
+    url: low,
+    next: 3,
+    sources: [3],
+  })
   expect((await resolve(3)).status).toBe(404)
 })
 

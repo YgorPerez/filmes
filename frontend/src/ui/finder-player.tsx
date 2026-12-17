@@ -322,7 +322,11 @@ const chosen = (group: PanelGroup) =>
 
 /** Opções (#2043): a row per submenu, each with its current value, then
  * Janela flutuante and Transmitir, which act at once. */
-function optionRows(source: PanelGroup, speed: PanelGroup, quality: PanelGroup): MenuRow[] {
+function optionRows(
+  source: PanelGroup,
+  speed: PanelGroup,
+  quality: PanelGroup,
+): MenuRow[] {
   return [
     { label: 'Fonte', value: chosen(source), list: source },
     {
@@ -331,7 +335,12 @@ function optionRows(source: PanelGroup, speed: PanelGroup, quality: PanelGroup):
       icon: <SpeedIcon />,
       list: speed,
     },
-    { label: quality.label, value: chosen(quality), icon: <Icon name="film" size={20} />, list: quality },
+    {
+      label: quality.label,
+      value: chosen(quality),
+      icon: <Icon name="film" size={20} />,
+      list: quality,
+    },
     {
       label: 'Janela flutuante',
       render: ({ className, children }) => (
@@ -386,7 +395,11 @@ function Panel({
     return (
       <PlayerMenu
         title="Opções"
-        rows={optionRows(sourceGroup(props.source, player), speed, qualityGroup(player))}
+        rows={optionRows(
+          sourceGroup(props.source, player),
+          speed,
+          qualityGroup(player),
+        )}
         busy={player.pending}
         onClose={onClose}
       />

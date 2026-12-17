@@ -360,9 +360,7 @@ async function walkOptions(
   await expect(source).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  await expect(
-    menu.getByRole('button', { name: /^Qualidade/ }),
-  ).toBeFocused()
+  await expect(menu.getByRole('button', { name: /^Qualidade/ })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowRight')
   await expect(speeds.getByRole('radio', { name: '1,5×' })).toBeFocused()
@@ -375,26 +373,40 @@ async function walkOptions(
   return { opener, menu, speeds }
 }
 
-test('Qualidade switches to the best source under the cap at the paused time for this film only', async ({page})=>{
+test('Qualidade switches to the best source under the cap at the paused time for this film only', async ({
+  page,
+}) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000106')
-  const start = page.getByRole('button', {name:/Assistir filme|Continuar de/})
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
   await reactHydrated(start)
-  const video = await startFilm(page,start)
-  await expect(video).toHaveAttribute('src',/fixture.webm$/)
-  await video.evaluate((v:HTMLVideoElement)=>{v.pause(); v.currentTime=18})
-  await page.getByRole('button',{name:'Opções'}).click()
-  await page.getByRole('button',{name:/^Qualidade.*Auto/}).click()
-  const request=page.waitForRequest('**/api/tv/resolver')
-  await page.getByRole('radio',{name:'1080p'}).click()
-  expect((await request).postDataJSON()).toMatchObject({maxResolution:1080,from:0})
-  await expect(video).toHaveAttribute('src',/fixture-96.webm$/)
-  await expect(video).toHaveJSProperty('currentTime',18)
-  await expect(video).toHaveJSProperty('paused',true)
-  await page.getByRole('button',{name:'Opções'}).click()
-  await expect(page.getByRole('button',{name:/^Qualidade/})).toContainText('1080p')
+  const video = await startFilm(page, start)
+  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 18
+  })
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
+  const request = page.waitForRequest('**/api/tv/resolver')
+  await page.getByRole('radio', { name: '1080p' }).click()
+  expect((await request).postDataJSON()).toMatchObject({
+    maxResolution: 1080,
+    from: 0,
+  })
+  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveJSProperty('currentTime', 18)
+  await expect(video).toHaveJSProperty('paused', true)
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
+    '1080p',
+  )
   await page.goto('/reproducao')
-  await expect(page.getByRole('combobox',{name:'Qualidade'})).toHaveValue('0')
+  await expect(page.getByRole('combobox', { name: 'Qualidade' })).toHaveValue(
+    '0',
+  )
 })
 
 test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
@@ -2350,31 +2362,4 @@ test('Remover de Continuar assistindo takes a film out of the home row and the f
   await pause(600_000)
   await page.reload()
   await expect(card).toBeVisible()
-})
-test('captures', async ({ page })=>{
- await loginAsBruno(page)
- for(const width of [1280,390]){
- await page.setViewportSize({width,height:width===390?844:800})
- await page.goto('/reproducao')
- const capture=async (key:string)=>{await page.screenshot({path:'/tmp/quality2042/'+process.env.SHOT+'-'+key+'-'+width+'.png',animations:'disabled'})}
- await page.getByRole('heading',{name:'Episódios'}).evaluate(el=>el.scrollIntoView({block:'center'}))
- await capture('settings')
- await page.goto('/filme/tt9000101')
- const start=page.getByRole('button',{name:/Assistir filme|Continuar de/})
- await reactHydrated(start)
- await start.click()
- const video=page.getByLabel('Reprodução do filme')
- await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeGreaterThan(0)
- await video.evaluate((v:HTMLVideoElement)=>v.pause())
- await page.getByRole('button',{name:'Opções'}).click()
- await expect(page.getByRole('dialog',{name:'Opções'})).toBeVisible()
- if(process.env.SHOT==='after') await page.getByRole('button',{name:/^Qualidade/}).evaluate(el=>el.scrollIntoView({block:'center'}))
- await capture('options')
- if(process.env.SHOT==='after'){
- await page.getByRole('button',{name:/^Qualidade/}).click()
- await expect(page.getByRole('radio',{name:'Auto'})).toBeVisible()
- if(width===390) await page.getByRole('radio',{name:'1080p'}).evaluate(el=>el.scrollIntoView({block:'center'}))
- await capture('quality')
- }
- }
 })

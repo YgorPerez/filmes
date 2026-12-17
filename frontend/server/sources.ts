@@ -125,7 +125,11 @@ export function rank(streams: readonly Stream[], ranking: Ranking) {
     held(s, ranking) ? 0 : 1,
     -(s.seeds ?? 0),
   ]
-  const keyed = streams.filter((s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap).map((stream) => ({ stream, key: key(stream) }))
+  const keyed = streams
+    .filter(
+      (s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap,
+    )
+    .map((stream) => ({ stream, key: key(stream) }))
   keyed.sort((a, b) => {
     for (let i = 0; i < a.key.length; i++)
       if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i]
