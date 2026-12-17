@@ -1,23 +1,13 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  randomBytes,
-} from 'node:crypto'
-import { Effect, Redacted } from 'effect'
+import { Effect } from 'effect'
 import { readAccounts, writeAccounts } from '../data/DataStore.ts'
-import {
-  Environment as RuntimeEnvironment,
-  engineError,
-  Today,
-} from '../runtime/EngineError.ts'
+import { engineError, Today } from '../runtime/EngineError.ts'
 import { requester, visible } from './households.ts'
+import { type Sealed, seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 
 // The Casa's OpenSubtitles.com login (#1956, map #1932): the app's API key
 // plus this account lifts the download quota from the anonymous one to the
-// account's. Kept like the debrid key (#1812): encrypted with
-// FILMES_DEBRID_CHAVE in users.sqlite, outside the documents, so "Baixar meus
-// dados" never carries it; only the user name and the date are read back.
+// account's. Sealed like the debrid key (`sealed.ts`); only the user name and
+// the date are read back.
 
 export interface HouseholdOpenSubtitlesStatus {
   readonly username: string
@@ -26,22 +16,11 @@ export interface HouseholdOpenSubtitlesStatus {
 
 const LIMIT = 256
 
-const encryptionKey = Effect.gen(function* () {
-  const env = yield* RuntimeEnvironment
-  if (env.debridKey === undefined)
-    return yield* engineError(
-      'invalid_usage',
-      'não foi possível guardar o login do OpenSubtitles: FILMES_DEBRID_CHAVE não configurada',
-    )
-  return createHash('sha256').update(Redacted.value(env.debridKey)).digest()
-})
+const encryptionKey = sealingKey('guardar o login do OpenSubtitles')
 
-type Row = {
+type Row = Sealed & {
   username: string
   configuredOn: string
-  nonce: string
-  tag: string
-  ciphertext: string
 }
 
 const rowOf = (household: string) =>
@@ -56,9 +35,7 @@ const rowOf = (household: string) =>
       : {
           username: String(row['username']),
           configuredOn: String(row['configured_on']),
-          nonce: String(row['nonce']),
-          tag: String(row['tag']),
-          ciphertext: String(row['ciphertext']),
+          ...sealedOf(row),
         }
   })
 
@@ -96,14 +73,8 @@ export const setHouseholdOpenSubtitles = Effect.fnUntraced(function* (input: {
       'o login do OpenSubtitles é inválido',
       'opensubtitles_login',
     )
-  const key = yield* encryptionKey
+  const sealed = seal(yield* encryptionKey, input.password)
   const configuredOn = yield* (yield* Today).date
-  const nonce = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, nonce)
-  const ciphertext = Buffer.concat([
-    cipher.update(input.password, 'utf8'),
-    cipher.final(),
-  ])
   yield* writeAccounts(
     (db) => {
       db.prepare(
@@ -119,9 +90,9 @@ export const setHouseholdOpenSubtitles = Effect.fnUntraced(function* (input: {
         input.household,
         username,
         configuredOn,
-        nonce.toString('base64url'),
-        cipher.getAuthTag().toString('base64url'),
-        ciphertext.toString('base64url'),
+        sealed.nonce,
+        sealed.tag,
+        sealed.ciphertext,
       )
     },
     visible(input.household, dono),
@@ -152,22 +123,10 @@ export const openSubtitlesLoginOf = Effect.fnUntraced(function* (
 ) {
   const row = yield* rowOf(household)
   if (row === null) return null
-  const env = yield* RuntimeEnvironment
-  if (env.debridKey === undefined) return null
-  const key = createHash('sha256')
-    .update(Redacted.value(env.debridKey))
-    .digest()
-  const password = yield* Effect.try(() => {
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      key,
-      Buffer.from(row.nonce, 'base64url'),
-    )
-    decipher.setAuthTag(Buffer.from(row.tag, 'base64url'))
-    return Buffer.concat([
-      decipher.update(Buffer.from(row.ciphertext, 'base64url')),
-      decipher.final(),
-    ]).toString('utf8')
-  }).pipe(Effect.orElseSucceed(() => null))
+  const key = yield* encryptionKey.pipe(Effect.orElseSucceed(() => null))
+  if (key === null) return null
+  const password = yield* Effect.try(() => unseal(key, row)).pipe(
+    Effect.orElseSucceed(() => null),
+  )
   return password === null ? null : { username: row.username, password }
 })

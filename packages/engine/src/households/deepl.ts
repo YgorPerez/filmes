@@ -1,16 +1,17 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
 import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { engineError, Today } from '../runtime/EngineError.ts'
-import { encryptionKey, requester, visible } from './households.ts'
+import { requester, visible } from './households.ts'
+import { seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 
 // A Casa's DeepL Free key (#1944, map #1932): the server translates a
 // subtitle with it when none exists in the profile's language. Sealed like
-// the debrid key (AES-GCM under FILMES_DEBRID_CHAVE), in users.sqlite and
-// outside the documents, so "Baixar meus dados" never carries it. A Dono
-// member sets and removes it and reads only the date; the clear key goes
-// only to the server, after a playback was authorized for the Casa.
+// the debrid key (`sealed.ts`). A Dono member sets and removes it and reads
+// only the date; the clear key goes only to the server, after a playback
+// was authorized for the Casa.
+
+const encryptionKey = sealingKey('usar a chave do DeepL')
 
 /** When the Casa's key was set; never the key. */
 export interface HouseholdDeeplStatus {
@@ -27,9 +28,7 @@ const row = (db: DatabaseSync, household: string) => {
     ? null
     : {
         configuredOn: String(found['configured_on']),
-        nonce: String(found['nonce']),
-        tag: String(found['tag']),
-        ciphertext: String(found['ciphertext']),
+        ...sealedOf(found),
       }
 }
 
@@ -56,14 +55,8 @@ export const setHouseholdDeepl = Effect.fnUntraced(function* (input: {
   const clear = input.key.trim()
   if (clear.length === 0 || clear.length > KEY_MAX || /\s/.test(clear))
     return yield* engineError('invalid_usage', 'a chave do DeepL é inválida')
-  const key = yield* encryptionKey
+  const sealed = seal(yield* encryptionKey, clear)
   const configuredOn = yield* (yield* Today).date
-  const nonce = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, nonce)
-  const ciphertext = Buffer.concat([
-    cipher.update(clear, 'utf8'),
-    cipher.final(),
-  ])
   yield* writeAccounts(
     (db) => {
       db.prepare(
@@ -77,9 +70,9 @@ export const setHouseholdDeepl = Effect.fnUntraced(function* (input: {
       ).run(
         input.household,
         configuredOn,
-        nonce.toString('base64url'),
-        cipher.getAuthTag().toString('base64url'),
-        ciphertext.toString('base64url'),
+        sealed.nonce,
+        sealed.tag,
+        sealed.ciphertext,
       )
     },
     visible(input.household, dono),
@@ -110,18 +103,7 @@ export const householdDeeplKey = Effect.fnUntraced(function* (
   if (found === null) return null
   const key = yield* encryptionKey
   return yield* Effect.try({
-    try: () => {
-      const decipher = createDecipheriv(
-        'aes-256-gcm',
-        key,
-        Buffer.from(found.nonce, 'base64url'),
-      )
-      decipher.setAuthTag(Buffer.from(found.tag, 'base64url'))
-      return Buffer.concat([
-        decipher.update(Buffer.from(found.ciphertext, 'base64url')),
-        decipher.final(),
-      ]).toString('utf8')
-    },
+    try: () => unseal(key, found),
     catch: () =>
       engineError('invalid_usage', 'não foi possível abrir a chave do DeepL'),
   })
