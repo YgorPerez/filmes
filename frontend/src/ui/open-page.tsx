@@ -1,11 +1,16 @@
 import type { ReactNode } from 'react'
-import { useLocation } from '@tanstack/react-router'
+import { useLocation, useRouteContext } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/film-page'
 import { loginBack, signInPath, tabPath } from '#/content/paths'
 import type { PushStatus } from '@filmes/engine'
 import { SearchCoversProvider } from './film-search'
-import { OpenShell, type ShellOwner } from './shell'
+import { OpenShell } from './shell'
 import { PageSkeleton, type PageShape } from './page-skeleton'
+import { useVisitorSignIn, VisitorSignIn } from './visitor-sign-in'
+import { AppLink } from './ds/button'
+import { cx } from './ds/cx'
+import { Icon } from './ds/icons'
+import { POSTER_SLOT } from './ds/button-class'
 
 // The frame of an open page (#2061, map #2059), a page out of the Dono gate that a visitor reads too: Explorar now,
 // Lançamentos and Hoje next. A Dono reads it in the app shell, as under `_owner` (the admin's push strip, the Catálogo
@@ -20,23 +25,27 @@ const loadCovers = (films: readonly string[]) =>
 const openPageSignIn = (href: string): string | true =>
   loginBack(href) === undefined ? true : signInPath(href)
 
-/** An open page's frame for whoever looks. */
+/** An open page's frame for whoever looks; for a visitor, it says where
+ * each action that writes leads (`VisitorSignIn`). */
 export function OpenPage({
-  owner,
   alert = null,
   children,
 }: {
-  owner: ShellOwner | null
   alert?: PushStatus | null
   children: ReactNode
 }) {
   const { pathname, search, href } = useLocation()
-  if (!owner)
+  const { owner } = useRouteContext({ from: '__root__' })
+  if (!owner) {
+    const signIn = openPageSignIn(href)
     return (
-      <OpenShell owner={null} path={pathname} signIn={openPageSignIn(href)}>
-        {children}
-      </OpenShell>
+      <VisitorSignIn value={signIn === true ? '/entrar' : signIn}>
+        <OpenShell owner={null} path={pathname} signIn={signIn}>
+          {children}
+        </OpenShell>
+      </VisitorSignIn>
     )
+  }
   return (
     <SearchCoversProvider value={loadCovers}>
       <OpenShell
@@ -74,12 +83,38 @@ export function OpenPageOnItsWay({
 /** An open page's `pendingComponent`: for a visitor, its skeleton in the
  * outside shell; for a Dono, nothing, since the page she came from stays
  * until it arrives (`OpenPageOnItsWay`). */
-export function OpenPagePending({ owner }: { owner: ShellOwner | null }) {
+export function OpenPagePending() {
   const { pathname } = useLocation()
+  const { owner } = useRouteContext({ from: '__root__' })
   if (owner) return null
   return (
-    <OpenPage owner={null}>
+    <OpenPage>
       <OpenPageOnItsWay pathname={pathname}>{null}</OpenPageOnItsWay>
     </OpenPage>
+  )
+}
+
+/** A visitor's row under a poster of an open page (#2061): Já vi and Quero
+ * ver lead to Entrar (`VisitorSignIn`), which comes back to the page. Here, with
+ * the frame, so a Dono's Explorar carries none of it. */
+export function VisitorRow({ title }: { title: string }) {
+  const signIn = useVisitorSignIn() ?? '/entrar'
+  return (
+    <div className="-mx-1 mt-auto flex items-center pt-1">
+      <AppLink
+        href={signIn}
+        aria-label={`Entre para dizer que já viu ${title}`}
+        className={cx(POSTER_SLOT, 'text-fg-2')}
+      >
+        <Icon name="eye" size={20} />
+      </AppLink>
+      <AppLink
+        href={signIn}
+        aria-label={`Entre para pôr ${title} na sua lista`}
+        className={cx(POSTER_SLOT, 'ml-auto text-brand-ink')}
+      >
+        <Icon name="bookmark" size={20} />
+      </AppLink>
+    </div>
   )
 }

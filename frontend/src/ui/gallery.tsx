@@ -25,9 +25,9 @@ import {
   type ListState,
   newSessionLike,
   type NominationSession,
-  VISITOR_SORTS,
 } from '#/content/gallery-search'
-import { useVisitorSignIn, VisitorSignIn } from './visitor-sign-in'
+import { useSorts, useVisitorSignIn } from './visitor-sign-in'
+import { VisitorRow } from './open-page'
 import { Segmented, SegmentedLinks } from './ds/segmented'
 import { TriChip } from './ds/chip'
 import {
@@ -639,7 +639,7 @@ function GallerySortMenu({
   const now = search.ordem ?? 'votos'
   const { ordem: _o, ...rest } = search
   // A visitor has no Nota prevista (#2061).
-  const sorts = useVisitorSignIn() === null ? GALLERY_SORTS : VISITOR_SORTS
+  const sorts = useSorts()
   return (
     <QuickMenu
       name={GALLERY.sort}
@@ -699,13 +699,10 @@ type Marks = {
   readonly topRated: number
 }
 
-const sortOptions = (sorts: readonly (typeof GALLERY_SORTS)[number][]) =>
-  sorts.map((sort) => ({
-    value: sort === 'votos' ? '' : sort,
-    label: GALLERY.sorts[sort],
-  }))
-const SORT_OPTIONS = sortOptions(GALLERY_SORTS)
-const VISITOR_SORT_OPTIONS = sortOptions(VISITOR_SORTS)
+const sortOption = (sort: (typeof GALLERY_SORTS)[number]) => ({
+  value: sort === 'votos' ? '' : sort,
+  label: GALLERY.sorts[sort],
+})
 
 const AGE_RATING_OPTIONS = [
   { value: '', label: GALLERY.any },
@@ -849,7 +846,7 @@ function SortAndRatings({
 }) {
   const select = (name: 'ordem' | 'nota' | 'votos' | 'classificacao') =>
     selectProps(search, name, change)
-  const visitor = useVisitorSignIn() !== null
+  const sorts = useSorts()
   const votes = (
     <Select
       label={GALLERY.votes}
@@ -863,7 +860,7 @@ function SortAndRatings({
       {!quick && (
         <Select
           label={GALLERY.sort}
-          options={visitor ? VISITOR_SORT_OPTIONS : SORT_OPTIONS}
+          options={sorts.map(sortOption)}
           {...select('ordem')}
         />
       )}
@@ -1552,13 +1549,7 @@ function Row({
   onList,
   nominate,
 }: RowProps) {
-  const signIn = useVisitorSignIn()
-  if (signIn !== null)
-    return (
-      <Suspense>
-        <VisitorRow title={film.title} signIn={signIn} />
-      </Suspense>
-    )
+  if (useVisitorSignIn() !== null) return <VisitorRow title={film.title} />
   return (
     // At the card's foot: a one-line title and a two-line one leave the
     // row's actions on one line across the grid (#1297).
@@ -1709,14 +1700,6 @@ function GalleryPosterLink({
     </AppLink>
   )
 }
-
-// A visitor's row (#2061) loads only for a visitor: a Dono's Explorar
-// leaves it out.
-const VisitorRow = import.meta.env.SSR
-  ? (await import('./visitor-gallery')).VisitorRow
-  : lazy(async () => ({
-      default: (await import('./visitor-gallery')).VisitorRow,
-    }))
 
 // The strip opens only on a tap, so Explorar's chunk leaves it out (#1803).
 const RatingStrip = lazy(async () => ({
@@ -2639,10 +2622,6 @@ type GalleryScreenProps = {
   sessions?: ReadonlyArray<NominationSession>
   /** Posts a poster's Indicação (#567); none, no Session rows. */
   sendNominate?: SendNominate
-  /** A visitor reads it (#2061): where an action that writes leads her,
-   * Entrar coming back here (`VisitorSignIn`); with it, no Nota
-   * prevista, Já vi, Na minha lista, Onde assistir nor Dar notas. */
-  signIn?: string
 }
 
 export function GalleryScreen({
@@ -2657,51 +2636,45 @@ export function GalleryScreen({
   sessions,
   sendNominate,
   arrivals = false,
-  signIn,
 }: GalleryScreenProps) {
   const { live, seen, lists, nominations } = usePosterActions(
     sendSeen,
     sendWatchlist,
     sendNominate,
   )
+  if (gallery === null) return <Unavailable arrivals={arrivals} />
   return (
-    <VisitorSignIn value={signIn ?? null}>
-      {gallery === null ? (
-        <Unavailable arrivals={arrivals} />
-      ) : (
-        <FilmSheetHost
-          sheet={sheet}
-          kind={search.tipo === 'serie' ? 'show' : 'film'}
-        >
-          <Page>
-            <CatalogFilters
+    <FilmSheetHost
+      sheet={sheet}
+      kind={search.tipo === 'serie' ? 'show' : 'film'}
+    >
+      <Page>
+        <CatalogFilters
+          gallery={gallery}
+          search={search}
+          onSearch={onSearch}
+          arrivals={arrivals}
+        />
+        <div className="flex flex-col gap-3 min-[560px]:gap-4">
+          {pending ? (
+            <PendingResults label={wordsOf(search).list} />
+          ) : (
+            <Results
               gallery={gallery}
               search={search}
-              onSearch={onSearch}
-              arrivals={arrivals}
+              go={onSearch}
+              more={more}
+              seen={seen}
+              lists={lists}
+              live={live}
+              sessions={sessions}
+              nominations={nominations}
             />
-            <div className="flex flex-col gap-3 min-[560px]:gap-4">
-              {pending ? (
-                <PendingResults label={wordsOf(search).list} />
-              ) : (
-                <Results
-                  gallery={gallery}
-                  search={search}
-                  go={onSearch}
-                  more={more}
-                  seen={seen}
-                  lists={lists}
-                  live={live}
-                  sessions={sessions}
-                  nominations={nominations}
-                />
-              )}
-            </div>
-            <Sheet seen={seen} lists={lists} nominations={nominations} />
-          </Page>
-        </FilmSheetHost>
-      )}
-    </VisitorSignIn>
+          )}
+        </div>
+        <Sheet seen={seen} lists={lists} nominations={nominations} />
+      </Page>
+    </FilmSheetHost>
   )
 }
 

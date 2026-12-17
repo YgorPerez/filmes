@@ -616,9 +616,6 @@ export const GALLERY = {
   undo: 'Desfazer',
   actions: 'Mais ações',
   openFilm: 'Abrir a página do filme',
-  /** A visitor's Já vi and Quero ver (#2061): links to Entrar. */
-  signInSeen: (title: string) => `Entre para dizer que já viu ${title}`,
-  signInWatch: (title: string) => `Entre para pôr ${title} na sua lista`,
   /** The "…" menu's toggle (#566), and the mark it leaves on the poster. */
   wantToWatch: 'Quero ver',
   onMyList: 'Na minha lista',

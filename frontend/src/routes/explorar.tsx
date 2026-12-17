@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { type QueryClient, useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
   redirect,
@@ -11,8 +11,10 @@ import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
 import {
   exploreSearch,
-  galleryHref,
+  type GallerySearch,
+  type RatingModeSearch,
   visitorSearch,
+  asksForAPessoa,
 } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/social-queries'
 import { GalleryScreen } from '#/ui/gallery'
@@ -27,10 +29,11 @@ import {
 } from '#/ui/gallery-query'
 import { useKeptListPages } from '#/ui/social-queries'
 import { PageSkeleton } from '#/ui/page-skeleton'
-import { loginBack, signInPath } from '#/content/paths'
+import { loginBack } from '#/content/paths'
 import { openPageHeaders } from '#/content/open-page'
 import { OpenPage, OpenPagePending } from '#/ui/open-page'
-import { openPageAlert } from '#/ui/open-page-alert'
+import { useVisitorSignIn } from '#/ui/visitor-sign-in'
+import { adminPushAlert } from '#/content/push-alert'
 
 // Dar notas loads only in the rating mode (#1977): Explorar's own
 // navigation stays within its network budget.
@@ -58,7 +61,8 @@ export const Route = createFileRoute('/explorar')({
   validateSearch: exploreSearch,
   loaderDeps: ({ search }) => search,
   beforeLoad: ({ context: { owner }, location, search }) => {
-    if (!owner && search.avaliar)
+    if (owner) return
+    if (search.avaliar)
       throw redirect({
         to: '/entrar',
         search: {
@@ -67,48 +71,65 @@ export const Route = createFileRoute('/explorar')({
           voltar: loginBack(location.href),
         },
       })
+    // A visitor's address says only what she reads (`visitorSearch`).
+    if (asksForAPessoa(search))
+      throw redirect({
+        to: '/explorar',
+        search: visitorSearch(search),
+        replace: true,
+      })
   },
   loader: async ({ deps, context: { owner, queryClient }, cause }) => {
-    const alert = openPageAlert(owner, queryClient)
-    if (deps.avaliar) {
-      await queryClient.ensureInfiniteQueryData(ratingModeQuery(deps))
-      return { arrivals: await arrivalsTab(queryClient), alert: await alert }
-    }
-    const search = owner ? deps : visitorSearch(deps)
-    const query = galleryQuery(search)
-    if (
-      cause !== 'stay' &&
-      queryClient.getQueryData(query.queryKey) === undefined
-    ) {
-      const [{ gallery, arrivals, sessions }, shown] = await Promise.all([
-        readExploreLanding({ data: search }),
-        alert,
-      ])
-      queryClient.setQueryData(query.queryKey, {
-        pages: [gallery],
-        pageParams: [undefined],
-      })
-      if (arrivals)
-        queryClient.setQueryData(
-          arrivalsQuery().queryKey,
-          (previous) =>
-            previous ?? { pages: [arrivals], pageParams: [undefined] },
-        )
-      if (owner)
-        queryClient.setQueryData(nominationSessionsQuery().queryKey, sessions)
-      return { arrivals: (arrivals?.withServices ?? 0) > 0, alert: shown }
-    }
-    if (cause === 'stay')
-      queryClient.ensureInfiniteQueryData(query).catch(() => undefined)
-    return {
-      arrivals: owner ? await arrivalsTab(queryClient) : false,
-      alert: await alert,
-    }
+    const alert = adminPushAlert(owner, queryClient)
+    const arrivals = deps.avaliar
+      ? ratingModeArrivals(deps, queryClient)
+      : catalogArrivals(deps, owner !== null, queryClient, cause === 'stay')
+    const [shown, tab] = await Promise.all([alert, arrivals])
+    return { arrivals: tab, alert: shown }
   },
   headers: ({ match }) => openPageHeaders(match.context.owner),
   component: ExploreRoute,
-  pendingComponent: ExplorePending,
+  pendingComponent: OpenPagePending,
 })
+
+async function ratingModeArrivals(
+  search: RatingModeSearch,
+  queryClient: QueryClient,
+) {
+  await queryClient.ensureInfiniteQueryData(ratingModeQuery(search))
+  return arrivalsTab(queryClient)
+}
+
+/** The grid's data, and whether Chegou has a tab: on coming in, the landing
+ * read in one go (the first page, Chegou and, for a Dono, her open
+ * Sessions); on a change of filters (`stay`), the page stays and the grid
+ * fetches (#1040). */
+async function catalogArrivals(
+  search: GallerySearch,
+  owner: boolean,
+  queryClient: QueryClient,
+  stay: boolean,
+) {
+  const query = galleryQuery(search)
+  if (stay) queryClient.ensureInfiniteQueryData(query).catch(() => undefined)
+  if (stay || queryClient.getQueryData(query.queryKey) !== undefined)
+    return owner && arrivalsTab(queryClient)
+  const { gallery, arrivals, sessions } = await readExploreLanding({
+    data: search,
+  })
+  queryClient.setQueryData(query.queryKey, {
+    pages: [gallery],
+    pageParams: [undefined],
+  })
+  if (arrivals)
+    queryClient.setQueryData(
+      arrivalsQuery().queryKey,
+      (previous) => previous ?? { pages: [arrivals], pageParams: [undefined] },
+    )
+  if (owner)
+    queryClient.setQueryData(nominationSessionsQuery().queryKey, sessions)
+  return (arrivals?.withServices ?? 0) > 0
+}
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -118,37 +139,35 @@ declare module '@tanstack/react-router' {
 
 function ExploreRoute() {
   const search = Route.useSearch()
-  const { owner } = Route.useRouteContext()
   const { alert } = Route.useLoaderData()
   return (
-    <OpenPage owner={owner} alert={alert}>
+    <OpenPage alert={alert}>
       {search.avaliar ? (
         <Suspense fallback={<PageSkeleton shape="grid" />}>
           <RatingModeRoute key={search.pessoa} />
         </Suspense>
       ) : (
-        <CatalogRoute visitor={!owner} />
+        <CatalogRoute />
       )}
     </OpenPage>
   )
 }
 
-/** Explorar's grid: a Dono's, or a visitor's (#2061), with the Catálogo's
- * filters alone and Entrar coming back to this very query. */
-function CatalogRoute({ visitor }: { visitor: boolean }) {
+/** Explorar's grid. A visitor's (#2061) has the same props: under her
+ * frame (`VisitorSignIn`) the posters and the sheet show Entrar instead of
+ * what writes, and she has no Sessions to read. */
+function CatalogRoute() {
+  const visitor = useVisitorSignIn() !== null
   const router = useRouter()
   const film = useLocation({ select: (location) => location.state.searchFilm })
-  const asked = Route.useSearch()
-  const search = visitor ? visitorSearch(asked) : asked
+  const search = Route.useSearch()
   const { arrivals } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
   function handleOpenFilm(searchFilm: string) {
     void navigate({ search, state: { searchFilm }, resetScroll: false })
   }
-  const sessions = useQuery({
-    ...nominationSessionsQuery(),
-    enabled: !visitor,
-  }).data
+  const sessions =
+    useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
   const list = useKeptListPages(galleryQuery(search))
   if (list === null) return <PageSkeleton shape="grid" />
   return (
@@ -167,22 +186,13 @@ function CatalogRoute({ visitor }: { visitor: boolean }) {
       pending={list.pending}
       search={search}
       onSearch={(next, replace) => navigate({ search: next, replace })}
-      {...(visitor
-        ? { signIn: signInPath(galleryHref(search)) }
-        : {
-            arrivals,
-            sessions: sessions ?? [],
-            sendNominate: postNominate,
-            sendSeen: postSeen,
-            sendWatchlist: postWatchlist,
-          })}
+      arrivals={arrivals}
+      sessions={sessions}
+      sendNominate={postNominate}
+      sendSeen={postSeen}
+      sendWatchlist={postWatchlist}
     />
   )
-}
-
-/** Its skeleton while it comes (`OpenPagePending`). */
-function ExplorePending() {
-  return <OpenPagePending owner={Route.useRouteContext().owner} />
 }
 
 function RatingModeRoute() {

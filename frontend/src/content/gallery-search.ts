@@ -900,6 +900,17 @@ const OFFER_TYPE: Readonly<Record<GalleryOffer, OfferType>> = {
 /** The orders a visitor has: all but the Nota prevista. */
 export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
 
+/** Whether the query asks for what a visitor has not: a Pessoa's marks,
+ * Lista, Serviços or Nota prevista (`visitorSearch` drops them). */
+export const asksForAPessoa = (search: GallerySearch): boolean =>
+  search.visto !== undefined ||
+  search.lista !== undefined ||
+  search.lista_id !== undefined ||
+  search.oferta !== undefined ||
+  search.servico !== undefined ||
+  search['sem-servico'] !== undefined ||
+  search.ordem === 'prevista'
+
 /** The query as a visitor reads it: what reads a Pessoa or TMDB dropped. */
 export function visitorSearch(search: GallerySearch): GallerySearch {
   const {
