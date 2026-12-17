@@ -188,12 +188,12 @@ export async function profileCardResponse(
   request: Request,
   handle: string,
 ): Promise<Response> {
-  const [{ cardResponse, defaultCardResponse }, { ProfileLinkCard }] =
+  const [{ cardResponse, defaultCardResponse }, { ProfileLinkCard }, preview] =
     await Promise.all([
       import('./card-image'),
       import('#/ui/ds/profile-link-card'),
+      appProfilePreview(handle),
     ])
-  const preview = await appProfilePreview(handle)
   if (preview === null) return defaultCardResponse(request)
   return cardResponse(request, {
     card: preview.card,
@@ -209,12 +209,12 @@ export async function listCardResponse(
   handle: string,
   id: string,
 ): Promise<Response> {
-  const [{ cardResponse, defaultCardResponse }, { ListLinkCard }] =
+  const [{ cardResponse, defaultCardResponse }, { ListLinkCard }, preview] =
     await Promise.all([
       import('./card-image'),
       import('#/ui/ds/list-link-card'),
+      appListPreview(handle, id),
     ])
-  const preview = await appListPreview(handle, id)
   if (preview === null) return defaultCardResponse(request)
   return cardResponse(request, {
     card: preview.card,
