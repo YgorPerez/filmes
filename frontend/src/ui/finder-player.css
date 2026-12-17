@@ -11,3 +11,21 @@
 @source './finder-player-panel.tsx';
 @source './finder-player-menu.tsx';
 @source './finder-skip.tsx';
+
+/* The panel as a sheet on a phone held upright (#2051), out of the player and
+ * fixed over the page. Its own class, not utilities: a utility listed here is
+ * generated again after the app's stylesheet and would beat the app's
+ * responsive variants of it (`fixed` over the tab bar's `min-[900px]:sticky`). */
+.finder-player-sheet {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  max-width: none;
+  border-top: 1px solid var(--color-line);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding-bottom: var(--spacing-sheet-foot);
+  overscroll-behavior: contain;
+  font-family: var(--font-ui);
+  color-scheme: dark;
+}

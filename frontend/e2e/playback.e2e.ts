@@ -21,9 +21,11 @@ import {
 } from './support'
 
 test.describe.configure({ mode: 'default' })
-test.skip(
-  ({ isMobile }) => Boolean(isMobile),
-  'The two projects share Bruno’s saved positions and viewings',
+test.beforeEach(({ isMobile }, info) =>
+  test.skip(
+    Boolean(isMobile) && !info.tags.includes('@layout'),
+    'The two projects share Bruno’s saved positions and viewings',
+  ),
 )
 
 function playbackRequests(page: Page, action: 'assistida' | 'posicao') {
@@ -471,6 +473,101 @@ test('the bar puts the title in the middle and Opções opens a menu whose rows 
   await snap(page, info, 'options-390', video.locator('..'))
   await menu.getByRole('button', { name: /^Velocidade/ }).click()
   await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeChecked()
+})
+
+/** Every button the player shows, the bar's and the picture's, takes a
+ * finger: 44 px each way (#2051). */
+async function expectTargets(frame: Locator) {
+  const small = await frame.getByRole('button').evaluateAll((buttons) =>
+    buttons
+      .filter((button) => button.getClientRects().length > 0)
+      .map((button) => ({
+        name: button.getAttribute('aria-label'),
+        box: button.getBoundingClientRect(),
+      }))
+      .filter(({ box }) => box.width < 44 || box.height < 44)
+      .map(({ name }) => name),
+  )
+  expect(small).toEqual([])
+}
+
+/** Each panel of the bar opens over the page's foot, under the picture,
+ * which stays in view whole above it (#2051). */
+async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
+  const row = page.getByRole('group', { name: 'Controles' })
+  const panels: Array<[Locator, string]> = [
+    [row.getByRole('button', { name: 'Opções' }), 'Opções'],
+    [row.getByRole('button', { name: 'Áudio e legendas' }), 'Áudio e legendas'],
+    [page.getByRole('button', { name: 'Detalhes', exact: true }), 'Detalhes'],
+  ]
+  for (const [opener, name] of panels) {
+    await opener.click()
+    const sheet = page.getByRole('dialog', { name })
+    await expect(sheet).toBeVisible()
+    const picture = (await frame.boundingBox())!
+    const box = (await sheet.boundingBox())!
+    expect(picture.y).toBeGreaterThanOrEqual(0)
+    expect(box.y).toBeGreaterThanOrEqual(picture.y + picture.height - 1)
+    expect(box.y + box.height).toBeLessThanOrEqual(844 + 1)
+    expect(box.width).toBeGreaterThanOrEqual(389)
+    await expectTargets(sheet)
+    await snap(page, info, 'sheet-' + name, undefined)
+    await sheet.getByRole('button', { name: 'Fechar' }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+}
+
+/** In landscape and in fullscreen the panel is the side one, inside the
+ * picture at its right (#2051). */
+async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
+  const opener = page
+    .getByRole('group', { name: 'Controles' })
+    .getByRole('button', { name: 'Opções' })
+  await opener.click()
+  const panel = page.getByRole('dialog', { name: 'Opções' })
+  const picture = (await frame.boundingBox())!
+  const box = (await panel.boundingBox())!
+  expect(box.x + box.width).toBeCloseTo(picture.x + picture.width, 0)
+  expect(box.y).toBeCloseTo(picture.y, 0)
+  // The panel's 20rem, never the whole picture.
+  expect(box.width).toBeLessThanOrEqual(320)
+  await snap(page, info, 'side-panel', undefined)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+}
+
+test('on a phone the panels rise as a sheet under the picture in portrait and stay at its side in landscape and fullscreen @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'The phone’s layout')
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/filme/tt9000106')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const frame = video.locator('..')
+  const row = page.getByRole('group', { name: 'Controles' })
+  // No volume and no Velocidade on the bar: the phone's buttons, and speed in Opções.
+  await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
+  await expect(row.getByRole('slider', { name: /volume/i })).toBeHidden()
+  await expectTargets(frame)
+  await snap(page, info, 'bar-portrait', undefined)
+  await expectSheets(page, info, frame)
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expectSidePanel(page, info, frame)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await row.getByRole('button', { name: 'Tela cheia' }).click()
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(true)
+  await expectSidePanel(page, info, frame)
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
