@@ -105,21 +105,27 @@ function ranked(
   query: SubtitleQuery,
   language: string,
 ) {
-  const code = typeof s.language === 'string' ? s.language : ''
+  const code = String(s.language)
   const rank = codes.indexOf(code)
   if (rank < 0 || typeof s.subtitleId !== 'number') return []
-  const release = Array.isArray(s.releaseInfo) ? s.releaseInfo.join(' ') : ''
-  const episode =
-    query.season && query.episode
-      ? { season: query.season, episode: query.episode }
-      : undefined
-  const other = episode && !namesEpisode(release, episode) ? 1 : 0
+  const other = forOtherEpisode(s.releaseInfo, query) ? 1 : 0
   const offer: Offer = {
     source: `subsource:${s.subtitleId}${episodeMark(query)}`,
     language: TAG[code] ?? language,
     match: 'imdb',
   }
   return [{ offer, order: rank * 2 + other, index }]
+}
+
+/** Whether, for an episode, the release names another one (a season's
+ * pack); never for a film. */
+function forOtherEpisode(releaseInfo: unknown, query: SubtitleQuery) {
+  if (!query.season || !query.episode) return false
+  const release = Array.isArray(releaseInfo) ? releaseInfo.join(' ') : ''
+  return !namesEpisode(release, {
+    season: query.season,
+    episode: query.episode,
+  })
 }
 
 /** The subtitle's text, out of its ZIP: the episode's file in a season. */
