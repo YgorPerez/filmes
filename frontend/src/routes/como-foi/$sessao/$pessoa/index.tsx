@@ -5,6 +5,8 @@ import { sessionLinkHeaders } from '#/content/paths'
 import { SiteFooter } from '#/ui/feed'
 import { QuickReaction } from '#/ui/operations'
 import { QUICK_REACTION } from '#/ui/social-labels'
+import { quickReactionMeta } from '#/ui/quick-reaction-preview'
+import { previewHead } from '#/ui/route-head'
 
 // The Como foi page (#581): one Presente's Nota in one tap, from the
 // Lembrete or a link the Dono copied. No login: the key is the link's.
@@ -17,7 +19,7 @@ export const Route = createFileRoute('/como-foi/$sessao/$pessoa/')({
       search[NOT_SEEN] === 1 || search[NOT_SEEN] === '1' ? 1 : undefined,
   }),
   loaderDeps: ({ search: { chave } }) => ({ chave }),
-  loader: async ({ params, deps }) => {
+  loader: async ({ params, deps, context: { origin } }) => {
     const view = await readQuickReaction({
       data: {
         session: params.sessao,
@@ -33,8 +35,22 @@ export const Route = createFileRoute('/como-foi/$sessao/$pessoa/')({
           : view.state === 'expired'
             ? QUICK_REACTION.expired
             : QUICK_REACTION.noFilm,
+      // The film's card, whose address is the film's alone, and `og:url`
+      // without the key. Without a film, or with a key that no longer
+      // opens, the root's default card names none.
+      meta:
+        view.state === 'film'
+          ? quickReactionMeta({
+              origin,
+              session: params.sessao,
+              person: params.pessoa,
+              film: view.film,
+            })
+          : [],
     }
   },
+  // The link's preview in a chat (#1998), built in the loader (#1995).
+  head: previewHead,
   headers: () => sessionLinkHeaders,
   component: QuickReactionRoute,
 })

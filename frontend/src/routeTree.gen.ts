@@ -31,6 +31,7 @@ import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
+import { Route as CartaoComoFoiDotjpgRouteImport } from './routes/cartao/como-foi[.]jpg'
 import { Route as CartaoFinderDotjpgRouteImport } from './routes/cartao/finder[.]jpg'
 import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
@@ -220,6 +221,11 @@ const AvisosChaveRoute = AvisosChaveRouteImport.update({
 const AvisosInscricaoRoute = AvisosInscricaoRouteImport.update({
   id: '/avisos/inscricao',
   path: '/avisos/inscricao',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoComoFoiDotjpgRoute = CartaoComoFoiDotjpgRouteImport.update({
+  id: '/cartao/como-foi.jpg',
+  path: '/cartao/como-foi.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
@@ -672,6 +678,7 @@ export interface FileRoutesByFullPath {
   '/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
@@ -774,6 +781,7 @@ export interface FileRoutesByTo {
   '/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
@@ -880,6 +888,7 @@ export interface FileRoutesById {
   '/_owner/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
@@ -987,6 +996,7 @@ export interface FileRouteTypes {
     | '/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
+    | '/cartao/como-foi.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
@@ -1089,6 +1099,7 @@ export interface FileRouteTypes {
     | '/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
+    | '/cartao/como-foi.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
@@ -1194,6 +1205,7 @@ export interface FileRouteTypes {
     | '/_owner/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
+    | '/cartao/como-foi.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
@@ -1291,6 +1303,7 @@ export interface RootRouteChildren {
   TraktRoute: typeof TraktRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
+  CartaoComoFoiDotjpgRoute: typeof CartaoComoFoiDotjpgRoute
   CartaoFinderDotjpgRoute: typeof CartaoFinderDotjpgRoute
   CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
@@ -1483,6 +1496,13 @@ declare module '@tanstack/react-router' {
       path: '/avisos/inscricao'
       fullPath: '/avisos/inscricao'
       preLoaderRoute: typeof AvisosInscricaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/como-foi.jpg': {
+      id: '/cartao/como-foi.jpg'
+      path: '/cartao/como-foi.jpg'
+      fullPath: '/cartao/como-foi.jpg'
+      preLoaderRoute: typeof CartaoComoFoiDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cartao/finder.jpg': {
@@ -2198,6 +2218,7 @@ const rootRouteChildren: RootRouteChildren = {
   TraktRoute: TraktRoute,
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
+  CartaoComoFoiDotjpgRoute: CartaoComoFoiDotjpgRoute,
   CartaoFinderDotjpgRoute: CartaoFinderDotjpgRoute,
   CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
