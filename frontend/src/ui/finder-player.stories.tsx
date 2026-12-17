@@ -5,6 +5,7 @@ import {
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
+  DelayStepper,
   type PanelGroup,
 } from './finder-player-panel'
 import { dark } from './ds/theme-decorators'
@@ -30,6 +31,7 @@ const player = {
   track: idle,
   save: idle,
   attach: () => undefined,
+  subtitleDelay: { value: 0, shift: idle },
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {
@@ -143,7 +145,12 @@ const frame = [
 export const Panel: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
-    <PlayerPanel title="Áudio e legendas" groups={tracks} onClose={choose} />
+    <PlayerPanel
+      title="Áudio e legendas"
+      groups={tracks}
+      onClose={choose}
+      footer={<DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />}
+    />
   ),
 }
 

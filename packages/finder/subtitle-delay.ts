@@ -1,0 +1,49 @@
+/** The subtitle delay (#1943): how much later than the file says the
+ * subtitles show, in ms, saved per file so every device shows the same. The
+ * Android player keeps the same steps and cap (TitlePlayback.kt). */
+
+/** One press of − or +. */
+export const DELAY_STEP = 100
+/** The most it moves either way. */
+export const MAX_DELAY = 10_000
+
+/** The delay after one step `by` (±1): within the cap. */
+export const steppedDelay = (delay: number, by: -1 | 1) =>
+  Math.max(-MAX_DELAY, Math.min(MAX_DELAY, delay + by * DELAY_STEP))
+
+/** "0,0 s", "+0,3 s", "−1,2 s", as the Android panel says it. */
+export function delayLabel(delay: number) {
+  const seconds = Math.abs(delay / 1000).toLocaleString('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })
+  return (delay > 0 ? '+' : delay < 0 ? '−' : '') + seconds + ' s'
+}
+
+/** Each moved cue's own times, as the file gave them. */
+const own = new WeakMap<
+  TextTrackCue,
+  { start: number; end: number; at: number }
+>()
+
+/** Moves every loaded cue of the element's subtitle tracks to `delay` from
+ * its own time: the file's own tracks and the server's alike, none before the
+ * film starts. Call it again when a track loads its cues; a cue already at
+ * `delay` stays. */
+export function applyDelay(tracks: TextTrackList, delay: number) {
+  for (const track of Array.from(tracks)) {
+    if (track.kind !== 'subtitles' && track.kind !== 'captions') continue
+    for (const cue of Array.from(track.cues ?? [])) {
+      const times = own.get(cue) ?? {
+        start: cue.startTime,
+        end: cue.endTime,
+        at: 0,
+      }
+      if (times.at === delay) continue
+      const shift = delay / 1000
+      cue.startTime = Math.max(0, times.start + shift)
+      cue.endTime = Math.max(0, times.end + shift)
+      own.set(cue, { ...times, at: delay })
+    }
+  }
+}

@@ -58,6 +58,8 @@ open class ViewingActivity : Activity() {
         /** The Real-Debrid link itself, when the engine relays it: what plays if the relay fails. */
         val direct: String? get() = data.optString("direct").takeIf { it.isNotBlank() }
         val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles"))
+        /** The file by its hash, with its saved subtitle delay (#1943); null when the hash was not read. */
+        val subtitleFile get() = SubtitleFile.of(data.optJSONObject("subtitleFile"))
     }
     /** The engine that plays torrents without debrid; none in a build without it. */
     internal open val torrentEngine: TorrentEngine? by lazy { TorrentEngine.of(this, LiveSocket.http) }
@@ -890,10 +892,11 @@ open class ViewingActivity : Activity() {
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, body, opened.getString("url"), language)
-                opened.put("subtitles", JSONArray(found.map {
+                opened.put("subtitles", JSONArray(found.subtitles.map {
                     JSONObject().put("url", it.url.removePrefix(ORIGIN)).put("language", it.language)
                         .put("match", it.origin.name.lowercase())
                 }))
+                found.file?.let { opened.put("subtitleFile", it.json()) }
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
@@ -902,6 +905,24 @@ open class ViewingActivity : Activity() {
             if (Looper.myLooper() == Looper.getMainLooper()) handOver.run() else main.post(handOver)
         }
     }
+
+    /**
+     * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
+     * order (#1943). A source whose hash was not read keeps the delay in play, unsaved.
+     */
+    private fun keepSubtitleDelay(playback: TitlePlayback, file: SubtitleFile?) {
+        val device = token
+        if (file != null) playback.subtitleDelayMs = file.delayMs
+        playback.delayChanged = if (file == null || device == null) null else { delay ->
+            delaySaver.execute { runCatching { saveSubtitleDelay(device, file.saving(delay)) } }
+        }
+    }
+
+    /** Saves a file's subtitle delay; one at a time, so the last step wins. */
+    internal open fun saveSubtitleDelay(device: String, body: JSONObject) {
+        requests.subtitles(device, body)
+    }
+    internal open val delaySaver: java.util.concurrent.Executor by lazy { Executors.newSingleThreadExecutor() }
 
     /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
     internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
@@ -1175,6 +1196,7 @@ open class ViewingActivity : Activity() {
                 }
             }
         })
+        keepSubtitleDelay(playback, source.subtitleFile)
         playback.open(media, source.url, source.subtitles)
         media.prepare()
     }

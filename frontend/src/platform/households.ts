@@ -5,6 +5,7 @@ import {
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
+import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
 import {
@@ -2131,28 +2132,27 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  return translatedSubtitles(engine, wanted, request.household)
+  return translatedSubtitles(engine, wanted, request.household, body)
 }
 
-/** The subtitles and, with the Casa's DeepL key, a translation (#1944). The
- * key is read only after the playback was allowed, and never sent back. */
+/** The subtitles and, with the Casa's DeepL key, a translation (#1944),
+ * the ones found by the title aligned, with the file's delay (#1943); with
+ * `delay` in the body, saves it instead. The key is read only after the
+ * playback was allowed, and never sent back. */
 async function translatedSubtitles(
   engine: Engine,
   wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
   household: string,
+  body: Record<string, unknown>,
 ) {
   const key = async () => {
     const read = await engine.run(householdDeeplKey(household))
     return read.exitCode === 0 ? read.output : null
   }
-  return response(
-    await subtitlesWithTranslation(
-      wanted.query,
-      wanted.language,
-      household,
-      key,
-    ),
+  const answer = await subtitleAnswer(wanted.query, body.delay, () =>
+    subtitlesWithTranslation(wanted.query, wanted.language, household, key),
   )
+  return answer ? response(answer) : invalid()
 }
 
 async function sharedSubtitles(
@@ -2162,7 +2162,7 @@ async function sharedSubtitles(
 ) {
   const wanted = subtitleQuery(body, film)
   if (!wanted) return invalid()
-  return translatedSubtitles(appEngine(), wanted, household)
+  return translatedSubtitles(appEngine(), wanted, household, body)
 }
 
 async function curatedPlayback(

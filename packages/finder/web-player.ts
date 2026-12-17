@@ -27,6 +27,8 @@ import {
   type ExternalSubtitle,
   type SubtitleCandidate,
 } from './subtitles'
+export { delayLabel } from './subtitle-delay'
+import { applyDelay, steppedDelay } from './subtitle-delay'
 
 type PlaybackProfile = Profile['playbackProfile']
 
@@ -207,7 +209,7 @@ export function addSubtitles(
 export async function externalSubtitles(
   props: FilmPlayerProps,
   source: Source,
-): Promise<ExternalSubtitle[]> {
+): Promise<FoundSubtitles> {
   const url = source.file ?? source.url
   const file = await (
     source.local && !source.file
@@ -219,11 +221,82 @@ export async function externalSubtitles(
       language: props.profile.subtitleLanguage,
       ...file,
     })
-    const data = (await response.json()) as { subtitles?: ExternalSubtitle[] }
-    return data.subtitles ?? []
+    const data = (await response.json()) as {
+      subtitles?: ExternalSubtitle[]
+      delay?: number
+    }
+    const subtitles = data.subtitles ?? []
+    return file && typeof data.delay === 'number'
+      ? { subtitles, subtitleFile: file, subtitleDelay: data.delay }
+      : { subtitles }
   } catch {
-    return []
+    return { subtitles: [] }
   }
+}
+
+type SubtitleFile = { hash: string; size: number }
+type FoundSubtitles = Pick<
+  Source,
+  'subtitles' | 'subtitleFile' | 'subtitleDelay'
+>
+
+/** Saves the subtitle delay of the file `source` plays, for every device
+ * that plays it (#1943); nothing without the file's hash. */
+export async function saveSubtitleDelay(
+  props: FilmPlayerProps,
+  source: Source,
+  delay: number,
+) {
+  if (!source.subtitleFile) return
+  await post(props, 'legendas', {
+    language: props.profile.subtitleLanguage,
+    ...source.subtitleFile,
+    delay,
+  }).catch(() => undefined)
+}
+
+/** The subtitle delay of what plays (#1943): the one saved for the file
+ * once the server says it, moved by the panel's − and +. Each press is saved
+ * for the file, in order, so the phone and the TV show the same; before the
+ * file is known the delay still moves, for this browser only. */
+function useSubtitleDelay(
+  props: FilmPlayerProps,
+  shown: Source | undefined,
+  video: HTMLVideoElement | null,
+) {
+  const file = shown?.subtitleFile
+  const key = file && `${file.hash}-${file.size}`
+  const [moved, setMoved] = useState<{ key?: string; delay: number }>()
+  const delay =
+    moved && moved.key === key
+      ? moved.delay
+      : (shown?.subtitleDelay ?? moved?.delay ?? 0)
+  useEffect(() => {
+    if (!video) return
+    const tracks = video.textTracks
+    const apply = () => applyDelay(tracks, delay)
+    apply()
+    // A track's cues arrive when it loads: its `<track>`'s load, which does
+    // not bubble, or as the browser adds and turns on tracks.
+    tracks.addEventListener('addtrack', apply)
+    tracks.addEventListener('change', apply)
+    video.addEventListener('load', apply, true)
+    return () => {
+      tracks.removeEventListener('addtrack', apply)
+      tracks.removeEventListener('change', apply)
+      video.removeEventListener('load', apply, true)
+    }
+  }, [video, delay])
+  const saving = useRef(Promise.resolve())
+  function shift(by: -1 | 1) {
+    const next = steppedDelay(delay, by)
+    setMoved({ key, delay: next })
+    if (!shown) return
+    saving.current = saving.current.then(() =>
+      saveSubtitleDelay(props, shown, next),
+    )
+  }
+  return { value: delay, shift }
 }
 
 /** The source's audio, when the server names one language only (a dual
@@ -305,6 +378,11 @@ export type Source = {
   audio?: string[]
   /** The external subtitles the server found for this file (#1942). */
   subtitles?: ExternalSubtitle[]
+  /** The file those subtitles are for, by its hash, when the browser read
+   * it: its subtitle delay is saved under it (#1943). */
+  subtitleFile?: SubtitleFile
+  /** The delay saved for that file, in ms. */
+  subtitleDelay?: number
   /** A container or audio a browser may not open (MKV, AC3, DTS: #1940):
    * `remux` plays it through the engine's HLS remux, `direct` tries it as it
    * is. Either falls back to the next source once on its own, then hands
@@ -645,8 +723,8 @@ function useSource(
     }
   }, [props.resumeNow])
   /** The server's subtitles for `shown`, while it is still the source. */
-  function found(shown: Source, subtitles: ExternalSubtitle[]) {
-    setSource((now) => (now === shown ? { ...shown, subtitles } : now))
+  function found(shown: Source, subtitles: FoundSubtitles) {
+    setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
   return { source, pending, failure, play, found }
 }
@@ -900,6 +978,7 @@ export function usePlayer(
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
+  const subtitleDelay = useSubtitleDelay(props, shown, video)
   useEffect(() => {
     selection.current.hint = audioHint(shown)
     if (!video || !shown) return
@@ -986,6 +1065,7 @@ export function usePlayer(
     track,
     save: pause,
     attach,
+    subtitleDelay,
   }
 }
 
