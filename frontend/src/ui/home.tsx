@@ -1445,13 +1445,15 @@ const OWN_SHOWS = 'Suas séries'
 function HomeShows({
   shows,
   showDone,
-  under = false,
+  unfinished = [],
 }: {
   shows: ShowsView | null
   showDone?: ShowDone
-  /** Under the Finder's Continuar assistindo, with a name of its own. */
-  under?: boolean
+  /** With the Finder's Continuar assistindo above, the list takes a name
+   * of its own. */
+  unfinished?: HomeProps['unfinished']
 }) {
+  const under = homeRows({ shelves: [], unfinished }).length > 0
   if (!shows || (shows.watching.length === 0 && !showDone)) return null
   return (
     <Suspense fallback={null}>
@@ -1508,11 +1510,7 @@ export function Home({
   const setup = home.setup
   const continuing = <ContinueWatching unfinished={unfinished} />
   const showRow = (
-    <HomeShows
-      shows={shows}
-      showDone={showDone}
-      under={homeRows({ shelves: [], unfinished }).length > 0}
-    />
+    <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
   )
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
