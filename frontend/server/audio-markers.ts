@@ -63,6 +63,18 @@ const clip = (r: Range, length: number): Range => ({
 
 /** The shifts (b − a) with the most points of A's range found exactly in
  * B's range. */
+/** Where each point of B's range is, by its value (64 places at most). */
+function places(b: Uint32Array, br: Range) {
+  const where = new Map<number, number[]>()
+  for (let j = br.from; j < br.to; j++) {
+    const list = b[j] ? where.get(b[j]) : undefined
+    if (!list) {
+      if (b[j]) where.set(b[j], [j])
+    } else if (list.length < 64) list.push(j)
+  }
+  return where
+}
+
 function shifts(
   a: Uint32Array,
   ar: Range,
@@ -70,23 +82,11 @@ function shifts(
   br: Range,
   count: number,
 ) {
-  const where = new Map<number, number[]>()
-  for (let j = br.from; j < br.to; j++) {
-    const v = b[j]
-    if (!v) continue
-    const list = where.get(v)
-    if (!list) where.set(v, [j])
-    else if (list.length < 64) list.push(j)
-  }
+  const where = places(b, br)
   const votes = new Map<number, number>()
-  for (let i = ar.from; i < ar.to; i++) {
-    const v = a[i]
-    if (!v) continue
-    for (const j of where.get(v) ?? []) {
-      const s = j - i
-      votes.set(s, (votes.get(s) ?? 0) + 1)
-    }
-  }
+  for (let i = ar.from; i < ar.to; i++)
+    for (const j of where.get(a[i]) ?? [])
+      votes.set(j - i, (votes.get(j - i) ?? 0) + 1)
   return [...votes]
     .filter(([, n]) => n >= 3)
     .sort((x, y) => y[1] - x[1] || x[0] - y[0])
@@ -191,6 +191,41 @@ function credits(f: Fingerprint, others: Fingerprint[]) {
   return { from: best, to: f.points.length }
 }
 
+const overlaps = (r: Range, other: Range | undefined) =>
+  other !== undefined && r.from < other.to && r.to > other.from
+
+/** The clips of F's first `reach` points found in the body of an earlier
+ * episode: not in its intro nor its credits. */
+function quotes(
+  f: Fingerprint,
+  reach: number,
+  earlier: Fingerprint[],
+  known: Map<string, { intro?: Range; credits?: Range }>,
+) {
+  return earlier.flatMap((g) => {
+    const own = known.get(g.file)
+    return commonRuns(
+      f.points,
+      { from: 0, to: reach },
+      g.points,
+      { from: 0, to: g.points.length },
+      RECAP_MIN,
+      RECAP_SHIFTS,
+    )
+      .filter(
+        (run) => !overlaps(run.b, own?.intro) && !overlaps(run.b, own?.credits),
+      )
+      .map((run) => run.a)
+  })
+}
+
+/** How much of the span the clips cover, in seconds. */
+function covered(clips: Range[], span: Range) {
+  const heard = new Uint8Array(span.to - span.from)
+  for (const c of clips) heard.fill(1, c.from - span.from, c.to - span.from)
+  return seconds(heard.reduce((n, x) => n + x, 0))
+}
+
 /** The recap: the start of the episode (before its intro, or the first
  * minutes) made of clips of earlier episodes' bodies. */
 function recap(
@@ -199,33 +234,15 @@ function recap(
   known: Map<string, { intro?: Range; credits?: Range }>,
   before: Range | undefined,
 ) {
-  const reach = before
-    ? before.from
-    : Math.min(points(RECAP_REACH), f.points.length)
+  const reach = before?.from ?? Math.min(points(RECAP_REACH), f.points.length)
   if (reach < points(RECAP_TOTAL)) return
-  const clips: Range[] = []
-  for (const g of earlier) {
-    const own = known.get(g.file)
-    for (const run of commonRuns(
-      f.points,
-      { from: 0, to: reach },
-      g.points,
-      { from: 0, to: g.points.length },
-      RECAP_MIN,
-      RECAP_SHIFTS,
-    )) {
-      const inside = (r?: Range) =>
-        r !== undefined && run.b.from < r.to && run.b.to > r.from
-      if (!inside(own?.intro) && !inside(own?.credits)) clips.push(run.a)
-    }
-  }
+  const clips = quotes(f, reach, earlier, known)
   if (!clips.length) return
-  const from = Math.min(...clips.map((c) => c.from))
-  const to = Math.max(...clips.map((c) => c.to))
-  const heard = new Uint8Array(to - from)
-  for (const c of clips) heard.fill(1, c.from - from, c.to - from)
-  if (seconds(heard.reduce((n, x) => n + x, 0)) < RECAP_TOTAL) return
-  return { from, to: before ? Math.min(to, before.from) : to }
+  const span = {
+    from: Math.min(...clips.map((c) => c.from)),
+    to: Math.min(reach, Math.max(...clips.map((c) => c.to))),
+  }
+  return covered(clips, span) >= RECAP_TOTAL ? span : undefined
 }
 
 /** Where B's point for A's point `at` is: the shift of the best alignment of
@@ -276,24 +293,31 @@ export function seasonMarkers(files: Fingerprint[]) {
     own.recap = recap(f, earlier, found, own.intro)
   }
   const markers = new Map<string, EpisodeMarkers>()
-  for (const f of files) {
-    const own = found.get(f.file)!
-    const m: EpisodeMarkers = {}
-    if (own.recap) m.recap = marker(own.recap)
-    if (own.intro) m.intro = marker(own.intro)
-    if (own.credits) m.credits = marker(own.credits)
-    markers.set(f.file, m)
-  }
-  for (const f of files) {
-    const m = markers.get(f.file)!
-    for (const g of files) {
-      if (g.file === f.file || g.episode !== f.episode) continue
-      const theirs = found.get(g.file)!
-      const missing: EpisodeMarkers = {}
-      for (const kind of ['recap', 'intro', 'credits'] as const)
-        if (!m[kind] && theirs[kind]) missing[kind] = marker(theirs[kind])
-      Object.assign(m, carryMarkers(g, missing, f))
-    }
-  }
+  for (const f of files) markers.set(f.file, asMarkers(found.get(f.file)!))
+  for (const f of files)
+    for (const g of files)
+      if (g.file !== f.file && g.episode === f.episode)
+        carryMissing(g, found.get(g.file)!, f, markers.get(f.file)!)
   return new Map([...markers].filter(([, m]) => Object.keys(m).length))
+}
+
+const KINDS = ['recap', 'intro', 'credits'] as const
+
+function asMarkers(found: Partial<Record<(typeof KINDS)[number], Range>>) {
+  const m: EpisodeMarkers = {}
+  for (const kind of KINDS) if (found[kind]) m[kind] = marker(found[kind])
+  return m
+}
+
+/** Gives F the markers it lacks that G, another release, found. */
+function carryMissing(
+  g: Fingerprint,
+  theirs: Partial<Record<(typeof KINDS)[number], Range>>,
+  f: Fingerprint,
+  m: EpisodeMarkers,
+) {
+  const missing = asMarkers(
+    Object.fromEntries(KINDS.filter((k) => !m[k]).map((k) => [k, theirs[k]])),
+  )
+  Object.assign(m, carryMarkers(g, missing, f))
 }

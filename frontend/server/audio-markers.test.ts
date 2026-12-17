@@ -15,17 +15,18 @@ test('after two episodes of a season, each gets its intro and its credits', () =
     file('a/2', 2, episode(40)),
   ])
 
-  const one = found.get('a/1')
-  expect(one?.intro?.start).toBeCloseTo(120, -0.5)
-  expect(one?.intro?.end).toBeCloseTo(170, -0.5)
-  expect(one?.credits?.start).toBeCloseTo(170 + 20 * 60, -0.5)
-  expect(one?.credits?.end).toBeCloseTo(170 + 20 * 60 + 70, -0.5)
-  const two = found.get('a/2')
-  expect(two?.intro?.start).toBeCloseTo(40, -0.5)
-  expect(two?.intro?.end).toBeCloseTo(90, -0.5)
-  expect(two?.credits?.start).toBeCloseTo(90 + 20 * 60, -0.5)
-  expect(one?.recap).toBeUndefined()
-  expect(two?.recap).toBeUndefined()
+  const around = (start: number, end: number) => ({
+    start: expect.closeTo(start, -0.5),
+    end: expect.closeTo(end, -0.5),
+  })
+  expect(found.get('a/1')).toEqual({
+    intro: around(120, 170),
+    credits: around(170 + 20 * 60, 170 + 20 * 60 + 70),
+  })
+  expect(found.get('a/2')).toEqual({
+    intro: around(40, 90),
+    credits: around(90 + 20 * 60, 90 + 20 * 60 + 70),
+  })
 })
 
 test('an episode alone in its season has no markers', () => {
