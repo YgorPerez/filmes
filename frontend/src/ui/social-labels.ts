@@ -44,6 +44,11 @@ export const QUICK_REACTION = {
   /** The way out of an expired link (#1239): the home, or the login. */
   expiredHome: 'Abrir o Finder',
   noFilm: 'Ainda não sabemos o que vocês viram',
+  /** The link's preview in a chat (#1998): the film, never her name. */
+  preview: {
+    title: (film: string) => `Como foi ${film}?`,
+    description: 'Dá a nota em 1 toque',
+  },
   noFilmLead: 'Volte quando alguém contar como foi a Sessão.',
   /** The way back to the Link da Sessão, while it is open (#939). */
   toLink: 'Ver os filmes da Sessão',

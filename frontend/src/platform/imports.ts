@@ -1584,6 +1584,17 @@ export const appQuickReactionLink = (session: string, person: string) => {
   )
 }
 
+/** The film of a Como foi card (#1998): the Catálogo's title and poster
+ * of `film`, as the page names it; null for a film the Catálogo does not
+ * have (the card route's 404). Catálogo data alone, read with no Conta:
+ * the card's address carries no key, and anyone may draw it. */
+export async function appQuickReactionCardFilm(
+  film: string,
+): Promise<{ id: string; title: string; poster: string | null } | null> {
+  const card = (await cardsById(appEngine(), [film])).get(film)
+  return card ? { id: film, title: card.title, poster: card.poster } : null
+}
+
 /** Como foi's Trazer gosto check, for the app. */
 export const appQuickReactionTaste = (search: QuickReactionSearch) =>
   quickReactionTaste(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)

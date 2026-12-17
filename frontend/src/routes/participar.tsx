@@ -21,6 +21,8 @@ import {
 import { SiteFooter } from '#/ui/feed'
 import { BrandBar } from '#/ui/outside-shell'
 import { PARTICIPATION } from '#/ui/billboard-lines'
+import { linkPreview } from '#/ui/link-preview'
+import { previewHead } from '#/ui/route-head'
 
 /** How long a read of the link serves the next preload or tap. */
 const SHARED_MS = 5_000
@@ -42,7 +44,7 @@ export const Route = createFileRoute('/participar')({
   // (#1041). A post through `useMutationSubmit` marks it stale.
   beforeLoad: async ({ search, location, context: { queryClient } }) => {
     const asked = askedLinkPage(location.pathname)
-    const { link, closed } = await queryClient.fetchQuery({
+    const { link, closed, card } = await queryClient.fetchQuery({
       queryKey: ['participar', search],
       queryFn: () => readSessionLink({ data: search }),
       staleTime: SHARED_MS,
@@ -50,50 +52,69 @@ export const Route = createFileRoute('/participar')({
     return {
       participation: link,
       closed,
+      card,
       home: sessionLinkHome(search),
       asked,
       // No link at all: the page is "Tenho um código" (#646).
       typing: !search.sessao,
     }
   },
-  // The link's preview in a chat: who calls and with whom. `covers`: no
-  // child page shows (no Presente chosen, or the link is closed or
-  // broken), so this page's title is the tab's (pass 4 F7).
-  loader: ({ context: { participation, closed, typing } }) => ({
-    covers: !participation?.selected,
-    title: participation?.selected
-      ? PARTICIPATION.films
-      : typing
-        ? JOIN_CODE.title
-        : participation
-          ? PARTICIPATION.pick
-          : closed === 'deleted'
-            ? PARTICIPATION.unavailable.deleted
-            : closed
-              ? PARTICIPATION.unavailable.closed
-              : PARTICIPATION.unavailable.broken,
-    preview: participation
-      ? PARTICIPATION.preview(
-          participation.owner,
-          participation.attendees.map((p) => p.name),
-        )
-      : null,
+  // `covers`: no child page shows (no Presente chosen, or the link is
+  // closed or broken), so this page's title is the tab's (pass 4 F7).
+  loader: ({ context }) => ({
+    covers: !context.participation?.selected,
+    title: linkTitle(context),
+    meta: linkMeta(context),
   }),
-  head: ({ loaderData }) => ({
-    meta: loaderData?.preview
-      ? [
-          { property: 'og:title', content: loaderData.preview.title },
-          {
-            property: 'og:description',
-            content: loaderData.preview.description,
-          },
-          { name: 'description', content: loaderData.preview.description },
-        ]
-      : [],
-  }),
+  // The link's preview in a chat, built in the loader (#1995).
+  head: previewHead,
   headers: () => sessionLinkHeaders,
   component: SessionLinkRoute,
 })
+
+type LinkContext = {
+  participation: Awaited<ReturnType<typeof readSessionLink>>['link']
+  closed: Awaited<ReturnType<typeof readSessionLink>>['closed']
+  card: Awaited<ReturnType<typeof readSessionLink>>['card']
+  typing: boolean
+  origin: string
+}
+
+/** The page's title: what the link opened, or why it no longer opens. */
+function linkTitle({ participation, closed, typing }: LinkContext) {
+  if (participation?.selected) return PARTICIPATION.films
+  if (typing) return JOIN_CODE.title
+  if (participation) return PARTICIPATION.pick
+  if (closed === 'deleted') return PARTICIPATION.unavailable.deleted
+  return closed
+    ? PARTICIPATION.unavailable.closed
+    : PARTICIPATION.unavailable.broken
+}
+
+/** The link's preview in a chat: who calls and with whom, with tonight's
+ * posters (#1997); without a Sessão, "Tem um código de Sessão?" on the
+ * default card (#1998). Never the link's key in the tags: `og:url` is the
+ * page without it, and the card's address carries a key that opens only
+ * the card. */
+function linkMeta({ participation, typing, card, origin }: LinkContext) {
+  const preview = participation
+    ? PARTICIPATION.preview(
+        participation.owner,
+        participation.attendees.map((p) => p.name),
+      )
+    : typing
+      ? JOIN_CODE.preview
+      : null
+  return preview
+    ? linkPreview({
+        origin,
+        path: '/participar',
+        title: preview.title,
+        description: preview.description,
+        ...(card && { card }),
+      })
+    : []
+}
 
 function SessionLinkRoute() {
   const { participation, closed, asked, typing } = Route.useRouteContext()

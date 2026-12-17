@@ -31,6 +31,10 @@ import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
+import { Route as CartaoComoFoiDotjpgRouteImport } from './routes/cartao/como-foi[.]jpg'
+import { Route as CartaoFinderDotjpgRouteImport } from './routes/cartao/finder[.]jpg'
+import { Route as CartaoHistoricoDotjpgRouteImport } from './routes/cartao/historico[.]jpg'
+import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdListaDotcsvRouteImport } from './routes/exportar/letterboxd-lista[.]csv'
@@ -75,6 +79,10 @@ import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/no
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiLegendasFileRouteImport } from './routes/api/legendas/$file'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
+import { Route as CartaoFilmeChar123idChar125DotjpgRouteImport } from './routes/cartao/filme/{$id}[.]jpg'
+import { Route as CartaoNomeChar123idChar125DotjpgRouteImport } from './routes/cartao/nome/{$id}[.]jpg'
+import { Route as CartaoPerfilChar123handleChar125DotjpgRouteImport } from './routes/cartao/perfil/{$handle}[.]jpg'
+import { Route as CartaoSerieChar123idChar125DotjpgRouteImport } from './routes/cartao/serie/{$id}[.]jpg'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FilmeIdIndexRouteImport } from './routes/filme/$id/index'
 import { Route as FilmeIdListasRouteImport } from './routes/filme/$id/listas'
@@ -97,6 +105,7 @@ import { Route as OwnerPessoasPessoaLevarRouteImport } from './routes/_owner/pes
 import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/sessoes/$sessao/index'
 import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/sessoes/$sessao/contar'
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
+import { Route as CartaoListaHandleChar123idChar125DotjpgRouteImport } from './routes/cartao/lista/$handle/{$id}[.]jpg'
 import { Route as ComoFoiSessaoPessoaIndexRouteImport } from './routes/como-foi/$sessao/$pessoa/index'
 import { Route as UHandleDiarioIdRouteImport } from './routes/u/$handle/diario/$id'
 import { Route as UHandleHistoricoIdRouteImport } from './routes/u/$handle/historico/$id'
@@ -216,6 +225,26 @@ const AvisosChaveRoute = AvisosChaveRouteImport.update({
 const AvisosInscricaoRoute = AvisosInscricaoRouteImport.update({
   id: '/avisos/inscricao',
   path: '/avisos/inscricao',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoComoFoiDotjpgRoute = CartaoComoFoiDotjpgRouteImport.update({
+  id: '/cartao/como-foi.jpg',
+  path: '/cartao/como-foi.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
+  id: '/cartao/finder.jpg',
+  path: '/cartao/finder.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoHistoricoDotjpgRoute = CartaoHistoricoDotjpgRouteImport.update({
+  id: '/cartao/historico.jpg',
+  path: '/cartao/historico.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoSessaoDotjpgRoute = CartaoSessaoDotjpgRouteImport.update({
+  id: '/cartao/sessao.jpg',
+  path: '/cartao/sessao.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
@@ -443,6 +472,30 @@ const ApiTvActionRoute = ApiTvActionRouteImport.update({
   path: '/api/tv/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CartaoFilmeChar123idChar125DotjpgRoute =
+  CartaoFilmeChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/filme/{$id}.jpg',
+    path: '/cartao/filme/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CartaoNomeChar123idChar125DotjpgRoute =
+  CartaoNomeChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/nome/{$id}.jpg',
+    path: '/cartao/nome/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CartaoPerfilChar123handleChar125DotjpgRoute =
+  CartaoPerfilChar123handleChar125DotjpgRouteImport.update({
+    id: '/cartao/perfil/{$handle}.jpg',
+    path: '/cartao/perfil/{$handle}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CartaoSerieChar123idChar125DotjpgRoute =
+  CartaoSerieChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/serie/{$id}.jpg',
+    path: '/cartao/serie/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const FeedbackSessaoIndexRoute = FeedbackSessaoIndexRouteImport.update({
   id: '/feedback/$sessao/',
   path: '/feedback/$sessao/',
@@ -560,6 +613,12 @@ const OwnerSessoesSessaoPedidoRoute =
     path: '/sessoes/$sessao/pedido',
     getParentRoute: () => OwnerRoute,
   } as any)
+const CartaoListaHandleChar123idChar125DotjpgRoute =
+  CartaoListaHandleChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/lista/$handle/{$id}.jpg',
+    path: '/cartao/lista/$handle/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ComoFoiSessaoPessoaIndexRoute =
   ComoFoiSessaoPessoaIndexRouteImport.update({
     id: '/como-foi/$sessao/$pessoa/',
@@ -645,6 +704,10 @@ export interface FileRoutesByFullPath {
   '/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -679,6 +742,10 @@ export interface FileRoutesByFullPath {
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
+  '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -708,6 +775,7 @@ export interface FileRoutesByFullPath {
   '/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
@@ -743,6 +811,10 @@ export interface FileRoutesByTo {
   '/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -778,6 +850,10 @@ export interface FileRoutesByTo {
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
+  '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -807,6 +883,7 @@ export interface FileRoutesByTo {
   '/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
@@ -845,6 +922,10 @@ export interface FileRoutesById {
   '/_owner/voce': typeof OwnerVoceRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -880,6 +961,10 @@ export interface FileRoutesById {
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
+  '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id_/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -909,6 +994,7 @@ export interface FileRoutesById {
   '/_owner/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/_owner/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/_owner/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
+  '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
@@ -948,6 +1034,10 @@ export interface FileRouteTypes {
     | '/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
+    | '/cartao/como-foi.jpg'
+    | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
+    | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -982,6 +1072,10 @@ export interface FileRouteTypes {
     | '/api/casa/$action'
     | '/api/legendas/$file'
     | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
+    | '/cartao/perfil/{$handle}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
     | '/u/$handle/estatisticas'
@@ -1011,6 +1105,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/levar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
+    | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
     | '/u/$handle/historico/$id'
     | '/u/$handle/lista/$id'
@@ -1046,6 +1141,10 @@ export interface FileRouteTypes {
     | '/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
+    | '/cartao/como-foi.jpg'
+    | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
+    | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -1081,6 +1180,10 @@ export interface FileRouteTypes {
     | '/api/casa/$action'
     | '/api/legendas/$file'
     | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
+    | '/cartao/perfil/{$handle}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
     | '/u/$handle/estatisticas'
@@ -1110,6 +1213,7 @@ export interface FileRouteTypes {
     | '/pessoas/$pessoa/levar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
+    | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
     | '/u/$handle/historico/$id'
     | '/u/$handle/lista/$id'
@@ -1147,6 +1251,10 @@ export interface FileRouteTypes {
     | '/_owner/voce'
     | '/avisos/chave'
     | '/avisos/inscricao'
+    | '/cartao/como-foi.jpg'
+    | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
+    | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -1182,6 +1290,10 @@ export interface FileRouteTypes {
     | '/api/casa/$action'
     | '/api/legendas/$file'
     | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
+    | '/cartao/perfil/{$handle}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id_/listas'
     | '/u/$handle/estatisticas'
@@ -1211,6 +1323,7 @@ export interface FileRouteTypes {
     | '/_owner/pessoas/$pessoa/levar'
     | '/_owner/sessoes/$sessao/contar'
     | '/_owner/sessoes/$sessao/pedido'
+    | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
     | '/u/$handle/historico/$id'
     | '/u/$handle/lista/$id'
@@ -1240,6 +1353,10 @@ export interface RootRouteChildren {
   TraktRoute: typeof TraktRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
+  CartaoComoFoiDotjpgRoute: typeof CartaoComoFoiDotjpgRoute
+  CartaoFinderDotjpgRoute: typeof CartaoFinderDotjpgRoute
+  CartaoHistoricoDotjpgRoute: typeof CartaoHistoricoDotjpgRoute
+  CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
   ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -1255,6 +1372,10 @@ export interface RootRouteChildren {
   ApiCasaActionRoute: typeof ApiCasaActionRoute
   ApiLegendasFileRoute: typeof ApiLegendasFileRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
+  CartaoFilmeChar123idChar125DotjpgRoute: typeof CartaoFilmeChar123idChar125DotjpgRoute
+  CartaoNomeChar123idChar125DotjpgRoute: typeof CartaoNomeChar123idChar125DotjpgRoute
+  CartaoPerfilChar123handleChar125DotjpgRoute: typeof CartaoPerfilChar123handleChar125DotjpgRoute
+  CartaoSerieChar123idChar125DotjpgRoute: typeof CartaoSerieChar123idChar125DotjpgRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
   SerieIdListasRoute: typeof SerieIdListasRoute
   UHandleEstatisticasRoute: typeof UHandleEstatisticasRoute
@@ -1264,6 +1385,7 @@ export interface RootRouteChildren {
   FilmeIdIndexRoute: typeof FilmeIdIndexRoute
   ImportarPessoaIndexRoute: typeof ImportarPessoaIndexRoute
   UHandleIndexRoute: typeof UHandleIndexRoute
+  CartaoListaHandleChar123idChar125DotjpgRoute: typeof CartaoListaHandleChar123idChar125DotjpgRoute
   UHandleDiarioIdRoute: typeof UHandleDiarioIdRoute
   UHandleHistoricoIdRoute: typeof UHandleHistoricoIdRoute
   UHandleListaIdRoute: typeof UHandleListaIdRoute
@@ -1428,6 +1550,34 @@ declare module '@tanstack/react-router' {
       path: '/avisos/inscricao'
       fullPath: '/avisos/inscricao'
       preLoaderRoute: typeof AvisosInscricaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/como-foi.jpg': {
+      id: '/cartao/como-foi.jpg'
+      path: '/cartao/como-foi.jpg'
+      fullPath: '/cartao/como-foi.jpg'
+      preLoaderRoute: typeof CartaoComoFoiDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/finder.jpg': {
+      id: '/cartao/finder.jpg'
+      path: '/cartao/finder.jpg'
+      fullPath: '/cartao/finder.jpg'
+      preLoaderRoute: typeof CartaoFinderDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/historico.jpg': {
+      id: '/cartao/historico.jpg'
+      path: '/cartao/historico.jpg'
+      fullPath: '/cartao/historico.jpg'
+      preLoaderRoute: typeof CartaoHistoricoDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/sessao.jpg': {
+      id: '/cartao/sessao.jpg'
+      path: '/cartao/sessao.jpg'
+      fullPath: '/cartao/sessao.jpg'
+      preLoaderRoute: typeof CartaoSessaoDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exportar/': {
@@ -1738,6 +1888,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTvActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cartao/filme/{$id}.jpg': {
+      id: '/cartao/filme/{$id}.jpg'
+      path: '/cartao/filme/{$id}.jpg'
+      fullPath: '/cartao/filme/{$id}.jpg'
+      preLoaderRoute: typeof CartaoFilmeChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/nome/{$id}.jpg': {
+      id: '/cartao/nome/{$id}.jpg'
+      path: '/cartao/nome/{$id}.jpg'
+      fullPath: '/cartao/nome/{$id}.jpg'
+      preLoaderRoute: typeof CartaoNomeChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/perfil/{$handle}.jpg': {
+      id: '/cartao/perfil/{$handle}.jpg'
+      path: '/cartao/perfil/{$handle}.jpg'
+      fullPath: '/cartao/perfil/{$handle}.jpg'
+      preLoaderRoute: typeof CartaoPerfilChar123handleChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/serie/{$id}.jpg': {
+      id: '/cartao/serie/{$id}.jpg'
+      path: '/cartao/serie/{$id}.jpg'
+      fullPath: '/cartao/serie/{$id}.jpg'
+      preLoaderRoute: typeof CartaoSerieChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/feedback/$sessao/': {
       id: '/feedback/$sessao/'
       path: '/feedback/$sessao'
@@ -1891,6 +2069,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sessoes/$sessao/pedido'
       preLoaderRoute: typeof OwnerSessoesSessaoPedidoRouteImport
       parentRoute: typeof OwnerRoute
+    }
+    '/cartao/lista/$handle/{$id}.jpg': {
+      id: '/cartao/lista/$handle/{$id}.jpg'
+      path: '/cartao/lista/$handle/{$id}.jpg'
+      fullPath: '/cartao/lista/$handle/{$id}.jpg'
+      preLoaderRoute: typeof CartaoListaHandleChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/como-foi/$sessao/$pessoa/': {
       id: '/como-foi/$sessao/$pessoa/'
@@ -2115,6 +2300,10 @@ const rootRouteChildren: RootRouteChildren = {
   TraktRoute: TraktRoute,
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
+  CartaoComoFoiDotjpgRoute: CartaoComoFoiDotjpgRoute,
+  CartaoFinderDotjpgRoute: CartaoFinderDotjpgRoute,
+  CartaoHistoricoDotjpgRoute: CartaoHistoricoDotjpgRoute,
+  CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
   ExportarLetterboxdWatchlistDotcsvRoute:
@@ -2131,6 +2320,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCasaActionRoute: ApiCasaActionRoute,
   ApiLegendasFileRoute: ApiLegendasFileRoute,
   ApiTvActionRoute: ApiTvActionRoute,
+  CartaoFilmeChar123idChar125DotjpgRoute:
+    CartaoFilmeChar123idChar125DotjpgRoute,
+  CartaoNomeChar123idChar125DotjpgRoute: CartaoNomeChar123idChar125DotjpgRoute,
+  CartaoPerfilChar123handleChar125DotjpgRoute:
+    CartaoPerfilChar123handleChar125DotjpgRoute,
+  CartaoSerieChar123idChar125DotjpgRoute:
+    CartaoSerieChar123idChar125DotjpgRoute,
   FilmeIdListasRoute: FilmeIdListasRoute,
   SerieIdListasRoute: SerieIdListasRoute,
   UHandleEstatisticasRoute: UHandleEstatisticasRoute,
@@ -2140,6 +2336,8 @@ const rootRouteChildren: RootRouteChildren = {
   FilmeIdIndexRoute: FilmeIdIndexRoute,
   ImportarPessoaIndexRoute: ImportarPessoaIndexRoute,
   UHandleIndexRoute: UHandleIndexRoute,
+  CartaoListaHandleChar123idChar125DotjpgRoute:
+    CartaoListaHandleChar123idChar125DotjpgRoute,
   UHandleDiarioIdRoute: UHandleDiarioIdRoute,
   UHandleHistoricoIdRoute: UHandleHistoricoIdRoute,
   UHandleListaIdRoute: UHandleListaIdRoute,

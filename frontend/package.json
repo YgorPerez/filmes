@@ -26,6 +26,7 @@
     "@filmes/engine": "workspace:*",
     "@filmes/finder": "workspace:*",
     "@filmes/mcp-server": "workspace:*",
+    "@jsquash/jpeg": "1.6.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@resvg/resvg-wasm": "catalog:",
     "@tanstack/react-query": "catalog:",

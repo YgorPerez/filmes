@@ -8,6 +8,8 @@ import {
 import { signInPath, titlePath } from '#/content/paths'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
+import { linkPreview } from '#/ui/link-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // A film's page (#472), by its IMDb id, with "Amigos que viram" (#600)
 // and Onde assistir (#990); while it loads, its skeleton.
@@ -22,7 +24,7 @@ export const Route = createFileRoute('/filme/$id/')({
   // What the last action did (#473), or why not.
   validateSearch: filmSearch,
   loader: async ({ params, context: { owner, queryClient } }) => {
-    const [{ page, friends, providers, social }, [alert, origin]] =
+    const [{ page, friends, providers, social, preview }, [alert, origin]] =
       await Promise.all([
         readTitleBundle({ data: { id: params.id, includeFriends: true } }),
         readTitleFrame(owner, queryClient),
@@ -30,9 +32,24 @@ export const Route = createFileRoute('/filme/$id/')({
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'show')
       throw redirect({ href: titlePath(page.id, 'show'), statusCode: 301 })
-    return { page, friends, providers, social, alert, origin }
+    return {
+      page,
+      friends,
+      providers,
+      social,
+      alert,
+      origin,
+      meta: preview
+        ? linkPreview({
+            origin,
+            path: titlePath(params.id, 'film'),
+            ...preview,
+          })
+        : [],
+    }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  // Its link preview (#1995), built in the loader.
+  head: noindexPreviewHead,
   headers: () => TITLE_HEADERS,
   pendingComponent: FilmPending,
   notFoundComponent: FilmNotFound,

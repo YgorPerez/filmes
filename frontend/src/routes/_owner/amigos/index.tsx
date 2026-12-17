@@ -7,6 +7,7 @@ import { ProfileSearch } from '#/ui/feed'
 import { WRITEUPS } from '#/ui/social-labels'
 import { loadFeed, useFeedPages, useWriteupsPages } from '#/ui/social-queries'
 import { FriendsLanding } from '#/ui/feed'
+import { noindexHead } from '#/ui/route-head'
 
 // Amigos (#987) opens on the Feed (#1456, #1976): Seguindo, the Feed, and
 // Resenhas (`?aba=resenhas`, #1680), under the search for a Perfil to
@@ -28,7 +29,7 @@ export const Route = createFileRoute('/_owner/amigos/')({
   }),
   loader: ({ context, deps }) =>
     loadFeed(context.queryClient, deps.pessoa, deps.tab === 'resenhas'),
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  head: noindexHead,
   component: FriendsRoute,
   pendingComponent: pendingShape('list'),
 })

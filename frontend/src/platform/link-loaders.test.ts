@@ -12,6 +12,8 @@ import { Route as Vote } from '#/routes/participar/votar'
 import { JOIN_CODE } from '#/ui/import-status'
 import { QUICK_REACTION } from '#/ui/social-labels'
 import { PARTICIPATION } from '#/ui/billboard-lines'
+import { cardVersion } from '#/ui/link-preview'
+import { quickReactionCard } from '#/ui/quick-reaction-preview'
 
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,
@@ -52,11 +54,24 @@ const VIEW = {
 
 describe('the link’s page', () => {
   const titleOf = (context: object) =>
-    option(Participate, 'loader')({ context }) as {
+    option(
+      Participate,
+      'loader',
+    )({ context: { origin: 'https://f.example', ...context } }) as {
       covers: boolean
       title: string
-      preview: { title: string; description: string } | null
+      meta: { property?: string; content?: string }[]
     }
+  /** The page's tags, as the loader built them and `head` writes them. */
+  const headOf = (context: object) =>
+    (
+      option(Participate, 'head')({ loaderData: titleOf(context) }) as {
+        meta: { property?: string; content?: string }[]
+      }
+    ).meta
+  const tagOf =
+    (meta: { property?: string; content?: string }[]) => (key: string) =>
+      meta.find((m) => m.property === key)?.content
 
   it('reads the link before the page, and knows a page with no link at all', async () => {
     answers.link = { link: VIEW, closed: null }
@@ -84,13 +99,21 @@ describe('the link’s page', () => {
     const picker = titleOf({ participation: VIEW, closed: null, typing: false })
     expect(picker.title).toBe(PARTICIPATION.pick)
     expect(picker.covers).toBe(true)
-    expect(picker.preview).toEqual(
-      PARTICIPATION.preview('Bruno', ['Bruno', 'Iara']),
-    )
-    const head = option(Participate, 'head')({ loaderData: picker }) as {
-      meta: object[]
+    const card = {
+      path: '/cartao/sessao.jpg?sessao=s1&chave=c',
+      shows: { revision: 1, owner: 'Bruno', films: [] },
     }
-    expect(head.meta).toHaveLength(3)
+    const tag = tagOf(
+      headOf({ participation: VIEW, closed: null, typing: false, card }),
+    )
+    const preview = PARTICIPATION.preview('Bruno', ['Bruno', 'Iara'])
+    expect(tag('og:title')).toBe(preview.title)
+    expect(tag('og:description')).toBe(preview.description)
+    // The card's own key, never the link's: `og:url` is the bare page.
+    expect(tag('og:url')).toBe('https://f.example/participar')
+    expect(tag('og:image')).toBe(
+      `https://f.example${card.path}&v=${cardVersion(card.shows)}`,
+    )
 
     const chosen = titleOf({
       participation: { ...VIEW, selected: { person: 'iara' } },
@@ -110,13 +133,21 @@ describe('the link’s page', () => {
     expect(titled('deleted')).toBe(PARTICIPATION.unavailable.deleted)
     expect(titled({ film: 'Cais 3' })).toBe(PARTICIPATION.unavailable.closed)
     expect(titled(null)).toBe(PARTICIPATION.unavailable.broken)
-    const head = option(
-      Participate,
-      'head',
-    )({
-      loaderData: titleOf({ participation: null, closed: null, typing: false }),
-    }) as { meta: object[] }
-    expect(head.meta).toEqual([])
+    expect(
+      headOf({ participation: null, closed: null, typing: false }),
+    ).toEqual([])
+  })
+
+  it('previews "Tem um código de Sessão?" without a Sessão, on the default card', () => {
+    const tag = tagOf(
+      headOf({ participation: null, closed: null, typing: true }),
+    )
+    expect(tag('og:title')).toBe(JOIN_CODE.preview.title)
+    expect(tag('og:description')).toBe(JOIN_CODE.preview.description)
+    expect(tag('og:url')).toBe('https://f.example/participar')
+    expect(tag('og:image')).toMatch(
+      /^https:\/\/f\.example\/cartao\/finder\.jpg\?v=/u,
+    )
   })
 })
 
@@ -255,6 +286,7 @@ describe('the Como foi page', () => {
     )({
       params: { sessao: 's1', pessoa: 'iara' },
       deps: { chave: 'k' },
+      context: { origin: 'https://f.example' },
     }) as Promise<{ title: string }>
 
   it('keeps only the answers it knows', () => {
@@ -287,5 +319,47 @@ describe('the Como foi page', () => {
       name: 'Iara',
     }
     expect((await load()).title).toBe(QUICK_REACTION.ask('Cais 3', 'Iara'))
+  })
+})
+
+describe('the Como foi page’s preview', () => {
+  /** The page's tags as the loader and `head` write them for `view`. */
+  const headOf = async (view: object) => {
+    answers.reaction = view
+    const loaderData = await option(
+      QuickReaction,
+      'loader',
+    )({
+      params: { sessao: 's1', pessoa: 'iara' },
+      deps: { chave: 'k' },
+      context: { origin: 'https://f.example' },
+    })
+    return (
+      option(QuickReaction, 'head')({ loaderData }) as {
+        meta: { property?: string; content?: string }[]
+      }
+    ).meta
+  }
+
+  it('names the film on its card, never the key nor her name', async () => {
+    const film = { id: 'tt9000100', title: 'Cais 3', poster: null }
+    const meta = await headOf({ state: 'film', name: 'Iara', film })
+    const tag = (key: string) => meta.find((m) => m.property === key)?.content
+    expect(tag('og:title')).toBe('Como foi Cais 3?')
+    expect(tag('og:description')).toBe('Dá a nota em 1 toque')
+    expect(tag('og:url')).toBe('https://f.example/como-foi/s1/iara')
+    expect(tag('og:image')).toBe(
+      `https://f.example/cartao/como-foi.jpg?filme=tt9000100&v=${cardVersion(
+        quickReactionCard(film).shows,
+      )}`,
+    )
+    expect(JSON.stringify(meta)).not.toMatch(/chave|Iara/u)
+  })
+
+  it('leaves the default card to a link without a film or that expired', async () => {
+    expect(await headOf({ state: 'expired' })).toEqual([])
+    expect(await headOf({ state: 'noFilm', tell: null, link: null })).toEqual(
+      [],
+    )
   })
 })

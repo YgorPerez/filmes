@@ -24,18 +24,21 @@ const linkSearch = (value: unknown) =>
   sessionLinkSearch((value ?? {}) as Record<string, unknown>)
 
 /** The link, revalidated (`resolveSessionLink`), or null; without it,
- * whether the link was issued for a Session that closed since. */
+ * whether the link was issued for a Session that closed since; with it,
+ * the preview's card. */
 export const readSessionLink = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(linkSearch)
   .handler(async ({ data, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
-    const { appSessionLink, appClosedSessionLink } =
+    const { appSessionLink, appClosedSessionLink, appSessionCard } =
       await import('#/platform/film-page')
     const link = await appSessionLink(data, context.owner?.person ?? null)
     return {
       link,
       closed: link === null ? await appClosedSessionLink(data) : null,
+      // Its preview's card (#1997), with the card's own key.
+      card: link === null ? null : await appSessionCard(link.session),
     }
   })
 

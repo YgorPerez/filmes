@@ -15,11 +15,14 @@ import {
   HistoryWatchSkeleton,
 } from '#/ui/history-watch-page'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { historyPreviewMeta } from '#/ui/history-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // One watch of a Pessoa's Histórico (#1743, map #1740), with its Curtidas and comments (#602, map #459), by its id or by the
 // id of the Diário entry it was (#1744; the old `/u/<h>/diario/<id>` comes here), or one import day of it, `<kind>.<day>`
 // (#1747): open to whoever sees her Perfil, outside `_owner` as the Perfil is. A watch he cannot see ("só eu", closed
-// Perfil, a Bloqueio either way, Oculto, her Histórico off), of someone else or gone, is the 404. Never indexed. Denunciar
+// Perfil, a Bloqueio either way, Oculto, her Histórico off), of someone else or gone, is the 404. Never indexed; a public
+// watch has its link preview (#2000), "Ana viu X" with her Nota, from a visitor's read. Denunciar
 // and an admin's Ocultar on a comment post to `/moderacao/acao` (#604), which comes back here with `?moderacao=`.
 export const Route = createFileRoute('/u/$handle/historico/$id')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -27,7 +30,7 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
     comentario: commentParam(search.comentario),
     ...moderationSearch(search),
   }),
-  loader: async ({ params }) => {
+  loader: async ({ params, context }) => {
     const page = await readHistoryWatchPage({
       data: { handle: params.handle, id: params.id },
     })
@@ -40,9 +43,13 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
       item.visibility === 'public'
         ? await readReactions({ data: { target: item.target } })
         : null
-    return { page, reactions }
+    // Its link preview (#2000): a public watch a visitor sees, never what
+    // she wrote about it; anything else keeps the default card.
+    const preview = page.kind === 'watch' ? page.preview : null
+    const meta = preview ? historyPreviewMeta(context.origin, preview) : []
+    return { page, reactions, meta }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  head: noindexPreviewHead,
   headers: () => PROFILE_HEADERS,
   notFoundComponent: EntryNotFound,
   pendingComponent: EntryPending,
