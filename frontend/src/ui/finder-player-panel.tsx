@@ -141,8 +141,6 @@ export function PauseScreen({
 }) {
   const heading = useId()
   const line = facts.filter(Boolean).join(' · ')
-  const names = (people: readonly { name: string }[]) =>
-    people.map((p) => p.name).join(', ')
   return (
     <section
       aria-labelledby={heading}
@@ -169,23 +167,43 @@ export function PauseScreen({
             <span className="font-semibold">{ratingText(score.text)}</span>
           </p>
         )}
-        {synopsis && (
-          <p className="mt-1 hidden text-body-m text-fg-2 @md:line-clamp-3">
-            {synopsis}
-          </p>
-        )}
-        {directors.length > 0 && (
-          <p className="hidden text-caption text-fg-2 @md:block">
-            Direção: <span className="text-fg">{names(directors)}</span>
-          </p>
-        )}
-        {cast.length > 0 && (
-          <p className="hidden text-caption text-fg-2 @md:block">
-            Elenco: <span className="text-fg">{names(cast.slice(0, 3))}</span>
-          </p>
-        )}
+        <PauseAbout synopsis={synopsis} directors={directors} cast={cast} />
       </div>
     </section>
+  )
+}
+
+const names = (people: readonly { name: string }[]) =>
+  people.map((p) => p.name).join(', ')
+
+/** The pause screen's synopsis and credits, left out on a small frame. */
+function PauseAbout({
+  synopsis,
+  directors,
+  cast,
+}: {
+  synopsis?: string | null
+  directors: readonly { name: string }[]
+  cast: readonly { name: string }[]
+}) {
+  return (
+    <>
+      {synopsis && (
+        <p className="mt-1 hidden text-body-m text-fg-2 @md:line-clamp-3">
+          {synopsis}
+        </p>
+      )}
+      {directors.length > 0 && (
+        <p className="hidden text-caption text-fg-2 @md:block">
+          Direção: <span className="text-fg">{names(directors)}</span>
+        </p>
+      )}
+      {cast.length > 0 && (
+        <p className="hidden text-caption text-fg-2 @md:block">
+          Elenco: <span className="text-fg">{names(cast.slice(0, 3))}</span>
+        </p>
+      )}
+    </>
   )
 }
 
