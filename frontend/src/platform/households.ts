@@ -6,7 +6,14 @@ import {
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
 import { subtitleAnswer } from '../../server/subtitles/sync'
+import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
+import {
+  audioMarkers,
+  decodePoints,
+  fileKey,
+  recordFingerprint,
+} from '../../server/fingerprints'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
   discoverySearch,
@@ -91,6 +98,11 @@ import {
   listHouseholds,
   readHousehold,
   readHouseholdDebrid,
+  householdDeeplKey,
+  readHouseholdDeepl,
+  setHouseholdDeepl,
+  removeHouseholdDeepl,
+  type HouseholdDeeplStatus,
   enableTorrentio,
   removeHouseholdDebrid,
   readPeople,
@@ -892,6 +904,8 @@ export type HouseholdPage = HouseholdEntry & {
   defaults: HouseholdDefaults
   services: HouseholdServices
   debrid: HouseholdDebridStatus | null
+  /** When its DeepL key was saved (#1944), or null. */
+  deepl: HouseholdDeeplStatus | null
   /** Null when it did not open (the log says why). */
   tvs: TvDevice[] | null
   history: HouseholdHistoryView | null
@@ -916,6 +930,9 @@ interface Households {
     household: string,
     owner: Owner,
   ): Promise<Outcome<HouseholdDebridStatus | null>>
+  /** When its DeepL key was saved; null without one or when the engine
+   * cannot say (the log says why). */
+  deepl(household: string, owner: Owner): Promise<HouseholdDeeplStatus | null>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
   act(
     household: string,
@@ -935,6 +952,79 @@ const shown = mapped((people: readonly Person[]) =>
   people.map(({ slug, name, owner }) => ({ person: slug, name, owner })),
 )
 
+type KeyAction = Extract<
+  HouseholdAction,
+  { kind: 'services' | 'debrid' | 'debrid-remove' | 'deepl' | 'deepl-remove' }
+>
+type MemberAction = Exclude<HouseholdAction, KeyAction>
+type As = { owner: string }
+
+const KEY_ACTIONS: ReadonlySet<string> = new Set<KeyAction['kind']>([
+  'services',
+  'debrid',
+  'debrid-remove',
+  'deepl',
+  'deepl-remove',
+])
+const isKeyAction = (action: HouseholdAction): action is KeyAction =>
+  KEY_ACTIONS.has(action.kind)
+
+/** The Casa's name and who is in it. */
+function memberAction(
+  engine: Engine,
+  household: string,
+  action: MemberAction,
+  as: As,
+): Promise<Outcome<unknown>> {
+  switch (action.kind) {
+    case 'rename':
+      return engine.run(renameHousehold({ household, name: action.name }), as)
+    case 'add':
+      return engine.run(
+        addHouseholdMember({ household, person: action.person }),
+        as,
+      )
+    case 'remove':
+      return engine.run(
+        removeHouseholdMember({ household, person: action.person }),
+        as,
+      )
+    case 'delete':
+      return engine.run(deleteHousehold({ household }), as)
+  }
+}
+
+/** The Casa's Serviços and keys: the debrid one and DeepL's (#1944). */
+function keyAction(
+  engine: Engine,
+  household: string,
+  action: KeyAction,
+  as: As,
+): Promise<Outcome<unknown>> {
+  switch (action.kind) {
+    case 'services':
+      return engine.run(
+        setHouseholdServices({ household, services: action.services }),
+        as,
+      )
+    case 'debrid':
+      return engine.run(
+        setHouseholdDebrid({
+          household,
+          service: action.service,
+          key: action.key,
+        }),
+        as,
+      )
+    case 'debrid-remove':
+      return engine.run(removeHouseholdDebrid({ household }), as)
+    case 'deepl':
+      return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
+    case 'deepl-remove':
+      return engine.run(removeHouseholdDeepl({ household }), as)
+  }
+}
+
 export function householdsFromEngine(engine: Engine): Households {
   return {
     people: () => engine.run(readPeople).then(shown),
@@ -953,43 +1043,21 @@ export function householdsFromEngine(engine: Engine): Households {
       engine.run(readHousehold({ household }), { owner: owner.person }),
     debrid: (household, owner) =>
       engine.run(readHouseholdDebrid({ household }), { owner: owner.person }),
+    deepl: async (household, owner) => {
+      const read = await engine.run(readHouseholdDeepl({ household }), {
+        owner: owner.person,
+      })
+      return read.exitCode === 0 ? read.output : failed(read)
+    },
     create: (input, owner) =>
       engine
         .run(createHousehold(input), { owner: owner.person })
         .then(mapped((made) => made.household)),
-    act(household, action, owner) {
+    act: (household, action, owner) => {
       const as = { owner: owner.person }
-      switch (action.kind) {
-        case 'rename':
-          return engine.run(
-            renameHousehold({ household, name: action.name }),
-            as,
-          )
-        case 'add':
-        case 'remove': {
-          const change =
-            action.kind === 'add' ? addHouseholdMember : removeHouseholdMember
-          return engine.run(change({ household, person: action.person }), as)
-        }
-        case 'delete':
-          return engine.run(deleteHousehold({ household }), as)
-        case 'services':
-          return engine.run(
-            setHouseholdServices({ household, services: action.services }),
-            as,
-          )
-        case 'debrid':
-          return engine.run(
-            setHouseholdDebrid({
-              household,
-              service: action.service,
-              key: action.key,
-            }),
-            as,
-          )
-        case 'debrid-remove':
-          return engine.run(removeHouseholdDebrid({ household }), as)
-      }
+      return isKeyAction(action)
+        ? keyAction(engine, household, action, as)
+        : memberAction(engine, household, action, as)
     },
   }
 }
@@ -1050,7 +1118,7 @@ async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people, pickable, services, history, debrid, tvs] =
+  const [found, people, pickable, services, history, debrid, tvs, deepl] =
     await Promise.all([
       households.read(household, owner),
       households.people(),
@@ -1059,6 +1127,7 @@ async function householdPage(
       households.history(household, owner),
       households.debrid(household, owner),
       households.tvs(household, owner),
+      households.deepl(household, owner),
     ])
   if (found.exitCode !== 0)
     return found.output.error.code === 'unknown_household'
@@ -1077,6 +1146,7 @@ async function householdPage(
     defaults: h.defaults,
     services: servicesOf(h, services),
     debrid: debrid.exitCode === 0 ? debrid.output : null,
+    deepl,
     tvs: tvs.exitCode === 0 ? tvs.output : null,
     history: historyOf(history, people.output),
   }
@@ -1197,6 +1267,8 @@ const NOTICES: Record<
   services: 'servicos',
   debrid: 'debrid',
   'debrid-remove': 'debrid-removido',
+  deepl: 'deepl',
+  'deepl-remove': 'deepl-removido',
 }
 
 /** `POST /casas/<slug>/acao`: runs the form's action on the Casa as the
@@ -1778,7 +1850,7 @@ async function addonPlayback(
     ...addonSource(resolved, body),
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
-    ...extras,
+    ...audioExtras(extras, request, fileKey(resolved.file ?? url)),
   })
 }
 
@@ -1846,7 +1918,11 @@ async function torrentPlayback(
     next: selected.next,
     audio: selected.audio,
     title: body.title === true ? title : undefined,
-    ...(await episodeExtras(engine, request, body, torrentCredential)),
+    ...audioExtras(
+      await episodeExtras(engine, request, body, torrentCredential),
+      request,
+      fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
+    ),
     ...playbackOptions(found.choices, body, selected.resolution),
   })
 }
@@ -1933,6 +2009,24 @@ async function episodeExtras(
       : undefined,
   ])
   return { nextEpisode, markers }
+}
+
+/** Without IntroDB's markers, an episode's source names its file
+ * (`audioFile`), for the device to upload the Impressão do áudio of it
+ * (#1947), and brings the markers the season's fingerprints show. */
+function audioExtras<T extends { markers?: unknown }>(
+  extras: T,
+  request: PlaybackRequest,
+  key: string | undefined,
+) {
+  if (
+    typeof request.season !== 'number' ||
+    typeof request.episode !== 'number' ||
+    extras.markers ||
+    !key
+  )
+    return extras
+  return { ...extras, audioFile: key, markers: audioMarkers(key) }
 }
 
 async function receiverTitle(
@@ -2038,22 +2132,37 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  return subtitleResponse(wanted, body)
+  return translatedSubtitles(engine, wanted, request.household, body)
 }
 
-/** The file's subtitles, or, with `delay`, the delay saved for it (#1943). */
-async function subtitleResponse(
-  { query, language }: NonNullable<ReturnType<typeof subtitleQuery>>,
+/** The subtitles and, with the Casa's DeepL key, a translation (#1944),
+ * the ones found by the title aligned, with the file's delay (#1943); with
+ * `delay` in the body, saves it instead. The key is read only after the
+ * playback was allowed, and never sent back. */
+async function translatedSubtitles(
+  engine: Engine,
+  wanted: NonNullable<ReturnType<typeof subtitleQuery>>,
+  household: string,
   body: Record<string, unknown>,
 ) {
-  const answer = await subtitleAnswer(query, language, body.delay)
+  const key = async () => {
+    const read = await engine.run(householdDeeplKey(household))
+    return read.exitCode === 0 ? read.output : null
+  }
+  const answer = await subtitleAnswer(wanted.query, body.delay, () =>
+    subtitlesWithTranslation(wanted.query, wanted.language, household, key),
+  )
   return answer ? response(answer) : invalid()
 }
 
-async function sharedSubtitles(body: Record<string, unknown>, film: string) {
+async function sharedSubtitles(
+  body: Record<string, unknown>,
+  film: string,
+  household: string,
+) {
   const wanted = subtitleQuery(body, film)
   if (!wanted) return invalid()
-  return subtitleResponse(wanted, body)
+  return translatedSubtitles(appEngine(), wanted, household, body)
 }
 
 async function curatedPlayback(
@@ -2085,7 +2194,8 @@ async function curatedPlayback(
   if (title instanceof Response) return title
   const { url, next } = selected
   const info = playbackOptions(choices, body, selected.resolution)
-  return response({ url, next, title, ...extras, ...info })
+  const audio = audioExtras(extras, request, fileKey(url))
+  return response({ url, next, title, ...audio, ...info })
 }
 
 const validDownloadQuality = (value: unknown): value is number | undefined =>
@@ -2243,6 +2353,10 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof session === 'string' && typeof film === 'string'
       ? result(await engine.run(tvTonight(token, session, film)))
       : invalid(),
+  impressao: async (engine, token, body) => {
+    const access = await engine.run(tvProfiles(token))
+    return access.exitCode === 0 ? fingerprintUpload(body) : result(access)
+  },
   assistida: async (engine, token, { film, viewers, day }) =>
     typeof film === 'string' &&
     Array.isArray(viewers) &&
@@ -2250,6 +2364,33 @@ const PLAY: Readonly<Record<string, Play>> = {
     (day === undefined || typeof day === 'string')
       ? result(await engine.run(tvWatched(token, film, viewers, day)))
       : invalid(),
+}
+
+/** The Impressão do áudio of the file a device played (#1947): kept, and
+ * the markers found for that file answered. */
+function fingerprintUpload(body: Record<string, unknown>) {
+  const { film: show, season, episode, audioFile } = body
+  const points = decodePoints(body.points)
+  if (
+    typeof show !== 'string' ||
+    typeof season !== 'number' ||
+    typeof episode !== 'number' ||
+    !points
+  )
+    return invalid()
+  const found = recordFingerprint({ show, season, episode }, audioFile, points)
+  return found ? response(found) : invalid()
+}
+
+async function personalFingerprint(
+  engine: Engine,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
+  const target = playbackTarget(body)
+  if (!target || !(await personalSource(engine, owner, target, body)))
+    return invalid()
+  return fingerprintUpload(body)
 }
 
 function play(engine: Engine, action: string, token: string, body: unknown) {
@@ -2529,16 +2670,19 @@ export async function tvRequest(
         )
       : response({ error: 'unavailable' }, 503)
   if (
-    (action === 'transmitir' || personalAction(action)) &&
+    (action === 'transmitir' ||
+      action === 'impressao' ||
+      personalAction(action)) &&
     owner &&
     !request.headers.has('authorization')
   ) {
     if (!origin || request.headers.get('origin') !== origin)
       return response({ error: 'forbidden' }, 403)
     const body: unknown = await request.json().catch(() => null)
-    return object(body)
-      ? personalPlayback(engine, action, body, owner)
-      : invalid()
+    if (!object(body)) return invalid()
+    return action === 'impressao'
+      ? personalFingerprint(engine, body, owner)
+      : personalPlayback(engine, action, body, owner)
   }
   return deviceRequest(request, action, engine, exchange)
 }
@@ -2629,6 +2773,7 @@ export async function serveTv(request: Request, action: string) {
   if (
     (action === 'aprovar' ||
       action === 'transmitir' ||
+      action === 'impressao' ||
       personalAction(action)) &&
     !request.headers.has('authorization')
   ) {
@@ -3218,7 +3363,8 @@ async function sharedPlayback(request: Request, action: string) {
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
   if (entry.playing.get(key) !== binding) return invalid()
-  if (action === 'legendas') return sharedSubtitles(body, selection.film)
+  if (action === 'legendas')
+    return sharedSubtitles(body, selection.film, entry.access.household)
   if (typeof selection.episode === 'object') return invalid()
   return sharedWatch(entry.access, selection, body)
 }

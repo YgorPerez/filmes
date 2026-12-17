@@ -85,6 +85,18 @@ class SubtitlesTest {
         assertEquals(0, plan.copy(subtitlesOnlyWhenAudioDiffers = false).subtitleIndex("pt-BR", external))
     }
 
+    @Test fun aTranslatedSubtitleSaysSoAndAnEnglishOneSaysWhenTranslationReturns() {
+        val list = ExternalSubtitle.list(JSONArray("""[
+            {"url":"/api/legendas/${"t".repeat(32)}.vtt","language":"pt-BR","match":"translated","note":"traduzida"},
+            {"url":"/api/legendas/${"e".repeat(32)}.vtt","language":"en","match":"hash","note":"em inglês; a tradução volta em 18 de dez."},
+            {"url":"/api/legendas/${"i".repeat(32)}.vtt","language":"pt-BR","match":"imdb"}]"""))
+        assertEquals(listOf(SubtitleOrigin.TRANSLATED, SubtitleOrigin.HASH, SubtitleOrigin.IMDB), list.map { it.origin })
+        assertEquals("Legenda · traduzida", list[0].label)
+        assertEquals("Legenda deste arquivo · em inglês; a tradução volta em 18 de dez.", list[1].label)
+        assertEquals("Legenda do título", list[2].label)
+        assertEquals(SubtitleOrigin.TRANSLATED, ExternalSubtitle.origin("1:" + list[0].id))
+    }
+
     @Test fun aRealDebridLinkRelayedByTheEngineGivesTheHashOfItsBytes() {
         val engine = TorrentEngine(fake, OkHttpClient())
         val (url, key) = engine.relay(host.link)

@@ -13,8 +13,20 @@ enum class SubtitleOrigin { EMBEDDED, HASH, IMDB, TRANSLATED }
 /** A subtitle track the player can show. A forced track has only a dubbed film's foreign lines. */
 data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false)
 
-/** A subtitle the server found for the file (#1942), side-loaded beside the video. */
-data class ExternalSubtitle(val id: String, val url: String, val language: String, val origin: SubtitleOrigin) {
+/**
+ * A subtitle the server found for the file (#1942), side-loaded beside the video. [note] is what
+ * the server says after its name: "traduzida" (#1944), or when translation returns.
+ */
+data class ExternalSubtitle(
+    val id: String, val url: String, val language: String, val origin: SubtitleOrigin, val note: String? = null
+) {
+    /** The track's name in the panel, as the web player gives it (packages/finder/subtitles.ts). */
+    val label: String get() = when (origin) {
+        SubtitleOrigin.HASH -> "Legenda deste arquivo"
+        SubtitleOrigin.TRANSLATED -> "Legenda"
+        else -> "Legenda do título"
+    } + (note?.let { " · $it" } ?: "")
+
     companion object {
         /** The server's list; an entry it cannot read is skipped. */
         fun list(values: JSONArray?): List<ExternalSubtitle> = (0 until (values?.length() ?: 0)).mapNotNull { i ->
@@ -22,11 +34,13 @@ data class ExternalSubtitle(val id: String, val url: String, val language: Strin
             val origin = when (item.optString("match")) {
                 "hash" -> SubtitleOrigin.HASH
                 "imdb" -> SubtitleOrigin.IMDB
+                "translated" -> SubtitleOrigin.TRANSLATED
                 else -> return@mapNotNull null
             }
             val url = item.optString("url")
             if (!url.startsWith("/api/legendas/")) return@mapNotNull null
-            ExternalSubtitle("finder-${origin.name.lowercase()}-$i", ORIGIN + url, item.optString("language"), origin)
+            val note = item.optString("note").takeIf { it.isNotBlank() }
+            ExternalSubtitle("finder-${origin.name.lowercase()}-$i", ORIGIN + url, item.optString("language"), origin, note)
         }
 
         /** Which track Media3 side-loaded from [ExternalSubtitle.id]; the file's own otherwise. */
@@ -34,6 +48,7 @@ data class ExternalSubtitle(val id: String, val url: String, val language: Strin
             formatId == null -> SubtitleOrigin.EMBEDDED
             formatId.contains("finder-hash-") -> SubtitleOrigin.HASH
             formatId.contains("finder-imdb-") -> SubtitleOrigin.IMDB
+            formatId.contains("finder-translated-") -> SubtitleOrigin.TRANSLATED
             else -> SubtitleOrigin.EMBEDDED
         }
     }

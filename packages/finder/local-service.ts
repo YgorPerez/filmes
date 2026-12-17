@@ -242,6 +242,35 @@ export async function seekThumbnails(
   }
 }
 
+/** The Impressão do áudio (#1947) the Motor read from the file at `src`:
+ * base64 of its points once `done`; null where it reads none (Stremio's
+ * service, a Motor without ffmpeg or older than #1947). */
+export async function audioFingerprint(
+  service: LocalService,
+  src: string,
+  fetcher: Fetch = fetch,
+): Promise<{ done: boolean; points?: string } | null> {
+  if (service.kind !== 'motor') return null
+  const query = new URLSearchParams({ src })
+  try {
+    const response = await fetcher(
+      service.base + 'filmes/fingerprint?' + query.toString(),
+      { cache: 'no-store' },
+    )
+    if (!response.ok) return null
+    const reading = (await response.json()) as {
+      done?: unknown
+      points?: unknown
+    }
+    return {
+      done: reading.done === true,
+      points: typeof reading.points === 'string' ? reading.points : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
 const REMUX_KEY = 'finder-motor-remux'
 
 /** Whether this browser last found a Motor that remuxes: then it asks the

@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { openLocal } from './local-service.ts'
 import {
   chooseSubtitle,
+  externalLabel,
   fileHash,
   sourceHash,
   type SubtitleCandidate,
@@ -165,4 +166,30 @@ void test('a host without ranges gives no hash', async (t) => {
   const plain = createServer((_, response) => response.end('x'.repeat(70_000)))
   t.after(() => plain.close())
   await assert.rejects(fileHash(await listen(plain)))
+})
+
+void test('a translated subtitle says so, and an English one says when translation returns', () => {
+  const at = { id: 'x', url: '/api/legendas/x.vtt' }
+  assert.equal(
+    externalLabel({
+      ...at,
+      language: 'pt-BR',
+      match: 'translated',
+      note: 'traduzida',
+    }),
+    'Legenda · traduzida',
+  )
+  assert.equal(
+    externalLabel({
+      ...at,
+      language: 'en',
+      match: 'hash',
+      note: 'em inglês; a tradução volta em 18 de dez.',
+    }),
+    'Legenda deste arquivo · em inglês; a tradução volta em 18 de dez.',
+  )
+  assert.equal(
+    externalLabel({ ...at, language: 'pt-BR', match: 'imdb' }),
+    'Legenda do título',
+  )
 })

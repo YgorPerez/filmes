@@ -1,6 +1,6 @@
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { shifted, spans, synced } from './align'
-import { forgetSubtitles } from './index'
+import { findSubtitles, forgetSubtitles } from './index'
 import {
   fileDelay,
   forgetSync,
@@ -89,6 +89,11 @@ test('moving the times keeps the text and drops a line that would end before the
   )
 })
 
+/** The players' list: what the addon finds in pt-BR. */
+const list = (query: Parameters<typeof findSubtitles>[0]) => async () => ({
+  subtitles: await findSubtitles(query, 'pt-BR'),
+})
+
 const film = { imdb: 'tt9000102', hash: '8e245d9679d31e12', size: 12909756 }
 
 /** The addon: pt-BR only by the title, English by the hash. The files are
@@ -121,7 +126,10 @@ function addon() {
 
 test('a pt-BR subtitle found by the IMDb id arrives aligned to the English one matched by the hash', async () => {
   addon()
-  const [subtitle, ...rest] = await syncedSubtitles(film, 'pt-BR')
+  const [subtitle, ...rest] = await syncedSubtitles(
+    film,
+    await findSubtitles(film, 'pt-BR'),
+  )
   expect(rest).toEqual([])
   expect(subtitle).toMatchObject({
     match: 'imdb',
@@ -140,14 +148,20 @@ test('a pt-BR subtitle found by the IMDb id arrives aligned to the English one m
 
 test('without the file hash there is nothing to align to', async () => {
   addon()
-  const found = await syncedSubtitles({ imdb: film.imdb }, 'pt-BR')
+  const found = await syncedSubtitles(
+    { imdb: film.imdb },
+    await findSubtitles({ imdb: film.imdb }, 'pt-BR'),
+  )
   expect(found.map((s) => s.match)).toEqual(['imdb'])
   expect(found[0]).not.toHaveProperty('synced')
 })
 
 test('a reference that cannot be read serves the subtitle as found, and tries again later', async () => {
   addon()
-  const [subtitle] = await syncedSubtitles(film, 'pt-BR')
+  const [subtitle] = await syncedSubtitles(
+    film,
+    await findSubtitles(film, 'pt-BR'),
+  )
   vi.stubGlobal('fetch', async (input: string) =>
     new URL(input).pathname === '/pob-imdb'
       ? new Response(srt(reference))
@@ -164,17 +178,25 @@ test('a reference that cannot be read serves the subtitle as found, and tries ag
 test('the delay is saved per file and comes back with its subtitles on any device', async () => {
   addon()
   expect(fileDelay(film)).toBe(0)
-  expect(await subtitleAnswer(film, 'pt-BR', -1200)).toEqual({ delay: -1200 })
-  const answer = await subtitleAnswer(film, 'pt-BR', undefined)
+  expect(await subtitleAnswer(film, -1200, list(film))).toEqual({
+    delay: -1200,
+  })
+  const answer = await subtitleAnswer(film, undefined, list(film))
   expect(answer).toMatchObject({ delay: -1200 })
-  expect(answer!.subtitles).toHaveLength(1)
+  expect(answer).toMatchObject({ subtitles: [expect.anything()] })
   expect(fileDelay({ ...film, size: 1 })).toBe(0)
   // By the title alone there is no file to keep it for.
   expect(
-    await subtitleAnswer({ imdb: film.imdb }, 'pt-BR', undefined),
+    await subtitleAnswer(
+      { imdb: film.imdb },
+      undefined,
+      list({ imdb: film.imdb }),
+    ),
   ).not.toHaveProperty('delay')
   for (const wrong of [150, 20_000, '100', null, 0.5])
     expect(saveDelay(film, wrong as number)).toBe(false)
-  expect(await subtitleAnswer({ imdb: film.imdb }, 'pt-BR', 100)).toBeNull()
+  expect(
+    await subtitleAnswer({ imdb: film.imdb }, 100, list({ imdb: film.imdb })),
+  ).toBeNull()
   expect(fileDelay(film)).toBe(-1200)
 })

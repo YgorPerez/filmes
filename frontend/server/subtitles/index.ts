@@ -91,3 +91,17 @@ export async function subtitleFile(id: string): Promise<string | null> {
     return null
   }
 }
+
+/** The WebVTT kept under `id`, or null: a translation (translate.ts) looks
+ * for its own before asking DeepL. */
+export const keptSubtitle = (id: string) => store().file(id)?.vtt ?? null
+
+/** Keeps a WebVTT the server made itself (a translation) under `id`, for
+ * every Casa; `origin` says what it was made from. */
+export function keepSubtitle(id: string, origin: string, vtt: string) {
+  store().offer(id, origin)
+  store().keepFile(id, vtt)
+}
+
+/** The id of a file the server makes from `origin`. */
+export const madeSubtitleId = fileId
