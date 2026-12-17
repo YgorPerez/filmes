@@ -1,12 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vite-plus/test'
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { makeEngine, type Engine } from '@filmes/engine'
 import { createElement } from 'react'
 import { suiteFixture } from '../../../packages/engine/test/fixture.ts'
@@ -115,85 +107,81 @@ const tagsOf = (read: Awaited<ReturnType<typeof appNamePage>>) => {
 const cardUrl = (path: string, v: string) =>
   `https://finder.example${path}?v=${v}`
 
-describe('the name card', () => {
-  // First: a drawing the next test keeps would answer this one.
-  it('is cached a minute with a stale v or a photo that did not come', async () => {
-    const read = await appNamePage('Q9001902', null)
-    if (read === 'unknown' || read.preview === null) throw new Error()
-    const path = '/cartao/nome/Q9001902.jpg'
-    const v = cardVersion(read.preview.card.shows)
+// First: a drawing the next test keeps would answer this one.
+it('the name card is cached a minute with a stale v or a photo that did not come', async () => {
+  const read = await appNamePage('Q9001902', null)
+  if (read === 'unknown' || read.preview === null) throw new Error()
+  const path = '/cartao/nome/Q9001902.jpg'
+  const v = cardVersion(read.preview.card.shows)
 
-    tmdbImages(await png())
-    const stale = await get(NameCard, cardUrl(path, 'old'), 'Q9001902')
-    expect(stale.headers.get('cache-control')).toBe('public, max-age=60')
+  tmdbImages(await png())
+  const stale = await get(NameCard, cardUrl(path, 'old'), 'Q9001902')
+  expect(stale.headers.get('cache-control')).toBe('public, max-age=60')
 
-    tmdbImages(null)
-    const missing = await get(NameCard, cardUrl(path, v), 'Q9001902')
-    expect(missing.status).toBe(200)
-    expect(missing.headers.get('cache-control')).toBe('public, max-age=60')
+  tmdbImages(null)
+  const missing = await get(NameCard, cardUrl(path, v), 'Q9001902')
+  expect(missing.status).toBe(200)
+  expect(missing.headers.get('cache-control')).toBe('public, max-age=60')
+})
+
+it('the name card is a 1200×630 JPEG of her photo and films, cached a day at the page’s v', async () => {
+  const read = await appNamePage('Q9001902', null)
+  if (read === 'unknown' || read.page === null) throw new Error('no page')
+  const tag = tagsOf(read)
+  const image = tag('og:image') ?? ''
+  expect(image).toMatch(
+    /^https:\/\/finder\.example\/cartao\/nome\/Q9001902\.jpg\?v=\w+$/,
+  )
+  expect(tag('og:title')).toBe('Rita Lobo')
+  expect(tag('og:description')).toMatch(/^No elenco de .+ · \d+ filmes?$/)
+  expect(tag('og:url')).toBe('https://finder.example/nome/Q9001902')
+  expect(tag('og:image:alt')).toBe(`Rita Lobo: ${tag('og:description') ?? ''}`)
+  expect(tag('robots')).toBe('noindex')
+
+  const asked = tmdbImages(await png())
+  const response = await get(NameCard, image, 'Q9001902')
+
+  expect(response.status).toBe(200)
+  expect(response.headers.get('content-type')).toBe('image/jpeg')
+  expect(response.headers.get('cache-control')).toBe('public, max-age=86400')
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  expect(jpegSize(bytes)).toBe('1200x630')
+  expect(bytes.length).toBeLessThan(300_000)
+  expect(asked).toContain('https://image.tmdb.org/t/p/h632/rItAlObO77001.jpg')
+})
+
+it('the name card shows the initials of a name with no photo, and never the Dono who shares it', async () => {
+  const visitor = await appNamePage('Q9000001', null)
+  const bruno = await appNamePage('Q9000001', tvOwner)
+  if (visitor === 'unknown' || visitor.preview === null) throw new Error()
+  if (bruno === 'unknown' || bruno.page === null) throw new Error()
+  const { preview } = visitor
+
+  expect(preview.card.shows).toMatchObject({
+    name: 'Helena Prado',
+    photo: null,
+    role: expect.stringMatching(/^Direção · \d+ filmes$/),
   })
+  expect(preview.card.shows.films).toHaveLength(3)
+  expect(preview.description).toMatch(/^Direção de .+, .+ e .+ · \d+ filmes$/)
+  // The page Bruno reads has his Notas; its card is the visitor's.
+  expect(bruno.page.viewer).not.toBeNull()
+  expect(bruno.preview).toEqual(preview)
+})
 
-  it('is a 1200×630 JPEG of her photo and films, cached a day at the page’s v', async () => {
-    const read = await appNamePage('Q9001902', null)
-    if (read === 'unknown' || read.page === null) throw new Error('no page')
-    const tag = tagsOf(read)
-    const image = tag('og:image') ?? ''
-    expect(image).toMatch(
-      /^https:\/\/finder\.example\/cartao\/nome\/Q9001902\.jpg\?v=\w+$/,
-    )
-    expect(tag('og:title')).toBe('Rita Lobo')
-    expect(tag('og:description')).toMatch(/^No elenco de .+ · \d+ filmes?$/)
-    expect(tag('og:url')).toBe('https://finder.example/nome/Q9001902')
-    expect(tag('og:image:alt')).toBe(
-      `Rita Lobo: ${tag('og:description') ?? ''}`,
-    )
-    expect(tag('robots')).toBe('noindex')
-
-    const asked = tmdbImages(await png())
-    const response = await get(NameCard, image, 'Q9001902')
-
-    expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toBe('image/jpeg')
-    expect(response.headers.get('cache-control')).toBe('public, max-age=86400')
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    expect(jpegSize(bytes)).toBe('1200x630')
-    expect(bytes.length).toBeLessThan(300_000)
-    expect(asked).toContain('https://image.tmdb.org/t/p/h632/rItAlObO77001.jpg')
-  })
-
-  it('shows the initials of a name with no photo, and never the Dono who shares it', async () => {
-    const visitor = await appNamePage('Q9000001', null)
-    const bruno = await appNamePage('Q9000001', tvOwner)
-    if (visitor === 'unknown' || visitor.preview === null) throw new Error()
-    if (bruno === 'unknown' || bruno.page === null) throw new Error()
-    const { preview } = visitor
-
-    expect(preview.card.shows).toMatchObject({
-      name: 'Helena Prado',
-      photo: null,
-      role: expect.stringMatching(/^Direção · \d+ filmes$/),
-    })
-    expect(preview.card.shows.films).toHaveLength(3)
-    expect(preview.description).toMatch(/^Direção de .+, .+ e .+ · \d+ filmes$/)
-    // The page Bruno reads has his Notas; its card is the visitor's.
-    expect(bruno.page.viewer).not.toBeNull()
-    expect(bruno.preview).toEqual(preview)
-  })
-
-  it('is the default card for a name out of the Catálogo', async () => {
-    tmdbImages(null)
-    const name = await get(
-      NameCard,
-      'https://finder.example/cartao/nome/Q0000000.jpg',
-      'Q0000000',
-    )
-    const fallback = await get(
-      DefaultCard,
-      'https://finder.example/cartao/finder.jpg',
-    )
-    expect(name.status).toBe(200)
-    expect(new Uint8Array(await name.arrayBuffer())).toEqual(
-      new Uint8Array(await fallback.arrayBuffer()),
-    )
-  })
+it('the name card is the default card for a name out of the Catálogo', async () => {
+  tmdbImages(null)
+  const name = await get(
+    NameCard,
+    'https://finder.example/cartao/nome/Q0000000.jpg',
+    'Q0000000',
+  )
+  const fallback = await get(
+    DefaultCard,
+    'https://finder.example/cartao/finder.jpg',
+  )
+  expect(name.status).toBe(200)
+  expect(new Uint8Array(await name.arrayBuffer())).toEqual(
+    new Uint8Array(await fallback.arrayBuffer()),
+  )
 })
