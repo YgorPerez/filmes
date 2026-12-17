@@ -10,8 +10,10 @@ import {
   withRequestScope,
   withServerTiming,
   loggedPath,
+  serverEnv,
   withRequestLog,
 } from '#/platform/server-env'
+import { previewForBot } from '#/platform/preview-bot'
 import { handleTraktRequest } from '#/platform/imports'
 
 // Filmes-dados reloaded into the live database as the server starts
@@ -41,7 +43,9 @@ void ready.then(() => appUnseenSends().start())
 // need no database. Each request
 // runs in its own scope, where the login leaves the Conta it found
 // (`platform/server-env.ts`, #516) and the engine its calls' times,
-// which go back as `Server-Timing` (`platform/server-env.ts`, #888).
+// which go back as `Server-Timing` (`platform/server-env.ts`, #888). A
+// link-preview bot sent to `/entrar` gets the default preview instead
+// (`platform/preview-bot.ts`, #2058).
 export default createServerEntry({
   fetch: withRequestLog(
     async (
@@ -56,10 +60,14 @@ export default createServerEntry({
       return withRequestScope(
         async () =>
           withServerTiming(
-            (await handleAuthRequest(request)) ??
-              (await handleTraktRequest(request)) ??
-              (await handleMcpRequest(request)) ??
-              (await handler.fetch(request, ...rest)),
+            previewForBot(
+              request,
+              (await handleAuthRequest(request)) ??
+                (await handleTraktRequest(request)) ??
+                (await handleMcpRequest(request)) ??
+                (await handler.fetch(request, ...rest)),
+              serverEnv().APP_ORIGIN,
+            ),
             requestTimings(),
           ),
         `${request.method} ${loggedPath(request.url)}`,
