@@ -1,11 +1,12 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type ReactNode, type Ref } from 'react'
 import { SpinnerIcon } from '@videojs/react/icons'
-import { InlineIcon } from './ds/icons'
+import { Icon, InlineIcon } from './ds/icons'
 import './finder-player.css'
 
 // The player's side panel (#1939, map #1932): what a button of the bottom row opens (#1972), in one column at the right
-// of the picture, as on the Android player: audio and subtitles, the details, or the options (source and speed). It sits inside the player's container, so it stays on screen in fullscreen. It only draws:
-// the skin hands it the choices and what each one does.
+// of the picture, as on the Android player: audio and subtitles, the details or the speed; Opções is a menu of submenus in
+// the same frame (finder-player-menu.tsx, #2043). It sits inside the player's container, so it stays on screen in
+// fullscreen. It only draws: the skin hands it the choices and what each one does.
 
 export type PanelChoice = {
   value: string
@@ -23,11 +24,25 @@ export type PanelGroup = {
   choose: (value: string) => void
 }
 
-function Group({ group, disabled }: { group: PanelGroup; disabled: boolean }) {
+/** A group's choices, one radio each; the legend names them unless the
+ * panel's heading already does. */
+export function Choices({
+  group,
+  disabled = false,
+  legend = true,
+}: {
+  group: PanelGroup
+  disabled?: boolean
+  legend?: boolean
+}) {
   const name = useId()
   return (
-    <fieldset className="flex flex-col gap-1" disabled={disabled}>
-      <legend className="mb-2 text-title-s">{group.label}</legend>
+    <fieldset
+      className="flex flex-col gap-1"
+      disabled={disabled}
+      aria-label={legend ? undefined : group.label}
+    >
+      {legend && <legend className="mb-2 text-title-s">{group.label}</legend>}
       {group.choices.length ? (
         group.choices.map((choice) => (
           <label
@@ -61,6 +76,67 @@ function Group({ group, disabled }: { group: PanelGroup; disabled: boolean }) {
   )
 }
 
+const round =
+  'grid size-11 shrink-0 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+
+/** The side panel's frame: a dialog at the right of the picture with its
+ * heading, the way back when it shows a submenu (`onBack`), and Fechar. */
+export function PanelFrame({
+  title,
+  onClose,
+  onBack,
+  frame,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  onBack?: () => void
+  /** The dialog element, for a caller that moves focus inside it. */
+  frame?: Ref<HTMLDialogElement>
+  children: ReactNode
+}) {
+  const heading = useId()
+  return (
+    <dialog
+      open
+      ref={frame}
+      aria-labelledby={heading}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        onClose()
+      }}
+      className="absolute inset-y-0 right-0 left-auto z-20 m-0 flex h-full max-h-none w-full max-w-80 flex-col gap-6 overflow-y-auto border-l border-line bg-raised p-4 text-fg"
+    >
+      <div className="flex items-center gap-1">
+        {onBack && (
+          <button
+            type="button"
+            aria-label="Voltar ao menu"
+            onClick={onBack}
+            className={round + ' -ml-2'}
+          >
+            <Icon name="back" size={20} />
+          </button>
+        )}
+        <h2 id={heading} className="flex-1 text-title-m">
+          {title}
+        </h2>
+        <button
+          type="button"
+          autoFocus
+          aria-label="Fechar"
+          onClick={onClose}
+          className={round}
+        >
+          <InlineIcon name="close" className="size-5" />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  )
+}
+
 export function PlayerPanel({
   title,
   groups,
@@ -75,37 +151,19 @@ export function PlayerPanel({
   onClose: () => void
   footer?: ReactNode
 }) {
-  const heading = useId()
   return (
-    <dialog
-      open
-      aria-labelledby={heading}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.stopPropagation()
-        onClose()
-      }}
-      className="absolute inset-y-0 right-0 left-auto z-20 m-0 flex h-full max-h-none w-full max-w-80 flex-col gap-6 overflow-y-auto border-l border-line bg-raised p-4 text-fg"
-    >
-      <div className="flex items-center justify-between">
-        <h2 id={heading} className="text-title-m">
-          {title}
-        </h2>
-        <button
-          type="button"
-          autoFocus
-          aria-label="Fechar"
-          onClick={onClose}
-          className="grid size-11 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg"
-        >
-          <InlineIcon name="close" className="size-5" />
-        </button>
-      </div>
+    <PanelFrame title={title} onClose={onClose}>
       {groups.map((group) => (
-        <Group key={group.label} group={group} disabled={busy} />
+        <Choices
+          key={group.label}
+          group={group}
+          disabled={busy}
+          // One group under a heading of its name needs no legend.
+          legend={groups.length > 1 || group.label !== title}
+        />
       ))}
       {footer}
-    </dialog>
+    </PanelFrame>
   )
 }
 

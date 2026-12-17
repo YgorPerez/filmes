@@ -8,6 +8,7 @@ import {
   DelayStepper,
   type PanelGroup,
 } from './finder-player-panel'
+import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { dark } from './ds/theme-decorators'
 import { SkipButton } from './finder-skip'
 import type { usePlayer } from '@filmes/finder/web-player'
@@ -109,7 +110,7 @@ const tracks: PanelGroup[] = [
   },
 ]
 
-const options: PanelGroup[] = [
+const [source, speed]: PanelGroup[] = [
   {
     label: 'Fonte',
     value: '1',
@@ -154,10 +155,33 @@ export const Panel: StoryObj<typeof meta> = {
   ),
 }
 
+/** Opções (#2043): each row shows its value and opens its list; Janela
+ * flutuante acts at once. */
+const optionRows: MenuRow[] = [
+  { label: 'Fonte', value: 'Fonte 1', list: source },
+  { label: 'Velocidade', value: 'Normal', list: speed },
+  {
+    label: 'Janela flutuante',
+    render: ({ className, children }) => (
+      <button type="button" className={className}>
+        {children}
+      </button>
+    ),
+  },
+]
+
 export const Options: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
-    <PlayerPanel title="Opções" groups={options} onClose={choose} />
+    <PlayerMenu title="Opções" rows={optionRows} onClose={choose} />
+  ),
+}
+
+/** The bar's Velocidade: the list alone, under its own heading. */
+export const Speed: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel title="Velocidade" groups={[speed]} onClose={choose} />
   ),
 }
 

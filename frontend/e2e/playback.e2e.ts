@@ -268,7 +268,7 @@ test('the player says the real step while loading, fades its controls after 3 s 
   const tracks = row.getByRole('button', { name: 'Áudio e legendas' })
   await tracks.focus()
   await page.keyboard.press('ArrowRight')
-  await expect(row.getByRole('button', { name: 'Detalhes' })).toBeFocused()
+  await expect(row.getByRole('button', { name: 'Velocidade' })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(page.getByRole('slider').first()).toBeFocused()
   await snap(page, info, 'controls', video.locator('..'))
@@ -295,6 +295,102 @@ test('the player says the real step while loading, fades its controls after 3 s 
   await expect.poll(shown).toBe('0')
   await expect(watching).toBeVisible()
   await snap(page, info, 'paused', video.locator('..'))
+})
+
+test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const row = page.getByRole('group', { name: 'Controles' })
+  await expect(row.getByText('O Farol de Areia')).toBeVisible()
+  const right = ['Áudio e legendas', 'Velocidade', 'Opções', 'Tela cheia']
+  const names = await row
+    .getByRole('button')
+    .evaluateAll((buttons) =>
+      buttons
+        .filter((button) => button.getClientRects().length > 0)
+        .map((button) => button.getAttribute('aria-label')),
+    )
+  expect(names.slice(-right.length)).toEqual(right)
+  for (const moved of ['Janela flutuante', 'Transmitir', 'Detalhes'])
+    await expect(row.getByRole('button', { name: moved })).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Detalhes', exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'bar', video.locator('..'))
+
+  // Two taps to Velocidade, its value on the row, back to the same row.
+  const opener = row.getByRole('button', { name: 'Opções' })
+  await opener.click()
+  const menu = page.getByRole('dialog', { name: 'Opções' })
+  await expect(menu.getByRole('button', { name: /^Fonte/ })).toContainText(
+    'Fonte 1',
+  )
+  const speed = menu.getByRole('button', { name: /^Velocidade/ })
+  await expect(speed).toContainText('Normal')
+  await expect(
+    menu.getByRole('button', { name: /^Janela flutuante/ }),
+  ).toBeVisible()
+  await snap(page, info, 'options', video.locator('..'))
+  await speed.click()
+  const speeds = page.getByRole('dialog', { name: 'Velocidade' })
+  await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeFocused()
+  await snap(page, info, 'options-speed', video.locator('..'))
+  await speeds.getByRole('radio', { name: '1,5×' }).click()
+  await expect(video).toHaveJSProperty('playbackRate', 1.5)
+  await speeds.getByRole('button', { name: 'Voltar ao menu' }).click()
+  await expect(speed).toBeFocused()
+  await expect(speed).toContainText('1,5×')
+
+  // The keyboard reaches every row: down the menu, right into a list, left back.
+  await page.keyboard.press('ArrowUp')
+  const source = menu.getByRole('button', { name: /^Fonte/ })
+  await expect(source).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(
+    menu.getByRole('button', { name: /^Janela flutuante/ }),
+  ).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowRight')
+  await expect(speeds.getByRole('radio', { name: '1,5×' })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(speed).toBeFocused()
+  await expect(video).toHaveJSProperty('paused', true)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(opener).toBeFocused()
+
+  // The bar's Velocidade is the same list in one tap.
+  await row.getByRole('button', { name: 'Velocidade' }).click()
+  await speeds.getByRole('radio', { name: 'Normal' }).click()
+  await expect(video).toHaveJSProperty('playbackRate', 1)
+  await page.keyboard.press('Escape')
+
+  // Janela flutuante works from Opções.
+  await opener.click()
+  await menu.getByRole('button', { name: /^Janela flutuante/ }).click()
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.pictureInPictureElement)))
+    .toBe(true)
+  await page.evaluate(() => document.exitPictureInPicture())
+
+  // On a phone, Velocidade is in Opções alone, still two taps away.
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
+  await snap(page, info, 'bar-390', video.locator('..'))
+  await opener.click()
+  await snap(page, info, 'options-390', video.locator('..'))
+  await menu.getByRole('button', { name: /^Velocidade/ }).click()
+  await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeChecked()
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
@@ -481,10 +577,19 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   ).toBeVisible()
 })
 
+/** Opções › Fonte, the list of the other sources (#1939, #2043). */
+async function openSources(page: Page) {
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await page
+    .getByRole('dialog', { name: 'Opções' })
+    .getByRole('button', { name: /^Fonte/ })
+    .click()
+  return page.getByRole('dialog', { name: 'Fonte' })
+}
+
 /** The player's side panel offers the other sources (#1939). */
 async function switchSource(page: Page, shown?: () => Promise<void>) {
-  await page.getByRole('button', { name: 'Opções' }).click()
-  const panel = page.getByRole('dialog', { name: 'Opções' })
+  const panel = await openSources(page)
   await expect(panel.getByRole('radio', { name: /Fonte 1/ })).toBeChecked()
   await shown?.()
   await panel.getByRole('radio', { name: /Fonte 2/ }).click()
@@ -492,11 +597,10 @@ async function switchSource(page: Page, shown?: () => Promise<void>) {
 
 /** The new source plays in a new player, whose panel has it checked. */
 async function choosePlaying(page: Page) {
-  const button = page.getByRole('button', { name: 'Opções' })
-  const panel = page.getByRole('dialog', { name: 'Opções' })
+  const panel = page.getByRole('dialog', { name: 'Fonte' })
   // A fallback after a media error swaps the player on its own time.
   await expect(async () => {
-    if (!(await panel.count())) await button.click()
+    if (!(await panel.count())) await openSources(page)
     await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toBeChecked({
       timeout: 1000,
     })
@@ -904,10 +1008,9 @@ test('a failed manual switch keeps the working source without handoff', async ({
     (route) => route.fulfill({ status: 404 }),
     { times: 1 },
   )
-  await page.getByRole('button', { name: 'Opções' }).click()
-  const choice = page
-    .getByRole('dialog', { name: 'Opções' })
-    .getByRole('radio', { name: /Fonte 2/ })
+  const choice = (await openSources(page)).getByRole('radio', {
+    name: /Fonte 2/,
+  })
   await choice.click()
   await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
@@ -1113,12 +1216,10 @@ const playerText = (page: Page, text: string) =>
 
 /** Plays another source from the panel: the new player has it checked. */
 async function chooseSource(page: Page, name: string) {
-  const open = page.getByRole('button', { name: 'Opções' })
-  const panel = page.getByRole('dialog', { name: 'Opções' })
-  await open.click()
+  const panel = await openSources(page)
   await panel.getByRole('radio', { name: new RegExp(name) }).click()
   await expect(panel).toHaveCount(0)
-  await open.click()
+  await openSources(page)
   await expect(
     panel.getByRole('radio', { name: new RegExp(name) }),
   ).toBeChecked()
