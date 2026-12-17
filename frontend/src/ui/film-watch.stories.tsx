@@ -23,6 +23,10 @@ const meta = {
       subtitleSize: 'medium',
       subtitleStyle: 'white',
       subtitleAutosync: true,
+      subtitleEdge: 'outline',
+      subtitleBackground: 0,
+      subtitleFont: 'sans',
+      subtitlePosition: 'bottom',
     },
   },
 } satisfies Meta<typeof FilmPlayer>

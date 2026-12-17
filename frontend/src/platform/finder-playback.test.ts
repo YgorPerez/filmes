@@ -115,6 +115,7 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     url: 'https://media.example/backup.mp4',
     next: 1,
     sources: [1],
+    sourceDetails: [{ next: 1 }],
   })
   const first = await resolve()
   expect(first.status).toBe(200)
@@ -124,6 +125,7 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     url: 'https://media.example/backup.mp4',
     next: 3,
     sources: [2, 3],
+    sourceDetails: [{ next: 2 }, { next: 3 }],
   })
   expect(await (await resolve({ from: 2 })).json()).toEqual({
     url: 'https://media.example/backup.mp4',
@@ -213,6 +215,36 @@ test('Finder playback: only the signed-in member can report their own viewing an
   expect(await watched.json()).toEqual({ film, watched: '2026-11-20' })
   expect((await post('assistida', report)).ok).toBe(true)
   expect(await read()).toEqual(saved)
+})
+
+test('Finder playback: the Aparência da legenda she picks in the player is saved on her account and reaches the TV (#2045)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post } = personalPlayback(fixture, { household: tvCasa })
+  const appearance = { subtitleStyle: 'yellow', subtitleBackground: 75 }
+  const origin = 'https://other.example'
+  expect((await post('aparencia', { appearance }, { origin })).status).toBe(403)
+  expect(
+    (await post('aparencia', { appearance: { subtitleLanguage: 'en' } }))
+      .status,
+  ).toBe(400)
+  expect((await post('aparencia', { appearance: [] })).status).toBe(400)
+  // Only a profile she may edit: her own, or one she keeps.
+  expect((await post('aparencia', { person: 'ana', appearance })).ok).toBe(
+    false,
+  )
+  expect((await post('aparencia', { appearance })).ok).toBe(true)
+  const tv = (await (await api('perfis', deviceToken)).json()) as {
+    profiles: { person: string; playbackProfile: object }[]
+  }
+  expect(
+    tv.profiles.find((p) => p.person === 'bruno')?.playbackProfile,
+  ).toMatchObject({
+    subtitleStyle: 'yellow',
+    subtitleBackground: 75,
+    subtitleEdge: 'outline',
+    subtitleLanguage: 'pt-BR',
+  })
 })
 
 test('Finder playback: her signed-in browser removes a film from Continuar assistindo, the page plays it from the start and playing brings it back', async () => {
@@ -594,6 +626,37 @@ function stubRealDebrid(key: string, filename?: string) {
     addonHeaders: () => addonHeaders,
   }
 }
+
+test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'details-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.x265.DDP5.1.mkv')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const asked = await post('resolver', { ...request, sources: true })
+  expect(await asked.json()).toMatchObject({
+    next: 1,
+    sources: [1],
+    sourceDetails: [
+      {
+        next: 1,
+        resolution: 1080,
+        release: 'Film.2021.1080p.x265.DDP5.1.mkv',
+        codec: 'HEVC',
+        channels: '5.1',
+        audio: ['en'],
+        addons: ['torrentio'],
+      },
+    ],
+  })
+  // Only the player that lists the sources gets them.
+  expect(await (await post('resolver', request)).json()).not.toHaveProperty(
+    'sourceDetails',
+  )
+})
 
 test('A browser learns when a Real-Debrid file needs the remux on its computer (#1940)', async () => {
   const { post, engine } = personalPlayback(useFixture())

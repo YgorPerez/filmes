@@ -1,6 +1,7 @@
 // The torrents of a film or an episode, from every addon at once, merged by
 // infoHash and ranked for the device and the profile that asked.
 import { addons as listed } from './addons/index'
+import { hdrFormats } from './addons/release'
 import {
   AddonFailure,
   MAX_TRACKERS,
@@ -45,9 +46,26 @@ function mergedTrackers(a?: string[], b?: string[]) {
   return [...new Set([...a, ...b])].slice(0, MAX_TRACKERS)
 }
 
+/** `known` with what another addon says of the same torrent: its seeds,
+ * audio languages, name and what `known` did not say. */
+function merged(known: Stream, stream: Stream): Stream {
+  const union = <T>(a: T[] = [], b: T[] = []) => [...new Set([...a, ...b])]
+  return {
+    ...stream,
+    ...Object.fromEntries(
+      Object.entries(known).filter(([, value]) => value !== undefined),
+    ),
+    seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
+    audio: union(known.audio, stream.audio),
+    addons: union(known.addons, stream.addons),
+    hdr: hdrFormats(union(known.hdr, stream.hdr)),
+    trackers: mergedTrackers(known.trackers, stream.trackers),
+  } as Stream
+}
+
 /** Every addon's streams, one per infoHash: the first addon to list a torrent
- * keeps it, and the others add their seeds and audio languages to it. Only
- * every addon failing fails the list. */
+ * keeps it, and the others add their seeds, audio languages, names and what
+ * it lacked to it. Only every addon failing fails the list. */
 export async function discover(
   media: Media,
   signal: AbortSignal,
@@ -56,28 +74,20 @@ export async function discover(
   const replies = await Promise.allSettled(
     from.map((addon) => ask(addon, media, signal)),
   )
-  const merged = new Map<string, Stream>()
+  const found = new Map<string, Stream>()
   for (const reply of replies) {
     if (reply.status === 'rejected') {
       if (reply.reason instanceof AddonFailure) continue
       throw reply.reason
     }
     for (const stream of reply.value) {
-      const known = merged.get(stream.hash)
-      if (!known) merged.set(stream.hash, { ...stream })
-      else
-        merged.set(stream.hash, {
-          ...known,
-          seeds: Math.max(known.seeds ?? 0, stream.seeds ?? 0) || known.seeds,
-          audio: [...new Set([...known.audio, ...stream.audio])],
-          resolution: known.resolution ?? stream.resolution,
-          trackers: mergedTrackers(known.trackers, stream.trackers),
-        })
+      const known = found.get(stream.hash)
+      found.set(stream.hash, known ? merged(known, stream) : { ...stream })
     }
   }
   if (!replies.some((r) => r.status === 'fulfilled'))
     throw new AddonFailure('addon_unavailable')
-  return [...merged.values()]
+  return [...found.values()]
 }
 
 export type Ranking = {

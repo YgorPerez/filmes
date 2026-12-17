@@ -34,6 +34,10 @@ const profile = {
     subtitleSize: 'small',
     subtitleStyle: 'yellow',
     subtitleAutosync: true,
+    subtitleEdge: 'outline',
+    subtitleBackground: 0,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
   },
 }
 

@@ -19,13 +19,15 @@
     "./handoff": "./handoff.ts",
     "./home": "./home.ts",
     "./web-player": "./web-player.ts",
+    "./source-details": "./source-details.ts",
     "./skip-markers": "./skip-markers.ts",
     "./client": "./client.ts",
     "./settings": "./settings.ts",
+    "./subtitle-appearance": "./subtitle-appearance.ts",
     "./avatars": "./avatars.ts"
   },
   "scripts": {
-    "test": "node --test avatars.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts",
+    "test": "node --test avatars.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
   },

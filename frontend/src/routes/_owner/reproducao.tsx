@@ -20,9 +20,8 @@ import {
   LANGUAGES,
   PREFERRED_AUDIO,
   PLAYBACK_QUALITIES,
-  SUBTITLE_SIZES,
-  SUBTITLE_STYLES,
 } from '@filmes/finder/settings'
+import { SubtitleAppearanceFields } from '#/ui/subtitle-appearance-fields'
 
 export const Route = createFileRoute('/_owner/reproducao')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -65,8 +64,6 @@ const options = (list: typeof LANGUAGES) =>
   list.map(([value, label]) => ({ value, label }))
 const AUDIO_OPTIONS = options(PREFERRED_AUDIO)
 const LANGUAGE_OPTIONS = options(LANGUAGES)
-const SIZE = options(SUBTITLE_SIZES)
-const STYLE = options(SUBTITLE_STYLES)
 
 /** The page when her preferences could not be read. */
 function Unreadable({ title, back }: ReturnType<typeof headOf>) {
@@ -119,6 +116,7 @@ function PlaybackSettings({
           <>
             <AudioSection values={values} />
             <SubtitleSection values={values} />
+            <AppearanceSection values={values} />
             <Section
               id="video"
               title="Vídeo"
@@ -270,18 +268,20 @@ function SubtitleSection({ values }: { values: PlaybackProfile }) {
           filme
         </span>
       </label>
-      <SelectField
-        name="legenda-tamanho"
-        label="Tamanho da legenda"
-        options={SIZE}
-        defaultValue={values.subtitleSize}
-      />
-      <SelectField
-        name="legenda-estilo"
-        label="Cor da legenda"
-        options={STYLE}
-        defaultValue={values.subtitleStyle}
-      />
+    </Section>
+  )
+}
+
+/** Aparência da legenda (#2045): the same presets and options as the
+ * player's Opções, saved with the rest. */
+function AppearanceSection({ values }: { values: PlaybackProfile }) {
+  return (
+    <Section
+      id="aparencia-da-legenda"
+      title="Aparência da legenda"
+      lead="Vale no navegador, no celular e na TV. Também dá para mudar no player, em Opções."
+    >
+      <SubtitleAppearanceFields initial={values} />
     </Section>
   )
 }

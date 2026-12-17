@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
+import type { SourceDetail } from './source-details'
 import { browserStorage, readMaxQuality } from './settings'
 import {
   closeLocal,
@@ -291,6 +292,17 @@ export async function saveSubtitleDelay(
   }).catch(() => undefined)
 }
 
+/** Saves the Aparência da legenda chosen in the player on her account
+ * (#2045), so the phone and the TV show it too. */
+export async function saveSubtitleAppearance(
+  props: FilmPlayerProps,
+  appearance: object,
+) {
+  await post(props, 'aparencia', { person: props.person, appearance }).catch(
+    () => undefined,
+  )
+}
+
 /** The subtitle delay of what plays (#1943): the one saved for the file
  * once the server says it, moved by the panel's − and +. Each press is saved
  * for the file, in order, so the phone and the TV show the same; before the
@@ -468,6 +480,8 @@ export type Source = {
   url: string
   next: number
   sources: number[]
+  /** What each of `sources` is, when the server knows (#2046). */
+  sourceDetails?: SourceDetail[]
   /** Played through the engine on this computer: the media element asks it
    * with CORS, so the engine sees this site's origin. */
   local?: boolean
@@ -522,7 +536,13 @@ const problems: Record<string, string> = {
 
 async function post(
   { household, film, shared, episode, person }: FilmPlayerProps,
-  action: 'resolver' | 'posicao' | 'assistida' | 'legendas' | 'impressao',
+  action:
+    | 'resolver'
+    | 'posicao'
+    | 'assistida'
+    | 'legendas'
+    | 'impressao'
+    | 'aparencia',
   data: object,
 ) {
   const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
@@ -944,8 +964,18 @@ function useLocalEngine(props: FilmPlayerProps) {
       }
       try {
         const url = await engine.open(local, { torrent: chosen.torrent })
-        const { next, sources, nextEpisode, audio, markers } = chosen
-        return { next, sources, nextEpisode, audio, markers, url, local: true }
+        const { next, sources, sourceDetails, nextEpisode, audio, markers } =
+          chosen
+        return {
+          next,
+          sources,
+          sourceDetails,
+          nextEpisode,
+          audio,
+          markers,
+          url,
+          local: true,
+        }
       } catch (error) {
         if (
           !(error instanceof TorrentUnavailable) ||

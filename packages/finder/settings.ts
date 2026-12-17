@@ -1,3 +1,5 @@
+import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
+
 /** The avatar menu's two areas (#1952), the same on the phone, the TV and
  * the web: Perfil is hers, Conta e aparelho is this device and its Casa. */
 export const SETTINGS = {
@@ -25,6 +27,10 @@ export type PlaybackPreferences = {
   subtitleSize: string
   subtitleStyle: string
   subtitleAutosync: boolean
+  subtitleEdge: string
+  subtitleBackground: number
+  subtitleFont: string
+  subtitlePosition: string
 }
 
 type Options = readonly (readonly [string, string])[]
@@ -50,18 +56,9 @@ export const PREFERRED_AUDIO: Options = [
   ...LANGUAGES,
 ]
 
-export const SUBTITLE_SIZES: Options = [
-  ['small', 'Pequena'],
-  ['medium', 'Média'],
-  ['large', 'Grande'],
-]
+export const SUBTITLE_SIZES: Options = SIZE_OPTIONS
 
-export const SUBTITLE_STYLES: Options = [
-  ['white', 'Branca'],
-  ['yellow', 'Amarela'],
-  ['cyan', 'Ciano'],
-  ['green', 'Verde'],
-]
+export const SUBTITLE_STYLES: Options = COLOR_OPTIONS
 
 /** Each choice of Perfil: the field, its title and its options. */
 export const PLAYBACK_CHOICES = [

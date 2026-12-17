@@ -56,6 +56,10 @@ const meta = {
       subtitleSize: 'medium',
       subtitleStyle: 'white',
       subtitleAutosync: true,
+      subtitleEdge: 'outline',
+      subtitleBackground: 0,
+      subtitleFont: 'sans',
+      subtitlePosition: 'bottom',
     },
     details: {
       title: 'Vila Serena',

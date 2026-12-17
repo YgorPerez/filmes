@@ -316,6 +316,10 @@ export const audioProfileInput = input(
     subtitleSize: 'legenda-tamanho',
     subtitleStyle: 'legenda-estilo',
     subtitleAutosync: 'legenda-sincronizar',
+    subtitleEdge: 'legenda-borda',
+    subtitleBackground: 'legenda-fundo',
+    subtitleFont: 'legenda-fonte',
+    subtitlePosition: 'legenda-posicao',
   },
   { subtitleFallbacks: 'legenda-outros-idiomas' },
 )
