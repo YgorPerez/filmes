@@ -1,4 +1,4 @@
-/* The player's utilities (#1939): the global stylesheet leaves these two
+/* The player's utilities (#1939): the global stylesheet leaves these
  * files out (`styles.css`), so only the watch page, which loads the player
  * lazily, pays for the skin's classes. The theme and variants are the app's. */
 @reference 'tailwindcss/theme.css';
@@ -9,3 +9,4 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source './finder-player.tsx';
 @source './finder-player-panel.tsx';
+@source './finder-skip.tsx';

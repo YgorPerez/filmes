@@ -359,6 +359,55 @@ class SourceTest {
         return events
     }
 
+    /** An episode whose resolver answer carries IntroDB's Marcadores (#1946), playing. */
+    private fun markedEpisode(markers: String?): Player {
+        openEpisode()
+        val next = JSONObject("""{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}""")
+        phone.answer(source(1).put("nextEpisode", next).apply { if (markers != null) put("markers", JSONObject(markers)) })
+        ready()
+        return player
+    }
+
+    /** The title at `ms`, and playing when `playing`: the ticker reads where it is. */
+    private fun at(media: Player, ms: Long, playing: Boolean = false) {
+        media.seekTo(ms)
+        media.playWhenReady = playing
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+    }
+
+    private fun shownButtons() = screen.allViews.filterIsInstance<Button>().filter { it.isShown }.map { it.text.toString() }.toList()
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun introDbMarkersSkipTheIntroAndOfferTheNextEpisodeAtTheCredits() {
+        val media = markedEpisode("""{"recap":{"start":0,"end":8.5},"intro":{"start":10,"end":30},"credits":{"start":50,"end":60}}""")
+        at(media, 1000)
+        assertTrue(shownButtons().contains("Pular resumo"))
+        at(media, 12000)
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Pular abertura" }.performClick()
+        assertEquals(30000L, media.currentPosition)
+        at(media, 31000)
+        assertFalse(shownButtons().any { it.startsWith("Pular") })
+        assertFalse(phone.state().has("countdown"))
+        // Before the activity hears of any end: the credits offer it.
+        at(media, 51000, playing = true)
+        assertTrue(phone.state().getBoolean("countdown"))
+        // The end keeps the countdown the credits started.
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        assertEquals(2, phone.resolutions)
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun anEpisodeWithoutMarkersShowsNoSkipAndWaitsForTheEnd() {
+        val media = markedEpisode(null)
+        for (ms in listOf(1000L, 12000L, 51000L)) {
+            at(media, ms, playing = true)
+            assertFalse(shownButtons().any { it.startsWith("Pular") })
+        }
+        assertFalse(phone.state().has("countdown"))
+    }
+
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun endedAfterPauseCannotStartAnotherEpisode() {
         finishEpisode(paused = true)

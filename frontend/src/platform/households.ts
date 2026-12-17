@@ -6,6 +6,7 @@ import {
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
 import { findSubtitles } from '../../server/subtitles/index'
+import { episodeMarkers } from '../../server/introdb'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
   discoverySearch,
@@ -1763,22 +1764,21 @@ async function addonPlayback(
   if (resolved.error !== undefined) return addonFailure(resolved.error)
   const url = directLink(resolved.url, key)
   if (!url) return response({ error: 'no_source' }, 404)
-  const nextEpisode =
-    body.successor === true
-      ? await successor(engine, request, {
-          service: 'real-debrid',
-          key,
-          torrentio: true,
-        })
-      : undefined
-  const denied = await check()
+  const [extras, denied] = await Promise.all([
+    episodeExtras(engine, request, body, {
+      service: 'real-debrid',
+      key,
+      torrentio: true,
+    }),
+    check(),
+  ])
   if (denied) return denied
   return response({
     url,
     ...addonSource(resolved, body),
     audio: resolved.audio,
     title: body.title === true ? title : undefined,
-    nextEpisode,
+    ...extras,
   })
 }
 
@@ -1846,10 +1846,7 @@ async function torrentPlayback(
     next: selected.next,
     audio: selected.audio,
     title: body.title === true ? title : undefined,
-    nextEpisode:
-      body.successor === true
-        ? await successor(engine, request, torrentCredential)
-        : undefined,
+    ...(await episodeExtras(engine, request, body, torrentCredential)),
     ...playbackOptions(found.choices, body, selected.resolution),
   })
 }
@@ -1917,6 +1914,25 @@ async function successor(
         e.number &&
         available(household, film, e.season, e.number, credential),
     )
+}
+
+/** For a device that asked (`successor`): the next episode it may play and
+ * the episode's markers, for its skip buttons (#1946). */
+async function episodeExtras(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  credential: PlaybackCredential,
+) {
+  if (body.successor !== true) return {}
+  const { film: show, season, episode } = request
+  const [nextEpisode, markers] = await Promise.all([
+    successor(engine, request, credential),
+    typeof season === 'number' && typeof episode === 'number'
+      ? episodeMarkers({ show, season, episode })
+      : undefined,
+  ])
+  return { nextEpisode, markers }
 }
 
 async function receiverTitle(
@@ -2044,22 +2060,16 @@ async function curatedPlayback(
 ) {
   const { from } = request
   const choices = playbackChoices(options, credential)
-  const nextEpisode =
-    body.successor === true
-      ? await successor(engine, request, credential)
-      : undefined
-  const selected = await nextSource(
-    choices,
-    from,
-    body.resolution,
-    async (key) => {
+  const [extras, selected] = await Promise.all([
+    episodeExtras(engine, request, body, credential),
+    nextSource(choices, from, body.resolution, async (key) => {
       const current = await authorizePlayback()
       if (current.exitCode !== 0) return playbackDenied(current.output.error)
       return sameService(current.output, key)
         ? null
         : response({ error: 'unauthorized' }, 401)
-    },
-  )
+    }),
+  ])
   if (selected instanceof Response) return selected
   const title =
     body.title === true
@@ -2068,7 +2078,7 @@ async function curatedPlayback(
   if (title instanceof Response) return title
   const { url, next } = selected
   const info = playbackOptions(choices, body, selected.resolution)
-  return response({ url, next, title, nextEpisode, ...info })
+  return response({ url, next, title, ...extras, ...info })
 }
 
 const validDownloadQuality = (value: unknown): value is number | undefined =>
