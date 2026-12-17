@@ -105,22 +105,14 @@ export async function titleCardResponse(
   request: Request,
   id: string,
 ): Promise<Response> {
-  const [{ cardResponse }, { TitleLinkCard }] = await Promise.all([
-    import('./card-image'),
-    import('#/ui/ds/title-link-card'),
-  ])
-  const preview = TITLE_ID.test(id) ? await appTitlePreview(id) : 'unknown'
-  if (preview === 'unknown' || preview === null) {
-    const [{ DefaultLinkCard }, { DEFAULT_CARD, SITE }] = await Promise.all([
-      import('#/ui/ds/default-link-card'),
-      import('#/ui/link-preview'),
+  const [{ cardResponse, defaultCardResponse }, { TitleLinkCard }] =
+    await Promise.all([
+      import('./card-image'),
+      import('#/ui/ds/title-link-card'),
     ])
-    return cardResponse(request, {
-      card: DEFAULT_CARD,
-      component: DefaultLinkCard,
-      props: { name: SITE.name, tagline: DEFAULT_CARD.shows.tagline },
-    })
-  }
+  const preview = TITLE_ID.test(id) ? await appTitlePreview(id) : 'unknown'
+  if (preview === 'unknown' || preview === null)
+    return defaultCardResponse(request)
   return cardResponse(request, {
     card: preview.card,
     component: TitleLinkCard,
