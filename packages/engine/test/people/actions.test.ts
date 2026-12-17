@@ -1438,6 +1438,37 @@ describe('taste', () => {
     })
   })
 
+  test('subtitle fallbacks keep their order across older clients and reject duplicate languages', async () => {
+    const fixture = useFixture()
+    const person = 'iara'
+    const profile = {
+      ...DEFAULT_AUDIO_PROFILE,
+      subtitleFallbacks: ['es', 'en'],
+    }
+    await fixture.ok(audioProfileSet({ person, profile }))
+    expect((await fixture.ok(audioProfile({ person }))).profile).toEqual(
+      profile,
+    )
+    expect((await fixture.ok(audioProfileSet({ person, profile }))).new).toBe(
+      false,
+    )
+    const older = {
+      ...DEFAULT_AUDIO_PROFILE,
+      autoplay: false,
+      subtitleFallbacks: undefined,
+    }
+    await fixture.ok(audioProfileSet({ person, profile: older }))
+    expect(
+      (await fixture.ok(audioProfile({ person }))).profile.subtitleFallbacks,
+    ).toEqual(['es', 'en'])
+    for (const subtitleFallbacks of [['es', 'es'], ['pt-BR'], ['xx']]) {
+      const result = await fixture.run(
+        audioProfileSet({ person, profile: { ...profile, subtitleFallbacks } }),
+      )
+      expect(result.exitCode).toBe(2)
+    }
+  })
+
   test('Avatar: she chooses one under Perfil, it stays in her file, and null gives her initial back (#1951)', async () => {
     const fixture = useFixture()
     const chosen = await fixture.ok(

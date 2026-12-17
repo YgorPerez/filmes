@@ -58,6 +58,8 @@ import {
   type usePlayer,
   useSeekThumbnails,
   delayLabel,
+  subtitleSections,
+  type ListedTrack,
 } from '@filmes/finder/web-player'
 import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import './finder-player.css'
@@ -214,7 +216,8 @@ function useStyledChoice(
     return () => video.removeEventListener('loadedmetadata', pick)
   }, [video, tracks, profile, hint])
   const styled = tracks ?? []
-  return { styled, chosen, choose }
+  const languages = [profile.subtitleLanguage, ...profile.subtitleFallbacks]
+  return { styled, chosen, choose, languages }
 }
 
 function useAudioGroup(video: HTMLVideoElement | null): PanelGroup {
@@ -238,21 +241,44 @@ function useAudioGroup(video: HTMLVideoElement | null): PanelGroup {
   }
 }
 
-/** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws. */
+/** What the list says of a track: what the server found (its label, from
+ * `externalLabel`) or, for the file's own, "embutida" and its name. */
+function trackDescription(track: { id: string; label?: string }) {
+  if (track.id.startsWith('finder-')) return track.label ?? ''
+  return ['embutida', track.label].filter(Boolean).join(' · ')
+}
+
+/** The browser's subtitles and, "com estilo", the ASS ones JASSUB draws,
+ * grouped by language, hers first (#2047). */
 function useSubtitleGroup(
   styled: ReturnType<typeof useStyledChoice>,
 ): PanelGroup {
   const captions = useCaptionsOptions({ formatTrack: trackLabel })
+  // The options carry only the track's id; its language comes from here.
+  const tracks = useMediaStore((s) => s.textTrackList)
   const native = captions?.options ?? []
   const off = native[0]?.value ?? 'off'
-  const choices = [
-    ...native.slice(1).map(({ value, label }) => ({ value, label })),
+  const listed: ListedTrack[] = [
+    ...native.slice(1).flatMap(({ value }) => {
+      const track = tracks.find((t) => t.id === value)
+      if (!track) return []
+      const description = trackDescription(track)
+      return [{ value, language: track.language, description }]
+    }),
     ...styled.styled.map((track, index) => ({
       value: 'ass' + index,
-      label: trackLabel(track),
-      note: 'com estilo',
+      language: track.language,
+      description: ['com estilo', track.label].filter(Boolean).join(' · '),
     })),
   ]
+  const choices = subtitleSections(listed, styled.languages).flatMap(
+    (section) =>
+      section.entries.map((entry) => ({
+        ...entry,
+        section: section.name,
+        folded: section.folded,
+      })),
+  )
   return {
     label: 'Legendas',
     value:

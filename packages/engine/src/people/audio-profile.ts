@@ -26,6 +26,7 @@ export interface PlaybackProfile {
   readonly preferredAudioLanguage: AudioLanguage | 'original'
   readonly fallbackAudioLanguage: AudioLanguage
   readonly subtitleLanguage: AudioLanguage
+  readonly subtitleFallbacks: readonly AudioLanguage[]
   readonly autoplay: boolean
   readonly autoSkip: boolean
   readonly maxResolution: 0 | 720 | 1080 | 2160
@@ -38,6 +39,7 @@ export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
   preferredAudioLanguage: 'original',
   fallbackAudioLanguage: 'en',
   subtitleLanguage: 'pt-BR',
+  subtitleFallbacks: [],
   autoplay: true,
   autoSkip: false,
   maxResolution: 0,
@@ -51,6 +53,31 @@ const isOneOf = <T extends string>(
   value: unknown,
 ): value is T =>
   typeof value === 'string' && (values as readonly string[]).includes(value)
+
+function subtitleFallbacks(
+  value: unknown,
+  primary: AudioLanguage,
+  previous: PlaybackProfile,
+) {
+  const list: unknown =
+    value === undefined
+      ? previous.subtitleFallbacks.filter((language) => language !== primary)
+      : value
+  if (
+    !Array.isArray(list) ||
+    list.length >= AUDIO_LANGUAGES.length ||
+    !list.every((item: unknown): item is AudioLanguage =>
+      isOneOf(AUDIO_LANGUAGES, item),
+    ) ||
+    new Set([primary, ...list]).size !== list.length + 1
+  )
+    return 'escolha idiomas diferentes para as legendas'
+  // Canonicalize unchanged and empty lists like the scalar preferences.
+  if (!list.length) return DEFAULT_AUDIO_PROFILE.subtitleFallbacks
+  return list.join() === previous.subtitleFallbacks.join()
+    ? previous.subtitleFallbacks
+    : list
+}
 
 /** Checks the complete profile sent by a screen or TV client. */
 export const checkPlaybackProfile = (
@@ -69,6 +96,12 @@ export const checkPlaybackProfile = (
     return `idioma de áudio alternativo inválido (use ${AUDIO_LANGUAGES.join(', ')})`
   if (!isOneOf(AUDIO_LANGUAGES, profile['subtitleLanguage']))
     return `idioma de legenda inválido (use ${AUDIO_LANGUAGES.join(', ')})`
+  const fallbacks = subtitleFallbacks(
+    profile['subtitleFallbacks'],
+    profile['subtitleLanguage'],
+    previous,
+  )
+  if (typeof fallbacks === 'string') return fallbacks
   const { autoplay = previous.autoplay, autoSkip = previous.autoSkip } = profile
   const { maxResolution = previous.maxResolution } = profile
   if (
@@ -92,6 +125,7 @@ export const checkPlaybackProfile = (
     preferredAudioLanguage: profile['preferredAudioLanguage'],
     fallbackAudioLanguage: profile['fallbackAudioLanguage'],
     subtitleLanguage: profile['subtitleLanguage'],
+    subtitleFallbacks: fallbacks,
     autoplay,
     autoSkip,
     maxResolution,

@@ -28,6 +28,7 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel } from './subtitle-delay'
+export { subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import { useLocalReading, type LocalNeed } from './local-reading'
 
@@ -74,7 +75,8 @@ function hideSubtitles(
 type Selection = {
   audio?: string
   subtitles?: string | null
-  lastShown?: string | null
+  manual?: TextTrack
+  lastShown?: TextTrack | null
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
 }
@@ -86,7 +88,7 @@ function subtitleTracks(text: TextTrackList) {
 }
 
 function showing(tracks: TextTrack[]) {
-  return tracks.find((t) => t.mode === 'showing')?.language ?? null
+  return tracks.find((t) => t.mode === 'showing') ?? null
 }
 
 function rememberTracks(video: HTMLVideoElement, selection: Selection) {
@@ -100,7 +102,8 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   // after a source switch has already captured the same selection.
   const shown = showing(tracks)
   if (shown !== selection.lastShown) {
-    selection.subtitles = shown
+    selection.manual = shown ?? undefined
+    selection.subtitles = shown?.language ?? null
     selection.lastShown = shown
   }
 }
@@ -114,16 +117,21 @@ function playbackTracks(
     .audioTracks
   const text = video.textTracks
   function subtitles() {
-    const hide =
-      selection.subtitles === null ||
-      (!selection.subtitles && hideSubtitles(audio, profile, selection.hint))
     const tracks = subtitleTracks(text)
-    const match = selection.subtitles
-      ? preferred(tracks, selection.subtitles)
-      : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
-    if (hide || match)
-      for (const track of tracks)
-        track.mode = !hide && track === match ? 'showing' : 'disabled'
+    const match =
+      selection.subtitles === null
+        ? undefined
+        : selection.subtitles !== undefined
+          ? (tracks.find(
+              (track) =>
+                track === selection.manual ||
+                (track.id &&
+                  track.id === selection.manual?.id &&
+                  track.language === selection.subtitles),
+            ) ?? preferred(tracks, selection.subtitles))
+          : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
+    for (const track of tracks)
+      track.mode = track === match ? 'showing' : 'disabled'
     selection.lastShown = showing(tracks)
   }
   function select() {
@@ -184,6 +192,7 @@ function automatic(
   const index = chooseSubtitle(tracks.map(candidate), {
     audio,
     subtitleLanguage: profile.subtitleLanguage,
+    subtitleFallbacks: profile.subtitleFallbacks,
     onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
   })
   return index === null ? undefined : tracks[index]
@@ -237,6 +246,7 @@ async function listedSubtitles(
   try {
     const response = await post(props, 'legendas', {
       language: props.profile.subtitleLanguage,
+      subtitleFallbacks: props.profile.subtitleFallbacks,
       ...file,
       ...reading,
     })
@@ -347,7 +357,11 @@ export function styledDefault(
   if (hideSubtitles(audio, profile, hint)) return undefined
   if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
     return undefined
-  return preferred([...tracks], profile.subtitleLanguage)
+  for (const code of [profile.subtitleLanguage, ...profile.subtitleFallbacks]) {
+    const track = preferred([...tracks], code)
+    if (track) return track
+  }
+  return undefined
 }
 
 export type FilmPlayerProps = {

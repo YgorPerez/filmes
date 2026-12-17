@@ -16,6 +16,10 @@ export type PanelChoice = {
   label: string
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
+  /** The heading it sits under, such as a subtitle's language (#2047). */
+  section?: string
+  /** Its section is under "Outros idiomas", closed until opened. */
+  folded?: boolean
 }
 
 export type PanelGroup = {
@@ -27,8 +31,64 @@ export type PanelGroup = {
   choose: (value: string) => void
 }
 
+function ChoiceRow({
+  choice,
+  name,
+  group,
+}: {
+  choice: PanelChoice
+  name: string
+  group: PanelGroup
+}) {
+  return (
+    <label className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg">
+      <input
+        type="radio"
+        name={name}
+        value={choice.value}
+        checked={choice.value === group.value}
+        onChange={() => group.choose(choice.value)}
+        className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
+      />
+      <InlineIcon
+        name="check"
+        className="size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
+      />
+      <span className="flex min-w-0 flex-col">
+        {choice.label}
+        {choice.note && (
+          <span className="text-caption break-words text-fg-2">
+            {choice.note}
+          </span>
+        )}
+      </span>
+    </label>
+  )
+}
+
+/** The choices in order, each section under its heading. */
+function Rows({
+  choices,
+  name,
+  group,
+}: {
+  choices: readonly PanelChoice[]
+  name: string
+  group: PanelGroup
+}) {
+  return choices.map((choice, index) => (
+    <div key={choice.value} className="contents">
+      {choice.section && choice.section !== choices[index - 1]?.section && (
+        <p className="mt-3 px-2 text-caption text-fg-2">{choice.section}</p>
+      )}
+      <ChoiceRow choice={choice} name={name} group={group} />
+    </div>
+  ))
+}
+
 /** A group's choices, one radio each; the legend names them unless the
- * panel's heading already does. */
+ * panel's heading already does. Folded sections go under "Outros idiomas",
+ * open when the choice in use is there. */
 export function Choices({
   group,
   disabled = false,
@@ -39,6 +99,8 @@ export function Choices({
   legend?: boolean
 }) {
   const name = useId()
+  const open = group.choices.filter((choice) => !choice.folded)
+  const folded = group.choices.filter((choice) => choice.folded)
   return (
     <fieldset
       className="flex flex-col gap-1"
@@ -46,34 +108,24 @@ export function Choices({
       aria-label={legend ? undefined : group.label}
     >
       {legend && <legend className="mb-2 text-title-s">{group.label}</legend>}
-      {group.choices.length ? (
-        group.choices.map((choice) => (
-          <label
-            key={choice.value}
-            className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg"
-          >
-            <input
-              type="radio"
-              name={name}
-              value={choice.value}
-              checked={choice.value === group.value}
-              onChange={() => group.choose(choice.value)}
-              className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
-            />
-            <InlineIcon
-              name="check"
-              className="size-[18px] opacity-0 peer-checked:opacity-100"
-            />
-            <span className="flex flex-col">
-              {choice.label}
-              {choice.note && (
-                <span className="text-caption text-fg-2">{choice.note}</span>
-              )}
-            </span>
-          </label>
-        ))
-      ) : (
+      {!group.choices.length && (
         <p className="text-body-m text-fg-2">{group.empty}</p>
+      )}
+      <Rows choices={open} name={name} group={group} />
+      {folded.length > 0 && (
+        <details
+          open={folded.some((choice) => choice.value === group.value)}
+          className="group flex flex-col gap-1"
+        >
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-sm px-2 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
+            Outros idiomas
+            <InlineIcon
+              name="chevron"
+              className="size-5 transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <Rows choices={folded} name={name} group={group} />
+        </details>
       )}
     </fieldset>
   )

@@ -9,6 +9,17 @@ import {
 } from '@filmes/engine'
 import { expect, loginAsBruno, snap, test, engineRun } from './support'
 
+async function setLanguages(page: Page) {
+  await page
+    .getByRole('combobox', { name: 'Adicionar idioma' })
+    .selectOption('es')
+  await page
+    .getByRole('combobox', { name: 'Adicionar idioma' })
+    .selectOption('en')
+  await page.getByRole('button', { name: 'Subir Espanhol' }).click()
+  await page.getByRole('button', { name: 'Subir Inglês' }).click()
+}
+
 test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   page,
 }, info) => {
@@ -37,9 +48,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await page
     .getByRole('combobox', { name: 'Idioma de áudio alternativo' })
     .selectOption('pt-BR')
-  await page
-    .getByRole('combobox', { name: 'Idioma das legendas' })
-    .selectOption('es')
+  await setLanguages(page)
   await page
     .getByRole('checkbox', {
       name: 'Só mostrar legendas quando o áudio não estiver no meu idioma',
@@ -69,6 +78,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     preferredAudioLanguage: 'ja',
     fallbackAudioLanguage: 'pt-BR',
     subtitleLanguage: 'es',
+    subtitleFallbacks: ['en', 'pt-BR'],
     autoplay: false,
     autoSkip: true,
     maxResolution: 1080,

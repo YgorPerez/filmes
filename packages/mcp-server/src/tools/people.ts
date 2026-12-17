@@ -657,6 +657,7 @@ const input = z.object({
       preferredAudioLanguage: z.enum(['original', ...AUDIO_LANGUAGES]),
       fallbackAudioLanguage: z.enum(AUDIO_LANGUAGES),
       subtitleLanguage: z.enum(AUDIO_LANGUAGES),
+      subtitleFallbacks: z.array(z.enum(AUDIO_LANGUAGES)).optional(),
       autoplay: z.boolean().optional(),
       autoSkip: z.boolean().optional(),
       maxResolution: z.literal([0, 720, 1080, 2160]).optional(),
@@ -961,7 +962,7 @@ export const personTool = defineTool({
     'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
     'set_settings: grava Como o app escolhe inteiro; o peso de um elo ("pra ele ator não importa" é links.cast 0) vale só ' +
     'para as Evidências dela, também em grupo: 0 é Não conta, metade do padrão é Menos, 1,5 vez é Mais, 2 vezes Bem mais; ' +
-    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava maxResolution (0 para Auto, 720, 1080 ou 2160), autoplay, autoSkip (pular aberturas e resumos), preferredAudioLanguage, fallbackAudioLanguage, subtitleLanguage, subtitlesOnlyWhenAudioDiffers, subtitleSize e subtitleStyle. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
+    'o Declarado sobre um ator ou diretor nomeado continua valendo. audio_profile: lê o perfil completo de reprodução do Finder TV; set_audio_profile: grava maxResolution (0 para Auto, 720, 1080 ou 2160), autoplay, autoSkip (pular aberturas e resumos), preferredAudioLanguage, fallbackAudioLanguage, subtitleLanguage, subtitleFallbacks (outros idiomas em ordem), subtitlesOnlyWhenAudioDiffers, subtitleSize e subtitleStyle. skip: guarda uma pergunta de gosto que a Pessoa pulou ' +
     '(text, com o assunto em entity ou group quando houver); pulada de novo, soma e, na segunda vez, sai (dropped: true). ' +
     'questions: as perguntas abertas. remove: tira um item gravado por engano (remove.kind e remove.id, o factId que view ' +
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +

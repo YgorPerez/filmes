@@ -303,18 +303,21 @@ export type OwnerSagaCommand = Command<OwnerSagaInput> & {
   search: URLSearchParams
 }
 
-export const audioProfileInput = input({
-  person: 'pessoa',
-  preferredAudioLanguage: 'audio-preferido',
-  fallbackAudioLanguage: 'audio-alternativo',
-  subtitleLanguage: 'legenda-idioma',
-  autoplay: 'reproducao-automatica',
-  autoSkip: 'pular-aberturas',
-  maxResolution: 'qualidade',
-  subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
-  subtitleSize: 'legenda-tamanho',
-  subtitleStyle: 'legenda-estilo',
-})
+export const audioProfileInput = input(
+  {
+    person: 'pessoa',
+    preferredAudioLanguage: 'audio-preferido',
+    fallbackAudioLanguage: 'audio-alternativo',
+    subtitleLanguage: 'legenda-idioma',
+    autoplay: 'reproducao-automatica',
+    autoSkip: 'pular-aberturas',
+    maxResolution: 'qualidade',
+    subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
+    subtitleSize: 'legenda-tamanho',
+    subtitleStyle: 'legenda-estilo',
+  },
+  { subtitleFallbacks: 'legenda-outros-idiomas' },
+)
 export type AudioProfileInput = ReturnType<typeof audioProfileInput.read>
 
 /** Her Avatar under Perfil (#1951): a gallery id, or empty for her initial. */
