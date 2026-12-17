@@ -243,7 +243,7 @@ open class ViewingActivity : Activity() {
                 if (titleView !== view) return
                 when (state) {
                     Player.STATE_READY -> {
-                        if (!localReady) readThumbnails(null, file.absolutePath, player.duration) { titleView === view }
+                        if (!localReady) readThumbnails(thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
                         localReady = true
                         localEnded = false
                         phone.refreshAction()
@@ -938,8 +938,9 @@ open class ViewingActivity : Activity() {
             if (episode == null && phone == null) announceFilm(id, source)
             describeTitle()
             showTransport()
-            // A relayed Real-Debrid file (#1942) is read from its own link: the relay serves the player.
-            readThumbnails(source.torrent, source.direct ?: source.url, current.duration.toLong()) { controls.prepared === current }
+            // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
+            val identity = source.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(source.torrent, source.url)
+            readThumbnails(identity, source.url, current.duration.toLong()) { controls.prepared === current }
             var credits = false
             main.postDelayed(object : Runnable {
                 override fun run() {
@@ -1025,10 +1026,10 @@ open class ViewingActivity : Activity() {
      * Starts the seek-bar thumbnails of what plays, after a short warm-up that leaves the first seconds of
      * playback the bytes to themselves; [still] says the title is still the one on screen.
      */
-    private fun readThumbnails(infoHash: String?, url: String, durationMs: Long, still: () -> Boolean) {
+    private fun readThumbnails(identity: String, url: String, durationMs: Long, still: () -> Boolean) {
         thumbnails.stop()
         main.postDelayed({
-            if (!ended && still()) thumbnails.start(thumbnailIdentity(infoHash, url), url, durationMs)
+            if (!ended && still()) thumbnails.start(identity, url, durationMs)
         }, THUMBNAIL_WARM_UP_MS)
     }
 

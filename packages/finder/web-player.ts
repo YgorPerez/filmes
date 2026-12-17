@@ -21,6 +21,7 @@ import {
 import {
   chooseSubtitle,
   fileHash,
+  sourceHash,
   type ExternalSubtitle,
   type SubtitleCandidate,
 } from './subtitles'
@@ -203,7 +204,12 @@ export async function externalSubtitles(
   props: FilmPlayerProps,
   source: Source,
 ): Promise<ExternalSubtitle[]> {
-  const file = await fileHash(source.file ?? source.url).catch(() => undefined)
+  const url = source.file ?? source.url
+  const file = await (
+    source.local && !source.file
+      ? fileHash(url)
+      : sourceHash(url, () => knownLocalService(browserStorage()))
+  ).catch(() => undefined)
   try {
     const response = await post(props, 'legendas', {
       language: props.profile.subtitleLanguage,

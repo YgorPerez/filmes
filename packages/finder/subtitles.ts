@@ -2,6 +2,8 @@
  * and the external ones the server found by the file's hash or its title.
  * The Android player follows the same order (TitlePlayback.kt). */
 
+import { openLocal, type LocalService } from './local-service.ts'
+
 /** Where a subtitle comes from, the most trusted first. */
 export type SubtitleOrigin = 'embedded' | 'hash' | 'imdb' | 'translated'
 
@@ -104,4 +106,23 @@ export async function fileHash(url: string, fetcher: typeof fetch = fetch) {
     BigInt(size) + sum(head.bytes.subarray(0, chunk)) + sum(tail.bytes)
   const hash = total & 0xffffffffffffffffn
   return { hash: hash.toString(16).padStart(16, '0'), size }
+}
+
+/** The hash of the file a browser plays from `url` (a Real-Debrid link):
+ * through the Motor's relay when this computer has one (#1942: the one path
+ * to a source's bytes, the same the thumbnails read), else from the link
+ * itself. Playback stays on the link. */
+export async function sourceHash(
+  url: string,
+  motor: () => Promise<LocalService | null>,
+  fetcher: typeof fetch = fetch,
+) {
+  const service = /^https?:/.test(url) ? await motor().catch(() => null) : null
+  if (service) {
+    const relayed = await openLocal(service, { url })
+      .then((local) => fileHash(local, fetcher))
+      .catch(() => undefined)
+    if (relayed) return relayed
+  }
+  return fileHash(url, fetcher)
 }

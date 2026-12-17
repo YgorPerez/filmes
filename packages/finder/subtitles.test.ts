@@ -6,6 +6,7 @@ import { openLocal } from './local-service.ts'
 import {
   chooseSubtitle,
   fileHash,
+  sourceHash,
   type SubtitleCandidate,
 } from './subtitles.ts'
 
@@ -128,6 +129,36 @@ void test('a Real-Debrid file opened through the local engine gives the hash of 
     size: 300_000,
   })
   assert.deepEqual(await fileHash(link), await fileHash(local))
+})
+
+void test('the web reads a Real-Debrid file through the Motor it knows, and from the link while the Motor is down', async (t) => {
+  const bytes = file(200_000)
+  const rd = host(bytes)
+  const engine = relay()
+  let relayed = 0
+  engine.on('request', () => relayed++)
+  t.after(() => {
+    rd.close()
+    engine.close()
+  })
+  const link = (await listen(rd)) + 'd/FILE/film.mkv'
+  const motor = {
+    base: await listen(engine),
+    kind: 'motor' as const,
+    remux: false,
+  }
+  const want = { hash: expected(bytes), size: 200_000 }
+
+  assert.deepEqual(await sourceHash(link, async () => motor), want)
+  assert.equal(relayed, 2)
+  const down = {
+    base: 'http://127.0.0.1:9/',
+    kind: 'motor' as const,
+    remux: false,
+  }
+  assert.deepEqual(await sourceHash(link, async () => down), want)
+  assert.deepEqual(await sourceHash(link, async () => null), want)
+  assert.equal(relayed, 2)
 })
 
 void test('a host without ranges gives no hash', async (t) => {
