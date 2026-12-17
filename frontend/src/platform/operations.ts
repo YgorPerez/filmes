@@ -63,6 +63,8 @@ import {
   filmPath,
   feedbackPath,
   releasesRequestOf,
+  releasesHref,
+  visitorReleasesSearch,
   type ReleasesSearch,
 } from '#/content/paths'
 import { appEngine, engineWarmed, logEngineError, appAdminJobs } from './engine'
@@ -103,6 +105,7 @@ import {
 } from './households'
 import type { Owner } from './owners'
 import { ownerAuthor, galleryServiceRow, type GalleryService } from './people'
+import { visitorCache } from './open-page'
 
 // Web push by our own code (ADR 0011, #577): each message is encrypted for the browser's keys with aes128gcm (RFC
 // 8291) and signed with a VAPID JWT (RFC 8292), with `node:crypto` only. The VAPID private key is
@@ -1462,25 +1465,28 @@ export type ReleasesPage = {
 const KNOWN_GENRES = new Set(Object.values(TMDB_GENRES))
 
 /** The page, or null when the engine refused it (the log says why). A
- * genre of the address outside TMDB's is dropped, as a broken link. */
+ * genre of the address outside TMDB's is dropped, as a broken link. With no
+ * viewer, as a visitor reads it (#2062): the Catálogo's part alone, with no
+ * Nota prevista and no Casa's services. */
 async function releasesPage(
   engine: Engine,
-  viewer: string,
+  viewer: string | null,
   search: ReleasesSearch,
 ): Promise<ReleasesPage | null> {
-  const request = releasesRequestOf(search)
+  const asked = viewer === null ? visitorReleasesSearch(search) : search
+  const request = releasesRequestOf(asked)
   const genres = request.genres?.filter((genre) => KNOWN_GENRES.has(genre))
   const [today, listed, services] = await Promise.all([
     engine.run(requestToday),
     engine.run(
       releases({
-        viewer,
+        ...(viewer !== null && { viewer }),
         ...request,
         ...(genres !== undefined && { genres }),
       }),
-      { owner: viewer },
+      viewer === null ? {} : { owner: viewer },
     ),
-    galleryServiceRow(engine, viewer),
+    viewer === null ? [] : galleryServiceRow(engine, viewer),
   ])
   if (listed.exitCode !== 0) {
     logEngineError(listed)
@@ -1496,6 +1502,18 @@ async function releasesPage(
 
 export const appReleases = (viewer: string, search: ReleasesSearch) =>
   releasesPage(appEngine(), viewer, search)
+
+/** The Lançamentos as visitors read them, kept 10 minutes (#2062). */
+const visitorReleases = visitorCache<ReleasesPage | null>()
+
+/** The Lançamentos for the app as a visitor reads them (#2062): the same for
+ * every visitor, so they are kept by the query. */
+export function appVisitorReleases(search: ReleasesSearch) {
+  const asked = visitorReleasesSearch(search)
+  return visitorReleases.read(releasesHref(asked), () =>
+    releasesPage(appEngine(), null, asked),
+  )
+}
 
 // The page of a film she watched (#1682, map #1676), `/u/<handle>/viu/<film>`: the mark as the engine gives it
 // (`watchedMark`: her Nota, the Sessão nights, through the Visibilidade) and the film's poster. Its Curtidas and

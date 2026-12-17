@@ -239,8 +239,8 @@ export const readOwnerSagaFilms = createServerFn({ method: 'GET' })
   })
 
 /** What `/lancamentos` shows (`appReleases`), for the logged-in Dono, with
- * the order and the filters of the address. A request with no Dono is
- * refused: the page gate does not protect a server function. */
+ * the order and the filters of the address. With no Dono, as a visitor
+ * reads it (#2062): the Catálogo's part alone, the same for every visitor. */
 export const readReleases = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) =>
@@ -251,9 +251,11 @@ export const readReleases = createServerFn({ method: 'GET' })
     ),
   )
   .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appReleases } = await import('#/platform/operations')
-    return appReleases(context.owner.person, data)
+    const { appReleases, appVisitorReleases } =
+      await import('#/platform/operations')
+    return context.owner
+      ? appReleases(context.owner.person, data)
+      : appVisitorReleases(data)
   })
 
 const filmActionInput = input({
