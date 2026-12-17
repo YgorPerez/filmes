@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import FinderPlayer from './finder-player'
 import {
   FilmFacts,
+  PlayingFacts,
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
@@ -197,12 +198,36 @@ export const Details: StoryObj<typeof meta> = {
       groups={[]}
       onClose={choose}
       footer={
-        <FilmFacts
-          title="Vila Serena"
-          episode="T1E2 · A volta"
-          facts={[2019, '45 min', 'Drama']}
-          synopsis="Na cidade pequena, a chegada de uma família muda o verão."
-        />
+        <div className="flex flex-col gap-6">
+          <FilmFacts
+            title="Vila Serena"
+            episode="T1E2 · A volta"
+            facts={[2019, '45 min', 'Drama']}
+            ageRating="14"
+            ratings={['Nota prevista 8', 'IMDb 7,9']}
+            synopsis="Na cidade pequena, a chegada de uma família muda o verão."
+            directors={[{ name: 'Ana Souza' }]}
+            cast={[{ name: 'Bia Lima' }, { name: 'Caio Reis' }]}
+          />
+          <PlayingFacts
+            facts={[
+              {
+                label: 'Fonte',
+                value: '4K · HEVC · DV · HDR10 · 88,6 GB',
+                notes: [
+                  'Torrentio + MediaFusion',
+                  'Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC',
+                ],
+              },
+              { label: 'Áudio', value: 'EN · PT-BR 5.1' },
+              {
+                label: 'Legenda',
+                value: 'Português 1',
+                notes: ['deste arquivo · OpenSubtitles', 'Atraso de +0,5 s'],
+              },
+            ]}
+          />
+        </div>
       }
     />
   ),
