@@ -925,16 +925,14 @@ test('a failed manual switch keeps the working source without handoff', async ({
 })
 
 /** Both sources fail. `attempts` has each source the browser fetched, in
- * order; the element at times fetches the same file twice in a row (the
- * second one 20 ms after the first, with no resolve between), which is one
- * try of that source. `resolved` has the `from` of each resolve the player
- * asked the server for: each source once. */
+ * order: each once, since only the element React put in the page gets a
+ * `src`. `resolved` has the `from` of each resolve the player asked the
+ * server for: each source once. */
 async function failBothSources(page: Page) {
   const attempts: string[] = []
   const resolved: number[] = []
   await page.route(/\/fixture(?:-96)?\.webm$/, async (route) => {
-    const source = new URL(route.request().url()).pathname
-    if (attempts.at(-1) !== source) attempts.push(source)
+    attempts.push(new URL(route.request().url()).pathname)
     await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
   })
   page.on('request', (request) => {
