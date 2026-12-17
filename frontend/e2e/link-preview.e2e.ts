@@ -346,3 +346,41 @@ test('a bot sees the default card on a private page, and a person is sent to log
     '/entrar',
   )
 })
+
+// Explorar (#2064, map #2059): its own card, the first posters of the page as a visitor reads it, and words that
+// follow the filters; another filter is another card.
+test("a bot sees Explorar's card, which follows its filters", async ({
+  request,
+  baseURL,
+}) => {
+  const images: string[] = []
+  for (const [path, title] of [
+    ['/explorar', 'Explorar o Catálogo'],
+    ['/explorar?genero=Horror', 'Terror no Finder'],
+  ] as const) {
+    const page = await request.get(path, { headers: BOT })
+    expect(page.status()).toBe(200)
+    const meta = metaOf(await page.text())
+    expect(meta.get('robots')).toBeUndefined()
+    expect(meta.get('og:title')).toBe(title)
+    expect(meta.get('og:description')).toBeTruthy()
+    expect(meta.get('og:url')).toBe(`${baseURL}${path}`)
+    expect(meta.get('og:image:type')).toBe('image/jpeg')
+    expect(meta.get('og:image:alt')).toBe(
+      `${title}: ${meta.get('og:description')}`,
+    )
+    const image = meta.get('og:image') ?? ''
+    expect(image.startsWith(`${baseURL}/cartao/explorar.jpg?`)).toBe(true)
+    expect(image).toMatch(/[?&]v=\w+$/)
+    images.push(image)
+
+    const card = await request.get(image)
+    expect(card.status()).toBe(200)
+    expect(card.headers()['content-type']).toBe('image/jpeg')
+    expect(card.headers()['cache-control']).toMatch(/^public, max-age=\d+$/)
+    expect(jpegSize(await card.body())).toEqual({ width: 1200, height: 630 })
+  }
+  const [plain, horror] = images.map((image) => new URL(image))
+  expect(horror?.searchParams.get('genero')).toBe('Horror')
+  expect(horror?.searchParams.get('v')).not.toBe(plain?.searchParams.get('v'))
+})
