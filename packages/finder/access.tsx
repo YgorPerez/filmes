@@ -1,14 +1,76 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { theme } from './theme'
 import { ink, body, heading, surface, actionColor, accent } from './cinema'
 import {
+  DeviceEventEmitter,
+  Image,
   Pressable,
   Text,
   TextInput,
-  View,
   useWindowDimensions,
+  View,
 } from 'react-native'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
-import type { Profile } from './client'
+import { CHILD_BADGE, childDescription, type Profile } from './client'
+import type { LastViewers } from './last-viewers'
+
+/** The person's picture where she chose one (#1951), else her initial on a
+ * colour. */
+function ProfileAvatar({
+  profile,
+  size,
+}: {
+  profile: Pick<Profile, 'name' | 'avatar'>
+  size: number
+}) {
+  const round = { width: size, height: size, borderRadius: size / 2 }
+  const image = profile.avatar?.image
+  if (image)
+    return (
+      <Image
+        accessible={false}
+        source={{ uri: image }}
+        style={{ ...round, alignSelf: 'center' }}
+      />
+    )
+  return (
+    <Text
+      accessible={false}
+      style={{
+        ...ink,
+        ...round,
+        alignSelf: 'center',
+        textAlign: 'center',
+        fontSize: size / 2,
+        lineHeight: size,
+        backgroundColor: theme.color.lifted,
+      }}
+    >
+      {profile.avatar?.initial ?? profile.name.slice(0, 1).toUpperCase()}
+    </Text>
+  )
+}
+
+/** "Infantil" under a child's name on the picker (#1957). */
+function ChildBadge() {
+  return (
+    <Text
+      accessible={false}
+      style={{
+        ...theme.text.overline,
+        alignSelf: 'center',
+        paddingHorizontal: theme.radius.sm,
+        paddingVertical: 2,
+        borderRadius: theme.radius.sm,
+        overflow: 'hidden',
+        color: theme.color.onMark,
+        backgroundColor: theme.color.mark,
+      }}
+    >
+      {CHILD_BADGE}
+    </Text>
+  )
+}
 
 export function Choice({
   onPress,
@@ -21,8 +83,11 @@ export function Choice({
   primary = false,
   preferred = false,
   width,
+  testID,
 }: {
   onPress: () => void
+  // The tag Android TV focus reports in FinderFocus (MainActivity).
+  testID?: string
   children: ReactNode
   accessibilityLabel?: string
   excluded?: boolean
@@ -41,6 +106,7 @@ export function Choice({
       accessibilityState={{ selected }}
       hasTVPreferredFocus={preferred}
       onPress={onPress}
+      testID={testID}
       style={({ pressed, focused }) => ({
         width,
         minWidth: 48,
@@ -49,23 +115,22 @@ export function Choice({
         justifyContent: 'center',
         paddingHorizontal: card ? 3 : quiet ? 6 : 14,
         paddingVertical: card ? 3 : 10,
-        borderRadius: 12,
+        borderRadius: theme.radius.md,
         borderWidth: 3,
         borderColor: focused
           ? excluded
-            ? '#9b1843'
-            : '#f6eff2'
+            ? theme.color.brand
+            : theme.color.fg
           : selected
             ? accent
             : 'transparent',
+        opacity: primary && pressed ? 0.82 : 1,
         backgroundColor: excluded
-          ? '#f8e9ed'
+          ? theme.color.excluded
           : primary
-            ? pressed
-              ? '#811336'
-              : actionColor
+            ? actionColor
             : focused || pressed
-              ? '#46363f'
+              ? theme.color.lifted
               : quiet || card
                 ? 'transparent'
                 : surface,
@@ -76,7 +141,11 @@ export function Choice({
     </Pressable>
   )
 }
-export const label = { ...ink, fontSize: 16, lineHeight: 22 }
+export const label = {
+  ...ink,
+  ...theme.text.titleS,
+  fontFamily: ink.fontFamily,
+}
 export function Credential({
   limit,
   title,
@@ -105,7 +174,7 @@ export function Credential({
     <TextInput
       accessibilityLabel={title}
       placeholder={title}
-      placeholderTextColor="#d8ccd0"
+      placeholderTextColor={theme.color.fg2}
       autoFocus={television}
       secureTextEntry={secret}
       keyboardType={limit === 4 ? 'number-pad' : 'default'}
@@ -122,8 +191,8 @@ export function Credential({
         padding: 12,
         backgroundColor: surface,
         borderWidth: 1,
-        borderColor: '#88747f',
-        borderRadius: 12,
+        borderColor: theme.color.lineStrong,
+        borderRadius: theme.radius.md,
         alignSelf: 'stretch',
       }}
     />
@@ -241,17 +310,32 @@ export function PinPrompt({
   )
 }
 
+const CONTINUE = 'viewers/continue'
+
 export function Viewers({
   unlock,
   television,
   profiles,
+  last,
   choose,
+  reveal,
 }: {
   unlock: (person: string, pin: string) => Promise<void>
   television: boolean
   profiles: Profile[]
+  last?: LastViewers
   choose: (viewers: Profile[], chooser: Profile) => void
+  // Scrolls the page to its end. On a TV, the native focus scroll leaves the
+  // focused Continuar flush with the screen's edge, outside the safe area.
+  reveal?: () => void
 }) {
+  useEffect(() => {
+    if (!television || !reveal) return
+    const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
+      if (key === CONTINUE) reveal()
+    })
+    return () => sub.remove()
+  }, [television, reveal])
   const [pending, setPending] = useState<{
     viewers: Profile[]
     chooser: Profile
@@ -284,7 +368,8 @@ export function Viewers({
   return (
     <ProfilePicker
       profiles={profiles}
-      choice={(profile, selected, toggle) => (
+      last={last}
+      choice={(profile, { selected, chooser, preferred, toggle }) => (
         <Choice
           key={profile.person}
           width={
@@ -292,59 +377,55 @@ export function Viewers({
               ? 136
               : Math.min(152, Math.max(105 * fontScale, (width - 66) / 3))
           }
-          selected={selected}
+          selected={selected ?? preferred}
           accessibilityLabel={
-            profile.name + (profile.locked ? ', protegido por PIN' : '')
+            profile.name +
+            childDescription(profile) +
+            (profile.locked ? ', protegido por PIN' : '') +
+            (chooser ? ', escolhe o filme' : '')
           }
-          preferred={profile === profiles[0]}
+          preferred={preferred}
           onPress={
             selected === undefined ? () => start([profile], profile) : toggle
           }
         >
-          <Text
-            accessible={false}
-            style={{
-              ...ink,
-              alignSelf: 'center',
-              textAlign: 'center',
-              fontSize: 28,
-              backgroundColor: '#46363f',
-              minHeight: 56,
-              width: 56,
-              lineHeight: 56,
-              borderRadius: 28,
-            }}
-          >
-            {profile.name.slice(0, 1).toUpperCase()}
-          </Text>
+          <ProfileAvatar profile={profile} size={56} />
           <Text numberOfLines={2} style={{ ...label, textAlign: 'center' }}>
             {profile.name}
             {profile.locked ? ' · PIN' : ''}
           </Text>
+          {profile.child && <ChildBadge />}
           {selected !== undefined && (
             <Text
               style={{
                 ...body,
                 fontSize: 14,
                 textAlign: 'center',
-                color: '#ffcb6b',
+                color: selected ? theme.color.brandInk : theme.color.fg2,
               }}
             >
-              {selected ? '✓ Presente' : 'Incluir'}
+              {chooser ? 'Escolhe' : selected ? '✓ Junto' : 'Incluir'}
             </Text>
           )}
         </Choice>
       )}
-      mode={(title, toggle, active) => (
-        <Choice selected={active} onPress={toggle}>
-          <Text style={label}>
-            {active ? '✓ ' : ''}
-            {title}
-          </Text>
+      hint={(text) => (
+        <Text accessibilityLiveRegion="polite" style={body}>
+          {text}
+        </Text>
+      )}
+      mode={(title, toggle) => (
+        <Choice quiet onPress={toggle}>
+          <Text style={label}>{title}</Text>
         </Choice>
       )}
-      submit={(title, group, chooser) => (
-        <Choice primary onPress={() => start(group, chooser)}>
+      submit={(title, group, chooser, preferred) => (
+        <Choice
+          primary
+          preferred={preferred}
+          testID={CONTINUE}
+          onPress={() => start(group, chooser)}
+        >
           <Text style={label}>{title}</Text>
         </Choice>
       )}

@@ -696,7 +696,18 @@ function decodePlayback(frontmatter: YamlMapping) {
     const id = entry.get('checkpoint')
     const checkpoint = typeof id === 'string' ? id : undefined
     const at = integer(entry.get('at'))
-    const point = { film, household, position, revision, checkpoint, at }
+    const duration = integer(entry.get('duration'))
+    const dismissed = entry.get('dismissed') === true || undefined
+    const point = {
+      film,
+      household,
+      position,
+      revision,
+      checkpoint,
+      at,
+      duration,
+      dismissed,
+    }
     if (typeof episode !== 'string') return [point]
     return [{ ...point, episode, completed: entry.get('completed') === true }]
   })
@@ -776,6 +787,7 @@ function encodePlayback(front: Map<string, YamlValue>, person: Person) {
         fields({
           ...p,
           position: pyInt(p.position),
+          duration: p.duration === undefined ? undefined : pyInt(p.duration),
           revision: pyInt(p.revision),
           at: p.at === undefined ? undefined : pyInt(p.at),
           completed: p.completed || undefined,

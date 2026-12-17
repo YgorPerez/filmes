@@ -1,0 +1,333 @@
+// What a device's local server reads from the bytes of the file it plays
+// (#1945, map #1932): the Motor on the PC, the app on the phone and the TV.
+// Only text and timings come here, never the video nor the audio:
+//
+// - the speech timings of the file's first minutes, to align a subtitle that
+//   has no text reference (no hash-matched one, no embedded track);
+// - the file's embedded text track, which is the reference of a text-to-text
+//   sync (sync.ts) and the source of a translation (translate.ts).
+//
+// Both are kept per file, by its hash, for every Casa, like the delay.
+import { createHash } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { align, GAIN, spans, shifted, type Span } from './align'
+import {
+  keepSubtitle,
+  madeSubtitleId,
+  subtitleFile,
+  type Subtitle,
+  type SubtitleQuery,
+} from './index'
+import { defaultPath } from './store'
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS file_speech (
+    file    TEXT PRIMARY KEY,
+    spans   TEXT NOT NULL,
+    updated INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS file_embedded (
+    file     TEXT PRIMARY KEY,
+    language TEXT,
+    id       TEXT,
+    updated  INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS subtitle_audio_syncs (
+    id       TEXT PRIMARY KEY,
+    subtitle TEXT NOT NULL,
+    file     TEXT NOT NULL,
+    vtt      TEXT
+) WITHOUT ROWID;
+`
+
+function localStore(path: string) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;' + SCHEMA)
+  const sql = (text: string) => db.prepare(text)
+  const speech = sql('SELECT spans FROM file_speech WHERE file = ?')
+  const keepSpeech = sql(
+    'INSERT OR REPLACE INTO file_speech (file, spans, updated) VALUES (?, ?, ?)',
+  )
+  const embedded = sql('SELECT language, id FROM file_embedded WHERE file = ?')
+  // The first reading of a file stays: the same bytes give the same track.
+  const keepEmbedded = sql(
+    'INSERT OR IGNORE INTO file_embedded (file, language, id, updated) VALUES (?, ?, ?, ?)',
+  )
+  const sync = sql(
+    'SELECT subtitle, file, vtt FROM subtitle_audio_syncs WHERE id = ?',
+  )
+  const offer = sql(
+    'INSERT OR IGNORE INTO subtitle_audio_syncs (id, subtitle, file) VALUES (?, ?, ?)',
+  )
+  const keep = sql('UPDATE subtitle_audio_syncs SET vtt = ? WHERE id = ?')
+  type Row<T> = T | undefined
+  return {
+    speech: (file: string) =>
+      (speech.get(file) as Row<{ spans: string }>)?.spans,
+    keepSpeech: (file: string, json: string) =>
+      void keepSpeech.run(file, json, Date.now()),
+    embedded: (file: string) =>
+      embedded.get(file) as Row<{ language: string | null; id: string | null }>,
+    keepEmbedded: (file: string, language: string | null, id: string | null) =>
+      void keepEmbedded.run(file, language, id, Date.now()),
+    sync: (id: string) =>
+      sync.get(id) as Row<{
+        subtitle: string
+        file: string
+        vtt: string | null
+      }>,
+    offer: (id: string, subtitle: string, file: string) =>
+      void offer.run(id, subtitle, file),
+    keep: (id: string, vtt: string) => void keep.run(vtt, id),
+  }
+}
+
+let shared: ReturnType<typeof localStore> | undefined
+const store = () => (shared ??= localStore(defaultPath()))
+
+/** Starts from an empty store: for tests. */
+export function forgetLocal(path = ':memory:') {
+  shared = localStore(path)
+}
+
+const fileKey = ({ hash, size }: SubtitleQuery) =>
+  hash && size ? `${hash}-${size}` : null
+
+/** The longest the speech reaches: a film of four hours. */
+const LONGEST = 4 * 3600_000
+const MOST_SPANS = 20_000
+
+/** One `[start, end]` pair in whole ms, or null. */
+function spanOf(pair: unknown): Span | null {
+  if (!Array.isArray(pair) || pair.length !== 2) return null
+  const [start, end] = pair as unknown[]
+  if (typeof start !== 'number' || typeof end !== 'number') return null
+  const whole = Number.isInteger(start) && Number.isInteger(end)
+  return whole && start < end && end <= LONGEST ? { start, end } : null
+}
+
+/** Speech timings as a device sends them: `[start, end]` in ms, in order,
+ * apart; null when they are not. */
+function speechSpans(value: unknown): Span[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > MOST_SPANS)
+    return null
+  const spans = value.map(spanOf)
+  const ordered = spans.every(
+    (span, i) => span && (i === 0 || span.start >= (spans[i - 1]?.end ?? 0)),
+  )
+  return ordered ? (spans as Span[]) : null
+}
+
+const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{3})/
+const TIMING = new RegExp(`^${TIME.source}\\s+-->\\s+${TIME.source}`)
+/** Any markup but italics, bold and underline. */
+const MARKUP = /<(?!\/?[ibu]>)[^>]*>/g
+
+const stamp = (t: number) =>
+  [3_600_000, 60_000, 1000]
+    .map((unit, i) => {
+      const n = Math.floor(t / unit)
+      return String(i ? n % 60 : n).padStart(2, '0')
+    })
+    .join(':') +
+  '.' +
+  String(t % 1000).padStart(3, '0')
+
+function ms(parts: string[]) {
+  const [h, m, s, milli] = parts.map((p) => Number(p ?? 0))
+  return ((h! * 60 + m!) * 60 + s!) * 1000 + milli!
+}
+
+/** A cue's text as players get it: plain, with only italics, bold and
+ * underline, never markup a device made up. */
+const cleanText = (line: string) =>
+  line
+    .replace(MARKUP, '')
+    .replace(/\{\\[^}]*\}/g, '')
+    .replace(/-->/g, '→')
+    .replace(/&(?![a-z]+;|#\d+;)/gi, '&amp;')
+    .trim()
+
+/** An uploaded track as WebVTT made here from its cues alone; null when it
+ * has none or too many. */
+export function cleanVtt(text: string): string | null {
+  const cues: string[] = []
+  for (const block of text.replace(/\r\n?/g, '\n').split(/\n{2,}/)) {
+    const lines = block.split('\n')
+    const at = lines.findIndex((line) => TIMING.test(line.trim()))
+    if (at < 0) continue
+    const t = TIMING.exec(lines[at]!.trim())!
+    const start = ms(t.slice(1, 5))
+    const end = ms(t.slice(5, 9))
+    const words = lines
+      .slice(at + 1)
+      .map(cleanText)
+      .filter(Boolean)
+    if (end <= start || end > LONGEST || !words.length) continue
+    cues.push(`${stamp(start)} --> ${stamp(end)}\n${words.join('\n')}`)
+    if (cues.length > MOST_SPANS) return null
+  }
+  return cues.length ? 'WEBVTT\n\n' + cues.join('\n\n') + '\n' : null
+}
+
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/
+/** The largest track a device may send: a long film's is about 150 kB. */
+const LARGEST_TRACK = 2_000_000
+
+/** An embedded track as a device sends it: `{ language, vtt }`, or `false`
+ * when the file has no text track. Undefined when it is neither. */
+function embeddedTrack(value: unknown) {
+  if (value === false) return null
+  const track = value as { language?: unknown; vtt?: unknown } | null
+  if (typeof track !== 'object' || track === null) return undefined
+  const { language, vtt } = track
+  if (typeof language !== 'string' || !LANGUAGE.test(language)) return undefined
+  if (typeof vtt !== 'string' || vtt.length > LARGEST_TRACK) return undefined
+  const clean = cleanVtt(vtt)
+  return clean === null ? undefined : { language, vtt: clean }
+}
+
+/** Keeps what the device read from the file (`speech`, `embedded` in the
+ * body of its `legendas`); false when it sent something it should not. */
+export function keepReading(
+  query: SubtitleQuery,
+  body: { speech?: unknown; embedded?: unknown },
+) {
+  const file = fileKey(query)
+  if (body.speech === undefined && body.embedded === undefined) return true
+  if (file === null) return false
+  if (body.speech !== undefined) {
+    const speech = speechSpans(body.speech)
+    if (!speech) return false
+    store().keepSpeech(
+      file,
+      JSON.stringify(speech.map((s) => [s.start, s.end])),
+    )
+  }
+  if (body.embedded !== undefined) {
+    const track = embeddedTrack(body.embedded)
+    if (track === undefined) return false
+    if (track === null) store().keepEmbedded(file, null, null)
+    else if (!store().embedded(file)) {
+      const id = madeSubtitleId(`embedded ${file}`)
+      keepSubtitle(id, `embedded ${file}`, track.vtt)
+      store().keepEmbedded(file, track.language, id)
+    }
+  }
+  return true
+}
+
+/** The file's embedded track the device sent, in `language` when asked:
+ * matched to the file as a hash match is. */
+export function embeddedSubtitle(
+  query: SubtitleQuery,
+  language?: string,
+): Subtitle | null {
+  const file = fileKey(query)
+  const row = file === null ? undefined : store().embedded(file)
+  if (!row?.id || !row.language) return null
+  const base = (tag: string) => tag.toLowerCase().split('-')[0]
+  if (language && base(language) !== base(row.language)) return null
+  return {
+    id: row.id,
+    url: `/api/legendas/${row.id}.vtt`,
+    language: row.language,
+    match: 'hash',
+  }
+}
+
+/** What the player's label says of a subtitle aligned by the audio. */
+const BY_AUDIO = 'sincronizada pelo áudio'
+
+type Listed = Omit<Subtitle, 'match'> & {
+  match: string
+  note?: string
+  synced?: true
+}
+
+/** The list with each subtitle found only by the title, and aligned to no
+ * text, served aligned to the speech the device read from the file. */
+function audioSynced<T extends Listed>(file: string, listed: T[]): T[] {
+  return listed.map((subtitle) => {
+    if (subtitle.match !== 'imdb' || subtitle.synced) return subtitle
+    const id = createHash('sha256')
+      .update(`audio ${subtitle.id} ${file}`)
+      .digest('hex')
+      .slice(0, 32)
+    store().offer(id, subtitle.id, file)
+    const note = [subtitle.note, BY_AUDIO].filter(Boolean).join(' · ')
+    return {
+      ...subtitle,
+      id,
+      url: `/api/legendas/${id}.vtt`,
+      synced: true,
+      note,
+    }
+  })
+}
+
+/** What the server asks the device to read from the file: its speech, when a
+ * subtitle in the list has no text to align to; its embedded track, when
+ * nothing in `language` matched the file. */
+function wanted(file: string, language: string, listed: Listed[]) {
+  const wants: ('speech' | 'embedded')[] = []
+  const unsynced = listed.some((s) => s.match === 'imdb' && !s.synced)
+  if (unsynced && store().speech(file) === undefined) wants.push('speech')
+  const base = (tag: string) => tag.toLowerCase().split('-')[0]
+  const own = listed.some(
+    (s) => s.match === 'hash' && base(s.language) === base(language),
+  )
+  if (!own && !store().embedded(file)) wants.push('embedded')
+  return wants
+}
+
+/** The answer to a player's `legendas` with what its local server read:
+ * subtitles aligned by the audio where it can, and what to read when it
+ * cannot yet (`local`). Nothing changes without the file's hash. */
+export function withLocalReading<T extends object>(
+  query: SubtitleQuery,
+  language: string,
+  answer: T,
+): T & { local?: ('speech' | 'embedded')[] } {
+  const file = fileKey(query)
+  if (file === null || !('subtitles' in answer)) return answer
+  const listed = answer.subtitles as Listed[]
+  const subtitles =
+    store().speech(file) === undefined ? listed : audioSynced(file, listed)
+  const local = wanted(file, language, subtitles)
+  return local.length
+    ? { ...answer, subtitles, local }
+    : { ...answer, subtitles }
+}
+
+/** An audio sync must stand this far out of a typical shift, as part of what
+ * was left to gain: speech found in music and noise matches more by chance
+ * than two subtitles do, so it asks less than the text sync. */
+const STANDS_OUT = 0.25
+
+/** `incoming` moved onto the speech, or as it was when no shift fits
+ * clearly better. */
+export function alignedToSpeech(speech: Span[], incoming: string) {
+  const best = align(speech, spans(incoming))
+  const clear = best.score - best.typical >= STANDS_OUT * (1 - best.typical)
+  if (!clear || best.score < best.before + GAIN) return incoming
+  return shifted(incoming, best)
+}
+
+/** A subtitle aligned by the audio, by the id the players got: aligned the
+ * first time anyone asks; null for any other id. */
+export async function audioSyncedFile(id: string): Promise<string | null> {
+  if (!/^[0-9a-f]{32}$/.test(id)) return null
+  const sync = store().sync(id)
+  if (!sync) return null
+  if (sync.vtt !== null) return sync.vtt
+  const incoming = await subtitleFile(sync.subtitle)
+  const speech = speechSpans(JSON.parse(store().speech(sync.file) ?? 'null'))
+  if (incoming === null || !speech) return incoming
+  const vtt = alignedToSpeech(speech, incoming)
+  store().keep(id, vtt)
+  return vtt
+}

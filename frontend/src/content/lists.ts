@@ -49,7 +49,14 @@ export const readPublicList = createServerFn({ method: 'GET' })
   })
 
 const householdActionInput = input(
-  { action: 'acao', name: 'nome', person: 'pessoa', key: 'chave' },
+  {
+    action: 'acao',
+    name: 'nome',
+    person: 'pessoa',
+    key: 'chave',
+    username: 'usuario',
+    password: 'senha',
+  },
   { services: 'servico', debridService: 'servico-debrid' },
 )
 export type HouseholdActionInput = ReturnType<typeof householdActionInput.read>

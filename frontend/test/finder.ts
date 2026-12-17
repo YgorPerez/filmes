@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { syncBuiltinESMExports } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
 import { expect, onTestFinished, vi } from 'vite-plus/test'
 import {
   type TraktConnection,
@@ -204,8 +205,14 @@ export const direct = {
   film: playback.film,
   url: 'https://media.example/film.mp4',
 }
+/** The recorded answers, IntroDB's among them (`server/introdb.ts`). */
+const RECORDINGS = fileURLToPath(
+  new URL('../../tests/fixture/gravacoes', import.meta.url),
+)
 export function sources(...entries: object[]) {
   vi.stubEnv('FILMES_PLAYBACK_SOURCES', JSON.stringify(entries))
+  // Episode playback asks IntroDB for the markers: never the network here.
+  vi.stubEnv('FILMES_GRAVACOES', RECORDINGS)
   onTestFinished(() => {
     vi.unstubAllEnvs()
   })
@@ -689,3 +696,9 @@ export async function pairedEpisodes(fixture: Fixture) {
   const saveNext = () => saveNextPosition(fixture, deviceToken, show)
   return { deviceToken, show, shelves, list, report, series, saveNext }
 }
+
+/** The playback position a TV or phone saved, with the revision of each viewer. */
+export const point = (position: number, ...revisions: number[]) => ({
+  position,
+  revisions,
+})

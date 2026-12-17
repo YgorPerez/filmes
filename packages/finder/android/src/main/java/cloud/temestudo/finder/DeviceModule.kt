@@ -47,6 +47,7 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
 // Only these operations cross the bridge. Neither bearer is returned to JS.
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
+    private val last = LastViewers(context)
     private val downloads = PhoneDownloads(context, store, { event ->
         context.emitDeviceEvent("FinderDownload", event.toString())
     })
@@ -130,6 +131,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     pending = null
                     downloads.cancel()
+                    last.clear()
                     store.logout { requests.request("sair", it) }
                     promise.resolve("{}")
                     return@execute
@@ -144,6 +146,18 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }
                     requests.refreshDownloads()
                     promise.resolve(downloads.list(body))
+                    return@execute
+                }
+                if (action == "qualidade") {
+                    // This device's maximum quality (#1952): read, or save a new resolution.
+                    val resolution = body?.let { JSONObject(it).optInt("maxResolution") }
+                    if (resolution != null) store.saveMaxResolution(resolution)
+                    promise.resolve(JSONObject().put("maxResolution", store.quality().maxResolution).toString())
+                    return@execute
+                }
+                if (action == "ultimo") {
+                    last.save(requireNotNull(body))
+                    promise.resolve("{}")
                     return@execute
                 }
                 val token = store.deviceToken()
@@ -166,7 +180,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida" ->
+                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
@@ -190,7 +204,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 when (action) {
                     "codigo" -> {
-                        val screen = pairingScreen(result, reactApplicationContext.isTelevision())
+                        val screen = pairingScreen(result, reactApplicationContext.isTelevision(), reactApplicationContext)
                         pending = result.getString("pollToken")
                         promise.resolve(screen.toString())
                         return@execute
@@ -215,6 +229,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                         val (code, reply) = requests.request("nome", requireNotNull(token), input.toString())
                         if (code == 200) result.put("deviceName", JSONObject(reply).getString("deviceName"))
                     }
+                    last.read(result.getString("household"))?.let { result.put("last", it) }
                     result.put("membershipUrl", membershipUrl(result.getString("household"), reactApplicationContext.isTelevision()))
                 }
                 promise.resolve(result.toString())

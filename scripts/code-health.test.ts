@@ -133,6 +133,26 @@ describe('regressions', () => {
     ])
   })
 
+  it('reads fan-in from the production graph, where tests do not import', () => {
+    const read = (fan_in: number, production: number) =>
+      readCodeHealth({
+        health: emptyHealth({
+          p95_fan_in: 12,
+          file_scores: [{ path: 'src/platform/engine.ts', fan_in }],
+        }),
+        coupling: emptyHealth({
+          p95_fan_in: 12,
+          file_scores: [{ path: 'src/platform/engine.ts', fan_in: production }],
+        }),
+        deadCode: {},
+      })
+    // Ten test files now import it; the shipped importers stay at 11.
+    expect(regressions(read(11, 11), read(21, 11))).toEqual([])
+    expect(regressions(read(11, 11), read(12, 13))).toEqual([
+      expect.stringContaining('coupling: `src/platform/engine.ts`'),
+    ])
+  })
+
   it('tracks moves within a package but flags newly high fan-in after a move', () => {
     const moves = renamedFiles(
       'R089\0frontend/a.ts\0frontend/b.ts\0R100\0other/c.ts\0frontend/c.ts\0',

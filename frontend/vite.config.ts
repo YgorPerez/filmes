@@ -4,6 +4,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
 import { defineConfig, type PluginOption } from 'vite-plus'
+import { readFileSync } from 'node:fs'
 import { routePreloads } from './scripts/route-preloads'
 
 // Vitest only needs React: Start and nitro build the server, which no Vitest
@@ -41,7 +42,17 @@ const appPlugins = (): PluginOption[] => [
   babel({ presets: [reactCompilerPreset()] }),
 ]
 
+/** The case's colour (`--color-case` of `ui/tokens.css`, the manifest's
+ * `theme_color`), for the browser bar's `theme-color` meta (#1994): a meta
+ * takes no CSS variable, and the root's chunk cannot carry the tokens. */
+const THEME_COLOR = /--color-case:\s*(#[0-9a-f]{6});/u.exec(
+  readFileSync(new URL('src/ui/tokens.css', import.meta.url), 'utf8'),
+)?.[1]
+
 export default defineConfig({
+  define: {
+    'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
+  },
   environments: {
     client: {
       build: {

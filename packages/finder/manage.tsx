@@ -8,11 +8,13 @@ import {
   MemberList,
   HOUSEHOLDS,
   type AdminPage,
+  OPEN_SUBTITLES,
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body, accent } from './cinema'
 import { Choice, Credential, label } from './access'
+import { PinSettings, PlaybackSettings } from './settings-screens'
 
 type Command = Record<string, unknown>
 type Props = {
@@ -92,7 +94,7 @@ export function Manage({
     <>
       <Text accessibilityRole="header" style={heading}>
         {personal
-          ? 'Minha Conta · @' + personal
+          ? 'Perfil · @' + personal
           : (data?.name ?? 'Administrar a Casa')}
       </Text>
       {message !== '' && (
@@ -125,22 +127,33 @@ export function Manage({
           </Choice>
         </>
       ) : (
-        <Text style={body}>
-          Acesso temporário · até 5 minutos sem salvar. Para mudar o PIN, use
-          seu aparelho pessoal.
-        </Text>
+        <Text style={body}>Acesso temporário · até 5 minutos sem salvar.</Text>
       )}
       <Choice quiet onPress={hooks.exit}>
         <Text style={{ ...label, color: accent }}>Sair da administração</Text>
       </Choice>
       {data &&
         ('person' in data ? (
-          <AccountAdministration
-            person={data.person}
-            open={data.public}
-            showHistory={data.showHistory}
-            save={(command) => void change(command)}
-          />
+          <>
+            <PlaybackSettings
+              key={JSON.stringify(data.playback)}
+              person={data.person}
+              playback={data.playback}
+              save={(command) => void change(command)}
+            />
+            <PinSettings
+              person={data.person}
+              pin={data.pin}
+              television={television}
+              save={(command) => void change(command)}
+            />
+            <AccountAdministration
+              person={data.person}
+              open={data.public}
+              showHistory={data.showHistory}
+              save={(command) => void change(command)}
+            />
+          </>
         ) : (
           <Settings
             data={data}
@@ -166,6 +179,9 @@ function Settings({
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [key, setKey] = useState('')
+  const [deeplKey, setDeeplKey] = useState('')
+  const [subtitleUser, setSubtitleUser] = useState('')
+  const [subtitlePassword, setSubtitlePassword] = useState('')
   const [service, setService] = useState(data.service ?? 'premiumize')
   const [chosen, setChosen] = useState(data.chosen)
   function fold(title: string, children: ReactNode) {
@@ -331,6 +347,51 @@ function Settings({
           />
           {data.service &&
             confirm(page.debridRemove, { action: 'debrid-remover' })}
+        </>,
+      )}
+      {fold(
+        page.deepl,
+        <>
+          {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
+          {button(page.deeplSave, () => {
+            save({ action: 'deepl', key: deeplKey })
+            setDeeplKey('')
+          })}
+          {data.deepl && confirm(page.deeplRemove, { action: 'deepl-remover' })}
+        </>,
+      )}
+      {fold(
+        OPEN_SUBTITLES.title,
+        <>
+          {data.openSubtitles && (
+            <Text style={body}>
+              {OPEN_SUBTITLES.linked(data.openSubtitles)}
+            </Text>
+          )}
+          {field(
+            OPEN_SUBTITLES.username,
+            subtitleUser,
+            setSubtitleUser,
+            false,
+            256,
+          )}
+          {field(
+            OPEN_SUBTITLES.password,
+            subtitlePassword,
+            setSubtitlePassword,
+            true,
+            256,
+          )}
+          {button(OPEN_SUBTITLES.link, () => {
+            save({
+              action: 'opensubtitles',
+              username: subtitleUser,
+              password: subtitlePassword,
+            })
+            setSubtitlePassword('')
+          })}
+          {data.openSubtitles &&
+            confirm(OPEN_SUBTITLES.unlink, { action: 'opensubtitles-remover' })}
         </>,
       )}
     </>

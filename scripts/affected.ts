@@ -125,6 +125,10 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/group-stats|stats|estatistica/, ['group-stats.e2e.ts']],
   [/home|inicio/, ['home.e2e.ts']],
   [/intro/, ['intro.e2e.ts']],
+  [
+    /link-preview|link-card|card-image|title-card|social-card|social-preview|cartao/,
+    ['link-preview.e2e.ts'],
+  ],
   [/household-collection|acervo/, ['household-collection.e2e.ts']],
   [/household-list/, ['household-list.e2e.ts']],
   [/household-shows/, ['household-shows.e2e.ts']],
@@ -136,6 +140,11 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/^packages\/mcp-server\/|mcp|oauth/, ['mcp.e2e.ts']],
   [/moderation|moderacao|flag|blocked/, ['moderation.e2e.ts']],
   [/name-page/, ['name-page.e2e.ts']],
+  [/name-preview|name-link-card|routes\/nome\//, ['link-preview.e2e.ts']],
+  [
+    /history-preview|history-link-card|history-card|routes\/u\/\$handle\/historico\//,
+    ['link-preview.e2e.ts', 'year-in-review-image.e2e.ts'],
+  ],
   [/only-ours|so-nossos/, ['only-ours.e2e.ts']],
   [
     /operations|operacoes|evaluation|verify|consult/,
@@ -151,6 +160,8 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/reaction|reacao|comment|comentario|hearts/, ['reactions.e2e.ts']],
   [/release|lancamento/, ['releases.e2e.ts']],
   [/seen-check|ja-vi/, ['seen-check.e2e.ts']],
+  [/session-link|participar|cartao/, ['session-link-card.e2e.ts']],
+  [/quick-reaction|como-foi|participar|cartao/, ['quick-reaction-card.e2e.ts']],
   [
     /session|sessoes|recommendation|evidence|reading|sources/,
     ['sessions.e2e.ts'],

@@ -1,0 +1,142 @@
+/** The subtitles every Finder player chooses from (#1942): the file's own,
+ * and the external ones the server found by the file's hash or its title.
+ * The Android player follows the same order (TitlePlayback.kt). */
+
+import { openLocal, type LocalService } from './local-service.ts'
+
+/** Where a subtitle comes from, the most trusted first. */
+export type SubtitleOrigin = 'embedded' | 'hash' | 'imdb' | 'translated'
+
+export type SubtitleCandidate = {
+  language: string
+  origin: SubtitleOrigin
+  /** A forced track: only the foreign lines of a dubbed film. */
+  forced?: boolean
+}
+
+export type SubtitleWish = {
+  /** The audio playing, when the player knows it. */
+  audio?: string | null
+  subtitleLanguage: string
+  /** The profile's default: subtitles only when the audio is in another
+   * language. Off, the profile asks for them always. */
+  onlyWhenAudioDiffers: boolean
+}
+
+const ORDER: Record<SubtitleOrigin, number> = {
+  embedded: 0,
+  hash: 1,
+  imdb: 2,
+  translated: 3,
+}
+
+const base = (tag: string) => tag.toLowerCase().split('-')[0]
+
+/** Which subtitle starts showing, or null for none. With the audio in the
+ * profile's language, only a forced track, unless the profile asks for
+ * subtitles always. Otherwise, in that language: embedded > external by the
+ * file's hash > external by the title's IMDb id > translated. */
+export function chooseSubtitle(
+  candidates: readonly SubtitleCandidate[],
+  { audio, subtitleLanguage, onlyWhenAudioDiffers }: SubtitleWish,
+): number | null {
+  const wanted = base(subtitleLanguage)
+  const inLanguage = candidates
+    .map((candidate, index) => ({ candidate, index }))
+    .filter(({ candidate }) => base(candidate.language) === wanted)
+  const forced = inLanguage.find(({ candidate }) => candidate.forced)
+  const dubbed = Boolean(audio) && base(audio!) === wanted
+  if (dubbed && onlyWhenAudioDiffers) return forced?.index ?? null
+  const full = inLanguage
+    .filter(({ candidate }) => !candidate.forced)
+    .sort(
+      (a, b) =>
+        ORDER[a.candidate.origin] - ORDER[b.candidate.origin] ||
+        a.index - b.index,
+    )
+  return full[0]?.index ?? forced?.index ?? null
+}
+
+/** An external subtitle as the server lists it. */
+export type ExternalSubtitle = {
+  id: string
+  url: string
+  language: string
+  /** `translated`: the server translated an English one (#1944). */
+  match: 'hash' | 'imdb' | 'translated'
+  /** What the label says after its name: "traduzida", "em inglês; a
+   * tradução volta em 18 de dez." */
+  note?: string
+}
+
+const BASE_LABEL: Record<ExternalSubtitle['match'], string> = {
+  hash: 'Legenda deste arquivo',
+  imdb: 'Legenda do título',
+  translated: 'Legenda',
+}
+
+/** The name a player gives an external subtitle. */
+export const externalLabel = ({ match, note }: ExternalSubtitle) =>
+  BASE_LABEL[match] + (note ? ' · ' + note : '')
+
+const CHUNK = 65536
+
+async function range(
+  url: string,
+  from: number,
+  to: number,
+  fetcher: typeof fetch,
+) {
+  const reply = await fetcher(url, {
+    headers: { range: `bytes=${from}-${to}` },
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (reply.status !== 206) throw new Error('no range ' + reply.status)
+  return { reply, bytes: new Uint8Array(await reply.arrayBuffer()) }
+}
+
+function sum(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let total = 0n
+  for (let at = 0; at + 8 <= bytes.byteLength; at += 8)
+    total += view.getBigUint64(at, true)
+  return total
+}
+
+/** The OpenSubtitles hash of the file at `url`, read in two ranges (its
+ * first and last 64 KiB) from where the player reads it: the local engine's
+ * URL for a torrent or a relayed Real-Debrid link, or the link itself. */
+export async function fileHash(url: string, fetcher: typeof fetch = fetch) {
+  const head = await range(url, 0, CHUNK - 1, fetcher)
+  const size = Number(
+    /\/(\d+)$/.exec(head.reply.headers.get('content-range') ?? '')?.[1],
+  )
+  if (!(size > 0)) throw new Error('size')
+  // A file under 64 KiB is read whole at both ends, as OpenSubtitles' own
+  // readers do.
+  const chunk = Math.min(CHUNK, size)
+  const tail = await range(url, size - chunk, size - 1, fetcher)
+  const total =
+    BigInt(size) + sum(head.bytes.subarray(0, chunk)) + sum(tail.bytes)
+  const hash = total & 0xffffffffffffffffn
+  return { hash: hash.toString(16).padStart(16, '0'), size }
+}
+
+/** The hash of the file a browser plays from `url` (a Real-Debrid link):
+ * through the Motor's relay when this computer has one (#1942: the one path
+ * to a source's bytes, the same the thumbnails read), else from the link
+ * itself. Playback stays on the link. */
+export async function sourceHash(
+  url: string,
+  motor: () => Promise<LocalService | null>,
+  fetcher: typeof fetch = fetch,
+) {
+  const service = /^https?:/.test(url) ? await motor().catch(() => null) : null
+  if (service) {
+    const relayed = await openLocal(service, { url })
+      .then((local) => fileHash(local, fetcher))
+      .catch(() => undefined)
+    if (relayed) return relayed
+  }
+  return fileHash(url, fetcher)
+}

@@ -1,29 +1,33 @@
 package cloud.temestudo.finder
 
 import android.app.AlertDialog
-import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.text.TextUtils
-import android.view.Gravity
 import android.view.View
 import android.widget.*
-import java.util.Locale
 import kotlin.math.roundToInt
 
-private val rose = 0xffff6388.toInt()
-private val velvet = 0xffcd204e.toInt()
-private val ink = 0xff170f14.toInt()
-
 internal fun View.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
-internal fun View.cinemaFont(name: String) = Typeface.createFromAsset(context.assets, "fonts/$name.ttf")
-internal fun shade(bottom: Boolean) = GradientDrawable(
-    if (bottom) GradientDrawable.Orientation.BOTTOM_TOP else GradientDrawable.Orientation.TOP_BOTTOM,
-    intArrayOf(0xf0080608.toInt(), 0xbd090709.toInt(), 0x70090709, Color.TRANSPARENT)
-)
+private val fonts = mutableMapOf<String, Typeface>()
+/** The app's font [name], read from the assets once. */
+internal fun View.cinemaFont(name: String) = fonts.getOrPut(name) { Typeface.createFromAsset(context.assets, "fonts/$name.ttf") }
+internal fun View.shade(bottom: Boolean) = token(R.color.finder_canvas).let { canvas ->
+    GradientDrawable(
+        if (bottom) GradientDrawable.Orientation.BOTTOM_TOP else GradientDrawable.Orientation.TOP_BOTTOM,
+        // The last stretch is clear, so no row at the band's edge is drawn over the video: a
+        // gradient that reaches nothing only at its very edge left a 1 px line there.
+        intArrayOf(canvas.seenThrough(.94f), canvas.seenThrough(.74f), canvas.seenThrough(.44f),
+            canvas.seenThrough(.14f), canvas.seenThrough(0f), canvas.seenThrough(0f))
+    ).apply { setDither(true) }
+}
 
 private fun pill(fill: Int, radius: Int) = GradientDrawable().apply {
     cornerRadius = radius.toFloat()
@@ -43,40 +47,146 @@ internal fun Button.cinemaStyle(primary: Boolean = false) {
     elevation = 0f
     stateListAnimator = null
     backgroundTintList = null
+    val brand = token(R.color.finder_brand)
+    val fg = token(R.color.finder_fg)
     background = StateListDrawable().apply {
-        addState(press, pill(velvet, dp(30)))
-        addState(focus, pill(Color.WHITE, dp(30)))
-        addState(normal, pill(if (primary) velvet else 0x40ffffff, dp(30)))
+        addState(press, pill(brand, dp(30)))
+        addState(focus, pill(fg, dp(30)))
+        addState(normal, pill(if (primary) brand else fg.seenThrough(.25f), dp(30)))
     }
-    setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(-1, ink, -1)))
+    setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
     typeface = cinemaFont("archivo-latin-650")
-    textSize = 15f
+    textToken(R.dimen.finder_text_control_m)
     setSingleLine()
     setPadding(dp(15), 0, dp(15), 0)
     layoutParams = LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(8) }
 }
 
-internal fun Button.skipButton(forward: Boolean) {
-    cinemaStyle()
-    contentDescription = if (forward) "Avançar 10 segundos" else "Voltar 10 segundos"
-    text = if (forward) "+10 s" else "−10 s"
-    layoutParams = LinearLayout.LayoutParams(dp(66), dp(48))
-    setPadding(0, 0, 0, 0)
+/**
+ * A round icon button over the frame (#1941): only the icon, the white disc of the focus on TV,
+ * the brand disc when pressed. [number] is drawn inside the icon.
+ */
+internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: String? = null) {
+    minWidth = 0
+    minimumWidth = 0
+    minHeight = 0
+    minimumHeight = 0
+    elevation = 0f
+    stateListAnimator = null
+    backgroundTintList = null
+    text = ""
+    contentDescription = label
+    val fg = token(R.color.finder_fg)
+    background = StateListDrawable().apply {
+        addState(press, pill(token(R.color.finder_brand), size))
+        addState(focus, pill(fg, size))
+        addState(normal, pill(Color.TRANSPARENT, size))
+    }
+    setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
+    layoutParams = LinearLayout.LayoutParams(size, size)
+    setIcon(icon, number)
+}
+
+/** Swaps the icon of an [iconStyle] button, centred. */
+internal fun Button.setIcon(icon: Int, number: String? = null) {
+    val side = (layoutParams?.width ?: dp(56)) * 11 / 20
+    val base = requireNotNull(context.getDrawable(icon)).mutate()
+    val drawable = if (number == null) base else Numbered(base, number, cinemaFont("archivo-latin-650"))
+    drawable.setBounds(0, 0, side, side)
+    setCompoundDrawables(drawable, null, null, null)
+    compoundDrawableTintList = textColors
+    setPadding(((layoutParams?.width ?: dp(56)) - side) / 2, 0, 0, 0)
+}
+
+/** A button of the bottom row: its icon over a short label, clear until focused or pressed. */
+internal fun Button.barStyle(icon: Int, label: String) {
+    minWidth = 0
+    minimumWidth = 0
+    minHeight = 0
+    minimumHeight = 0
+    isAllCaps = false
+    elevation = 0f
+    stateListAnimator = null
+    backgroundTintList = null
+    text = label
+    val fg = token(R.color.finder_fg)
+    background = StateListDrawable().apply {
+        addState(press, pill(token(R.color.finder_brand), dp(12)))
+        addState(focus, pill(fg, dp(12)))
+        addState(normal, pill(Color.TRANSPARENT, dp(12)))
+    }
+    setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
+    typeface = cinemaFont("archivo-latin-650")
+    textToken(R.dimen.finder_text_caption)
+    setSingleLine()
+    val drawable = requireNotNull(context.getDrawable(icon)).mutate().apply { setBounds(0, 0, dp(26), dp(26)) }
+    setCompoundDrawables(null, drawable, null, null)
+    compoundDrawablePadding = dp(4)
+    compoundDrawableTintList = textColors
+    setPadding(dp(12), dp(8), dp(12), dp(8))
+    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4); marginEnd = dp(4) }
+}
+
+/** An icon with a number in its middle: the seconds of the skip buttons. */
+private class Numbered(private val base: Drawable, private val number: String, font: Typeface) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = font
+        textAlign = Paint.Align.CENTER
+    }
+    private var tint: ColorStateList? = null
+
+    override fun draw(canvas: Canvas) {
+        base.bounds = bounds
+        base.draw(canvas)
+        paint.textSize = bounds.height() * .25f
+        // The replay arrow circles (12, 13) of its 24-unit box; the number sits a little low, clear of the arrowhead.
+        canvas.drawText(number, bounds.exactCenterX(), bounds.top + bounds.height() * 13.6f / 24 + paint.textSize * .36f, paint)
+    }
+
+    override fun setTintList(list: ColorStateList?) {
+        tint = list
+        base.setTintList(list)
+        onStateChange(state)
+    }
+
+    override fun isStateful() = true
+
+    override fun onStateChange(state: IntArray): Boolean {
+        base.state = state
+        val color = tint?.getColorForState(state, paint.color) ?: return false
+        if (color == paint.color) return false
+        paint.color = color
+        invalidateSelf()
+        return true
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+        base.alpha = alpha
+    }
+
+    override fun setColorFilter(filter: ColorFilter?) {
+        paint.colorFilter = filter
+        base.colorFilter = filter
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
 
 internal fun AlertDialog.cinemaDialog() = apply {
-    window?.let { it.setBackgroundDrawable(pill(0xfa21181f.toInt(), it.decorView.dp(18))) }
+    window?.let { it.setBackgroundDrawable(pill(context.token(R.color.finder_raised).seenThrough(.98f), it.decorView.dp(18))) }
     findViewById<TextView>(android.R.id.message)?.apply {
         typeface = cinemaFont("archivo-latin-500")
-        setTextColor(Color.WHITE)
-        textSize = 17f
+        setTextColor(token(R.color.finder_fg))
+        textToken(R.dimen.finder_text_body_l)
     }
     for (which in listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE)) {
         getButton(which)?.apply {
             isAllCaps = false
             minimumHeight = dp(48)
             typeface = cinemaFont("archivo-latin-650")
-            setTextColor(if (which == AlertDialog.BUTTON_POSITIVE) rose else Color.WHITE)
+            setTextColor(token(if (which == AlertDialog.BUTTON_POSITIVE) R.color.finder_brand_ink else R.color.finder_fg))
         }
     }
 }
@@ -86,168 +196,15 @@ internal fun AlertDialog.styleOptions() {
     listView.apply {
         divider = null
         setPadding(dp(8), dp(4), dp(8), dp(12))
-        selector = pill(velvet, dp(12))
+        selector = pill(token(R.color.finder_brand), dp(12))
         setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
             override fun onChildViewAdded(parent: View, child: View) {
                 (child as? TextView)?.apply {
                     typeface = cinemaFont("archivo-latin-650")
-                    setTextColor(Color.WHITE)
+                    setTextColor(token(R.color.finder_fg))
                 }
             }
             override fun onChildViewRemoved(parent: View, child: View) = Unit
         })
     }
-}
-
-internal class PlaybackChrome(context: Context, title: TextView, seek: (Int) -> Unit) : LinearLayout(context) {
-    val tools = LinearLayout(context)
-    val actions = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-    private val clock = TextView(context).apply {
-        typeface = cinemaFont("archivo-latin-500")
-        textSize = 17f
-        setTextColor(Color.WHITE)
-        setPadding(dp(16), 0, 0, 0)
-        fontFeatureSettings = "tnum"
-    }
-    private val bar = SeekBar(context)
-    private lateinit var toggle: Button
-
-    init {
-        orientation = VERTICAL
-        background = shade(true)
-        setPadding(dp(44), dp(80), dp(44), dp(26))
-        title.apply {
-            typeface = cinemaFont("archivo-condensed-latin-800")
-            textSize = 31f
-            setTextColor(Color.WHITE)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(title, LayoutParams(0, -2, 1f))
-            addView(clock)
-            addView(tools)
-        })
-        bar.apply {
-            contentDescription = "Posição de reprodução"
-            setPadding(dp(6), 0, dp(6), 0)
-            progressTintList = ColorStateList.valueOf(rose)
-            progressBackgroundTintList = ColorStateList.valueOf(0x70ffffff)
-            thumb = pill(Color.WHITE, dp(10)).apply { setSize(dp(12), dp(12)) }
-            setOnFocusChangeListener { _, focused ->
-                progressTintList = ColorStateList.valueOf(if (focused) Color.WHITE else rose)
-                thumbTintList = ColorStateList.valueOf(if (focused) rose else Color.WHITE)
-            }
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onStartTrackingTouch(bar: SeekBar) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar) = Unit
-                override fun onProgressChanged(bar: SeekBar, value: Int, user: Boolean) {
-                    if (user) seek(value)
-                }
-            })
-        }
-        addView(bar, LayoutParams(-1, dp(48)))
-        addView(actions)
-        reset()
-    }
-
-    fun attachToggle(button: Button) {
-        toggle = button
-        button.cinemaStyle(true)
-        button.tag = "toggle"
-        button.layoutParams = LayoutParams(dp(56), dp(56)).apply { marginStart = dp(12); marginEnd = dp(12) }
-        button.setPadding(0, 0, 0, 0)
-        button.text = ""
-        displayAction(false)
-    }
-
-    private fun displayAction(playing: Boolean) {
-        val label = if (playing) "Pausar" else "Reproduzir"
-        if (toggle.contentDescription == label) return
-        toggle.contentDescription = label
-        val icon = if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
-        toggle.setCompoundDrawablesWithIntrinsicBounds(icon, 0, 0, 0)
-        toggle.compoundDrawableTintList = toggle.textColors
-        val inset = (dp(56) - toggle.compoundDrawables[0].intrinsicWidth) / 2
-        toggle.setPadding(inset, 0, 0, 0)
-    }
-
-    fun reset() {
-        clock.text = ""
-        bar.isEnabled = false
-        bar.progress = 0
-    }
-
-    fun update(player: LivePlayer, active: Boolean) {
-        val duration = player.duration
-        val position = player.currentPosition.coerceAtLeast(0)
-        displayAction(active && player.isPlaying)
-        bar.isEnabled = duration > 0 && active
-        if (bar.max != duration) {
-            bar.max = duration
-            bar.keyProgressIncrement = 10000
-        }
-        if (!bar.isPressed) bar.progress = position
-        clock.text = if (duration > 0) time(position) + "   /   " + time(duration) else time(position)
-    }
-
-    private fun time(ms: Int): String {
-        val s = ms / 1000
-        return if (s < 3600) String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
-        else String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
-    }
-}
-
-internal fun LinearLayout.playbackTools(audio: () -> Unit, details: () -> Unit) {
-    fun action(label: String, click: () -> Unit) {
-        addView(Button(context).apply {
-            cinemaStyle()
-            text = label
-            setOnClickListener { click() }
-        })
-    }
-    action("Áudio e legendas", audio)
-    action("Detalhes", details)
-}
-
-internal fun android.app.Activity.detailsPanel(title: String, facts: String, subtitle: String?, description: String?): android.app.Dialog {
-    val dialog = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar)
-    val body = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(24), dp(24), dp(24), dp(32))
-        fun line(value: String?, size: Float, color: Int = Color.WHITE) {
-            if (value.isNullOrBlank()) return
-            addView(TextView(context).apply {
-                text = value
-                textSize = size
-                setTextColor(color)
-                typeface = cinemaFont(if (size > 24) "archivo-condensed-latin-800" else "archivo-latin-500")
-                setPadding(0, 0, 0, dp(14))
-            })
-        }
-        addView(Button(context).apply {
-            cinemaStyle()
-            text = "Fechar"
-            setOnClickListener { dialog.dismiss() }
-            (layoutParams as LinearLayout.LayoutParams).apply { gravity = Gravity.END; bottomMargin = dp(20) }
-        })
-        line(title, 32f)
-        line(subtitle, 20f, rose)
-        line(facts, 16f, 0xffdfd4da.toInt())
-        line(description, 17f)
-    }
-    dialog.setContentView(ScrollView(this).apply {
-        setBackgroundColor(0xff19141b.toInt())
-        addView(body)
-    })
-    dialog.setCanceledOnTouchOutside(true)
-    dialog.show()
-    dialog.window?.apply {
-        setGravity(Gravity.END)
-        setDimAmount(0.35f)
-        setLayout(minOf(body.dp(420), (resources.displayMetrics.widthPixels * .92f).toInt()), -1)
-    }
-    body.getChildAt(0).requestFocus()
-    return dialog
 }

@@ -60,6 +60,9 @@ import {
   issueSessionLink,
   joinCodeFor,
   resolveSessionLink,
+  cardSigned,
+  sessionCardView,
+  sessionLinkCard,
   type WantedList,
 } from './session-link'
 import type { FilmActionCommand, ShowActionCommand } from '#/content/gallery'
@@ -96,6 +99,11 @@ import {
   type Owner as ShowProgressOwner,
 } from './people'
 import { shelfFilmIds } from '#/content/gallery-search'
+import {
+  nameCardFilmIds,
+  namePreview,
+  type NamePreview,
+} from '#/ui/name-preview'
 import type {
   PairwiseAnswerCommand,
   VotesCommand,
@@ -254,6 +262,7 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
       return stateActions(action, film)
     case 'watch': {
       const { kind: _kind, id, ...watch } = action
+      if (!id) return [{ kind: 'seen', film, source: SOURCE, ...watch }]
       return [{ kind: 'edit', what: 'seen', id, ...watch }]
     }
     case 'want':
@@ -564,11 +573,13 @@ async function namePageFor(
   return null
 }
 
-/** What the screen gets: the page, or null, and the shelves' posters by
- * film id (none where TMDB has none). */
+/** What the screen gets: the page, or null, the posters by film id of
+ * its shelves and of its link preview's card (none where TMDB has none),
+ * and that preview (#1996), from the Catálogo's part alone. */
 interface NameRead {
   readonly page: NamePage | null
   readonly covers: Readonly<Record<string, string | null>>
+  readonly preview: NamePreview | null
 }
 
 /** The page and its shelves' posters; `unknown` as `namePageFor`. */
@@ -579,9 +590,11 @@ async function nameReadFor(
 ): Promise<NameRead | 'unknown'> {
   const page = await namePageFor(run, id, viewer)
   if (page === 'unknown') return page
-  if (page === null) return { page, covers: {} }
-  const covers = await run(filmCovers({ films: shelfFilmIds(page) }))
-  return { page, covers: covers.exitCode === 0 ? covers.output : {} }
+  if (page === null) return { page, covers: {}, preview: null }
+  const films = [...new Set([...shelfFilmIds(page), ...nameCardFilmIds(page)])]
+  const read = await run(filmCovers({ films }))
+  const covers = read.exitCode === 0 ? read.output : {}
+  return { page, covers, preview: namePreview(page, covers) }
 }
 
 /** The page for the app: the process's engine, the logged-in Dono or
@@ -1047,6 +1060,23 @@ export const appSessionLink = (
     serverEnv().AUTH_DATABASE_PATH,
     viewer,
   )
+
+/** The Link da Sessão's preview card (#1997) of the open `session`, whose
+ * link the page already checked; null when it closed meanwhile. */
+export async function appSessionCard(session: string) {
+  const view = await sessionCardView(session, appLinkEngine())
+  return view && sessionLinkCard(session, view, serverEnv().AUTH_DATABASE_PATH)
+}
+
+/** The card of `session` and what it shows, when `chave` is its card key
+ * and the Session is open; null otherwise (the card route's 404). */
+export async function appSessionCardView(session: string, chave: string) {
+  const database = serverEnv().AUTH_DATABASE_PATH
+  if (!cardSigned(session, chave, database)) return null
+  const view = await sessionCardView(session, appLinkEngine())
+  const card = view && sessionLinkCard(session, view, database)
+  return view && card ? { view, card } : null
+}
 
 /** A link issued for a Session that closed since (#275), for the app. */
 export const appClosedSessionLink = (search: SessionLinkSearch) =>

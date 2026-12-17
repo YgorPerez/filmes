@@ -7,6 +7,7 @@ import {
   MemberList,
 } from '@filmes/finder/administration'
 import { HouseholdLoginForm } from './login'
+import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
 import {
   type ReactNode,
   useEffect,
@@ -89,6 +90,7 @@ import { FieldLabel } from './ds/chip'
 import { useMarkedAtHydration, useMutationSubmit } from './mutation-submit'
 import type { ShowDone } from '#/content/person-action'
 import { ShowListSection, type ShowFormTarget } from './stale-sessions'
+import { HouseholdDeeplSection } from './household-deepl'
 import { SHOW_PROGRESS } from './import-status'
 import type { GroupStatsPage } from '#/platform/stats'
 import { personColors } from '@filmes/engine/person-colors'
@@ -981,13 +983,14 @@ async function verifyDebrid(household: string, enabled: boolean) {
   if (!response.ok) throw new Error('Verification failed')
   const { status } = (await response.json()) as { status: string }
   const messages: Record<string, string> = {
-    valid: 'Chave válida. Conta Premium confirmada. Torrentio Lite ativo.',
+    valid:
+      'Chave válida. Conta Premium confirmada. Real-Debrid ativo nas fontes.',
     invalid_key: 'O Real-Debrid recusou a chave. Salve uma chave válida.',
     not_premium: 'A chave é válida, mas a conta não tem Premium ativo.',
     provider_denied: 'O Real-Debrid bloqueou o acesso desta rede ou conta.',
     disabled: enabled
       ? 'O servidor está usando um catálogo fixo.'
-      : 'Torrentio Lite desativado.',
+      : 'Real-Debrid desativado. A Casa recebe as fontes por torrent.',
   }
   return { status, messages }
 }
@@ -1029,16 +1032,16 @@ function RealDebrid({
           ? 'Consultando o Real-Debrid…'
           : message ||
             (active
-              ? 'Torrentio Lite ativo para esta chave.'
+              ? 'Real-Debrid ativo para esta chave.'
               : 'Chave salva. Falta verificar e ativar a reprodução.')}
       </p>
       <p className="text-meta text-ink-2">
         Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar
         arquivos à sua conta e consumir sua cota. Use apenas conteúdo
-        autorizado. A chave não é enviada ao Torrentio.
+        autorizado. A chave não é enviada aos add-ons de torrent.
       </p>
       <Button disabled={busy} onClick={() => void verify(true)}>
-        {active ? 'Verificar chave' : 'Verificar chave e ativar Torrentio Lite'}
+        {active ? 'Verificar chave' : 'Verificar chave e ativar o Real-Debrid'}
       </Button>
       {active && (
         <Button
@@ -1046,7 +1049,7 @@ function RealDebrid({
           disabled={busy}
           onClick={() => void verify(false)}
         >
-          Desativar Torrentio Lite
+          Desativar o Real-Debrid
         </Button>
       )}
     </div>
@@ -1692,6 +1695,14 @@ function HouseholdAdministration({
       <HouseholdDebridSection
         household={household.household}
         debrid={household.debrid}
+      />
+      <HouseholdDeeplSection
+        household={household.household}
+        deepl={household.deepl}
+      />
+      <HouseholdOpenSubtitlesSection
+        household={household.household}
+        account={household.openSubtitles}
       />
     </>
   )

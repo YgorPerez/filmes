@@ -12,6 +12,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -28,7 +29,7 @@ class PairingTest {
     @Test fun theTvCodeScansToThePublicApprovalPageWithoutThePollToken() {
         val url = "$ORIGIN/tv?codigo=ABCDEFGH"
         val response = JSONObject().put("url", url).put("code", "ABCDEFGH").put("pollToken", "secret")
-        val screen = pairingScreen(response, television = true)
+        val screen = pairingScreen(response, television = true, RuntimeEnvironment.getApplication())
         assertFalse(screen.toString().contains("secret"))
         val bytes = Base64.decode(screen.getString("qr").substringAfter(','), Base64.DEFAULT)
         val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)

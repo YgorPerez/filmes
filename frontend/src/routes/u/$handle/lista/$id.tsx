@@ -9,6 +9,8 @@ import { CommentModeration, Reactions } from '#/ui/profile'
 import { FilmListScreen, FilmListSkeleton } from '#/ui/film-list'
 import { ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { readListPreview } from '#/content/social-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // A Lista under her Perfil (#596, map #459), open to anyone, as the Perfil
 // is: a visitor reads it in the bar with the Finder mark and Entrar, a Dono in the
@@ -23,9 +25,10 @@ export const Route = createFileRoute('/u/$handle/lista/$id')({
     ...moderationSearch(search),
   }),
   loader: async ({ params }) => {
-    const [page, reactions] = await Promise.all([
+    const [page, reactions, meta] = await Promise.all([
       readPublicList({ data: { handle: params.handle, id: params.id } }),
       readReactions({ data: { target: `list:${params.id}` } }),
+      readListPreview({ data: { handle: params.handle, id: params.id } }),
     ])
     if (page === 'unknown') throw notFound()
     // The engine cannot run here: the page that failed to open.
@@ -34,9 +37,11 @@ export const Route = createFileRoute('/u/$handle/lista/$id')({
     return {
       page,
       reactions: page.list.visibility === 'public' ? reactions : null,
+      meta,
     }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  // Its link preview (#1999), read as a visitor in the loader.
+  head: noindexPreviewHead,
   headers: () => PROFILE_HEADERS,
   notFoundComponent: ListNotFound,
   pendingComponent: ListPending,

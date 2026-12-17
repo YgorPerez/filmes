@@ -1,3 +1,4 @@
+import { cx } from './ds/cx'
 import type { ReactNode, ComponentProps, MouseEvent } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
@@ -266,21 +267,51 @@ export function BrandBar({ column }: { column: string }) {
  * way in, so the bar has no Entrar. */
 export function OutsideShell({
   signIn = false,
+  dark = false,
+  wide = false,
+  aside,
   children,
 }: {
   /** "Entrar" at the bar's right, for a public page a visitor reads
    * (the Perfil, #594); a path is where it leads, when the login comes
    * back to the page (a title's, #1175). */
   signIn?: boolean | string
+  /** The Finder's screens (#1949): the room with the lights down, whatever
+   * the device prefers, as on the phone and the TV. */
+  dark?: boolean
+  /** The Finder's home (#1953): the bar spans the screen, over the hero. */
+  wide?: boolean
+  /** What sits at the bar's right instead of "Entrar": the home's search
+   * and profiles. */
+  aside?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div
+      data-theme={dark ? 'dark' : undefined}
+      className={cx(
+        'flex min-h-dvh flex-col',
+        dark && 'bg-canvas font-ui text-fg scheme-dark',
+      )}
+    >
       <SkipLink />
-      <header className="border-b border-line bg-raised font-ui text-fg">
-        <div className="mx-auto flex min-h-14 max-w-page items-center justify-between px-4">
+      <header
+        className={
+          wide
+            ? 'bg-canvas font-ui text-fg'
+            : 'border-b border-line bg-raised font-ui text-fg'
+        }
+      >
+        <div
+          className={
+            wide
+              ? 'flex min-h-16 items-center justify-between px-4 sm:px-8 lg:px-12'
+              : 'mx-auto flex min-h-14 max-w-page items-center justify-between px-4'
+          }
+        >
           <Brand />
-          {signIn && (
+          {aside}
+          {!aside && signIn && (
             <AppLink
               href={typeof signIn === 'string' ? signIn : '/entrar'}
               className={buttonClass({ variant: 'secondary' })}

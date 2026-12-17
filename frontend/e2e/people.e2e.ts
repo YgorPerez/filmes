@@ -147,7 +147,7 @@ test('the Dono reads and changes a Pessoa’s taste', async ({ page }, info) => 
   const name = slug === 'rosa' ? 'Rosa' : 'Teo'
   await loginAsBruno(page)
 
-  await openVia(page, 'Amigos', 'Pessoas')
+  await openVia(page, 'Você', 'Pessoas')
   await expect(page).toHaveURL(/\/pessoas$/)
   await expect(page.getByRole('heading', { name: 'Pessoas' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Bruno.*Dono/ })).toBeVisible()
@@ -191,7 +191,10 @@ test('the Dono answers or skips an open question', async ({ page }, info) => {
     await snap(page, info, 'pergunta-aberta')
     await questions.getByText('Responder com palavras', { exact: true }).click()
     const answer = questions.getByRole('form', { name: /^Responder/ })
-    await answer.getByLabel('A resposta de Quim').fill('adora')
+    const said = answer.getByLabel('A resposta de Quim')
+    // Hydration would empty a text typed before it.
+    await reactHydrated(said)
+    await said.fill('adora')
     await answer.getByLabel(/^Reação/).selectOption({ label: 'ama' })
     await answer.getByRole('button', { name: 'Salvar' }).click()
     await expect(notice(page)).toContainText('Resposta salva como Declarado')
@@ -304,7 +307,11 @@ test('the bar and the page start at one edge on every Pessoas screen', async ({
 async function createForm(page: Page) {
   await page.goto('/pessoas')
   await page.getByText('Acrescentar Pessoa', { exact: true }).click()
-  return page.getByRole('form', { name: 'Acrescentar Pessoa' })
+  const form = page.getByRole('form', { name: 'Acrescentar Pessoa' })
+  // The form is inert until React hydrates (#1750), and a `fill` on an
+  // inert field types nothing, so wait for React before any field.
+  await reactHydrated(form)
+  return form
 }
 
 test('the Dono adds a Pessoa, who is a Presente at once', async ({
@@ -319,7 +326,6 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   // A name that is taken comes back refused, in place, with what was
   // typed (#235).
   const form = await createForm(page)
-  await reactHydrated(form)
   await markPage(page)
   await snap(page, info, 'pessoas-criar')
   await form.getByLabel('Nome').fill('Iara')
@@ -352,7 +358,7 @@ test('the Dono adds a Pessoa, who is a Presente at once', async ({
   // address is a plain 404.
   await expect(
     page.getByRole('link', { name: `Avaliar o que ${name} já viu` }).first(),
-  ).toHaveAttribute('href', `/galeria/avaliar?pessoa=${slug}`)
+  ).toHaveAttribute('href', `/explorar?avaliar=1&pessoa=${slug}`)
   await expect(
     page.getByRole('link', { name: `Trazer o histórico de ${name}` }),
   ).toHaveCount(0)
@@ -391,7 +397,6 @@ test.describe('account and statistics', () => {
   }) => {
     await loginAsBruno(page)
     const form = await createForm(page)
-    await reactHydrated(form)
     await form.getByLabel('Nome').fill('Iara')
     await page.context().clearCookies()
     await form.getByRole('button', { name: 'Acrescentar' }).click()

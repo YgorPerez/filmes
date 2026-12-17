@@ -1,0 +1,202 @@
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { shifted, spans, synced } from './align'
+import { findSubtitles, forgetSubtitles } from './index'
+import {
+  fileDelay,
+  forgetSync,
+  saveDelay,
+  servedSubtitle,
+  subtitleAnswer,
+  syncedSubtitles,
+} from './sync'
+import { toVtt } from './vtt'
+
+beforeEach(() => {
+  forgetSubtitles()
+  forgetSync()
+})
+
+/** A dialogue of `count` lines, each 1 to 4 s long with 0.5 to 6 s between
+ * them, the same every run. */
+function dialogue(count: number, seed = 7) {
+  let state = seed
+  const next = () => (state = (state * 48271) % 2147483647) / 2147483647
+  let at = 60_000
+  return Array.from({ length: count }, () => {
+    const start = at + 500 + Math.round(next() * 5500)
+    const end = start + 1000 + Math.round(next() * 3000)
+    at = end
+    return { start, end }
+  })
+}
+
+const pad = (n: number, size = 2) => String(n).padStart(size, '0')
+const time = (t: number) =>
+  `${pad(Math.floor(t / 3_600_000))}:${pad(Math.floor(t / 60_000) % 60)}:${pad(Math.floor(t / 1000) % 60)},${pad(t % 1000, 3)}`
+
+/** The lines as SubRip, numbered, with `text` on each. */
+const srt = (lines: { start: number; end: number }[], text = 'Fala') =>
+  lines
+    .map(
+      (l, i) => `${i + 1}\n${time(l.start)} --> ${time(l.end)}\n${text} ${i}`,
+    )
+    .join('\n\n')
+
+const reference = dialogue(400)
+
+test('a subtitle at another frame rate and shifted lands on the reference timing', () => {
+  // A 25 fps release of the same film, 7.3 s later: every time × 23.976/25.
+  const ratio = 23.976 / 25
+  const other = reference.map(({ start, end }) => ({
+    start: Math.round(start * ratio + 7300),
+    end: Math.round(end * ratio + 7300),
+  }))
+  const out = spans(synced(toVtt(srt(reference))!, toVtt(srt(other, 'Line'))!))
+
+  expect(out).toHaveLength(reference.length)
+  for (const [i, line] of out.entries()) {
+    expect(Math.abs(line.start - reference[i]!.start)).toBeLessThan(40)
+    expect(Math.abs(line.end - reference[i]!.end)).toBeLessThan(40)
+  }
+})
+
+test('another language, with its lines cut and joined differently, still aligns', () => {
+  // Every pair of lines becomes one, 2.5 s early, and a few are missing.
+  const kept = reference.flatMap((_, i) =>
+    i % 2 || i % 17 === 0 || !reference[i + 1] ? [] : [i],
+  )
+  const joined = kept.map((i) => ({
+    start: reference[i]!.start - 2500,
+    end: reference[i + 1]!.end - 2500,
+  }))
+  const out = spans(synced(toVtt(srt(reference))!, toVtt(srt(joined))!))
+  for (const [k, i] of kept.entries())
+    expect(Math.abs(out[k]!.start - reference[i]!.start)).toBeLessThan(40)
+})
+
+test('a subtitle that already fits, or that is another dialogue, stays as it is', () => {
+  const vtt = toVtt(srt(reference))!
+  expect(synced(vtt, vtt)).toBe(vtt)
+  const unrelated = toVtt(srt(dialogue(400, 12345)))!
+  expect(synced(vtt, unrelated)).toBe(unrelated)
+})
+
+test('moving the times keeps the text and drops a line that would end before the film', () => {
+  const vtt =
+    'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nantes\n\n00:01:00.000 --> 00:01:02.500 line:90%\n<i>depois</i>\n'
+  expect(shifted(vtt, { ratio: 1, offset: -3000, score: 1 })).toBe(
+    'WEBVTT\n\n00:00:57.000 --> 00:00:59.500 line:90%\n<i>depois</i>\n',
+  )
+})
+
+/** The players' list: what the addon finds in pt-BR. */
+const list = (query: Parameters<typeof findSubtitles>[0]) => async () => ({
+  subtitles: await findSubtitles(query, 'pt-BR'),
+})
+
+const film = { imdb: 'tt9000102', hash: '8e245d9679d31e12', size: 12909756 }
+
+/** The addon: pt-BR only by the title, English by the hash. The files are
+ * the reference dialogue, the Portuguese one 4.2 s late. */
+function addon() {
+  const asked: string[] = []
+  const late = reference.map(({ start, end }) => ({
+    start: start + 4200,
+    end: end + 4200,
+  }))
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    asked.push(url.pathname)
+    if (url.pathname.startsWith('/subtitles/'))
+      return Response.json({
+        subtitles: [
+          { url: 'https://subs.test/pob-imdb', lang: 'pob', m: 'i' },
+          { url: 'https://subs.test/eng-hash', lang: 'eng', m: 'h' },
+        ],
+      })
+    if (url.pathname === '/eng-hash') return new Response(srt(reference))
+    if (url.pathname === '/pob-imdb') return new Response(srt(late, 'Fala'))
+    return new Response(null, { status: 404 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return asked
+}
+
+test('a pt-BR subtitle found by the IMDb id arrives aligned to the English one matched by the hash', async () => {
+  addon()
+  const [subtitle, ...rest] = await syncedSubtitles(
+    film,
+    await findSubtitles(film, 'pt-BR'),
+  )
+  expect(rest).toEqual([])
+  expect(subtitle).toMatchObject({
+    match: 'imdb',
+    language: 'pt-BR',
+    synced: true,
+  })
+  expect(subtitle!.url).toBe(`/api/legendas/${subtitle!.id}.vtt`)
+
+  const vtt = (await servedSubtitle(subtitle!.id))!
+  expect(spans(vtt)[0]!.start).toBe(reference[0]!.start)
+  expect(vtt).toContain('Fala 0')
+  // Aligned once, kept for everyone.
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
+  expect(await servedSubtitle(subtitle!.id)).toBe(vtt)
+})
+
+test('without the file hash there is nothing to align to', async () => {
+  addon()
+  const found = await syncedSubtitles(
+    { imdb: film.imdb },
+    await findSubtitles({ imdb: film.imdb }, 'pt-BR'),
+  )
+  expect(found.map((s) => s.match)).toEqual(['imdb'])
+  expect(found[0]).not.toHaveProperty('synced')
+})
+
+test('a reference that cannot be read serves the subtitle as found, and tries again later', async () => {
+  addon()
+  const [subtitle] = await syncedSubtitles(
+    film,
+    await findSubtitles(film, 'pt-BR'),
+  )
+  vi.stubGlobal('fetch', async (input: string) =>
+    new URL(input).pathname === '/pob-imdb'
+      ? new Response(srt(reference))
+      : new Response(null, { status: 503 }),
+  )
+  const first = await servedSubtitle(subtitle!.id)
+  expect(first).toMatch(/^WEBVTT/)
+  addon()
+  expect(spans((await servedSubtitle(subtitle!.id))!)[0]!.start).toBe(
+    reference[0]!.start,
+  )
+})
+
+test('the delay is saved per file and comes back with its subtitles on any device', async () => {
+  addon()
+  expect(fileDelay(film)).toBe(0)
+  expect(await subtitleAnswer(film, -1200, list(film))).toEqual({
+    delay: -1200,
+  })
+  const answer = await subtitleAnswer(film, undefined, list(film))
+  expect(answer).toMatchObject({ delay: -1200 })
+  expect(answer).toMatchObject({ subtitles: [expect.anything()] })
+  expect(fileDelay({ ...film, size: 1 })).toBe(0)
+  // By the title alone there is no file to keep it for.
+  expect(
+    await subtitleAnswer(
+      { imdb: film.imdb },
+      undefined,
+      list({ imdb: film.imdb }),
+    ),
+  ).not.toHaveProperty('delay')
+  for (const wrong of [150, 20_000, '100', null, 0.5])
+    expect(saveDelay(film, wrong as number)).toBe(false)
+  expect(
+    await subtitleAnswer({ imdb: film.imdb }, 100, list({ imdb: film.imdb })),
+  ).toBeNull()
+  expect(fileDelay(film)).toBe(-1200)
+})

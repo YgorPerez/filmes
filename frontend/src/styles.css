@@ -11,6 +11,10 @@
 @import './ui/ds/tokens.css';
 @import './ui/ds/bridge.css';
 @import './ui/intro.css';
+/* The lazy player brings its own (`ui/finder-player.css`). */
+@source not './ui/finder-player.tsx';
+@source not './ui/finder-player-panel.tsx';
+@source not './ui/finder-skip.tsx';
 @source '../../packages/finder/platform.tsx';
 @source '../../packages/finder/visibility.tsx';
 @source '../../packages/finder/approval.tsx';

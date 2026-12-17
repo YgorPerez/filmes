@@ -5,259 +5,72 @@ import android.content.*
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
-import android.view.Gravity
-import android.view.MotionEvent
 import android.widget.*
 import androidx.core.content.ContextCompat
 import java.util.UUID
-import org.json.JSONObject
 
+/**
+ * The phone's stage: it holds the title's Media3 view and the floating window (picture in
+ * picture). The controls over it are the same [PlayerControls] the TV uses.
+ */
 class PhoneVideo(
     private val host: Activity,
-    private val episode: () -> androidx.media3.ui.PlayerView? = { null },
-    private val allowed: () -> Boolean = { true },
-    private val changed: (PhoneVideo) -> Unit = {},
-    private val save: (Boolean) -> Unit = {}
-) : VideoView(host) {
-    private val transport = MediaController(host)
-    val title = TextView(host).apply {
-        typeface = cinemaFont("archivo-condensed-latin-800")
-        textSize = 22f
-        setTextColor(-1)
-        maxLines = 2
-        ellipsize = android.text.TextUtils.TruncateAt.END
-    }
-    private val bar = LinearLayout(host)
-    private val settings = LinearLayout(host)
-    private val quality = Button(host)
-    var showTracks: () -> Unit = {}
-    var showDetails: () -> Unit = {}
+    private val allowed: () -> Boolean = { true }
+) : FrameLayout(host) {
     private val action = host.packageName + ".toggle." + UUID.randomUUID()
     private var floating = false
+    /** Told when the floating window opens or closes. */
+    var onFloating: (Boolean) -> Unit = {}
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (!floating || Build.VERSION.SDK_INT < 26) return
             if (!allowed()) return
-            val media = episode()?.player
-            if (media != null) media.playWhenReady = !media.playWhenReady
-            else if (isPlaying) pause() else start()
+            val media = view?.player ?: return
+            media.playWhenReady = !media.playWhenReady
             refreshAction()
         }
     }
 
-    init { setMediaController(transport) }
+    /** The Media3 view of the title now on this stage. */
+    var view: androidx.media3.ui.PlayerView? = null
+        private set
 
-    fun screen(online: Boolean = true, select: (Int) -> Unit) = FrameLayout(host).apply {
-        setBackgroundColor(android.graphics.Color.BLACK)
-        addView(this@PhoneVideo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(18), dp(12), dp(12), dp(32))
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(bar) { view, insets ->
-            val safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(dp(18) + safe.left, dp(12), dp(12) + safe.right, dp(32) + safe.bottom)
-            insets
-        }
-        bar.background = shade(false)
-        bar.orientation = LinearLayout.VERTICAL
-        bar.addView(title, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        val tools = LinearLayout(host)
-        bar.addView(HorizontalScrollView(host).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(tools)
-        }, LinearLayout.LayoutParams(-1, -2))
-        tools.playbackTools(showTracks, showDetails)
-        addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        quality.visibility = GONE
-        quality.isAllCaps = false
-        tools.addView(Button(host).apply {
-            cinemaStyle()
-            text = "Opções"
-            isAllCaps = false
-            setOnClickListener {
-                val options = mutableListOf<Pair<String, () -> Unit>>()
-                for (i in 0 until settings.childCount) {
-                    val button = settings.getChildAt(i) as Button
-                    if (button.visibility == VISIBLE) options.add(button.text.toString() to { button.performClick() })
-                }
-                if (options.isEmpty()) Toast.makeText(host, "Sem outras opções nesta fonte.", Toast.LENGTH_SHORT).show()
-                else AlertDialog.Builder(host).setTitle("Opções de reprodução")
-                    .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }.show().styleOptions()
-            }
-        })
-        settings.visibility = GONE
-        bar.addView(settings)
-        settings.addView(quality)
-        quality.setOnClickListener {
-            AlertDialog.Builder(host).setTitle("Qualidade")
-                .setItems(choices.map { "${it}p" }.toTypedArray()) { _, i -> select(choices[i]) }.show().styleOptions()
-        }
-        if (online && Build.VERSION.SDK_INT >= 26 &&
-            host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            tools.addView(Button(host).apply {
-                cinemaStyle()
-                text = "Janela flutuante"
-                isAllCaps = false
-                setOnClickListener {
-                    transport.hide()
-                    if (!runCatching { host.enterPictureInPictureMode(params()) }.getOrDefault(false))
-                        Toast.makeText(host, "Janela flutuante indisponível.", Toast.LENGTH_SHORT).show()
-                }
-            })
-        }
+    fun show(next: androidx.media3.ui.PlayerView) {
+        view?.let { removeView(it) }
+        view = next
+        addView(next, 0, LayoutParams(-1, -1))
     }
 
-    fun addSourceButton(button: Button) {
-        settings.addView(button, 0)
+    fun clear() {
+        view?.let { removeView(it) }
+        view = null
     }
 
-    private val playingNow get() = episode()?.player?.playWhenReady ?: isPlaying
-    private val hideBar = Runnable { if (playingNow) bar.visibility = GONE }
+    /** Whether this phone offers the floating window. */
+    val canFloat get() = Build.VERSION.SDK_INT >= 26 &&
+        host.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
-    fun showBar() {
-        if (floating) return
-        bar.visibility = VISIBLE
-        bar.removeCallbacks(hideBar)
-        bar.postDelayed(hideBar, 4000)
+    fun float() {
+        if (Build.VERSION.SDK_INT < 26 || !runCatching { host.enterPictureInPictureMode(params()) }.getOrDefault(false))
+            Toast.makeText(host, "Janela flutuante indisponível.", Toast.LENGTH_SHORT).show()
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_DOWN) showBar()
-        return super.onTouchEvent(event)
-    }
-
-    private var choices = emptyList<Int>()
-    fun qualities(options: List<Int>, resolution: Int) {
-        showBar()
-        choices = options
-        quality.text = if (resolution > 0) "Qualidade · ${resolution}p" else "Qualidade"
-        quality.visibility = if (options.any { it != resolution }) VISIBLE else GONE
-    }
-
-    private data class Playback(val source: JSONObject, val position: Int, val playing: Boolean)
-
-    private var prepared: JSONObject? = null
-    private var previous: Playback? = null
-    private var restoringPosition: Int? = null
-    private var completed = false
-    private var playbackVersion = 0
-    val switchTarget: Int? get() = playbackVersion.takeIf { canSwitch }
-
-    override fun pause() {
-        if (!allowed()) return
-        super.pause()
-        if (!isPlaying && !completed) save(false)
-        changed(this)
-    }
-
-    override fun start() {
-        if (!allowed()) return
-        super.start()
-        changed(this)
-        if (completed) {
-            completed = false
-            playbackVersion++
-        }
-    }
-
-    val resolution: Int get() = (prepared ?: previous?.source)?.optInt("resolution") ?: 0
-    val canSwitch: Boolean get() = prepared != null && !completed
-    val resultPosition: Int?
-        get() = when {
-            prepared == null -> previous?.position
-            completed -> 0
-            else -> restoringPosition ?: currentPosition.coerceAtLeast(0)
-        }
-
-    fun prepare(
-        source: JSONObject, resume: Int, playing: Boolean = true,
-        ready: (JSONObject, android.media.MediaPlayer) -> Unit = { _, _ -> },
-        complete: () -> Unit = { save(true) }, restoring: () -> Unit = {}, failed: () -> Unit
-    ) {
-        previous = prepared?.takeUnless { completed }?.let { Playback(it, requireNotNull(resultPosition), isPlaying) }
-        prepared = null
-        val last = previous
-        fun load(playback: Playback, fallback: Playback? = null) {
-            val source = playback.source
-            setOnErrorListener { _, _, _ ->
-                if (!allowed()) return@setOnErrorListener true
-                prepared = null
-                if (fallback != null && previous != null) {
-                    restoring()
-                    Toast.makeText(host, "Fonte indisponível.", Toast.LENGTH_SHORT).show()
-                    load(fallback)
-                } else {
-                    showBar()
-                    failed()
-                }
-                true
-            }
-            setOnPreparedListener {
-                if (!allowed()) return@setOnPreparedListener
-                playbackVersion++
-                prepared = source
-                restoringPosition = playback.position.takeIf { it > 0 }
-                it.setOnSeekCompleteListener {
-                    if (!allowed() || prepared !== source) return@setOnSeekCompleteListener
-                    restoringPosition = null
-                    if (!isPlaying && !completed) save(false)
-                }
-                it.setOnInfoListener { _, what, _ ->
-                    if (allowed() && what == android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) previous = null
-                    false
-                }
-                ready(source, it)
-                completed = false
-                qualities(source)
-                // VideoView applies its pending start after this listener returns.
-                post { refreshAction() }
-            }
-            setOnCompletionListener {
-                if (!allowed()) return@setOnCompletionListener
-                restoringPosition = null
-                completed = true
-                showBar()
-                complete()
-                refreshAction()
-            }
-            replaceSource(source.getString("url"), playback.position, playback.playing)
-        }
-        load(Playback(source, last?.position ?: resume, last?.playing ?: playing), last)
-    }
-
-    fun qualities(source: JSONObject) {
-        val options = source.optJSONArray("qualities")?.let { values ->
-            List(values.length()) { values.getInt(it) }
-        }.orEmpty()
-        qualities(options, source.optInt("resolution"))
-    }
+    private val playingNow get() = view?.player?.playWhenReady == true
 
     fun refreshAction() {
         if (allowed() && floating && Build.VERSION.SDK_INT >= 26) host.setPictureInPictureParams(params())
     }
 
-    fun replaceSource(url: String, position: Int = currentPosition, playing: Boolean = isPlaying) {
-        stopPlayback()
-        setVideoPath(url)
-        if (position > 0) seekTo(position)
-        if (playing) start()
-    }
-
     fun pictureMode(active: Boolean) {
         if (floating == active) return
         floating = active
-        episode()?.useController = !active
-        bar.visibility = if (active) GONE else VISIBLE
-        setMediaController(if (active) null else transport)
         if (active) ContextCompat.registerReceiver(host, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
-        else {
-            host.unregisterReceiver(receiver)
-            showBar()
-        }
+        else host.unregisterReceiver(receiver)
+        onFloating(active)
     }
 
     override fun onDetachedFromWindow() {
         pictureMode(false)
-        bar.removeCallbacks(hideBar)
         super.onDetachedFromWindow()
     }
 

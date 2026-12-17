@@ -102,6 +102,12 @@ function measurePackage(
       '--format',
       'json',
     ]) as HealthJson,
+    coupling: jsonOf(pkgDir, 'fallow', [
+      'health',
+      '--format',
+      'json',
+      '--production',
+    ]) as HealthJson,
     deadCode: jsonOf(pkgDir, 'fallow', [
       'dead-code',
       '--format',

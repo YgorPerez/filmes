@@ -232,16 +232,16 @@
 
 /* The viewer's subtitle palette from FinderPlaybackPlan, independent of the page theme. */
 video[data-subtitle-style='white']::cue {
-  color: white;
+  color: var(--color-subtitle-white);
 }
 video[data-subtitle-style='yellow']::cue {
-  color: #ffeb3b;
+  color: var(--color-subtitle-yellow);
 }
 video[data-subtitle-style='cyan']::cue {
-  color: #4dd0e1;
+  color: var(--color-subtitle-cyan);
 }
 video[data-subtitle-style='green']::cue {
-  color: #8bc34a;
+  color: var(--color-subtitle-green);
 }
 video[data-subtitle-size='small']::cue {
   font-size: 80%;

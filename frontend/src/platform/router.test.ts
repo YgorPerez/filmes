@@ -23,6 +23,7 @@ import { Route as LetterboxdDownload } from '#/routes/exportar/letterboxd[.]csv'
 import { Route as Form } from '#/routes/_owner/sessoes/$sessao/contar'
 import { Route as Sessions } from '#/routes/_owner/sessoes/index'
 import { feedBefore } from '#/content/film-page'
+import { yearReviewPreviewMeta } from '#/ui/history-preview'
 import { Route as Feed } from '#/routes/_owner/feed'
 import { Route as Profile } from '#/routes/u/$handle/index'
 import { Route as Following } from '#/routes/u/$handle/seguindo'
@@ -489,8 +490,8 @@ describe('people-routes', () => {
         }
         return null
       }
-      expect(target({})).toBe('/galeria/avaliar')
-      expect(target({ feito: 2 })).toBe('/galeria/avaliar?feito=2')
+      expect(target({})).toBe('/explorar?avaliar=1')
+      expect(target({ feito: 2 })).toBe('/explorar?avaliar=1&feito=2')
       expect(target({ filme: 'tt9000102' })).toBeNull()
       expect(target({ buscar: 'mare' })).toBeNull()
     })
@@ -609,23 +610,41 @@ describe('stats-routes', () => {
     ).toEqual([{ name: 'robots', content: 'noindex' }])
   })
 
-  it('previews her Retrospectiva with its share image', () => {
+  it('previews her Retrospectiva with its share image, a description, its url and the alt (#2000)', () => {
+    const review = {
+      handle: 'ana',
+      name: 'Ana',
+      year: 2025,
+      totals: { films: 12, viewings: 13, minutes: 1500, withoutDuration: 0 },
+    } as Parameters<typeof yearReviewPreviewMeta>[1]
     const { meta } = head(PublicReview)({
       params: { handle: 'ana' },
       loaderData: {
-        origin: 'https://cinema.example',
-        page: { review: { name: 'Ana', year: 2025 } },
+        meta: yearReviewPreviewMeta('https://cinema.example', review),
       },
     })
+    const tag = (key: string) =>
+      (meta as Record<string, string>[]).find(
+        (m) => m.property === key || m.name === key,
+      )?.content
     expect(meta).toContainEqual({ name: 'robots', content: 'noindex' })
     expect(meta).toContainEqual({
-      property: 'og:title',
-      content: 'Retrospectiva de 2025 de Ana',
+      title: 'Retrospectiva de 2025 de Ana · Finder',
     })
-    expect(meta).toContainEqual({
-      property: 'og:image',
-      content: 'https://cinema.example/u/ana/retrospectiva/2025/imagem.png',
-    })
+    expect(tag('og:title')).toBe('Retrospectiva de 2025 de Ana')
+    expect(tag('og:description')).toBe(
+      '12 filmes e 25 horas em 2025, no Finder',
+    )
+    expect(tag('og:url')).toBe(
+      'https://cinema.example/u/ana/retrospectiva/2025',
+    )
+    expect(tag('og:image')).toBe(
+      'https://cinema.example/u/ana/retrospectiva/2025/imagem.png',
+    )
+    expect(tag('og:image:type')).toBe('image/png')
+    expect(tag('og:image:alt')).toBe(
+      'Retrospectiva de 2025 de Ana: 12 filmes e 25 horas em 2025, no Finder',
+    )
   })
 })
 

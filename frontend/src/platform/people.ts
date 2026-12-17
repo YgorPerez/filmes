@@ -140,7 +140,7 @@ import {
 import type { CatalogScope } from '#/content/catalog-search'
 import {
   ratingModeFor,
-  RATING_MODE_PATH,
+  isRatingAddress,
   SAGA_COVERS,
   type SagaCard,
   type SagaChoice,
@@ -156,7 +156,7 @@ import {
   parseRatingMode,
   ratingModeHref,
   ratingModeSearch,
-  unseenSearch,
+  ratingFilters,
   type RatingModeRefusal,
   type RatingModeSearch,
   parseSeen,
@@ -645,7 +645,7 @@ async function ratingModePage(
     needed: progress.needed,
     imported: progress.imported,
     askAge: !progress.owner && progress.birthYear === null,
-    gallery: await galleryPage(engine, viewer.person, unseenSearch(search), {
+    gallery: await galleryPage(engine, viewer.person, ratingFilters(search), {
       subject: progress.person,
       cursor,
     }),
@@ -675,7 +675,7 @@ async function rateModeAction(
   if (isResult(poster)) return poster
   const search = ratingModeSearch(Object.fromEntries(request.search))
   const back = (answer: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>) =>
-    destination(ratingModeHref({ ...search, ...answer }, RATING_MODE_PATH))
+    destination(ratingModeHref({ ...search, ...answer }))
   const draft = parseRatingMode(request.data)
   if (draft === null) return back({ erro: 'pedido' })
   const found = await whoseRating(engine, poster, search.pessoa)
@@ -1207,19 +1207,8 @@ function writeFact(
         added,
       )
     case 'seen': {
-      const { film, rating, source, watched } = action
-      return map(
-        run(
-          personSeen({
-            ...by,
-            film,
-            rating,
-            source,
-            ...(watched !== undefined && { watched }),
-          }),
-        ),
-        added,
-      )
+      const { kind: _kind, ...watch } = action
+      return map(run(personSeen({ ...by, ...watch })), added)
     }
     case 'veto': {
       const { text, target, group } = action
@@ -1691,6 +1680,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   unknown_version: 'indisponivel',
   // Not met on create: a Retrospectiva not offered yet (#927).
   not_offered: 'indisponivel',
+  opensubtitles_login: 'indisponivel',
+  opensubtitles_refused: 'indisponivel',
+  opensubtitles_unavailable: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it failed, and the log says how. */
@@ -2084,10 +2076,9 @@ async function ownerSagaPost(
     back.searchParams.set('saga', status)
     return destination(back.pathname + back.search + back.hash)
   }
-  const person =
-    back.pathname === RATING_MODE_PATH
-      ? (search.get('pessoa') ?? undefined)
-      : undefined
+  const person = isRatingAddress(back)
+    ? (search.get('pessoa') ?? undefined)
+    : undefined
   const subject = await whoseRating(engine, poster, person)
   if (subject.kind !== 'ok') return answer('falha')
 
