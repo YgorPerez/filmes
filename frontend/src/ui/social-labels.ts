@@ -377,6 +377,15 @@ export const SHOW_HISTORY = {
   },
 } as const
 
+// Remover de Continuar assistindo (#2030): what the removal says, on the home's cards and the film page.
+
+export const REMOVE_CONTINUE = {
+  remove: 'Remover de Continuar assistindo',
+  done: 'Removido de Continuar assistindo.',
+  failed: 'Não foi possível remover. Tente novamente.',
+  options: (title: string) => 'Opções: ' + title,
+}
+
 // The words of the watch under her Nota on the film page (#1742).
 
 export const FILM_WATCH = {
