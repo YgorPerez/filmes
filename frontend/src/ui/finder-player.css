@@ -9,4 +9,5 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source './finder-player.tsx';
 @source './finder-player-panel.tsx';
+@source './finder-player-menu.tsx';
 @source './finder-skip.tsx';

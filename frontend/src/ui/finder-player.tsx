@@ -36,16 +36,15 @@ import { createI18n } from '@videojs/react/i18n'
 import ptBR from '@videojs/react/i18n/locales/pt-BR'
 import {
   CastEnterIcon,
-  CastExitIcon,
   FullscreenEnterIcon,
   FullscreenExitIcon,
   GearIcon,
   PauseIcon,
   PipEnterIcon,
-  PipExitIcon,
   PlayIcon,
   SeekIcon,
   SpeechIcon,
+  SpeedIcon,
   SpinnerIcon,
   VolumeHighIcon,
   VolumeOffIcon,
@@ -69,6 +68,7 @@ import {
   PlayerPanel,
   type PanelGroup,
 } from './finder-player-panel'
+import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { Icon, InlineIcon } from './ds/icons'
 import { OverPicture } from './finder-skip'
 
@@ -118,7 +118,7 @@ export type FinderPlayerProps = {
   markers?: Source['markers']
 }
 type Props = FinderPlayerProps & { source: Source }
-type PanelKind = 'tracks' | 'details' | 'options'
+type PanelKind = 'tracks' | 'details' | 'options' | 'speed'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
@@ -302,8 +302,54 @@ function useSpeedGroup(): PanelGroup {
 const PANEL_TITLES = {
   tracks: 'Áudio e legendas',
   details: 'Detalhes',
-  options: 'Opções',
+  speed: 'Velocidade',
 } as const
+
+/** The current choice's label, for the row of Opções that opens the list. */
+const chosen = (group: PanelGroup) =>
+  group.choices.find((choice) => choice.value === group.value)?.label
+
+/** Opções (#2043): a row per submenu, each with its current value, then
+ * Janela flutuante and Transmitir, which act at once. */
+function optionRows(source: PanelGroup, speed: PanelGroup): MenuRow[] {
+  return [
+    { label: 'Fonte', value: chosen(source), list: source },
+    {
+      label: 'Velocidade',
+      value: chosen(speed),
+      icon: <SpeedIcon />,
+      list: speed,
+    },
+    {
+      label: 'Janela flutuante',
+      render: ({ className, children }) => (
+        <PiPButton
+          className={className}
+          render={(attrs) => (
+            <button {...attrs} aria-label="Janela flutuante">
+              {children}
+            </button>
+          )}
+        />
+      ),
+      icon: <PipEnterIcon />,
+    },
+    {
+      label: 'Transmitir',
+      render: ({ className, children }) => (
+        <CastButton
+          className={className}
+          render={(attrs) => (
+            <button {...attrs} aria-label="Transmitir">
+              {children}
+            </button>
+          )}
+        />
+      ),
+      icon: <CastEnterIcon />,
+    },
+  ]
+}
 
 function Panel({
   kind,
@@ -320,14 +366,23 @@ function Panel({
 }) {
   const store = useMediaStore()
   const tracks = [useAudioGroup(video), useSubtitleGroup(styled)]
-  const options = [sourceGroup(props.source, player), useSpeedGroup()]
+  const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
   const { details } = props
+  if (kind === 'options')
+    return (
+      <PlayerMenu
+        title="Opções"
+        rows={optionRows(sourceGroup(props.source, player), speed)}
+        busy={player.pending}
+        onClose={onClose}
+      />
+    )
   return (
     <PlayerPanel
       title={PANEL_TITLES[kind]}
-      groups={{ tracks, options, details: [] }[kind]}
+      groups={{ tracks, speed: [speed], details: [] }[kind]}
       busy={player.pending}
       onClose={onClose}
       footer={
@@ -384,9 +439,19 @@ function back() {
   else history.back()
 }
 
-/** At the top, only the way back and what is playing. */
-function TopBar(props: Pick<Props, 'details' | 'episode'>) {
+/** What is playing: the title and, for an episode, its code and name. */
+function Playing(props: Pick<Props, 'details' | 'episode'>) {
   const line = episodeLine(props)
+  return (
+    <>
+      {props.details?.title}
+      {line && <span className="text-fg-2">{' · ' + line}</span>}
+    </>
+  )
+}
+
+/** At the top, the way back and Detalhes; what is playing is in the bar. */
+function TopBar({ details }: { details?: () => void }) {
   return (
     <div
       data-dpad
@@ -400,33 +465,35 @@ function TopBar(props: Pick<Props, 'details' | 'episode'>) {
       >
         <Icon name="back" />
       </button>
-      {props.details && (
-        <p className="min-w-0 truncate text-title-s">
-          {props.details.title}
-          {line && <span className="text-fg-2">{' · ' + line}</span>}
-        </p>
+      {details && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label="Detalhes"
+          onClick={details}
+          className={control}
+        >
+          <InlineIcon name="info" />
+        </button>
       )}
     </div>
   )
 }
 
-/** In the middle, play or pause between the two 10-second jumps. */
+/** In the middle, play or pause between the two 10-second jumps; in a wide
+ * frame they are at the bar's left, as on a streaming service. */
 function Center() {
-  const seek =
-    tap + ' size-11 bg-scrim/50 [&_svg]:size-6 @lg:size-14 @lg:[&_svg]:size-8'
+  const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6'
   return (
     <div
       data-dpad
-      className="pointer-events-auto m-auto flex items-center gap-6 @lg:gap-14"
+      className="pointer-events-auto m-auto flex items-center gap-6 @lg:hidden"
     >
       <SeekButton seconds={-10} className={seek}>
         <SeekIcon className="-scale-x-100" />
       </SeekButton>
       <PlayButton
-        className={
-          tap +
-          ' size-14 bg-scrim/50 [&_svg]:size-8 @lg:size-18 @lg:[&_svg]:size-10'
-        }
+        className={tap + ' size-14 bg-scrim/50 [&_svg]:size-8'}
         render={(attrs, state) => (
           <button {...attrs}>
             {state.paused ? <PlayIcon /> : <PauseIcon />}
@@ -506,20 +573,6 @@ function Volume() {
   )
 }
 
-/** An icon over its short name, one item of the bottom row. In a narrow
- * frame only the icon shows, and the button's label names it. */
-const item =
-  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-sm p-1 text-center text-caption text-fg-2 hover:text-fg focus-visible:text-fg focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden @lg:flex-none @lg:px-3 [&_svg]:size-6 [&_svg]:shrink-0'
-
-function Labelled({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <>
-      {icon}
-      <span className="hidden @lg:block">{label}</span>
-    </>
-  )
-}
-
 const nextIcon = (
   <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
     <path d="M5.5 5.5v13l10-6.5z" />
@@ -527,14 +580,40 @@ const nextIcon = (
   </svg>
 )
 
+/** Play or pause and the two 10-second jumps, at the bar's left. */
+function Transport() {
+  return (
+    <>
+      <PlayButton
+        className={control}
+        render={(attrs, state) => (
+          <button {...attrs}>
+            {state.paused ? <PlayIcon /> : <PauseIcon />}
+          </button>
+        )}
+      />
+      <SeekButton seconds={-10} className={control}>
+        <SeekIcon className="-scale-x-100" />
+      </SeekButton>
+      <SeekButton seconds={10} className={control}>
+        <SeekIcon />
+      </SeekButton>
+    </>
+  )
+}
+
+/** The bottom row as a streaming service's (#2043): play, the jumps and the
+ * volume at the left, what is playing in the middle, and at the right the
+ * panels and Tela cheia. In a narrow frame the middle of the picture holds
+ * play and the jumps, and Velocidade is in Opções. */
 function Row({
   open,
   next,
-  hasDetails,
+  title,
 }: {
   open: (panel: PanelKind) => void
   next?: () => void
-  hasDetails: boolean
+  title?: ReactNode
 }) {
   const panelButton = (panel: PanelKind, label: string, icon: ReactNode) => (
     <button
@@ -542,94 +621,53 @@ function Row({
       aria-haspopup="dialog"
       aria-label={label}
       onClick={() => open(panel)}
-      className={item}
+      className={control}
     >
-      <Labelled icon={icon} label={label} />
+      {icon}
     </button>
   )
   return (
     <Controls.Group
       aria-label="Controles"
       data-dpad
-      className="flex items-stretch gap-1"
+      className="flex items-center gap-1"
     >
-      {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
-      {hasDetails &&
-        panelButton('details', 'Detalhes', <InlineIcon name="info" />)}
-      {panelButton('options', 'Opções', <GearIcon />)}
-      <PiP />
-      {next && (
-        <button
-          type="button"
-          aria-label="Próximo episódio"
-          onClick={next}
-          className={item}
-        >
-          <Labelled icon={nextIcon} label="Próximo episódio" />
-        </button>
-      )}
-      <div className="hidden flex-1 @lg:block" />
-      <Volume />
-      <Cast />
-      <Fullscreen />
+      <div className="hidden items-center gap-1 @lg:flex @lg:flex-1 @lg:basis-0">
+        <Transport />
+        <Volume />
+      </div>
+      <p className="min-w-0 flex-1 truncate text-title-s @lg:flex-initial @lg:text-center">
+        {title}
+      </p>
+      <div className="flex items-center justify-end gap-1 @lg:flex-1 @lg:basis-0">
+        {next && (
+          <button
+            type="button"
+            aria-label="Próximo episódio"
+            onClick={next}
+            className={control}
+          >
+            {nextIcon}
+          </button>
+        )}
+        {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
+        <span className="hidden @lg:contents">
+          {panelButton('speed', 'Velocidade', <SpeedIcon />)}
+        </span>
+        {panelButton('options', 'Opções', <GearIcon />)}
+        <Fullscreen />
+      </div>
     </Controls.Group>
-  )
-}
-
-function PiP() {
-  return (
-    <PiPButton
-      className={item}
-      render={(attrs, state) => (
-        <button {...attrs} aria-label="Janela flutuante">
-          <Labelled
-            icon={state.pip ? <PipExitIcon /> : <PipEnterIcon />}
-            label="Janela flutuante"
-          />
-        </button>
-      )}
-    />
-  )
-}
-
-function Cast() {
-  return (
-    <CastButton
-      className={item}
-      render={(attrs, state) => (
-        <button {...attrs} aria-label="Transmitir">
-          <Labelled
-            icon={
-              state.connection === 'connected' ? (
-                <CastExitIcon />
-              ) : (
-                <CastEnterIcon />
-              )
-            }
-            label="Transmitir"
-          />
-        </button>
-      )}
-    />
   )
 }
 
 function Fullscreen() {
   return (
     <FullscreenButton
-      className={item}
+      className={control}
       render={(attrs, state) => (
         <button {...attrs} aria-label="Tela cheia">
-          <Labelled
-            icon={
-              state.fullscreen ? (
-                <FullscreenExitIcon />
-              ) : (
-                <FullscreenEnterIcon />
-              )
-            }
-            label="Tela cheia"
-          />
+          {state.fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
         </button>
       )}
     />
@@ -762,7 +800,7 @@ function Chrome({
   src,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
-  Omit<Parameters<typeof Row>[0], 'hasDetails'> & {
+  Omit<Parameters<typeof Row>[0], 'title'> & {
     frame: HTMLElement | null
     /** A side panel is open: it takes the place of the pause screen. */
     panel: boolean
@@ -790,11 +828,14 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        <TopBar details={details} episode={episode} />
+        <TopBar details={details && (() => row.open('details'))} />
         <Center />
-        <div className="pointer-events-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5">
+        <div className="pointer-events-auto mt-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5">
           <Progress src={src} />
-          <Row {...row} hasDetails={Boolean(details)} />
+          <Row
+            {...row}
+            title={details && <Playing details={details} episode={episode} />}
+          />
         </div>
       </Controls.Content>
     </Controls.Root>
