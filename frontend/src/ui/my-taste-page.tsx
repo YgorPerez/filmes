@@ -251,6 +251,21 @@ type ChoiceSettingsScreenProps = {
   refusal?: ChoiceRefusal
 }
 
+/** Whose screen it is, its title and where Voltar leads. */
+function choiceHead(
+  settings: ChoiceSettingsScreenProps['settings'],
+  other: ChoiceSettingsScreenProps['other'],
+) {
+  const person = other === true ? settings?.person : undefined
+  const back =
+    person === undefined
+      ? YOU_BACK
+      : { href: personPath(person, false), label: settings?.name ?? person }
+  const title =
+    person === undefined ? CHOICE.title : CHOICE.titleOf(settings?.name ?? '')
+  return { person, back, title }
+}
+
 /** The screen: what she changed, the three sections in one form, and
  * "Voltar ao padrão" when something is off the default. */
 export function ChoiceSettingsScreen({
@@ -259,13 +274,7 @@ export function ChoiceSettingsScreen({
   done,
   refusal,
 }: ChoiceSettingsScreenProps) {
-  const person = other === true ? settings?.person : undefined
-  const back =
-    person === undefined
-      ? YOU_BACK
-      : { href: personPath(person, false), label: settings?.name ?? person }
-  const title =
-    person === undefined ? CHOICE.title : CHOICE.titleOf(settings?.name ?? '')
+  const { person, back, title } = choiceHead(settings, other)
   if (settings === null)
     return (
       <Screen title={title} lead={CHOICE.lead} back={back}>
