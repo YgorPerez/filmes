@@ -126,24 +126,3 @@ export const linkPreview = ({
   { property: 'og:url', content: whole(origin, path) },
   ...cardTags(origin, card, `${title}: ${description}`),
 ]
-
-/** The `<meta>` that keeps a page out of the search engines. */
-const NOINDEX = { name: 'robots', content: 'noindex' } as const
-
-/** The `head` of a page out of the search engines: one function for every
- * such page, so each costs the entry chunk a name, not a copy (#1995). */
-export const noindexHead = () => ({ meta: [NOINDEX] })
-
-/** What a loader that built its page's preview (`meta`) gives its `head`. */
-type PreviewData = { readonly loaderData?: { readonly meta?: readonly Meta[] } }
-
-/** The `head` of a page whose loader built its preview: the work stays in
- * the loader's chunk, out of the entry every page loads (#1995). */
-export const previewHead = ({ loaderData }: PreviewData) => ({
-  meta: [...(loaderData?.meta ?? [])],
-})
-
-/** `previewHead` for a page out of the search engines, also on its 404. */
-export const noindexPreviewHead = ({ loaderData }: PreviewData) => ({
-  meta: [NOINDEX, ...(loaderData?.meta ?? [])],
-})

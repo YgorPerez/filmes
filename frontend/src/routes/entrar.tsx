@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { loginBack, isLoginRefusal, signInPath } from '#/content/paths'
-import { linkPreview, previewHead } from '#/ui/link-preview'
+import { linkPreview } from '#/ui/link-preview'
+import { previewHead } from '#/ui/route-head'
 import { Login } from '#/ui/login'
 
 /** The film or series id `voltar` comes back to, for its card (#1995). */

@@ -8,7 +8,8 @@ import {
 import { signInPath, titlePath } from '#/content/paths'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
-import { linkPreview, noindexPreviewHead } from '#/ui/link-preview'
+import { linkPreview } from '#/ui/link-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // A film's page (#472), by its IMDb id, with "Amigos que viram" (#600)
 // and Onde assistir (#990); while it loads, its skeleton.

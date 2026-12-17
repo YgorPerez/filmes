@@ -4,7 +4,7 @@ import { FollowListScreen, FollowListSkeleton } from '#/ui/profile'
 import { useListPages } from '#/ui/social-queries'
 import { followListQuery, followListView } from '#/ui/social-queries'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
-import { noindexHead } from '#/ui/link-preview'
+import { noindexHead } from '#/ui/route-head'
 
 // Who follows a Perfil (#599, map #459), open to anyone where the
 // Perfil is: a closed one, a Pessoa without her own Conta and an unknown

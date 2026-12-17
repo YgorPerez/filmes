@@ -8,7 +8,8 @@ import { signInPath, titlePath } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/person-action'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
-import { linkPreview, noindexPreviewHead } from '#/ui/link-preview'
+import { linkPreview } from '#/ui/link-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // A Série de TV's page (#529), by its IMDb id: the film page with the
 // seasons and the Dono's progress. A film's id goes to its `/filme` page;
