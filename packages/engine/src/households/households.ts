@@ -1,11 +1,6 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  randomBytes,
-} from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { Context, Effect, Redacted, Result } from 'effect'
+import { Context, Effect, Result } from 'effect'
 import {
   accountByPerson,
   authorOf,
@@ -29,7 +24,8 @@ import {
   Today,
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import { claimedSet, followAcross, profileApproval } from '../social/profile.ts'
+import { claimedSet, followAcross } from '../social/profile.ts'
+import { profileApproval } from '../people/profile-approval.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import {
   householdOffersFile,
@@ -49,6 +45,7 @@ import {
   type Household,
 } from './Household.ts'
 import { text } from '../sqlite/row.ts'
+import { seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { WANTED } from '../recommendation/signals/index.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
@@ -304,21 +301,11 @@ const debridRow = (
     : {
         service: String(row['service']) as DebridService,
         configuredOn: String(row['configured_on']),
-        nonce: String(row['nonce']),
-        tag: String(row['tag']),
-        ciphertext: String(row['ciphertext']),
+        ...sealedOf(row),
       }
 }
 
-const encryptionKey = Effect.gen(function* () {
-  const env = yield* RuntimeEnvironment
-  if (env.debridKey === undefined)
-    return yield* engineError(
-      'invalid_usage',
-      'não foi possível usar o serviço de debrid: FILMES_DEBRID_CHAVE não configurada',
-    )
-  return createHash('sha256').update(Redacted.value(env.debridKey)).digest()
-})
+const encryptionKey = sealingKey('usar o serviço de debrid')
 
 /** The Casa's service and configuration date; the key is never read back. */
 export const readHouseholdDebrid = Effect.fnUntraced(function* (input: {
@@ -365,15 +352,9 @@ export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
     return yield* engineError('invalid_usage', 'serviço de debrid inválido')
   if (input.key.length === 0 || input.key.length > 8192)
     return yield* engineError('invalid_usage', 'a chave do serviço é inválida')
-  const key = yield* encryptionKey
+  const sealed = seal(yield* encryptionKey, input.key)
   const today = yield* Today
   const configuredOn = yield* today.date
-  const nonce = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, nonce)
-  const ciphertext = Buffer.concat([
-    cipher.update(input.key, 'utf8'),
-    cipher.final(),
-  ])
   yield* writeAccounts(
     (db) => {
       db.prepare(
@@ -389,9 +370,9 @@ export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
         input.household,
         input.service,
         configuredOn,
-        nonce.toString('base64url'),
-        cipher.getAuthTag().toString('base64url'),
-        ciphertext.toString('base64url'),
+        sealed.nonce,
+        sealed.tag,
+        sealed.ciphertext,
       )
     },
     visible(input.household, dono),
@@ -409,19 +390,7 @@ export const debridCredentialOf = Effect.fnUntraced(function* (
   if (row === null) return null
   const key = yield* encryptionKey
   const clear = yield* Effect.try({
-    try: () => {
-      const decipher = createDecipheriv(
-        'aes-256-gcm',
-        key,
-        Buffer.from(row.nonce, 'base64url'),
-      )
-      decipher.setAuthTag(Buffer.from(row.tag, 'base64url'))
-      const clear = Buffer.concat([
-        decipher.update(Buffer.from(row.ciphertext, 'base64url')),
-        decipher.final(),
-      ])
-      return clear.toString('utf8')
-    },
+    try: () => unseal(key, row),
     catch: () =>
       engineError(
         'invalid_usage',
@@ -621,6 +590,12 @@ export const deleteHousehold = (input: {
         db.prepare('DELETE FROM household_debrid WHERE household = ?').run(
           deleted.household,
         )
+        db.prepare('DELETE FROM household_deepl WHERE household = ?').run(
+          deleted.household,
+        )
+        db.prepare(
+          'DELETE FROM household_opensubtitles WHERE household = ?',
+        ).run(deleted.household)
       }),
     ),
   )

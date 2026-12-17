@@ -364,7 +364,10 @@ describe.skipIf(NO_BASH)('db:publish on the VPS when the swap fails', () => {
 
     expect(vps.live()).toMatchObject({ image: `filmes-app:sha-${SHA_2}` })
     const calls = vps.calls()
-    const probes = calls.filter((c) => c.startsWith('curl'))
+    // The app's probes, not the deploy's check of Prowlarr.
+    const probes = calls.filter(
+      (c) => c.startsWith('curl') && c.endsWith('/saude'),
+    )
     expect(probes).toHaveLength(4)
     const lastProbe = calls.lastIndexOf(probes.at(-1) ?? '')
     expect(calls.indexOf('systemctl reload nginx')).toBeGreaterThan(lastProbe)

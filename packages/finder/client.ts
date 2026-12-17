@@ -2,21 +2,47 @@ import type { AccountPage, AdminPage } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { Film } from './screens'
+import type { PlaybackPreferences } from './settings'
+import {
+  readLastViewers,
+  rememberedViewers,
+  type LastViewers,
+} from './last-viewers.ts'
 
 export type Profile = {
   locked?: boolean
+  /** Her initial and colour, and the picture she chose once the gallery
+   * exists (#1951). */
+  avatar?: { initial: string; color?: number; image?: string | null }
   person: string
   name: string
-  playbackProfile: {
-    preferredAudioLanguage: string
-    fallbackAudioLanguage: string
-    subtitleLanguage: string
-    autoplay: boolean
-    subtitlesOnlyWhenAudioDiffers: boolean
-    subtitleSize: string
-    subtitleStyle: string
-  }
+  /** A child today (#1957): "Infantil" on the picker, and the badge
+   * ("Classificação até") the Finder keeps her to. */
+  child?: { age: number; maxRating: string }
+  playbackProfile: PlaybackPreferences
 }
+/** The badge a child profile carries on the picker (#1957). */
+export const CHILD_BADGE = 'Infantil'
+
+/** What the Finder keeps a group to: the youngest child's badge among
+ * `viewers`, or null with no child. */
+export function childRating(viewers: readonly Pick<Profile, 'child'>[]) {
+  let youngest: Profile['child']
+  for (const { child } of viewers)
+    if (child && (!youngest || child.age < youngest.age)) youngest = child
+  return youngest?.maxRating ?? null
+}
+
+/** "livre" or "até 12 anos", as a sentence says the limit. */
+export const ratingWords = (rating: string) =>
+  rating === 'L' ? 'livre' : `até ${rating} anos`
+
+/** The limit as the picker's screen reader says it. */
+export const childDescription = (profile: Pick<Profile, 'child'>) =>
+  profile.child
+    ? `, perfil infantil, classificação ${ratingWords(profile.child.maxRating)}`
+    : ''
+
 export type Download = Pick<Film, 'id' | 'title'> & {
   quality: number
   show?: string
@@ -47,6 +73,12 @@ export type Episode = {
 }
 export type Season = { number: number; episodes: readonly Episode[] }
 export type ShelfData = {
+  /** The home's rows as the server ordered them, with their slugs, and in
+   * a group its recommendation (#1953). */
+  home?: {
+    shelves: readonly { slug?: string; title: string; films: readonly Film[] }[]
+    group?: readonly Film[]
+  }
   rows?: readonly Pick<ShelfData, 'title' | 'films'>[]
   series?: readonly Film[]
   title: string
@@ -90,6 +122,7 @@ type Request = (
     | 'episodios'
     | 'buscar'
     | 'perfis'
+    | 'ultimo'
     | 'prateleiras'
     | 'codigo'
     | 'token'
@@ -115,6 +148,7 @@ export type Home =
       id?: string
       profiles: Profile[]
       household: string
+      last?: LastViewers
     }
 
 function needsPairing(error: unknown) {
@@ -136,19 +170,29 @@ export function finderClient(request: Request) {
   }
   async function home(): Promise<Home> {
     try {
-      const { profiles, household, id, target, deviceName, membershipUrl } =
-        (await request('perfis')) as {
-          profiles: Profile[]
-          household: string
-          target?: boolean
-          membershipUrl?: string
-          deviceName?: string
-          id?: string
-        }
+      const {
+        profiles,
+        household,
+        id,
+        target,
+        deviceName,
+        membershipUrl,
+        last,
+      } = (await request('perfis')) as {
+        profiles: Profile[]
+        household: string
+        target?: boolean
+        membershipUrl?: string
+        deviceName?: string
+        id?: string
+        last?: unknown
+      }
+      const remembered = readLastViewers(last, household)
       return {
         kind: 'profiles',
         profiles,
         household,
+        ...(remembered && { last: remembered }),
         target: target === true,
         ...(id && { id }),
         ...(deviceName && { deviceName }),
@@ -175,6 +219,15 @@ export function finderClient(request: Request) {
     },
     async unlockDownloads(this: void, person: string, pin: string) {
       await request('downloads', { person, pin })
+    },
+    /** This device's choice, for the next time it opens the picker. */
+    async remember(
+      this: void,
+      household: string,
+      viewers: readonly Pick<Profile, 'person'>[],
+      chooser: Pick<Profile, 'person'>,
+    ) {
+      await request('ultimo', rememberedViewers(household, viewers, chooser))
     },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
@@ -272,7 +325,7 @@ export function finderClient(request: Request) {
     },
     async group(attendees: string[]): Promise<ShelfData> {
       const { films } = (await request('sessao', { attendees })) as ShelfData
-      return { title: 'Para o grupo', films }
+      return { title: 'Para você', films }
     },
     async watched(
       film: string,
@@ -308,9 +361,12 @@ export function finderClient(request: Request) {
       }
       return Array.from(seasons, ([number, episodes]) => ({ number, episodes }))
     },
-    async shelf(person: string) {
+    /** Her rows; in a group's home, `attendees` keeps them to the
+     * youngest child among them (#1957). */
+    async shelf(person: string, attendees?: readonly string[]) {
       const { shelves, unfinished } = (await request('prateleiras', {
         person,
+        ...(attendees && { attendees }),
       })) as {
         shelves: ShelfData[]
         unfinished?: ShelfData['unfinished']
@@ -327,6 +383,7 @@ export function finderClient(request: Request) {
         films: shelf?.films ?? [],
         ...(series && series !== shelf && { series: series.films }),
         ...(unfinished && { unfinished }),
+        home: { shelves },
       }
     },
   }

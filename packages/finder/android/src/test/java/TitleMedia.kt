@@ -1,0 +1,67 @@
+package cloud.temestudo.finder
+
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.SilenceMediaSource
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+
+/** The side-loaded subtitles the last title opened with. */
+var openedSubtitles: List<ExternalSubtitle> = emptyList()
+/** The playback of the last title opened. */
+var openedPlayback: TitlePlayback? = null
+
+/** A minute of silence in place of the source, opened where the title would open it. */
+private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
+    openedSubtitles = subtitles
+    openedPlayback = real
+    (media as ExoPlayer).setMediaSource(SilenceMediaSource.Factory().setDurationUs(60_000_000).setTag(url)
+        .createMediaSource(), real.positionMs)
+}
+
+/** Opens without playing, so real Media3 callbacks can be drained without reaching the end. */
+@Implements(TitlePlayback::class)
+class PausedTitle {
+    @RealObject lateinit var real: TitlePlayback
+    @Implementation fun open(media: Player, url: String, subtitles: List<ExternalSubtitle>) =
+        open(real, media, url, subtitles)
+}
+
+/** Opens with the title's own play intent. */
+@Implements(TitlePlayback::class)
+class SilentTitle {
+    @RealObject lateinit var real: TitlePlayback
+    @Implementation fun open(media: Player, url: String, subtitles: List<ExternalSubtitle>) {
+        open(real, media, url, subtitles)
+        media.playWhenReady = real.playWhenReady
+    }
+}
+
+/** Drive the activity's Media3 listener without waiting for a decoder or a wall clock. */
+@Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+class PlayerEvents {
+    companion object { lateinit var listener: Player.Listener }
+    @Implementation fun addListener(value: Player.Listener) { listener = value }
+}
+
+/** The source URL the player opened. */
+val Player.url get() = currentMediaItem?.localConfiguration?.tag as String?
+
+/** Let the real player reach the state its source allows. */
+fun Player.settle() {
+    val media = this as ExoPlayer
+    repeat(6) {
+        val done = java.util.concurrent.CountDownLatch(1)
+        android.os.Handler(media.playbackLooper).post { done.countDown() }
+        org.junit.Assert.assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+}
+
+/** Pause the settled player and tell the activity's listener, as Media3 would. */
+fun Player.Listener.pause(player: Player) {
+    player.settle()
+    player.pause()
+    onEvents(player, Player.Events(androidx.media3.common.FlagSet.Builder().add(Player.EVENT_PLAY_WHEN_READY_CHANGED).build()))
+}

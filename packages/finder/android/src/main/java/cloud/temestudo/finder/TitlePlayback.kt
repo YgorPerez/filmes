@@ -1,0 +1,222 @@
+package cloud.temestudo.finder
+
+import android.content.Context
+import android.graphics.Color
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.ForwardingRenderer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+
+/**
+ * One title (a film or an episode) on Media3. The position, the play intent and the chosen
+ * tracks survive every source attempt, quality change and fallback of that title.
+ * Without a [plan] the source's own default tracks play until the viewer chooses others.
+ */
+class TitlePlayback(val plan: FinderPlaybackPlan?) {
+    internal var positionMs = 0L
+        private set
+    internal var playWhenReady = true
+        private set
+
+    /** The file whose Impressão do áudio (#1947) the audio played feeds; none when IntroDB has markers. */
+    @Volatile internal var heard: HeardAudio? = null
+    /** The speech heard of the file, when the server asked for it (#1945). */
+    @Volatile internal var speech: HeardSpeech? = null
+
+    /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
+    @Volatile var subtitleDelayMs = 0L
+    /** The caption size and colour the viewer picked in the panel; the plan's by default. */
+    var subtitleSizePercent = plan?.subtitleSizePercent ?: 100
+    var subtitleColor = plan?.subtitleColor ?: R.color.finder_subtitle_white
+
+    /** Told each delay the viewer steps to, to keep it for the file (#1943). */
+    var delayChanged: ((Long) -> Unit)? = null
+
+    fun shiftSubtitles(stepMs: Long) {
+        subtitleDelayMs = (subtitleDelayMs + stepMs).coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS)
+        delayChanged?.invoke(subtitleDelayMs)
+    }
+
+    /** Applies the caption style to [view]'s subtitles. */
+    fun style(view: PlayerView) {
+        val captions = view.subtitleView ?: return
+        captions.setApplyEmbeddedStyles(false)
+        captions.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizePercent / 100f)
+        captions.setStyle(CaptionStyleCompat(view.context.token(subtitleColor), Color.TRANSPARENT, Color.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_OUTLINE, view.context.token(R.color.finder_subtitle_edge), null))
+    }
+
+    fun restore(position: Int, playing: Boolean = playWhenReady) {
+        positionMs = position.toLong()
+        playWhenReady = playing
+    }
+
+    private var applied: TrackSelectionParameters? = null
+    private var spoken: Format? = null
+    private var written: Format? = null
+    private var captionsOff = false
+
+    fun remember(current: LivePlayer) {
+        positionMs = current.currentPosition.toLong()
+        playWhenReady = current.isPlaying
+        val settings = current.media3?.trackSelectionParameters ?: return
+        val previous = applied ?: return
+        if (previous == settings) return
+        // Keep a manual preference through a fallback that lacks that language.
+        if (settings.choice(C.TRACK_TYPE_AUDIO) != previous.choice(C.TRACK_TYPE_AUDIO))
+            spoken = settings.choice(C.TRACK_TYPE_AUDIO)
+        val off = C.TRACK_TYPE_TEXT in settings.disabledTrackTypes
+        if (off != (C.TRACK_TYPE_TEXT in previous.disabledTrackTypes) ||
+            settings.choice(C.TRACK_TYPE_TEXT) != previous.choice(C.TRACK_TYPE_TEXT)) {
+            captionsOff = off
+            written = settings.choice(C.TRACK_TYPE_TEXT)
+        }
+        applied = settings
+    }
+
+    fun selectTracks(player: Player, tracks: Tracks) {
+        val audio = tracks.available(C.TRACK_TYPE_AUDIO)
+        val captions = tracks.available(C.TRACK_TYPE_TEXT)
+        val preferred = audio.match(spoken) ?: plan?.audioIndex(audio.map { it.language })?.let { audio[it] }
+        val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
+        val listed = captions.map {
+            Caption(it.language, ExternalSubtitle.origin(it.format.id),
+                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0)
+        }
+        val chosen = if (captionsOff) null else captions.match(written)
+            ?: plan?.subtitleIndex(actual?.language.orEmpty(), listed)?.let { captions[it] }
+        val settings = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        // Without a plan or a manual choice, the source keeps its own captions.
+        if (plan != null || captionsOff || written != null) settings.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, chosen == null)
+        if (preferred != null) settings.setOverrideForType(preferred.override())
+        if (chosen != null) settings.setOverrideForType(chosen.override())
+        val next = settings.build()
+        applied = next
+        if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
+    }
+
+    /** A URL, or the absolute path of a downloaded file, with the server's [subtitles] beside it. */
+    fun open(media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
+        val item = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
+            MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it.url))
+                .setId(it.id)
+                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+                .setLanguage(it.language)
+                .setLabel(it.label)
+                .build()
+        }).build()
+        media.setMediaItem(item, positionMs)
+        media.playWhenReady = playWhenReady
+    }
+}
+
+/**
+ * Media3 with the FFmpeg extension (#1941): a platform decoder plays what it can, and FFmpeg
+ * plays the audio it cannot (AC3, E-AC3, DTS, TrueHD). The text renderers run [playback]'s
+ * subtitle delay ahead of or behind the clock.
+ */
+internal class TitleRenderers(context: Context, private val playback: TitlePlayback?) : DefaultRenderersFactory(context) {
+    init {
+        setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
+        setEnableDecoderFallback(true)
+    }
+
+    // The audio on its way out also feeds the episode's fingerprint (#1947).
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? =
+        super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+            ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
+            // And the speech the server aligns subtitles to (#1945).
+            ?.let { sink -> HeardAudioSink(sink) { playback?.speech } }
+
+    override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
+                                    extensionRendererMode: Int, out: ArrayList<Renderer>) {
+        val built = ArrayList<Renderer>()
+        super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, built)
+        built.mapTo(out) { DelayedText(it) { playback?.subtitleDelayMs ?: 0L } }
+    }
+}
+
+/** A text renderer that reads its cues [delay] ms late (or early, when negative). */
+internal class DelayedText(renderer: Renderer, private val delay: () -> Long) : ForwardingRenderer(renderer) {
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) =
+        super.render(positionUs - delay() * 1000, elapsedRealtimeUs)
+}
+
+fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null): ExoPlayer {
+    val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
+        .setAudioAttributes(AudioAttributes.DEFAULT, true)
+        .build()
+    player = media
+    media.addListener(object : Player.Listener {
+        override fun onEvents(source: Player, events: Player.Events) {
+            if (player !== source) return
+            keepScreenOn = source.playWhenReady &&
+                source.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                (source.playbackState == Player.STATE_READY || source.playbackState == Player.STATE_BUFFERING)
+        }
+    })
+    return media
+}
+
+/** The title's view, with no Media3 controls (ours are [PlayerControls]) and its caption style. */
+fun titleView(context: Context, playback: TitlePlayback?) = PlayerView(context).apply {
+    useController = false
+    if (playback?.plan != null) playback.style(this)
+}
+
+internal data class Track(val group: Tracks.Group, val index: Int) {
+    val format get() = group.getTrackFormat(index)
+    val language get() = format.language.orEmpty()
+    fun override() = TrackSelectionOverride(group.mediaTrackGroup, index)
+}
+
+internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.flatMap { group ->
+    (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
+}
+
+private fun TrackSelectionParameters.choice(type: Int): Format? {
+    val choice = overrides.values.firstOrNull { it.type == type } ?: return null
+    return choice.trackIndices.firstOrNull()?.let { choice.mediaTrackGroup.getFormat(it) }
+}
+
+private fun List<Track>.match(choice: Format?): Track? {
+    if (choice == null) return null
+    val tag = choice.language.orEmpty()
+    return filter { track ->
+        if (tag.isBlank() || tag == "und") track.format == choice ||
+            (choice.label != null && choice.label == track.format.label && track.language == tag)
+        else language(track.language) == language(tag)
+    }.maxByOrNull { track ->
+        val format = track.format
+        (if (format.label == choice.label) 8 else 0) +
+            (if (format.roleFlags == choice.roleFlags) 4 else 0) +
+            (if (format.selectionFlags == choice.selectionFlags) 2 else 0) +
+            (if (track.language == tag) 1 else 0)
+    }
+}
+
+fun FinderPlaybackPlan.audioIndex(tracks: List<String>): Int? {
+    for (choice in listOfNotNull(audioLanguage, secondaryAudioLanguage)) {
+        val exact = tracks.indexOfFirst { it.equals(choice, ignoreCase = true) }
+        if (exact >= 0) return exact
+        tracks.indices.firstOrNull { language(tracks[it]) == language(choice) }?.let { return it }
+    }
+    return null
+}
+
+private const val MAX_DELAY_MS = 10_000L

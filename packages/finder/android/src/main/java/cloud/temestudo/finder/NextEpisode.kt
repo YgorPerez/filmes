@@ -23,8 +23,8 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         clear()
         advance = play
         val title = TextView(activity).apply {
-            setTextColor(-1)
-            textSize = 22f
+            setTextColor(token(R.color.finder_fg))
+            textToken(R.dimen.finder_text_title_l)
             gravity = Gravity.CENTER
             typeface = cinemaFont("archivo-condensed-latin-800")
             setPadding(0, 0, 0, dp(14))
@@ -42,7 +42,7 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
         panel = LinearLayout(activity).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xee130c10.toInt())
+            setBackgroundColor(token(R.color.finder_canvas).seenThrough(.93f))
             setPadding(dp(16), dp(20), dp(16), dp(16))
             addView(title)
             addView(LinearLayout(activity).apply {

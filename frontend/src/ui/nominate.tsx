@@ -17,6 +17,7 @@ import {
   type ReactNode,
   type Ref,
   useEffect,
+  useEffectEvent,
   type RefObject,
 } from 'react'
 import {
@@ -334,6 +335,14 @@ function LiveNominate({
   const live = useLiveSearch(true, query, answer, search, hear)
   const [busy, setBusy] = useState<string | null>(null)
   const [reply, setReply] = useState<string | null>(null)
+  // What she typed before the page hydrated is in the field but not in the
+  // state: it is searched as if typed now.
+  const field = useRef<HTMLInputElement>(null)
+  const adopt = useEffectEvent(() => {
+    const typed = field.current?.value
+    if (typed !== undefined && typed !== live.query) live.setQuery(typed)
+  })
+  useEffect(() => adopt(), [])
 
   const nominate = async (film: FilmMatch) => {
     const form = new FormData()
@@ -357,6 +366,7 @@ function LiveNominate({
   return (
     <div className="flex flex-col gap-lg">
       <NominateField
+        ref={field}
         value={live.query}
         onChange={(event) => live.setQuery(event.target.value)}
       />

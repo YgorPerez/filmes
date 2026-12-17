@@ -1,0 +1,193 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.os.Looper
+import android.view.ViewGroup
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.crypto.KeyGenerator
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** A Real-Debrid download host: [bytes], served in ranges. */
+class FileHost(val bytes: ByteArray) {
+    val http = MockWebServer().apply {
+        dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val (from, to) = Regex("bytes=(\\d+)-(\\d+)").find(request.getHeader("Range").orEmpty())
+                    ?.destructured?.let { (a, b) -> a.toInt() to b.toInt() } ?: return MockResponse().setResponseCode(200)
+                return MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes $from-$to/${bytes.size}")
+                    .setBody(okio.Buffer().write(bytes.copyOfRange(from, to + 1)))
+            }
+        }
+        start()
+    }
+    val link get() = http.url("/d/FILE/film.mkv").toString()
+
+    /** The hash as OpenSubtitles defines it, over the whole file. */
+    fun expected(): String {
+        var hash = bytes.size.toLong()
+        for (part in listOf(bytes.copyOfRange(0, 65536), bytes.copyOfRange(bytes.size - 65536, bytes.size))) {
+            val words = ByteBuffer.wrap(part).order(ByteOrder.LITTLE_ENDIAN)
+            while (words.remaining() >= 8) hash += words.long
+        }
+        return String.format("%016x", hash)
+    }
+}
+
+private fun file(size: Int) = ByteArray(size) { ((it * 7 + (it shr 9)) and 255).toByte() }
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
+class SubtitlesTest {
+    companion object {
+        val fake = FakeEngine()
+        val host = FileHost(file(300_000))
+    }
+
+    private val plan = FinderPlaybackPlan("en", "en", "pt-br", true, 100, R.color.finder_subtitle_white)
+
+    @Test fun inTheProfileLanguageTheFilesOwnThenByHashThenByTitleThenTranslated() {
+        val all = listOf(
+            Caption("pt-BR", SubtitleOrigin.TRANSLATED), Caption("pt-BR", SubtitleOrigin.IMDB),
+            Caption("en"), Caption("pt-BR", SubtitleOrigin.HASH), Caption("pt")
+        )
+        assertEquals(4, plan.subtitleIndex("en", all))
+        assertEquals(3, plan.subtitleIndex("en", all.take(4)))
+        assertEquals(1, plan.subtitleIndex("en", all.take(3)))
+        assertEquals(0, plan.subtitleIndex("en", all.take(1)))
+        assertNull(plan.subtitleIndex("en", listOf(Caption("en", SubtitleOrigin.HASH))))
+    }
+
+    @Test fun withDubbedAudioNoneOrOnlyForcedUnlessTheProfileAsksAlways() {
+        val external = listOf(Caption("pt-BR", SubtitleOrigin.HASH), Caption("pt-BR", SubtitleOrigin.IMDB))
+        assertNull(plan.subtitleIndex("pt-BR", external))
+        assertEquals(1, plan.subtitleIndex("pt-BR", external.take(1) + Caption("pt", forced = true)))
+        assertEquals(0, plan.copy(subtitlesOnlyWhenAudioDiffers = false).subtitleIndex("pt-BR", external))
+    }
+
+    @Test fun aTranslatedSubtitleSaysSoAndAnEnglishOneSaysWhenTranslationReturns() {
+        val list = ExternalSubtitle.list(JSONArray("""[
+            {"url":"/api/legendas/${"t".repeat(32)}.vtt","language":"pt-BR","match":"translated","note":"traduzida"},
+            {"url":"/api/legendas/${"e".repeat(32)}.vtt","language":"en","match":"hash","note":"em inglês; a tradução volta em 18 de dez."},
+            {"url":"/api/legendas/${"i".repeat(32)}.vtt","language":"pt-BR","match":"imdb"}]"""))
+        assertEquals(listOf(SubtitleOrigin.TRANSLATED, SubtitleOrigin.HASH, SubtitleOrigin.IMDB), list.map { it.origin })
+        assertEquals("Legenda · traduzida", list[0].label)
+        assertEquals("Legenda deste arquivo · em inglês; a tradução volta em 18 de dez.", list[1].label)
+        assertEquals("Legenda do título", list[2].label)
+        assertEquals(SubtitleOrigin.TRANSLATED, ExternalSubtitle.origin("1:" + list[0].id))
+    }
+
+    @Test fun aRealDebridLinkRelayedByTheEngineGivesTheHashOfItsBytes() {
+        val engine = TorrentEngine(fake, OkHttpClient())
+        val (url, key) = engine.relay(host.link)
+        assertTrue(url.startsWith(fake.http.url("/proxy/stream").toString()))
+        assertEquals(host.expected() to 300_000L, fileHash(OkHttpClient(), url))
+        assertEquals(fileHash(OkHttpClient(), host.link), fileHash(OkHttpClient(), url))
+        val stops = fake.stops
+        engine.close(key)
+        assertEquals(stops + 1, fake.stops)
+        assertTrue(fake.paths().none { it.endsWith("/remove") })
+    }
+
+    @Test fun theServerIsAskedByTheHashAndItsSubtitlesComeBackToSideLoad() {
+        val key = KeyGenerator.getInstance("AES").generateKey()
+        val store = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        store.pair("fixture.grant")
+        val asked = mutableListOf<JSONObject>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("/api/tv/legendas", request.url.encodedPath)
+            val buffer = okio.Buffer().also { request.body!!.writeTo(it) }
+            asked += JSONObject(buffer.readUtf8())
+            val body = """{"subtitles":[{"id":"a","url":"/api/legendas/${"a".repeat(32)}.vtt","language":"pt-BR","match":"hash"},
+                {"id":"b","url":"https://elsewhere/x.vtt","language":"pt-BR","match":"imdb"},
+                {"id":"c","url":"/api/legendas/${"c".repeat(32)}.vtt","language":"pt-BR","match":"imdb"}]}"""
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(body.toResponseBody()).build()
+        }.build()
+        val playback = JSONObject().put("film", "tt9000102").put("household", "home")
+            .put("attendees", JSONArray().put("bruno"))
+
+        val found = findSubtitles(FinderRequests(client, store), OkHttpClient(), "fixture.grant", playback,
+            host.link, "pt-BR")
+
+        assertEquals(host.expected(), asked.single().getString("hash"))
+        assertEquals(300_000, asked.single().getInt("size"))
+        assertEquals("pt-BR", asked.single().getString("language"))
+        assertEquals(listOf(SubtitleOrigin.HASH, SubtitleOrigin.IMDB), found.subtitles.map { it.origin })
+        assertEquals("$ORIGIN/api/legendas/${"a".repeat(32)}.vtt", found.subtitles.first().url)
+        assertEquals(SubtitleOrigin.HASH, ExternalSubtitle.origin("1:" + found.subtitles.first().id))
+        // The server keeps no delay for this file yet: nothing to restore, nowhere to save it.
+        assertNull(found.file)
+        store.signOut()
+    }
+
+    class RealDebridPhone : ViewingActivity() {
+        override val store by lazy {
+            val key = KeyGenerator.getInstance("AES").generateKey()
+            FinderStore(this) { key }.also { it.pair("fixture") }
+        }
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        override val torrentEngine by lazy { TorrentEngine(fake, OkHttpClient()) }
+        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        val read = mutableListOf<String>()
+        lateinit var answer: (JSONObject?) -> Unit
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            answer = done
+        }
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String): FoundSubtitles {
+            read += url
+            assertEquals("pt-BR", language)
+            return FoundSubtitles(listOf(ExternalSubtitle("finder-hash-0", "$ORIGIN/api/legendas/x.vtt", "pt-BR", SubtitleOrigin.HASH)))
+        }
+    }
+
+    @After fun clear() = synchronized(fake.requests) { fake.requests.clear() }
+
+    @Test fun aRealDebridFilmPlaysThroughTheEngineWithItsSubtitlesAndFallsBackToTheLink() {
+        val intent = Intent().putExtra("viewing", """{"film":"tt9000102","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val controller = Robolectric.buildActivity(RealDebridPhone::class.java, intent).setup()
+        val phone = controller.get()
+        val video = (phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0) as PhoneVideo
+        val idle = { shadowOf(Looper.getMainLooper()).idle() }
+
+        phone.answer(JSONObject().put("url", host.link).put("next", 1).put("sources", JSONArray().put(1)))
+        idle()
+
+        val relayed = video.view!!.player!!.url!!
+        assertTrue(relayed.startsWith(fake.http.url("/proxy/stream").toString()))
+        // The subtitles are looked up on the bytes the player reads.
+        assertEquals(listOf(relayed), phone.read)
+        assertEquals(listOf("finder-hash-0"), openedSubtitles.map { it.id })
+
+        PlayerEvents.listener.onPlayerError(PlaybackException("relay", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+        idle()
+        assertEquals(host.link, video.view!!.player!!.url)
+        assertEquals(listOf("finder-hash-0"), openedSubtitles.map { it.id })
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        idle()
+        controller.pause().stop().destroy()
+    }
+}

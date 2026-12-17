@@ -5,7 +5,7 @@
 // sees it on the film's page and goes to her Nota of the film from
 // there. Opened from a Cartaz, the way back names the Sessão (#1087).
 // Logged out (#1175), the page shows the Catálogo's part, `noindex`, with
-// the shortcuts and the share link; an action leads to Entrar and back.
+// the share link; an action leads to Entrar and back.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { recommendSession } from '@filmes/engine'
@@ -78,7 +78,7 @@ test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
   ).toBeVisible()
 })
 
-test('Bruno wants a film from its page, rates it in one tap, and Meu gosto → Notas has it', async ({
+test('Bruno wants a film from its page, rates it under Vi, and Meu gosto → Notas has it', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
@@ -86,25 +86,44 @@ test('Bruno wants a film from its page, rates it in one tap, and Meu gosto → N
   // Porão Escuro: a film Bruno never saw.
   await page.goto('/filme/tt9001801')
 
-  // #970: a film he has not met opens with "Quero ver"; once on his list,
-  // with a new Sessão like it.
   const you = page.getByRole('region', { name: 'Você e este filme' })
+  const vi = you.getByRole('button', { name: 'Vi', exact: true })
+  await reactHydrated(vi)
+  await expect(vi).toHaveAttribute('aria-pressed', 'false')
+  await vi.click()
+  await expect(you.getByRole('button', { name: 'Já vi' })).toBeVisible()
+  await vi.click()
+  await expect(vi).toHaveAttribute('aria-expanded', 'false')
+  await page.reload()
+  await expect(vi).toHaveAttribute('aria-pressed', 'false')
+  await reactHydrated(vi)
   await you.getByRole('button', { name: 'Quero ver' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Na sua lista para ver.' }),
   ).toBeVisible()
-  await expect(
-    you.getByRole('link', { name: 'Nova Sessão parecida com este' }).first(),
-  ).toBeVisible()
+  await expect(you.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  const similar = you.getByRole('link', {
+    name: 'Nova Sessão parecida com este',
+  })
+  await expect(similar).toBeHidden()
+  await you.getByRole('button', { name: 'Mais', exact: true }).click()
+  await expect(similar).toBeVisible()
 
   const actions = page.getByRole('region', {
     name: 'O que fazer com este filme',
   })
+  await vi.click()
   await actions.getByRole('button', { name: 'Nota 7', exact: true }).click()
 
   await expect(
     page.getByRole('status').filter({ hasText: 'Nota salva.' }),
   ).toBeVisible()
+  await expect(
+    you.getByRole('button', { name: /Vi .*Nota 7\/10/ }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText(/Sua nota: 7 de 10/)).toBeVisible()
   await expect(
     actions.getByRole('button', { name: 'Nota 7', exact: true }),
@@ -146,10 +165,24 @@ test('she sees whom she follows on the film and logs that she saw it', async ({
   await expect(friends.getByLabel('nota 8 de 10')).toBeVisible()
   await snap(page, info, 'filme-amigos')
 
-  // The Diário gave way to the Histórico (#1743): logging the film is the
-  // Nota with its day, on the same page.
-  await page.getByRole('link', { name: 'Registrar que vi' }).click()
-  await expect(page).toHaveURL(new RegExp(`/filme/${FILM}#sua-nota$`))
+  const vi = page.getByRole('button', { name: 'Vi', exact: true })
+  await reactHydrated(vi)
+  await vi.click()
+  await page.getByText('Registrar no diário', { exact: true }).click()
+  const diary = page.getByRole('form', {
+    name: 'Quando você viu e o que achou',
+  })
+  await expect(diary).toHaveAttribute('action', `/filme/${FILM}/acao`)
+  await diary.getByLabel('O que achou').fill('Uma tarde no cinema.')
+  await diary.getByRole('button', { name: 'Salvar' }).click()
+  await expect(vi).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/historico')
+  const entry = page
+    .getByRole('list', { name: 'Histórico' })
+    .getByRole('listitem')
+  await expect(entry).toHaveCount(1)
+  await expect(entry.locator(`a[href="/filme/${FILM}"]`).first()).toBeVisible()
+  await expect(entry).toContainText('Uma tarde no cinema.')
 })
 
 // #1039: what she does in the Galeria's sheet is on the page "Abrir
@@ -175,10 +208,10 @@ test('an action in the Galeria sheet shows on the page it opens, which goes back
 
   await expect(page).toHaveURL(/\/filme\/tt9000601$/)
   const you = page.getByRole('region', { name: 'Você e este filme' })
-  await expect(
-    you.getByRole('link', { name: 'Nova Sessão parecida com este' }).first(),
-  ).toBeVisible()
-  await expect(you.getByRole('button', { name: 'Quero ver' })).toHaveCount(0)
+  await expect(you.getByRole('button', { name: 'Quero ver' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await snap(page, info, 'filme-depois-da-folha')
 
   const back = page.locator('a[data-back]')
@@ -205,31 +238,27 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   expect(html).toContain('<meta name="robots" content="noindex"')
   expect(html).not.toMatch(/bruno/i)
   await expect(page.getByText(/Sua nota|Nota prevista/)).toHaveCount(0)
-  const shortcuts = page.getByRole('navigation', { name: 'Nesta página' })
-  await expect(shortcuts.getByRole('link', { name: 'Ficha' })).toHaveAttribute(
-    'href',
-    '#ficha',
-  )
-  await expect(shortcuts.getByRole('link', { name: 'Por que' })).toHaveCount(0)
+  await expect(
+    page.getByRole('navigation', { name: 'Nesta página' }),
+  ).toHaveCount(0)
+  await expect(page.locator('#ficha')).toBeVisible()
   // The button is the hydrated page's; before it, the field with the link.
   await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()
   await snap(page, info, 'filme-visitante')
 
   await page
     .getByRole('region', { name: 'Você e este filme' })
-    .getByRole('link', { name: /Dar nota/ })
+    .getByRole('link', { name: 'Vi', exact: true })
     .click()
   await expect(page).toHaveURL(/\/entrar\?voltar=%2Ffilme%2Ftt9000101$/)
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill('bruno@example.org')
   await page.getByRole('button', { name: 'Continuar' }).click()
   await expect(page).toHaveURL(/\/filme\/tt9000101$/)
-  await expect(page.getByText(/Sua nota: 10 de 10/)).toBeVisible()
   await expect(
-    page.getByRole('navigation', { name: 'Nesta página' }).getByRole('link', {
-      name: 'Por que',
-    }),
-  ).toHaveAttribute('href', '#por-que')
+    page.getByRole('button', { name: /Vi .*Nota 10\/10/ }),
+  ).toBeVisible()
+  await expect(page.locator('#por-que')).toBeVisible()
 })
 
 test('without JavaScript, a visitor has the link in a field and the shortcuts', async ({

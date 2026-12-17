@@ -4,7 +4,13 @@
 // pages are made for. `E2E_SCREENSHOTS=<folder>` saves a capture of each
 // screen there.
 
-import { listSessions, pairTv, tvDebrid } from '@filmes/engine'
+import {
+  householdDeeplKey,
+  listSessions,
+  pairTv,
+  setHouseholdOpenSubtitles,
+  tvDebrid,
+} from '@filmes/engine'
 import {
   callPresente,
   engineRun,
@@ -141,7 +147,7 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
     route.fulfill({ json: { status: 'valid' } }),
   )
   await section
-    .getByRole('button', { name: 'Verificar chave e ativar Torrentio Lite' })
+    .getByRole('button', { name: 'Verificar chave e ativar o Real-Debrid' })
     .click()
   await expect(section).toContainText('Conta Premium confirmada')
   await expect(section).not.toContainText('fixture-token')
@@ -352,3 +358,75 @@ test(
     )
   },
 )
+
+test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', async ({
+  page,
+}, info) => {
+  const slug = await newCasa(
+    page,
+    `DeepL ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
+    [],
+  )
+  const section = page.getByRole('region', { name: 'Tradução de legendas' })
+  await expect(section).toContainText('com o DeepL Free desta Casa')
+  await section
+    .getByLabel('Chave do DeepL (API Free)')
+    .fill('fake-e2e-deepl-key:fx')
+  await section.getByRole('button', { name: 'Salvar chave do DeepL' }).click()
+  await expect(notice(page)).toHaveText('Chave do DeepL salva.')
+  await expect(section).toContainText('Chave do DeepL salva em')
+  await expect(section).not.toContainText('fake-e2e-deepl-key')
+  await expect(section.getByLabel('Chave do DeepL (API Free)')).toHaveValue('')
+  await snap(page, info, 'casa-deepl-configurado')
+  expect(
+    await engineRun((engine) => engine.run(householdDeeplKey(slug)), {
+      FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key',
+    }),
+  ).toBe('fake-e2e-deepl-key:fx')
+
+  await section.getByRole('button', { name: 'Remover chave do DeepL' }).click()
+  await expect(notice(page)).toHaveText('Chave do DeepL removida.')
+  await expect(section).not.toContainText('Chave do DeepL salva em')
+})
+
+test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that cannot be checked is not kept', async ({
+  page,
+}, info) => {
+  const slug = await newCasa(
+    page,
+    `Legendas ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
+    [],
+  )
+  const section = page.getByRole('region', {
+    name: 'Legendas do OpenSubtitles',
+  })
+  await reactHydrated(section.getByLabel('Usuário do OpenSubtitles'))
+  await section.getByLabel('Usuário do OpenSubtitles').fill('casa-e2e')
+  await section.getByLabel('Senha').fill('fake-e2e-password')
+  await section.getByRole('button', { name: 'Ligar conta' }).click()
+  // The e2e server has no OpenSubtitles key, so the login cannot be checked.
+  await expect(page.getByRole('alert')).toContainText(
+    'O OpenSubtitles não respondeu agora.',
+  )
+  await expect(section).not.toContainText('ligada em')
+
+  await engineRun(
+    (engine) =>
+      engine.run(
+        setHouseholdOpenSubtitles({
+          household: slug,
+          username: 'casa-e2e',
+          password: 'fake-e2e-password',
+        }),
+        { owner: 'bruno' },
+      ),
+    { FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key' },
+  )
+  await page.reload()
+  await expect(section).toContainText('Conta casa-e2e ligada em')
+  await expect(section).not.toContainText('fake-e2e-password')
+  await snap(page, info, 'casa-opensubtitles-ligada')
+  await section.getByRole('button', { name: 'Desligar conta' }).click()
+  await expect(notice(page)).toHaveText('Conta do OpenSubtitles desligada.')
+  await expect(section).not.toContainText('ligada em')
+})

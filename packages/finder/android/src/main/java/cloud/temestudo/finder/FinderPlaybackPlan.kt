@@ -15,7 +15,8 @@ data class FinderPlaybackPlan(
     val subtitleLanguage: String,
     val subtitlesOnlyWhenAudioDiffers: Boolean,
     val subtitleSizePercent: Int,
-    val subtitleTextColor: Int
+    /** A `finder_subtitle_*` colour resource (DESIGN.md: the same over the video in any theme). */
+    val subtitleColor: Int
 ) {
     /** The player's second audio choice; none when it repeats the first. */
     val secondaryAudioLanguage: String?
@@ -33,37 +34,16 @@ data class FinderPlaybackPlan(
                     "large" -> 130
                     else -> 100
                 },
-                subtitleTextColor = when (chooser.getString("subtitleStyle")) {
-                    "yellow" -> 0xFFFFEB3B
-                    "cyan" -> 0xFF4DD0E1
-                    "green" -> 0xFF8BC34A
-                    else -> 0xFFFFFFFF
-                }.toInt()
+                subtitleColor = when (chooser.getString("subtitleStyle")) {
+                    "yellow" -> R.color.finder_subtitle_yellow
+                    "cyan" -> R.color.finder_subtitle_cyan
+                    "green" -> R.color.finder_subtitle_green
+                    else -> R.color.finder_subtitle_white
+                }
             )
         }
 
         /** `pt-BR` is the player's `pt-br`; the other Finder codes are already its own. */
         private fun playerLanguage(code: String) = code.trim().lowercase()
     }
-}
-
-/** MediaPlayer reports both ISO 639-1 and ISO 639-2 language tags. */
-fun FinderPlaybackPlan.applyTo(media: android.media.MediaPlayer) {
-    val tracks = media.trackInfo
-    fun find(type: Int, code: String): Int? {
-        val locale = java.util.Locale.forLanguageTag(code)
-        val languages = listOf(code, locale.language, runCatching { locale.getISO3Language() }.getOrNull())
-        val available = tracks.indices.filter { tracks[it].trackType == type }
-        return languages.firstNotNullOfOrNull { language ->
-            available.firstOrNull { tracks[it].language.equals(language, ignoreCase = true) }
-        }
-    }
-    val audio = android.media.MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO
-    val spoken = find(audio, audioLanguage) ?: find(audio, fallbackAudioLanguage)
-    if (spoken != null) media.selectTrack(spoken)
-    val selected = spoken ?: media.getSelectedTrack(audio)
-    if (subtitlesOnlyWhenAudioDiffers && selected == find(audio, subtitleLanguage)) return
-    val subtitle = find(android.media.MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE, subtitleLanguage)
-        ?: find(android.media.MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT, subtitleLanguage)
-    if (subtitle != null) media.selectTrack(subtitle)
 }

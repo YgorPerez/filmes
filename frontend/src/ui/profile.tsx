@@ -25,7 +25,13 @@ import {
   REACTIONS,
   DONE_ANSWERS,
 } from './social-labels'
-import { type ReactNode, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  type SyntheticEvent,
+  useContext,
+  useState,
+} from 'react'
 import type {
   FollowPerson,
   FilmListJson,
@@ -288,15 +294,32 @@ export function CommentModeration({
 // quiet button, and the one red button is Comentar.
 
 const { comments: COPY } = REACTIONS
+/** On a watch's own page (#1978): the heart says only its count, and the
+ * comment starts at one line and grows with what she writes. */
+const CompactReactions = createContext(false)
+
+/** Browsers without intrinsic textarea sizing still grow on typing and paste. */
+function growComment({
+  currentTarget: field,
+}: SyntheticEvent<HTMLTextAreaElement>) {
+  if (CSS.supports('field-sizing', 'content')) return
+  field.style.height = 'auto'
+  field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`
+}
 
 /** The `<textarea>` of a comment, new or edited. */
 function TextField({ text }: { text?: string }) {
+  const compact = useContext(CompactReactions)
   return (
     <TextArea
       label={COPY.label}
       hint={COPY.hint}
       name="texto"
-      rows={3}
+      rows={compact ? 1 : 3}
+      className={
+        compact ? 'field-sizing-content max-h-64 resize-none' : undefined
+      }
+      onInput={compact ? growComment : undefined}
       required
       maxLength={2000}
       defaultValue={text}
@@ -604,6 +627,18 @@ const heartLabel = (busy: boolean, hearted: boolean) => {
 
 type HeartState = 'can' | 'own' | 'signed-out'
 
+/** How many hearts: on a watch's page, only the number on screen. */
+function HeartTally({ hearts, compact }: { hearts: number; compact: boolean }) {
+  const count = REACTIONS.hearts(hearts)
+  if (!compact) return count
+  return (
+    <span>
+      <span aria-hidden="true">{hearts}</span>
+      <span className="sr-only">{count}</span>
+    </span>
+  )
+}
+
 function HeartButton({
   target,
   hearts,
@@ -618,12 +653,13 @@ function HeartButton({
   /** The page the post comes back to. */
   back: string
 }) {
-  const count = REACTIONS.hearts(hearts)
+  const compact = useContext(CompactReactions)
+  const tally = <HeartTally hearts={hearts} compact={compact} />
   if (state !== 'can')
     return (
       <p className={cx(PILL, 'self-start border-line text-fg-2')}>
         <Icon name="heart" size={18} />
-        {count}
+        {tally}
       </p>
     )
   return (
@@ -638,23 +674,26 @@ function HeartButton({
       className="self-start"
     >
       {(busy) => (
-        <>
-          <button
-            type="submit"
-            aria-pressed={hearted}
-            disabled={busy}
-            className={PRESSABLE}
-          >
-            <Icon
-              name="heart"
-              size={18}
-              filled={hearted}
-              className={hearted ? 'text-brand-ink' : undefined}
-            />
-            <span>{heartLabel(busy, hearted)}</span>
-            <span className="text-fg-2">· {count}</span>
-          </button>
-        </>
+        <button
+          type="submit"
+          aria-pressed={hearted}
+          disabled={busy}
+          className={PRESSABLE}
+        >
+          <Icon
+            name="heart"
+            size={18}
+            filled={hearted}
+            className={hearted ? 'text-brand-ink' : undefined}
+          />
+          <span className={compact ? 'sr-only' : undefined}>
+            {heartLabel(busy, hearted)}
+          </span>
+          <span className="text-fg-2">
+            {!compact && '· '}
+            {tally}
+          </span>
+        </button>
       )}
     </ValidatedForm>
   )
@@ -666,6 +705,7 @@ function HeartButton({
 // the way in.
 
 export function Reactions({
+  compact = false,
   data,
   back,
   answer,
@@ -673,6 +713,7 @@ export function Reactions({
   moderation,
   notice,
 }: {
+  compact?: boolean
   data: ReactionsData
   /** This page's path, where the posts come back. */
   back: string
@@ -686,30 +727,32 @@ export function Reactions({
   notice?: ReactNode
 }) {
   return (
-    <section
-      id="curtidas"
-      aria-label={REACTIONS.title}
-      className="flex scroll-mt-4 flex-col gap-5 border-t border-line pt-5 font-ui text-fg"
-    >
-      <HeartRow data={data} back={back} />
-      {notice}
-      {answer && (
-        <Notice tone={DONE_ANSWERS.has(answer) ? 'ok' : 'alert'}>
-          {REACTIONS.answers[answer]}
-        </Notice>
-      )}
-      <CommentThread
-        target={data.target}
-        comments={data.comments}
-        total={data.total}
-        more={data.more}
-        owner={data.owner}
-        viewer={data.viewer}
-        back={back}
-        editing={editing}
-        moderation={moderation}
-      />
-    </section>
+    <CompactReactions value={compact}>
+      <section
+        id="curtidas"
+        aria-label={REACTIONS.title}
+        className="flex scroll-mt-4 flex-col gap-5 border-t border-line pt-5 font-ui text-fg"
+      >
+        <HeartRow data={data} back={back} />
+        {notice}
+        {answer && (
+          <Notice tone={DONE_ANSWERS.has(answer) ? 'ok' : 'alert'}>
+            {REACTIONS.answers[answer]}
+          </Notice>
+        )}
+        <CommentThread
+          target={data.target}
+          comments={data.comments}
+          total={data.total}
+          more={data.more}
+          owner={data.owner}
+          viewer={data.viewer}
+          back={back}
+          editing={editing}
+          moderation={moderation}
+        />
+      </section>
+    </CompactReactions>
   )
 }
 

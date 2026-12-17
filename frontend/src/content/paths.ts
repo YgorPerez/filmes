@@ -773,7 +773,8 @@ export const ROW_MAX = 48
 export const ROW_PAGE = 12
 export const GRID_PAGE = 24
 
-// The Lançamentos page's address (#641): `/lancamentos`, sorted by date or, with `?ordem=nota`, by the Dono's Nota prevista.
+// The Lançamentos page's address (#641): `/lancamentos`, sorted by TMDB's popularity (#1971), with `?ordem=data` by date
+// and with `?ordem=nota` by the Dono's Nota prevista.
 // The filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list), `onde` (`cinema`
 // or TMDB provider ids, a comma list), `lista=sim`, `visto=sim|nao` and `prevista=6|7|8`. Client-safe.
 
@@ -784,7 +785,7 @@ export const RELEASE_MINIMUMS = [6, 7, 8] as const
 export type ReleaseMinimum = (typeof RELEASE_MINIMUMS)[number]
 
 export type ReleasesSearch = {
-  readonly ordem?: 'nota'
+  readonly ordem?: 'data' | 'nota'
   readonly genero?: string
   readonly onde?: string
   readonly lista?: 'sim'
@@ -826,7 +827,10 @@ export function releasesSearch(
 ): ReleasesSearch {
   const minimum = Number(search.prevista)
   const read: Record<string, unknown> = {
-    ordem: search.ordem === 'nota' ? 'nota' : undefined,
+    ordem:
+      search.ordem === 'nota' || search.ordem === 'data'
+        ? search.ordem
+        : undefined,
     genero: joined(listOf(text(search.genero)).slice(0, 20)),
     onde: joined(
       listOf(text(search.onde)).filter(
@@ -865,7 +869,12 @@ export function releasesRequestOf(
     w === 'cinema' ? ('cinema' as const) : Number(w),
   )
   return {
-    sort: search.ordem === 'nota' ? 'predicted' : 'date',
+    sort:
+      search.ordem === 'nota'
+        ? 'predicted'
+        : search.ordem === 'data'
+          ? 'date'
+          : 'popularity',
     ...(genres.length > 0 && { genres }),
     ...(where.length > 0 && { where }),
     ...(search.lista === 'sim' && { onWatchlist: true }),

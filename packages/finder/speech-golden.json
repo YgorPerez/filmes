@@ -1,0 +1,8 @@
+{
+  "about": "The speech spans (ms) of the synthetic signal in packages/pc-service/listen_test.go (speechSignal), as the PC service finds them; the Android app must find the same (SpeechSpansTest.kt).",
+  "spans": [
+    [1000, 2520],
+    [4000, 6020],
+    [9020, 11240]
+  ]
+}

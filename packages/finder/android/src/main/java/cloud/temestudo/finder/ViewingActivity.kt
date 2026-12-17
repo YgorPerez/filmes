@@ -4,17 +4,17 @@ import android.app.Activity
 import android.net.ConnectivityManager
 import android.net.Network
 import android.app.AlertDialog
-import android.media.MediaPlayer
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.widget.*
+import android.window.OnBackInvokedDispatcher
 import android.view.View
-import android.view.ViewGroup
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -25,6 +25,7 @@ import androidx.media3.ui.PlayerView
 import com.facebook.react.bridge.Arguments
 import java.util.concurrent.Executors
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** A viewing owns the approvals. Replacing the prepared media keeps that viewing. */
@@ -40,11 +41,45 @@ open class ViewingActivity : Activity() {
     private val socket by lazy { LiveSocket(store, receive = ::receive) }
     private val controllers = mutableMapOf<String, String>()
     private val pending = mutableMapOf<String, AlertDialog>()
-    private lateinit var video: VideoView
-    private var episodeView: PlayerView? = null
-    private lateinit var status: TextView
+    /** Where the title's Media3 view goes: the phone's [PhoneVideo], or the TV's frame. */
+    private lateinit var stage: FrameLayout
+    private val phone get() = if (::stage.isInitialized) stage as? PhoneVideo else null
+    private var titleView: PlayerView? = null
+    /** The current title's Media3 state, kept across its sources. */
+    private var media: TitlePlayback? = null
+    private val offline by lazy { !isTelevision() && session.optBoolean("offline") }
+    /** The backdrop, the title and the step until the first frame, or what failed. */
+    private lateinit var loading: PlayerLoading
     private var receiverCode: String? = null
-    private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>)
+    private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>) {
+        /** What the app's engine holds for this source: the torrent, or the link it relays. */
+        val torrent: String? get() = data.optString("relay").takeIf { it.isNotBlank() }
+            ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
+        /** The Real-Debrid link itself, when the engine relays it: what plays if the relay fails. */
+        val direct: String? get() = data.optString("direct").takeIf { it.isNotBlank() }
+        val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles"))
+        /** The file by its hash, with its saved subtitle delay (#1943); null when the hash was not read. */
+        val subtitleFile get() = SubtitleFile.of(data.optJSONObject("subtitleFile"))
+        /** What the server asks this device to read of the file (#1945). */
+        val subtitleNeeds get() = data.optJSONArray("subtitleNeeds")?.let { n -> List(n.length()) { n.optString(it) } }.orEmpty()
+    }
+    /** The engine that plays torrents without debrid; none in a build without it. */
+    internal open val torrentEngine: TorrentEngine? by lazy { TorrentEngine.of(this, LiveSocket.http) }
+    // Never shut down: a torrent opened after the viewing ended still has to close.
+    internal open val torrentWorker: java.util.concurrent.Executor = Executors.newCachedThreadPool()
+    /** The torrents this viewing opened and has not closed. */
+    private val heldTorrents = mutableSetOf<String>()
+    /** Reads the frames of the seek-bar thumbnails (#1948) on this device. */
+    internal open val frameReaders: FrameReaders = RetrieverReaders
+    internal open val thumbnailWorker: java.util.concurrent.Executor by lazy {
+        Executors.newSingleThreadExecutor { job ->
+            Thread(job, "seek-thumbnails").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+            }
+        }
+    }
+    private val thumbnails by lazy { SeekThumbnails(java.io.File(cacheDir, "seek-thumbnails"), frameReaders, thumbnailWorker) }
     private var prepared: Source? = null
     private val successor get() = prepared?.data?.optJSONObject("nextEpisode")
     private var monitoring: AutoCloseable? = null
@@ -61,56 +96,139 @@ open class ViewingActivity : Activity() {
     }
     private var connected = false
     private var episode: EpisodePlayback? = null
-    private lateinit var sourceButton: Button
-    private var chrome: PlaybackChrome? = null
-    private var transport: View? = null
-    private val hideTransport = Runnable {
-        if (sidebar == null && controls.player?.isPlaying == true && !nextEpisode.offered) {
-            transport?.visibility = View.INVISIBLE
-            status.visibility = View.INVISIBLE
+    private var nextButton: Button? = null
+    /** Our controls over the title, the same on phone and TV (#1941). */
+    private lateinit var overlay: PlayerControls
+    /** "Pular resumo" and "Pular abertura" from the episode's Marcadores (#1946). */
+    private lateinit var skip: SkipButton
+    /** In picture-in-picture: no button over the small window. */
+    private var floating = false
+
+    private fun refreshControls() {
+        if (!::overlay.isInitialized) return
+        val online = controls.prepared
+        val local = titleView?.player?.takeIf { download != null }
+        when {
+            online != null -> overlay.update(online.currentPosition, online.duration, online.isPlaying,
+                controls.player != null && !replacing, online.media3?.bufferedPosition?.toInt() ?: 0)
+            local != null -> overlay.update(local.currentPosition.toInt(),
+                local.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.toInt() ?: 0,
+                local.playWhenReady, localReady, local.bufferedPosition.toInt())
+            else -> overlay.update(0, 0, false, false)
+        }
+        nextButton?.visibility = if (controls.player != null && successor != null && !replacing) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * Without IntroDB's markers the resolver names the episode's file (`audioFile`): the audio this
+     * device plays of it feeds its Impressão do áudio (#1947), uploaded when the file stops playing.
+     */
+    private fun listen(source: Source) {
+        val playback = media ?: return
+        val file = source.data.optString("audioFile").takeIf { it.isNotEmpty() && episode != null }
+        if (playback.heard?.file == file) return
+        uploadHeard()
+        playback.heard = file?.let(::HeardAudio)
+    }
+
+    private var reading: Pair<Source, FileReading>? = null
+
+    /** Reads of the source's file what the server asked for its subtitles (#1945), once per source. */
+    private fun readFile(source: Source) {
+        if (reading?.first == source) return
+        stopReading()
+        val playback = media ?: return
+        val file = source.subtitleFile ?: return
+        val device = token ?: return
+        if (source.subtitleNeeds.isEmpty()) return
+        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, send = { requests.subtitles(device, it) })
+        reading = source to read
+        read.start(playback)
+    }
+
+    private fun stopReading() {
+        val (_, read) = reading ?: return
+        reading = null
+        media?.let(read::stop)
+    }
+
+    /** Sends what was heard of the file, once; the server answers the markers on the next play. */
+    private fun uploadHeard() {
+        val playback = media ?: return
+        val heard = playback.heard ?: return
+        playback.heard = null
+        val body = episode?.resolve(0) ?: return
+        val token = token ?: return
+        torrentWorker.execute {
+            val points = heard.upload() ?: return@execute
+            runCatching { requests.save("impressao", token, body.put("audioFile", heard.file).put("points", points)) }
         }
     }
-    private fun refreshControls() {
-        val panel = chrome ?: return
-        controls.prepared?.let { panel.update(it, controls.player != null) }
+
+    /** The skip on offer where the online title is, and the next episode's countdown once its credits start. */
+    private fun followMarkers() {
+        val online = controls.prepared?.takeIf { controls.player != null && !replacing && !floating }
+        val source = prepared
+        val view = titleView
+        val markers = EpisodeMarkers.of(source?.data?.optJSONObject("markers")?.takeIf { online != null })
+        val position = online?.currentPosition?.toLong() ?: 0L
+        skip.update(markers, position)
+        if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
+        if (online.isPlaying && !nextEpisode.offered) offerNext(titleId, source, view)
+    }
+
+    /** The next episode's countdown, or its button when autoplay is off or the viewing is paused. */
+    private fun offerNext(id: String, source: Source, view: PlayerView) {
+        val next = source.data.optJSONObject("nextEpisode") ?: return
+        val autoplay = !paused && session.getJSONObject("playbackProfile").optBoolean("autoplay", true)
+        nextEpisode.show(next.getString("code"), autoplay) {
+            if (!ended && titleView === view) play(id, next)
+        }
     }
 
     private fun showTransport() {
-        val panel = transport ?: return
+        if (!::overlay.isInitialized) return
         refreshControls()
-        panel.visibility = View.VISIBLE
-        status.visibility = View.VISIBLE
-        main.removeCallbacks(hideTransport)
-        main.postDelayed(hideTransport, 4000)
+        overlay.show()
+    }
+
+    /** After a failure the loading screen offers another source, or the same again. */
+    private fun sourceLabel(failed: Boolean) {
+        loading.action.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
+        loading.action.visibility = if (failed) View.VISIBLE else View.GONE
+        if (failed && isTelevision()) loading.action.requestFocus()
+    }
+
+    /**
+     * The step before the first frame: once the source opened, how much of the buffer Media3
+     * wants before it plays (its default 2.5 s) is in.
+     */
+    private fun loadingStep() {
+        if (!loading.loading || controls.prepared != null || download != null) return
+        val player = titleView?.player ?: return
+        if (player.playbackState != Player.STATE_BUFFERING) return
+        val ahead = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0)
+        val percent = (ahead * 100 / androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS).coerceIn(0, 99)
+        loading.progress(if (ahead > 0) "Carregando $percent%" else "Conectando")
     }
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
     private var active = 0
-    private var position = 0
-    private var playing = true
+    /** The resolution of the last source that played, for the phone's result. */
+    private var played: Int? = null
     private var titleId = ""
     private var filmTitle: String? = null
     private val plan by lazy { session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) } }
 
     private fun chooseSource() {
         if (replacing) return
-        val version = generation
-        val alternatives = choices.filter { it != active }
-        if (alternatives.isEmpty()) return resolve(titleId, 0)
-        AlertDialog.Builder(this).setTitle("Trocar fonte")
-            .setItems(alternatives.map { "Fonte $it" }.toTypedArray()) { _, index ->
-                if (!replacing && generation == version) resolve(titleId, alternatives[index] - 1)
-            }.show().styleOptions()
+        if (choices.none { it != active }) return resolve(titleId, 0)
+        overlay.openPanel(::panelSections, "source")
     }
 
     private fun remember() {
         val current = controls.player ?: return
-        val selection = episode
-        if (selection != null) selection.remember(current)
-        else {
-            if (!restoring) position = current.currentPosition
-            playing = current.isPlaying
-        }
+        media?.remember(current)
     }
 
     private var download: Download? = null
@@ -118,78 +236,140 @@ open class ViewingActivity : Activity() {
     private var lastPosition: Int? = null
     private var ratePrevious: Button? = null
 
-    private fun saveDownload(phone: PhoneVideo, done: Boolean) {
+    private var localReady = false
+    private var localEnded = false
+
+    private fun saveDownload(done: Boolean) {
         val item = download ?: return
-        val ms = phone.resultPosition ?: return
-        if (done || (phone.duration > 0 && ms * 10L >= phone.duration * 9L)) {
+        val player = titleView?.player ?: return
+        val duration = player.duration.takeIf { it != androidx.media3.common.C.TIME_UNSET }?.toInt() ?: 0
+        val ms = player.currentPosition.toInt().coerceAtLeast(0)
+        if (done || (duration > 0 && ms * 10L >= duration * 9L)) {
             if (completion != null) return
             val at = System.currentTimeMillis()
             lastPosition = null
             completion = at
             store.record(item, 0, true, at = at)
-        } else if (phone.canSwitch && ms != lastPosition) {
+        } else if (localReady && !localEnded && ms != lastPosition) {
             completion = null
             lastPosition = ms
             store.record(item, ms)
         }
     }
 
-    private fun offerDownload(phone: PhoneVideo, person: String, current: Download) {
+    private fun offerDownload(person: String, current: Download) {
         val library = store.libraryIfUnlocked(person) ?: return finish()
         val next = library.filter { it.show == current.show &&
             (it.season > current.season || it.season == current.season && it.number > current.number) }
             .minWithOrNull(compareBy({ it.season }, { it.number })) ?: return
         nextEpisode.show("T${next.season}E${next.number}", !paused && store.autoplay(person)) {
-            if (!ended) playDownload(phone, person, next.id)
+            if (!ended) playDownload(person, next.id)
         }
     }
 
-    private fun playDownload(phone: PhoneVideo, person: String, film: String) {
+    private fun playDownload(person: String, film: String) {
+        val phone = requireNotNull(phone)
         val current = store.libraryIfUnlocked(person)?.firstOrNull { it.id == film } ?: return finish()
         val file = store.localFile(person, current.id) ?: return finish()
-        status.visibility = View.GONE
-        sidebar?.dismiss()
-        phone.title.text = current.title
+        loading.done()
+        overlay.panel.close()
         download = current
+        describeTitle()
         lastPosition = null
         completion = null
-        phone.prepare(JSONObject().put("url", file.absolutePath), 0, ready = { _, media ->
-            offlineTracks = LiveTracks(media)
-            runCatching { store.localPlan(person)?.applyTo(media) }
-        }, complete = {
-            saveDownload(phone, true)
-            val at = completion
-            if (!ended && current.show != null) offerDownload(phone, person, current)
-            if (at != null && !ended && store.deviceToken() != null && store.member(person)) {
-                fun rate() {
-                    AlertDialog.Builder(this).setTitle("Sua nota · ${current.title}")
-                        .setItems(Array(10) { "Nota ${it + 1}" }) { _, i ->
-                            store.record(current, 0, true, i + 1, at)
-                            ratePrevious?.visibility = View.GONE
-                        }
-                        .setNegativeButton("Sem nota", null).show().styleOptions()
+        releaseTitle()
+        val playback = TitlePlayback(runCatching { store.localPlan(person) }.getOrNull())
+        media = playback
+        val view = titleView(this, playback)
+        val player = view.createTitlePlayer(playback)
+        attach(view)
+        offlineTracks = LiveTracks(player)
+        localReady = false
+        localEnded = false
+        var initialized = false
+        player.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                if (titleView !== view) return
+                // A pick in the panel applies only once Media3 reselects: its check follows here.
+                overlay.panel.refresh()
+                if (initialized || tracks.groups.isEmpty()) return
+                initialized = true
+                playback.selectTracks(player, tracks)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (titleView !== view) return
+                loading.message("Não foi possível reproduzir o filme baixado.")
+                showTransport()
+            }
+
+            override fun onEvents(source: Player, events: Player.Events) {
+                if (titleView !== view) return
+                if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) {
+                    phone.refreshAction()
+                    if (source.playWhenReady) nextEpisode.clear()
                 }
-                if (!nextEpisode.offered) rate()
-                else {
-                    val button = ratePrevious ?: Button(this).also {
-                        ratePrevious = it
-                        phone.addSourceButton(it)
+                if (source.playbackState == Player.STATE_READY && !source.playWhenReady &&
+                    (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) || events.contains(Player.EVENT_POSITION_DISCONTINUITY) ||
+                        events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED))) saveDownload(false)
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (titleView !== view) return
+                when (state) {
+                    Player.STATE_READY -> {
+                        if (!localReady) readThumbnails(thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
+                        localReady = true
+                        localEnded = false
+                        phone.refreshAction()
                     }
-                    button.text = "Avaliar episódio anterior"
-                    button.isAllCaps = false
-                    button.visibility = View.VISIBLE
-                    button.setOnClickListener { nextEpisode.cancelCountdown(); phone.pause(); rate() }
+                    Player.STATE_ENDED -> if (!localEnded) {
+                        localEnded = true
+                        showTransport()
+                        phone.refreshAction()
+                        finishDownload(person, current)
+                    }
                 }
             }
-        }) {
-            status.text = "Não foi possível reproduzir o filme baixado."
-            status.visibility = View.VISIBLE
+        })
+        playback.open(player, file.absolutePath)
+        player.prepare()
+    }
+
+    private fun finishDownload(person: String, current: Download) {
+        val phone = requireNotNull(phone)
+        saveDownload(true)
+        val at = completion
+        if (!ended && current.show != null) offerDownload(person, current)
+        if (at == null || ended || store.deviceToken() == null || !store.member(person)) return
+        fun rate() {
+            AlertDialog.Builder(this).setTitle("Sua nota · ${current.title}")
+                .setItems(Array(10) { "Nota ${it + 1}" }) { _, i ->
+                    store.record(current, 0, true, i + 1, at)
+                    ratePrevious?.visibility = View.GONE
+                }
+                .setNegativeButton("Sem nota", null).show().styleOptions()
         }
+        if (!nextEpisode.offered) return rate()
+        val button = ratePrevious ?: overlay.action("Avaliar episódio anterior", R.drawable.player_rate) {}.also { ratePrevious = it }
+        button.visibility = View.VISIBLE
+        button.setOnClickListener {
+            nextEpisode.cancelCountdown()
+            titleView?.player?.pause()
+            rate()
+        }
+    }
+
+    private fun attach(view: PlayerView) {
+        titleView = view
+        if (overlay.shown) view.subtitleView?.setBottomPaddingFraction(.3f)
+        val phone = phone
+        if (phone != null) phone.show(view) else stage.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val offline = !isTelevision() && session.optBoolean("offline")
+        listenForBack()
         if (!offline) {
             // Source replacements share the same viewers and grant for the entire activity.
             monitoring = store.monitor(token ?: return finish(), session) {
@@ -198,75 +378,77 @@ open class ViewingActivity : Activity() {
             } ?: return finish()
             getSystemService(ConnectivityManager::class.java)?.registerDefaultNetworkCallback(network)
         }
-        status = TextView(this).apply { textSize = 20f; setTextColor(0xffffcb6b.toInt()) }
-        if (!isTelevision()) {
-            if (!session.has("film")) return finish()
+        loading = PlayerLoading(this, LiveSocket.http).apply { action.setOnClickListener { chooseSource() } }
+        val television = isTelevision()
+        if (!television && !session.has("film")) return finish()
+        val layout = FrameLayout(this).apply { setBackgroundColor(token(R.color.finder_canvas)) }
+        val phone = if (television) null else PhoneVideo(this) { offline || !ended }
+        stage = phone ?: FrameLayout(this)
+        layout.addView(stage, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        layout.addView(loading, FrameLayout.LayoutParams(-1, -1))
+        overlay = PlayerControls(this, television)
+        overlay.onSeek = { value -> seekTo(value) }
+        overlay.thumbnail = { at -> thumbnails.frameAt(at) }
+        overlay.onBack = ::finish
+        // Subtitles move above the bar while it shows.
+        overlay.onShown = { shown ->
+            titleView?.subtitleView?.setBottomPaddingFraction(
+                if (shown) .3f else androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+        }
+        layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
+        skip.attach(layout)
+        val toggle = if (offline) Button(this).apply {
+            setOnClickListener {
+                val local = titleView?.player ?: return@setOnClickListener
+                if (local.playbackState == Player.STATE_ENDED) local.seekTo(0)
+                local.playWhenReady = !local.playWhenReady
+                if (!local.playWhenReady) saveDownload(false)
+                refreshControls()
+            }
+        } else controls.playPauseButton(this, nextEpisode::clear) { !replacing }
+        val back = Button(this).apply { setOnClickListener { seek(-10000) } }
+        val forward = Button(this).apply { setOnClickListener { seek(10000) } }
+        overlay.attachTransport(back, toggle, forward)
+        overlay.action("Áudio e legendas", R.drawable.player_tracks) { openPanel("audio") }
+        overlay.action("Detalhes", R.drawable.player_details) { overlay.showDetails() }
+        if (!offline) overlay.action("Opções", R.drawable.player_options) { openPanel("source") }
+        if (phone != null && !offline && phone.canFloat) overlay.action("Janela flutuante", R.drawable.player_float) {
+            overlay.hide()
+            phone.float()
+        }
+        if (!offline) nextButton = overlay.action("Próximo episódio", R.drawable.player_next) {
+            if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
+        }.apply { visibility = View.GONE }
+        phone?.onFloating = { active ->
+            floating = active
+            overlay.pictureMode(active)
+        }
+        setContentView(layout)
+        overlay.focusToggle()
+        // The clock and the seek bar follow the title on screen, local or online.
+        main.post(object : Runnable {
+            override fun run() {
+                if (ended) return
+                refreshControls()
+                followMarkers()
+                loadingStep()
+                main.postDelayed(this, 500)
+            }
+        })
+        if (phone != null) {
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 hide(WindowInsetsCompat.Type.systemBars())
             }
             val film = session.getString("film")
-            val phone = PhoneVideo(this, episode = { episodeView }, allowed = { offline || !ended }, changed = { phone ->
-                if (offline && phone.isPlaying) nextEpisode.clear()
-                if (controls.prepared != null) {
-                    if (phone.isPlaying) controls.replay()
-                    position = phone.resultPosition ?: position
-                    playing = phone.isPlaying
-                }
-            }, save = ::savePosition)
-            phone.showTracks = ::showTracks
-            phone.showDetails = ::showDetails
-            video = phone
-            val layout = phone.screen(online = !offline) { choice ->
-                if (controls.player != null && !replacing && choice != prepared?.data?.optInt("resolution"))
-                    resolve(titleId, 0, choice)
-            }
-            layout.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            setContentView(layout)
-            if (offline) {
-                playDownload(phone, session.getString("person"), film)
-                return
-            }
-            sourceButton = Button(this).apply {
-                isAllCaps = false
-                setOnClickListener { chooseSource() }
-            }
-            phone.addSourceButton(sourceButton)
+            if (offline) return playDownload(session.getString("person"), film)
             play(film)
             return
         }
-        val layout = FrameLayout(this).apply { setBackgroundColor(0xff000000.toInt()) }
-        video = VideoView(this)
-        layout.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        val panel = PlaybackChrome(this, status) { value ->
-            if (!replacing && !restoring) controls.player?.seekTo(value)
-        }
-        panel.tools.playbackTools(::showTracks, ::showDetails)
-        chrome = panel
-        transport = panel
-        val actions = panel.actions
-        fun button(label: String, action: () -> Unit) = Button(this).apply {
-            text = label
-            isAllCaps = false
-            setOnClickListener { action() }
-            actions.addView(this)
-        }
-        button("−10 s") { seek(-10000) }.skipButton(false)
-        val playPause = controls.playPauseButton(this, nextEpisode::clear) { !replacing }
-        panel.attachToggle(playPause)
-        actions.addView(playPause)
-        playPause.requestFocus()
-        button("+10 s") { seek(10000) }.skipButton(true)
-        actions.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        sourceButton = button("Fonte") { chooseSource() }.apply { visibility = View.GONE }
-        button("Opções") { playbackOptions() }
-        val receiver = session.optBoolean("target")
-        for (i in 4 until actions.childCount) (actions.getChildAt(i) as Button).cinemaStyle()
-        layout.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        setContentView(layout)
         if (session.has("film")) play(session.getString("film"))
-        else status.text = "Escolha o filme no celular e peça para controlar esta TV."
-        if (!receiver) return
+        else loading.message("Escolha o filme no celular e peça para controlar esta TV.")
+        if (!session.optBoolean("target")) return
         connect()
         main.post(object : Runnable {
             override fun run() {
@@ -276,45 +458,57 @@ open class ViewingActivity : Activity() {
         })
     }
 
-    private var sidebar: android.app.Dialog? = null
-
-    private fun showTracks() {
+    /** Opens the side panel on [section]: audio, subtitles, source, quality, remote controls. */
+    private fun openPanel(section: String) {
         if (ended || replacing) return
-        val player = controls.player
-        val tracks = offlineTracks
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        player?.trackOptions(options, ::report)
-        tracks?.options(options) {}
-        val title = "Áudio e legendas"
-        if (options.isEmpty()) return present(detailsPanel(title, "", null, "Esta fonte não oferece outras faixas de áudio ou legendas."))
-        val dialog = AlertDialog.Builder(this).setTitle(title)
-        dialog.setItems(options.map { it.first }.toTypedArray()) { _, index ->
-            if (!ended && player === controls.player && tracks === offlineTracks && !replacing) options[index].second()
-        }
-        present(dialog.show().also { it.styleOptions() })
+        overlay.openPanel(::panelSections, section)
     }
 
-    private fun present(dialog: android.app.Dialog) {
-        sidebar?.dismiss()
-        sidebar = dialog
-        dialog.setOnDismissListener {
-            if (sidebar === dialog) {
-                sidebar = null
-                if (!ended) {
-                    showTransport()
-                    (video as? PhoneVideo)?.showBar()
+    private fun panelSections(): List<PanelSection> {
+        val sections = mutableListOf<PanelSection>()
+        val playback = media
+        val view = titleView
+        val shown = controls.player?.media3 ?: view?.player?.takeIf { download != null }
+        sections += trackSections(shown, playback) {
+            view?.let { playback?.style(it) }
+            report()
+        }
+        if (shown == null) sections += PanelSection("audio", "Áudio e legendas", note = "O vídeo ainda está abrindo.")
+        if (download == null && choices.size > 1) sections += PanelSection("source", "Fonte", choices.map { n ->
+            PanelChoice("Fonte $n", n == active) {
+                if (!replacing && n != active) {
+                    overlay.panel.close()
+                    resolve(titleId, n - 1)
                 }
             }
-        }
+        })
+        val data = prepared?.data
+        val qualities = data?.optJSONArray("qualities")?.let { values -> List(values.length()) { values.optInt(it) } }
+            ?.filter { it > 0 }.orEmpty()
+        if (controls.prepared != null && qualities.size > 1) sections += PanelSection("quality", "Qualidade", qualities.map { value ->
+            PanelChoice("${value}p", value == data?.optInt("resolution")) {
+                if (!replacing && value != data?.optInt("resolution")) {
+                    overlay.panel.close()
+                    resolve(titleId, 0, value)
+                }
+            }
+        })
+        val code = receiverCode
+        if (code != null) sections += PanelSection("remote", "Controles conectados · TV $code",
+            controllers.toList().map { (id, label) -> PanelChoice("Desconectar $label", false) { decision(id, false) } },
+            note = if (controllers.isEmpty()) "Nenhum controle conectado." else null)
+        return sections
     }
 
-    private fun showDetails() {
+    /** The pause screen's title, episode, facts and synopsis for what is on. */
+    private fun describeTitle() {
+        if (!::overlay.isInitialized) return
         val local = download
         val original = titleId == session.optString("film") && local == null
         val card = (if (original) session.optJSONObject("details") else null)
             ?: (0 until films.length()).asSequence().map { films.getJSONObject(it) }.firstOrNull { it.optString("id") == titleId }
         val title = local?.title ?: filmTitle ?: card?.optString("title")?.takeIf { it.isNotBlank() }
-            ?: (if (original) session.optString("title") else "").ifBlank { episode?.title ?: status.text.toString() }
+            ?: (if (original) session.optString("title") else "").ifBlank { episode?.title ?: "" }
         val subtitle = if (local?.show != null) "T${local.season}E${local.number}" else episode?.title?.takeUnless { it == title }
         val genres = card?.optJSONArray("genres")
         val facts = listOfNotNull(
@@ -323,34 +517,17 @@ open class ViewingActivity : Activity() {
             card?.optDouble("imdbRating")?.takeIf { it > 0 }?.let { "IMDb $it" },
             (local?.quality ?: prepared?.data?.optInt("resolution"))?.takeIf { it > 0 }?.let { "${it}p" },
             if (local != null) "Offline" else active.takeIf { it > 0 }?.let { "Fonte $it" },
-            genres?.let { (0 until it.length()).joinToString(" · ") { i -> genres.getString(i) } }
+            genres?.let { (0 until it.length()).joinToString(" · ") { i -> genres.getString(i) } }?.takeIf { it.isNotBlank() }
         ).joinToString(" · ")
-        present(detailsPanel(title, facts, subtitle, card?.optString("synopsis")?.takeUnless { it == "null" }))
+        overlay.describe(title, subtitle, facts.ifBlank { null }, card?.optString("synopsis")?.takeUnless { it.isBlank() || it == "null" })
+        loading.describe(title, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
     }
 
-    private fun playbackOptions() {
-        val player = controls.prepared
-        if (replacing || restoring) return
-        val options = mutableListOf<Pair<String, () -> Unit>>()
-        val code = receiverCode
-        if (code != null) options.add("Controles conectados · TV $code" to ::disconnect)
-        if (player != null && successor != null) options.add("Próximo episódio" to { play(titleId, successor) })
-        if (player != null && choices.size > 1) options.add("Fonte $active · Trocar" to ::chooseSource)
-        val data = prepared?.data
-        val qualities = if (player == null) null else data?.optJSONArray("qualities")
-        if (qualities != null) for (index in 0 until qualities.length()) {
-            val value = qualities.optInt(index)
-            if (value > 0 && value != data?.optInt("resolution"))
-                options.add("Qualidade · ${value}p" to { resolve(titleId, 0, value) })
-        }
-        if (options.isEmpty()) {
-            val message = if (session.optBoolean("target")) "TV sem conexão com os controles." else "Sem outras opções nesta fonte."
-            return Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        }
-        AlertDialog.Builder(this).setTitle("Opções de reprodução")
-            .setItems(options.map { it.first }.toTypedArray()) { _, index ->
-                if (controls.prepared === player && !replacing) options[index].second()
-            }.show().styleOptions()
+    private fun seekTo(value: Int) {
+        if (replacing) return
+        val online = controls.player
+        if (online != null) return online.seekTo(value)
+        titleView?.player?.takeIf { download != null }?.seekTo(value.toLong())
     }
 
     private fun seek(delta: Int) {
@@ -366,27 +543,66 @@ open class ViewingActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            if (transport != null && !nextEpisode.offered && event.keyCode in listOf(
+            // With the controls away, OK takes the skip on screen, as on a streaming service's TV app.
+            if (skip.shown && !overlay.shown &&
+                event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) {
+                skip.button.performClick()
+                return true
+            }
+            if (!nextEpisode.offered && event.keyCode in listOf(
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT,
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
-                val hidden = transport?.visibility != View.VISIBLE
+                val hidden = !overlay.shown
                 showTransport()
                 if (hidden) {
-                    transport?.findViewWithTag<Button>("toggle")?.requestFocus()
+                    overlay.focusToggle()
                     return true
                 }
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
+                event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) {
+                val playing = controls.player?.isPlaying ?: titleView?.player?.playWhenReady ?: false
+                if (event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || playing == (event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE))
+                    overlay.toggle.performClick()
+                showTransport()
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && backHandled()) {
+                keyBack = true
+                main.post { keyBack = false }
+                return true
             }
             if (event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT && nextEpisode.offered) {
                 nextEpisode.start()
                 return true
             }
-            if (event.keyCode == KeyEvent.KEYCODE_BACK && nextEpisode.counting) {
-                nextEpisode.cancelCountdown()
-                return true
-            }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Back cancels the countdown, then closes the panel or Detalhes, then hides the controls on TV. */
+    private fun backHandled(): Boolean {
+        if (nextEpisode.counting) {
+            nextEpisode.cancelCountdown()
+            return true
+        }
+        return ::overlay.isInitialized && overlay.back()
+    }
+
+    /** Set while the Back key that was just handled is still being dispatched. */
+    private var keyBack = false
+
+    /**
+     * Android 13+ also runs this callback for the key, after [dispatchKeyEvent] handled it, and alone for the
+     * back gesture. Without it the system leaves the player.
+     */
+    private fun listenForBack() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+            if (keyBack) keyBack = false else if (!backHandled()) finish()
+        }
     }
 
     private var exhausted = false
@@ -396,7 +612,7 @@ open class ViewingActivity : Activity() {
     internal fun state(): JSONObject =
         when {
             acceptsStart -> ready.state(generation)
-            replacing || restoring -> JSONObject().put("type", "idle")
+            replacing -> JSONObject().put("type", "idle")
             nextEpisode.offered && controls.prepared != null ->
                 requireNotNull(controls.prepared).state().put("playing", false).put("countdown", nextEpisode.counting)
                     .also { episode?.report(it) }
@@ -404,7 +620,7 @@ open class ViewingActivity : Activity() {
                 if (controls.player != null) {
                     it.put("sources", org.json.JSONArray(choices))
                     episode?.report(it)
-                    episodeView?.player?.let { media -> it.put("playing", media.isPlaying) }
+                    titleView?.player?.let { media -> it.put("playing", media.isPlaying) }
                     if (successor != null) it.put("hasNext", true)
                 }
             }
@@ -417,16 +633,6 @@ open class ViewingActivity : Activity() {
     private fun decision(id: String, approve: Boolean) {
         socket.send(JSONObject().put("type", if (approve) "approve" else "disconnect")
             .put("controller", id).toString())
-    }
-
-    private fun disconnect() {
-        val entries = controllers.toList()
-        if (entries.isEmpty()) {
-            Toast.makeText(this, "Nenhum controle conectado", Toast.LENGTH_SHORT).show()
-            return
-        }
-        AlertDialog.Builder(this).setTitle("Desconectar controle")
-            .setItems(entries.map { it.second }.toTypedArray()) { _, i -> decision(entries[i].first, false) }.show().styleOptions()
     }
 
     private fun clearAccess() {
@@ -467,7 +673,7 @@ open class ViewingActivity : Activity() {
             }
             "next", "cancel", "replace" -> {
                 val player = controls.prepared ?: return
-                if (replacing || restoring || !player.consume(frame)) return
+                if (replacing || !player.consume(frame)) return
                 when (frame.getString("type")) {
                     "replace" -> play(frame.getString("film"), castEpisode(frame))
                     "cancel" -> if (nextEpisode.counting) nextEpisode.cancelCountdown()
@@ -486,31 +692,23 @@ open class ViewingActivity : Activity() {
 
     private val retries = PlaybackRetries()
     private var checkpoint: PlaybackCheckpoint? = null
-    private var restoring = false
     private var replacing = false
 
     private fun savePosition(completed: Boolean = false) = checkpointPosition(completed, null)
 
     private fun checkpointPosition(completed: Boolean, after: ((Boolean) -> Unit)?) {
-        if (revoked || !::video.isInitialized) return
-        if (session.optBoolean("offline")) return saveDownload(video as PhoneVideo, completed)
+        if (revoked || !::stage.isInitialized) return
+        if (offline) return saveDownload(completed)
         if (monitoring == null) return
-        if (restoring && !completed) return
-        val attendees = session.getJSONArray("attendees")
-        val phone = video as? PhoneVideo
-        val selection = episode
-        val body = if (selection != null) {
-            selection.sample(controls.player?.currentPosition ?: return)
-        } else if (phone != null) {
-            JSONObject().put("film", session.getString("film")).put("attendees", attendees)
-                .put("position", phone.resultPosition ?: return)
-        } else controls.player?.positionFor(attendees) ?: return
-        val current = checkpoint ?: return
+        val current = controls.player ?: return
+        val body = episode?.sample(current.currentPosition) ?: current.positionFor(session.getJSONArray("attendees"))
+        if (current.duration > 0) body.put("duration", current.duration)
+        val saving = checkpoint ?: return
         body.put("chooser", chooser)
         val done = completed || reachedCredits()
         worker.execute {
             if (revoked) return@execute
-            val saved = current.save(body, done) { requests.position(requireNotNull(token), it) }
+            val saved = saving.save(body, done) { requests.position(requireNotNull(token), it) }
             if (!saved || after != null) main.post {
                 if (!ended) after?.invoke(saved)
                 if (!saved && !ended) Toast.makeText(this, "Não foi possível salvar a posição.", Toast.LENGTH_LONG).show()
@@ -543,7 +741,7 @@ open class ViewingActivity : Activity() {
     }
 
     private fun replace(current: LivePlayer, film: String, item: JSONObject?) {
-        if (checkpoint == null || restoring || replacing) return
+        if (checkpoint == null || replacing) return
         val request = ++resolution
         replacing = true
         val resume = current.isPlaying
@@ -578,6 +776,8 @@ open class ViewingActivity : Activity() {
 
     private fun beginTitle(id: String, item: JSONObject?) {
         replacing = false
+        uploadHeard()
+        stopReading()
         checkpoint?.let { previous ->
             worker.execute {
                 if (revoked) return@execute
@@ -585,23 +785,23 @@ open class ViewingActivity : Activity() {
                 retries.retire(previous)
             }
         }
-        sidebar?.dismiss()
+        overlay.panel.close()
         titleId = id
-        chrome?.reset()
+        overlay.reset()
         filmTitle = if (item == null && isTelevision()) {
             (0 until films.length()).asSequence().map { films.getJSONObject(it) }
                 .firstOrNull { it.getString("id") == id }?.getString("title")
         } else null
         controls.prepared = null
         checkpoint = null
-        position = 0
-        playing = true
+        played = null
         active = 0
         choices = emptyList()
         episode = item?.let {
             EpisodePlayback(JSONObject(session.toString()).put("film", id).put("episode", it))
         }
-        (video as? PhoneVideo)?.title?.text = episode?.title ?: session.optString("title")
+        media = TitlePlayback(plan)
+        describeTitle()
         resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
     }
 
@@ -609,14 +809,12 @@ open class ViewingActivity : Activity() {
         if (ended) return
         nextEpisode.clear()
         val request = ++resolution
-        val phone = video as? PhoneVideo
-        val target = phone?.switchTarget
-        sourceButton.visibility = View.GONE
+        val phone = phone
+        loading.action.visibility = View.GONE
         if (controls.prepared == null) {
             showTransport()
             stopSource()
-            status.visibility = View.VISIBLE
-            status.text = episode?.title ?: "Preparando o filme…"
+            loading.progress("Procurando fonte")
         }
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
@@ -624,11 +822,10 @@ open class ViewingActivity : Activity() {
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
-        body.put("qualities", true)
+        body.put("qualities", true).put("maxResolution", store.quality().maxResolution)
         if (choice != null) body.put("resolution", choice)
-        requestSource(body) { response ->
-            if (ended || request != resolution) return@requestSource
-            if (target != null && phone.switchTarget != target) return@requestSource
+        if (torrentEngine != null) body.put("torrents", true)
+        fun accept(response: JSONObject?) {
             val source = response?.let { runCatching { parseSource(it) }.getOrNull() }
                 ?.takeIf { it.next > from }
             if (source != null) {
@@ -636,25 +833,133 @@ open class ViewingActivity : Activity() {
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
-                    if (choice != null) return@requestSource resolve(id, 0)
+                    if (choice != null) return resolve(id, 0)
                     active = 0
                     exhausted = true
                     report()
-                    status.text = when (response?.optString("error")) {
-                        "setup_required" -> "Verifique a chave e ative o Torrentio Lite na sua Casa pelo navegador."
+                    loading.message(when (response?.optString("error")) {
+                        "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
                         "preparing" -> "O Real-Debrid está preparando o arquivo. Tente novamente em instantes."
                         "invalid_key" -> "A chave do Real-Debrid foi recusada. Atualize a chave na Casa."
                         "provider_denied" -> "O Real-Debrid recusou o acesso da conta ou da rede."
                         "provider_unavailable" -> "O Real-Debrid não respondeu. Tente novamente."
-                        "addon_unavailable" -> "O Torrentio Lite não respondeu. Tente novamente."
+                        "addon_unavailable" -> "As fontes de torrent não responderam. Tente novamente."
+                        "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
                         "no_source" -> "Nenhuma fonte disponível para este título."
+                        "age_rating" -> "Este título passa da classificação do perfil infantil."
                         else -> if (episode == null) "Não foi possível reproduzir o filme." else "Não foi possível reproduzir o episódio."
-                    }
-                    sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
-                } else unavailable()
-                sourceButton.visibility = if (controls.prepared == null || choices.size > 1) View.VISIBLE else View.GONE
+                    })
+                    sourceLabel(failed = true)
+                } else {
+                    unavailable()
+                    sourceLabel(failed = false)
+                }
             }
         }
+        fun current() = !ended && request == resolution
+        requestSource(body) { response ->
+            if (!current()) return@requestSource
+            val torrent = response?.optJSONObject("torrent")
+            if (response == null || !response.has("url") && torrent == null) return@requestSource accept(response)
+            if (torrent == null) return@requestSource prepare(response, body, ::current, ::accept)
+            openTorrent(response, torrent) { opened ->
+                if (!current()) return@openTorrent false
+                when (opened) {
+                    is JSONObject -> prepare(opened, body, ::current, ::accept)
+                    is EngineUnavailable -> accept(JSONObject().put("error", "engine_unavailable"))
+                    // A dead torrent: the next source may have peers.
+                    else -> resolve(id, response.getInt("next"))
+                }
+                opened is JSONObject
+            }
+        }
+    }
+
+    /**
+     * Opens the torrent in the app's engine, off the main thread (metadata can take a while), and
+     * hands [done] the response with the local URL the player reads, or the failure. [done] says
+     * whether the viewing still wants this torrent; when it does not, the torrent closes.
+     */
+    private fun openTorrent(response: JSONObject, torrent: JSONObject, done: (Any) -> Boolean) {
+        val engine = torrentEngine
+        if (engine == null) {
+            done(EngineUnavailable())
+            return
+        }
+        if (controls.prepared == null) {
+            loading.progress("Conectando")
+        }
+        torrentWorker.execute {
+            val url = runCatching { engine.open(torrent) }
+            main.post {
+                if (url.isSuccess) heldTorrents += torrent.getString("infoHash").lowercase()
+                val opened: Any = url.map { JSONObject(response.toString()).put("url", it) }.getOrElse { it }
+                if (!done(opened) && url.isSuccess) releaseTorrents(keep = prepared?.torrent)
+            }
+        }
+    }
+
+    /**
+     * Before the player opens the source: a Real-Debrid link goes through the app's engine, as a
+     * torrent does, so the app reads its bytes (the direct link stays as the fallback); then the
+     * subtitles of the file it reads, by its hash (#1942). Hands [done] the response with both.
+     */
+    private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject) -> Unit) {
+        val engine = torrentEngine
+        val link = response.getString("url")
+        val language = session.optJSONObject("playbackProfile")?.optString("subtitleLanguage").orEmpty()
+        val device = token
+        torrentWorker.execute {
+            val opened = JSONObject(response.toString())
+            val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
+                runCatching { engine.relay(link) }.getOrNull() else null
+            if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
+            if (device != null && language.isNotBlank()) {
+                val found = lookUpSubtitles(device, body, opened.getString("url"), language)
+                opened.put("subtitles", JSONArray(found.subtitles.map {
+                    JSONObject().put("url", it.url.removePrefix(ORIGIN)).put("language", it.language)
+                        .put("match", it.origin.name.lowercase())
+                }))
+                found.file?.let { opened.put("subtitleFile", it.json()) }
+                if (found.needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(found.needs))
+            }
+            val handOver = Runnable {
+                if (relay != null) heldTorrents += relay.second
+                if (current()) done(opened) else if (relay != null) releaseTorrents(keep = prepared?.torrent)
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) handOver.run() else main.post(handOver)
+        }
+    }
+
+    /**
+     * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
+     * order (#1943). A source whose hash was not read keeps the delay in play, unsaved.
+     */
+    private fun keepSubtitleDelay(playback: TitlePlayback, file: SubtitleFile?) {
+        val device = token
+        if (file != null) playback.subtitleDelayMs = file.delayMs
+        playback.delayChanged = if (file == null || device == null) null else { delay ->
+            delaySaver.execute { runCatching { saveSubtitleDelay(device, file.saving(delay)) } }
+        }
+    }
+
+    /** Saves a file's subtitle delay; one at a time, so the last step wins. */
+    internal open fun saveSubtitleDelay(device: String, body: JSONObject) {
+        requests.subtitles(device, body)
+    }
+    internal open val delaySaver: java.util.concurrent.Executor by lazy { Executors.newSingleThreadExecutor() }
+
+    /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
+    internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
+        findSubtitles(requests, LiveSocket.http, device, body, url, language)
+
+    /** Closes every torrent this viewing holds except [keep], the one on screen. */
+    private fun releaseTorrents(keep: String?) {
+        val engine = torrentEngine ?: return
+        val closing = heldTorrents.filter { it != keep }
+        if (closing.isEmpty()) return
+        heldTorrents.removeAll(closing.toSet())
+        torrentWorker.execute { closing.forEach(engine::close) }
     }
 
     private fun parseSource(response: JSONObject): Source {
@@ -674,9 +979,7 @@ open class ViewingActivity : Activity() {
         if (replacing) return
         // A pending source choice belongs to this run, not to a later replay.
         ++resolution
-        position = 0
-        playing = true
-        if (!isTelevision() && choices.size > 1) sourceButton.visibility = View.VISIBLE
+        media?.restore(0, true)
         // The offer reports the same episode immediately. An interim idle would dismiss the sender confirmation.
         showTransport()
         controls.complete(reportIdle = episode == null || successor == null)
@@ -687,45 +990,43 @@ open class ViewingActivity : Activity() {
         exhausted = false
         ++generation
         replacing = false
-        restoring = false
         controls.prepared = null
         prepared = null
-        releaseEpisode()
-        video.stopPlayback()
-        video.visibility = if (episode == null) View.VISIBLE else View.GONE
+        releaseTitle()
         report()
     }
 
     private fun load(id: String, source: Source, previous: Source?) {
-        val phone = (video as? PhoneVideo)?.takeIf { episode == null }
-        if (controls.prepared != null) {
-            if (phone == null) stopSource()
-            else {
-                ++generation
-                controls.prepared = null
-            }
-        }
+        if (controls.prepared != null) stopSource()
+        loading.progress("Conectando")
         val version = generation
         val next = source.next
         choices = source.choices
         // Prepared media can still fail before rendering a single frame.
-        var rollback = previous.takeIf { phone == null }
+        var rollback = previous
         fun failed() {
             if (ended || version != generation || replacing) return
             ++resolution
             val restore = rollback
             controls.prepared = null
             prepared = null
+            releaseTorrents(keep = restore?.torrent)
             report()
             main.post {
                 if (version != generation || ended) return@post
-                if (restore == null && source.data.optBoolean("manualFallback")) {
+                val direct = source.direct
+                if (direct != null) {
+                    // The engine could not relay the link: the player reads it directly.
+                    val plain = JSONObject(source.data.toString()).put("url", direct)
+                    plain.remove("direct")
+                    plain.remove("relay")
+                    stopSource()
+                    load(id, source.copy(data = plain, url = direct), restore)
+                } else if (restore == null && source.data.optBoolean("manualFallback")) {
                     stopSource()
                     active = next
-                    status.visibility = View.VISIBLE
-                    status.text = "Não foi possível abrir este arquivo. Escolha outra fonte ou tente novamente."
-                    sourceButton.visibility = View.VISIBLE
-                    sourceButton.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
+                    loading.message("Não foi possível abrir este arquivo. Escolha outra fonte ou tente novamente.")
+                    sourceLabel(failed = true)
                     showTransport()
                 } else if (restore == null) resolve(id, next)
                 else {
@@ -735,19 +1036,26 @@ open class ViewingActivity : Activity() {
                 }
             }
         }
-        fun ready(current: LivePlayer, actual: Source = source) {
-            prepared = actual
-            active = actual.next
-            sourceButton.text = "Fonte $active · Trocar"
-            sourceButton.visibility = if (!isTelevision() && choices.size > 1) View.VISIBLE else View.GONE
+        fun ready(current: LivePlayer) {
+            prepared = source
+            listen(source)
+            readFile(source)
+            played = source.data.optInt("resolution")
+            releaseTorrents(keep = source.torrent)
+            active = source.next
+            sourceLabel(failed = false)
             controls.prepared = current
+            loading.done()
+            if (episode == null && phone == null) announceFilm(id, source)
+            describeTitle()
             showTransport()
-            if (!isTelevision()) status.visibility = View.GONE
+            // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
+            val identity = source.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(source.torrent, source.url)
+            readThumbnails(identity, source.url, current.duration.toLong()) { controls.prepared === current }
             var credits = false
             main.postDelayed(object : Runnable {
                 override fun run() {
                     if (ended || controls.prepared !== current) return
-                    chrome?.update(current, controls.player != null)
                     remember()
                     val reached = reachedCredits()
                     if (reached && !credits) savePosition()
@@ -756,60 +1064,17 @@ open class ViewingActivity : Activity() {
                 }
             }, 1000)
         }
-        val selection = episode
-        if (selection != null) {
-            playEpisode(selection, id, version, source, { ready(it) }, ::failed) { rollback = null }
-            return
-        }
-        if (phone != null) {
-            phone.prepare(source.data, position, playing, { data, media ->
-                if (ended || version != generation) return@prepare
-                val actual = parseSource(data)
-                choices = actual.choices
-                runCatching { plan?.applyTo(media) }
-                ready(LivePlayer(media, id, version, actual.next), actual)
-            }, ::completePlayback, {
-                ++resolution
-                controls.prepared = null
-                sourceButton.visibility = View.GONE
-            }, ::failed)
-            return
-        }
-        video.setOnErrorListener { _, _, _ ->
-            failed()
-            true
-        }
-        video.setOnPreparedListener { media ->
-            if (ended || version != generation) return@setOnPreparedListener
-            runCatching { plan?.applyTo(media) }
-            media.setOnInfoListener { _, what, _ ->
-                if (!ended && version == generation && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) rollback = null
-                false
-            }
-            ready(LivePlayer(media, id, version, next))
-            if (filmTitle == null) filmTitle = source.data.optString("title").takeIf { it.isNotBlank() }
-            status.text = filmTitle ?: id
-            (application as? FinderApplication)?.reactNativeHost?.reactInstanceManager
-                ?.currentReactContext?.emitDeviceEvent("FinderPlaying", Arguments.createMap().apply {
-                    putString("id", id)
-                    putString("title", filmTitle)
-                })
-            restoring = position > 0
-            media.setOnSeekCompleteListener {
-                if (ended || version != generation) return@setOnSeekCompleteListener
-                restoring = false
-                remember()
-                if (controls.player?.isPlaying == false) savePosition()
-                report()
-            }
-            video.setOnCompletionListener {
-                if (!ended && version == generation) completePlayback()
-            }
-            if (position == 0) report()
-        }
-        video.setVideoPath(source.url)
-        if (position > 0) video.seekTo(position)
-        if (playing) video.start()
+        playTitle(requireNotNull(media), id, version, source, ::ready, ::failed) { rollback = null }
+    }
+
+    /** The TV names the film it plays, and tells the app shell. */
+    private fun announceFilm(id: String, source: Source) {
+        if (filmTitle == null) filmTitle = source.data.optString("title").takeIf { it.isNotBlank() }
+        (application as? FinderApplication)?.reactNativeHost?.reactInstanceManager
+            ?.currentReactContext?.emitDeviceEvent("FinderPlaying", Arguments.createMap().apply {
+                putString("id", id)
+                putString("title", filmTitle)
+            })
     }
 
     internal open fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
@@ -827,8 +1092,7 @@ open class ViewingActivity : Activity() {
             main.post {
                 if (ended || request != resolution) return@post
                 saved?.let {
-                    position = it.getInt("position")
-                    episode?.restore(position)
+                    media?.restore(it.getInt("position"))
                     checkpoint = PlaybackCheckpoint(it, retries)
                 }
                 done(source)
@@ -838,78 +1102,95 @@ open class ViewingActivity : Activity() {
 
     override fun onPictureInPictureModeChanged(active: Boolean, config: Configuration) {
         super.onPictureInPictureModeChanged(active, config)
-        if (::video.isInitialized) (video as? PhoneVideo)?.pictureMode(active)
+        phone?.pictureMode(active)
     }
 
     override fun finish() {
         if (isFinishing) return
-        val phone = if (::video.isInitialized) video as? PhoneVideo else null
-        phone?.takeUnless { revoked || session.optBoolean("offline") }?.resultPosition?.let { position ->
+        resultPosition()?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
                 .put("person", chooser)
                 .put("position", position)
-            if (phone.resolution > 0) state.put("resolution", phone.resolution)
+            played?.takeIf { it > 0 }?.let { state.put("resolution", it) }
             setResult(RESULT_OK, Intent().putExtra("playback", state.toString()))
         }
         if (download != null && !paused) savePosition()
+        uploadHeard()
+        stopReading()
         if (monitoring != null) {
             if (!paused) savePosition()
             monitoring?.close()
             monitoring = null
             ++resolution
-            if (::video.isInitialized) {
-                stopSource()
-                (video.parent as? ViewGroup)?.removeView(video)
-            }
+            if (::stage.isInitialized) stopSource()
         }
         super.finish()
     }
 
-    private fun releaseEpisode() {
-        val view = episodeView ?: return
-        episodeView = null
-        (video as? PhoneVideo)?.qualities(emptyList(), 0)
-        val media = view.player
-        view.player = null
-        media?.release()
-        (view.parent as FrameLayout).removeView(view)
+    /** Where the phone's film stopped: the playing source, else the last one that played. */
+    private fun resultPosition(): Int? {
+        if (phone == null || revoked || offline || played == null) return null
+        if (controls.prepared != null && controls.player == null) return 0
+        remember()
+        return media?.positionMs?.toInt()
     }
 
-    private fun playEpisode(
-        selection: EpisodePlayback, id: String, version: Int, source: Source, ready: (LivePlayer) -> Unit,
+    /**
+     * Starts the seek-bar thumbnails of what plays, after a short warm-up that leaves the first seconds of
+     * playback the bytes to themselves; [still] says the title is still the one on screen.
+     */
+    private fun readThumbnails(identity: String, url: String, durationMs: Long, still: () -> Boolean) {
+        thumbnails.stop()
+        main.postDelayed({
+            if (!ended && still()) thumbnails.start(identity, url, durationMs)
+        }, THUMBNAIL_WARM_UP_MS)
+    }
+
+    private fun releaseTitle() {
+        thumbnails.stop()
+        val view = titleView ?: return
+        titleView = null
+        offlineTracks = null
+        val player = view.player
+        view.player = null
+        player?.release()
+        val phone = phone
+        if (phone != null) phone.clear() else stage.removeView(view)
+    }
+
+    private fun playTitle(
+        playback: TitlePlayback, id: String, version: Int, source: Source, ready: (LivePlayer) -> Unit,
         fallback: () -> Unit, rendered: () -> Unit
     ) {
-        val view = selection.plan.episodeView(this)
-        val media = view.createEpisodePlayer()
-        episodeView = view
-        val phone = video as? PhoneVideo
-        if (phone != null) view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener {
-            if (it == View.VISIBLE) phone.showBar()
-        })
-        (video.parent as FrameLayout).addView(view, 0, FrameLayout.LayoutParams(-1, -1))
+        val view = titleView(this, playback)
+        val media = view.createTitlePlayer(playback)
+        attach(view)
+        val phone = phone
         var initialized = false
         media.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
-                if (!ended && episodeView === view) rendered()
+                if (!ended && titleView === view) rendered()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                if (ended || episodeView !== view) return
+                if (ended || titleView !== view) return
                 if (!initialized && tracks.groups.isNotEmpty()) {
                     initialized = true
-                    selection.selectTracks(media, tracks)
+                    playback.selectTracks(media, tracks)
                 }
+                // A pick in the panel applies only once Media3 reselects: its check follows here.
+                overlay.panel.refresh()
                 report()
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                if (ended || episodeView !== view) return
+                if (ended || titleView !== view) return
                 remember()
                 fallback()
             }
 
             override fun onEvents(player: Player, events: Player.Events) {
-                if (ended || episodeView !== view || replacing) return
+                if (ended || titleView !== view || replacing) return
                 if (events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) phone?.refreshAction()
                 if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
                     events.contains(Player.EVENT_POSITION_DISCONTINUITY)) report()
@@ -919,35 +1200,31 @@ open class ViewingActivity : Activity() {
             }
 
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
-                if (!ended && episodeView === view && reason == Player.DISCONTINUITY_REASON_SEEK)
+                if (!ended && titleView === view && reason == Player.DISCONTINUITY_REASON_SEEK)
                     nextEpisode.clear()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (ended || episodeView !== view) return
+                if (ended || titleView !== view) return
                 if (state == Player.STATE_BUFFERING) nextEpisode.clear()
                 if (state == Player.STATE_ENDED) {
                     if (controls.player == null || replacing) return
                     completePlayback()
-                    val next = source.data.optJSONObject("nextEpisode") ?: return
-                    val autoplay = !paused && session.getJSONObject("playbackProfile").optBoolean("autoplay", true)
-                    nextEpisode.show(next.getString("code"), autoplay) {
-                        if (!ended && episodeView === view) {
-                            play(id, next)
-                        }
-                    }
+                    phone?.refreshAction()
+                    // The credits may already have offered it (#1946): the countdown goes on as it was.
+                    if (!nextEpisode.offered) offerNext(id, source, view)
                 } else if (state == Player.STATE_READY) {
                     nextEpisode.clear()
-                    val current = controls.episodeReady { LivePlayer(media, id, version, source.next) } ?: return
+                    val current = controls.titleReady { LivePlayer(media, id, version, source.next) } ?: return
                     ready(current)
-                    phone?.qualities(source.data)
                     phone?.refreshAction()
                     if (reachedCredits()) savePosition()
                     report()
                 }
             }
         })
-        selection.open(media, source.url)
+        keepSubtitleDelay(playback, source.subtitleFile)
+        playback.open(media, source.url, source.subtitles)
         media.prepare()
     }
 
@@ -967,13 +1244,12 @@ open class ViewingActivity : Activity() {
 
     override fun onStop() {
         // PiP can keep playing after onPause.
-        if (::video.isInitialized && video is PhoneVideo) savePosition()
+        if (phone != null) savePosition()
         super.onStop()
         finish()
     }
 
     override fun onDestroy() {
-        sidebar?.dismiss()
         nextEpisode.clear()
         monitoring?.close()
         ++generation
@@ -983,8 +1259,11 @@ open class ViewingActivity : Activity() {
         clearAccess()
         controls.prepared = null
         worker.shutdown()
-        releaseEpisode()
-        if (::video.isInitialized) video.stopPlayback()
+        if (::stage.isInitialized) releaseTitle()
+        releaseTorrents(keep = null)
         super.onDestroy()
     }
 }
+
+/** How long a title plays before its thumbnails are read. */
+private const val THUMBNAIL_WARM_UP_MS = 10_000L

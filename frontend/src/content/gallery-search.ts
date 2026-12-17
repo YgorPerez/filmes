@@ -974,7 +974,7 @@ export const searchOnly = (search: GallerySearch): GallerySearch => ({
 // filters, shelves and order, and a shelf of its own, the Sagas (`sagas=sim`), that opens the Sagas picker in place
 // of the grid. Client-safe.
 
-export const RATING_MODE_PATH = '/galeria/avaliar'
+export const RATING_MODE_PATH = '/explorar?avaliar=1'
 export const RATING_MODE_SEND = '/galeria/avaliar/enviar'
 
 const REFUSALS = [
@@ -993,8 +993,10 @@ export type RatingModeRefusal = (typeof REFUSALS)[number]
 const isRefusal = (value: unknown): value is RatingModeRefusal =>
   (REFUSALS as readonly unknown[]).includes(value)
 
-/** The query: the Galeria's filters but "Já vi?", which is always "não". */
-export type RatingModeSearch = Omit<GallerySearch, 'visto'> & {
+/** Rating-specific fields alongside the catalog filters. */
+export type RatingModeSearch = GallerySearch & {
+  readonly avaliar?: 1
+  readonly todos?: 1
   /** The slug of whose taste; the Dono's own when absent. */
   readonly pessoa?: string
   /** How many Notas Pronto wrote. */
@@ -1015,9 +1017,10 @@ const slug = (value: unknown) =>
 export function ratingModeSearch(
   search: Record<string, unknown>,
 ): RatingModeSearch {
-  const { visto: _seen, ...filters } = gallerySearch(search)
+  const filters = gallerySearch(search)
   const read = {
     ...filters,
+    todos: String(search.todos) === '1' && !filters.visto ? 1 : undefined,
     pessoa: slug(search.pessoa),
     feito: writtenCount(search.feito),
     vistos: writtenCount(search.vistos),
@@ -1029,54 +1032,73 @@ export function ratingModeSearch(
   ) as RatingModeSearch
 }
 
-/** The query `browseCatalog` reads: the filters, and "não vi". */
-export const unseenSearch = ({
-  pessoa: _p,
-  feito: _f,
-  vistos: _v,
-  erro: _e,
-  sagas: _s,
-  ...filters
-}: RatingModeSearch): GallerySearch => ({
-  ...filters,
-  visto: 'nao',
-})
+/** Explorar's query, and with `avaliar=1` Dar notas'. Dar notas' "Já vi?
+ * Não" is implied, never written into the address (#1977): back in
+ * Explorar it is gone, while a Já vi? she picked stays. Taking it away
+ * travels as `todos=1` through history, a reload and Pronto. */
+export function exploreSearch(
+  search: Record<string, unknown>,
+): RatingModeSearch {
+  if (String(search.avaliar) !== '1') return gallerySearch(search)
+  return { avaliar: 1, ...ratingModeSearch(search) }
+}
 
-/** The address of the rating mode (or of `path`, Pronto's) for `search`. */
+/** Whether Dar notas' "Já vi? Não" holds only by default. */
+const impliedUnseen = (search: RatingModeSearch) =>
+  !search.visto && !search.todos
+
+/** The filters Dar notas reads: the address's, with the implied "Já vi?
+ * Não" while she has not taken it away. */
+export function ratingFilters(search: RatingModeSearch): GallerySearch {
+  const filters = gallerySearch(search)
+  return impliedUnseen(search) ? { ...filters, visto: 'nao' } : filters
+}
+
+/** Dar notas' query after a change to its filters `next`, from `current`:
+ * the implied "Já vi? Não" stays out of the address, and taking it away
+ * is `todos=1`. */
+export function ratingChange(
+  next: GallerySearch,
+  current: RatingModeSearch,
+): RatingModeSearch {
+  const { visto, ...rest } = next
+  const kept =
+    visto === undefined
+      ? { todos: 1 as const }
+      : visto === 'nao' && impliedUnseen(current)
+        ? {}
+        : { visto }
+  return { ...rest, ...kept, pessoa: current.pessoa }
+}
+
 export function ratingModeHref(
   search: RatingModeSearch,
   path: string = RATING_MODE_PATH,
 ): string {
-  const { visto: _seen, ...filters } = unseenSearch(search)
-  const query = new URLSearchParams(galleryHref(filters).split('?')[1] ?? '')
-  for (const key of ['pessoa', 'sagas', 'feito', 'vistos', 'erro'] as const) {
+  const query = new URLSearchParams(galleryHref(search).split('?')[1])
+  for (const key of [
+    'todos',
+    'pessoa',
+    'sagas',
+    'feito',
+    'vistos',
+    'erro',
+  ] as const) {
     const value = search[key]
     if (value !== undefined) query.set(key, String(value))
   }
-  const text = query.toString()
-  return text === '' ? path : `${path}?${text}`
+  return query.size
+    ? path + (path.includes('?') ? '&' : '?') + query.toString()
+    : path
 }
 
-// The mode switch (#1803): Explorar and Dar notas are one grid in two modes, and switching keeps the search, the
-// filters, the Destaques and the order. Dar notas shows only what she has not seen, so Já vi and Onde assistir stay
-// behind; the Sagas shelf and Pronto's answer are Dar notas' own.
+export const rateModeHref = (search: GallerySearch) => ratingModeHref(search)
+export const exploreModeHref = (search: RatingModeSearch) =>
+  galleryHref(gallerySearch(search))
 
-/** Dar notas of Explorar's query. */
-export function rateModeHref({
-  visto: _seen,
-  servico: _service,
-  'sem-servico': _noService,
-  oferta: _offer,
-  ...filters
-}: GallerySearch): string {
-  return ratingModeHref(filters)
-}
-
-/** Explorar of Dar notas' query. */
-export function exploreModeHref(search: RatingModeSearch): string {
-  const { visto: _seen, ...filters } = unseenSearch(search)
-  return galleryHref(filters)
-}
+export const isRatingAddress = (url: URL) =>
+  url.pathname === '/galeria/avaliar' ||
+  (url.pathname === '/explorar' && url.searchParams.get('avaliar') === '1')
 
 /** The ClassInd badge a child of `age` may see (#1116): the highest one
  * at or under her age, L under 10. */
@@ -1347,18 +1369,15 @@ export function parseWatchlist(
   return { film, on: on === 'sim' }
 }
 
-const BACK_PATHS = new Set<string>([
-  RATING_MODE_PATH,
-  '/meu-gosto/notas',
-  '/meu-gosto/importar',
-])
+const BACK_PATHS = new Set<string>(['/meu-gosto/notas', '/meu-gosto/importar'])
 
 export function ownerSagaBack(value: string | null) {
   const back = new URL('/meu-gosto/notas', 'https://local.invalid')
   if (!value?.startsWith('/')) return back
   const candidate = URL.parse(value, back)
   if (candidate === null) return back
-  return candidate.origin === back.origin && BACK_PATHS.has(candidate.pathname)
+  return candidate.origin === back.origin &&
+    (isRatingAddress(candidate) || BACK_PATHS.has(candidate.pathname))
     ? candidate
     : back
 }

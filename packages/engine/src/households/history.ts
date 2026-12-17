@@ -1,6 +1,8 @@
 import { storedExtras } from '../catalog/film-details.ts'
-import { text } from '../sqlite/row.ts'
+import { filmTileMeta } from '../catalog/film-page.ts'
+import { numOrNull, text } from '../sqlite/row.ts'
 import {
+  progress as episodeProgress,
   sendEpisodesToTrakt,
   episodeCatalog,
   orderedEpisodes,
@@ -19,6 +21,7 @@ import {
   ENGINE_AUTHOR,
 } from '../data/DataStore.ts'
 import { savePersonAndSync } from '../people/actions.ts'
+import { profileApproval } from '../people/profile-approval.ts'
 import { DEFAULT_AUDIO_PROFILE } from '../people/audio-profile.ts'
 import { personColors } from '../people/colors.ts'
 import { targetLabel } from '../people/facts.ts'
@@ -34,7 +37,9 @@ import { readPeople, savePerson } from '../people/people.ts'
 import { pyRound, pyIsoDate } from '../compat/text.ts'
 import { groupSatisfaction } from '../recommendation/header.ts'
 import type { RecommendedFilm } from '../recommendation/ranking.ts'
-import { shelves } from '../recommendation/shelves.ts'
+import { allowedShelves, shelves } from '../recommendation/shelves.ts'
+import { releases } from '../catalog/availability.ts'
+import { Tmdb } from '../sources/Tmdb.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
 import { AccountAccess, Owner, requestToday, Run } from '../runtime/Run.ts'
 import {
@@ -50,7 +55,7 @@ import {
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
-import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
+import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
 import {
   type Household,
@@ -68,6 +73,14 @@ import {
   visible,
 } from './households.ts'
 import { displayTitlesOf, displayTitleSql } from '../catalog/title.ts'
+import type { ClassIndRating } from '../catalog/credits.ts'
+import {
+  allowedTitles,
+  forChildren,
+  groupLimit,
+  profileLimit,
+  stricterRating,
+} from './child-limit.ts'
 
 export interface HouseholdSession extends Pick<
   SessionSummary,
@@ -285,7 +298,7 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
     id,
     target,
     ...(deviceName && { deviceName }),
-    ...profileList(h, all, locked, id),
+    ...profileList(h, all, locked, yield* requestToday, id),
   }
 })
 
@@ -407,7 +420,7 @@ export const sharedProfiles = Effect.fnUntraced(function* (
 ) {
   const h = yield* sharedHousehold(access)
   const { all, locked } = yield* roster(h, access.session, proofs)
-  return profileList(h, all, locked)
+  return profileList(h, all, locked, yield* requestToday)
 })
 
 function membershipOf(h: Household, person: string) {
@@ -419,28 +432,88 @@ function profileList(
   h: Household,
   members: readonly Person[],
   locked: Map<string, string>,
+  today: string,
   device?: string,
 ) {
   const colors = personColors(h.members)
   return {
     household: h.slug,
     name: h.name,
-    profiles: members.map(({ slug, name, audioProfile }) => ({
-      ...(locked.has(slug) && {
+    profiles: members.map((member) => ({
+      ...(locked.has(member.slug) && {
         locked: true,
-        ...(device && { recovery: localKey(device, locked.get(slug)!) }),
+        ...(device && { recovery: localKey(device, locked.get(member.slug)!) }),
       }),
-      person: slug,
-      membership: membershipOf(h, slug),
-      name,
+      person: member.slug,
+      membership: membershipOf(h, member.slug),
+      name: member.name,
       avatar: {
-        initial: name.slice(0, 1).toUpperCase(),
-        color: colors.get(slug),
+        initial: member.name.slice(0, 1).toUpperCase(),
+        color: colors.get(member.slug),
       },
+      // "Infantil" on the picker, and what the Finder shows her (#1957).
+      ...childOf(member, today),
       // Her audio and subtitle choices (#1811); the TV picks the tracks.
-      playbackProfile: audioProfile ?? DEFAULT_AUDIO_PROFILE,
+      playbackProfile: member.audioProfile ?? DEFAULT_AUDIO_PROFILE,
     })),
   }
+}
+
+/** The home's Lançamentos (#1953): the ones the Catálogo has, so each
+ * opens and plays like any other card. A source that fails leaves the row
+ * empty, never the home. */
+const homeReleases = releases({}).pipe(
+  Effect.map(({ items }) =>
+    items.flatMap((item) =>
+      item.filmId === null
+        ? []
+        : [
+            {
+              id: item.filmId,
+              title: item.title,
+              originalTitle: item.originalTitle,
+              year: Number(item.date.slice(0, 4)),
+              poster: item.poster,
+              synopsis: null,
+              runtimeMinutes: null,
+              genres: item.genres,
+              imdbRating: null,
+            },
+          ],
+    ),
+  ),
+  // A broken database is not a failing source: it still fails the home.
+  Effect.catchTag('EngineError', () =>
+    Effect.succeed<ReturnType<typeof card>[]>([]),
+  ),
+)
+
+/** Each card with the TMDB still the Catálogo keeps, for the hero and the
+ * Continuar assistindo row. */
+const backdrops = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
+  return <T extends { id: string }>(item: T) => {
+    const backdrop = images.get(item.id)?.backdrop
+    return backdrop ? { ...item, backdrop } : item
+  }
+})
+
+/** The hero's trailer (#1953): the first film of a row carries its
+ * official YouTube trailer, when TMDB has one. */
+const withTrailer = Effect.fnUntraced(function* <T extends { id: string }>(
+  films: readonly T[],
+) {
+  const [first, ...rest] = films
+  if (!first) return films
+  const trailer = yield* (yield* Tmdb)
+    .trailer(first.id)
+    .pipe(Effect.orElseSucceed(() => null))
+  return trailer ? [{ ...first, trailer }, ...rest] : films
+})
+
+function childOf(member: Person, today: string) {
+  const child = profileLimit(member, today)
+  return child ? { child } : {}
 }
 
 // Send film metadata only. Evidence, predicted ratings and file names
@@ -488,9 +561,16 @@ export const tvSearch = Effect.fnUntraced(function* (
   if (!includesAll(members, [person])) return yield* invalid()
   const kinds = ['film', 'show'] as const
   const { films, shows } = yield* searchCatalog({ query, kinds })
-  const ref = ({ id, title, year }: FilmRef) => ({ id, title, year })
+  const found = yield* forChildren([person], [...films, ...shows])
+  const posters = yield* filmTileMeta(found.map((f) => f.id))
+  const ref = ({ id, title, year }: FilmRef) => ({
+    id,
+    title,
+    year,
+    poster: posters.find((p) => p.id === id)?.poster,
+  })
   return {
-    films: [...films, ...shows].map((m) =>
+    films: found.map((m) =>
       'seasons' in m
         ? { ...ref(m), kind: 'show', seasons: m.seasons }
         : { ...ref(m), kind: 'film', originalTitle: m.originalTitle },
@@ -512,29 +592,93 @@ export const unambiguousEpisodes = (episodes: readonly EpisodeJson[]) => {
   return episodes.filter((e) => groups.get(e.code)?.length === 1)
 }
 
+type Position = NonNullable<Person['playbackPositions']>[number]
+
+const yearAndRuntime = Effect.fnUntraced(function* (
+  db: Connection,
+  ids: readonly string[],
+) {
+  const rows = yield* db.all(
+    'SELECT id, ano, duracao_min FROM filmes WHERE id IN (SELECT value FROM json_each(?))',
+    JSON.stringify(ids),
+  )
+  return new Map(rows.map((row) => [text(row, 'id'), row]))
+})
+
+/** What the Finder's card draws its bar with (#1973): the year, the length
+ * the player reported (the catalog's runtime once it finished or without
+ * one) and whether she took it out of Continuar assistindo. */
+function cardProgress(p: Position, row: Row | undefined) {
+  const minutes = row && numOrNull(row, 'duracao_min')
+  const lengthMs =
+    (!p.completed && p.duration) || (minutes ? minutes * 60000 : undefined)
+  return {
+    year: row && numOrNull(row, 'ano'),
+    lengthMs,
+    dismissed: p.dismissed,
+  }
+}
+
+/** On the Finder's home (#1973), a series she marked episodes of without
+ * playing it here also continues: from the episode after her last one. */
+const addWatchedShows = Effect.fnUntraced(function* (
+  person: Person,
+  household: string,
+  positions: Position[],
+) {
+  const { shows } = yield* episodeProgress({ person: person.slug })
+  for (const show of shows) {
+    if (person.playbackPositions?.some((p) => p.film === show.show)) continue
+    positions.push({
+      film: show.show,
+      household,
+      episode: show.last.episode,
+      completed: true,
+      position: 0,
+      revision: 0,
+      at: Date.parse(show.date),
+    })
+  }
+  positions.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+})
+
+/** The debrid key of each Casa with a series to continue, for whether
+ * its next episode plays. */
+const episodeCredentials = Effect.fnUntraced(function* (
+  positions: readonly Position[],
+) {
+  const credentials = new Map<string, Credential>()
+  for (const p of positions)
+    if (p.episode && !credentials.has(p.household)) {
+      const h = yield* readHouseholdFile(p.household)
+      credentials.set(
+        p.household,
+        yield* debridCredentialOf(p.household, h?.rest.get('torrentio')),
+      )
+    }
+  return credentials
+})
+
 const unfinished = Effect.fnUntraced(function* (
   person: Person,
   households: ReadonlySet<string>,
   available?: Availability,
+  finderHousehold?: string,
 ) {
   const positions = (person.playbackPositions ?? []).filter(
     (p) => (p.position > 0 || p.episode) && households.has(p.household),
   )
+  if (finderHousehold)
+    yield* addWatchedShows(person, finderHousehold, positions)
   if (!positions.length) return []
-  const credentials = new Map<string, Credential>()
-  if (available)
-    for (const p of positions)
-      if (p.episode && !credentials.has(p.household)) {
-        const h = yield* readHouseholdFile(p.household)
-        credentials.set(
-          p.household,
-          yield* debridCredentialOf(p.household, h?.rest.get('torrentio')),
-        )
-      }
+  const credentials = available
+    ? yield* episodeCredentials(positions)
+    : new Map<string, Credential>()
   return yield* (yield* Sqlite).read((db) =>
     Effect.gen(function* () {
       const ids = positions.map((p) => p.film)
       const titles = yield* displayTitlesOf(db, ids)
+      const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
       return positions.flatMap<{
@@ -542,13 +686,22 @@ const unfinished = Effect.fnUntraced(function* (
         title: string
         household: string
         position: number
+        year?: number | null
+        lengthMs?: number
+        dismissed?: boolean
         kind?: 'show'
         episode?: EpisodeJson & { code: string }
       }>((p) => {
         const { film: id, household, position } = p
         const title = titles.get(id)
         if (!title) return []
-        const card = { id, title, position, household }
+        const card = {
+          id,
+          title,
+          position,
+          household,
+          ...(finderHousehold && cardProgress(p, byId.get(id))),
+        }
         if (!p.episode) return [card]
         const list = unambiguousEpisodes(read(id))
         const at = list.findIndex((e) => e.episode === p.episode)
@@ -581,57 +734,157 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
   return yield* unfinished(person, allowed, available)
 })
 
+const finderProgress = Effect.fnUntraced(function* (
+  viewer: Person,
+  household: string,
+  available?: Availability,
+  attendees: ReadonlyArray<string> = [viewer.slug],
+) {
+  const entries = yield* forChildren(
+    attendees,
+    yield* unfinished(viewer, new Set([household]), available, household),
+  )
+  const tiles = yield* filmTileMeta(entries.map((e) => e.id))
+  return entries.map((entry) => ({
+    ...entry,
+    poster: tiles.find((t) => t.id === entry.id)?.poster,
+  }))
+})
+
+export const sharedProgress = Effect.fnUntraced(function* (
+  access: BrowserAccess,
+  person: string,
+  available?: Availability,
+) {
+  const { h, members } = yield* playbackGroup(access, [person], '')
+  return yield* finderProgress(
+    members.find((m) => m.slug === person)!,
+    h.slug,
+    available,
+  )
+})
+
+export const dismissPlayback = Effect.fnUntraced(function* (
+  access: GroupAccess,
+  person: string,
+  film: string,
+) {
+  return yield* (yield* DataStore).transaction(
+    { author: ENGINE_AUTHOR, message: 'Dismiss from Continue watching' },
+    Effect.fnUntraced(function* () {
+      const { h, members } = yield* playbackGroup(access, [person], '')
+      const viewer = members.find((m) => m.slug === person)!
+      const saved = positionOf(viewer, film)
+      if (saved && saved.household !== h.slug) return yield* invalid()
+      const point = saved ?? {
+        film,
+        household: h.slug,
+        position: 0,
+        revision: 0,
+      }
+      yield* savePerson(withPoint(viewer, { ...point, dismissed: true }))
+      return { film }
+    }),
+  )
+})
+
 export const tvShelves = Effect.fnUntraced(function* (
   token: string,
   person: string,
   available?: Availability,
+  attendees?: ReadonlyArray<string>,
 ) {
   const { h, members } = yield* paired(token)
-  return yield* memberShelves(h, members, person, available)
+  return yield* memberShelves(h, members, person, available, attendees)
 })
 
 export const sharedShelves = Effect.fnUntraced(function* (
   access: HouseholdAccess,
   person: string,
   unlock = '',
+  available?: Availability,
+  attendees?: ReadonlyArray<string>,
 ) {
   const h = yield* sharedHousehold(access)
   const members = yield* currentMembers(h)
   if ((yield* lockedProfiles(members, access.session, [unlock])).has(person))
     return yield* invalidPin()
-  return yield* memberShelves(h, members, person)
+  return yield* memberShelves(h, members, person, available, attendees)
 })
 
+/** The home's rows after her shelves (#1953): Para você with its
+ * trailer, the Lançamentos her age allows (#1957) and the Séries. */
+type Card = ReturnType<typeof card>
+
+const homeSections = Effect.fnUntraced(function* (
+  rows: readonly { slug: string; title: string; films: readonly Card[] }[],
+  shows: readonly (Card & { kind: 'show' })[],
+  maxRating: ClassIndRating | undefined,
+) {
+  const releasing = yield* homeReleases
+  const kept =
+    maxRating &&
+    (yield* allowedTitles(
+      releasing.map((f) => f.id),
+      maxRating,
+    ))
+  const launches = kept ? releasing.filter((f) => kept.has(f.id)) : releasing
+  const lead = rows.find((row) => row.slug === 'para-voce')
+  const trailed = lead && { ...lead, films: yield* withTrailer(lead.films) }
+  return [
+    ...rows.map((row) => (row === lead && trailed ? trailed : row)),
+    { slug: 'lancamentos', title: 'Lançamentos', films: launches },
+    { slug: 'series', title: 'Séries para você', films: shows },
+  ]
+})
+
+/** Her rows, or in a group's home the chooser's (`person`) with the
+ * group's `attendees`: the youngest child among them sets the limit, so a
+ * row never shows what the group may not play (#1957). */
 const memberShelves = Effect.fnUntraced(function* (
   h: Household,
   members: readonly Person[],
   person: string,
   available?: Availability,
+  attendees: ReadonlyArray<string> = [person],
 ) {
   const viewer = members.find((p) => p.slug === person)
   if (!viewer) return yield* invalid()
-  const result = yield* shelves({ person })
+  const slugs = new Set(members.map((p) => p.slug))
+  if (!attendees.includes(person) || attendees.some((a) => !slugs.has(a)))
+    return yield* invalid()
+  // A child's shelves keep only what her age allows (#1957).
+  const limit =
+    attendees.length > 1
+      ? yield* groupLimit(attendees)
+      : profileLimit(viewer, yield* requestToday)
+  const result = limit
+    ? yield* allowedShelves({ person }, (ids) =>
+        allowedTitles(ids, limit.maxRating),
+      )
+    : yield* shelves({ person })
   const rows = result.shelves.map(({ slug, title, films }) => ({
     slug,
     title,
-    films: films.map(card),
+    films: films.map((f) => ({
+      ...card(f),
+      predicted: f.predictedRating?.[person]?.value,
+    })),
   }))
-  const options = { attendees: [person], unseen: true, count: 12 }
+  const options = {
+    attendees: [person],
+    unseen: true,
+    count: 12,
+    ...(limit && { filters: { maxAgeRating: limit.maxRating } }),
+  }
   const shows = yield* recommend({ ...options, kind: 'show' })
   const films = shows.films.map((f) => ({ ...card(f), kind: 'show' as const }))
-  const sections = [
-    ...rows,
-    { slug: 'series', title: 'Séries para você', films },
-  ]
-  const progress = yield* unfinished(viewer, new Set([h.slug]), available)
+  const sections = yield* homeSections(rows, films, limit?.maxRating)
+  const progress = yield* finderProgress(viewer, h.slug, available, attendees)
   const ids = [...progress, ...sections.flatMap((row) => row.films)].map(
     (item) => item.id,
   )
-  const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
-  function illustrated<T extends { id: string }>(item: T) {
-    const backdrop = images.get(item.id)?.backdrop
-    return backdrop ? { ...item, backdrop } : item
-  }
+  const illustrated = yield* backdrops(ids)
   return {
     person,
     unfinished: progress.map(illustrated),
@@ -684,8 +937,17 @@ export const tvSession = Effect.fnUntraced(function* (
     members.find((p) => p.owner)
   if (!dono || attendees.length < 2 || !includesAll(members, attendees))
     return yield* invalid()
+  const limit = yield* groupLimit(attendees)
+  const filters = limit && {
+    ...options.filters,
+    maxAgeRating: stricterRating(
+      options.filters?.maxAgeRating,
+      limit.maxRating,
+    ),
+  }
   const result = yield* recommendSession({
     ...options,
+    ...(filters && { filters }),
     household: h.slug,
     attendees,
   }).pipe(
@@ -694,7 +956,9 @@ export const tvSession = Effect.fnUntraced(function* (
   )
   return {
     session: result.session.id,
-    films: result.films.map(card),
+    films: (yield* withTrailer(result.films.map(card))).map(
+      yield* backdrops(result.films.map((film) => film.id)),
+    ),
     warnings: result.warnings,
   }
 })
@@ -880,6 +1144,31 @@ function validPosition(ms: number | undefined, done = false): ms is number {
   return done ? ms === 0 : ms >= 0 && ms <= 2147483647
 }
 
+/** Whether the writer saw the revisions as they are, or, superseding its
+ * own unacknowledged pause, as they were one write ago. */
+function currentRevisions(
+  revisions: readonly number[],
+  expected: readonly number[] | undefined,
+  follows: boolean,
+) {
+  const matches = (offset: number) =>
+    expected?.length === revisions.length &&
+    revisions.every((r, i) => r === expected[i] + offset)
+  return matches(0) || (follows && matches(1))
+}
+
+/** A position the player may report, and the length it played, when it
+ * says one: never 0 (#1973). */
+function validReport(
+  position: number | undefined,
+  completed?: boolean,
+  duration?: number,
+): position is number {
+  if (duration !== undefined && (!validPosition(duration) || duration === 0))
+    return false
+  return validPosition(position, completed)
+}
+
 // Revisions always follow attendee order, independent of the starting point.
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
@@ -890,6 +1179,7 @@ export const tvPosition = Effect.fnUntraced(function* (
   expected?: readonly number[],
   selection?: EpisodeReport | string,
   chooser = attendees[0],
+  duration?: number,
 ) {
   const session = typeof selection === 'string' ? selection : selection?.session
   const target = typeof selection === 'object' ? selection : undefined
@@ -914,20 +1204,17 @@ export const tvPosition = Effect.fnUntraced(function* (
     const start = same ? prior.position : 0
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
-    const matches = (offset: number) =>
-      expected?.length === revisions.length &&
-      revisions.every((r, i) => r === expected[i] + offset)
-    const follows =
-      previous &&
-      saved.every((p) => p?.household === h.slug && p.checkpoint === previous)
+    const follows = saved.every(
+      (p) => p?.household === h.slug && p.checkpoint === previous,
+    )
     if (
-      !validPosition(position, completed) ||
-      !(matches(0) || (follows && matches(1)))
+      !validReport(position, completed, duration) ||
+      !currentRevisions(revisions, expected, !!previous && follows)
     )
       return yield* invalid()
     const next = revisions.map((r) => r + 1)
     const at = yield* Clock.currentTimeMillis
-    const progress = { episode, completed, checkpoint, at }
+    const progress = { episode, completed, checkpoint, at, duration }
     const point = { film, household: h.slug, position, ...progress }
     for (const [i, viewer] of viewers.entries())
       yield* savePerson(withPoint(viewer, { ...point, revision: next[i] }))
@@ -1017,6 +1304,7 @@ export const setProfilePin = Effect.fnUntraced(function* (
   const access = yield* AccountAccess
   if (!access?.people.has(person) || (pin !== null && !/^\d{4}$/.test(pin)))
     return yield* invalidPin()
+  yield* yield* profileApproval
   const salt = newSalt()
   const verifier =
     pin === null ? null : (yield* derive(pin, salt)).toString('hex')

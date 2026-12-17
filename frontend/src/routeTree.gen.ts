@@ -77,6 +77,7 @@ import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/pratel
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
+import { Route as ApiLegendasFileRouteImport } from './routes/api/legendas/$file'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
 import { Route as CartaoFilmeChar123idChar125DotjpgRouteImport } from './routes/cartao/filme/{$id}[.]jpg'
 import { Route as CartaoNomeChar123idChar125DotjpgRouteImport } from './routes/cartao/nome/{$id}[.]jpg'
@@ -461,6 +462,11 @@ const ApiCasaActionRoute = ApiCasaActionRouteImport.update({
   path: '/api/casa/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLegendasFileRoute = ApiLegendasFileRouteImport.update({
+  id: '/api/legendas/$file',
+  path: '/api/legendas/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTvActionRoute = ApiTvActionRouteImport.update({
   id: '/api/tv/$action',
   path: '/api/tv/$action',
@@ -734,6 +740,7 @@ export interface FileRoutesByFullPath {
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
   '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
@@ -841,6 +848,7 @@ export interface FileRoutesByTo {
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
   '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
@@ -951,6 +959,7 @@ export interface FileRoutesById {
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
   '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
@@ -1061,6 +1070,7 @@ export interface FileRouteTypes {
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/api/casa/$action'
+    | '/api/legendas/$file'
     | '/api/tv/$action'
     | '/cartao/filme/{$id}.jpg'
     | '/cartao/nome/{$id}.jpg'
@@ -1168,6 +1178,7 @@ export interface FileRouteTypes {
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/api/casa/$action'
+    | '/api/legendas/$file'
     | '/api/tv/$action'
     | '/cartao/filme/{$id}.jpg'
     | '/cartao/nome/{$id}.jpg'
@@ -1277,6 +1288,7 @@ export interface FileRouteTypes {
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
     | '/api/casa/$action'
+    | '/api/legendas/$file'
     | '/api/tv/$action'
     | '/cartao/filme/{$id}.jpg'
     | '/cartao/nome/{$id}.jpg'
@@ -1358,6 +1370,7 @@ export interface RootRouteChildren {
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
   ApiCasaActionRoute: typeof ApiCasaActionRoute
+  ApiLegendasFileRoute: typeof ApiLegendasFileRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
   CartaoFilmeChar123idChar125DotjpgRoute: typeof CartaoFilmeChar123idChar125DotjpgRoute
   CartaoNomeChar123idChar125DotjpgRoute: typeof CartaoNomeChar123idChar125DotjpgRoute
@@ -1861,6 +1874,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCasaActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/legendas/$file': {
+      id: '/api/legendas/$file'
+      path: '/api/legendas/$file'
+      fullPath: '/api/legendas/$file'
+      preLoaderRoute: typeof ApiLegendasFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tv/$action': {
       id: '/api/tv/$action'
       path: '/api/tv/$action'
@@ -2298,6 +2318,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
   ApiCasaActionRoute: ApiCasaActionRoute,
+  ApiLegendasFileRoute: ApiLegendasFileRoute,
   ApiTvActionRoute: ApiTvActionRoute,
   CartaoFilmeChar123idChar125DotjpgRoute:
     CartaoFilmeChar123idChar125DotjpgRoute,

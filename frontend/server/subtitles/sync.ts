@@ -1,0 +1,172 @@
+// What #1943 adds to the external subtitles of a file: the ones found only by
+// the title's IMDb id come aligned, text to text, to one that matched the
+// file's hash, and the viewer's manual delay is kept per file, so the phone,
+// the TV and the browser show the same timing. Both live beside the found
+// subtitles (store.ts), in tables of their own.
+import { createHash } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { synced } from './align'
+import {
+  findSubtitles,
+  subtitleFile,
+  type Subtitle,
+  type SubtitleQuery,
+} from './index'
+import { embeddedSubtitle } from './local'
+import { defaultPath } from './store'
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS subtitle_syncs (
+    id        TEXT PRIMARY KEY,
+    subtitle  TEXT NOT NULL,
+    reference TEXT NOT NULL,
+    vtt       TEXT
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS subtitle_delays (
+    file    TEXT PRIMARY KEY,
+    delay   INTEGER NOT NULL,
+    updated INTEGER NOT NULL
+) WITHOUT ROWID;
+`
+
+function syncStore(path: string) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;' + SCHEMA)
+  const sync = db.prepare(
+    'SELECT subtitle, reference, vtt FROM subtitle_syncs WHERE id = ?',
+  )
+  const offer = db.prepare(
+    'INSERT OR IGNORE INTO subtitle_syncs (id, subtitle, reference) VALUES (?, ?, ?)',
+  )
+  const keep = db.prepare('UPDATE subtitle_syncs SET vtt = ? WHERE id = ?')
+  const delay = db.prepare('SELECT delay FROM subtitle_delays WHERE file = ?')
+  const save = db.prepare(
+    'INSERT OR REPLACE INTO subtitle_delays (file, delay, updated) VALUES (?, ?, ?)',
+  )
+  return {
+    sync: (id: string) =>
+      sync.get(id) as
+        | { subtitle: string; reference: string; vtt: string | null }
+        | undefined,
+    offer: (id: string, subtitle: string, reference: string) =>
+      void offer.run(id, subtitle, reference),
+    keep: (id: string, vtt: string) => void keep.run(vtt, id),
+    delay: (file: string) =>
+      (delay.get(file) as { delay: number } | undefined)?.delay,
+    save: (file: string, ms: number) => void save.run(file, ms, Date.now()),
+  }
+}
+
+let shared: ReturnType<typeof syncStore> | undefined
+const store = () => (shared ??= syncStore(defaultPath()))
+
+/** Starts from an empty store: for tests. */
+export function forgetSync(path = ':memory:') {
+  shared = syncStore(path)
+}
+
+/** The hash-matched subtitle the others align to: one in the list, else
+ * one in English, which most releases carry, else the file's own embedded
+ * track its device sent (#1945). None without the file's hash. */
+async function referenceOf(query: SubtitleQuery, listed: Listed[]) {
+  const own = listed.find((s) => s.match === 'hash')
+  if (own || !query.hash) return own
+  const english = await findSubtitles(query, 'en')
+  return (
+    english.find((s) => s.match === 'hash') ??
+    embeddedSubtitle(query) ??
+    undefined
+  )
+}
+
+/** A subtitle as a list gives it: found, or translated (#1944). */
+type Listed = Omit<Subtitle, 'match'> & { match: string }
+
+/** The list with each subtitle found only by the title served aligned to a
+ * hash-matched one. */
+export async function syncedSubtitles<T extends Listed>(
+  query: SubtitleQuery,
+  listed: T[],
+): Promise<(T & { synced?: true })[]> {
+  if (!listed.some((s) => s.match === 'imdb')) return listed
+  const reference = await referenceOf(query, listed)
+  if (!reference) return listed
+  return listed.map((subtitle) => {
+    if (subtitle.match !== 'imdb') return subtitle
+    const id = createHash('sha256')
+      .update(`sync ${subtitle.id} ${reference.id}`)
+      .digest('hex')
+      .slice(0, 32)
+    store().offer(id, subtitle.id, reference.id)
+    return { ...subtitle, id, url: `/api/legendas/${id}.vtt`, synced: true }
+  })
+}
+
+/** A subtitle's WebVTT by the id the players got: an aligned one is
+ * downloaded with its reference and aligned the first time anyone asks. When
+ * the reference cannot be read, it is served as found, and asked again. */
+export async function servedSubtitle(id: string): Promise<string | null> {
+  if (!/^[0-9a-f]{32}$/.test(id)) return null
+  const sync = store().sync(id)
+  if (!sync) return subtitleFile(id)
+  if (sync.vtt !== null) return sync.vtt
+  const [incoming, reference] = await Promise.all([
+    subtitleFile(sync.subtitle),
+    subtitleFile(sync.reference),
+  ])
+  if (incoming === null || reference === null) return incoming
+  const vtt = synced(reference, incoming)
+  store().keep(id, vtt)
+  return vtt
+}
+
+/** The most a delay moves the subtitles, either way: the players' own cap. */
+const MAX_DELAY = 10_000
+
+/** A delay the players may save: whole tenths of a second, within the cap. */
+const validDelay = (delay: unknown): delay is number =>
+  Number.isInteger(delay) &&
+  Math.abs(delay as number) <= MAX_DELAY &&
+  (delay as number) % 100 === 0
+
+const fileKey = ({ hash, size }: SubtitleQuery) =>
+  hash && size ? `${hash}-${size}` : null
+
+/** The delay saved for the file, in ms; 0 when there is none. Null without
+ * the file's hash: the delay is saved per file, never per title. */
+export function fileDelay(query: SubtitleQuery) {
+  const file = fileKey(query)
+  return file === null ? null : (store().delay(file) ?? 0)
+}
+
+/** Saves the delay of the file: any device that plays it shows its subtitles
+ * this much later (earlier when negative). */
+export function saveDelay(query: SubtitleQuery, delay: number) {
+  const file = fileKey(query)
+  if (file === null || !validDelay(delay)) return false
+  store().save(file, delay)
+  return true
+}
+
+/** The answer to a player's `legendas`: with `delay`, saves it for the file
+ * (null when it cannot: no hash, or not a delay); otherwise the subtitles
+ * `list` gives, aligned, and the delay saved for the file, when the player
+ * read its hash. */
+export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
+  query: SubtitleQuery,
+  delay: unknown,
+  list: () => Promise<T>,
+) {
+  if (delay !== undefined)
+    return saveDelay(query, delay as number) ? { delay } : null
+  const saved = fileDelay(query)
+  const found = await list()
+  const answer = {
+    ...found,
+    subtitles: await syncedSubtitles(query, found.subtitles),
+  }
+  return saved === null ? answer : { ...answer, delay: saved }
+}

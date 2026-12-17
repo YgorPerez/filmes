@@ -144,6 +144,28 @@ const USERS_MIGRATIONS: readonly string[] = [
     DELETE FROM profile_pins WHERE person = OLD.person;
   END;
   `,
+  // A Casa's DeepL key (#1944), sealed like the debrid key: ciphertext
+  // only, outside the documents, gone with the Casa.
+  `
+  CREATE TABLE household_deepl (
+    household TEXT PRIMARY KEY,
+    configured_on TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    ciphertext TEXT NOT NULL
+  ) STRICT;
+  `,
+  // The Casa's OpenSubtitles.com login (#1956), kept like household_debrid.
+  `
+  CREATE TABLE household_opensubtitles (
+    household TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    configured_on TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    ciphertext TEXT NOT NULL
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

@@ -1,8 +1,6 @@
 import { AppLink, BusyLabel } from './ds/button'
 import {
   type ReactNode,
-  lazy,
-  Suspense,
   useEffect,
   useEffectEvent,
   useRef,
@@ -10,12 +8,7 @@ import {
   type ComponentType,
 } from 'react'
 import { publicListPath } from '#/content/session-request'
-import {
-  historyWatchPath,
-  watchPagePath,
-  BLOCKED_PATH,
-  HISTORY_PATH,
-} from '#/content/person-action'
+import { historyWatchPath, watchPagePath } from '#/content/person-action'
 import type {
   FeedCard,
   FeedScreenPage,
@@ -39,13 +32,13 @@ import {
   SPOILER,
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented'
-import { followerViewPath, ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
 import { LinkList } from './ds/fold-row'
 import type { ListPages } from './social-queries'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import type { FollowSuggestion, ProfileMatch } from '@filmes/engine'
 import { TextField } from './ds/field'
 import { cx } from './ds/cx'
+import { Landing } from './landing'
 
 // The foot of a list that grows as it scrolls (#894): the button that asks for the next page by hand (by keyboard, or
 // where scrolling did not), what it waits for while the page comes, and why it did not come, with the way to ask
@@ -243,6 +236,7 @@ type ProfileSearchProps = {
   suggest: boolean
   /** Where the search goes: the Feed, or Amigos, which shows it (#1456). */
   action?: string
+  tab?: FriendsTab
 }
 
 const perfil = (handle: string) => `/u/${encodeURIComponent(handle)}`
@@ -253,6 +247,7 @@ export function ProfileSearch({
   suggestions,
   suggest,
   action = '/feed',
+  tab,
 }: ProfileSearchProps) {
   const t = PROFILE_SEARCH
   return (
@@ -264,6 +259,7 @@ export function ProfileSearch({
         aria-label={t.search}
         className="flex items-end gap-2"
       >
+        {tab === 'resenhas' && <input type="hidden" name="aba" value={tab} />}
         <div className="min-w-0 flex-1">
           <TextField
             type="search"
@@ -287,24 +283,35 @@ export function ProfileSearch({
         </button>
       </form>
       {query !== '' && <Results query={query} results={results} />}
-      {suggest && suggestions.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <LinkList
-            title={t.suggestions.title}
-            items={suggestions.map((person) => ({
-              href: perfil(person.handle),
-              label: person.name,
-              hint: [
-                person.sessions > 0 && t.suggestions.sessions(person.sessions),
-                person.household && t.suggestions.household,
-              ]
-                .filter(Boolean)
-                .join(' · '),
-            }))}
-          />
-        </div>
-      )}
+      {suggest && <Suggestions suggestions={suggestions} />}
     </section>
+  )
+}
+
+/** Perfis from her Sessões and Casas, offered when her Feed is empty. */
+function Suggestions({
+  suggestions,
+}: {
+  suggestions: ProfileSearchProps['suggestions']
+}) {
+  if (suggestions.length === 0) return null
+  const t = PROFILE_SEARCH.suggestions
+  return (
+    <div className="flex flex-col gap-1">
+      <LinkList
+        title={t.title}
+        items={suggestions.map((person) => ({
+          href: perfil(person.handle),
+          label: person.name,
+          hint: [
+            person.sessions > 0 && t.sessions(person.sessions),
+            person.household && t.household,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }))}
+      />
+    </div>
   )
 }
 
@@ -340,6 +347,8 @@ function Results({
 
 type SocialPageProps = {
   title: ReactNode
+  /** Artwork alongside the title and its lead. */
+  poster?: ReactNode
   /** One line under the title. */
   lead?: ReactNode
   /** The screen one step up: a Perfil, Amigos. */
@@ -353,8 +362,46 @@ type SocialPageProps = {
   children: ReactNode
 }
 
+/** The title of a social page: beside its poster, or large over the lead. */
+function PageTitle({
+  title,
+  poster,
+  lead,
+  head,
+  aside,
+}: Pick<SocialPageProps, 'title' | 'poster' | 'lead' | 'head' | 'aside'>) {
+  return (
+    <>
+      {poster ? (
+        <div className="flex items-center gap-4">
+          {poster}
+          <div className="flex min-w-0 flex-col gap-2">
+            <h1 className="text-title-l text-balance wrap-anywhere font-stretch-condensed">
+              {title}
+            </h1>
+            {lead}
+          </div>
+        </div>
+      ) : (
+        head === undefined && (
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="min-w-0 text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">
+              {title}
+            </h1>
+            {aside}
+          </div>
+        )
+      )}
+      {!poster && lead && (
+        <div className="text-body-m text-pretty text-fg-2">{lead}</div>
+      )}
+    </>
+  )
+}
+
 export function SocialPage({
   title,
+  poster,
   lead,
   back,
   busy = false,
@@ -386,17 +433,13 @@ export function SocialPage({
               {back.label}
             </AppLink>
           )}
-          {head === undefined && (
-            <div className="flex items-start justify-between gap-3">
-              <h1 className="min-w-0 text-display text-balance break-words font-stretch-condensed min-[900px]:text-display-wide">
-                {title}
-              </h1>
-              {aside}
-            </div>
-          )}
-          {lead && (
-            <div className="text-body-m text-pretty text-fg-2">{lead}</div>
-          )}
+          <PageTitle
+            title={title}
+            poster={poster}
+            lead={lead}
+            head={head}
+            aside={aside}
+          />
           {busy && <p className="sr-only">Carregando…</p>}
         </header>
         {children}
@@ -473,7 +516,7 @@ export function FeedScreen({
 }
 
 /** The Feed's cards, growing as they scroll, or the empty Feed: the
- * screen's body, and Amigos' too, under its row of places (#1456). */
+ * body of both the Feed and Amigos' Seguindo tab. */
 export function FeedList({
   page,
   more,
@@ -920,111 +963,42 @@ export function SiteFooter({
     </footer>
   )
 }
+// Amigos opens on the Feed (#1976); Você's landing is `you-landing.tsx`,
+// out of the Feed's chunk.
 
-// The tab landings (#987, map #985): Amigos and Você open on the
-// list of what lives under them, one row per screen (`ds/link-list.tsx`),
-// so every screen is one tap from its tab's landing and there is no other
-// menu. Hoje is the home, which keeps its own screen and ends with the
-// same list (`TodayMore`). Explorar is the Galeria's grid (#1478). Built from the design system's pieces; the
-// screens they lead to move in their own tickets (#991–#994).
+const { friends } = TAB_LANDINGS
 
-const InstallRow = lazy(async () => ({
-  default: (await import('./install-sheet')).InstallRow,
-}))
-
-const { friends, you } = TAB_LANDINGS
-
-/** A landing's column and room: the design system's canvas under it.
- * From 900px the wide column, with the lists two by two beside each other
- * and `top` (a search) across both, so the right half is not empty
- * (#1427). */
-function Landing({
-  title,
-  lead,
-  top,
-  single = false,
-  children,
-}: {
-  title: string
-  /** Under the title: the e-mail she entered with, on Você. */
-  lead?: ReactNode
-  /** Over the lists, the width of both columns. */
-  top?: ReactNode
-  /** One column at every width: Amigos' Feed, which reads down (#1456). */
-  single?: boolean
-  children: ReactNode
-}) {
-  // The page's `main`, so a screen reader jumps to it (#1060).
-  return (
-    <main className="bg-canvas font-ui text-fg">
-      <div className="mx-auto flex max-w-page flex-col gap-6 px-4 pt-6 pb-10 min-[900px]:max-w-wide min-[900px]:pt-10">
-        <header>
-          <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
-            {title}
-          </h1>
-          {lead && <p className="mt-1 text-body-m text-fg-2">{lead}</p>}
-        </header>
-        {top}
-        <div
-          className={
-            single
-              ? 'flex max-w-page flex-col gap-6'
-              : 'flex flex-col gap-6 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-8'
-          }
-        >
-          {children}
-        </div>
-      </div>
-    </main>
-  )
-}
-
-/** Amigos: the Feed on the screen (#1456), with her other places in a
- * row over it (her follows, the Pessoas she watches with, whom she
- * blocked) and the search for someone to follow. The route reads the
- * Feed and the search and passes them in, so the home, which shows
- * `TodayMore`, does not carry the Feed's code. `handle` is her Perfil's. */
+/** Amigos opens on the Feed (#1976). The search for a Perfil waits behind
+ * the icon in the header; a direct search, the trip back from a Perfil and
+ * the empty Feed, whose suggestions are the way in (#929), open it. */
 export function FriendsLanding({
-  handle,
+  query,
+  searchOpen,
   people,
   tabs,
-  heading = friends.feed,
+  heading,
   children,
 }: {
-  handle: string
-  /** The search for Perfis to follow (`profile-search.tsx`). */
+  query: string
+  /** The search starts open. */
+  searchOpen: boolean
   people: ReactNode
-  /** Seguindo and Resenhas (`reviews.tsx`, #1680): with them, the
-   * section's heading is only for the screen reader. */
-  tabs?: ReactNode
-  /** The open tab's name. */
-  heading?: string
-  /** The Feed (`feed.tsx`'s `FeedList`), or the Resenhas. */
+  tabs: ReactNode
+  heading: string
   children: ReactNode
 }) {
-  const perfil = `/u/${encodeURIComponent(handle)}`
   return (
     <Landing
       title={friends.title}
       single
-      top={
-        <div className="flex max-w-page flex-col gap-4">
-          <PlacesRow
-            label={friends.places}
-            items={[
-              { href: `${perfil}/seguindo`, label: friends.following },
-              { href: `${perfil}/seguidores`, label: friends.followers },
-              { href: followerViewPath(handle), label: friends.asFollower },
-              { href: '/pessoas', label: friends.people },
-              { href: BLOCKED_PATH, label: friends.blocked },
-            ]}
-          />
+      search={
+        <SearchFold key={query} open={searchOpen}>
           {people}
-        </div>
+        </SearchFold>
       }
     >
       <section aria-labelledby="amigos-feed" className="flex flex-col gap-2">
-        <h2 id="amigos-feed" className={tabs ? 'sr-only' : 'text-title-m'}>
+        <h2 id="amigos-feed" className="sr-only">
           {heading}
         </h2>
         {tabs}
@@ -1034,129 +1008,49 @@ export function FriendsLanding({
   )
 }
 
-/** A compact row of places: short text links that wrap, each 44px tall. */
-function PlacesRow({
-  label,
-  items,
+/** The header's search icon over Amigos' search: opening it puts the
+ * focus in the field, Esc or the ✕ close it and bring the focus back to
+ * the icon. Only a tap or a key moves the focus: the fold that starts open
+ * (a search, the empty Feed) leaves it where it is. */
+function SearchFold({
+  open,
+  children,
 }: {
-  label: string
-  items: readonly { href: string; label: string }[]
+  open: boolean
+  children: ReactNode
 }) {
+  const asked = useRef(false)
   return (
-    <nav aria-label={label}>
-      <ul className="-ml-2 flex flex-wrap gap-x-2">
-        {items.map((item) => (
-          <li key={item.href}>
-            <AppLink
-              href={item.href}
-              className={buttonClass({ variant: 'quiet' })}
-            >
-              {item.label}
-            </AppLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
-}
-
-/** Você, the one menu of her own places (#1419): her name and e-mail,
- * her taste (one door, Meu gosto, which holds Notas and Importar, #1456),
- * her record, her account and devices (with "Instalar o app"
- * on a phone's browser, #1302), Operações for an admin, the sources'
- * credits (#1537), and Sair. Each
- * place once (#1230): what lives in Meu gosto (Programas, Como o app
- * escolhe, Importar, the queue, the Trakt) is reached from there, and
- * Meu gosto has no row of Você's (its Diário, Estatísticas, Dados and
- * Conta are here only). */
-export function YouLanding({
-  name,
-  email,
-  handle,
-  stats,
-  admin,
-  pushFailing,
-}: {
-  name: string
-  email: string
-  /** Her Perfil's handle (her slug). */
-  handle: string
-  /** Her Estatísticas' address. */
-  stats: string
-  admin: boolean
-  /** The push keeps failing: Operações says so, for an admin. */
-  pushFailing: boolean
-}) {
-  return (
-    <Landing
-      title={name}
-      lead={
-        <>
-          <span className="sr-only">{you.signedInAs} </span>
-          {email}
-        </>
-      }
+    <details
+      open={open}
+      className="group"
+      onToggle={({ currentTarget }) => {
+        if (!asked.current) return
+        asked.current = false
+        currentTarget
+          .querySelector<HTMLElement>(
+            currentTarget.open ? 'input[type=search]' : 'summary',
+          )
+          ?.focus()
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return
+        event.preventDefault()
+        asked.current = true
+        event.currentTarget.open = false
+      }}
     >
-      <LinkList
-        title={you.taste}
-        items={[{ href: '/meu-gosto', ...you.myTaste }]}
-      />
-      {/* The longest list owns the right column on a desktop, so her
-          settings sit under her taste with no hole between (#1427). */}
-      <div className="min-[900px]:col-start-2 min-[900px]:row-span-2 min-[900px]:row-start-1">
-        <LinkList
-          title={you.record}
-          items={[
-            { href: HISTORY_PATH, ...you.history },
-            { href: '/listas', ...you.lists },
-            { href: stats, ...you.stats },
-            { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },
-            { href: '/casas', ...you.households },
-          ]}
-        />
-      </div>
-      <div className="flex flex-col gap-6">
-        <LinkList
-          title={you.settings}
-          items={settingsLinks(admin, pushFailing)}
-        >
-          <Suspense fallback={null}>
-            <InstallRow />
-          </Suspense>
-        </LinkList>
-        <Logout />
-      </div>
-    </Landing>
-  )
-}
-
-/** Her account and devices, Operações for an admin, and the sources'
- * credits, last (#1537). */
-const settingsLinks = (admin: boolean, pushFailing: boolean) => [
-  { href: MY_DATA_PAGE, ...you.data },
-  { href: `${ACCOUNT_PAGE}#avisos`, ...you.notifications },
-  { href: ACCOUNT_PAGE, ...you.account },
-  ...(admin
-    ? [
-        {
-          href: '/operacoes',
-          ...you.operations,
-          aside: pushFailing ? you.pushFailing : undefined,
-        },
-      ]
-    : []),
-  { href: CREDITS_PATH, ...you.credits },
-]
-
-function Logout() {
-  return (
-    <form method="post" action="/auth/logout">
-      <button
-        type="submit"
-        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+      <summary
+        aria-label={PROFILE_SEARCH.search}
+        onClick={() => {
+          asked.current = true
+        }}
+        className="absolute top-0 right-0 flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
       >
-        {you.logout}
-      </button>
-    </form>
+        <Icon name="search" size={22} className="group-open:hidden" />
+        <Icon name="close" size={22} className="hidden group-open:inline" />
+      </summary>
+      <div className="pt-4">{children}</div>
+    </details>
   )
 }

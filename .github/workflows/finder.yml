@@ -16,7 +16,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     # Maven Central throttles GitHub's runners (429) when many PRs build at
     # once: retry with backoff, and download little thanks to the cache.
     env:
@@ -38,6 +38,18 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
+      # The torrent engine (#1937): Go and NDK r27 build it, and the cache
+      # keeps it until its build script or bridge changes.
+      - uses: actions/cache@v4
+        with:
+          path: packages/finder/android/build/generated/engine
+          key: torrent-engine-${{ hashFiles('packages/finder/android/engine/**') }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: NDK r27
+        run: ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
       - run: pnpm --filter @filmes/finder test
       - run: pnpm --filter @filmes/finder typecheck
       - run: pnpm --filter @filmes/finder apk

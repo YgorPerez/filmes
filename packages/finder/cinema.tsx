@@ -1,4 +1,5 @@
-import { useRef, useState, useEffect } from 'react'
+import { useRef, useState, useEffect, type ReactNode } from 'react'
+import { theme } from './theme'
 import {
   Image,
   Pressable,
@@ -12,26 +13,28 @@ import {
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
-import { clockText } from './live'
+import { cardInfo, homeHero, homeRows } from './home'
 
-export const ink = { color: '#f6eff2', fontFamily: 'archivo-latin-650' }
-export const muted = { fontFamily: 'archivo-latin-500', color: '#d2c5cc' }
-export const accent = '#ff89a5'
-export const heading = {
-  ...ink,
-  fontSize: 30,
-  fontFamily: 'archivo-condensed-latin-800',
+// The design system's dark room (theme.ts, #1949): the same tokens as the web.
+const { color } = theme
+export const ink = { color: color.fg, fontFamily: theme.font.strong }
+export const muted = { fontFamily: theme.font.regular, color: color.fg2 }
+export const accent = color.brandInk
+export const heading = { ...ink, ...theme.text.titleL }
+export const body = {
+  ...muted,
+  ...theme.text.bodyL,
+  fontFamily: theme.font.regular,
 }
-export const body = { ...muted, fontSize: 16, lineHeight: 23 }
 export const codeStyle = {
   ...heading,
-  fontSize: 36,
+  ...theme.text.display,
   letterSpacing: 3,
   color: accent,
 }
-export const surface = '#2a1f25'
-export const canvas = '#130c10'
-export const actionColor = '#b91846'
+export const surface = color.sunken
+export const canvas = color.canvas
+export const actionColor = color.brand
 
 function asset(icon: string) {
   return { uri: 'asset:/' + icon + '.png' }
@@ -81,16 +84,16 @@ export function Navigation({
           : {
               flexDirection: 'row',
               paddingVertical: 5,
-              backgroundColor: '#1d151a',
+              backgroundColor: color.raised,
               borderTopWidth: 1,
-              borderColor: '#382a32',
+              borderColor: color.line,
             }
       }
     >
       {items.map(({ name, go, icon }) => {
         const here = current === icon
         const focus = active === icon
-        const color = focus ? 'white' : here ? accent : muted.color
+        const tint = focus ? color.fg : here ? accent : muted.color
         return (
           <Pressable
             key={icon}
@@ -116,7 +119,7 @@ export function Navigation({
               flexDirection: vertical ? 'row' : 'column',
               gap: vertical ? 14 : 3,
               paddingHorizontal: vertical ? 13 : 0,
-              borderRadius: 8,
+              borderRadius: theme.radius.sm,
               backgroundColor:
                 focus || pressed
                   ? actionColor
@@ -138,12 +141,18 @@ export function Navigation({
             )}
             <Image
               source={asset(icon)}
-              style={{ height: 24, width: 24, tintColor: color }}
+              style={{ height: 24, width: 24, tintColor: tint }}
             />
             {(!vertical || !current || active !== '') && (
               <Text
                 numberOfLines={1}
-                style={{ ...ink, color, fontSize: vertical ? 16 : 12 }}
+                style={{
+                  ...ink,
+                  color: tint,
+                  fontSize: vertical
+                    ? theme.text.titleS.fontSize
+                    : theme.text.caption.fontSize,
+                }}
               >
                 {name}
               </Text>
@@ -158,9 +167,11 @@ export function Navigation({
 export function Artwork({
   film,
   wide = false,
+  children,
 }: {
   film: Film
   wide?: boolean
+  children?: ReactNode
 }) {
   const url = wide ? film.backdrop || film.poster : film.poster
   return (
@@ -168,8 +179,8 @@ export function Artwork({
       style={{
         aspectRatio: wide ? 16 / 9 : 2 / 3,
         width: '100%',
-        backgroundColor: '#2a1f25',
-        borderRadius: 7,
+        backgroundColor: color.sunken,
+        borderRadius: theme.radius.sm,
         overflow: 'hidden',
         justifyContent: 'flex-start',
       }}
@@ -196,7 +207,7 @@ export function Artwork({
                 width: '80%',
                 height: '55%',
                 opacity: 0.5,
-                tintColor: '#be5576',
+                tintColor: color.brand,
               }}
             />
             <Text
@@ -207,7 +218,7 @@ export function Artwork({
               style={{
                 ...ink,
                 padding: '8%',
-                fontFamily: 'archivo-condensed-latin-800',
+                fontFamily: theme.font.title,
                 fontSize: 21,
               }}
             >
@@ -216,7 +227,112 @@ export function Artwork({
           </>
         )}
       />
+      {children}
     </View>
+  )
+}
+
+/** The "more" of a Continuar assistindo card: three drawn dots on a disc,
+ * inside the 44pt target of the button around it. */
+function More() {
+  return (
+    <View
+      style={{
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: color.canvas,
+        flexDirection: 'row',
+        gap: 3,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {[0, 1, 2].map((dot) => (
+        <View
+          key={dot}
+          style={{
+            width: 4,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: color.fg,
+          }}
+        />
+      ))}
+    </View>
+  )
+}
+
+/** What she saw of a title, along the bottom edge of its poster. */
+function ProgressBar({ percent }: { percent: number }) {
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 4,
+        backgroundColor: color.canvas,
+      }}
+    >
+      <View
+        style={{
+          width: (percent + '%') as `${number}%`,
+          height: 4,
+          backgroundColor: color.brand,
+        }}
+      />
+    </View>
+  )
+}
+
+/** The Finder's one title card (#1973): the poster, a thin progress bar
+ * along its bottom edge when she started it, the episode tag of a series,
+ * the title and the year with the previsto. */
+export function TitleCard({
+  film,
+  tv = false,
+  caption = true,
+}: {
+  film: Film
+  tv?: boolean
+  caption?: boolean
+}) {
+  const { detail, percent } = cardInfo(film)
+  return (
+    <>
+      <Artwork film={film}>
+        {film.episode && (
+          <Text
+            style={{
+              ...ink,
+              position: 'absolute',
+              bottom: 10,
+              left: 6,
+              paddingHorizontal: 6,
+              borderRadius: theme.radius.xs,
+              overflow: 'hidden',
+              backgroundColor: color.canvas,
+              fontVariant: ['tabular-nums'],
+            }}
+          >
+            {film.episode.code}
+          </Text>
+        )}
+        {(percent > 0 || film.episode) && <ProgressBar percent={percent} />}
+      </Artwork>
+      {caption && (
+        <Text numberOfLines={2} style={{ ...ink, fontSize: tv ? 17 : 15 }}>
+          {film.title}
+        </Text>
+      )}
+      {caption && !!detail && (
+        <Text numberOfLines={1} style={{ ...muted, fontSize: 14 }}>
+          {detail}
+        </Text>
+      )}
+    </>
   )
 }
 
@@ -244,7 +360,7 @@ function Preview({ film }: { film: Film }) {
             height: '100%',
             width: '60%',
             opacity: film.backdrop ? 0.85 : 0.52,
-            borderRadius: 8,
+            borderRadius: theme.radius.sm,
           }}
         />
       )}
@@ -290,16 +406,71 @@ function Preview({ film }: { film: Film }) {
   )
 }
 
+/** The phone's hero (#1953): the first of Para você, its still, what it
+ * is and Assistir. The TV's is the preview of the focused card. */
+function Hero({ film, play }: { film: Film; play: () => void }) {
+  const facts = [
+    film.kind === 'show' ? 'Série' : null,
+    film.year,
+    film.runtimeMinutes ? film.runtimeMinutes + ' min' : null,
+  ]
+    .filter(Boolean)
+    .join('  ·  ')
+  return (
+    <View style={{ gap: 10 }}>
+      <Artwork film={film} wide />
+      <View style={{ paddingHorizontal: 18, gap: 6 }}>
+        <Text style={{ ...muted, ...theme.text.caption, color: accent }}>
+          Para você
+        </Text>
+        <Text
+          accessibilityRole="header"
+          style={{ ...ink, ...theme.text.display }}
+        >
+          {film.title}
+        </Text>
+        {!!facts && <Text style={muted}>{facts}</Text>}
+        {film.synopsis && (
+          <Text numberOfLines={3} style={body}>
+            {film.synopsis}
+          </Text>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={'Assistir ' + film.title}
+          onPress={play}
+          style={({ pressed }) => ({
+            alignSelf: 'flex-start',
+            minHeight: 48,
+            paddingHorizontal: 22,
+            justifyContent: 'center',
+            borderRadius: theme.radius.md,
+            backgroundColor: actionColor,
+            opacity: pressed ? 0.8 : 1,
+            marginTop: 6,
+          })}
+        >
+          <Text style={{ ...ink, color: color.onBrand, ...theme.text.titleS }}>
+            Assistir
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  )
+}
+
 export function Catalog({
   shelf,
   tv,
   selected,
   select,
+  resume,
   menu,
 }: {
   shelf: ShelfData
   tv: boolean
   selected?: string
+  resume: (item: Film) => void
   select: (item: Film) => void
   menu: Destination[]
 }) {
@@ -310,18 +481,31 @@ export function Catalog({
     ...(shelf.series ?? []),
   ]
   const progress = shelf.unfinished ?? []
-  const rows = [
-    {
-      title: 'Continuar assistindo',
-      films: progress.map((f) => ({
-        ...films.find((item) => item.id === f.id),
-        ...f,
-      })),
-    },
-    { title: shelf.title, films: shelf.films },
-    ...(shelf.rows ?? []),
-    { title: 'Séries para você', films: shelf.series ?? [] },
-  ].filter((row) => row.films.length)
+  const continuing = progress.map((f) => ({
+    ...films.find((item) => item.id === f.id),
+    ...f,
+  }))
+  // The map's order (#1953): Continuar assistindo, Para você (the group's
+  // in a group), the moods, Da sua lista, Lançamentos and Aposta.
+  const rows = shelf.home
+    ? homeRows({
+        shelves: shelf.home.shelves,
+        unfinished: continuing,
+        group: shelf.home.group,
+      })
+    : homeRows({
+        shelves: [
+          { slug: 'para-voce', title: shelf.title, films: shelf.films },
+          ...(shelf.rows ?? []),
+          {
+            slug: 'series',
+            title: 'Séries para você',
+            films: shelf.series ?? [],
+          },
+        ],
+        unfinished: continuing,
+      })
+  const hero = homeHero(rows)
   const initial =
     rows.find((row) => row.films.some((item) => item.id === selected)) ??
     rows[0]
@@ -395,11 +579,12 @@ export function Catalog({
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
         >
+          {!tv && hero && <Hero film={hero} play={() => select(hero)} />}
           {rows.map((row, index) => {
-            const continuing = index === 0 && progress.length > 0
+            const continuing = row.key === 'continuar'
             return (
               <CinemaRow
-                key={index + row.title}
+                key={row.key}
                 title={row.title}
                 frame={(content) => <View style={{ gap: 6 }}>{content}</View>}
                 heading={(heading, actions) => (
@@ -408,7 +593,7 @@ export function Catalog({
                       accessibilityRole="header"
                       style={{
                         ...ink,
-                        fontSize: tv ? 21 : 20,
+                        fontSize: tv ? 21 : theme.text.titleM.fontSize,
                         paddingLeft: tv ? 4 : 18,
                       }}
                     >
@@ -431,81 +616,80 @@ export function Catalog({
                 )}
               >
                 {row.films.map((item) => {
-                  const resume = continuing
-                    ? progress.find((f) => f.id === item.id)
-                    : undefined
-                  const detail = resume
-                    ? [resume.episode?.code, clockText(resume.position)]
-                        .filter(Boolean)
-                        .join(' · ')
-                    : [
-                        item.year,
-                        item.runtimeMinutes && item.runtimeMinutes + ' min',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
+                  const { detail } = cardInfo(item)
                   return (
-                    <Pressable
-                      key={item.id}
-                      testID={'poster/' + index + '/' + item.id}
-                      ref={(node) => {
-                        if (node && item === (preview ?? start))
-                          last.current = node
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={[item.title, detail]
-                        .filter(Boolean)
-                        .join(', ')}
-                      focusable
-                      hasTVPreferredFocus={
-                        tv && row === initial && item === start && !preview
-                      }
-                      onFocus={(event) => {
-                        last.current = event.currentTarget
-                        show(item)
-                        expand(false)
-                      }}
-                      onPress={() => select(item)}
-                      style={({ focused, pressed }) => ({
-                        width: continuing
-                          ? Math.min(width * 0.52, tv ? width * 0.235 : 265)
-                          : tv
+                    <View key={item.id}>
+                      <Pressable
+                        testID={'poster/' + index + '/' + item.id}
+                        ref={(node) => {
+                          if (node && item === (preview ?? start))
+                            last.current = node
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={[item.title, detail]
+                          .filter(Boolean)
+                          .join(', ')}
+                        focusable
+                        hasTVPreferredFocus={
+                          tv && row === initial && item === start && !preview
+                        }
+                        onFocus={(event) => {
+                          last.current = event.currentTarget
+                          show(item)
+                          expand(false)
+                        }}
+                        onLongPress={
+                          continuing ? () => select(item) : undefined
+                        }
+                        onPress={() =>
+                          continuing ? resume(item) : select(item)
+                        }
+                        style={({ focused, pressed }) => ({
+                          width: tv
                             ? Math.min(width * 0.143, 202)
                             : Math.max(132, Math.min(width * 0.31, 152)),
-                        padding: 3,
-                        borderRadius: 11,
-                        borderWidth: 3,
-                        borderColor:
-                          focused ||
-                          (tv &&
-                            !expanded &&
-                            !preview &&
-                            row === initial &&
-                            item === start)
-                            ? '#fff'
+                          padding: 3,
+                          borderRadius: 11,
+                          borderWidth: 3,
+                          borderColor:
+                            focused ||
+                            (tv &&
+                              !expanded &&
+                              !preview &&
+                              row === initial &&
+                              item === start)
+                              ? color.fg
+                              : 'transparent',
+                          backgroundColor: focused
+                            ? color.brandTint
                             : 'transparent',
-                        backgroundColor: focused ? '#3a1724' : 'transparent',
-                        opacity: pressed ? 0.74 : 1,
-                        gap: 5,
-                      })}
-                    >
-                      <Artwork film={item} wide={continuing} />
-
-                      <Text
-                        numberOfLines={2}
-                        style={{ ...ink, fontSize: tv ? 17 : 15 }}
+                          opacity: pressed ? 0.74 : 1,
+                          gap: 5,
+                        })}
                       >
-                        {item.title}
-                      </Text>
-                      {!!detail && (
-                        <Text
-                          numberOfLines={1}
-                          style={{ ...muted, fontSize: 14 }}
+                        <TitleCard film={item} tv={tv} />
+                      </Pressable>
+                      {continuing && !tv && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            'Detalhes e remover: ' + item.title
+                          }
+                          onPress={() => select(item)}
+                          style={{
+                            position: 'absolute',
+                            right: 3,
+                            top: 3,
+                            width: 44,
+                            height: 44,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
                         >
-                          {detail}
-                        </Text>
+                          <More />
+                        </Pressable>
                       )}
-                    </Pressable>
+                    </View>
                   )
                 })}
               </CinemaRow>

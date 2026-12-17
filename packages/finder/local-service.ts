@@ -1,0 +1,321 @@
+/** The local torrent engine a browser plays through (#1938): the Motor do
+ * filmes on this PC (packages/pc-service), or else the Stremio service. The
+ * site finds it the way web.stremio.com finds Stremio's server, by asking the
+ * loopback; Chrome asks the person first (Local Network Access).
+ *
+ * The bytes go from the engine on this computer to the player: never through
+ * the VPS. */
+
+/** The Motor do filmes, which answers only this site's origin. */
+export const MOTOR_PORT = 11471
+/** Stremio's own service, the fallback (its API is the same). */
+const STREMIO_PORT = 11470
+/** The release whose installers the site offers (`motor-v*` tags,
+ * .github/workflows/pc-service.yml). */
+export const MOTOR_RELEASE = 'motor-v0.2.0'
+
+export type LocalService = {
+  /** Its base URL, ending in `/`. */
+  base: string
+  kind: 'motor' | 'stremio'
+  /** It has ffmpeg, so it remuxes any file to HLS for the browser (#1940). */
+  remux: boolean
+}
+
+type Fetch = typeof fetch
+
+/** Until the person answers Chrome's question, the request waits; nothing
+ * listening fails at once. */
+const PROBE_TIMEOUT = 30_000
+
+async function answers(
+  fetcher: Fetch,
+  url: string,
+  check: (body: unknown) => boolean,
+) {
+  try {
+    const response = await fetcher(url, {
+      signal: AbortSignal.timeout(PROBE_TIMEOUT),
+      cache: 'no-store',
+    })
+    return response.ok && check(await response.json())
+  } catch {
+    return false
+  }
+}
+
+/** The local service running on this computer, or null. */
+export async function findLocalService(
+  fetcher: Fetch = fetch,
+): Promise<LocalService | null> {
+  const motor = `http://127.0.0.1:${MOTOR_PORT}/`
+  let remux = false
+  if (
+    await answers(fetcher, motor + 'filmes', (body) => {
+      const status = body as {
+        service?: string
+        ready?: boolean
+        remux?: boolean
+      } | null
+      remux = status?.remux === true
+      return status?.service === 'filmes-motor' && status.ready === true
+    })
+  )
+    return { base: motor, kind: 'motor', remux }
+  const stremio = `http://127.0.0.1:${STREMIO_PORT}/`
+  if (
+    await answers(
+      fetcher,
+      stremio + 'settings',
+      (body) => typeof body === 'object' && body !== null,
+    )
+  )
+    // Stremio's service ships its own ffmpeg.
+    return { base: stremio, kind: 'stremio', remux: true }
+  return null
+}
+
+/** The torrent the server chose for a Casa without Real-Debrid. */
+export type LocalTorrent = {
+  infoHash: string
+  fileIdx: number | null
+  trackers: string[]
+}
+
+/** What the engine plays: a torrent, an HTTPS file it relays (the seam a
+ * Real-Debrid link goes through to have its bytes read: #1942, #1945, #1947,
+ * #1948), or an HTTPS file it remuxes to HLS in a session of its own, for a
+ * browser that cannot open the container or its audio (#1940). */
+export type LocalSource =
+  | { torrent: LocalTorrent }
+  | { url: string }
+  | { remux: string; session: string }
+
+/** The engine's HLS session of a remuxed file. */
+const hlsSession = (service: LocalService, session: string) =>
+  service.base + 'hlsv2/' + encodeURIComponent(session)
+
+/** The torrent in the engine was not playable: another may be. */
+export class TorrentUnavailable extends Error {}
+
+/** Opens the source in the engine and gives the URL the player reads. A
+ * torrent is created first, with the trackers that spare the DHT wait. */
+export async function openLocal(
+  service: LocalService,
+  source: LocalSource,
+  fetcher: Fetch = fetch,
+): Promise<string> {
+  if ('url' in source) {
+    if (service.kind !== 'motor') throw new TorrentUnavailable('relay')
+    return service.base + 'proxy/stream?d=' + encodeURIComponent(source.url)
+  }
+  if ('remux' in source) {
+    if (!service.remux) throw new TorrentUnavailable('remux')
+    return (
+      hlsSession(service, source.session) +
+      '/master.m3u8?mediaURL=' +
+      encodeURIComponent(source.remux)
+    )
+  }
+  const { infoHash, fileIdx, trackers } = source.torrent
+  const hash = infoHash.toLowerCase()
+  if (!/^[0-9a-f]{40}$/.test(hash)) throw new TorrentUnavailable('hash')
+  const response = await fetcher(service.base + hash + '/create', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      torrent: { infoHash: hash },
+      peerSearch: {
+        sources: [...trackers.map((t) => 'tracker:' + t), 'dht:' + hash],
+        min: 40,
+        max: 150,
+      },
+      guessFileIdx: fileIdx === null,
+    }),
+  }).catch(() => {
+    throw new TorrentUnavailable('create')
+  })
+  if (!response.ok) throw new TorrentUnavailable('create ' + response.status)
+  const stats = (await response.json()) as {
+    files?: unknown[]
+    guessedFileIdx?: number
+  }
+  const file = fileIdx ?? stats.guessedFileIdx ?? -1
+  if (!(file >= 0 && file < (stats.files?.length ?? 0)))
+    throw new TorrentUnavailable('no file ' + file)
+  return service.base + hash + '/' + file
+}
+
+/** Drops the torrent, so nothing keeps seeding once playback closes, or ends
+ * the remux session. (A closed tab cannot ask; the Motor drops a torrent a
+ * minute after its last reader.) */
+export function closeLocal(
+  service: LocalService,
+  source: LocalSource,
+  fetcher: Fetch = fetch,
+) {
+  if ('remux' in source) {
+    void fetcher(hlsSession(service, source.session), {
+      method: 'DELETE',
+      keepalive: true,
+    }).catch(() => undefined)
+    return
+  }
+  if (!('torrent' in source)) return
+  const hash = source.torrent.infoHash.toLowerCase()
+  void fetcher(service.base + hash + '/remove', { keepalive: true }).catch(
+    () => undefined,
+  )
+}
+
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
+
+const MOTOR_KEY = 'finder-motor'
+
+/** This browser found the Motor once: playing a Real-Debrid link, the site
+ * may ask it for thumbnails (#1948) without Chrome asking the person first. */
+export function rememberLocalService(
+  storage: Storage | undefined,
+  service: LocalService,
+) {
+  if (service.kind !== 'motor') return
+  try {
+    storage?.setItem(MOTOR_KEY, '1')
+  } catch {
+    // No storage: the Motor is asked again only for a torrent.
+  }
+}
+
+/** The Motor, when this browser found it before and it answers now; else
+ * null, without touching the loopback. */
+export async function knownLocalService(
+  storage: Storage | undefined,
+  fetcher: Fetch = fetch,
+): Promise<LocalService | null> {
+  let known = false
+  try {
+    known = storage?.getItem(MOTOR_KEY) === '1'
+  } catch {
+    known = false
+  }
+  if (!known) return null
+  const found = await findLocalService(fetcher)
+  return found?.kind === 'motor' ? found : null
+}
+
+/** A seek-bar thumbnail: the frame from `startTime` (s) on. */
+export type SeekThumbnail = { url: string; startTime: number }
+
+/** The frames the Motor has made so far of the file at `src` (what the
+ * player reads: the engine's torrent URL or a Real-Debrid link), in time
+ * order; `done` once no more are coming. Null where it makes none: Stremio's
+ * service, a Motor without ffmpeg, or one that stopped answering. */
+export async function seekThumbnails(
+  service: LocalService,
+  src: string,
+  duration: number,
+  fetcher: Fetch = fetch,
+): Promise<{ frames: SeekThumbnail[]; done: boolean } | null> {
+  if (service.kind !== 'motor') return null
+  const root = service.base + 'filmes/thumbnails'
+  const query = new URLSearchParams({ src, duration: String(duration) })
+  try {
+    const response = await fetcher(root + '?' + query.toString(), {
+      cache: 'no-store',
+    })
+    if (!response.ok) return null
+    const sheet = (await response.json()) as {
+      key: string
+      interval: number
+      ready: number[]
+      done: boolean
+    }
+    const frames = [...sheet.ready]
+      .sort((a, b) => a - b)
+      .map((i) => ({
+        url: `${root}/${sheet.key}/${i}.jpg`,
+        startTime: i * sheet.interval,
+      }))
+    return { frames, done: sheet.done }
+  } catch {
+    return null
+  }
+}
+
+/** The Impressão do áudio (#1947) the Motor read from the file at `src`:
+ * base64 of its points once `done`; null where it reads none (Stremio's
+ * service, a Motor without ffmpeg or older than #1947). */
+export async function audioFingerprint(
+  service: LocalService,
+  src: string,
+  fetcher: Fetch = fetch,
+): Promise<{ done: boolean; points?: string } | null> {
+  if (service.kind !== 'motor') return null
+  const query = new URLSearchParams({ src })
+  try {
+    const response = await fetcher(
+      service.base + 'filmes/fingerprint?' + query.toString(),
+      { cache: 'no-store' },
+    )
+    if (!response.ok) return null
+    const reading = (await response.json()) as {
+      done?: unknown
+      points?: unknown
+    }
+    return {
+      done: reading.done === true,
+      points: typeof reading.points === 'string' ? reading.points : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
+const REMUX_KEY = 'finder-motor-remux'
+
+/** Whether this browser last found a Motor that remuxes: then it asks the
+ * server to rank every container as playable from the first source on, so
+ * the numbering of the sources holds for the whole play. */
+export function rememberedRemux(storage: Storage | undefined) {
+  try {
+    return storage?.getItem(REMUX_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function rememberRemux(storage: Storage | undefined, on: boolean) {
+  try {
+    storage?.setItem(REMUX_KEY, on ? '1' : '0')
+  } catch {
+    // A storage that throws only costs the next play the MP4-first order.
+  }
+}
+
+export type Installer = { label: string; href: string }
+
+const download = (file: string) =>
+  `https://github.com/YgorPerez/filmes/releases/download/${MOTOR_RELEASE}/${file}`
+
+/** The installers for this computer, its own first. No macOS installer
+ * (map #1932); a phone or TV plays torrents in the app instead. */
+export function motorInstallers(agent = navigator.userAgent): Installer[] {
+  const windows = {
+    label: 'Baixar para Windows',
+    href: download('filmes-motor-windows-amd64.msi'),
+  }
+  const linux = [
+    {
+      label: 'Baixar para Linux',
+      href: download('filmes-motor-linux-amd64.tar.gz'),
+    },
+    {
+      label: 'Linux ARM',
+      href: download('filmes-motor-linux-arm64.tar.gz'),
+    },
+  ]
+  if (/Android|iPhone|iPad|CrOS|Macintosh|Mac OS X/i.test(agent)) return []
+  if (/Windows/i.test(agent)) return [windows]
+  if (/Linux|X11/i.test(agent)) return linux
+  return [windows, ...linux]
+}

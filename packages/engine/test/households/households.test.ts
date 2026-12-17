@@ -80,6 +80,10 @@ import {
   sessionTonight,
   audioProfileSet,
   DEFAULT_AUDIO_PROFILE,
+  childBirthYearSet,
+  childMayPlay,
+  tvSearch,
+  dismissPlayback,
 } from '../../src/index.ts'
 import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
@@ -976,6 +980,84 @@ test('Finder TV: even two guests can watch together, and only this TV can confir
   expect(await f.ok(sessionTonight(session))).toMatchObject({ film })
 })
 
+test('Finder TV: the home leads with a trailer where TMDB has one and lists the Lançamentos it can play', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+  const home = async (person: string) =>
+    (await f.ok(tvShelves(token, person), tmdb)).shelves
+  const [bruno, iara] = [await home('bruno'), await home('iara')]
+  const lead = (rows: typeof bruno) =>
+    rows.find((row) => row.slug === 'para-voce')?.films[0]
+  expect(lead(bruno)).toMatchObject({
+    id: 'tt9000104',
+    trailer: 'https://www.youtube.com/watch?v=hOrAsPtBr01',
+  })
+  expect(lead(iara)).not.toHaveProperty('trailer')
+  const releases = iara.find((row) => row.slug === 'lancamentos')
+  expect(releases?.films.map((film) => film.id)).toEqual([
+    'tt9000701',
+    'tt9000601',
+  ])
+  // The original title the Lançamentos page shows comes along (#1971).
+  expect(releases?.films.map((film) => film.originalTitle)).toEqual([
+    null,
+    'Small Miracles',
+  ])
+})
+
+// The films of the fixture a child of 12 may see: a rating at or under 12
+// in `classificacoes.csv`, ClassInd first (#1957). Fronteira (R), Barulho
+// (15), Explosão Final (16) and Ficha Completa (ClassInd 14) are out, and
+// so is every film with no rating.
+const UP_TO_12 = new Set(
+  'tt9000101 tt9000102 tt9000103 tt9000104 tt9000105 tt9000202 tt9000203 tt9000303 tt9000403 tt9000503'.split(
+    ' ',
+  ),
+)
+
+test('Finder: a child profile is "Infantil" and sees and plays only what her age allows, the youngest in a group', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  // Born in 2013: 12 on the fixture's day (#1116).
+  await asBruno(f, childBirthYearSet({ person: 'teo', birthYear: 2013 }))
+  const { profiles } = await f.ok(tvProfiles(token))
+  const child = { age: 12, maxRating: '12' }
+  expect(profiles.find((p) => p.person === 'teo')).toMatchObject({ child })
+  expect(profiles.find((p) => p.person === 'bruno')).not.toHaveProperty('child')
+  const { shelves, unfinished } = await f.ok(tvShelves(token, 'teo'))
+  const shown = [...unfinished, ...shelves.flatMap((row) => row.films)]
+  expect(shown.length).toBeGreaterThan(0)
+  for (const film of shown) expect(UP_TO_12).toContain(film.id)
+  const found = async (person: string) =>
+    (await f.ok(tvSearch(token, person, 'Fronteira'))).films.map((m) => m.id)
+  expect(await found('bruno')).toContain('tt9000401')
+  expect(await found('teo')).not.toContain('tt9000401')
+  const group = await f.ok(tvSession(token, ['bruno', 'teo']))
+  expect(group.films.length).toBeGreaterThan(0)
+  for (const film of group.films) expect(UP_TO_12).toContain(film.id)
+  // In the group's home, the chooser's rows and progress keep to Teo too.
+  const adult = await f.ok(tvShelves(token, 'bruno'))
+  const allOf = (rows: typeof adult) => [
+    ...rows.unfinished,
+    ...rows.shelves.flatMap((row) => row.films),
+  ]
+  expect(allOf(adult).some((film) => !UP_TO_12.has(film.id))).toBe(true)
+  const together = await f.ok(
+    tvShelves(token, 'bruno', undefined, ['bruno', 'teo']),
+  )
+  expect(allOf(together).length).toBeGreaterThan(0)
+  for (const film of allOf(together)) expect(UP_TO_12).toContain(film.id)
+  await refuses(f.run(tvShelves(token, 'bruno', undefined, ['bruno', 'vera'])))
+  const plays = (people: string[], film: string) =>
+    f.ok(childMayPlay(people, film))
+  expect(await plays(['bruno'], 'tt9000401')).toBe(true)
+  expect(await plays(['bruno', 'teo'], 'tt9000401')).toBe(false)
+  expect(await plays(['bruno', 'teo'], 'tt9000104')).toBe(true)
+  // A younger child narrows the group: at 9 she keeps to L.
+  await asBruno(f, childBirthYearSet({ person: 'iara', birthYear: 2016 }))
+  expect(await plays(['teo', 'iara'], 'tt9000104')).toBe(false)
+  expect(await plays(['teo', 'iara'], 'tt9000101')).toBe(true)
+})
+
 async function viewingFixture(f: Fixture) {
   const { deviceToken: token } = await asBruno(f, pairTv(CASA))
   const film = 'tt9000301'
@@ -1057,6 +1139,45 @@ test('playback position follows the group and rejects replay after completion', 
   expect(await position()).toBeNull()
   expect((await f.ok(tvShelves(tv, 'iara'))).unfinished).toHaveLength(1)
   expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
+})
+
+test('Continuar assistindo keeps the length she played, Remover hides a title until she plays it again, and a series comes from her episodes', async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const length = 5_400_000
+  const play = (position: number, revision: number, duration?: number) =>
+    tvPosition(
+      token,
+      ['iara'],
+      film,
+      position,
+      [revision],
+      '',
+      'iara',
+      duration,
+    )
+  const unfinished = async () =>
+    (await f.ok(tvShelves(token, 'iara'))).unfinished
+  await refuses(f.run(play(1000, 0, 0)))
+  await f.ok(play(2_400_000, 0, length))
+  expect(await unfinished()).toMatchObject([
+    { id: film, position: 2_400_000, lengthMs: length },
+  ])
+  await f.ok(dismissPlayback(token, 'iara', film))
+  expect((await unfinished()).find((t) => t.id === film)).toMatchObject({
+    dismissed: true,
+  })
+  await f.ok(play(2_500_000, 1, length))
+  expect(
+    (await unfinished()).find((t) => t.id === film)?.dismissed,
+  ).toBeUndefined()
+  await f.ok(
+    markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
+  )
+  expect((await unfinished()).find((t) => t.id === VILA)).toMatchObject({
+    episode: { code: 'T1E2' },
+  })
+  await f.ok(dismissPlayback(token, 'iara', VILA))
+  expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
 })
 
 test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {

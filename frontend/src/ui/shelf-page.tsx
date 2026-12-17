@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
 import { FilmCard } from './home'
 import { AppLink } from './ds/button'
@@ -7,14 +9,15 @@ import {
   RELEASE_MINIMUMS,
   releasesHref,
   type ReleasesSearch,
-  RELEASES_PATH,
   tmdbFilmUrl,
 } from '#/content/paths'
 import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
-import { Poster, PosterCard, PosterCardSkeleton } from './ds/poster'
+import { cardLabel } from '@filmes/finder/home'
+import { FinderCard } from './ds/finder-home'
+import { PosterCard, PosterCardSkeleton } from './ds/poster'
 import { SkeletonText } from './ds/skeleton'
 import { type MorePages, SocialPage } from './feed'
 import { SHELF_PAGE } from './session-actions'
@@ -142,6 +145,8 @@ export function UnknownShelf() {
 }
 
 const RELEASES = {
+  search: 'Buscar pelo título em português ou original',
+  noMatch: 'Nenhum lançamento encontrado. Tente outro título.',
   title: 'Lançamentos',
   lead: 'Nos cinemas do Brasil e estreando nos próximos três meses.',
   sections: { now: 'Nos cinemas', coming: 'Chegando' },
@@ -153,6 +158,7 @@ const RELEASES = {
   sort: {
     label: 'Ordenar',
     by: (order: string) => `Ordenar: ${order}`,
+    popularidade: 'Popularidade',
     data: 'Data',
     nota: 'Nota prevista',
   },
@@ -289,7 +295,7 @@ function ReleasesFilters({
     current: search.visto === value,
     next: withValue(search, 'visto', value),
   }))
-  const order = search.ordem === 'nota' ? 'nota' : 'data'
+  const order = search.ordem ?? 'popularidade'
   return (
     <div className="relative flex flex-wrap items-start gap-2 py-2">
       <QuickMenu
@@ -356,14 +362,14 @@ function ReleasesFilters({
         name={RELEASES.sort.label}
         single
         words={RELEASES.sort.by(RELEASES.sort[order])}
-        choices={(['data', 'nota'] as const).map((value) => ({
+        choices={(['popularidade', 'data', 'nota'] as const).map((value) => ({
           key: value,
           label: RELEASES.sort[value],
           on: value === order,
           next: withValue(
             search,
             'ordem',
-            value === 'nota' ? ('nota' as const) : undefined,
+            value === 'popularidade' ? undefined : value,
           ),
         }))}
         go={go}
@@ -374,10 +380,11 @@ function ReleasesFilters({
 }
 
 // The Lançamentos page (#641): what is in Brazil's cinemas (released on Today or before) and what is coming, each one
-// grid of posters in the order of the dates, the oldest first (#931: the cinemas' weeks ran backwards while the
-// coming ones ran forwards, and a week of one film was a row of one poster in the wide column). Each card says its
-// date where the year goes. By Nota prevista (`?ordem=nota`), each section keeps the engine's order. A film the
-// Catálogo has leads to its page (#472) and carries the Dono's Nota prevista in the aisle light; one it does not is a
+// grid of posters in the engine's order: TMDB's popularity, the most popular first (#1971; before, the oldest date
+// first, and a film opening today was the last of 132 posters). `?ordem=data` is the dates' order (#931) and
+// `?ordem=nota` the Nota prevista's. Each card says its date where the year goes, the Brazilian one for the most
+// popular, and the original title under the title when it differs, and the search matches either title.
+// A film the Catálogo has leads to its page (#472) and carries the Dono's Nota prevista in the aisle light; one it does not is a
 // card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
 // sections, the filter row of #1543 with the order in its Ordenar button; a line says how many films outside the
 // Catálogo a filter about her left out.
@@ -401,6 +408,7 @@ function ReleaseItem({
     <PosterCard
       film={{
         title: item.title,
+        originalTitle: item.originalTitle,
         posterUrl: item.poster,
         predicted: item.predicted,
         confidence: item.confidence,
@@ -469,6 +477,48 @@ function ReleaseSection({
 const filtered = (search: ReleasesSearch) =>
   Object.keys(search).some((key) => key !== 'ordem')
 
+const titleKey = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+
+function matchesTitle(item: Release, key: string) {
+  return (
+    titleKey(item.title).includes(key) ||
+    titleKey(item.originalTitle ?? '').includes(key)
+  )
+}
+
+function ReleaseResults({
+  page,
+  query,
+}: {
+  page: ReleasesPage
+  query: string
+}) {
+  const key = titleKey(query)
+  const matches = key
+    ? page.items.filter((item) => matchesTitle(item, key))
+    : page.items
+  if (key && !matches.length)
+    return (
+      <p role="status" className="text-body-m text-fg-2">
+        {RELEASES.noMatch}
+      </p>
+    )
+  const year = Number(page.today.slice(0, 4))
+  const now = matches.filter((item) => item.date <= page.today)
+  const coming = matches.filter((item) => item.date > page.today)
+  return (
+    <>
+      {(!key || now.length > 0) && (
+        <ReleaseSection section="now" items={now} year={year} />
+      )}
+      {(!key || coming.length > 0) && (
+        <ReleaseSection section="coming" items={coming} year={year} />
+      )}
+    </>
+  )
+}
+
 function ReleasesBody({
   page,
   search,
@@ -478,6 +528,7 @@ function ReleasesBody({
   search: ReleasesSearch
   go?: (next: ReleasesSearch) => void
 }) {
+  const [query, setQuery] = useState('')
   if (page.items.length === 0 && page.warnings.length > 0)
     return (
       <div role="alert">
@@ -486,11 +537,15 @@ function ReleasesBody({
         </EmptyState>
       </div>
     )
-  const year = Number(page.today.slice(0, 4))
-  const now = page.items.filter((item) => item.date <= page.today)
-  const coming = page.items.filter((item) => item.date > page.today)
   return (
     <>
+      <TextField
+        type="search"
+        label={RELEASES.search}
+        icon="search"
+        value={query}
+        onChange={(event) => setQuery(event.currentTarget.value)}
+      />
       <ReleasesFilters page={page} search={search} go={go} />
       {page.outside !== undefined && page.outside > 0 && (
         <p role="status" className="text-caption text-fg-2">
@@ -500,10 +555,7 @@ function ReleasesBody({
       {page.items.length === 0 && filtered(search) ? (
         <FilteredEmpty search={search} go={go} />
       ) : (
-        <>
-          <ReleaseSection section="now" items={now} year={year} />
-          <ReleaseSection section="coming" items={coming} year={year} />
-        </>
+        <ReleaseResults page={page} query={query} />
       )}
     </>
   )
@@ -523,11 +575,9 @@ function FilteredEmpty({
       title={RELEASES.filteredEmpty}
       action={
         <AppLink
-          href={
-            search.ordem === undefined
-              ? RELEASES_PATH
-              : `${RELEASES_PATH}?ordem=nota`
-          }
+          href={releasesHref(
+            search.ordem === undefined ? {} : { ordem: search.ordem },
+          )}
           onClick={
             go &&
             ((event) => {
@@ -587,11 +637,9 @@ export function ProfileFilm({ item }: { item: Film }) {
   return (
     <>
       <div className="flex gap-4">
-        <Poster
-          src={item.poster}
-          title={item.title}
-          className="w-1/3 max-w-56"
-        />
+        <div className="w-1/3 max-w-56">
+          <FinderCard film={item} priority caption={false} />
+        </div>
         <FilmIdentity
           heading="h1"
           film={{
@@ -626,15 +674,8 @@ export function ProfileShelf({
       )}
       card={(f, priority) =>
         href ? (
-          <a
-            data-reload
-            href={href(f.id)}
-            aria-label={f.title + (f.year ? ' (' + f.year + ')' : '')}
-          >
-            <PosterCard
-              film={{ ...f, posterUrl: f.poster }}
-              priority={priority}
-            />
+          <a data-reload href={href(f.id)} aria-label={cardLabel(f)}>
+            <FinderCard film={f} priority={priority} />
           </a>
         ) : (
           <FilmCard

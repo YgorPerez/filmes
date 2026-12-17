@@ -1,8 +1,9 @@
+import { cardInfo, withProgress } from './home'
 import {
   Catalog,
   Brand,
   Navigation,
-  Artwork,
+  TitleCard,
   heading,
   body,
   codeStyle,
@@ -64,6 +65,7 @@ import {
   type Episode,
   type Season,
   type Download,
+  type Home,
   phoneAction,
   type PhonePlayback,
   type Profile,
@@ -77,6 +79,8 @@ import {
   type readHandoff,
 } from './handoff'
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
+import { theme } from './theme'
+import { QualitySettings, SettingsMenu } from './settings-screens'
 
 const device: {
   origin: string
@@ -151,6 +155,27 @@ function DeviceName({
     </>
   )
 }
+/** This device's maximum quality, kept by Android (#1952). */
+function DeviceQuality() {
+  const [value, setValue] = useState<number>()
+  const [failed, fail] = useState(false)
+  useEffect(() => {
+    request('qualidade').then(
+      (read: { maxResolution: number }) => setValue(read.maxResolution),
+      () => fail(true),
+    )
+  }, [])
+  if (failed) return <Text style={body}>Não foi possível ler a qualidade.</Text>
+  return (
+    <QualitySettings
+      value={value}
+      choose={(maxResolution) => {
+        setValue(maxResolution)
+        request('qualidade', { maxResolution }).catch(() => fail(true))
+      }}
+    />
+  )
+}
 type Search = {
   filters?: Filters
   results?: Discovery
@@ -159,9 +184,15 @@ type Search = {
   films?: readonly Film[]
   status?: 'pending' | 'failed' | 'short'
 }
+type ProfilesHome = Extract<Home, { kind: 'profiles' }>
+type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
+/** The avatar menu (#1952); from the shelves it goes back to them. */
+type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
 type Screen =
   | { kind: 'start'; shelves?: boolean }
-  | { kind: 'accounts'; id: string; profiles: Profile[] }
+  | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
+  | Menu
+  | { kind: 'device'; home: ProfilesHome; menu: Menu }
   | { kind: 'administration'; id: string; code: string; personal?: string }
   | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean }
   | Awaited<ReturnType<typeof client.startPhone>>
@@ -194,7 +225,7 @@ function SearchField({ field }: { field: TitleSearchField }) {
       onBlur={() => setEditing(false)}
       accessibilityLabel={field.label}
       placeholder={field.placeholder}
-      placeholderTextColor="#d8ccd0"
+      placeholderTextColor={theme.color.fg2}
       maxLength={120}
       returnKeyType="search"
       value={field.value}
@@ -205,7 +236,7 @@ function SearchField({ field }: { field: TitleSearchField }) {
         padding: 12,
         minHeight: 52,
         borderRadius: 12,
-        borderColor: '#88747f',
+        borderColor: theme.color.lineStrong,
         borderWidth: 1,
         backgroundColor: surface,
       }}
@@ -349,7 +380,7 @@ function PhoneRemote({
                       borderRadius: 12,
                     }}
                     accessibilityLabel="Buscar filme ou episódio"
-                    placeholderTextColor="#d8ccd0"
+                    placeholderTextColor={theme.color.fg2}
                     placeholder="Buscar filme ou episódio"
                     value={query}
                     onChangeText={update}
@@ -402,7 +433,7 @@ function ShowEpisodes({
     }
   }, [person, show, seasons])
   if (seasons === undefined)
-    return <View style={{ height: 90, backgroundColor: '#2c1f28' }} />
+    return <View style={{ height: 90, backgroundColor: theme.color.sunken }} />
   if (seasons === null)
     return (
       <Choice
@@ -436,7 +467,12 @@ function ShowEpisodes({
         {profiles.map((profile) => {
           const selected = attendees.includes(profile.person)
           const name = (
-            <Text style={{ ...label, color: selected ? '#ffcb6b' : 'white' }}>
+            <Text
+              style={{
+                ...label,
+                color: selected ? theme.color.brandInk : theme.color.fg,
+              }}
+            >
               {selected ? '✓ ' : ''}
               {profile.name}
             </Text>
@@ -475,7 +511,10 @@ function ShowEpisodes({
               <Text
                 style={{
                   ...label,
-                  color: chosen.number === number ? '#ffcb6b' : 'white',
+                  color:
+                    chosen.number === number
+                      ? theme.color.brandInk
+                      : theme.color.fg,
                 }}
               >
                 {chosen.number === number ? 'Temporada atual · ' : 'Temporada '}
@@ -493,7 +532,12 @@ function ShowEpisodes({
         row={(item, selected, select) => (
           <View key={item.episode} style={{ gap: 6, paddingLeft: 16 }}>
             <Choice selected={selected} onPress={select}>
-              <Text style={{ ...label, color: selected ? '#ffcb6b' : 'white' }}>
+              <Text
+                style={{
+                  ...label,
+                  color: selected ? theme.color.brandInk : theme.color.fg,
+                }}
+              >
                 {item.code} · {item.title}
               </Text>
             </Choice>
@@ -696,6 +740,35 @@ function Finder() {
   function downloads() {
     void open(client.downloads)
   }
+  function settings(back?: ShelfScreen) {
+    void open(async () => {
+      const next = await home()
+      return next.kind === 'profiles'
+        ? { kind: 'menu', home: next, back }
+        : next
+    })
+  }
+  function administer(id: string, personal?: string) {
+    void open(async () => ({
+      kind: 'administration',
+      id,
+      personal,
+      code: (
+        await request('administrar', {
+          action: 'start',
+          ...(personal && { personal }),
+        })
+      ).code,
+    }))
+  }
+  function profileSettings(menu: Menu) {
+    const { id, profiles } = menu.home
+    if (!id) return
+    const own = menu.back?.chooser.person
+    if (own && profiles.some((p) => p.person === own))
+      return administer(id, own)
+    setScreen({ kind: 'accounts', id, profiles, menu })
+  }
   const leaveAdministration = useCallback(() => {
     void request('administrar', { action: 'exit' }).catch(() => {})
     void open(home)
@@ -705,8 +778,14 @@ function Finder() {
       void open(home)
       return true
     }
-    if (screen.kind === 'accounts') {
-      void open(home)
+    if (screen.kind === 'accounts' || screen.kind === 'menu') {
+      const previous = screen.kind === 'menu' ? screen.back : screen.menu
+      if (previous) setScreen(previous)
+      else void open(home)
+      return true
+    }
+    if (screen.kind === 'device') {
+      setScreen(screen.menu)
       return true
     }
     if (screen.kind === 'pair') {
@@ -1007,29 +1086,17 @@ function Finder() {
         return (
           <>
             <Text accessibilityRole="header" style={heading}>
-              Minha Conta
+              Perfil
             </Text>
             <Text style={body}>
-              Escolha seu perfil para definir quem pode ver seu histórico. Só
-              você pode autorizar essa mudança.
+              Escolha seu perfil para mudar áudio, legendas, PIN e quem vê seu
+              histórico. Só você pode autorizar essas mudanças.
             </Text>
             {screen.profiles.map(({ person, name }, index) => (
               <Choice
                 key={person}
                 preferred={index === 0}
-                onPress={() =>
-                  void open(async () => ({
-                    kind: 'administration',
-                    id: screen.id,
-                    personal: person,
-                    code: (
-                      await request('administrar', {
-                        action: 'start',
-                        personal: person,
-                      })
-                    ).code,
-                  }))
-                }
+                onPress={() => administer(screen.id, person)}
               >
                 <Text style={label}>
                   {name} · @{person}
@@ -1057,7 +1124,6 @@ function Finder() {
           />
         )
       case 'profiles': {
-        const url = screen.membershipUrl
         return (
           <>
             {target && (
@@ -1074,8 +1140,13 @@ function Finder() {
               unlock={client.unlock}
               television={device.television}
               profiles={screen.profiles}
+              last={screen.last}
+              reveal={() => scroll.current?.scrollToEnd()}
               choose={(viewers, chooser) =>
                 void open(async (isCurrent) => {
+                  void client
+                    .remember(screen.household, viewers, chooser)
+                    .catch(() => undefined)
                   setHousehold(screen.household)
                   setSelected(undefined)
                   if (target) {
@@ -1096,7 +1167,10 @@ function Finder() {
                   const shelf =
                     viewers.length === 1
                       ? await client.shelf(viewers[0].person)
-                      : await client.group(viewers.map((v) => v.person))
+                      : await groupHome(
+                          viewers.map((v) => v.person),
+                          chooser.person,
+                        )
                   return {
                     kind: 'shelf',
                     shelf: shelf ?? {
@@ -1112,84 +1186,73 @@ function Finder() {
               }
             />
             {screen.id && (
-              <Text
-                accessibilityRole="header"
-                style={{ ...label, marginTop: 12 }}
-              >
-                Conta e Casa
-              </Text>
-            )}
-            {screen.id && (
               <Choice
-                onPress={() =>
-                  void open(async () => ({
-                    kind: 'administration',
-                    id: screen.id ?? '',
-                    code: (await request('administrar', { action: 'start' }))
-                      .code,
-                  }))
-                }
-              >
-                <Text style={label}>Administrar a Casa neste aparelho</Text>
-              </Choice>
-            )}
-            {screen.id && (
-              <Choice
+                quiet
                 onPress={() =>
                   setScreen({
                     kind: 'accounts',
-                    profiles: screen.profiles,
                     id: screen.id ?? '',
+                    profiles: screen.profiles,
                   })
                 }
               >
-                <Text style={label}>Minha Conta · Perfil e Histórico</Text>
+                <Text style={label}>Gerenciar perfis</Text>
               </Choice>
             )}
-            {!device.television &&
-              [
-                ['Mais opções da Conta', '/meu-gosto/conta'],
-                ['PIN do perfil', '/meu-gosto/audio#pin'],
-              ].map(([title, path]) => (
-                <Choice
-                  key={path}
-                  onPress={() =>
-                    void Linking.openURL(
-                      device.origin +
-                        '/entrar?voltar=' +
-                        encodeURIComponent(path),
-                    ).catch(() =>
-                      Alert.alert('Não foi possível abrir o navegador.'),
-                    )
-                  }
-                >
-                  <Text style={label}>{title} · abrir no navegador</Text>
-                </Choice>
-              ))}
-            {url && !device.television && (
-              <Choice
-                onPress={() =>
-                  void Linking.openURL(url).catch(() =>
-                    Alert.alert('Não foi possível abrir o navegador.'),
-                  )
-                }
-              >
-                <Text style={label}>Gerenciar a Casa com minha Conta</Text>
-                <Text style={{ color: '#d8ccd0' }}>
-                  Abre no navegador. Só um Dono pode alterar a Casa.
-                </Text>
-              </Choice>
-            )}
-            {screen.id && (
+            {!screen.id && signOut()}
+          </>
+        )
+      }
+      case 'menu':
+        return (
+          <SettingsMenu
+            name={screen.back?.chooser.name}
+            profile={() => profileSettings(screen)}
+            device={() =>
+              setScreen({ kind: 'device', home: screen.home, menu: screen })
+            }
+          >
+            {screen.back && button('Trocar de perfil', () => void open(home))}
+            <Choice quiet onPress={back}>
+              <Text style={label}>Voltar</Text>
+            </Choice>
+          </SettingsMenu>
+        )
+      case 'device': {
+        const { id, deviceName } = screen.home
+        return (
+          <>
+            <Text accessibilityRole="header" style={heading}>
+              Conta e aparelho
+            </Text>
+            {id && (
               <DeviceName
-                key={screen.id}
-                id={screen.id}
-                name={screen.deviceName}
-                refresh={() => void open(home)}
+                key={id}
+                id={id}
+                name={deviceName}
+                refresh={() => settings(screen.menu.back)}
               />
             )}
+            <DeviceQuality />
             {!device.television && button('Downloads', downloads)}
+            {id && (
+              <>
+                <Text accessibilityRole="header" style={label}>
+                  Casa
+                </Text>
+                <Text style={body}>
+                  Pessoas, serviços, aparelhos e o serviço de debrid. Um Dono da
+                  Casa autoriza com a Conta dele.
+                </Text>
+                {button('Administrar a Casa neste aparelho', () =>
+                  administer(id),
+                )}
+              </>
+            )}
             {signOut()}
+            <Choice quiet onPress={back}>
+              <Text style={label}>Voltar</Text>
+            </Choice>
           </>
         )
       }
@@ -1240,6 +1303,7 @@ function Finder() {
           id?: string,
           episode?: Episode,
           participants = attendees,
+          viewing = film,
         ) => {
           const selected = playbackChooser(
             participants,
@@ -1255,9 +1319,11 @@ function Finder() {
               chooser: selected.person,
               playbackProfile: selected.playbackProfile,
               film: id,
-              title: film?.id === id ? film?.title : undefined,
+              title: viewing?.id === id ? viewing?.title : undefined,
               details:
-                film && film.id === id ? playbackDetails(film) : undefined,
+                viewing && viewing.id === id
+                  ? playbackDetails(viewing)
+                  : undefined,
               resolution:
                 playback &&
                 playback.person === selected.person &&
@@ -1290,18 +1356,20 @@ function Finder() {
                 </Choice>
               )}
               <View style={{ flexDirection: 'row', gap: 16 }}>
-                {(film.poster || device.television) && (
-                  <View
-                    style={{
-                      width: Math.min(
-                        220,
-                        width * (device.television ? 0.24 : 0.28),
-                      ),
-                    }}
-                  >
-                    <Artwork film={film} />
-                  </View>
-                )}
+                <View
+                  style={{
+                    width: Math.min(
+                      220,
+                      width * (device.television ? 0.24 : 0.28),
+                    ),
+                  }}
+                >
+                  <TitleCard
+                    film={withProgress(film, shelf.unfinished ?? [])}
+                    tv={device.television}
+                    caption={false}
+                  />
+                </View>
                 <FilmIdentity
                   heading="h1"
                   film={{
@@ -1369,6 +1437,34 @@ function Finder() {
                   )}
                 </FilmIdentity>
               </View>
+              {resume && cardInfo(resume).continuing && (
+                <Choice
+                  onPress={() => {
+                    request('remover', {
+                      person: chooser.person,
+                      film: film.id,
+                    }).then(
+                      () =>
+                        setScreen({
+                          ...screen,
+                          film: undefined,
+                          shelf: {
+                            ...shelf,
+                            unfinished: shelf.unfinished?.map((p) =>
+                              p.id === film.id ? { ...p, dismissed: true } : p,
+                            ),
+                          },
+                        }),
+                      () =>
+                        Alert.alert(
+                          'Não foi possível remover. Tente novamente.',
+                        ),
+                    )
+                  }}
+                >
+                  <Text style={label}>Remover de Continuar assistindo</Text>
+                </Choice>
+              )}
               {film.kind === 'show' && (
                 <ShowEpisodes
                   show={film.id}
@@ -1462,6 +1558,14 @@ function Finder() {
         if (!search)
           return (
             <Catalog
+              resume={(item) =>
+                view(
+                  item.id,
+                  shelf.unfinished?.find((f) => f.id === item.id)?.episode,
+                  attendees,
+                  item,
+                )
+              }
               shelf={shelf}
               selected={selected}
               tv={device.television}
@@ -1481,7 +1585,11 @@ function Finder() {
                       },
                     ]
                   : []),
-                { name: 'Perfis e Conta', icon: 'you', go: back },
+                {
+                  name: screen.chooser.name,
+                  icon: 'you',
+                  go: () => settings(screen),
+                },
               ]}
             />
           )
@@ -1559,7 +1667,9 @@ function Finder() {
               </TitleSearch>
             )}
             {search.status === 'pending' && (
-              <View style={{ height: 90, backgroundColor: '#2c1f28' }} />
+              <View
+                style={{ height: 90, backgroundColor: theme.color.sunken }}
+              />
             )}
             {search.status === 'short' && (
               <Text style={label}>
@@ -1589,20 +1699,10 @@ function Finder() {
                     setScreen({ ...screen, film: item })
                   }}
                 >
-                  <Artwork film={item} />
-                  <Text numberOfLines={2} style={label}>
-                    {item.title}
-                  </Text>
-                  {(search || item.kind === 'show' || item.year != null) && (
-                    <Text style={{ color: '#d8ccd0' }}>
-                      {(search || item.kind === 'show') &&
-                        (item.kind === 'show' ? 'Série' : 'Filme')}
-                      {(search || item.kind === 'show') &&
-                        item.year != null &&
-                        ' · '}
-                      {item.year}
-                    </Text>
-                  )}
+                  <TitleCard
+                    film={withProgress(item, shelf.unfinished ?? [])}
+                    tv={device.television}
+                  />
                 </Choice>
               )}
             />
@@ -1680,7 +1780,7 @@ function Finder() {
           {!phone && <Brand />}
           <View key={page} style={{ gap: 16 }}>
             {content()}
-            {['profiles', 'login', 'pair', 'error'].includes(screen.kind) && (
+            {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
               <Choice quiet onPress={() => device.updates(true)}>
                 <Text style={body}>Versões e atualizações</Text>
               </Choice>
@@ -1714,13 +1814,34 @@ function Finder() {
               },
             },
             { name: 'Downloads', icon: 'download', go: downloads },
-            { name: 'Perfil', icon: 'you', go: () => void open(home) },
+            {
+              name: screen.chooser.name,
+              icon: 'you',
+              go: () => settings(screen),
+            },
           ]}
         />
       )}
     </View>
   )
 }
+/** A group's home (#1953): its recommendation is Para você, and the other
+ * rows and the progress are the chooser's, within the youngest child's
+ * limit (#1957). */
+async function groupHome(attendees: string[], chooser: string) {
+  const [group, own] = await Promise.all([
+    client.group(attendees),
+    client.shelf(chooser, attendees).catch(() => null),
+  ])
+  if (!own) return group
+  return {
+    ...own,
+    title: group.title,
+    films: group.films,
+    home: { shelves: own.home?.shelves ?? [], group: group.films },
+  }
+}
+
 function playbackDetails({
   id,
   title,
@@ -1729,8 +1850,18 @@ function playbackDetails({
   genres,
   runtimeMinutes,
   imdbRating,
+  backdrop,
 }: Film) {
-  return { id, title, year, synopsis, genres, runtimeMinutes, imdbRating }
+  return {
+    id,
+    title,
+    year,
+    synopsis,
+    genres,
+    runtimeMinutes,
+    imdbRating,
+    backdrop,
+  }
 }
 
 AppRegistry.registerComponent('Finder', () => Finder)
@@ -1881,10 +2012,13 @@ function FiltersPanel({
                   state === 'exclude'
                     ? {
                         ...label,
-                        color: '#2c1f28',
+                        color: theme.color.onExcluded,
                         textDecorationLine: 'line-through',
                       }
-                    : { ...label, color: on ? '#ffcb6b' : 'white' }
+                    : {
+                        ...label,
+                        color: on ? theme.color.brandInk : theme.color.fg,
+                      }
                 }
               >
                 {state === 'exclude' ? '⊘ ' : on ? '✓ ' : ''}
