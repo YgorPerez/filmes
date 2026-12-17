@@ -111,6 +111,7 @@ import {
   keepOnOpen,
   type KeptSheet,
 } from './came-from'
+import { useVisitorSignIn } from './visitor-sign-in'
 import { type FilmViewData, filmViewQuery, answerOf } from './my-taste-queries'
 import { hasMore, shelfOf } from '#/content/gallery-search'
 import { initialsOf } from './social-queries'
@@ -2896,6 +2897,8 @@ function SheetContent({
   state: FilmSheetState
   after: After
 }) {
+  // Over an open page a visitor reads (#2061): Entrar where her part would be.
+  const visitor = useVisitorSignIn() !== null
   if (state.status === 'loading') return <FilmViewSkeleton />
   const page = state.status === 'ready' ? state.data.page : null
   if (page === null || page === 'unknown' || state.status !== 'ready')
@@ -2907,6 +2910,7 @@ function SheetContent({
       providers={state.data.providers}
       social={state.data.social}
       heading="h2"
+      visitor={visitor}
       {...after}
     />
   )

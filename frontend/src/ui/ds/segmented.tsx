@@ -171,6 +171,14 @@ const TABS: readonly { id: Tab; label: string; icon: IconName }[] = [
   { id: 'you', label: 'Você', icon: 'you' },
 ]
 
+/** The bar alone says which tab is current. A tab inside a layout the
+ * navigation leaves (Hoje's, on the way to an open page, #2061) keeps the
+ * router's old address until the new page arrives, and the router marks
+ * its link current against it; this takes that mark off. */
+const notCurrent = (link: HTMLAnchorElement | null) => {
+  link?.removeAttribute('aria-current')
+}
+
 export function TabBar({
   current,
   hrefs,
@@ -201,6 +209,7 @@ export function TabBar({
                   href={hrefs[tab.id]}
                   data-tab={tab.id}
                   aria-current={here ? 'page' : undefined}
+                  ref={here ? undefined : notCurrent}
                   className={cx(
                     'relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-tab-label no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
                     'min-[900px]:min-h-11 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:rounded-sm min-[900px]:px-3 min-[900px]:text-control-m',

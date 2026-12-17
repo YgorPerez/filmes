@@ -35,7 +35,7 @@ const NOT_FOUND = 'Página não encontrada'
 
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/': 'Hoje',
-  '/_owner/explorar': 'Explorar',
+  '/explorar': 'Explorar',
   '/_owner/amigos': 'Amigos',
   '/_owner/voce': 'Você',
   '/_owner/dica': 'Me dá uma dica',

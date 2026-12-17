@@ -3,7 +3,7 @@ import { gallerySearch } from '#/content/gallery-search'
 
 // The Catálogo search is Explorar's box (#1478): an old `/buscar?q=` link
 // opens Explorar with its text.
-export const Route = createFileRoute('/_owner/buscar')({
+export const Route = createFileRoute('/buscar')({
   validateSearch: (search) => {
     const { q } = gallerySearch({ q: search.q })
     return q === undefined ? {} : { q }

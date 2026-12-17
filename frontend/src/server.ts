@@ -15,6 +15,7 @@ import {
 } from '#/platform/server-env'
 import { previewForBot } from '#/platform/preview-bot'
 import { handleTraktRequest } from '#/platform/imports'
+import { openPageResponse } from '#/platform/open-page'
 
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.
@@ -45,7 +46,8 @@ void ready.then(() => appUnseenSends().start())
 // (`platform/server-env.ts`, #516) and the engine its calls' times,
 // which go back as `Server-Timing` (`platform/server-env.ts`, #888). A
 // link-preview bot sent to `/entrar` gets the default preview instead
-// (`platform/preview-bot.ts`, #2058).
+// (`platform/preview-bot.ts`, #2058), and an open page a visitor got may be
+// kept for 10 minutes (`platform/open-page.ts`, #2061).
 export default createServerEntry({
   fetch: withRequestLog(
     async (
@@ -65,7 +67,7 @@ export default createServerEntry({
               (await handleAuthRequest(request)) ??
                 (await handleTraktRequest(request)) ??
                 (await handleMcpRequest(request)) ??
-                (await handler.fetch(request, ...rest)),
+                openPageResponse(await handler.fetch(request, ...rest)),
               serverEnv().APP_ORIGIN,
             ),
             requestTimings(),

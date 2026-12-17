@@ -134,3 +134,8 @@ export const CHOICE_PILL = formButtonClass({
   variant: 'option',
   className: `rounded-pill gap-sm ${PRESSED_PILL} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`,
 })
+
+/** One icon slot of a card's row (#1368): 44px tall, 38px wide, so three
+ * fit a phone's column of the grid on one line. */
+export const POSTER_SLOT =
+  'inline-flex h-11 w-9.5 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink'
