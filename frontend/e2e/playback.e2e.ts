@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
   createHousehold,
   editSessionAttendees,
@@ -297,18 +297,14 @@ test('the player says the real step while loading, fades its controls after 3 s 
   await snap(page, info, 'paused', video.locator('..'))
 })
 
-test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
-  page,
-}, info) => {
-  await loginAsBruno(page)
-  await page.goto('/filme/tt9000101')
-  const start = page.getByRole('button', {
-    name: /Assistir filme|Continuar de/,
-  })
-  await reactHydrated(start)
-  const video = await startFilm(page, start)
-  await video.evaluate((v: HTMLVideoElement) => v.pause())
-  const row = page.getByRole('group', { name: 'Controles' })
+/** The bar (#2043): the title in the middle, Áudio e legendas, Velocidade,
+ * Opções and Tela cheia on the right, Detalhes up top. */
+async function expectBar(
+  page: Page,
+  info: TestInfo,
+  row: Locator,
+  video: Locator,
+) {
   await expect(row.getByText('O Farol de Areia')).toBeVisible()
   const right = ['Áudio e legendas', 'Velocidade', 'Opções', 'Tela cheia']
   const names = await row
@@ -325,7 +321,16 @@ test('the bar puts the title in the middle and Opções opens a menu whose rows 
     page.getByRole('button', { name: 'Detalhes', exact: true }),
   ).toBeVisible()
   await snap(page, info, 'bar', video.locator('..'))
+}
 
+/** Opções (#2043): two taps to Velocidade, its value on the row, back to the
+ * same row, and the keyboard down the menu, into a list and back. */
+async function walkOptions(
+  page: Page,
+  info: TestInfo,
+  row: Locator,
+  video: Locator,
+) {
   // Two taps to Velocidade, its value on the row, back to the same row.
   const opener = row.getByRole('button', { name: 'Opções' })
   await opener.click()
@@ -367,6 +372,24 @@ test('the bar puts the title in the middle and Opções opens a menu whose rows 
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(opener).toBeFocused()
+  return { opener, menu, speeds }
+}
+
+test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const row = page.getByRole('group', { name: 'Controles' })
+  await expectBar(page, info, row, video)
+
+  const { opener, menu, speeds } = await walkOptions(page, info, row, video)
 
   // The bar's Velocidade is the same list in one tap.
   await row.getByRole('button', { name: 'Velocidade' }).click()
