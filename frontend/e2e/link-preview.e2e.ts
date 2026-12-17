@@ -70,3 +70,36 @@ for (const path of ['/entrar', '/filme/tt9000101'])
     expect(jpegSize(jpeg)).toEqual({ width: 1200, height: 630 })
     expect(jpeg.length).toBeLessThan(300_000)
   })
+
+// The name page (#1996): Rita Lobo (Q9001902) acts in the fixture's films. What its card draws is the platform
+// test's (`src/platform/name-card.test.ts`) and the stories'.
+test('a bot sees the name card on a name page', async ({
+  request,
+  baseURL,
+}) => {
+  const page = await request.get('/nome/Q9001902', {
+    headers: { 'User-Agent': 'WhatsApp/2.23.20.0' },
+  })
+  expect(page.status()).toBe(200)
+  const meta = metaOf(await page.text())
+
+  expect(meta.get('og:title')).toBe('Rita Lobo')
+  const description = meta.get('og:description') ?? ''
+  expect(description).toMatch(/^No elenco de .+ · \d+ filmes$/)
+  expect(meta.get('description')).toBe(description)
+  expect(meta.get('og:url')).toBe(`${baseURL}/nome/Q9001902`)
+  expect(meta.get('og:image:alt')).toBe(`Rita Lobo: ${description}`)
+  expect(meta.get('og:image:type')).toBe('image/jpeg')
+  expect(meta.get('robots')).toBe('noindex')
+  const image = meta.get('og:image') ?? ''
+  expect(image).toMatch(
+    new RegExp(`^${baseURL}/cartao/nome/Q9001902\\.jpg\\?v=\\w+$`),
+  )
+
+  const card = await request.get(image)
+  expect(card.status()).toBe(200)
+  expect(card.headers()['content-type']).toBe('image/jpeg')
+  const jpeg = await card.body()
+  expect(jpegSize(jpeg)).toEqual({ width: 1200, height: 630 })
+  expect(jpeg.length).toBeLessThan(300_000)
+})

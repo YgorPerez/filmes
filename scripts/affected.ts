@@ -137,6 +137,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/^packages\/mcp-server\/|mcp|oauth/, ['mcp.e2e.ts']],
   [/moderation|moderacao|flag|blocked/, ['moderation.e2e.ts']],
   [/name-page/, ['name-page.e2e.ts']],
+  [/name-preview|name-link-card|routes\/nome\//, ['link-preview.e2e.ts']],
   [/only-ours|so-nossos/, ['only-ours.e2e.ts']],
   [
     /operations|operacoes|evaluation|verify|consult/,

@@ -75,6 +75,7 @@ import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/i
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
+import { Route as CartaoNomeChar123idChar125DotjpgRouteImport } from './routes/cartao/nome/{$id}[.]jpg'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FilmeIdIndexRouteImport } from './routes/filme/$id/index'
 import { Route as FilmeIdListasRouteImport } from './routes/filme/$id/listas'
@@ -443,6 +444,12 @@ const ApiTvActionRoute = ApiTvActionRouteImport.update({
   path: '/api/tv/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CartaoNomeChar123idChar125DotjpgRoute =
+  CartaoNomeChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/nome/{$id}.jpg',
+    path: '/cartao/nome/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const FeedbackSessaoIndexRoute = FeedbackSessaoIndexRouteImport.update({
   id: '/feedback/$sessao/',
   path: '/feedback/$sessao/',
@@ -679,6 +686,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -778,6 +786,7 @@ export interface FileRoutesByTo {
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -880,6 +889,7 @@ export interface FileRoutesById {
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id_/listas': typeof SerieIdListasRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
@@ -982,6 +992,7 @@ export interface FileRouteTypes {
     | '/sessoes/nova'
     | '/api/casa/$action'
     | '/api/tv/$action'
+    | '/cartao/nome/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
     | '/u/$handle/estatisticas'
@@ -1081,6 +1092,7 @@ export interface FileRouteTypes {
     | '/sessoes/nova'
     | '/api/casa/$action'
     | '/api/tv/$action'
+    | '/cartao/nome/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
     | '/u/$handle/estatisticas'
@@ -1182,6 +1194,7 @@ export interface FileRouteTypes {
     | '/_owner/sessoes/nova'
     | '/api/casa/$action'
     | '/api/tv/$action'
+    | '/cartao/nome/{$id}.jpg'
     | '/filme/$id/listas'
     | '/serie/$id_/listas'
     | '/u/$handle/estatisticas'
@@ -1255,6 +1268,7 @@ export interface RootRouteChildren {
   NotasIndexRoute: typeof NotasIndexRoute
   ApiCasaActionRoute: typeof ApiCasaActionRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
+  CartaoNomeChar123idChar125DotjpgRoute: typeof CartaoNomeChar123idChar125DotjpgRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
   SerieIdListasRoute: typeof SerieIdListasRoute
   UHandleEstatisticasRoute: typeof UHandleEstatisticasRoute
@@ -1738,6 +1752,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTvActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cartao/nome/{$id}.jpg': {
+      id: '/cartao/nome/{$id}.jpg'
+      path: '/cartao/nome/{$id}.jpg'
+      fullPath: '/cartao/nome/{$id}.jpg'
+      preLoaderRoute: typeof CartaoNomeChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/feedback/$sessao/': {
       id: '/feedback/$sessao/'
       path: '/feedback/$sessao'
@@ -2131,6 +2152,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotasIndexRoute: NotasIndexRoute,
   ApiCasaActionRoute: ApiCasaActionRoute,
   ApiTvActionRoute: ApiTvActionRoute,
+  CartaoNomeChar123idChar125DotjpgRoute: CartaoNomeChar123idChar125DotjpgRoute,
   FilmeIdListasRoute: FilmeIdListasRoute,
   SerieIdListasRoute: SerieIdListasRoute,
   UHandleEstatisticasRoute: UHandleEstatisticasRoute,

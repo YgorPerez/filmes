@@ -96,6 +96,7 @@ import {
   type Owner as ShowProgressOwner,
 } from './people'
 import { shelfFilmIds } from '#/content/gallery-search'
+import { nameCardFilmIds } from '#/ui/name-preview'
 import type {
   PairwiseAnswerCommand,
   VotesCommand,
@@ -564,8 +565,9 @@ async function namePageFor(
   return null
 }
 
-/** What the screen gets: the page, or null, and the shelves' posters by
- * film id (none where TMDB has none). */
+/** What the screen gets: the page, or null, and the posters by film id of
+ * its shelves and of its link preview's card (#1996; none where TMDB has
+ * none). */
 interface NameRead {
   readonly page: NamePage | null
   readonly covers: Readonly<Record<string, string | null>>
@@ -580,7 +582,8 @@ async function nameReadFor(
   const page = await namePageFor(run, id, viewer)
   if (page === 'unknown') return page
   if (page === null) return { page, covers: {} }
-  const covers = await run(filmCovers({ films: shelfFilmIds(page) }))
+  const films = [...new Set([...shelfFilmIds(page), ...nameCardFilmIds(page)])]
+  const covers = await run(filmCovers({ films }))
   return { page, covers: covers.exitCode === 0 ? covers.output : {} }
 }
 
