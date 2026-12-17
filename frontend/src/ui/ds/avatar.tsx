@@ -1,6 +1,5 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { Icon } from './icons'
-import { avatarImage } from '@filmes/finder/avatars'
 
 // A Presente's colour (DESIGN.md, Avatares; The One Color Per Person Rule): one per Pessoa by her slug
 // (`personColors` of the engine, #1224), the same on every phone and screen, in her avatar in the legend and in the
@@ -53,12 +52,19 @@ export function Avatar({
   named?: boolean
   large?: boolean
 }) {
-  const image = avatarImage(person.id, 'svg')
-  if (image)
+  // The id's file, without the gallery's list, which stays out of the entry
+  // chunk: an id the gallery no longer has is a 404, and her initial shows.
+  const [failed, setFailed] = useState(false)
+  if (person.id && !failed)
     return (
       <img
-        src={image}
+        src={`/avatares/${person.id}.svg`}
         alt=""
+        onError={() => setFailed(true)}
+        // An error before hydration fires no onError: read it on mount.
+        ref={(img) => {
+          if (img?.complete && !img.naturalWidth) setFailed(true)
+        }}
         width={large ? 80 : 24}
         height={large ? 80 : 24}
         className={`shrink-0 rounded-round border-2 object-cover ${
