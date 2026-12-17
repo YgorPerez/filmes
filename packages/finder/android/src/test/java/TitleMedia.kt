@@ -7,8 +7,12 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
 
+/** The side-loaded subtitles the last title opened with. */
+var openedSubtitles: List<ExternalSubtitle> = emptyList()
+
 /** A minute of silence in place of the source, opened where the title would open it. */
-private fun open(real: TitlePlayback, media: Player, url: String) {
+private fun open(real: TitlePlayback, media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
+    openedSubtitles = subtitles
     (media as ExoPlayer).setMediaSource(SilenceMediaSource.Factory().setDurationUs(60_000_000).setTag(url)
         .createMediaSource(), real.positionMs)
 }
@@ -17,15 +21,16 @@ private fun open(real: TitlePlayback, media: Player, url: String) {
 @Implements(TitlePlayback::class)
 class PausedTitle {
     @RealObject lateinit var real: TitlePlayback
-    @Implementation fun open(media: Player, url: String) = open(real, media, url)
+    @Implementation fun open(media: Player, url: String, subtitles: List<ExternalSubtitle>) =
+        open(real, media, url, subtitles)
 }
 
 /** Opens with the title's own play intent. */
 @Implements(TitlePlayback::class)
 class SilentTitle {
     @RealObject lateinit var real: TitlePlayback
-    @Implementation fun open(media: Player, url: String) {
-        open(real, media, url)
+    @Implementation fun open(media: Player, url: String, subtitles: List<ExternalSubtitle>) {
+        open(real, media, url, subtitles)
         media.playWhenReady = real.playWhenReady
     }
 }

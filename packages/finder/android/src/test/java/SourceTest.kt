@@ -30,6 +30,10 @@ import kotlin.time.TimeSource
 @Config(sdk = [35], application = Application::class)
 class SourceTest {
     class Phone : ViewingActivity() {
+        // No subtitle lookup leaves the test: the lookup is SubtitlesTest's.
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
+            emptyList<ExternalSubtitle>()
+        override val torrentWorker = java.util.concurrent.Executor { it.run() }
         override val store by lazy {
             val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
             FinderStore(this) { key }.also { it.pair("fixture") }

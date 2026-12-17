@@ -1,7 +1,9 @@
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { progress, tvPosition, pairTv } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { readFileSync } from 'node:fs'
 import { forgetAddonAnswers } from '../../server/sources'
+import { forgetSubtitles } from '../../server/subtitles/index'
 import { appFilmPage } from './film-page'
 import {
   tvOrigin,
@@ -563,6 +565,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
     manualFallback: true,
     remux: true,
     next: 1,
+    audio: ['en'],
   })
   // A device that plays the file as it is is not told.
   const device = await post('resolver', request)
@@ -603,6 +606,7 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   expect(await engineReply.json()).toEqual({
     torrent: { infoHash: 'a'.repeat(40), fileIdx: 1, trackers: [addonTracker] },
     next: 1,
+    audio: ['en'],
   })
   const exhausted = await post('resolver', {
     ...request,
@@ -617,6 +621,7 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     url: 'https://cdn.example/movie.mp4',
     manualFallback: true,
     next: 1,
+    audio: ['en'],
   })
   expect(selected()).toBe('files=7')
   expect(addonHeaders()).toBeUndefined()
@@ -655,4 +660,59 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   expect((await verify()).ok).toBe(true)
   await saveDebrid(engine, 'real-debrid', 'another-fixture')
   expect((await resolve()).status).toBe(422)
+})
+
+test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads, by its hash, for whoever may play it (#1942)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    asked.push(new URL(input).pathname)
+    const recording = input.includes('videoHash') ? '-hash' : ''
+    return new Response(
+      readFileSync(
+        new URL(
+          `../../../tests/fixture/gravacoes/legendas/opensubtitles-v3-movie-tt0816692${recording}.json`,
+          import.meta.url,
+        ),
+      ),
+    )
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+  }
+  const file = { hash: '8e245d9679d31e12', size: 12909756 }
+
+  const found = await post('legendas', { ...request, ...file })
+  expect(found.status).toBe(200)
+  const { subtitles } = (await found.json()) as {
+    subtitles: { url: string; match: string; language: string }[]
+  }
+  expect(subtitles[0]).toMatchObject({ match: 'hash', language: 'pt-BR' })
+  expect(subtitles[0]!.url).toMatch(/^\/api\/legendas\/[0-9a-f]{32}\.vtt$/)
+  expect(asked).toEqual([
+    '/subtitles/movie/tt9000102/videoHash=8e245d9679d31e12&videoSize=12909756.json',
+  ])
+  const byTitle = await post('legendas', request)
+  expect(await byTitle.json()).toMatchObject({
+    subtitles: expect.arrayContaining([
+      expect.objectContaining({ match: 'imdb' }),
+    ]),
+  })
+  for (const wrong of [
+    { hash: 'not-a-hash', size: 1 },
+    { hash: file.hash },
+    { language: 'tlh' },
+    { season: 1, episode: 999.5 },
+  ])
+    expect((await post('legendas', { ...request, ...wrong })).status).toBe(400)
+  expect(
+    (await post('legendas', { ...request, attendees: ['iara'] })).status,
+  ).not.toBe(200)
 })

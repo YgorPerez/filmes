@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import androidx.core.view.allViews
 import androidx.media3.common.Player
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -130,12 +131,15 @@ class TorrentPlaybackTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun aRealDebridLinksThumbnailsAreReadOnThisDevice() {
+    @Test fun aRealDebridLinksThumbnailsAreReadOnThisDeviceThroughTheEngine() {
         val link = "https://28.download.real-debrid.com/d/ABCDEF/Film.2026.mkv"
         phone.answer(JSONObject().put("url", link).put("next", 1).put("sources", JSONArray().put(1)))
         ready()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
-        assertEquals(listOf(link), phone.frames.opened)
+        // The engine relays the link (#1942): the frames come through it, like the video's bytes.
+        val read = phone.frames.opened.single().toHttpUrlOrNull()!!
+        assertEquals("/proxy/stream", read.encodedPath)
+        assertEquals(link, read.queryParameter("d"))
         assertTrue(scrubbed())
         controller.pause().stop().destroy()
     }

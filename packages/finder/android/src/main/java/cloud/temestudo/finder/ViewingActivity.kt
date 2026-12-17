@@ -25,6 +25,7 @@ import androidx.media3.ui.PlayerView
 import com.facebook.react.bridge.Arguments
 import java.util.concurrent.Executors
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** A viewing owns the approvals. Replacing the prepared media keeps that viewing. */
@@ -51,8 +52,12 @@ open class ViewingActivity : Activity() {
     private lateinit var loading: PlayerLoading
     private var receiverCode: String? = null
     private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>) {
-        /** The torrent the app's engine plays for this source; none for a link. */
-        val torrent: String? get() = data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
+        /** What the app's engine holds for this source: the torrent, or the link it relays. */
+        val torrent: String? get() = data.optString("relay").takeIf { it.isNotBlank() }
+            ?: data.optJSONObject("torrent")?.optString("infoHash")?.lowercase()
+        /** The Real-Debrid link itself, when the engine relays it: what plays if the relay fails. */
+        val direct: String? get() = data.optString("direct").takeIf { it.isNotBlank() }
+        val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles"))
     }
     /** The engine that plays torrents without debrid; none in a build without it. */
     internal open val torrentEngine: TorrentEngine? by lazy { TorrentEngine.of(this, LiveSocket.http) }
@@ -288,7 +293,7 @@ open class ViewingActivity : Activity() {
                 if (titleView !== view) return
                 when (state) {
                     Player.STATE_READY -> {
-                        if (!localReady) readThumbnails(null, file.absolutePath, player.duration) { titleView === view }
+                        if (!localReady) readThumbnails(thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
                         localReady = true
                         localEnded = false
                         phone.refreshAction()
@@ -825,14 +830,16 @@ open class ViewingActivity : Activity() {
                 }
             }
         }
+        fun current() = !ended && request == resolution
         requestSource(body) { response ->
-            if (ended || request != resolution) return@requestSource
+            if (!current()) return@requestSource
             val torrent = response?.optJSONObject("torrent")
-            if (torrent == null || response.has("url")) return@requestSource accept(response)
+            if (response == null || !response.has("url") && torrent == null) return@requestSource accept(response)
+            if (torrent == null) return@requestSource prepare(response, body, ::current, ::accept)
             openTorrent(response, torrent) { opened ->
-                if (ended || request != resolution) return@openTorrent false
+                if (!current()) return@openTorrent false
                 when (opened) {
-                    is JSONObject -> accept(opened)
+                    is JSONObject -> prepare(opened, body, ::current, ::accept)
                     is EngineUnavailable -> accept(JSONObject().put("error", "engine_unavailable"))
                     // A dead torrent: the next source may have peers.
                     else -> resolve(id, response.getInt("next"))
@@ -865,6 +872,40 @@ open class ViewingActivity : Activity() {
             }
         }
     }
+
+    /**
+     * Before the player opens the source: a Real-Debrid link goes through the app's engine, as a
+     * torrent does, so the app reads its bytes (the direct link stays as the fallback); then the
+     * subtitles of the file it reads, by its hash (#1942). Hands [done] the response with both.
+     */
+    private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject) -> Unit) {
+        val engine = torrentEngine
+        val link = response.getString("url")
+        val language = session.optJSONObject("playbackProfile")?.optString("subtitleLanguage").orEmpty()
+        val device = token
+        torrentWorker.execute {
+            val opened = JSONObject(response.toString())
+            val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
+                runCatching { engine.relay(link) }.getOrNull() else null
+            if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
+            if (device != null && language.isNotBlank()) {
+                val found = lookUpSubtitles(device, body, opened.getString("url"), language)
+                opened.put("subtitles", JSONArray(found.map {
+                    JSONObject().put("url", it.url.removePrefix(ORIGIN)).put("language", it.language)
+                        .put("match", it.origin.name.lowercase())
+                }))
+            }
+            val handOver = Runnable {
+                if (relay != null) heldTorrents += relay.second
+                if (current()) done(opened) else if (relay != null) releaseTorrents(keep = prepared?.torrent)
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) handOver.run() else main.post(handOver)
+        }
+    }
+
+    /** The subtitles of the file the player reads at [url]: off the main thread, bounded. */
+    internal open fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
+        findSubtitles(requests, LiveSocket.http, device, body, url, language)
 
     /** Closes every torrent this viewing holds except [keep], the one on screen. */
     private fun releaseTorrents(keep: String?) {
@@ -927,7 +968,15 @@ open class ViewingActivity : Activity() {
             report()
             main.post {
                 if (version != generation || ended) return@post
-                if (restore == null && source.data.optBoolean("manualFallback")) {
+                val direct = source.direct
+                if (direct != null) {
+                    // The engine could not relay the link: the player reads it directly.
+                    val plain = JSONObject(source.data.toString()).put("url", direct)
+                    plain.remove("direct")
+                    plain.remove("relay")
+                    stopSource()
+                    load(id, source.copy(data = plain, url = direct), restore)
+                } else if (restore == null && source.data.optBoolean("manualFallback")) {
                     stopSource()
                     active = next
                     loading.message("Não foi possível abrir este arquivo. Escolha outra fonte ou tente novamente.")
@@ -953,7 +1002,9 @@ open class ViewingActivity : Activity() {
             if (episode == null && phone == null) announceFilm(id, source)
             describeTitle()
             showTransport()
-            readThumbnails(source.torrent, source.url, current.duration.toLong()) { controls.prepared === current }
+            // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
+            val identity = source.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(source.torrent, source.url)
+            readThumbnails(identity, source.url, current.duration.toLong()) { controls.prepared === current }
             var credits = false
             main.postDelayed(object : Runnable {
                 override fun run() {
@@ -1040,10 +1091,10 @@ open class ViewingActivity : Activity() {
      * Starts the seek-bar thumbnails of what plays, after a short warm-up that leaves the first seconds of
      * playback the bytes to themselves; [still] says the title is still the one on screen.
      */
-    private fun readThumbnails(infoHash: String?, url: String, durationMs: Long, still: () -> Boolean) {
+    private fun readThumbnails(identity: String, url: String, durationMs: Long, still: () -> Boolean) {
         thumbnails.stop()
         main.postDelayed({
-            if (!ended && still()) thumbnails.start(thumbnailIdentity(infoHash, url), url, durationMs)
+            if (!ended && still()) thumbnails.start(identity, url, durationMs)
         }, THUMBNAIL_WARM_UP_MS)
     }
 
@@ -1124,7 +1175,7 @@ open class ViewingActivity : Activity() {
                 }
             }
         })
-        playback.open(media, source.url)
+        playback.open(media, source.url, source.subtitles)
         media.prepare()
     }
 

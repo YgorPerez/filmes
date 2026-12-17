@@ -1,0 +1,113 @@
+import { readFileSync } from 'node:fs'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { findSubtitles, forgetSubtitles, subtitleFile } from './index'
+import { resource } from './opensubtitles-v3'
+import { toVtt } from './vtt'
+
+const recorded = (name: string) =>
+  readFileSync(
+    new URL(
+      '../../../tests/fixture/gravacoes/legendas/' + name,
+      import.meta.url,
+    ),
+    'utf8',
+  )
+
+const HASH = '8e245d9679d31e12'
+const film = { imdb: 'tt0816692', hash: HASH, size: 12909756 }
+
+beforeEach(() => {
+  forgetSubtitles()
+})
+
+/** The addon answers from its recordings: with the hash, one Portuguese file
+ * matched it; a subtitle file answers with the recorded SubRip. */
+function stub() {
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    asked.push(url.host + url.pathname)
+    if (url.host === 'opensubtitles-v3.strem.io')
+      return new Response(
+        recorded(
+          url.pathname.includes('videoHash')
+            ? 'opensubtitles-v3-movie-tt0816692-hash.json'
+            : 'opensubtitles-v3-movie-tt0816692.json',
+        ),
+      )
+    if (url.host === 'subs5.strem.io')
+      return new Response(recorded('opensubtitles-1954497730.srt'))
+    return new Response(null, { status: 404 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return asked
+}
+
+test('the addon is asked by the title and, when the device read it, the file', () => {
+  expect(resource({ imdb: 'tt0816692' })).toBe('subtitles/movie/tt0816692.json')
+  expect(resource(film)).toBe(
+    `subtitles/movie/tt0816692/videoHash=${HASH}&videoSize=12909756.json`,
+  )
+  expect(resource({ imdb: 'tt0903747', season: 2, episode: 3 })).toBe(
+    'subtitles/series/tt0903747:2:3.json',
+  )
+})
+
+test('the file matched by its hash comes first, then by the title, only in the language asked', async () => {
+  stub()
+  const found = await findSubtitles(film, 'pt-BR')
+
+  expect(found.map((s) => [s.match, s.language])).toEqual([
+    ['hash', 'pt-BR'],
+    ['imdb', 'pt-BR'],
+    ['imdb', 'pt-BR'],
+    ['imdb', 'pt-BR'],
+  ])
+  expect(found[0]!.url).toBe(`/api/legendas/${found[0]!.id}.vtt`)
+  expect(await findSubtitles(film, 'en')).toHaveLength(2)
+  expect(await findSubtitles(film, 'ko')).toEqual([])
+})
+
+test('without a hash, every subtitle is by the title', async () => {
+  stub()
+  const found = await findSubtitles({ imdb: 'tt0816692' }, 'pt-BR')
+  expect(found.length).toBeGreaterThan(0)
+  expect(found.every((s) => s.match === 'imdb')).toBe(true)
+})
+
+test('the second Casa to play the file gets the lookup and the file from the cache', async () => {
+  const asked = stub()
+  const [first] = await findSubtitles(film, 'pt-BR')
+  const vtt = await subtitleFile(first!.id)
+  expect(vtt).toMatch(
+    /^WEBVTT\n\n00:00:51\.151 --> 00:00:53\.140\n<i>Meu pai era fazendeiro\.<\/i>/,
+  )
+  const before = asked.length
+
+  const [again] = await findSubtitles(film, 'pt-BR')
+  expect(again).toEqual(first)
+  expect(await subtitleFile(again!.id)).toBe(vtt)
+  expect(asked).toHaveLength(before)
+})
+
+test('a source that fails gives no subtitle, and an unknown file is null', async () => {
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  expect(await findSubtitles(film, 'pt-BR')).toEqual([])
+  expect(await subtitleFile('0'.repeat(32))).toBeNull()
+  expect(await subtitleFile('../etc/passwd')).toBeNull()
+})
+
+test('SubRip becomes WebVTT: dots in the times, no cue numbers, no font tags nor ASS positions', () => {
+  const srt =
+    '\uFEFF1\r\n00:00:01,5 --> 00:00:02,250\r\n{\\an8}<font color="#fff">Oi & tchau</font>\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\n\r\n'
+  expect(toVtt(srt)).toBe(
+    'WEBVTT\n\n00:00:01.500 --> 00:00:02.250\nOi &amp; tchau\n',
+  )
+  expect(toVtt('WEBVTT\n\n00:01.000 --> 00:02.000\nx\n')).toMatch(/^WEBVTT/)
+  expect(toVtt('not a subtitle')).toBeNull()
+})

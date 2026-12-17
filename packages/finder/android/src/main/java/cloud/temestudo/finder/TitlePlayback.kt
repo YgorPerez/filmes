@@ -19,7 +19,6 @@ import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
-import java.util.Locale
 
 /**
  * One title (a film or an episode) on Media3. The position, the play intent and the chosen
@@ -87,11 +86,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         val captions = tracks.available(C.TRACK_TYPE_TEXT)
         val preferred = audio.match(spoken) ?: plan?.audioIndex(audio.map { it.language })?.let { audio[it] }
         val actual = preferred ?: audio.firstOrNull { it.group.isTrackSelected(it.index) }
-        val forced = captions.indices.filter {
-            captions[it].format.selectionFlags and C.SELECTION_FLAG_FORCED != 0
-        }.toSet()
+        val listed = captions.map {
+            Caption(it.language, ExternalSubtitle.origin(it.format.id),
+                it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0)
+        }
         val chosen = if (captionsOff) null else captions.match(written)
-            ?: plan?.subtitleIndex(actual?.language.orEmpty(), captions.map { it.language }, forced)?.let { captions[it] }
+            ?: plan?.subtitleIndex(actual?.language.orEmpty(), listed)?.let { captions[it] }
         val settings = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -104,9 +104,17 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
 
-    /** A URL, or the absolute path of a downloaded file. */
-    fun open(media: Player, url: String) {
-        media.setMediaItem(MediaItem.fromUri(url), positionMs)
+    /** A URL, or the absolute path of a downloaded file, with the server's [subtitles] beside it. */
+    fun open(media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
+        val item = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
+            MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it.url))
+                .setId(it.id)
+                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+                .setLanguage(it.language)
+                .setLabel(if (it.origin == SubtitleOrigin.HASH) "Legenda deste arquivo" else "Legenda do título")
+                .build()
+        }).build()
+        media.setMediaItem(item, positionMs)
         media.playWhenReady = playWhenReady
     }
 }
@@ -194,11 +202,6 @@ private fun List<Track>.match(choice: Format?): Track? {
     }
 }
 
-private fun language(tag: String): String {
-    val locale = Locale.forLanguageTag(tag)
-    return runCatching { locale.isO3Language }.getOrDefault(locale.language)
-}
-
 fun FinderPlaybackPlan.audioIndex(tracks: List<String>): Int? {
     for (choice in listOfNotNull(audioLanguage, secondaryAudioLanguage)) {
         val exact = tracks.indexOfFirst { it.equals(choice, ignoreCase = true) }
@@ -206,13 +209,6 @@ fun FinderPlaybackPlan.audioIndex(tracks: List<String>): Int? {
         tracks.indices.firstOrNull { language(tracks[it]) == language(choice) }?.let { return it }
     }
     return null
-}
-
-fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<String>, forced: Set<Int>): Int? {
-    val onlyForced = subtitlesOnlyWhenAudioDiffers && language(audio) == language(subtitleLanguage)
-    val matches = tracks.indices.filter { language(tracks[it]) == language(subtitleLanguage) }
-    return matches.firstOrNull { (it in forced) == onlyForced }
-        ?: matches.firstOrNull { it in forced }
 }
 
 private const val MAX_DELAY_MS = 10_000L

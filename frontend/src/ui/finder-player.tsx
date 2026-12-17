@@ -52,6 +52,7 @@ import {
 } from '@videojs/react/icons'
 import {
   styledDefault,
+  audioHint,
   type FilmPlayerProps,
   type Source,
   type StyledSubtitle,
@@ -170,16 +171,17 @@ function useStyledChoice(
   profile: FinderPlayerProps['profile'],
 ) {
   const tracks = source.styledSubtitles
+  const hint = audioHint(source)
   const [chosen, choose] = useState<number | null>(null)
   useEffect(() => {
     if (!video || !tracks?.length) return
     const pick = () => {
-      const track = styledDefault(video, tracks, profile)
+      const track = styledDefault(video, tracks, profile, hint)
       if (track) choose(tracks.indexOf(track))
     }
     video.addEventListener('loadedmetadata', pick, { once: true })
     return () => video.removeEventListener('loadedmetadata', pick)
-  }, [video, tracks, profile])
+  }, [video, tracks, profile, hint])
   const styled = tracks ?? []
   return { styled, chosen, choose }
 }

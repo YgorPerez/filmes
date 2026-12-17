@@ -73,6 +73,7 @@ import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/pratel
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
 import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
+import { Route as ApiLegendasFileRouteImport } from './routes/api/legendas/$file'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
 import { Route as FilmeIdIndexRouteImport } from './routes/filme/$id/index'
@@ -432,6 +433,11 @@ const ApiCasaActionRoute = ApiCasaActionRouteImport.update({
   path: '/api/casa/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLegendasFileRoute = ApiLegendasFileRouteImport.update({
+  id: '/api/legendas/$file',
+  path: '/api/legendas/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTvActionRoute = ApiTvActionRouteImport.update({
   id: '/api/tv/$action',
   path: '/api/tv/$action',
@@ -671,6 +677,7 @@ export interface FileRoutesByFullPath {
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
@@ -769,6 +776,7 @@ export interface FileRoutesByTo {
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
@@ -870,6 +878,7 @@ export interface FileRoutesById {
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
   '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/tv/$action': typeof ApiTvActionRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
   '/serie/$id_/listas': typeof SerieIdListasRoute
@@ -971,6 +980,7 @@ export interface FileRouteTypes {
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/api/casa/$action'
+    | '/api/legendas/$file'
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
@@ -1069,6 +1079,7 @@ export interface FileRouteTypes {
     | '/prateleiras/$nome'
     | '/sessoes/nova'
     | '/api/casa/$action'
+    | '/api/legendas/$file'
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id/listas'
@@ -1169,6 +1180,7 @@ export interface FileRouteTypes {
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
     | '/api/casa/$action'
+    | '/api/legendas/$file'
     | '/api/tv/$action'
     | '/filme/$id/listas'
     | '/serie/$id_/listas'
@@ -1241,6 +1253,7 @@ export interface RootRouteChildren {
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
   ApiCasaActionRoute: typeof ApiCasaActionRoute
+  ApiLegendasFileRoute: typeof ApiLegendasFileRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
   SerieIdListasRoute: typeof SerieIdListasRoute
@@ -1711,6 +1724,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCasaActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/legendas/$file': {
+      id: '/api/legendas/$file'
+      path: '/api/legendas/$file'
+      fullPath: '/api/legendas/$file'
+      preLoaderRoute: typeof ApiLegendasFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tv/$action': {
       id: '/api/tv/$action'
       path: '/api/tv/$action'
@@ -2109,6 +2129,7 @@ const rootRouteChildren: RootRouteChildren = {
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
   ApiCasaActionRoute: ApiCasaActionRoute,
+  ApiLegendasFileRoute: ApiLegendasFileRoute,
   ApiTvActionRoute: ApiTvActionRoute,
   FilmeIdListasRoute: FilmeIdListasRoute,
   SerieIdListasRoute: SerieIdListasRoute,
