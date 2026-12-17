@@ -945,14 +945,78 @@ const shown = mapped((people: readonly Person[]) =>
   people.map(({ slug, name, owner }) => ({ person: slug, name, owner })),
 )
 
-/** The DeepL key's form (#1944): save it, or remove it. */
-const deeplChange = (
+type KeyAction = Extract<
+  HouseholdAction,
+  { kind: 'services' | 'debrid' | 'debrid-remove' | 'deepl' | 'deepl-remove' }
+>
+type MemberAction = Exclude<HouseholdAction, KeyAction>
+type As = { owner: string }
+
+const KEY_ACTIONS: ReadonlySet<string> = new Set<KeyAction['kind']>([
+  'services',
+  'debrid',
+  'debrid-remove',
+  'deepl',
+  'deepl-remove',
+])
+const isKeyAction = (action: HouseholdAction): action is KeyAction =>
+  KEY_ACTIONS.has(action.kind)
+
+/** The Casa's name and who is in it. */
+function memberAction(
+  engine: Engine,
   household: string,
-  action: Extract<HouseholdAction, { kind: 'deepl' | 'deepl-remove' }>,
-) =>
-  action.kind === 'deepl'
-    ? setHouseholdDeepl({ household, key: action.key })
-    : removeHouseholdDeepl({ household })
+  action: MemberAction,
+  as: As,
+): Promise<Outcome<unknown>> {
+  switch (action.kind) {
+    case 'rename':
+      return engine.run(renameHousehold({ household, name: action.name }), as)
+    case 'add':
+      return engine.run(
+        addHouseholdMember({ household, person: action.person }),
+        as,
+      )
+    case 'remove':
+      return engine.run(
+        removeHouseholdMember({ household, person: action.person }),
+        as,
+      )
+    case 'delete':
+      return engine.run(deleteHousehold({ household }), as)
+  }
+}
+
+/** The Casa's Serviços and keys: the debrid one and DeepL's (#1944). */
+function keyAction(
+  engine: Engine,
+  household: string,
+  action: KeyAction,
+  as: As,
+): Promise<Outcome<unknown>> {
+  switch (action.kind) {
+    case 'services':
+      return engine.run(
+        setHouseholdServices({ household, services: action.services }),
+        as,
+      )
+    case 'debrid':
+      return engine.run(
+        setHouseholdDebrid({
+          household,
+          service: action.service,
+          key: action.key,
+        }),
+        as,
+      )
+    case 'debrid-remove':
+      return engine.run(removeHouseholdDebrid({ household }), as)
+    case 'deepl':
+      return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
+    case 'deepl-remove':
+      return engine.run(removeHouseholdDeepl({ household }), as)
+  }
+}
 
 export function householdsFromEngine(engine: Engine): Households {
   return {
@@ -982,42 +1046,11 @@ export function householdsFromEngine(engine: Engine): Households {
       engine
         .run(createHousehold(input), { owner: owner.person })
         .then(mapped((made) => made.household)),
-    act(household, action, owner) {
+    act: (household, action, owner) => {
       const as = { owner: owner.person }
-      switch (action.kind) {
-        case 'rename':
-          return engine.run(
-            renameHousehold({ household, name: action.name }),
-            as,
-          )
-        case 'add':
-        case 'remove': {
-          const change =
-            action.kind === 'add' ? addHouseholdMember : removeHouseholdMember
-          return engine.run(change({ household, person: action.person }), as)
-        }
-        case 'delete':
-          return engine.run(deleteHousehold({ household }), as)
-        case 'services':
-          return engine.run(
-            setHouseholdServices({ household, services: action.services }),
-            as,
-          )
-        case 'debrid':
-          return engine.run(
-            setHouseholdDebrid({
-              household,
-              service: action.service,
-              key: action.key,
-            }),
-            as,
-          )
-        case 'debrid-remove':
-          return engine.run(removeHouseholdDebrid({ household }), as)
-        case 'deepl':
-        case 'deepl-remove':
-          return engine.run(deeplChange(household, action), as)
-      }
+      return isKeyAction(action)
+        ? keyAction(engine, household, action, as)
+        : memberAction(engine, household, action, as)
     },
   }
 }

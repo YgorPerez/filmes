@@ -2,6 +2,7 @@ import { expect, onTestFinished, test } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { householdsFromEngine } from './households'
+import { tvOwner } from '../../test/finder'
 
 // Each form of the Casa page reaches the engine as the Dono who posted it:
 // the rules are the engine's (packages/engine/test/households).
