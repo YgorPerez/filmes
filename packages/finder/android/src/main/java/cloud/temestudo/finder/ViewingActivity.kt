@@ -65,6 +65,17 @@ open class ViewingActivity : Activity() {
     internal open val torrentWorker: java.util.concurrent.Executor = Executors.newCachedThreadPool()
     /** The torrents this viewing opened and has not closed. */
     private val heldTorrents = mutableSetOf<String>()
+    /** Reads the frames of the seek-bar thumbnails (#1948) on this device. */
+    internal open val frameReaders: FrameReaders = RetrieverReaders
+    internal open val thumbnailWorker: java.util.concurrent.Executor by lazy {
+        Executors.newSingleThreadExecutor { job ->
+            Thread(job, "seek-thumbnails").apply {
+                isDaemon = true
+                priority = Thread.MIN_PRIORITY
+            }
+        }
+    }
+    private val thumbnails by lazy { SeekThumbnails(java.io.File(cacheDir, "seek-thumbnails"), frameReaders, thumbnailWorker) }
     private var prepared: Source? = null
     private val successor get() = prepared?.data?.optJSONObject("nextEpisode")
     private var monitoring: AutoCloseable? = null
@@ -232,6 +243,7 @@ open class ViewingActivity : Activity() {
                 if (titleView !== view) return
                 when (state) {
                     Player.STATE_READY -> {
+                        if (!localReady) readThumbnails(null, file.absolutePath, player.duration) { titleView === view }
                         localReady = true
                         localEnded = false
                         phone.refreshAction()
@@ -301,6 +313,7 @@ open class ViewingActivity : Activity() {
         layout.addView(loading, FrameLayout.LayoutParams(-1, -1))
         overlay = PlayerControls(this, television)
         overlay.onSeek = { value -> seekTo(value) }
+        overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         // Subtitles move above the bar while it shows.
         overlay.onShown = { shown ->
@@ -925,6 +938,8 @@ open class ViewingActivity : Activity() {
             if (episode == null && phone == null) announceFilm(id, source)
             describeTitle()
             showTransport()
+            // A relayed Real-Debrid file (#1942) is read from its own link: the relay serves the player.
+            readThumbnails(source.torrent, source.direct ?: source.url, current.duration.toLong()) { controls.prepared === current }
             var credits = false
             main.postDelayed(object : Runnable {
                 override fun run() {
@@ -1006,7 +1021,19 @@ open class ViewingActivity : Activity() {
         return media?.positionMs?.toInt()
     }
 
+    /**
+     * Starts the seek-bar thumbnails of what plays, after a short warm-up that leaves the first seconds of
+     * playback the bytes to themselves; [still] says the title is still the one on screen.
+     */
+    private fun readThumbnails(infoHash: String?, url: String, durationMs: Long, still: () -> Boolean) {
+        thumbnails.stop()
+        main.postDelayed({
+            if (!ended && still()) thumbnails.start(thumbnailIdentity(infoHash, url), url, durationMs)
+        }, THUMBNAIL_WARM_UP_MS)
+    }
+
     private fun releaseTitle() {
+        thumbnails.stop()
         val view = titleView ?: return
         titleView = null
         offlineTracks = null
@@ -1127,3 +1154,6 @@ open class ViewingActivity : Activity() {
         super.onDestroy()
     }
 }
+
+/** How long a title plays before its thumbnails are read. */
+private const val THUMBNAIL_WARM_UP_MS = 10_000L

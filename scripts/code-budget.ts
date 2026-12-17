@@ -1,13 +1,17 @@
-// File-count and LOC ratchet (map #1725, ticket #1755). Counts tracked source,
-// test, story, CSS and SQL files across the four code areas (excluding the
-// generated `frontend/src/routeTree.gen.ts`) and enforces a strict monotonic
-// ceiling from `.github/code-budget.json`:
+// LOC ratchet over the shipped code (map #1725, ticket #1755). Counts the
+// lines of tracked source, CSS and SQL files in the three code areas, without
+// tests, stories, fixtures, test helper folders or the generated
+// `frontend/src/routeTree.gen.ts`, and holds them to the ceilings in
+// `.github/code-budget.json`, set from the current size:
 //
-// - Fails if any area's or total files/LOC exceeds ceiling by more than 2%.
-// - Fails if any area's or total files/LOC drops more than 10% below ceiling
+// - Fails if any area's or the total LOC exceeds its ceiling by more than 2%.
+// - Fails if any area's or the total LOC drops more than 10% below its ceiling
 //   without tightening `.github/code-budget.json`.
 // - Raising a ceiling in `.github/code-budget.json` is flagged in
 //   `.github/scripts/suppressions.ts`.
+//
+// A PR into a `spec/*` skips it (`pr.yml`); the PR of the spec into `master`
+// runs it.
 //
 // Runs on plain Node 24 (erasable TypeScript syntax only):
 //   node scripts/code-budget.ts [--print]
@@ -21,12 +25,11 @@ export const BUDGET_FILE = '.github/code-budget.json'
 export const AREAS = [
   'frontend/src',
   'packages/engine/src',
-  'packages/engine/test',
   'packages/mcp-server',
 ] as const
 
 export type Area = (typeof AREAS)[number]
-export type Metric = { files: number; loc: number }
+export type Metric = { loc: number }
 export type CodeBudget = {
   areas: Record<Area, Metric>
   total: Metric
@@ -38,7 +41,13 @@ export const GROWTH_MARGIN = 1.02
 export const TIGHTEN_THRESHOLD = 0.9
 
 const CODE_EXT = /\.(?:[cm]?[jt]sx?|css|sql)$/
-const EXCLUDED = [/^frontend\/src\/routeTree\.gen\.ts$/]
+const EXCLUDED = [
+  /^frontend\/src\/routeTree\.gen\.ts$/,
+  // Tests, stories and fixtures, and the folders that only serve them.
+  /\.(?:test|stories|fixture)\.[^/]+$/,
+  /(?:^|\/)test\//,
+  /^frontend\/src\/platform\/storybook\//,
+]
 
 export function areaOf(file: string): Area | null {
   for (const area of AREAS) if (file.startsWith(`${area}/`)) return area
@@ -65,20 +74,17 @@ export function measureTree(
   files: readonly { path: string; content: string }[],
 ): CodeBudget {
   const areas: Record<Area, Metric> = {
-    'frontend/src': { files: 0, loc: 0 },
-    'packages/engine/src': { files: 0, loc: 0 },
-    'packages/engine/test': { files: 0, loc: 0 },
-    'packages/mcp-server': { files: 0, loc: 0 },
+    'frontend/src': { loc: 0 },
+    'packages/engine/src': { loc: 0 },
+    'packages/mcp-server': { loc: 0 },
   }
-  const total: Metric = { files: 0, loc: 0 }
+  const total: Metric = { loc: 0 }
   for (const { path, content } of files) {
     if (!isBudgetFile(path)) continue
     const area = areaOf(path)
     if (!area) continue
     const loc = countLines(content)
-    areas[area].files += 1
     areas[area].loc += loc
-    total.files += 1
     total.loc += loc
   }
   return { areas, total }
@@ -86,7 +92,6 @@ export function measureTree(
 
 export type Breach = {
   scope: string
-  kind: 'files' | 'loc'
   actual: number
   ceiling: number
 }
@@ -98,13 +103,11 @@ function checkMetric(
   over: Breach[],
   tighten: Breach[],
 ) {
-  for (const kind of ['files', 'loc'] as const) {
-    const a = actual[kind]
-    const c = ceiling[kind]
-    if (a > c * GROWTH_MARGIN) over.push({ scope, kind, actual: a, ceiling: c })
-    else if (c > 0 && a < c * TIGHTEN_THRESHOLD)
-      tighten.push({ scope, kind, actual: a, ceiling: c })
-  }
+  const a = actual.loc
+  const c = ceiling.loc
+  if (a > c * GROWTH_MARGIN) over.push({ scope, actual: a, ceiling: c })
+  else if (c > 0 && a < c * TIGHTEN_THRESHOLD)
+    tighten.push({ scope, actual: a, ceiling: c })
 }
 
 const pct = (actual: number, ceiling: number) => {
@@ -129,14 +132,14 @@ export function judgeBudget({
   const rows: string[] = [
     '### Code budget',
     '',
-    '| Scope | Files | Ceiling | Delta | LOC | Ceiling | Delta |',
-    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+    '| Scope | LOC | Ceiling | Delta |',
+    '| --- | ---: | ---: | ---: |',
     ...AREAS.map((area) => {
       const a = actual.areas[area]
       const c = ceiling.areas[area]
-      return `| \`${area}\` | ${a.files} | ${c.files} | ${pct(a.files, c.files)} | ${a.loc} | ${c.loc} | ${pct(a.loc, c.loc)} |`
+      return `| \`${area}\` | ${a.loc} | ${c.loc} | ${pct(a.loc, c.loc)} |`
     }),
-    `| **total** | **${actual.total.files}** | **${ceiling.total.files}** | **${pct(actual.total.files, ceiling.total.files)}** | **${actual.total.loc}** | **${ceiling.total.loc}** | **${pct(actual.total.loc, ceiling.total.loc)}** |`,
+    `| **total** | **${actual.total.loc}** | **${ceiling.total.loc}** | **${pct(actual.total.loc, ceiling.total.loc)}** |`,
   ]
 
   if (over.length > 0) {
@@ -146,7 +149,7 @@ export function judgeBudget({
       '',
       ...over.map(
         (b) =>
-          `- \`${b.scope}\` ${b.kind}: ${b.actual} is above ceiling ${b.ceiling} (${pct(b.actual, b.ceiling)}).`,
+          `- \`${b.scope}\` LOC: ${b.actual} is above ceiling ${b.ceiling} (${pct(b.actual, b.ceiling)}).`,
       ),
     )
   }
@@ -157,7 +160,7 @@ export function judgeBudget({
       '',
       ...tighten.map(
         (b) =>
-          `- \`${b.scope}\` ${b.kind}: ${b.actual} is more than 10% below ceiling ${b.ceiling} (${pct(b.actual, b.ceiling)}). Lower it in \`${BUDGET_FILE}\`.`,
+          `- \`${b.scope}\` LOC: ${b.actual} is more than 10% below ceiling ${b.ceiling} (${pct(b.actual, b.ceiling)}). Lower it in \`${BUDGET_FILE}\`.`,
       ),
     )
   }

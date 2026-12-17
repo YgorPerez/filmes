@@ -114,7 +114,11 @@ void test('a Real-Debrid file opened through the local engine gives the hash of 
     engine.close()
   })
   const link = (await listen(rd)) + 'd/FILE/film.mkv'
-  const service = { base: await listen(engine), kind: 'motor' as const }
+  const service = {
+    base: await listen(engine),
+    kind: 'motor' as const,
+    remux: false,
+  }
 
   const local = await openLocal(service, { url: link })
 

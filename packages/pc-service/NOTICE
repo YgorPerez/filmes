@@ -11,3 +11,11 @@ Its Go dependencies keep their own licenses, among them anacrolix/torrent
 
 filmes-motor uses fyne.io/systray (Apache-2.0), github.com/godbus/dbus
 (BSD-2-Clause) and golang.org/x/sys (BSD-3-Clause).
+
+FFmpeg (ffmpeg and ffprobe, GPL-3.0-or-later, license text in
+LICENSE-ffmpeg.txt), the programs the engine remuxes video with. They are
+BtbN's builds (https://github.com/BtbN/FFmpeg-Builds), at the release and
+build that packages/pc-service/ffmpeg.env pins; the source of FFmpeg is at
+https://ffmpeg.org/download.html and that of the build, with each library it
+links, at https://github.com/BtbN/FFmpeg-Builds. They run as separate
+programs: filmes-motor and rivulet-engine only start them.

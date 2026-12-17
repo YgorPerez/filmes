@@ -44,7 +44,9 @@ jobs:
           test -f "$home/.config/autostart/filmes-motor.desktop"
           "$home/.local/lib/filmes-motor/filmes-motor" run --no-tray &
           for _ in $(seq 50); do [[ $(curl -sf http://127.0.0.1:11471/filmes) == *'"ready":true'* ]] && break; sleep 0.2; done
-          curl -sf -H 'Origin: https://finder.temestudo.cloud' http://127.0.0.1:11471/filmes
+          # With its ffmpeg it tells the site it remuxes (#1940).
+          [[ $(curl -sf -H 'Origin: https://finder.temestudo.cloud' http://127.0.0.1:11471/filmes) == *'"remux":true'* ]]
+          "$home/.local/lib/filmes-motor/ffmpeg" -hide_banner -version > /dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:11471/filmes)" = 403
           "$home/.local/lib/filmes-motor/filmes-motor" uninstall
           wait
@@ -84,6 +86,9 @@ jobs:
             Start-Sleep -Milliseconds 200
           }
           if (-not $status.ready) { throw 'service did not answer' }
+          # With its ffmpeg it tells the site it remuxes (#1940).
+          if (-not $status.remux) { throw 'no remux' }
+          & "$dir\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
           try {
             Invoke-WebRequest http://127.0.0.1:11471/filmes -Headers @{ Origin = 'https://evil.example' } | Out-Null
             throw 'answered another origin'

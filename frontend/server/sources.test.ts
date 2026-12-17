@@ -148,6 +148,40 @@ test('A browser plays an MP4 before an MKV of the same rank', async () => {
   expect(ranked[0]).toMatchObject({ resolution: 1080, audio: true })
 })
 
+test('A browser with the remux on its computer ranks an MKV like an MP4, and the source says when it needs it', async () => {
+  const remuxing = await order({ ...pt, cap: 1080, browser: true, remux: true })
+  const plain = await order({ ...pt, cap: 1080 })
+  // The order of a device that plays everything (#1940).
+  expect(remuxing).toEqual(plain)
+  stub()
+  const direct = await resolveAddon(
+    film,
+    'remux-key',
+    { ...pt, cap: 1080, browser: true },
+    allow,
+  )
+  const relayed = await resolveAddon(
+    film,
+    'remux-key',
+    { ...pt, cap: 1080, browser: true, remux: true },
+    allow,
+  )
+  if (
+    direct instanceof Response ||
+    relayed instanceof Response ||
+    !direct.choices ||
+    !relayed.choices
+  )
+    throw new Error('no source')
+  const named = new Map(direct.choices.map((c) => [c.next, c.filename]))
+  // Without the remux the MP4 comes first and plays as it is.
+  expect(named.get(direct.next)).toMatch(/\.mp4$/)
+  expect(direct.native).toBe(true)
+  const relayedName = relayed.choices.find((c) => c.next === relayed.next)
+  expect(relayedName?.filename).toMatch(/\.mkv$/)
+  expect(relayed.native).toBe(false)
+})
+
 test('The chosen source goes to Real-Debrid, and the next one skips the sources already tried', async () => {
   const asked = stub()
   // Another key: Real-Debrid jobs of the other tests stay for an hour.
