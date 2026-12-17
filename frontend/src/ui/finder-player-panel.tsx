@@ -1,4 +1,13 @@
-import { useId, type ReactNode, type Ref } from 'react'
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { SpinnerIcon } from '@videojs/react/icons'
 import { Icon, InlineIcon } from './ds/icons'
 import './finder-player.css'
@@ -6,7 +15,10 @@ import './finder-player.css'
 // The player's side panel (#1939, map #1932): what a button of the bottom row opens (#1972), in one column at the right
 // of the picture, as on the Android player: audio and subtitles, the details or the speed; Opções is a menu of submenus in
 // the same frame (finder-player-menu.tsx, #2043). It sits inside the player's container, so it stays on screen in
-// fullscreen. It only draws: the skin hands it the choices and what each one does.
+// fullscreen. It only draws: the skin hands it the choices and what each one does. On a phone in portrait (#2051) the
+// picture is a strip across the page, too short for a column: there the frame is a sheet from the picture's foot to the
+// screen's, over the page and its tabs, so the film stays in view above it; in landscape and fullscreen it is the side
+// panel again.
 
 export type PanelChoice = {
   value: string
@@ -79,6 +91,61 @@ export function Choices({
 const round =
   'grid size-11 shrink-0 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
 
+/** A phone held upright (the app's phone width, under 900px). */
+const PORTRAIT = '(orientation: portrait) and (max-width: 899px)'
+
+function watchSheet(change: () => void) {
+  const query = matchMedia(PORTRAIT)
+  query.addEventListener('change', change)
+  document.addEventListener('fullscreenchange', change)
+  return () => {
+    query.removeEventListener('change', change)
+    document.removeEventListener('fullscreenchange', change)
+  }
+}
+
+/** True on a phone held upright, out of fullscreen: the panel is a sheet. */
+function useSheet() {
+  return useSyncExternalStore(
+    watchSheet,
+    () => matchMedia(PORTRAIT).matches && !document.fullscreenElement,
+    () => false,
+  )
+}
+
+/** The sheet's top: the picture's foot, brought into the upper half of the
+ * screen as the sheet opens, and followed as the page scrolls; never lower
+ * than 60% of the screen, so a short page still leaves the sheet room. */
+function useSheetTop(sheet: boolean) {
+  const anchor = useRef<HTMLSpanElement>(null)
+  const [top, setTop] = useState(0)
+  useLayoutEffect(() => {
+    const picture = anchor.current?.parentElement
+    if (!sheet || !picture) return
+    const { top, bottom } = picture.getBoundingClientRect()
+    if (top < 0 || bottom > innerHeight / 2)
+      picture.scrollIntoView({ block: 'start' })
+    const place = () =>
+      setTop(
+        Math.min(
+          Math.max(picture.getBoundingClientRect().bottom, 0),
+          innerHeight * 0.6,
+        ),
+      )
+    place()
+    addEventListener('scroll', place, { passive: true })
+    addEventListener('resize', place)
+    return () => {
+      removeEventListener('scroll', place)
+      removeEventListener('resize', place)
+    }
+  }, [sheet])
+  return { anchor, top }
+}
+
+const SIDE =
+  'absolute inset-y-0 right-0 left-auto z-20 h-full max-w-80 border-l'
+
 /** The side panel's frame: a dialog at the right of the picture with its
  * heading, the way back when it shows a submenu (`onBack`), and Fechar. */
 export function PanelFrame({
@@ -96,17 +163,26 @@ export function PanelFrame({
   children: ReactNode
 }) {
   const heading = useId()
-  return (
+  const sheet = useSheet()
+  const { anchor, top } = useSheetTop(sheet)
+  const dialog = (
     <dialog
       open
       ref={frame}
       aria-labelledby={heading}
+      data-theme={sheet ? 'dark' : undefined}
+      style={sheet ? { top } : undefined}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.stopPropagation()
         onClose()
       }}
-      className="absolute inset-y-0 right-0 left-auto z-20 m-0 flex h-full max-h-none w-full max-w-80 flex-col gap-6 overflow-y-auto border-l border-line bg-raised p-4 text-fg"
+      className={
+        'm-0 flex max-h-none w-full flex-col gap-6 overflow-y-auto border-line bg-raised p-4 text-fg ' +
+        // Out of the player, the sheet brings its colours and font along
+        // (finder-player.css).
+        (sheet ? 'finder-player-sheet' : SIDE)
+      }
     >
       <div className="flex items-center gap-1">
         {onBack && (
@@ -134,6 +210,14 @@ export function PanelFrame({
       </div>
       {children}
     </dialog>
+  )
+  if (!sheet) return dialog
+  return (
+    <>
+      {/* Where the panel would be: its parent is the picture. */}
+      <span ref={anchor} hidden />
+      {createPortal(dialog, document.body)}
+    </>
   )
 }
 
