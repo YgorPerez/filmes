@@ -20,6 +20,7 @@ const idle = () => undefined
 const player = {
   source: undefined,
   pending: false,
+  maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
   video: () => null,
@@ -47,6 +48,7 @@ const meta = {
       subtitleLanguage: 'pt-BR',
       autoplay: true,
       autoSkip: false,
+      maxResolution: 0,
       subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',

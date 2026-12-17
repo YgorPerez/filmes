@@ -15,6 +15,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class UpgradeTest {
+    @Test fun theProfileCanOnlyLowerTheDeviceLimit() {
+        val device = FinderQualityPreference(maxResolution = 1080)
+        assertEquals(720, device.limit(720))
+        assertEquals(1080, device.limit(2160))
+        assertEquals(1080, device.limit(0))
+    }
+
     @Test fun theDeviceKeepsOnlyAnOfferedMaximumQualityAndTheRestOfItsSetting() {
         val app = RuntimeEnvironment.getApplication()
         val key = KeyGenerator.getInstance("AES").generateKey()

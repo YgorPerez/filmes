@@ -22,7 +22,8 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
     .flatMap((target) =>
       // Keep one title with a single source for browser fallback to VLC.
       (target.film === 'tt9000301' ? [48] : [48, 96]).map((resolution) => ({
-        resolution,
+        // Advertise 4K and HD for the quality switch, using the same tiny clips.
+        resolution: target.film === 'tt9000106' ? (resolution === 48 ? 2160 : 720) : resolution,
         household: 'casa-do-bruno',
         ...target,
         url:

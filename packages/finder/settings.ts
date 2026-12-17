@@ -19,6 +19,7 @@ export type PlaybackPreferences = {
   subtitleLanguage: string
   autoplay: boolean
   autoSkip: boolean
+  maxResolution: number
   subtitlesOnlyWhenAudioDiffers: boolean
   subtitleSize: string
   subtitleStyle: string
@@ -84,6 +85,14 @@ export const optionLabel = (options: Options, value: string) =>
 /** The next option after `value`, for a remote that cycles through them. */
 export const nextOption = (options: Options, value: string) =>
   options[(options.findIndex(([v]) => v === value) + 1) % options.length][0]
+
+/** Auto follows the device. A profile or the current film can lower its limit. */
+export const PLAYBACK_QUALITIES = [
+  {value:'0', label:'Auto'},
+  {value:'2160', label:'4K'},
+  {value:'1080', label:'1080p'},
+  {value:'720', label:'720p'},
+] as const
 
 /** The highest resolution this device asks for. Each device keeps its own:
  * Android in its preferences, the web in the browser. */

@@ -111,25 +111,21 @@ function plays(stream: Stream, ranking: Ranking) {
   return !browser || remux === true || browserPlays(stream)
 }
 
-/** Up to the cap, the highest first; above it, the lowest first, last. */
-function quality(height: number, cap?: number) {
-  return cap !== undefined && height > cap ? [1, height] : [0, -height]
-}
 const held = (s: Stream, { debrid, cached }: Ranking) =>
   debrid && Boolean(cached?.has(s.hash))
 
 /** The order source choice follows: plays on this device > audio in the
- * profile's language > quality up to the device's cap > already cached in
+ * profile's language > quality > already cached in
  * Real-Debrid > more seeds. Ties keep the addons' order. */
 export function rank(streams: readonly Stream[], ranking: Ranking) {
   const key = (s: Stream) => [
     plays(s, ranking) ? 0 : 1,
     s.audio.includes(ranking.language) ? 0 : 1,
-    ...quality(s.resolution ?? 0, ranking.cap),
+    -(s.resolution ?? 0),
     held(s, ranking) ? 0 : 1,
     -(s.seeds ?? 0),
   ]
-  const keyed = streams.map((stream) => ({ stream, key: key(stream) }))
+  const keyed = streams.filter((s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap).map((stream) => ({ stream, key: key(stream) }))
   keyed.sort((a, b) => {
     for (let i = 0; i < a.key.length; i++)
       if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i]
