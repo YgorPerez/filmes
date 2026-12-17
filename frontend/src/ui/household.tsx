@@ -7,6 +7,7 @@ import {
   MemberList,
 } from '@filmes/finder/administration'
 import { HouseholdLoginForm } from './login'
+import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
 import {
   type ReactNode,
   useEffect,
@@ -1698,6 +1699,10 @@ function HouseholdAdministration({
       <HouseholdDeeplSection
         household={household.household}
         deepl={household.deepl}
+      />
+      <HouseholdOpenSubtitlesSection
+        household={household.household}
+        account={household.openSubtitles}
       />
     </>
   )

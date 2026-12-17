@@ -1680,6 +1680,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   unknown_version: 'indisponivel',
   // Not met on create: a Retrospectiva not offered yet (#927).
   not_offered: 'indisponivel',
+  opensubtitles_login: 'indisponivel',
+  opensubtitles_refused: 'indisponivel',
+  opensubtitles_unavailable: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it failed, and the log says how. */

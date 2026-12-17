@@ -1253,6 +1253,8 @@ export type HouseholdAction =
   | { kind: 'debrid-remove' }
   | { kind: 'deepl'; key: string }
   | { kind: 'deepl-remove' }
+  | { kind: 'opensubtitles'; username: string; password: string }
+  | { kind: 'opensubtitles-remove' }
 
 const ACTIONS = [
   'renomear',
@@ -1264,6 +1266,8 @@ const ACTIONS = [
   'debrid-remover',
   'deepl',
   'deepl-remover',
+  'opensubtitles',
+  'opensubtitles-remover',
 ] as const
 
 /** What a Casa page says after a form went through. */
@@ -1282,6 +1286,8 @@ const HOUSEHOLD_NOTICES = [
   'debrid-removido',
   'deepl',
   'deepl-removido',
+  'opensubtitles',
+  'opensubtitles-removido',
 ] as const
 export type HouseholdNotice = (typeof HOUSEHOLD_NOTICES)[number]
 const isHouseholdNotice = within(HOUSEHOLD_NOTICES)
@@ -1309,6 +1315,11 @@ const HOUSEHOLD_REFUSALS = [
   // A DeepL key that is empty, has a space or is too long (#1944).
   'chave-deepl',
   'acesso',
+  // The OpenSubtitles login (#1956): a field left empty, the login
+  // OpenSubtitles refused, and OpenSubtitles not answering.
+  'login-opensubtitles',
+  'opensubtitles-recusado',
+  'opensubtitles-fora',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.
@@ -1340,6 +1351,40 @@ export function parseNewHousehold(
   }
 }
 
+/** The OpenSubtitles login the form links (#1956), or why not. */
+function openSubtitlesLogin(form: HouseholdActionInput) {
+  const username = form.username?.trim() ?? ''
+  const password = form.password ?? ''
+  const fits = (value: string) => value.length > 0 && value.length <= 256
+  return fits(username) && fits(password)
+    ? ({ kind: 'opensubtitles', username, password } as const)
+    : ('login-opensubtitles' as const)
+}
+
+/** The actions read by a parser of their own. */
+/** A Casa's DeepL key (#1944): one word, up to 200 letters. */
+function deeplKey(
+  form: HouseholdActionInput,
+): HouseholdAction | HouseholdRefusal {
+  const key = form.key?.trim() ?? ''
+  return key.length > 0 && key.length <= 200 && !/\s/.test(key)
+    ? { kind: 'deepl', key }
+    : 'chave-deepl'
+}
+
+const OWN_PARSERS: Partial<
+  Record<
+    (typeof ACTIONS)[number],
+    (form: HouseholdActionInput) => HouseholdAction | HouseholdRefusal
+  >
+> = {
+  'debrid-remover': () => ({ kind: 'debrid-remove' }),
+  'deepl-remover': () => ({ kind: 'deepl-remove' }),
+  deepl: deeplKey,
+  'opensubtitles-remover': () => ({ kind: 'opensubtitles-remove' }),
+  opensubtitles: openSubtitlesLogin,
+}
+
 /** The action of a Casa page's form, or why not. */
 export function parseHouseholdAction(
   form: HouseholdActionInput,
@@ -1358,14 +1403,8 @@ export function parseHouseholdAction(
       ? { kind: 'services', services: ids }
       : 'servico'
   }
-  if (action === 'debrid-remover') return { kind: 'debrid-remove' }
-  if (action === 'deepl-remover') return { kind: 'deepl-remove' }
-  if (action === 'deepl') {
-    const key = form.key?.trim() ?? ''
-    return key.length > 0 && key.length <= 200 && !/\s/.test(key)
-      ? { kind: 'deepl', key }
-      : 'chave-deepl'
-  }
+  const own = action && OWN_PARSERS[action]
+  if (own) return own(form)
   if (action === 'debrid') {
     const service = oneOf(
       ['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const,

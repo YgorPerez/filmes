@@ -1,0 +1,125 @@
+{
+ "total_pages": 1,
+ "total_count": 3,
+ "per_page": 60,
+ "page": 1,
+ "data": [
+  {
+   "id": "4100001",
+   "type": "subtitle",
+   "attributes": {
+    "subtitle_id": "4100001",
+    "language": "pt-PT",
+    "download_count": 9000,
+    "new_download_count": 3,
+    "hearing_impaired": false,
+    "hd": true,
+    "fps": 23.976,
+    "votes": 0,
+    "ratings": 0.0,
+    "from_trusted": true,
+    "foreign_parts_only": false,
+    "upload_date": "2021-03-04T12:00:00Z",
+    "ai_translated": false,
+    "machine_translated": false,
+    "release": "Leon.1994.Extended.720p.BluRay",
+    "moviehash_match": false,
+    "url": "https://www.opensubtitles.com/pt-BR/subtitles/legacy/4100001",
+    "feature_details": {
+     "feature_id": 1234,
+     "feature_type": "Movie",
+     "year": 1994,
+     "title": "Léon: The Professional",
+     "movie_name": "1994 - Léon: The Professional",
+     "imdb_id": 110413,
+     "tmdb_id": 101
+    },
+    "files": [
+     {
+      "file_id": 4600001,
+      "cd_number": 1,
+      "file_name": "Leon.1994.Extended.720p.BluRay.srt"
+     }
+    ]
+   }
+  },
+  {
+   "id": "4100002",
+   "type": "subtitle",
+   "attributes": {
+    "subtitle_id": "4100002",
+    "language": "pt-BR",
+    "download_count": 1200,
+    "new_download_count": 3,
+    "hearing_impaired": false,
+    "hd": true,
+    "fps": 23.976,
+    "votes": 0,
+    "ratings": 0.0,
+    "from_trusted": true,
+    "foreign_parts_only": false,
+    "upload_date": "2021-03-04T12:00:00Z",
+    "ai_translated": false,
+    "machine_translated": false,
+    "release": "Leon.The.Professional.1994.1080p.WEB-DL",
+    "moviehash_match": false,
+    "url": "https://www.opensubtitles.com/pt-BR/subtitles/legacy/4100002",
+    "feature_details": {
+     "feature_id": 1234,
+     "feature_type": "Movie",
+     "year": 1994,
+     "title": "Léon: The Professional",
+     "movie_name": "1994 - Léon: The Professional",
+     "imdb_id": 110413,
+     "tmdb_id": 101
+    },
+    "files": [
+     {
+      "file_id": 4600002,
+      "cd_number": 1,
+      "file_name": "Leon.The.Professional.1994.1080p.WEB-DL.srt"
+     }
+    ]
+   }
+  },
+  {
+   "id": "4100003",
+   "type": "subtitle",
+   "attributes": {
+    "subtitle_id": "4100003",
+    "language": "pt-BR",
+    "download_count": 300,
+    "new_download_count": 3,
+    "hearing_impaired": false,
+    "hd": true,
+    "fps": 23.976,
+    "votes": 0,
+    "ratings": 0.0,
+    "from_trusted": true,
+    "foreign_parts_only": false,
+    "upload_date": "2021-03-04T12:00:00Z",
+    "ai_translated": false,
+    "machine_translated": false,
+    "release": "Leon.1994.1080p.BluRay.x264",
+    "moviehash_match": true,
+    "url": "https://www.opensubtitles.com/pt-BR/subtitles/legacy/4100003",
+    "feature_details": {
+     "feature_id": 1234,
+     "feature_type": "Movie",
+     "year": 1994,
+     "title": "Léon: The Professional",
+     "movie_name": "1994 - Léon: The Professional",
+     "imdb_id": 110413,
+     "tmdb_id": 101
+    },
+    "files": [
+     {
+      "file_id": 4600003,
+      "cd_number": 1,
+      "file_name": "Leon.1994.1080p.BluRay.x264.srt"
+     }
+    ]
+   }
+  }
+ ]
+}
