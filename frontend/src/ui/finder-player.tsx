@@ -160,16 +160,16 @@ function StyledSubtitles({
     const made = styledRenderer(video, canvas, subtitle.url).catch(
       () => undefined,
     )
-    let live = true
+    const stop = new AbortController()
     const attach = async () => {
       const r = await made
-      if (!live) return
+      if (stop.signal.aborted) return
       renderer.current = r
       if (r) r.timeOffset = latest.current
     }
     void attach()
     return () => {
-      live = false
+      stop.abort()
       renderer.current = undefined
       void made.then((r) => r?.destroy())
     }

@@ -179,12 +179,14 @@ test('the delay is saved per file and comes back with its subtitles on any devic
   expect(fileDelay({ ...film, size: 1 })).toBe(0)
   // By the title alone there is no file to keep it for.
   expect(
-    await subtitleAnswer({ imdb: film.imdb }, undefined, list({ imdb: film.imdb })),
+    await subtitleAnswer(
+      { imdb: film.imdb },
+      undefined,
+      list({ imdb: film.imdb }),
+    ),
   ).not.toHaveProperty('delay')
   for (const wrong of [150, 20_000, '100', null, 0.5])
     expect(saveDelay(film, wrong as number)).toBe(false)
-  expect(
-    await subtitleAnswer({ imdb: film.imdb }, 100, list(film)),
-  ).toBeNull()
+  expect(await subtitleAnswer({ imdb: film.imdb }, 100, list(film))).toBeNull()
   expect(fileDelay(film)).toBe(-1200)
 })
