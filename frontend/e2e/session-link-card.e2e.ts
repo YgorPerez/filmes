@@ -12,42 +12,7 @@ import {
   sessionLinkOn,
   test,
 } from './support'
-
-/** The `<meta>` of the served HTML, by `property` or `name`. */
-const metaOf = (html: string) => {
-  const tags = new Map<string, string>()
-  for (const [tag] of html.matchAll(/<meta\b[^>]*>/g)) {
-    const attrs = Object.fromEntries(
-      [...tag.matchAll(/([\w:-]+)="([^"]*)"/g)].map(([, key, value]) => [
-        key,
-        (value ?? '')
-          .replaceAll('&quot;', '"')
-          .replaceAll('&#x27;', "'")
-          .replaceAll('&amp;', '&'),
-      ]),
-    )
-    const key = attrs.property ?? attrs.name
-    if (key && attrs.content !== undefined) tags.set(key, attrs.content)
-  }
-  return tags
-}
-
-/** A JPEG's width and height, from its frame header (SOF0 or SOF2). */
-const jpegSize = (jpeg: Buffer) => {
-  let at = 2
-  while (at < jpeg.length) {
-    const marker = jpeg.readUInt16BE(at)
-    if (marker === 0xffc0 || marker === 0xffc2)
-      return {
-        width: jpeg.readUInt16BE(at + 7),
-        height: jpeg.readUInt16BE(at + 5),
-      }
-    at += 2 + jpeg.readUInt16BE(at + 2)
-  }
-  return null
-}
-
-const BOT = { 'User-Agent': 'WhatsApp/2.23.20.0' }
+import { BOT, jpegSize, metaOf } from './link-preview-tags'
 
 /** Opens a Session of 3 films as Bruno with a Presente of this run and
  * gives its id, films and link, as the Cartaz's Chamar shares it. */
@@ -114,7 +79,9 @@ test('the card’s key opens only the card, and the link’s key not the card', 
   const cardKey = image.searchParams.get('chave') ?? ''
   expect(cardKey).not.toBe(voteKey)
 
-  for (const chave of [voteKey, `${cardKey.slice(0, -1)}A`, 'x']) {
+  // A forged key differs from the card's in its last letter, whatever it is.
+  const forged = `${cardKey.slice(0, -1)}${cardKey.endsWith('A') ? 'E' : 'A'}`
+  for (const chave of [voteKey, forged, 'x']) {
     const wrong = new URL(image)
     wrong.searchParams.set('chave', chave)
     expect((await request.get(wrong.href)).status()).toBe(404)
