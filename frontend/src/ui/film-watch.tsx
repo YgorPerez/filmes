@@ -189,8 +189,7 @@ export function FilmPlayer({
 }: FilmPlayerProps & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
-  // Removed from Continuar assistindo (#2030), it plays from the start.
-  const [removed, setRemoved] = useState(false)
+  const removal = useRemoval(props)
   const { source } = player
   const markers = useAudioMarkers(props, source)
   const { profile } = props
@@ -232,17 +231,8 @@ export function FilmPlayer({
       <SourceActions
         fullWidth={fullWidth}
         player={player}
-        start={removed ? 0 : props.position}
         episode={props.episode?.code}
-        onRemove={
-          props.shared || props.episode
-            ? undefined
-            : async () => {
-                const done = await removeFromContinue(props)
-                setRemoved(done)
-                return done
-              }
-        }
+        {...removal}
       />
       {player.finished ? (
         <p role="status">Episódio visto.</p>
@@ -251,6 +241,20 @@ export function FilmPlayer({
       )}
     </div>
   )
+}
+
+/** Where play starts and, for her own film, Remover de Continuar
+ * assistindo (#2030): once removed, it plays from the start. */
+function useRemoval(props: FilmPlayerProps) {
+  const [removed, setRemoved] = useState(false)
+  const start = removed ? 0 : props.position
+  if (props.shared || props.episode) return { start }
+  const onRemove = async () => {
+    const done = await removeFromContinue(props)
+    setRemoved(done)
+    return done
+  }
+  return { start, onRemove }
 }
 
 function SourceActions({

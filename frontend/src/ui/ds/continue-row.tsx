@@ -1,5 +1,5 @@
 import { CONTINUE_TITLE, cardLabel, homeRows } from '@filmes/finder/home'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { AppLink } from './button'
 import { MENU_PANEL, MENU_ROW } from './button-class'
 import { cx } from './cx'
@@ -74,6 +74,23 @@ export function ContinueRow({
   )
 }
 
+/** Calls `close` on a tap outside `box` while `open`. */
+function useTapOutside(
+  box: RefObject<HTMLElement | null>,
+  open: boolean,
+  close: () => void,
+) {
+  useEffect(() => {
+    if (!open) return
+    const doc = box.current?.ownerDocument
+    const down = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) close()
+    }
+    doc?.addEventListener('pointerdown', down)
+    return () => doc?.removeEventListener('pointerdown', down)
+  }, [box, open, close])
+}
+
 /** The ⋯ of a card, on a 44px target over the poster's corner, and its one
  * choice over the poster. Escape, or a tap outside, closes it. */
 function CardMenu({
@@ -88,15 +105,7 @@ function CardMenu({
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const doc = box.current?.ownerDocument
-    const down = (event: PointerEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false)
-    }
-    doc?.addEventListener('pointerdown', down)
-    return () => doc?.removeEventListener('pointerdown', down)
-  }, [open])
+  useTapOutside(box, open, () => setOpen(false))
   return (
     <div
       ref={box}
@@ -128,14 +137,12 @@ function CardMenu({
           <button
             type="button"
             disabled={busy}
-            onClick={async () => {
+            onClick={() => {
               setBusy(true)
-              try {
-                await onRemove()
-              } finally {
+              void onRemove().finally(() => {
                 setBusy(false)
                 setOpen(false)
-              }
+              })
             }}
             className={cx(MENU_ROW, 'w-full text-left')}
           >
