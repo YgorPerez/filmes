@@ -22,6 +22,7 @@ const meta = {
       subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',
+      subtitleAutosync: true,
     },
   },
 } satisfies Meta<typeof FilmPlayer>

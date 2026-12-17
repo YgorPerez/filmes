@@ -33,6 +33,9 @@ export interface PlaybackProfile {
   readonly subtitlesOnlyWhenAudioDiffers: boolean
   readonly subtitleSize: SubtitleSize
   readonly subtitleStyle: SubtitleStyle
+  /** Sincronização automática (#2048): a subtitle found only by the title
+   * comes aligned to the file. */
+  readonly subtitleAutosync: boolean
 }
 
 export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
@@ -46,6 +49,7 @@ export const DEFAULT_AUDIO_PROFILE: PlaybackProfile = {
   subtitlesOnlyWhenAudioDiffers: true,
   subtitleSize: 'medium',
   subtitleStyle: 'white',
+  subtitleAutosync: true,
 }
 
 const isOneOf = <T extends string>(
@@ -104,6 +108,7 @@ export const checkPlaybackProfile = (
   if (typeof fallbacks === 'string') return fallbacks
   const { autoplay = previous.autoplay, autoSkip = previous.autoSkip } = profile
   const { maxResolution = previous.maxResolution } = profile
+  const { subtitleAutosync = previous.subtitleAutosync } = profile
   if (
     maxResolution !== 0 &&
     maxResolution !== 720 &&
@@ -111,6 +116,8 @@ export const checkPlaybackProfile = (
     maxResolution !== 2160
   )
     return 'qualidade inválida (use Auto, 4K, 1080p ou 720p)'
+  if (typeof subtitleAutosync !== 'boolean')
+    return 'a sincronização automática deve ser sim ou não'
   if (typeof autoSkip !== 'boolean')
     return 'pular aberturas e resumos deve ser sim ou não'
   if (typeof autoplay !== 'boolean')
@@ -132,5 +139,6 @@ export const checkPlaybackProfile = (
     subtitlesOnlyWhenAudioDiffers: profile['subtitlesOnlyWhenAudioDiffers'],
     subtitleSize: profile['subtitleSize'],
     subtitleStyle: profile['subtitleStyle'],
+    subtitleAutosync,
   }
 }

@@ -24,6 +24,7 @@ export type PlaybackPreferences = {
   subtitlesOnlyWhenAudioDiffers: boolean
   subtitleSize: string
   subtitleStyle: string
+  subtitleAutosync: boolean
 }
 
 type Options = readonly (readonly [string, string])[]

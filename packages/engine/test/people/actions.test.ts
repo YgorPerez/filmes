@@ -1410,6 +1410,7 @@ describe('taste', () => {
       autoplay: true,
       autoSkip: false,
       maxResolution: 0,
+      subtitleAutosync: true,
     })
 
     const profile = {
@@ -1420,6 +1421,7 @@ describe('taste', () => {
       subtitlesOnlyWhenAudioDiffers: false,
       subtitleSize: 'large' as const,
       subtitleStyle: 'yellow' as const,
+      subtitleAutosync: false,
     }
     await fixture.ok(audioProfileSet({ person: 'iara', profile }))
 
@@ -1435,6 +1437,7 @@ describe('taste', () => {
       subtitles_only_when_audio_differs: false,
       subtitle_size: 'large',
       subtitle_style: 'yellow',
+      subtitle_autosync: false,
     })
   })
 

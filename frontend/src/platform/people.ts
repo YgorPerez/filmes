@@ -1937,6 +1937,7 @@ export const serveAudioProfile = async (request: {
     autoSkip,
     maxResolution,
     subtitlesOnlyWhenAudioDiffers,
+    subtitleAutosync,
     ...choices
   } = data
   const person = target || poster.person
@@ -1947,6 +1948,7 @@ export const serveAudioProfile = async (request: {
     maxResolution:
       maxResolution === undefined ? undefined : Number(maxResolution),
     subtitlesOnlyWhenAudioDiffers: subtitlesOnlyWhenAudioDiffers === 'sim',
+    subtitleAutosync: subtitleAutosync === 'sim',
   }
   const saved = await appEngine().run(
     audioProfileSet({

@@ -315,6 +315,7 @@ export const audioProfileInput = input(
     subtitlesOnlyWhenAudioDiffers: 'legenda-audio-diferente',
     subtitleSize: 'legenda-tamanho',
     subtitleStyle: 'legenda-estilo',
+    subtitleAutosync: 'legenda-sincronizar',
   },
   { subtitleFallbacks: 'legenda-outros-idiomas' },
 )

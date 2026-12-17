@@ -54,6 +54,11 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
       name: 'Só mostrar legendas quando o áudio não estiver no meu idioma',
     })
     .uncheck()
+  const autosync = page.getByRole('checkbox', {
+    name: 'Sincronizar automaticamente as legendas feitas para outra versão do filme',
+  })
+  await expect(autosync).toBeChecked()
+  await autosync.uncheck()
   await page
     .getByRole('combobox', { name: 'Tamanho da legenda' })
     .selectOption('large')
@@ -85,6 +90,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
     subtitleStyle: 'yellow',
+    subtitleAutosync: false,
   }
   expect(saved.profile).toEqual(profile)
 })

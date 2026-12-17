@@ -29,6 +29,7 @@ describe('person', () => {
         ...DEFAULT_AUDIO_PROFILE,
         autoplay: false,
         autoSkip: true,
+        subtitleAutosync: false,
         maxResolution: 720,
         preferredAudioLanguage: 'ja',
         subtitleSize: 'large',
@@ -51,6 +52,7 @@ describe('person', () => {
         ...profile,
         autoplay: undefined,
         autoSkip: undefined,
+        subtitleAutosync: undefined,
         maxResolution: undefined,
         subtitleSize: 'small',
       }

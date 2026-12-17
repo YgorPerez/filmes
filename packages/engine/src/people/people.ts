@@ -546,6 +546,7 @@ const AUDIO_PROFILE_KEYS = [
   ['subtitles_only_when_audio_differs', 'subtitlesOnlyWhenAudioDiffers'],
   ['subtitle_size', 'subtitleSize'],
   ['subtitle_style', 'subtitleStyle'],
+  ['subtitle_autosync', 'subtitleAutosync'],
 ] as const satisfies ReadonlyArray<readonly [string, keyof PlaybackProfile]>
 
 const profileOverrides = (profile: PlaybackProfile) =>

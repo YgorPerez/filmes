@@ -33,6 +33,7 @@ const profile = {
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'small',
     subtitleStyle: 'yellow',
+    subtitleAutosync: true,
   },
 }
 

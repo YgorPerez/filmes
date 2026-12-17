@@ -247,6 +247,7 @@ async function listedSubtitles(
     const response = await post(props, 'legendas', {
       language: props.profile.subtitleLanguage,
       subtitleFallbacks: props.profile.subtitleFallbacks,
+      autosync: props.profile.subtitleAutosync,
       ...file,
       ...reading,
     })
@@ -332,6 +333,55 @@ function useSubtitleDelay(
     )
   }
   return { value: delay, shift }
+}
+
+/** How a subtitle the server aligned shows (#2048): aligned, or with the
+ * timing it came with after Desfazer. */
+export type SyncState = 'synced' | 'raw'
+
+/** Sincronização automática of what plays (#2048): for each `<track>` the
+ * server aligned, Desfazer puts back the timing it came with, and Sincronizar
+ * de novo aligns it again around the second the film is at. Both swap the
+ * track's file, so its cues reload and the delay moves them again; a new
+ * source starts aligned. */
+function useSubtitleSync(
+  shown: Source | undefined,
+  video: HTMLVideoElement | null,
+) {
+  const [changed, setChanged] = useState<{
+    source?: Source
+    raw: Record<string, boolean>
+  }>({ raw: {} })
+  const raw = changed.source === shown ? changed.raw : {}
+  const subtitleOf = (track: string) => {
+    const index = /^finder-[a-z]+-(\d+)$/.exec(track)?.[1]
+    const subtitle = index && shown?.subtitles?.[Number(index)]
+    return subtitle && subtitle.synced && subtitle.raw ? subtitle : undefined
+  }
+  function retime(track: string, url: string, undone: boolean) {
+    const element = video?.querySelector<HTMLTrackElement>(
+      `track#${CSS.escape(track)}`,
+    )
+    if (!element) return
+    element.src = url
+    setChanged({ source: shown, raw: { ...raw, [track]: undone } })
+  }
+  return {
+    /** Undefined for a track the server did not align. */
+    state(track: string): SyncState | undefined {
+      if (!subtitleOf(track)) return undefined
+      return raw[track] ? 'raw' : 'synced'
+    },
+    undo(track: string) {
+      const subtitle = subtitleOf(track)
+      if (subtitle) retime(track, subtitle.raw!, true)
+    },
+    again(track: string, seconds: number) {
+      const subtitle = subtitleOf(track)
+      const from = Math.max(0, Math.floor(seconds))
+      if (subtitle) retime(track, `${subtitle.url}?desde=${from}`, false)
+    },
+  }
 }
 
 /** The source's audio, when the server names one language only (a dual
@@ -1039,6 +1089,7 @@ export function usePlayer(
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const subtitleDelay = useSubtitleDelay(props, shown, video)
+  const subtitleSync = useSubtitleSync(shown, video)
   // What the Motor reads of the file comes back as a new list (#1945).
   const file = shown?.subtitleFile
   useLocalReading(
@@ -1137,6 +1188,7 @@ export function usePlayer(
     save: pause,
     attach,
     subtitleDelay,
+    subtitleSync,
   }
 }
 

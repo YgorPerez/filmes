@@ -6,6 +6,7 @@ import {
   PauseScreen,
   PlayerPanel,
   DelayStepper,
+  SyncControls,
   type PanelGroup,
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
@@ -34,6 +35,7 @@ const player = {
   save: idle,
   attach: () => undefined,
   subtitleDelay: { value: 0, shift: idle },
+  subtitleSync: { state: () => undefined, undo: idle, again: idle },
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {
@@ -53,6 +55,7 @@ const meta = {
       subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',
+      subtitleAutosync: true,
     },
     details: {
       title: 'Vila Serena',
@@ -155,6 +158,24 @@ export const Panel: StoryObj<typeof meta> = {
       groups={tracks}
       onClose={choose}
       footer={<DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />}
+    />
+  ),
+}
+
+/** A subtitle the server aligned (#2048): the sync above the delay. */
+export const SyncedSubtitle: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Áudio e legendas"
+      groups={tracks}
+      onClose={choose}
+      footer={
+        <>
+          <SyncControls synced onUndo={idle} onAgain={idle} />
+          <DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />
+        </>
+      }
     />
   ),
 }

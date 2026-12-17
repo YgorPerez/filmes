@@ -1,9 +1,27 @@
 import { createFileRoute } from '@tanstack/react-router'
 
+/** Sincronizar de novo (#2048): `?desde=` the second the player is at. */
+function fromOf(request: Request) {
+  const value = new URL(request.url).searchParams.get('desde')
+  if (value === null) return undefined
+  const seconds = Number(value)
+  return Number.isInteger(seconds) && seconds >= 0 && seconds <= 4 * 3600
+    ? seconds * 1000
+    : null
+}
+
 /** A subtitle the server found for a file (#1942), as WebVTT. Shared by
  * every Casa and never changing, so any cache may keep it. */
-async function serve({ params }: { params: { file: string } }) {
+async function serve({
+  params,
+  request,
+}: {
+  params: { file: string }
+  request: Request
+}) {
   const id = /^([0-9a-f]{32})\.vtt$/.exec(params.file)?.[1]
+  const from = fromOf(request)
+  if (from === null) return new Response('Bad request', { status: 400 })
   const [{ servedSubtitle }, { translatedFile }, { audioSyncedFile }] =
     await Promise.all([
       import('../../../../server/subtitles/sync'),
@@ -12,11 +30,11 @@ async function serve({ params }: { params: { file: string } }) {
     ])
   // A translation (#1944) is made on its first download; a subtitle found
   // by the title, aligned on its first, to another (#1943) or to the
-  // file's speech (#1945).
+  // file's speech (#1945); aligned again around `desde` when asked.
   const vtt = id
     ? ((await translatedFile(id)) ??
-      (await audioSyncedFile(id)) ??
-      (await servedSubtitle(id)))
+      (await audioSyncedFile(id, from)) ??
+      (await servedSubtitle(id, from)))
     : null
   if (vtt === null) return new Response('Not found', { status: 404 })
   return new Response(vtt, {
