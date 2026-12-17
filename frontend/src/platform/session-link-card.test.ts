@@ -46,7 +46,9 @@ describe('the card’s key', () => {
     expect(card.path).toMatch(/^\/cartao\/sessao\.jpg\?sessao=s1&chave=/u)
     expect(cardSigned('s1', cardKey, db)).toBe(true)
     expect(cardSigned('s2', cardKey, db)).toBe(false)
-    expect(cardSigned('s1', `${cardKey.slice(0, -1)}A`, db)).toBe(false)
+    // Another last letter, whatever the key's own was.
+    const tampered = `${cardKey.slice(0, -1)}${cardKey.endsWith('A') ? 'B' : 'A'}`
+    expect(cardSigned('s1', tampered, db)).toBe(false)
   })
 
   it('is never the voting link’s key, either way', async () => {
