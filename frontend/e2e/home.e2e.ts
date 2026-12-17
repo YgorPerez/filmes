@@ -103,6 +103,8 @@ test('a visitor opens Hoje without taste, and Entrar brings her back', async ({
   await expect(page.getByRole('region', { name: 'Drama' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Comédia' })).toBeVisible()
   await expect(page.locator('[aria-label*="Nota prevista"]')).toHaveCount(0)
+  // A cold open plays the intro over the page (#1808).
+  await expect(page.locator('#intro')).toBeHidden({ timeout: 3000 })
   await snap(page, info, 'home-visitante')
 
   const film = cinema.locator('a[href^="/filme/"]').first()
