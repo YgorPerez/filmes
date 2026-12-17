@@ -1,0 +1,21 @@
+import { createFileRoute } from '@tanstack/react-router'
+
+/** A subtitle the server found for a file (#1942), as WebVTT. Shared by
+ * every Casa and never changing, so any cache may keep it. */
+async function serve({ params }: { params: { file: string } }) {
+  const id = /^([0-9a-f]{32})\.vtt$/.exec(params.file)?.[1]
+  const { subtitleFile } = await import('../../../../server/subtitles/index')
+  const vtt = id ? await subtitleFile(id) : null
+  if (vtt === null) return new Response('Not found', { status: 404 })
+  return new Response(vtt, {
+    headers: {
+      'content-type': 'text/vtt; charset=utf-8',
+      'cache-control': 'public, max-age=31536000, immutable',
+      'access-control-allow-origin': '*',
+    },
+  })
+}
+
+export const Route = createFileRoute('/api/legendas/$file')({
+  server: { handlers: { GET: serve } },
+})

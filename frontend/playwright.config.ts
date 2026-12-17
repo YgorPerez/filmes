@@ -56,6 +56,8 @@ export const appEnv = (
   'GOOGLE_CLIENT_ID=e2e',
   'GOOGLE_CLIENT_SECRET=e2e',
   `GOOGLE_STUB_ORIGIN=http://localhost:${GOOGLE_PORT}`,
+  // The subtitles addon answers from the fake server, never the network (#1942).
+  `FILMES_OPENSUBTITLES_URL=http://localhost:${GOOGLE_PORT}/opensubtitles-v3/`,
   `AUTH_DATABASE_PATH=${authDatabase}`,
   `DATA_REPO_PATH=${engine}/data`,
   `FILMES_CONFIG=${engine}/config`,

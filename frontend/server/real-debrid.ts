@@ -230,6 +230,7 @@ export async function resolveAddon(
       url,
       next: selected.next,
       resolution: selected.resolution,
+      audio: selected.audio,
       /** A browser opens it as it is; otherwise it goes through the remux. */
       native: browserPlays(selected),
       choices,

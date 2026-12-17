@@ -1,0 +1,41 @@
+// SubRip to WebVTT, the one format both players read beside the video: the
+// browser's <track> and Media3's side-loaded subtitles.
+
+const TIMING =
+  /^(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/
+
+const stamp = (h: string, m: string, s: string, ms: string) =>
+  `${h.padStart(2, '0')}:${m}:${s}.${ms.padEnd(3, '0')}`
+
+/** What WebVTT keeps of a SubRip line: its italics, bold and underline; not
+ * the `<font>` tags nor the ASS positioning (`{\an8}`) some files carry. */
+const cueText = (line: string) =>
+  line
+    .replace(/\{\\[^}]*\}/g, '')
+    .replace(/<\/?font[^>]*>/gi, '')
+    .replace(/&(?![a-z]+;|#\d+;)/gi, '&amp;')
+
+function cue(block: string) {
+  const lines = block.split('\n')
+  const at = lines.findIndex((line) => TIMING.test(line))
+  if (at < 0) return null
+  const [, ...t] = TIMING.exec(lines[at]!)!
+  const text = lines
+    .slice(at + 1)
+    .map(cueText)
+    .filter((line) => line.trim())
+  if (!text.length) return null
+  const timing = `${stamp(t[0]!, t[1]!, t[2]!, t[3]!)} --> ${stamp(t[4]!, t[5]!, t[6]!, t[7]!)}`
+  return timing + '\n' + text.join('\n')
+}
+
+/** The file as WebVTT, or null when it has no cue: not a subtitle we read. */
+export function toVtt(file: string): string | null {
+  const text = file.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  if (text.startsWith('WEBVTT')) return text
+  const cues = text
+    .split(/\n\s*\n/)
+    .map(cue)
+    .filter((c) => c !== null)
+  return cues.length ? 'WEBVTT\n\n' + cues.join('\n\n') + '\n' : null
+}

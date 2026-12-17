@@ -392,6 +392,43 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
   ).toMatchObject([{ watched: '2026-11-20', rating: null }])
 })
 
+test('a film without subtitles of its own shows the pt-BR one matched to its file, unasked (#1942)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000105')
+  const start = page.getByRole('button', { name: 'Assistir filme' })
+  await reactHydrated(start)
+  const asked = page.waitForRequest('**/api/tv/legendas')
+  const video = await startFilm(page, start)
+  // The page read both ends of the file for its OpenSubtitles hash.
+  expect((await asked).postDataJSON()).toMatchObject({
+    film: 'tt9000105',
+    language: 'pt-BR',
+    hash: expect.stringMatching(/^[0-9a-f]{16}$/),
+    size: expect.any(Number),
+  })
+  const showing = () =>
+    video.evaluate((v: HTMLVideoElement) =>
+      Array.from(v.textTracks)
+        .filter((t) => t.mode === 'showing')
+        .map((t) => ({
+          id: t.id,
+          language: t.language,
+          cue: (t.cues?.[0] as VTTCue | undefined)?.text,
+        })),
+    )
+  await expect.poll(showing).toEqual([
+    {
+      id: 'finder-hash-0',
+      language: 'pt-BR',
+      cue: 'Legenda achada pelo arquivo',
+    },
+  ])
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await snap(page, info, 'hash-subtitle', video.locator('..'))
+})
+
 test('an unplayable last source offers an external player and a fresh attempt', async ({
   page,
 }, info) => {
