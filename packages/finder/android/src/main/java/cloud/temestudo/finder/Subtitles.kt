@@ -84,16 +84,17 @@ internal fun fileHash(client: OkHttpClient, url: String): Pair<String, Long> {
 
 /**
  * The external subtitles of what the player reads at [url], asked with the playback [body] the
- * source came from: by the file's hash when it answers ranges, else by the title. None when the
- * server cannot say in [budgetMs]: the film plays without them.
+ * source came from: by the file's hash when it answers ranges, else by the title, and, with the
+ * hash, the subtitle delay saved for the file (#1943). None when the server cannot say in
+ * [budgetMs]: the film plays without them.
  */
 internal fun findSubtitles(
     requests: FinderRequests, client: OkHttpClient, token: String, body: JSONObject, url: String,
     language: String, budgetMs: Long = 4000
-): List<ExternalSubtitle> {
+): FoundSubtitles {
     val quick = client.newBuilder().callTimeout(budgetMs / 2, TimeUnit.MILLISECONDS).build()
     val query = JSONObject(body.toString()).put("language", language)
     runCatching { fileHash(quick, url) }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
-    return runCatching { ExternalSubtitle.list(requests.subtitles(token, query).optJSONArray("subtitles")) }
-        .getOrDefault(emptyList())
+    val answer = runCatching { requests.subtitles(token, query) }.getOrNull()
+    return FoundSubtitles(ExternalSubtitle.list(answer?.optJSONArray("subtitles")), SubtitleFile.answered(query, answer))
 }

@@ -36,8 +36,12 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     var subtitleSizePercent = plan?.subtitleSizePercent ?: 100
     var subtitleColor = plan?.subtitleColor ?: R.color.finder_subtitle_white
 
+    /** Told each delay the viewer steps to, to keep it for the file (#1943). */
+    var delayChanged: ((Long) -> Unit)? = null
+
     fun shiftSubtitles(stepMs: Long) {
         subtitleDelayMs = (subtitleDelayMs + stepMs).coerceIn(-MAX_DELAY_MS, MAX_DELAY_MS)
+        delayChanged?.invoke(subtitleDelayMs)
     }
 
     /** Applies the caption style to [view]'s subtitles. */

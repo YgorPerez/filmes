@@ -5,7 +5,7 @@ import {
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
 import { administration } from '../../server/administration'
-import { findSubtitles } from '../../server/subtitles/index'
+import { subtitleAnswer } from '../../server/subtitles/sync'
 import { episodeMarkers } from '../../server/introdb'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
@@ -2038,15 +2038,22 @@ async function subtitlesPlayback(
     )
   const access = await allowedPlayback(engine, request, authorize)
   if (access instanceof Response) return access
-  const subtitles = await findSubtitles(wanted.query, wanted.language)
-  return response({ subtitles })
+  return subtitleResponse(wanted, body)
+}
+
+/** The file's subtitles, or, with `delay`, the delay saved for it (#1943). */
+async function subtitleResponse(
+  { query, language }: NonNullable<ReturnType<typeof subtitleQuery>>,
+  body: Record<string, unknown>,
+) {
+  const answer = await subtitleAnswer(query, language, body.delay)
+  return answer ? response(answer) : invalid()
 }
 
 async function sharedSubtitles(body: Record<string, unknown>, film: string) {
   const wanted = subtitleQuery(body, film)
   if (!wanted) return invalid()
-  const subtitles = await findSubtitles(wanted.query, wanted.language)
-  return response({ subtitles })
+  return subtitleResponse(wanted, body)
 }
 
 async function curatedPlayback(

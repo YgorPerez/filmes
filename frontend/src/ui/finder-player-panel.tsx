@@ -190,3 +190,59 @@ export function LoadingScreen({
     </div>
   )
 }
+
+/** The subtitle delay (#1943), under the subtitles: − and + move it a tenth
+ * of a second, and it is kept for the file on every device. */
+export function DelayStepper({
+  value,
+  onLess,
+  onMore,
+  disabled = false,
+}: {
+  /** As it reads: "+0,3 s". */
+  value: string
+  onLess: () => void
+  onMore: () => void
+  disabled?: boolean
+}) {
+  const heading = useId()
+  const step =
+    'grid size-11 place-items-center rounded-full border border-line text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg disabled:opacity-50'
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
+      <h3 id={heading} className="text-title-s">
+        Atraso da legenda
+      </h3>
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          className={step}
+          aria-label="0,1 s antes"
+          disabled={disabled}
+          onClick={onLess}
+        >
+          −
+        </button>
+        <output
+          aria-live="polite"
+          className="min-w-16 text-center text-body-m tabular-nums"
+        >
+          {value}
+        </output>
+        <button
+          type="button"
+          className={step}
+          aria-label="0,1 s depois"
+          disabled={disabled}
+          onClick={onMore}
+        >
+          +
+        </button>
+      </div>
+      <p className="text-caption text-fg-2">
+        Para mais tarde, +; para antes, −. Vale para este arquivo em todos os
+        aparelhos.
+      </p>
+    </section>
+  )
+}

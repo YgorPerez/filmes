@@ -1,0 +1,185 @@
+// Text-to-text subtitle sync (#1943): a subtitle found only by the title's
+// IMDb id is moved onto the timing of one that matched the file by its hash.
+// Like alass, it reads only when each line shows, never the media nor the
+// words, so two languages align as well as one: it looks for the frame-rate
+// change and the shift that make the two files' lines overlap the most.
+
+/** A line's time on screen, in ms. */
+type Span = { start: number; end: number }
+
+/** How a subtitle's times move: `t × ratio + offset`. */
+export type Alignment = { ratio: number; offset: number; score: number }
+
+const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})\.(\d{3})/
+const TIMING = new RegExp(`^(${TIME.source})\\s+-->\\s+(${TIME.source})(.*)$`)
+
+function ms(stamp: string) {
+  const [, h, m, s, milli] = TIME.exec(stamp)!
+  return (
+    ((Number(h ?? 0) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(milli)
+  )
+}
+
+function stamp(at: number) {
+  const t = Math.max(0, Math.round(at))
+  const pad = (n: number, size = 2) => String(n).padStart(size, '0')
+  return `${pad(Math.floor(t / 3_600_000))}:${pad(Math.floor(t / 60_000) % 60)}:${pad(Math.floor(t / 1000) % 60)}.${pad(t % 1000, 3)}`
+}
+
+/** When each line of a WebVTT file shows. */
+export function spans(vtt: string): Span[] {
+  return vtt.split('\n').flatMap((line) => {
+    const timing = TIMING.exec(line.trim())
+    if (!timing) return []
+    const start = ms(timing[1]!)
+    const end = ms(timing[6]!)
+    return end > start ? [{ start, end }] : []
+  })
+}
+
+/** The file with every time moved by `alignment`; a line that would end
+ * before the film starts is dropped. */
+export function shifted(vtt: string, { ratio, offset }: Alignment) {
+  const move = (t: number) => t * ratio + offset
+  return vtt
+    .split('\n\n')
+    .flatMap((block) => {
+      const lines = block.split('\n')
+      const at = lines.findIndex((line) => TIMING.test(line.trim()))
+      if (at < 0) return [block]
+      const timing = TIMING.exec(lines[at]!.trim())!
+      const end = move(ms(timing[6]!))
+      if (end <= 0) return []
+      lines[at] =
+        `${stamp(move(ms(timing[1]!)))} --> ${stamp(end)}${timing[11]}`
+      return [lines.join('\n')]
+    })
+    .join('\n\n')
+}
+
+/** The frame-rate changes a release can carry: 23.976, 24 and 25 fps. */
+const RATIOS = [
+  1,
+  25 / 23.976,
+  23.976 / 25,
+  24 / 23.976,
+  23.976 / 24,
+  25 / 24,
+  24 / 25,
+]
+/** How far apart two releases' lines can be: a longer opening, a logo. */
+const REACH = 120_000
+/** The shift is found to this precision, in ms. */
+const STEP = 10
+/** A line longer than this counts this long: a long line weighs no more. */
+const LONGEST = 10_000
+
+const clip = (span: Span): Span => ({
+  start: span.start,
+  end: Math.min(span.end, span.start + LONGEST),
+})
+const length = (all: Span[]) => all.reduce((t, s) => t + s.end - s.start, 0)
+
+/** How much `moved` (already scaled) overlaps `reference` for every shift in
+ * [-REACH, REACH], one value per STEP. Each pair of lines adds a trapezoid
+ * in the shift, built from its four corners in a second-difference array. */
+function overlaps(reference: Span[], moved: Span[]) {
+  const margin = 2 * LONGEST
+  const from = -REACH - margin
+  const size = Math.ceil((2 * (REACH + margin)) / STEP) + 2
+  const corners = new Float64Array(size + 1)
+  const corner = (shift: number, weight: number) => {
+    const at = Math.round((shift - from) / STEP)
+    if (at <= size) corners[Math.max(0, at)]! += weight
+  }
+  const starts = reference.map((r) => r.start)
+  for (const { start: a, end: b } of moved) {
+    const la = b - a
+    // The reference lines that this one can reach within REACH.
+    let j = lowerBound(starts, a - REACH - LONGEST)
+    for (; j < reference.length && reference[j]!.start < b + REACH; j++) {
+      const { start: c, end: e } = reference[j]!
+      const lb = e - c
+      const short = Math.min(la, lb)
+      corner(c - b, 1)
+      corner(c - b + short, -1)
+      corner(e - a - short, -1)
+      corner(e - a, 1)
+    }
+  }
+  // Two running sums turn the corners into the overlap (in ms) per shift.
+  const values = new Float64Array(size)
+  let slope = 0
+  let value = 0
+  for (let i = 0; i < size; i++) {
+    value += slope * STEP
+    slope += corners[i]!
+    values[i] = value
+  }
+  const first = Math.round((-REACH - from) / STEP)
+  return { values, first, last: first + Math.round((2 * REACH) / STEP), from }
+}
+
+function lowerBound(sorted: number[], target: number) {
+  let low = 0
+  let high = sorted.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (sorted[middle]! < target) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+/** The frame-rate change and shift that lay `incoming` over `reference`
+ * best: how much of the shorter file then overlaps (0 to 1, `score`), how
+ * much it overlaps as it is (`before`), and at a typical shift (`typical`,
+ * the median), which says how much any shift overlaps by chance. */
+export function align(reference: Span[], incoming: Span[]) {
+  const ref = reference.map(clip).sort((x, y) => x.start - y.start)
+  const own = incoming.map(clip)
+  const total = Math.min(length(ref), length(own))
+  let best: Alignment = { ratio: 1, offset: 0, score: 0 }
+  let before = 0
+  let typical = 0
+  if (!total) return { ...best, before, typical }
+  for (const ratio of RATIOS) {
+    const moved = own.map((s) => ({
+      start: s.start * ratio,
+      end: s.end * ratio,
+    }))
+    const { values, first, last, from } = overlaps(ref, moved)
+    if (ratio === 1) before = values[Math.round(-from / STEP)]! / total
+    let won = false
+    for (let i = first; i <= last; i++) {
+      const score = values[i]! / total
+      if (score > best.score) {
+        best = { ratio, offset: from + i * STEP, score }
+        won = true
+      }
+    }
+    if (won) typical = median(values.subarray(first, last + 1)) / total
+  }
+  return { ...best, before, typical }
+}
+
+function median(values: Float64Array) {
+  const sorted = Float64Array.from(values).sort()
+  return sorted[sorted.length >> 1]!
+}
+
+/** A better fit than the file as it is must win by this much of the
+ * overlap: two files that already agree stay as they are. */
+const GAIN = 0.05
+/** The best shift must stand this far out of the typical one, as part of
+ * what was left to gain: a match by chance does not. */
+const STANDS_OUT = 0.5
+
+/** `incoming` moved onto `reference`'s timing, or as it was when no shift
+ * fits clearly better. */
+export function synced(reference: string, incoming: string) {
+  const best = align(spans(reference), spans(incoming))
+  const clear = best.score - best.typical >= STANDS_OUT * (1 - best.typical)
+  if (!clear || best.score < best.before + GAIN) return incoming
+  return shifted(incoming, best)
+}

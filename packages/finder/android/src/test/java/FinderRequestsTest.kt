@@ -696,7 +696,7 @@ class FinderRequestsTest {
     class QueuedPlayer : ViewingActivity() {
         // No subtitle lookup leaves the test: the lookup is SubtitlesTest's.
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String) =
-            emptyList<ExternalSubtitle>()
+            FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         val reports = mutableListOf<JSONObject>()
         var countdownStart: Long? = null

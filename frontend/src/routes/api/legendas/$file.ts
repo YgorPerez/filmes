@@ -4,8 +4,8 @@ import { createFileRoute } from '@tanstack/react-router'
  * every Casa and never changing, so any cache may keep it. */
 async function serve({ params }: { params: { file: string } }) {
   const id = /^([0-9a-f]{32})\.vtt$/.exec(params.file)?.[1]
-  const { subtitleFile } = await import('../../../../server/subtitles/index')
-  const vtt = id ? await subtitleFile(id) : null
+  const { servedSubtitle } = await import('../../../../server/subtitles/sync')
+  const vtt = id ? await servedSubtitle(id) : null
   if (vtt === null) return new Response('Not found', { status: 404 })
   return new Response(vtt, {
     headers: {
