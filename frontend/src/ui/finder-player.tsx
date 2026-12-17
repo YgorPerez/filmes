@@ -159,6 +159,12 @@ async function restyle(
   }
 }
 
+/** Out of the controls' way, as the plain cues (`CueArea`). */
+const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
+  appearance.subtitlePosition === 'top'
+    ? `0 ${room.top}px`
+    : `0 -${room.bottom}px`
+
 /** Draws an ASS subtitle over the picture with JASSUB, on a canvas of its own
  * (a new one per file: a canvas hands its drawing to the worker once). */
 function StyledSubtitles({
@@ -215,13 +221,7 @@ function StyledSubtitles({
     <canvas
       ref={setCanvas}
       aria-hidden="true"
-      // Out of the controls' way, as the plain cues (`CueArea`).
-      style={{
-        translate:
-          appearance.subtitlePosition === 'top'
-            ? `0 ${room.top}px`
-            : `0 -${room.bottom}px`,
-      }}
+      style={{ translate: lift(appearance, room) }}
       className="pointer-events-none absolute inset-0 size-full transition-[translate] duration-200"
     />
   )
