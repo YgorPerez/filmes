@@ -195,14 +195,16 @@ export function drawCard(
 /** How long a card is good for: a day when its `v` is the current one, a
  * minute when it is stale or missing (the page is older than the card),
  * or when a poster did not come. */
-const LONG = 'public, max-age=86400'
-const SHORT = 'public, max-age=60'
+const LONG = 'max-age=86400'
+const SHORT = 'max-age=60'
 
 /** The response of a card route (`GET /cartao/...`): the card's JPEG,
  * drawn from what a visitor sees. `card` is what its page's `head` put in
  * `og:image` (`ui/link-preview.ts`): a request whose `v` is its hash gets
  * the drawing kept and cached for a day; any other `v` gets the current
- * drawing, cached for a minute and not kept. */
+ * drawing, cached for a minute and not kept. A `personal` card (the Link
+ * da Sessão's, whose address carries a key) is `private`: a shared cache
+ * never keeps it past the Session. */
 export async function cardResponse<Props extends object>(
   request: Request,
   {
@@ -210,11 +212,13 @@ export async function cardResponse<Props extends object>(
     component,
     props,
     fetchImage,
+    personal = false,
   }: {
     readonly card: CardImage
     readonly component: FunctionComponent<Props>
     readonly props: Props
     readonly fetchImage?: FetchImage
+    readonly personal?: boolean
   },
 ): Promise<Response> {
   const current =
@@ -229,7 +233,7 @@ export async function cardResponse<Props extends object>(
     return new Response(bytes, {
       headers: {
         'Content-Type': 'image/jpeg',
-        'Cache-Control': current && whole ? LONG : SHORT,
+        'Cache-Control': `${personal ? 'private' : 'public'}, ${current && whole ? LONG : SHORT}`,
         'X-Robots-Tag': 'noindex',
       },
     })

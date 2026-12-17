@@ -12,6 +12,7 @@ import { Route as Vote } from '#/routes/participar/votar'
 import { JOIN_CODE } from '#/ui/import-status'
 import { QUICK_REACTION } from '#/ui/social-labels'
 import { PARTICIPATION } from '#/ui/billboard-lines'
+import { cardVersion } from '#/ui/link-preview'
 
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,
@@ -87,10 +88,30 @@ describe('the link’s page', () => {
     expect(picker.preview).toEqual(
       PARTICIPATION.preview('Bruno', ['Bruno', 'Iara']),
     )
-    const head = option(Participate, 'head')({ loaderData: picker }) as {
-      meta: object[]
+    const card = {
+      path: '/cartao/sessao.jpg?sessao=s1&chave=c',
+      shows: { revision: 1, owner: 'Bruno', films: [] },
     }
-    expect(head.meta).toHaveLength(3)
+    const head = option(
+      Participate,
+      'head',
+    )({
+      match: { context: { origin: 'https://f.example' } },
+      loaderData: titleOf({
+        participation: VIEW,
+        closed: null,
+        typing: false,
+        card,
+      }),
+    }) as { meta: { property?: string; content?: string }[] }
+    const tag = (key: string) =>
+      head.meta.find((m) => m.property === key)?.content
+    expect(tag('og:title')).toBe(picker.preview?.title)
+    // The card's own key, never the link's: `og:url` is the bare page.
+    expect(tag('og:url')).toBe('https://f.example/participar')
+    expect(tag('og:image')).toBe(
+      `https://f.example${card.path}&v=${cardVersion(card.shows)}`,
+    )
 
     const chosen = titleOf({
       participation: { ...VIEW, selected: { person: 'iara' } },
@@ -114,6 +135,7 @@ describe('the link’s page', () => {
       Participate,
       'head',
     )({
+      match: { context: { origin: 'https://f.example' } },
       loaderData: titleOf({ participation: null, closed: null, typing: false }),
     }) as { meta: object[] }
     expect(head.meta).toEqual([])

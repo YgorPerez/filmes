@@ -53,9 +53,10 @@ const hash = (text: string) => {
 /** The `v` of a card that shows `shows`. */
 export const cardVersion = (shows: unknown) => hash(JSON.stringify(shows))
 
-/** The card's path with its `v`. */
+/** The card's path with its `v`, after the path's own query, if any (the
+ * Link da Sessão's card carries its key, #1997). */
 const cardPath = (card: CardImage) =>
-  `${card.path}?v=${cardVersion(card.shows)}`
+  `${card.path}${card.path.includes('?') ? '&' : '?'}v=${cardVersion(card.shows)}`
 
 /** A `<meta>` of the router's `head`. */
 export type Meta =
