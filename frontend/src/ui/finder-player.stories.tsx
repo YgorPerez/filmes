@@ -240,7 +240,18 @@ export const Paused: StoryObj<typeof meta> = {
     <PauseScreen
       title="Vila Serena"
       episode="T1E2 · A volta"
-      synopsis="Na cidade pequena, a chegada de uma família muda o verão de todos."
+      facts={[2019, '48 min']}
+      ageRating="14"
+      genres={['Drama', 'Mistério']}
+      score={{ predicted: true, text: '7,9' }}
+      synopsis="Na cidade pequena, a chegada de uma família muda o verão de todos: a casa do farol, fechada há vinte anos, acende de novo, e cada vizinho guarda uma razão para não querer saber por quê."
+      directors={[{ name: 'Helena Prado' }]}
+      cast={[
+        { name: 'Marta Lins' },
+        { name: 'Caio Duarte' },
+        { name: 'Júlia Sá' },
+        { name: 'Rui Neves' },
+      ]}
     />
   ),
 }
