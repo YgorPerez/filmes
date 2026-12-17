@@ -83,6 +83,7 @@ import {
   tvProfiles,
   tvPosition,
   dismissPlayback,
+  subtitleAppearanceSet,
   sharedProgress,
   tvSync,
   tvDebrid,
@@ -2757,6 +2758,26 @@ async function personalDismiss(
   return result(await engine.run(dismiss, { owner: owner.person }))
 }
 
+/** The Aparência da legenda her player's Opções chose (#2045): saved on
+ * her account, so the phone and the TV show it too. */
+async function personalAppearance(
+  engine: Engine,
+  _token: null,
+  { person, appearance }: Record<string, unknown>,
+  owner: Owner,
+) {
+  if (
+    !object(appearance) ||
+    (person !== undefined && typeof person !== 'string')
+  )
+    return invalid()
+  const save = subtitleAppearanceSet({
+    person: person ?? owner.person,
+    appearance,
+  })
+  return result(await engine.run(save, { owner: owner.person }))
+}
+
 /** What a signed-in browser asks for itself, as a device would. */
 const PERSONAL_PLAY: Readonly<
   Record<
@@ -2773,6 +2794,7 @@ const PERSONAL_PLAY: Readonly<
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
   remover: personalDismiss,
+  aparencia: personalAppearance,
 }
 
 /** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions but casting (`transmitir`,

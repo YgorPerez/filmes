@@ -11,6 +11,8 @@
 @source './finder-player-panel.tsx';
 @source './finder-player-menu.tsx';
 @source './finder-skip.tsx';
+@source './finder-player-appearance.tsx';
+@source './subtitle-cue.tsx';
 
 /* The panel as a sheet on a phone held upright (#2051), out of the player and
  * fixed over the page. Its own class, not utilities: a utility listed here is
