@@ -1,4 +1,5 @@
-import { mosaicFilms, type MosaicCardShows } from '#/ui/ds/mosaic-link-card'
+import type { MosaicCardShows } from '#/ui/ds/mosaic-link-card'
+import { mosaicFilms } from '#/ui/ds/mosaic-layout'
 
 // The link preview of a page of posters (#2064, map #2059): Explorar now, Lançamentos next (#2065). A page gives its
 // card's address, its words and the films it shows first, as a visitor reads them (ADR 0015); this module makes the
