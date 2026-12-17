@@ -16,9 +16,6 @@ import {
 } from './index'
 import { defaultPath } from './store'
 
-/** A subtitle the players get, and whether the server aligned it. */
-export type SyncedSubtitle = Subtitle & { synced?: true }
-
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS subtitle_syncs (
     id        TEXT PRIMARY KEY,
