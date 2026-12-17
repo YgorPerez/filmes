@@ -2314,6 +2314,7 @@ const headerFilm = (page: FilmViewProps['page']) => ({
   originalTitle: page.originalTitle,
   facts: factsOf(page),
   posterUrl: page.poster,
+  fraction: page.viewer?.playbackFraction,
   backdropUrl: page.details.backdrop,
   imdb: page.imdbRating,
   imdbVotes: FILM_PAGE.votes(page.votesText),

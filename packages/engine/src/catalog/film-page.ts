@@ -571,6 +571,7 @@ export interface FilmPageViewer {
     households: Record<string, string>
     profile: PlaybackProfile
   }
+  readonly playbackFraction?: number
   readonly playbackPosition?: {
     household: string
     position: number
