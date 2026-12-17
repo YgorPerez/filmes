@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
   createHousehold,
   editSessionAttendees,
@@ -242,6 +242,36 @@ async function holdClock(page: Page) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
 }
 
+/** Paused, the controls fade too, and about 5 s after the last move the
+ * pause screen says what is playing (#2050), on a gradient from the left
+ * that leaves the frame in sight; any move puts the controls back. */
+async function pauseScreen(
+  page: Page,
+  info: TestInfo,
+  video: Locator,
+  shown: () => Promise<string>,
+) {
+  const box = (await video.boundingBox())!
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const watching = page.getByRole('region', { name: 'Você está assistindo' })
+  await expect(watching).toHaveCount(0)
+  await page.clock.runFor(3500)
+  await expect.poll(shown).toBe('0')
+  await expect(watching).toHaveCount(0)
+  await page.clock.runFor(1600)
+  await expect(watching).toBeVisible()
+  await expect(watching.getByText('O Farol de Areia')).toBeVisible()
+  await expect(watching.getByText('Helena Prado')).toBeVisible()
+  await expect(watching.getByRole('img', { name: /livre/i })).toBeVisible()
+  const cover = (await watching.boundingBox())!
+  expect(cover.width).toBeLessThan(box.width * 0.75)
+  await snap(page, info, 'paused', video.locator('..'))
+  // Any move puts the controls back in its place.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20)
+  await expect(watching).toHaveCount(0)
+  await expect.poll(shown).toBe('1')
+}
+
 test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
   page,
 }, info) => {
@@ -287,27 +317,7 @@ test('the player says the real step while loading, fades its controls after 3 s 
   await expect.poll(shown).toBe('1')
   await page.clock.runFor(2500)
   await expect.poll(shown).toBe('1')
-  // Paused, they fade too, and about 5 s after the last move the pause
-  // screen says what is playing (#2050), on a gradient from the left that
-  // leaves the frame in sight.
-  await video.evaluate((v: HTMLVideoElement) => v.pause())
-  const watching = page.getByRole('region', { name: 'Você está assistindo' })
-  await expect(watching).toHaveCount(0)
-  await page.clock.runFor(3500)
-  await expect.poll(shown).toBe('0')
-  await expect(watching).toHaveCount(0)
-  await page.clock.runFor(1600)
-  await expect(watching).toBeVisible()
-  await expect(watching.getByText('O Farol de Areia')).toBeVisible()
-  await expect(watching.getByText('Helena Prado')).toBeVisible()
-  await expect(watching.getByRole('img', { name: /livre/i })).toBeVisible()
-  const cover = (await watching.boundingBox())!
-  expect(cover.width).toBeLessThan(box.width * 0.75)
-  await snap(page, info, 'paused', video.locator('..'))
-  // Any move puts the controls back in its place.
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20)
-  await expect(watching).toHaveCount(0)
-  await expect.poll(shown).toBe('1')
+  await pauseScreen(page, info, video, shown)
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
