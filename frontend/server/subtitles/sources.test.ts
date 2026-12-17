@@ -151,8 +151,10 @@ test('the Casa login pays the OpenSubtitles.com download, and the file is never 
 test('a Casa that kept an old password for the same user never rides the token another Casa got', async () => {
   const asked: Asked[] = stub((url) => {
     if (!url.pathname.endsWith('/login')) return undefined
-    const body = String(asked.at(-1)?.init?.body)
-    const sent = JSON.parse(body) as { password?: string }
+    const body = asked.at(-1)?.init?.body
+    const sent = JSON.parse(typeof body === 'string' ? body : '{}') as {
+      password?: string
+    }
     return sent.password === LOGIN.password
       ? undefined
       : answer('opensubtitles-com-login-refused.json', 401)
