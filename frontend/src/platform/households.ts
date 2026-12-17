@@ -2290,7 +2290,13 @@ async function curatedPlayback(
   authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
 ) {
   const { from } = request
-  const choices = playbackChoices(options, credential)
+  const { cap } = sourceOptions(body)
+  const choices = playbackChoices(options, credential).filter(
+    ({ resolution }) =>
+      cap === undefined ||
+      resolution === undefined ||
+      (validResolution(resolution) && resolution <= cap),
+  )
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
     nextSource(choices, from, body.resolution, async (key) => {

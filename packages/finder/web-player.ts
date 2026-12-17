@@ -743,8 +743,15 @@ function useSource(
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
+  const [maxResolution, setMaxResolution] = useState(
+    props.profile.maxResolution,
+  )
   const engine = useLocalEngine(props)
-  async function play(from: number, mediaFailed = false) {
+  async function play(
+    from: number,
+    mediaFailed = false,
+    quality = maxResolution,
+  ) {
     if (pending) return
     const next = mediaFailed ? afterMediaError(props, source) : undefined
     if (next && 'mediaFailed' in next) {
@@ -755,9 +762,10 @@ function useSource(
     setFailure(undefined)
     if (failure?.mediaFailed) setSource(undefined)
     try {
-      const chosen = await engine.resolve(from)
+      const chosen = await engine.resolve(from, quality)
       await restore()
       remember()
+      setMaxResolution(quality)
       setSource(next?.retried ? { ...chosen, retried: true } : chosen)
     } catch (error) {
       setFailure(failureOf(error, props, { from, mediaFailed, source }))
@@ -778,7 +786,7 @@ function useSource(
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
-  return { source, pending, failure, play, found }
+  return { source, pending, failure, play, found, maxResolution }
 }
 
 /** How many torrents a play tries before giving up: each one without peers
@@ -830,18 +838,20 @@ function useLocalEngine(props: FilmPlayerProps) {
   const torrentOnly = useRef(false)
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
-  const options = () => ({
+  const options = (maxResolution: number) => ({
     sources: true,
     audio: props.profile.preferredAudioLanguage,
-    maxResolution: readMaxQuality(browserStorage()),
+    maxResolution,
     successor: props.episode ? true : undefined,
   })
-  async function resolve(from: number): Promise<Source> {
+  async function resolve(from: number, quality: number): Promise<Source> {
+    const device = readMaxQuality(browserStorage())
+    const cap = Math.min(device, quality || device)
     const local = torrentOnly.current ? await engine.find() : null
-    if (local) return playTorrent(local, from)
+    if (local) return playTorrent(local, from, cap)
     try {
       const response = await post(props, 'resolver', {
-        ...options(),
+        ...options(cap),
         from,
         browser: true,
         remux: remux || undefined,
@@ -852,7 +862,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       const found = await engine.find()
       if (!found) throw error
       torrentOnly.current = true
-      return playTorrent(found, from)
+      return playTorrent(found, from, cap)
     }
   }
   /** A file the browser may not open plays through the remux when the
@@ -873,11 +883,12 @@ function useLocalEngine(props: FilmPlayerProps) {
   async function playTorrent(
     local: LocalService,
     from: number,
+    cap: number,
   ): Promise<Source> {
     let after = from
     for (let tries = 0; ; tries++) {
       const response = await post(props, 'resolver', {
-        ...options(),
+        ...options(cap),
         from: after,
         torrents: true,
       })

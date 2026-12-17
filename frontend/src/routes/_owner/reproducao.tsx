@@ -15,7 +15,11 @@ import { buttonClass } from '#/ui/ds/button-class'
 import { Screen } from '#/ui/ds/page-head'
 import { Section, SelectField, Submit } from '#/ui/person-parts'
 import { ValidatedForm } from '#/ui/post-form'
-import { LANGUAGES, PREFERRED_AUDIO } from '@filmes/finder/settings'
+import {
+  LANGUAGES,
+  PREFERRED_AUDIO,
+  PLAYBACK_QUALITIES,
+} from '@filmes/finder/settings'
 import { SubtitleAppearanceFields } from '#/ui/subtitle-appearance-fields'
 
 export const Route = createFileRoute('/_owner/reproducao')({
@@ -112,6 +116,18 @@ function PlaybackSettings({
             <AudioSection values={values} />
             <SubtitleSection values={values} />
             <AppearanceSection values={values} />
+            <Section
+              id="video"
+              title="Vídeo"
+              lead="Em Auto, o Finder segue o limite do aparelho. Para economizar dados, escolha 720p."
+            >
+              <SelectField
+                name="qualidade"
+                label="Qualidade"
+                options={PLAYBACK_QUALITIES}
+                defaultValue={String(values.maxResolution)}
+              />
+            </Section>
             <EpisodeSection values={values} />
             <Submit variant="primary" disabled={busy}>
               Salvar preferências

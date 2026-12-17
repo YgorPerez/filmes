@@ -44,6 +44,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     subtitleLanguage: 'es',
     autoplay: false,
     autoSkip: true,
+    maxResolution: 1080,
     subtitlesOnlyWhenAudioDiffers: false,
     subtitleSize: 'large',
     subtitleStyle: 'yellow',
@@ -76,6 +77,9 @@ async function chooseLanguages(page: Page) {
   await page
     .getByLabel('Reproduzir o próximo episódio automaticamente')
     .uncheck()
+  const quality = page.getByRole('combobox', { name: 'Qualidade' })
+  await expect(quality).toHaveValue('0')
+  await quality.selectOption('1080')
 }
 
 /** Aparência da legenda (#2045): a preset, then Personalizar, each step

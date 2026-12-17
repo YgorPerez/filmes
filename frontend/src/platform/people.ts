@@ -1935,6 +1935,7 @@ export const serveAudioProfile = async (request: {
     person: target,
     autoplay,
     autoSkip,
+    maxResolution,
     subtitlesOnlyWhenAudioDiffers,
     subtitleBackground,
     ...choices
@@ -1948,6 +1949,8 @@ export const serveAudioProfile = async (request: {
     }),
     autoplay: autoplay === 'sim',
     autoSkip: autoSkip === 'sim',
+    maxResolution:
+      maxResolution === undefined ? undefined : Number(maxResolution),
     subtitlesOnlyWhenAudioDiffers: subtitlesOnlyWhenAudioDiffers === 'sim',
   }
   const saved = await appEngine().run(

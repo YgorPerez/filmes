@@ -59,6 +59,7 @@ import {
   useSeekThumbnails,
   delayLabel,
 } from '@filmes/finder/web-player'
+import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import './finder-player.css'
 import {
   DelayStepper,
@@ -325,6 +326,16 @@ function sourceGroup(source: Source, player: PlayerControls): PanelGroup {
   }
 }
 
+function qualityGroup(player: PlayerControls): PanelGroup {
+  return {
+    label: 'Qualidade',
+    value: String(player.maxResolution),
+    choices: PLAYBACK_QUALITIES,
+    empty: '',
+    choose: (value) => void player.play(0, false, Number(value)),
+  }
+}
+
 function useSpeedGroup(): PanelGroup {
   const speed = usePlaybackRateOptions()
   return {
@@ -357,6 +368,7 @@ const chosen = (group: PanelGroup) =>
 function optionRows(
   source: PanelGroup,
   speed: PanelGroup,
+  quality: PanelGroup,
   appearance: MenuRow,
 ): MenuRow[] {
   return [
@@ -366,6 +378,12 @@ function optionRows(
       value: chosen(speed),
       icon: <SpeedIcon />,
       list: speed,
+    },
+    {
+      label: quality.label,
+      value: chosen(quality),
+      icon: <Icon name="film" size={20} />,
+      list: quality,
     },
     appearance,
     {
@@ -427,6 +445,7 @@ function Panel({
         rows={optionRows(
           sourceGroup(props.source, player),
           speed,
+          qualityGroup(player),
           appearanceRow(look.appearance, look.change, look.preview),
         )}
         busy={player.pending}
