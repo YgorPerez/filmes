@@ -54,6 +54,7 @@ import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import type { HomeFilm } from './ds/finder-home'
 import { homeRows } from '@filmes/finder/home'
+import { removeFromContinue } from '#/content/continue-watching'
 import { LinkList } from './ds/fold-row'
 import { TAB_LANDINGS } from './dates'
 import { useInstallPath } from './page-pending'
@@ -1488,7 +1489,11 @@ function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
   if (!unfinished.length) return null
   return (
     <Suspense fallback={null}>
-      <ContinueRow unfinished={unfinished} href={continueHref} />
+      <ContinueRow
+        unfinished={unfinished}
+        href={continueHref}
+        onRemove={(film) => removeFromContinue({ ...film, film: film.id })}
+      />
     </Suspense>
   )
 }

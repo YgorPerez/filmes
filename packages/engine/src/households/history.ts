@@ -783,8 +783,11 @@ export const sharedProgress = Effect.fnUntraced(function* (
   )
 })
 
+/** Remover de Continuar assistindo (#1973): from a device, the shared
+ * Casa or, with `{ household }`, her signed-in browser (#2030). Where she
+ * stopped stays, but no read resumes it, until she plays the title again. */
 export const dismissPlayback = Effect.fnUntraced(function* (
-  access: GroupAccess,
+  access: PlaybackAccess,
   person: string,
   film: string,
 ) {
@@ -1220,7 +1223,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     if (index < 0) return yield* invalid()
     const prior = saved[index]
     const same = prior?.household === h.slug && prior.episode === episode
-    const start = same ? prior.position : 0
+    const start = same && !prior.dismissed ? prior.position : 0
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
     const follows = saved.every(
@@ -1282,6 +1285,7 @@ export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
           household: p.household,
           position: p.position,
           fraction: lengthMs ? p.position / lengthMs : undefined,
+          ...(p.dismissed && { dismissed: true }),
         },
       ]
     }),

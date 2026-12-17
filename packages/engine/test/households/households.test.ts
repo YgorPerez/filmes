@@ -1249,6 +1249,36 @@ test("the web home's Continuar assistindo is the TV's: the same titles, with the
   ])
 })
 
+test("Remover on the web is the TV's: her signed-in removal drops the title from both rows, the page plays from the start, and playing brings it back", async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const play = (position: number, revision: number) =>
+    tvPosition(
+      token,
+      ['bruno'],
+      film,
+      position,
+      [revision],
+      '',
+      'bruno',
+      6_000_000,
+    )
+  await f.ok(play(2_400_000, 0))
+  await refuses(f.run(dismissPlayback(casa, 'iara', film), {}, AS_BRUNO))
+  await f.ok(dismissPlayback(casa, 'bruno', film), {}, AS_BRUNO)
+  const tv = (await f.ok(tvShelves(token, 'bruno'))).unfinished
+  const web = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
+  expect(tv.find((t) => t.id === film)).toMatchObject({ dismissed: true })
+  expect(web.find((t) => t.id === film)).toMatchObject({ dismissed: true })
+  expect(await f.ok(playbackPositions(film), {}, AS_BRUNO)).toMatchObject({
+    [film]: { dismissed: true },
+  })
+  const read = await f.ok(tvPosition(token, ['bruno'], film), {}, AS_BRUNO)
+  expect(read).toMatchObject({ position: 0, revisions: [1] })
+  await f.ok(play(60_000, 1))
+  const back = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
+  expect(back.find((t) => t.id === film)?.dismissed).toBeUndefined()
+})
+
 test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {
   const { f, token, film, watched, report } = await viewingFixture(useFixture())
   const progress = (position?: number, revision = 0) =>

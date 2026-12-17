@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
@@ -24,6 +24,10 @@ import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { filmActionSubmit } from '#/content/gallery'
 import { FILM_WATCH } from './social-labels'
+import {
+  REMOVE_CONTINUE,
+  removeFromContinue,
+} from '#/content/continue-watching'
 
 // The watch of her Nota (#1742, map #1740): a Nota given on the page is a watch of today in her Histórico; under the scale
 // she says another day (dd/mm/aaaa, as the Diário asks it, never the browser's date field) or "Não lembro", "Já tinha visto
@@ -185,6 +189,7 @@ export function FilmPlayer({
 }: FilmPlayerProps & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress)
+  const removal = useRemoval(props)
   const { source } = player
   const markers = useAudioMarkers(props, source)
   const { profile } = props
@@ -226,8 +231,8 @@ export function FilmPlayer({
       <SourceActions
         fullWidth={fullWidth}
         player={player}
-        start={props.position}
         episode={props.episode?.code}
+        {...removal}
       />
       {player.finished ? (
         <p role="status">Episódio visto.</p>
@@ -238,39 +243,118 @@ export function FilmPlayer({
   )
 }
 
+/** Where play starts and, for her own film, Remover de Continuar
+ * assistindo (#2030): once removed, it plays from the start. */
+function useRemoval(props: FilmPlayerProps) {
+  const [removed, setRemoved] = useState(false)
+  const start = removed ? 0 : props.position
+  if (props.shared || props.episode) return { start }
+  const onRemove = async () => {
+    const done = await removeFromContinue(props)
+    setRemoved(done)
+    return done
+  }
+  return { start, onRemove }
+}
+
 function SourceActions({
-  fullWidth,
   player,
-  start,
-  episode,
-}: {
-  fullWidth?: boolean
-  episode?: string
-  player: ReturnType<typeof usePlayer>
-  start: number
-}) {
-  const { source, pending, failure, play } = player
+  ...play
+}: PlayRowProps & { player: ReturnType<typeof usePlayer> }) {
+  const { source, pending, failure } = player
   return (
     <>
       {!source
         ? // While it looks, the player says the step (#1972).
-          !pending && (
-            <Button
-              className={fullWidth ? 'w-full max-w-88' : undefined}
-              onClick={() => void play(0)}
-            >
-              <InlineIcon name="play" className="size-[18px]" />
-              {start
-                ? 'Continuar de ' + clockText(start)
-                : episode
-                  ? 'Reproduzir ' + episode
-                  : 'Assistir filme'}
-            </Button>
-          )
+          !pending && <PlayRow {...play} play={() => void player.play(0)} />
         : failure?.mediaFailed && (
             <SourceChoices player={player} source={source} />
           )}
       {failure && <SourceFailure failure={failure} />}
+    </>
+  )
+}
+
+type PlayRowProps = {
+  fullWidth?: boolean
+  episode?: string
+  start: number
+  /** Remover de Continuar assistindo, true once it did (#2030). */
+  onRemove?: () => Promise<boolean>
+}
+
+/** Play, from where she stopped when she did, and beside it the removal. */
+function PlayRow({
+  fullWidth,
+  episode,
+  start,
+  onRemove,
+  play,
+}: PlayRowProps & { play: () => void }) {
+  const actions = useRef<HTMLDivElement>(null)
+  return (
+    <div ref={actions} className="flex w-full flex-wrap items-center gap-2">
+      <Button
+        className={fullWidth ? 'w-full max-w-88' : undefined}
+        onClick={play}
+      >
+        <InlineIcon name="play" className="size-[18px]" />
+        {start
+          ? 'Continuar de ' + clockText(start)
+          : episode
+            ? 'Reproduzir ' + episode
+            : 'Assistir filme'}
+      </Button>
+      {onRemove && (
+        <RemoveFromContinue
+          resumes={start > 0}
+          onRemove={onRemove}
+          removed={() => actions.current?.querySelector('button')?.focus()}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Beside "Continuar de": takes the film out of Continuar assistindo, here
+ * and on the TV, and the page offers to play from the start. */
+function RemoveFromContinue({
+  resumes,
+  onRemove,
+  removed,
+}: {
+  resumes: boolean
+  onRemove: () => Promise<boolean>
+  removed: () => void
+}) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>(
+    'idle',
+  )
+  if (!resumes)
+    return state === 'done' ? (
+      <p role="status" className="text-body-m text-fg-2">
+        {REMOVE_CONTINUE.done}
+      </p>
+    ) : null
+  return (
+    <>
+      <Button
+        variant="quiet"
+        disabled={state === 'busy'}
+        onClick={async () => {
+          setState('busy')
+          const done = await onRemove()
+          setState(done ? 'done' : 'failed')
+          if (done) removed()
+        }}
+      >
+        {REMOVE_CONTINUE.remove}
+      </Button>
+      {state === 'failed' && (
+        <p role="alert" className="w-full text-body-m text-fg">
+          {REMOVE_CONTINUE.failed}
+        </p>
+      )}
     </>
   )
 }
