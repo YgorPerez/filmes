@@ -73,7 +73,7 @@ import {
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
-import { playingSource } from '@filmes/finder/source-details'
+import { audioSources, playingSource } from '@filmes/finder/source-details'
 import { Icon, InlineIcon } from './ds/icons'
 import { OverPicture } from './finder-skip'
 import { appearanceRow } from './finder-player-appearance'
@@ -265,23 +265,50 @@ function useStyledChoice(
   return { styled, chosen, choose, languages }
 }
 
-function useAudioGroup(video: HTMLVideoElement | null): PanelGroup {
+/** Áudio (#2049): the file's own tracks when the browser can switch them
+ * (the Motor's remux, an HLS audio group); otherwise the source's audio and,
+ * for each language it lacks, the best source that has it, which plays from
+ * the same time with the same subtitle. */
+function useAudioGroup(
+  video: HTMLVideoElement | null,
+  source: Source,
+  player: PlayerControls,
+): PanelGroup {
   const audio = useAudioTrackOptions({ formatTrack: trackLabel })
   const options = audio?.options ?? []
+  if (options.length > 1)
+    return {
+      label: 'Áudio',
+      value: audio?.value ?? '',
+      choices: options.map(({ value, label }) => ({ value, label })),
+      empty: '',
+      choose(value) {
+        audio?.setValue(value)
+        // The subtitle rule follows the spoken language (web-player.ts); a
+        // list that does not announce the change still gets it.
+        const list = (video as { audioTracks?: EventTarget } | null)
+          ?.audioTracks
+        list?.dispatchEvent(new Event('change'))
+      },
+    }
+  const { current, others } = audioSources(source)
   return {
     label: 'Áudio',
-    value: audio?.value ?? '',
-    choices:
-      options.length > 1
-        ? options.map(({ value, label }) => ({ value, label }))
-        : [],
-    empty: 'O navegador não oferece outras faixas de áudio nesta fonte.',
+    value: 'current',
+    choices: [
+      {
+        value: 'current',
+        label: current ?? options[0]?.label ?? 'Áudio desta fonte',
+      },
+      ...others.map((other) => ({
+        value: String(other.next),
+        label: other.label,
+        note: other.summary,
+      })),
+    ],
+    empty: '',
     choose(value) {
-      audio?.setValue(value)
-      // The subtitle rule follows the spoken language (web-player.ts); a list
-      // that does not announce the change still gets it.
-      const list = (video as { audioTracks?: EventTarget } | null)?.audioTracks
-      list?.dispatchEvent(new Event('change'))
+      if (value !== 'current') void player.play(Number(value) - 1)
     },
   }
 }
@@ -462,7 +489,10 @@ function Panel({
   onClose: () => void
 }) {
   const store = useMediaStore()
-  const tracks = [useAudioGroup(video), useSubtitleGroup(styled)]
+  const tracks = [
+    useAudioGroup(video, props.source, player),
+    useSubtitleGroup(styled),
+  ]
   const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])

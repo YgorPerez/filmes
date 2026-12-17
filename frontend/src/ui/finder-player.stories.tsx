@@ -212,8 +212,9 @@ export const Details: StoryObj<typeof meta> = {
   ),
 }
 
-/** A browser that lists no audio track and a source with no subtitle. */
-export const PanelEmpty: StoryObj<typeof meta> = {
+/** A browser that cannot switch the file's audio: the source's own, the
+ * other sources by language (#2049), and a source with no subtitle. */
+export const PanelAudioBySource: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel
@@ -222,9 +223,16 @@ export const PanelEmpty: StoryObj<typeof meta> = {
       groups={[
         {
           label: 'Áudio',
-          value: '',
-          choices: [],
-          empty: 'O navegador não oferece outras faixas de áudio nesta fonte.',
+          value: 'current',
+          choices: [
+            { value: 'current', label: 'Inglês 5.1' },
+            {
+              value: '2',
+              label: 'Outras fontes com áudio em Português',
+              note: '720p · H.264',
+            },
+          ],
+          empty: '',
           choose,
         },
         {
