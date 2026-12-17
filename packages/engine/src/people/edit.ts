@@ -80,6 +80,7 @@ import { dropComment } from '../sessions/feedback.ts'
 import {
   checkPlaybackProfile,
   DEFAULT_AUDIO_PROFILE,
+  SUBTITLE_APPEARANCE_FIELDS,
   type PlaybackProfile,
 } from './audio-profile.ts'
 
@@ -480,6 +481,39 @@ export const audioProfileSet = (
         }),
     )
     return { ...result, new: true }
+  })
+
+export interface SubtitleAppearanceSetInput extends WrittenBy {
+  readonly person: string
+  /** Some of the Aparência da legenda; what is left out stays. */
+  readonly appearance: Record<string, unknown>
+}
+
+/** Saves the Aparência da legenda the player's editor chose (#2045): only
+ * those fields, over the rest of her profile. Another field is refused. */
+export const subtitleAppearanceSet = (
+  input: SubtitleAppearanceSetInput,
+): Effect.Effect<
+  PlaybackProfileJson & { readonly new: boolean },
+  PersonWriteError,
+  PersonServices
+> =>
+  Effect.gen(function* () {
+    const fields: readonly string[] = SUBTITLE_APPEARANCE_FIELDS
+    const other = Object.keys(input.appearance).find(
+      (key) => !fields.includes(key),
+    )
+    if (other !== undefined)
+      return yield* engineError(
+        'invalid_usage',
+        `${other} não é da aparência da legenda`,
+      )
+    const person = yield* resolvePerson(input.person)
+    const before = person.audioProfile ?? DEFAULT_AUDIO_PROFILE
+    return yield* audioProfileSet({
+      ...input,
+      profile: { ...before, ...input.appearance },
+    })
   })
 
 // The `pessoa` actions on what a Pessoa never wants (`filmes/comandos/pessoa.py`): `vetar`, `pular` and

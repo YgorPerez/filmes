@@ -54,6 +54,10 @@ const meta = {
       subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',
+      subtitleEdge: 'outline',
+      subtitleBackground: 0,
+      subtitleFont: 'sans',
+      subtitlePosition: 'bottom',
     },
     details: {
       title: 'Vila Serena',

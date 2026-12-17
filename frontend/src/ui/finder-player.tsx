@@ -78,6 +78,13 @@ import { SourceList } from './finder-player-sources'
 import { playingDetails, playingSource } from '@filmes/finder/source-details'
 import { Icon, InlineIcon } from './ds/icons'
 import { OverPicture } from './finder-skip'
+import { appearanceRow } from './finder-player-appearance'
+import { SubtitleCues, type CueRoom } from './subtitle-cue'
+import {
+  appearanceOf,
+  assStyle,
+  type SubtitleAppearance,
+} from '@filmes/finder/subtitle-appearance'
 
 // The Finder's web player (#1939, map #1932): Video.js 10 with a skin of our own, dark as the room, in the shape of a
 // streaming service's: the picture fills the frame, the controls fade in over a gradient, the pause screen says what is
@@ -123,6 +130,8 @@ export type FinderPlayerProps = {
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
+  /** The Aparência da legenda changed in Opções: save it for her. */
+  onAppearance?: (appearance: SubtitleAppearance) => void
 }
 type Props = FinderPlayerProps & { source: Source }
 type PanelKind = 'tracks' | 'details' | 'options' | 'speed'
@@ -140,20 +149,51 @@ async function styledRenderer(
 
 type Renderer = Awaited<ReturnType<typeof styledRenderer>>
 
+/** The Aparência da legenda over the file's first style; Padrão gives the
+ * file its own styles back. */
+async function restyle(
+  renderer: NonNullable<Renderer>,
+  appearance: SubtitleAppearance,
+) {
+  try {
+    const [style] = await renderer.renderer.getStyles()
+    const look = style && assStyle(appearance, style)
+    if (look) await renderer.renderer.styleOverride(look)
+    else await renderer.renderer.disableStyleOverride()
+  } catch {
+    // A renderer gone or failing keeps the file's look: the film plays on.
+  }
+}
+
+/** Out of the controls' way, as the plain cues (`CueArea`). */
+const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
+  appearance.subtitlePosition === 'top'
+    ? `0 ${room.top}px`
+    : `0 -${room.bottom}px`
+
 /** Draws an ASS subtitle over the picture with JASSUB, on a canvas of its own
  * (a new one per file: a canvas hands its drawing to the worker once). */
 function StyledSubtitles({
   video,
   subtitle,
   delay,
+  appearance,
+  room,
 }: {
   video: HTMLVideoElement
   subtitle: StyledSubtitle
   /** The subtitle delay, in ms (#1943). */
   delay: number
+  appearance: SubtitleAppearance
+  room: CueRoom
 }) {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const renderer = useRef<Renderer>(undefined)
+  const look = useRef(appearance)
+  useEffect(() => {
+    look.current = appearance
+    if (renderer.current) void restyle(renderer.current, appearance)
+  }, [appearance])
   // JASSUB draws the cue of `time + timeOffset`: a later subtitle reads back.
   const offset = -delay / 1000
   const latest = useRef(offset)
@@ -172,7 +212,9 @@ function StyledSubtitles({
       const r = await made
       if (stop.signal.aborted) return
       renderer.current = r
-      if (r) r.timeOffset = latest.current
+      if (!r) return
+      r.timeOffset = latest.current
+      await restyle(r, look.current)
     }
     void attach()
     return () => {
@@ -185,7 +227,8 @@ function StyledSubtitles({
     <canvas
       ref={setCanvas}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 size-full"
+      style={{ translate: lift(appearance, room) }}
+      className="pointer-events-none absolute inset-0 size-full transition-[translate] duration-200"
     />
   )
 }
@@ -357,6 +400,7 @@ function optionRows(
   source: MenuRow,
   speed: PanelGroup,
   quality: PanelGroup,
+  appearance: MenuRow,
 ): MenuRow[] {
   return [
     source,
@@ -372,6 +416,7 @@ function optionRows(
       icon: <Icon name="film" size={20} />,
       list: quality,
     },
+    appearance,
     {
       label: 'Janela flutuante',
       render: ({ className, children }) => (
@@ -408,12 +453,14 @@ function Panel({
   video,
   player,
   styled,
+  look,
   onClose,
   ...props
 }: Pick<Props, 'source' | 'player' | 'details' | 'episode'> & {
   kind: PanelKind
   video: HTMLVideoElement | null
   styled: ReturnType<typeof useStyledChoice>
+  look: ReturnType<typeof useLook>
   onClose: () => void
 }) {
   const store = useMediaStore()
@@ -429,6 +476,7 @@ function Panel({
           sourceRow(props.source, player),
           speed,
           qualityGroup(player),
+          appearanceRow(look.appearance, look.change, look.preview),
         )}
         busy={player.pending}
         onClose={onClose}
@@ -615,6 +663,7 @@ function TopBar({ details }: { details?: () => void }) {
   return (
     <div
       data-dpad
+      data-controls-top
       className="pointer-events-auto flex items-center gap-1 px-3 pt-3 @lg:px-5"
     >
       <button
@@ -990,7 +1039,10 @@ function Chrome({
       >
         <TopBar details={details && (() => row.open('details'))} />
         <Center />
-        <div className="pointer-events-auto mt-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5">
+        <div
+          data-controls-bottom
+          className="pointer-events-auto mt-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5"
+        >
           <Progress src={src} />
           <Row
             {...row}
@@ -1047,10 +1099,9 @@ function Shortcuts() {
 function Media({
   source,
   player,
-  profile,
   episode,
   attach,
-}: Pick<Props, 'source' | 'player' | 'profile' | 'episode'> & {
+}: Pick<Props, 'source' | 'player' | 'episode'> & {
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined
 }) {
   const label = episode
@@ -1061,8 +1112,8 @@ function Media({
   const media = {
     className: 'absolute inset-0 size-full bg-canvas object-contain',
     'aria-label': label,
-    'data-subtitle-style': profile.subtitleStyle,
-    'data-subtitle-size': profile.subtitleSize,
+    // The cues are drawn by `SubtitleCues`, in the Aparência da legenda.
+    'data-own-cues': '',
     playsInline: true,
     // The engine on this computer answers only this site's origin (#1938).
     crossOrigin: source.local ? ('anonymous' as const) : undefined,
@@ -1224,21 +1275,20 @@ function Skin(props: Props) {
   const [panel, setPanel] = useState<PanelKind>()
   const opener = useRef<HTMLElement | null>(null)
   const styled = useStyledChoice(video, source, props.profile)
-  const subtitle = styled.styled[styled.chosen ?? -1]
+  const look = useLook(props)
   const step = useLoading(video)
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
       <Player>
         <Container ref={setFrame} data-theme="dark" className={frameClass}>
           <Media {...props} attach={ref} />
-          {video && subtitle && (
-            <StyledSubtitles
-              key={subtitle.url}
-              video={video}
-              subtitle={subtitle}
-              delay={player.subtitleDelay.value}
-            />
-          )}
+          <Subtitles
+            video={video}
+            frame={frame}
+            subtitle={styled.styled[styled.chosen ?? -1]}
+            delay={player.subtitleDelay.value}
+            look={look}
+          />
           <GoogleCast />
           <Loading step={step} details={details} />
           <Chrome
@@ -1269,6 +1319,7 @@ function Skin(props: Props) {
               source={source}
               player={player}
               styled={styled}
+              look={look}
               details={details}
               episode={episode}
               onClose={() => {
@@ -1282,6 +1333,92 @@ function Skin(props: Props) {
         </Container>
       </Player>
     </I18nProvider>
+  )
+}
+
+/** The Aparência da legenda of this player: the profile's, then what
+ * Opções chooses, each choice saved in order. */
+function useLook({ profile, onAppearance }: Props) {
+  const [appearance, setAppearance] = useState(() => appearanceOf(profile))
+  const [previewing, preview] = useState(false)
+  const change = useCallback(
+    (next: SubtitleAppearance) => {
+      setAppearance(next)
+      onAppearance?.(next)
+    },
+    [onAppearance],
+  )
+  return { appearance, change, previewing, preview }
+}
+
+/** The room the controls take while they are on screen (shown, not faded),
+ * measured on the bars, so a cue never sits under them. */
+function useControlsRoom(frame: HTMLElement | null): CueRoom {
+  const [room, setRoom] = useState<CueRoom>({ bottom: 0, top: 0 })
+  useEffect(() => (frame ? watchControls(frame, setRoom) : undefined), [frame])
+  return room
+}
+
+/** The listeners behind useControlsRoom; returns their cleanup. */
+function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
+  const height = (part: string) => {
+    const bar = frame.querySelector(`[data-controls-${part}]`)
+    const content = bar?.closest('[data-visible]')
+    const shown = content && !content.hasAttribute('data-idle')
+    return shown && bar ? bar.getBoundingClientRect().height : 0
+  }
+  const measure = () =>
+    setRoom({ bottom: height('bottom'), top: height('top') })
+  const resized = new ResizeObserver(measure)
+  resized.observe(frame)
+  const toggled = new MutationObserver(measure)
+  toggled.observe(frame, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-visible', 'data-idle'],
+  })
+  measure()
+  return () => {
+    resized.disconnect()
+    toggled.disconnect()
+  }
+}
+
+/** The subtitle over the picture: an ASS file through JASSUB, or the cues
+ * of the track that shows, both in the Aparência da legenda. */
+function Subtitles({
+  video,
+  frame,
+  subtitle,
+  delay,
+  look,
+}: {
+  video: HTMLVideoElement | null
+  frame: HTMLElement | null
+  subtitle?: StyledSubtitle
+  delay: number
+  look: ReturnType<typeof useLook>
+}) {
+  const room = useControlsRoom(frame)
+  const { appearance, previewing } = look
+  if (video && subtitle)
+    return (
+      <StyledSubtitles
+        key={subtitle.url}
+        video={video}
+        subtitle={subtitle}
+        delay={delay}
+        appearance={appearance}
+        room={room}
+      />
+    )
+  return (
+    <SubtitleCues
+      video={video}
+      appearance={appearance}
+      room={room}
+      sample={previewing}
+    />
   )
 }
 

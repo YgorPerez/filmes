@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
@@ -6,6 +6,7 @@ import { clockText } from '@filmes/finder/live'
 import {
   useAudioMarkers,
   usePlayer,
+  saveSubtitleAppearance,
   useCountdown,
   useViewing,
   torrentLabel,
@@ -180,6 +181,20 @@ export function EpisodeAction({
 // The skin (#1939) and its engines load only when a source arrives to play.
 const FinderPlayer = lazy(() => import('./finder-player'))
 
+/** Saves each Aparência da legenda Opções picks, in the order picked. */
+function useAppearanceSave(props: FilmPlayerProps) {
+  const saving = useRef<Promise<void>>(undefined)
+  const latest = useRef(props)
+  useEffect(() => {
+    latest.current = props
+  })
+  return useCallback((appearance: object) => {
+    saving.current = (saving.current ?? Promise.resolve()).then(() =>
+      saveSubtitleAppearance(latest.current, appearance),
+    )
+  }, [])
+}
+
 export function FilmPlayer({
   fullWidth,
   ...props
@@ -189,6 +204,7 @@ export function FilmPlayer({
   const removal = useRemoval(props)
   const { source } = player
   const markers = useAudioMarkers(props, source)
+  const saveAppearance = useAppearanceSave(props)
   const { profile } = props
   return (
     <div className="flex flex-col items-start gap-3">
@@ -203,6 +219,7 @@ export function FilmPlayer({
             source={source}
             player={player}
             profile={profile}
+            onAppearance={saveAppearance}
             details={props.details}
             episode={props.episode}
             next={
