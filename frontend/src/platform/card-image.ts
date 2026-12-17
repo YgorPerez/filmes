@@ -6,7 +6,13 @@ import jpegWasm from '@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm?inline'
 import { createElement, type FunctionComponent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import tokens from '#/ui/ds/tokens.css?raw'
-import { cardVersion, type CardImage } from '#/ui/link-preview'
+import { DefaultLinkCard } from '#/ui/ds/default-link-card'
+import {
+  cardVersion,
+  DEFAULT_CARD,
+  SITE,
+  type CardImage,
+} from '#/ui/link-preview'
 import archivoCondensed800 from '../fonts/archivo-condensed-latin-800.ttf?inline'
 import archivo500 from '../fonts/archivo-latin-500.ttf?inline'
 import archivo650 from '../fonts/archivo-latin-650.ttf?inline'
@@ -245,3 +251,12 @@ export async function cardResponse<Props extends object>(
     })
   }
 }
+
+/** The default card's response, for a card route whose item a visitor does
+ * not see or that does not exist (#1999). */
+export const defaultCardResponse = (request: Request): Promise<Response> =>
+  cardResponse(request, {
+    card: DEFAULT_CARD,
+    component: DefaultLinkCard,
+    props: { name: SITE.name, tagline: DEFAULT_CARD.shows.tagline },
+  })
