@@ -1,3 +1,4 @@
+import { playbackFractions } from './playback-fractions'
 import {
   expandSeed,
   filmCovers,
@@ -335,6 +336,7 @@ const withRowServices = (
 
 /** One poster of the grid. */
 export interface GalleryFilm {
+  readonly fraction?: number
   readonly id: string
   /** The Portuguese title when TMDB has one, else the Catálogo's. */
   readonly title: string
@@ -470,7 +472,8 @@ export async function galleryPage(
   if (options === null || page === null) return null
   const ids = page.films.map((film) => film.id)
   const about = { person: subject, films: ids }
-  const [cards, seen, lists, first] = await Promise.all([
+  const [fractions, cards, seen, lists, first] = await Promise.all([
+    playbackFractions(engine, person, ids),
     engine.run(filmTileMeta(ids), owner).then(galleryValueOf),
     engine.run(personSeenOf(about), owner).then(galleryValueOf),
     engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
@@ -483,6 +486,7 @@ export async function galleryPage(
       title: cardOf.get(film.id)?.title ?? film.title,
       year: film.year,
       rating: ratingText(film.rating),
+      ...(film.id in fractions && { fraction: fractions[film.id] }),
       poster: cardOf.get(film.id)?.poster ?? null,
       seen: seen?.[film.id] ?? null,
       watchlist: lists?.[film.id] ?? null,
@@ -1620,6 +1624,9 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   trakt_private: 'indisponivel',
   trakt_not_linked: 'indisponivel',
   trakt_off: 'indisponivel',
+  // Not met on create: Não vi on the film page (#2029).
+  seen_elsewhere: 'indisponivel',
+  undo_expired: 'indisponivel',
   // Not met on create: taking a Pessoa out.
   is_owner: 'indisponivel',
   has_imports: 'indisponivel',

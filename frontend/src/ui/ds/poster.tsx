@@ -7,12 +7,14 @@ import { Skeleton, SkeletonText } from './skeleton'
 
 // Reserve 2:3 before loading. Condensed lettering scales with the longest word (#1462).
 export function Poster({
+  fraction,
   src,
   title,
   sizes,
   priority = false,
   className,
 }: {
+  fraction?: number
   src?: string | null
   title: string
   /** The `sizes` of the slot, so the browser picks the right file. */
@@ -55,7 +57,25 @@ export function Poster({
           </div>
         )}
       />
+      <PlaybackBar fraction={fraction} />
     </div>
+  )
+}
+
+/** How far she got in the title, over a poster's foot: `fraction` is the engine's (`playbackPositions`), only strictly
+ * between 0 and 1; without it, no bar. */
+export function PlaybackBar({ fraction }: { fraction?: number }) {
+  if (fraction === undefined) return null
+  return (
+    <span className="absolute inset-x-0 bottom-0 h-1 bg-line">
+      <span
+        className="block h-full bg-brand"
+        style={{ width: Math.min(99, fraction * 100) + '%' }}
+      />
+      <span className="sr-only">
+        assistido {Math.min(99, Math.max(1, Math.round(fraction * 100)))}%
+      </span>
+    </span>
   )
 }
 
@@ -77,6 +97,7 @@ export function Poster({
 // comments (#1681).
 
 export type PosterCardFilm = {
+  fraction?: number
   title: string
   /** The original title, when it differs from `title` (#1971): small, under it. */
   originalTitle?: string | null
@@ -123,6 +144,7 @@ export function PosterCard({
       <div className="relative">
         <Poster
           src={film.posterUrl}
+          fraction={film.fraction}
           title={film.title}
           sizes="(min-width: 900px) 180px, 33vw"
           priority={priority}

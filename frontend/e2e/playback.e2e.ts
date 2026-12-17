@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { Locator, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import {
   createHousehold,
   editSessionAttendees,
@@ -1321,10 +1321,37 @@ async function playEpisode(page: Page) {
   return video
 }
 
+/** Saves Bruno's position in Estação Norte T2E1 through the browser's API. */
+async function saveEpisodePosition(
+  page: Page,
+  context: BrowserContext,
+  position: number,
+) {
+  const origin = new URL(page.url()).origin
+  const episode = {
+    household: 'casa-do-bruno',
+    person: 'bruno',
+    film: 'tt9050703',
+    season: 2,
+    episode: 1,
+    episodeId: 'tt9050733',
+  }
+  const post = (data: object) =>
+    context.request.post(origin + '/api/tv/posicao', {
+      headers: { origin },
+      data,
+    })
+  const { revisions } = await (await post(episode)).json()
+  expect((await post({ ...episode, position, revisions })).ok()).toBe(true)
+}
+
 test('the home shelf resumes the same episode at the confirmed seek', async ({
   page,
+  context,
 }, info) => {
   await loginAsBruno(page)
+  // Start away from 0:23, so a retry over the same data seeks there again.
+  await saveEpisodePosition(page, context, 5000)
   const video = await playEpisode(page)
   const failed = page.waitForEvent(
     'requestfailed',
@@ -1358,7 +1385,11 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   expect(reply.request().postDataJSON()).toEqual(interrupted)
   await page.goto('/')
   await snap(page, info, 'resume-home')
-  const resume = page.getByRole('link', { name: /Estação Norte · T2E1 · 0:23/ })
+  // The Finder's card in Continuar assistindo (#2027) opens the series at
+  // the episode, which resumes at the saved seek.
+  const resume = page
+    .getByRole('region', { name: 'Continuar assistindo' })
+    .getByRole('link', { name: /^Estação Norte \(\d{4}\), T2E1,/ })
   await resume.click()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
@@ -2076,4 +2107,61 @@ test('without the Motor, an MKV the browser plays silent falls back once, then h
     page.getByRole('link', { name: 'Baixar para Windows' }),
   ).toBeVisible()
   await snap(page, info, 'handoff-mkv', page.locator('#player').locator('..'))
+})
+
+test('Remover de Continuar assistindo takes a film out of the home row and the ficha, and playing it again brings it back', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  const origin = new URL(page.url()).origin
+  const target = { household: 'casa-do-bruno', film: 'tt9000102' }
+  const pause = async (position: number) => {
+    const post = (data: object) =>
+      page.request.post('/api/tv/posicao', {
+        headers: { origin },
+        data: { ...target, person: 'bruno', ...data },
+      })
+    const { revisions } = await (await post({})).json()
+    const data = { position, duration: 6_000_000, revisions }
+    expect((await post(data)).ok()).toBe(true)
+  }
+  const card = page
+    .getByRole('region', { name: 'Continuar assistindo' })
+    .getByRole('link', { name: /^Maré Baixa \(2015\)/ })
+  await pause(2_400_000)
+  await page.goto('/')
+  await expect(card).toBeVisible()
+  const more = page.getByLabel('Opções: Maré Baixa')
+  await reactHydrated(more)
+  await more.click()
+  await snap(page, info, 'home-menu')
+  await page
+    .getByRole('button', { name: 'Remover de Continuar assistindo' })
+    .click()
+  await expect(card).toHaveCount(0)
+  await snap(page, info, 'home-removed')
+  await page.goto('/filme/tt9000102')
+  await expect(
+    page.getByRole('button', { name: 'Assistir filme' }),
+  ).toBeVisible()
+  await pause(1_800_000)
+  await page.reload()
+  const resume = page.getByRole('button', { name: 'Continuar de 30:00' })
+  await reactHydrated(resume)
+  await snap(page, info, 'ficha-continue')
+  await page
+    .getByRole('button', { name: 'Remover de Continuar assistindo' })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Assistir filme' }),
+  ).toBeFocused()
+  await expect(
+    page.getByText('Removido de Continuar assistindo.'),
+  ).toBeVisible()
+  await snap(page, info, 'ficha-removed')
+  await page.goto('/')
+  await expect(card).toHaveCount(0)
+  await pause(600_000)
+  await page.reload()
+  await expect(card).toBeVisible()
 })

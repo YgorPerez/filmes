@@ -153,6 +153,7 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/owners|setup-guide|inicio|meu-gosto/, ['owners.e2e.ts']],
   [/people|pessoas|person/, ['people.e2e.ts']],
   [/phone-swipe|vote-|swipe|votar/, ['phone-swipe.e2e.ts']],
+  [/poster|playback-fractions/, ['poster-progress.e2e.ts']],
   [/profile|perfil|social/, ['profile.e2e.ts']],
   [/push|notification|aviso/, ['push.e2e.ts']],
   [/pwa|service-worker|manifest/, ['pwa.e2e.ts']],

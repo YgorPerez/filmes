@@ -1,6 +1,6 @@
-import { expect, it, describe } from 'vite-plus/test'
+import { expect, it, describe, test } from 'vite-plus/test'
 import { entryFor, type CameFrom } from './came-from'
-import { shortDate, weekdayDate, dayAndMonth } from './dates'
+import { shortDate, weekdayDate, dayAndMonth, listed } from './dates'
 import { excerpt } from './social-labels'
 import { initialsOf } from './social-queries'
 import { ownSourceText, sessionSourceText, sourceText } from './account-labels'
@@ -224,4 +224,14 @@ describe('the tab of an address', () => {
   it('does not take another Pessoa whose slug starts like hers for hers', () => {
     expect(tabOf('/pessoas/brunoa', 'bruno')).toBe('friends')
   })
+})
+
+test('a list in words: "a, b e c", or "ou" for the choices', () => {
+  expect(listed([])).toBe('')
+  expect(listed(['Trakt de Teo'])).toBe('Trakt de Teo')
+  expect(listed(['Trakt', 'Letterboxd'])).toBe('Trakt e Letterboxd')
+  expect(listed(['Ana', 'Bia', 'Caio'])).toBe('Ana, Bia e Caio')
+  expect(listed(['leve', 'tenso', 'sombrio'], 'ou')).toBe(
+    'leve, tenso ou sombrio',
+  )
 })

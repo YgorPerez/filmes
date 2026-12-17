@@ -924,6 +924,17 @@ export {
   revokeAccess,
 } from './people/edit.ts'
 export {
+  restoreUnseen,
+  unseeFilm,
+  sendDueUnseen,
+  type DueUnseenResult,
+  type UnseenSent,
+  type RestoreUnseenInput,
+  type RestoreUnseenResult,
+  type UnseeInput,
+  type UnseeResult,
+} from './people/unsee.ts'
+export {
   AUDIO_LANGUAGES,
   DEFAULT_AUDIO_PROFILE,
   SUBTITLE_SIZES,

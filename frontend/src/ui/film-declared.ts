@@ -19,7 +19,7 @@ import type {
   StatsFilm,
 } from '@filmes/engine'
 import { createContext, useContext } from 'react'
-import { MONTH_NAMES } from './dates'
+import { listed, MONTH_NAMES } from './dates'
 import { yearInReviewTitle } from './page-pending'
 
 type ByKind = { readonly film: string; readonly show: string }
@@ -97,7 +97,14 @@ export const FILM_ACTIONS = {
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
     igual: 'Isso já estava salvo.',
+    'nao-vi': 'Não vi: o Já visto, a nota e o que você registrou saíram.',
+    desfeito: 'Desfeito: voltou tudo como estava.',
   } satisfies Record<FilmNotice, string>,
+  /** Não vi's "Desfazer" (#2029), for the 10 seconds before the removal goes to Trakt. */
+  undo: 'Desfazer',
+  /** A Já visto an import or a Sessão gave (#2029): where it came from, in her words ("seu Trakt", "Sessão de 20 nov"). */
+  seenElsewhere: (sources: readonly string[]) =>
+    `Você viu por ${listed(sources)}: isso não sai por aqui.`,
   /** What a show's page says in place of the film's. */
   showNotices: {
     vetado: 'Veto gravado: a série não aparece mais nas suas Sessões.',
@@ -107,6 +114,10 @@ export const FILM_ACTIONS = {
     item: 'Esse Veto já não está no seu arquivo.',
     indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para salvar. O erro ficou registrado.',
+    'visto-fora':
+      'Este filme veio de um import ou de uma Sessão: o Já visto não sai por aqui.',
+    expirou:
+      'Passaram os 10 segundos do Desfazer. Marque Vi de novo se quiser.',
   } satisfies Record<FilmRefusal, string>,
 } as const
 

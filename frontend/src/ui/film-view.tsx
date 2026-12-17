@@ -71,6 +71,7 @@ import {
   type StatementSide,
   type ShowDone,
   CHOICE_PATH,
+  UNSEE_UNDO_MS,
   watchPagePath,
 } from '#/content/person-action'
 import {
@@ -980,10 +981,16 @@ function FilmActionStatus({
   notice,
   refusal,
   kind = 'film',
+  action,
+  undoUntil,
 }: {
   notice?: FilmNotice
   refusal?: FilmRefusal
   kind?: Kind
+  /** Where Não vi's "Desfazer" posts (#2029); without it, no Desfazer. */
+  action?: string
+  /** When the server's hold of the Não vi runs out (epoch ms). */
+  undoUntil?: number
 }) {
   if (refusal)
     return (
@@ -1008,10 +1015,51 @@ function FilmActionStatus({
       className="flex items-start gap-2 rounded-md bg-sunken px-3.5 py-3 text-body-m text-fg"
     >
       <Icon name="check" size={20} className="mt-0.5 shrink-0 text-ok" />
-      <span>{shown}</span>
+      <span className="flex-1">{shown}</span>
+      {notice === 'nao-vi' && action && (
+        <UnseeUndo action={action} until={undoUntil} />
+      )}
     </p>
   )
 }
+
+/** "Desfazer" after a Não vi (#2029): it goes away when the server's hold does (`until`, which the redirect carries), never
+ * later than `UNSEE_UNDO_MS` from now (a clock ahead of the server's); without the script it stays, and a late one is
+ * refused (`expirou`). */
+function UnseeUndo({ action, until }: { action: string; until?: number }) {
+  const [open, setOpen] = useState(true)
+  useEffect(() => {
+    const left =
+      until === undefined
+        ? UNSEE_UNDO_MS
+        : Math.min(UNSEE_UNDO_MS, Math.max(0, until - Date.now()))
+    const timer = setTimeout(() => setOpen(false), left)
+    return () => clearTimeout(timer)
+  }, [until])
+  if (!open) return null
+  return (
+    <ValidatedForm
+      action={action}
+      submit={filmActionSubmit}
+      values={{ acao: 'desfazer-nao-vi' }}
+      className="flex shrink-0"
+    >
+      {(busy) => (
+        <button
+          type="submit"
+          disabled={busy}
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {FILM_ACTIONS.undo}
+        </button>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** She saw the film, and every Já visto of it is hers to delete: Vi is a toggle, and a tap is Não vi (#2029). */
+const unseeable = (viewer: FilmPageViewer) =>
+  !!(viewer.seen || viewer.rating) && viewer.seenElsewhere.length === 0
 
 /** The new Sessão with the film as its Parecido (of shows, for a show). */
 const similarPath = (film: string, kind: Kind) =>
@@ -1247,6 +1295,12 @@ function useRowPanel(notice: FilmNotice | undefined) {
     window.addEventListener('hashchange', openRating)
     return () => window.removeEventListener('hashchange', openRating)
   }, [])
+  // Não vi (#2029): the film is not seen any more, and Vi is the panel's button again, closed.
+  const [lastNotice, setLastNotice] = useState(notice)
+  if (notice !== lastNotice) {
+    setLastNotice(notice)
+    if (notice === 'nao-vi') setPanel(null)
+  }
   const toggle = (open: Exclude<RowPanel, null>) =>
     setPanel(panel === open ? null : open)
   return { panel, toggle }
@@ -1259,7 +1313,10 @@ function FilmPageActions({
   address,
   notice,
   refusal,
-}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal'> & { address: string }) {
+  undoUntil,
+}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal' | 'undoUntil'> & {
+  address: string
+}) {
   const { viewer, id } = page
   const action = filmActionPath(id)
   const hydrated = useHydrated()
@@ -1282,7 +1339,12 @@ function FilmPageActions({
         extra={extra}
       />
       {!hydrated && <ShareField url={address} />}
-      <FilmActionStatus notice={notice} refusal={refusal} />
+      <FilmActionStatus
+        notice={notice}
+        refusal={refusal}
+        action={action}
+        undoUntil={undoUntil}
+      />
       <MorePanel
         id={extra}
         film={id}
@@ -1296,7 +1358,7 @@ function FilmPageActions({
           viewer={viewer}
           action={action}
           notice={notice}
-          hidden={hydrated && panel !== 'seen'}
+          hidden={hydrated && panel !== 'seen' && !unseeable(viewer)}
         />
       )}
     </section>
@@ -1330,6 +1392,7 @@ function ActionRow({
       <SeenToggle
         viewer={viewer}
         login={login}
+        action={action}
         open={panel === 'seen'}
         onToggle={() => toggle('seen')}
       />
@@ -1427,15 +1490,19 @@ function WantAction({
   )
 }
 
-/** Vi: pressed once she saw the film, with her Nota on it; it only opens and closes the panel. */
+/** Vi: pressed once she saw the film, with her Nota on it. Before, it opens and closes the panel; after, a tap is Não vi
+ * (#2029), and the panel stays open. A Já visto an import or a Sessão gave keeps it the panel's button, which says where it
+ * came from. */
 function SeenToggle({
   viewer,
   login,
+  action,
   open,
   onToggle,
 }: {
   viewer: FilmPageViewer | null
   login: string
+  action: string
   open: boolean
   onToggle: () => void
 }) {
@@ -1447,6 +1514,8 @@ function SeenToggle({
       </AppLink>
     )
   const watched = !!(viewer.seen || viewer.rating)
+  const face = <SeenFace viewer={viewer} watched={watched} />
+  if (unseeable(viewer)) return <UnseeButton action={action} face={face} />
   return (
     <button
       type="button"
@@ -1456,6 +1525,21 @@ function SeenToggle({
       aria-controls={FILM_RATING_ID}
       onClick={onToggle}
     >
+      {face}
+    </button>
+  )
+}
+
+/** Vi's face: her Nota beside it once she gave one. */
+function SeenFace({
+  viewer,
+  watched,
+}: {
+  viewer: FilmPageViewer
+  watched: boolean
+}) {
+  return (
+    <>
       <Icon name={watched ? 'check' : 'eye'} size={20} />
       <span>
         Vi
@@ -1467,7 +1551,42 @@ function SeenToggle({
           </>
         )}
       </span>
-    </button>
+    </>
+  )
+}
+
+/** Vi on a film she saw, pressed: a tap is Não vi (#2029). */
+function UnseeButton({ action, face }: { action: string; face: ReactNode }) {
+  return (
+    <ValidatedForm
+      action={action}
+      submit={filmActionSubmit}
+      values={{ acao: 'nao-vi' }}
+      className="flex"
+    >
+      {(busy) => (
+        <button
+          type="submit"
+          aria-pressed
+          disabled={busy}
+          className={ROW_ACTION}
+        >
+          {face}
+        </button>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** Where her Já vistos of the film came from, when an import or a Sessão gave one: Não vi leaves them (#2029). */
+function SeenElsewhere({ sources }: { sources: readonly string[] }) {
+  if (sources.length === 0) return null
+  return (
+    <p className="text-body-m text-fg-2">
+      {FILM_ACTIONS.seenElsewhere(
+        sources.map((source) => ownSourceText(source) ?? source),
+      )}
+    </p>
   )
 }
 
@@ -1490,6 +1609,7 @@ function SeenPanel({
       hidden={hidden}
       className="flex scroll-mt-4 flex-col gap-3"
     >
+      <SeenElsewhere sources={viewer.seenElsewhere} />
       {!(viewer.seen || rating) && (
         <TapAction
           action={action}
@@ -2190,6 +2310,8 @@ type FilmViewProps = {
   /** What the last action did, or why not. */
   notice?: FilmNotice
   refusal?: FilmRefusal
+  /** When Não vi's "Desfazer" stops (epoch ms, the server's hold, #2029). */
+  undoUntil?: number
   /** What a show's last marking did (#529). */
   done?: ShowDone
   /** The title's heading: `h1` on the page, `h2` in the sheet. */
@@ -2231,6 +2353,7 @@ const headerFilm = (page: FilmViewProps['page']) => ({
   originalTitle: page.originalTitle,
   facts: factsOf(page),
   posterUrl: page.poster,
+  fraction: page.viewer?.playbackFraction,
   backdropUrl: page.details.backdrop,
   imdb: page.imdbRating,
   imdbVotes: FILM_PAGE.votes(page.votesText),
@@ -2309,14 +2432,11 @@ function FilmView({
   friends = null,
   providers = null,
   social = null,
-  notice,
-  refusal,
   done,
   heading = 'h1',
   address,
-  visitor = false,
   session,
-  vote = null,
+  ...own
 }: FilmViewProps) {
   const { viewer } = page
   const pageAddress = addressOf(page, address)
@@ -2339,14 +2459,7 @@ function FilmView({
       {session?.top}
       <div className={COLUMNS}>
         <div className={SIDE}>
-          <OwnPart
-            address={pageAddress.film}
-            page={page}
-            notice={notice}
-            refusal={refusal}
-            visitor={visitor}
-            vote={vote}
-          />
+          <OwnPart {...own} address={pageAddress.film} page={page} />
           <FilmViewWatch providers={providers} />
         </div>
         <div className={READ}>
@@ -2398,12 +2511,13 @@ function OwnPart({
   page,
   notice,
   refusal,
-  visitor,
-  vote,
-}: Pick<FilmViewProps, 'page' | 'notice' | 'refusal' | 'address'> & {
-  visitor: boolean
-  vote: string | null
-}) {
+  undoUntil,
+  visitor = false,
+  vote = null,
+}: Pick<
+  FilmViewProps,
+  'page' | 'notice' | 'refusal' | 'undoUntil' | 'address' | 'visitor' | 'vote'
+>) {
   if (page.viewer)
     return (
       <ViewerPart
@@ -2412,6 +2526,7 @@ function OwnPart({
         viewer={page.viewer}
         notice={notice}
         refusal={refusal}
+        undoUntil={undoUntil}
         vote={vote}
       />
     )
@@ -2433,6 +2548,7 @@ function ViewerPart({
   viewer,
   notice,
   refusal,
+  undoUntil,
   vote,
 }: {
   address?: string
@@ -2440,6 +2556,7 @@ function ViewerPart({
   viewer: FilmPageViewer
   notice?: FilmNotice
   refusal?: FilmRefusal
+  undoUntil?: number
   vote: string | null
 }) {
   // On a show, her progress says what she watched, beside the seasons.
@@ -2458,6 +2575,7 @@ function ViewerPart({
           address={address}
           notice={notice}
           refusal={refusal}
+          undoUntil={undoUntil}
         />
       ) : (
         <FilmActions
@@ -3331,6 +3449,8 @@ type FilmScreenProps = {
   page: FilmPage | null
   notice?: FilmNotice
   refusal?: FilmRefusal
+  /** When Não vi's "Desfazer" stops (epoch ms, #2029). */
+  undoUntil?: number
   friends?: FriendsWatchedData | null
   providers?: WatchProviders | null
   /** The Listas it is in and whose Favoritos (#1174). */
@@ -3349,6 +3469,7 @@ export function FilmScreen({
   page,
   notice,
   refusal,
+  undoUntil,
   friends = null,
   providers = null,
   social = null,
@@ -3382,6 +3503,7 @@ export function FilmScreen({
             social={social}
             notice={notice}
             refusal={refusal}
+            undoUntil={undoUntil}
             done={done}
             address={address}
             visitor={visitor}

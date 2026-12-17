@@ -73,8 +73,9 @@ import {
   castTitles,
   playbackCredential,
   restoreGroup,
-  playbackPosition,
+  playbackPositions,
   tvShelves,
+  unfinishedFilms,
   tvSession,
   tvTonight,
   tvWatched,
@@ -1134,22 +1135,59 @@ test('removing a viewer invalidates the selection without revoking the TV', asyn
   expect(await f.ok(tvPosition(token, group, film))).toEqual(saved)
 })
 
+test('poster progress follows the newest save even after rewinding or finishing', async () => {
+  const { f, film } = await viewingFixture(useFixture())
+  const path = 'people/bruno.md'
+  const original = f.docs.read(path)
+  const save = (position: number) =>
+    f.docs.write(
+      path,
+      original.replace(
+        '---',
+        `---
+playback_positions:
+  - { film: ${film}, household: ${CASA}, position: ${position}, duration: 100000 }
+  - { film: ${film}, household: ${CASA}, position: 80000, duration: 100000 }`,
+      ),
+    )
+  save(49000)
+  expect(await asBruno(f, playbackPositions())).toMatchObject({
+    [film]: { fraction: 0.49 },
+  })
+  save(0)
+  expect(await asBruno(f, playbackPositions())).toEqual({})
+  // Past its length, the poster has no bar: a fraction is only strictly between 0 and 1.
+  save(120_000)
+  expect(
+    (await asBruno(f, playbackPositions()))[film]?.fraction,
+  ).toBeUndefined()
+})
+
 test('playback position follows the group and rejects replay after completion', async () => {
   const { f, token, film, watched } = await viewingFixture(useFixture())
   const { deviceToken: tv } = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
-  const position = () => f.ok(playbackPosition(film), {}, AS_BRUNO)
+  const position = () => asBruno(f, playbackPositions(film))
   await refuses(f.run(tvPosition(tv, ['vera'], film, 1000, [0])))
   await f.ok(tvPosition(token, both, film, 1000, [0, 0]))
   expect((await f.ok(tvPosition(tv, both, film))).position).toBe(1000)
   await f.ok(tvPosition(tv, ['bruno'], film, 0, [1]))
-  expect(await position()).toBeNull()
+  expect(await position()).toEqual({})
   await f.ok(tvPosition(tv, ['bruno'], film, 900, [2]))
-  expect(await position()).toEqual({ household: CASA, position: 900 })
-  expect(await f.ok(playbackPosition(film), {}, AS_VERA)).toBeNull()
+  expect(await asBruno(f, playbackPositions())).toMatchObject({
+    [film]: { household: CASA, position: 900, fraction: 900 / 7_560_000 },
+  })
+  await f.ok(
+    tvPosition(tv, ['bruno'], 'tt9000104', 49_000, [0], '', 'bruno', 100_000),
+  )
+  expect(await asBruno(f, playbackPositions())).toMatchObject({
+    [film]: { position: 900 },
+    tt9000104: { fraction: 0.49 },
+  })
+  expect(await f.ok(playbackPositions(), {}, AS_VERA)).toEqual({})
   await f.ok(tvPosition(tv, ['bruno'], film, 0, [3]))
   await f.ok(tvWatched(token, film, [{ person: 'bruno', rating: 8 }]))
   await refuses(f.run(tvPosition(token, both, film, 1000, [0, 0])))
-  expect(await position()).toBeNull()
+  expect(await position()).toEqual({})
   expect((await f.ok(tvShelves(tv, 'iara'))).unfinished).toHaveLength(1)
   expect(await watched('bruno')).toMatchObject([{ film, rating: 4 }])
 })
@@ -1191,6 +1229,65 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
   })
   await f.ok(dismissPlayback(token, 'iara', VILA))
   expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
+})
+
+test("the web home's Continuar assistindo is the TV's: the same titles, with the length she played, Remover and her series", async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const play = (id: string, position: number) =>
+    tvPosition(token, ['bruno'], id, position, [0], '', 'bruno', 6_000_000)
+  await f.ok(play(film, 2_400_000))
+  await f.ok(play('tt9000302', 60_000))
+  await f.ok(play('tt9000303', 3_000_000))
+  await f.ok(dismissPlayback(token, 'bruno', 'tt9000303'))
+  await f.ok(
+    markEpisodes({ person: 'bruno', show: VILA, episodes: ['tt9050711'] }),
+  )
+  const tv = (await f.ok(tvShelves(token, 'bruno'))).unfinished
+  const web = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
+  // The TV's carry the backdrop besides.
+  expect(tv).toMatchObject(web)
+  expect(web).toMatchObject([
+    { id: 'tt9000303', position: 3_000_000, dismissed: true },
+    { id: 'tt9000302', position: 60_000, lengthMs: 6_000_000 },
+    { id: film, position: 2_400_000, lengthMs: 6_000_000, year: 2017 },
+    { id: VILA, kind: 'show', episode: { code: 'T1E2' } },
+  ])
+})
+
+test("Remover on the web is the TV's: her signed-in removal drops the title from both rows and its poster bar, the TV still resumes it, and playing brings it back", async () => {
+  const { f, token, film } = await viewingFixture(useFixture())
+  const play = (position: number, revision: number) =>
+    tvPosition(
+      token,
+      ['bruno'],
+      film,
+      position,
+      [revision],
+      '',
+      'bruno',
+      6_000_000,
+    )
+  await f.ok(play(2_400_000, 0))
+  await refuses(f.run(dismissPlayback(casa, 'iara', film), {}, AS_BRUNO))
+  await f.ok(dismissPlayback(casa, 'bruno', film), {}, AS_BRUNO)
+  const tv = (await f.ok(tvShelves(token, 'bruno'))).unfinished
+  const row = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
+  expect(tv.find((t) => t.id === film)).toMatchObject({ dismissed: true })
+  expect(row.find((t) => t.id === film)).toMatchObject({ dismissed: true })
+  const saved = await f.ok(playbackPositions(film), {}, AS_BRUNO)
+  expect(saved).toMatchObject({
+    [film]: { dismissed: true, position: 2_400_000 },
+  })
+  // Removed, no poster shows how far she got.
+  expect(saved[film]?.fraction).toBeUndefined()
+  // The TV and the APK resume it as before (#1973); only her signed-in browser starts over.
+  const read = await f.ok(tvPosition(token, ['bruno'], film), {}, AS_BRUNO)
+  expect(read).toMatchObject({ position: 2_400_000, revisions: [1] })
+  const web = await f.ok(tvPosition(casa, ['bruno'], film), {}, AS_BRUNO)
+  expect(web).toMatchObject({ position: 0, revisions: [1] })
+  await f.ok(play(60_000, 1))
+  const back = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
+  expect(back.find((t) => t.id === film)?.dismissed).toBeUndefined()
 })
 
 test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {
@@ -1265,7 +1362,7 @@ test.each(['edited', 'removed', 'closed', 'PIN reset'])(
       f.run(tvPosition(browser, attendees, film, 456, [0, 0], session)),
     )
     for (const owner of attendees) {
-      expect(await f.ok(playbackPosition(film), {}, { owner })).toBeNull()
+      expect(await f.ok(playbackPositions(film), {}, { owner })).toEqual({})
       const { seen } = await f.ok(personView(owner))
       expect(seen.some((entry) => entry.source === 'Finder TV')).toBe(false)
     }
@@ -1302,8 +1399,8 @@ test('Casa browser binds the full group to its own session and saves every posit
   expect((await f.ok(resume('bruno'))).position).toBe(456)
   await refuses(f.run(group(0, [1, 0])))
   expect(await f.ok(group())).toEqual(saved(123, [1, 1]))
-  const personal = { household: CASA, position: 456 }
-  expect(await asBruno(f, playbackPosition(film))).toEqual(personal)
+  const personal = await asBruno(f, playbackPositions(film))
+  expect(personal[film]).toMatchObject({ household: CASA, position: 456 })
   await f.ok(group(0, [1, 1]))
   const day = '2026-11-19'
   const report = tvWatched(browser, film, viewers, day, session)
@@ -1329,7 +1426,7 @@ test('Casa browser binds the full group to its own session and saves every posit
   await refuses(f.run(close(2)))
   await refuses(f.run(close(3)))
   expect(await f.ok(group())).toEqual(saved(789, [3, 4]))
-  expect(await asBruno(f, playbackPosition(film))).toBeNull()
+  expect(await asBruno(f, playbackPositions(film))).toEqual({})
 })
 
 test('Casa login grants playback and shelves to current members until a Dono resets it', async () => {

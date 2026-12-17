@@ -524,3 +524,20 @@ export const ExplorePreviewEmpty: ExplorePreviewStory = {
     await expect(page.getByText('15 filmes')).toBeVisible()
   },
 }
+
+export const PlaybackProgress: PosterStory = {
+  decorators: posterMeta.decorators,
+  parameters: posterMeta.parameters,
+  args: posterMeta.args,
+  render: (args) => (
+    <div className="flex flex-wrap gap-2">
+      <Poster {...args} />
+      <Poster {...args} fraction={0.49} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('assistido 49%')).toBeInTheDocument()
+    await expect(canvas.getAllByText(/assistido/)).toHaveLength(1)
+  },
+}

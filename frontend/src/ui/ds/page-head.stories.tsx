@@ -315,7 +315,7 @@ export const TabBarToday: TabBarStory = {
     const nav = within(canvasElement).getByRole('navigation', {
       name: 'Principal',
     })
-    const links = within(nav).getAllByRole('link')
+    const links = within(within(nav).getByRole('list')).getAllByRole('link')
     await expect(links.map((l) => l.textContent)).toEqual([
       'Hoje',
       'Explorar',

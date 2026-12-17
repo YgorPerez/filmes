@@ -418,6 +418,8 @@ export function ShowProgress({
   finished?: boolean
   /** In a slip, as every ficha of Meu gosto (#926). */
   slip?: boolean
+  /** The heading, when Continuar assistindo is already a row above. */
+  title?: string
 }) {
   return (
     <ShowListSection
@@ -434,6 +436,7 @@ type ShowListSectionProps = {
   done?: ShowDone
   finished?: boolean
   slip?: boolean
+  title?: string
 }
 
 /** A list's shows in progress and, with `finished`, the finished ones,
@@ -444,6 +447,7 @@ export function ShowListSection({
   done,
   finished = false,
   slip = false,
+  title = SHOW_PROGRESS.title,
 }: ShowListSectionProps) {
   const ended = finished ? shows.finished : []
   if (shows.watching.length === 0 && ended.length === 0 && !done) return null
@@ -486,7 +490,7 @@ export function ShowListSection({
   )
   if (slip)
     return (
-      <Slip id={ANCHOR} title={SHOW_PROGRESS.title}>
+      <Slip id={ANCHOR} title={title}>
         {body}
       </Slip>
     )
@@ -497,7 +501,7 @@ export function ShowListSection({
       className="flex scroll-mt-2xl flex-col gap-lg"
     >
       <h2 id={`${ANCHOR}-titulo`} className="text-title-m">
-        {SHOW_PROGRESS.title}
+        {title}
       </h2>
       {body}
     </section>

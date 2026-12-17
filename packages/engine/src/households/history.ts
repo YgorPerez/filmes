@@ -722,19 +722,36 @@ const unfinished = Effect.fnUntraced(function* (
   )
 })
 
+/** Her Continuar assistindo on the signed-in home (#2027): what the
+ * Finder's home lists in each Casa she is in (`finderProgress`), the Casa
+ * she played in last first, each title once. */
 export const unfinishedFilms = Effect.fnUntraced(function* (
   available?: Availability,
 ) {
   yield* signedIn
   const person = yield* requester
-  const allowed = new Set<string>()
-  const houses = person.playbackPositions?.map((p) => p.household)
-  for (const slug of new Set(houses)) {
-    const h = yield* readHouseholdFile(slug)
-    if (h?.members.includes(person.slug)) allowed.add(slug)
-  }
-  return yield* unfinished(person, allowed, available)
+  const played = (person.playbackPositions ?? [])
+    .toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0))
+    .map((p) => p.household)
+  const houses = (yield* readHouseholds)
+    .filter((h) => h.members.includes(person.slug))
+    .map((h) => h.slug)
+    .toSorted((a, b) => rankOf(played, a) - rankOf(played, b))
+  const seen = new Set<string>()
+  const entries = []
+  for (const slug of houses)
+    for (const entry of yield* finderProgress(person, slug, available))
+      if (!seen.has(entry.id)) {
+        seen.add(entry.id)
+        entries.push(entry)
+      }
+  return entries
 })
+
+const rankOf = (order: readonly string[], slug: string) => {
+  const at = order.indexOf(slug)
+  return at < 0 ? order.length : at
+}
 
 const finderProgress = Effect.fnUntraced(function* (
   viewer: Person,
@@ -766,8 +783,11 @@ export const sharedProgress = Effect.fnUntraced(function* (
   )
 })
 
+/** Remover de Continuar assistindo (#1973): from a device, the shared
+ * Casa or, with `{ household }`, her signed-in browser (#2030). Where she
+ * stopped stays, but no read resumes it, until she plays the title again. */
 export const dismissPlayback = Effect.fnUntraced(function* (
-  access: GroupAccess,
+  access: PlaybackAccess,
   person: string,
   film: string,
 ) {
@@ -1171,6 +1191,11 @@ function validReport(
   return validPosition(position, completed)
 }
 
+/** A title removed from Continuar assistindo starts over only in her signed-in browser, whose film page no longer
+ * offers "Continuar de" (#2030); the TV, the APK and a shared Finder resume it (#1973). */
+const resumesFrom = (prior: Position, access: PlaybackAccess) =>
+  prior.dismissed && !groupAccess(access) ? 0 : prior.position
+
 // Revisions always follow attendee order, independent of the starting point.
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
@@ -1203,7 +1228,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     if (index < 0) return yield* invalid()
     const prior = saved[index]
     const same = prior?.household === h.slug && prior.episode === episode
-    const start = same ? prior.position : 0
+    const start = same ? resumesFrom(prior, access) : 0
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
     const follows = saved.every(
@@ -1234,15 +1259,47 @@ export const tvPosition = Effect.fnUntraced(function* (
   return warnings.length ? { ...result, warnings } : result
 })
 
-export const playbackPosition = Effect.fnUntraced(function* (film: string) {
+/** Saved positions across the viewer's Casas, including dismissed titles; `fraction`, the poster's bar, only where a
+ * poster shows one. */
+export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
   yield* signedIn
-  const owner = yield* requester
-  const saved = positionOf(owner, film)
-  if (!saved?.position) return null
-  const h = yield* readHouseholdFile(saved.household)
-  return h?.members.includes(owner.slug)
-    ? { household: h.slug, position: saved.position }
-    : null
+  const person = yield* requester
+  // Saves are prepended. A newer zero must hide an older pause too.
+  const latest = new Map<string, Position>()
+  for (const point of person.playbackPositions ?? []) {
+    if (!latest.has(point.film)) latest.set(point.film, point)
+  }
+  const points = [...latest.values()].filter(
+    (p) => p.position > 0 && !p.completed && (!film || film === p.film),
+  )
+  const allowed = new Set<string>()
+  for (const slug of new Set(points.map((p) => p.household))) {
+    const h = yield* readHouseholdFile(slug)
+    if (h?.members.includes(person.slug)) allowed.add(slug)
+  }
+  const saved = points.filter((p) => allowed.has(p.household))
+  const missing = saved.filter((p) => !p.duration).map((p) => p.film)
+  const runtime = missing.length
+    ? yield* (yield* Sqlite).read((db) => yearAndRuntime(db, missing))
+    : undefined
+  return Object.fromEntries(
+    saved.map((p) => {
+      const { lengthMs } = cardProgress(p, runtime?.get(p.film))
+      const share = lengthMs ? p.position / lengthMs : 0
+      const fraction = share > 0 && share < 1 ? share : undefined
+      return [
+        p.film,
+        {
+          household: p.household,
+          position: p.position,
+          // The poster's bar: only strictly between 0 and 1, and none once
+          // she removed the title from Continuar assistindo (#2030).
+          ...(fraction !== undefined && !p.dismissed && { fraction }),
+          ...(p.dismissed && { dismissed: true }),
+        },
+      ]
+    }),
+  )
 })
 
 const recordEpisode = Effect.fnUntraced(function* (

@@ -851,3 +851,25 @@ export const ratingProgress = (
       childAge: childAgeOn(person.birthYear, yield* requestToday),
     }
   })
+
+// Não vi (#2029): the Já vistos of a film that are not hers to delete from the film page.
+
+/** Her Fatos of the film that she can delete from here: those of her file. */
+const OWN_FACTS = "(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')"
+
+/** The Fontes of her Já vistos of `film` that came from elsewhere (an import, a Sessão, a Relato), the latest first. */
+export const seenElsewhere = (
+  db: Connection,
+  person: string,
+  film: string,
+): Effect.Effect<string[], SqliteError> =>
+  Effect.map(
+    db.all(
+      `SELECT fonte, max(data) AS data FROM ja_vistos
+        WHERE pessoa = ? AND filme_id = ? AND NOT ${OWN_FACTS}
+        GROUP BY fonte ORDER BY data DESC, fonte`,
+      person,
+      film,
+    ),
+    (rows) => rows.map((row) => text(row, 'fonte')),
+  )

@@ -38,6 +38,8 @@ export type HomeFilm = CardProgress & {
   trailer?: string | null
   /** Continuar assistindo: where she stopped. */
   position?: number
+  /** The Casa she stopped in, which Remover names (#2030). */
+  household?: string
   episode?: { code: string } | null
 }
 

@@ -17,9 +17,9 @@ export const readSessions = createServerFn({ method: 'GET' })
   .validator((value: unknown) => value === true)
   .handler(async ({ context, data: pendingOnly }) => {
     requireOwner(context.owner)
-    const { appSessionList } = await import('#/platform/sessions')
+    const { appSessionRows } = await import('#/platform/sessions')
     return listedSessions(
-      await appSessionList(context.owner.person),
+      await appSessionRows(context.owner.person),
       pendingOnly,
     )
   })
@@ -64,16 +64,20 @@ export const readHomeLanding = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const [{ appHome }, { appShows, appUnfinishedFilms }] = await Promise.all([
+    const [
+      { appHome },
+      { appShows, appUnfinishedFilms, appPlaybackFractions },
+    ] = await Promise.all([
       import('#/platform/sessions'),
       import('#/platform/film-page'),
     ])
-    const [home, shows, unfinished] = await Promise.all([
+    const [home, shows, unfinished, fractions] = await Promise.all([
       appHome(context.owner),
       appShows(context.owner.person),
       appUnfinishedFilms(context.owner.person),
+      appPlaybackFractions(context.owner.person),
     ])
-    return { home, shows, unfinished }
+    return { home, shows, unfinished, fractions }
   })
 
 /** Her open Sessões from before today, which Nova Sessão asks about

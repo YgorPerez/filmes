@@ -25,6 +25,8 @@ const FILM_ACTIONS = [
   'tirar-da-lista',
   'registrar',
   'vez',
+  'nao-vi',
+  'desfazer-nao-vi',
 ] as const
 
 /** A Nota, a Veto on the film or one taken out, a Declarado about the film, or the film put on her Lista do Finder or taken
@@ -44,6 +46,9 @@ export type FilmAction =
   | { kind: 'want' }
   | { kind: 'unwant' }
   | ({ kind: 'watch'; id?: string } & FilmWatch)
+  // Não vi (#2029): her app Já visto, Nota and logged watch of the film deleted; and "Desfazer", which brings them back.
+  | { kind: 'unsee' }
+  | { kind: 'restore' }
 
 /** What she says of the watch of her Nota (#1742): the day (`today`, a date, or null for "não lembro"), "já tinha visto", "o
  * que achou" with its spoiler, and "só eu". */
@@ -132,6 +137,8 @@ const FILM_ACTION_READERS: Record<
   'tirar-da-lista': () => ({ kind: 'unwant' }),
   vez: readWatch,
   registrar: readWatch,
+  'nao-vi': () => ({ kind: 'unsee' }),
+  'desfazer-nao-vi': () => ({ kind: 'restore' }),
 }
 
 function readWatch(form: FilmActionInput): FilmAction | null {
@@ -195,6 +202,9 @@ const FILM_NOTICES = [
   'fora-da-lista',
   // It was there already: nothing changed.
   'igual',
+  // Não vi (#2029): the film is not seen any more, with "Desfazer" for a while; and back after it.
+  'nao-vi',
+  'desfeito',
 ] as const
 export type FilmNotice = (typeof FILM_NOTICES)[number]
 
@@ -208,6 +218,9 @@ const FILM_REFUSALS = [
   'indisponivel',
   // The engine failed in a way waiting does not fix (#258).
   'falha',
+  // Não vi (#2029): a Já visto came from an import or a Sessão; "Desfazer" came after its 10 seconds.
+  'visto-fora',
+  'expirou',
 ] as const
 export type FilmRefusal = (typeof FILM_REFUSALS)[number]
 
@@ -218,7 +231,17 @@ const isFilmRefusal = within(FILM_REFUSALS)
 export const filmSearch = (search: Record<string, unknown>) => ({
   feito: isFilmNotice(search.feito) ? search.feito : undefined,
   erro: isFilmRefusal(search.erro) ? search.erro : undefined,
+  // Não vi's due time (epoch ms): the server's hold, which "Desfazer" counts down to (#2029).
+  ate:
+    search.feito === 'nao-vi' &&
+    Number.isSafeInteger(Number(search.ate)) &&
+    Number(search.ate) > 0
+      ? Number(search.ate)
+      : undefined,
 })
+
+/** How long "Desfazer" holds after a Não vi (#2029), before the removal goes to Trakt. */
+export const UNSEE_UNDO_MS = 10_000
 
 /** Where the film page's forms post. */
 export const filmActionPath = (film: string) =>

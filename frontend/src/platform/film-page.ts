@@ -1,3 +1,4 @@
+import { playbackFractions } from './playback-fractions'
 import {
   episodeAvailability,
   addonHousehold,
@@ -13,7 +14,7 @@ import {
   filmCovers,
   favoritedBy,
   filmPage,
-  playbackPosition,
+  playbackPositions,
   unfinishedFilms,
   audioProfile,
   listHouseholds,
@@ -92,6 +93,7 @@ import {
   type ShowDone,
 } from '#/content/person-action'
 import type { Owner } from './owners'
+import { makeUnseenSends, type UnseenSends } from './unsee'
 import {
   appPeople,
   type People,
@@ -183,7 +185,10 @@ export const appContentNotes = (
 /** Where what the page writes says it came from. */
 const SOURCE = 'página do filme'
 
-const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
+/** A film action made of `pessoa` actions: all but Não vi and its "Desfazer" (`unseeAction`). */
+type PersonFilmAction = Exclude<FilmAction, { kind: 'unsee' | 'restore' }>
+
+const NOTICES: Record<PersonFilmAction['kind'], FilmNotice> = {
   rate: 'nota',
   veto: 'vetado',
   unveto: 'veto-removido',
@@ -250,7 +255,7 @@ function stateActions(
 }
 
 /** The `pessoa` actions that make up the film action, run in turn. */
-function personActions(action: FilmAction, film: string): PersonAction[] {
+function personActions(action: PersonFilmAction, film: string): PersonAction[] {
   switch (action.kind) {
     case 'rate':
       return rateActions(action, film)
@@ -278,7 +283,7 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
 async function run(
   people: People,
   owner: Owner,
-  action: FilmAction,
+  action: PersonFilmAction,
   film: string,
 ): Promise<Outcome<PersonDone>> {
   let done: Outcome<PersonDone> = { exitCode: 0, output: 'igual' }
@@ -304,6 +309,33 @@ function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
   return failureOf(outcome)
 }
 
+/** Não vi and its "Desfazer" (#2029): not `pessoa` actions, but the held removal of `unsee.ts`. Não vi's notice carries
+ * the hold's due time (`ate`, epoch ms), so the page's "Desfazer" goes when the server's hold does. */
+async function unseeAction(
+  action: Extract<FilmAction, { kind: 'unsee' | 'restore' }>,
+  unseen: UnseenSends,
+  owner: Owner,
+  film: string,
+): Promise<string> {
+  if (action.kind === 'unsee') {
+    const done = await unseen.unsee(owner, film)
+    if (done.exitCode === 0)
+      return `feito=nao-vi&ate=${Date.parse(done.output.due)}`
+    if (done.output.error.reason === 'seen_elsewhere') return 'erro=visto-fora'
+    return `erro=${refusalOf(done)}`
+  }
+  const back = await unseen.restore(owner, film)
+  if (back === 'restored') return 'feito=desfeito'
+  if (back === 'expired') return 'erro=expirou'
+  return `erro=${back.exitCode === 0 ? 'falha' : refusalOf(back)}`
+}
+
+let processUnseenSends: UnseenSends | undefined
+
+/** The process's Não vi and the timer of its sends to Trakt, on the app's engine. */
+export const appUnseenSends = (): UnseenSends =>
+  (processUnseenSends ??= makeUnseenSends(appEngine()))
+
 /** `POST /filme/<id>/acao`: runs the form's action as the logged-in Dono
  * on herself and goes back to the film's page saying what happened
  * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
@@ -314,6 +346,7 @@ async function filmAction(
   owner: Owner | null,
   people: People,
   origin: string | undefined,
+  unseen: UnseenSends,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
@@ -321,6 +354,8 @@ async function filmAction(
     destination(`/filme/${encodeURIComponent(film)}?${query}`)
   const action = parseFilmAction(request.data)
   if (action === null) return back('erro=pedido')
+  if (action.kind === 'unsee' || action.kind === 'restore')
+    return back(await unseeAction(action, unseen, poster, film))
   const outcome = await run(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
   const notice = outcome.output === 'igual' ? 'igual' : NOTICES[action.kind]
@@ -334,7 +369,7 @@ export const serveFilmAction = async (
   film: string,
 ) => {
   const { owner, origin } = await identity(request.http)
-  return filmAction(request, film, owner, appPeople(), origin)
+  return filmAction(request, film, owner, appPeople(), origin, appUnseenSends())
 }
 
 // The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
@@ -372,13 +407,20 @@ async function filmPageFor(
   if (outcome.exitCode === 0) {
     const page = outcome.output
     if (viewer && page.viewer) {
-      if (page.kind === 'show') return showPlayback(run, page, viewer)
-      const playback = await filmPlayback(run, id, viewer)
-      if (playback)
-        return {
-          ...page,
-          viewer: { ...page.viewer, playbackPosition: playback },
-        }
+      const context = await playbackContext(run, id, viewer)
+      if (!context) return page
+      const playback =
+        page.kind === 'show'
+          ? await showPlayback(run, page, viewer, context)
+          : await filmPlayback(run, id, viewer, context)
+      return {
+        ...page,
+        viewer: {
+          ...page.viewer,
+          playbackFraction: context.saved?.fraction,
+          ...playback,
+        },
+      }
     }
     return page
   }
@@ -404,7 +446,7 @@ function excludeAmbiguousEpisodes(
 async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   const owner = { owner: viewer }
   const [saved, houses, audio] = await Promise.all([
-    run(playbackPosition(id), owner),
+    run(playbackPositions(id), owner),
     run(listHouseholds({}), owner),
     run(audioProfile({ person: viewer }), owner),
   ])
@@ -413,18 +455,18 @@ async function playbackContext(run: Engine['run'], id: string, viewer: string) {
   return {
     members: houses.output.households,
     profile: audio.output.profile,
-    saved: saved.output,
+    saved: saved.output[id],
   }
 }
+
+type PlaybackContext = NonNullable<Awaited<ReturnType<typeof playbackContext>>>
 
 async function showPlayback(
   run: Engine['run'],
   page: FilmPage,
   viewer: string,
+  { members, saved, profile }: PlaybackContext,
 ) {
-  const context = await playbackContext(run, page.id, viewer)
-  if (!page.viewer || !context) return page
-  const { members, saved, profile } = context
   const [households, addon] = await Promise.all([
     episodeHouseholds(run, viewer, page.id, members, saved?.household),
     addonHousehold(run, viewer, members, saved?.household),
@@ -434,26 +476,36 @@ async function showPlayback(
       for (const e of season.episodes)
         households[e.season + ':' + e.number] = addon
   excludeAmbiguousEpisodes(page, households)
-  if (!Object.keys(households).length) return page
-  const episodePlayback = { households, profile }
-  return { ...page, viewer: { ...page.viewer, episodePlayback } }
+  const episodePlayback = Object.keys(households).length
+    ? { households, profile }
+    : undefined
+  return { episodePlayback }
 }
 
-async function filmPlayback(run: Engine['run'], id: string, viewer: string) {
-  const context = await playbackContext(run, id, viewer)
-  if (!context) return
-  const { members, saved, profile } = context
+async function filmPlayback(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+  { members, saved, profile }: PlaybackContext,
+) {
   const addon = await addonHousehold(run, viewer, members, saved?.household)
   const available = members.filter((h) => hasFilmSource(h.household, id))
   const house =
     available.find((h) => h.household === saved?.household) ?? available[0]
   const household = house?.household ?? addon
-  if (household)
-    return {
-      household,
-      position: saved?.household === household ? saved.position : 0,
-      profile,
-    }
+  return {
+    playbackPosition: household
+      ? {
+          household,
+          // Removed from Continuar assistindo, it plays from the start.
+          position:
+            saved?.household === household && !saved.dismissed
+              ? saved.position
+              : 0,
+          profile,
+        }
+      : undefined,
+  }
 }
 
 /** The page for the app: the process's engine, the logged-in Dono or
@@ -816,6 +868,7 @@ function billboardsFromEngine(
  * engine could not make it: the reason is in the log), and what the last
  * reply or the form had to say. */
 export type CartazPage = {
+  fractions?: Record<string, number>
   session: SessionItem
   billboard: Billboard | null
   warnings: string[]
@@ -1015,24 +1068,31 @@ export async function appCartazPage(
   )
   if (!made || made === 'unknown') return made
   const { APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv()
-  const [deletion, visible, pairwise, wanted, sessionLink] = await Promise.all([
-    made.session.attendees.some((person) => person.owner)
-      ? engine.run(sessionDeletion(id), { owner: viewer })
-      : null,
-    engine.run(readVisiblePeople, { owner: viewer }),
-    pairwiseWaiting(id, engine),
-    made.billboard
-      ? cartazWanted(
-          engine,
-          { person: viewer },
-          made.billboard.household ?? null,
-        )
-      : Promise.resolve([]),
-    made.session.open
-      ? issueSessionLink(id, viewer, engine, AUTH_DATABASE_PATH, APP_ORIGIN)
-      : Promise.resolve(null),
-  ])
+  const [fractions, deletion, visible, pairwise, wanted, sessionLink] =
+    await Promise.all([
+      playbackFractions(
+        engine,
+        viewer,
+        made.billboard?.films.map((f) => f.id) ?? [],
+      ),
+      made.session.attendees.some((person) => person.owner)
+        ? engine.run(sessionDeletion(id), { owner: viewer })
+        : null,
+      engine.run(readVisiblePeople, { owner: viewer }),
+      pairwiseWaiting(id, engine),
+      made.billboard
+        ? cartazWanted(
+            engine,
+            { person: viewer },
+            made.billboard.household ?? null,
+          )
+        : Promise.resolve([]),
+      made.session.open
+        ? issueSessionLink(id, viewer, engine, AUTH_DATABASE_PATH, APP_ORIGIN)
+        : Promise.resolve(null),
+    ])
   const page: CartazPage = {
+    fractions,
     ...made,
     pairwise,
     wanted,
@@ -1348,6 +1408,9 @@ export async function appUnfinishedFilms(owner: string) {
       )
     : []
 }
+
+export const appPlaybackFractions = (owner: string) =>
+  playbackFractions(appEngine(), owner)
 
 export const appShows = (person: string) => showsOf(person, appShelf())
 

@@ -2528,13 +2528,6 @@ async function debrid(engine: Engine, token: string) {
     : result(read)
 }
 
-const personalAction = (action: string) =>
-  action === 'verificar' ||
-  action === 'resolver' ||
-  action === 'legendas' ||
-  action === 'posicao' ||
-  action === 'assistida'
-
 function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   return (
     Array.isArray(viewers) &&
@@ -2681,6 +2674,24 @@ async function personalSource(
     episode: body.episode,
   })?.length
 }
+/** Remover de Continuar assistindo from her own browser (#2030): the
+ * APK's removal, so the TV's row drops the title too. Needs no source. */
+async function personalDismiss(
+  engine: Engine,
+  _token: null,
+  body: Record<string, unknown>,
+  owner: Owner,
+) {
+  const target = playbackTarget(body)
+  const { person } = body
+  if (!target || (person !== undefined && typeof person !== 'string'))
+    return invalid()
+  const { household, film } = target
+  const who = person ?? owner.person
+  const dismiss = dismissPlayback({ household }, who, film)
+  return result(await engine.run(dismiss, { owner: owner.person }))
+}
+
 /** What a signed-in browser asks for itself, as a device would. */
 const PERSONAL_PLAY: Readonly<
   Record<
@@ -2696,7 +2707,19 @@ const PERSONAL_PLAY: Readonly<
   transmitir: casting,
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
+  remover: personalDismiss,
 }
+
+/** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions but casting (`transmitir`,
+ * only for her own browser), and the ones `personalPlayback` answers on its own. */
+const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
+  'verificar',
+  'posicao',
+  'assistida',
+  ...Object.keys(PERSONAL_PLAY).filter((action) => action !== 'transmitir'),
+])
+
+const personalAction = (action: string) => PERSONAL_ACTIONS.has(action)
 
 async function personalPlayback(
   engine: Engine,

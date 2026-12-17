@@ -103,7 +103,7 @@ import {
 } from './ds/film-header'
 import { replySubmit } from '#/content/session-mutations'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
-import { Poster as BillboardExamplePoster } from './ds/poster'
+import { PlaybackBar, Poster as BillboardExamplePoster } from './ds/poster'
 import { BrandBar } from './outside-shell'
 
 // The Cartaz's few icons, drawn inline so the MCP Apps view needs nothing
@@ -323,6 +323,7 @@ function BetStamp({
 // The kind of the Cartaz on screen (#804), for the words deep in its cards: a show Sessão says série where a film
 // Session says filme.
 
+const PlaybackFractions = createContext<Record<string, number>>({})
 const BillboardKind = createContext<TitleKind>('film')
 
 /** The kind of the Cartaz around: films unless it is a show Sessão. */
@@ -1282,6 +1283,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
   // A poster that does not load gives way to the title, as none does: the
   // browser's clipped alt text never shows under the stickers (#272, #277).
   const [broken, setBroken] = useState(false)
+  const fraction = useContext(PlaybackFractions)[film.id]
   const cover = film.poster !== null && !broken
   const kind = useTitleKind()
   return (
@@ -1326,6 +1328,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
           </AppLink>
         }
       />
+      <PlaybackBar fraction={fraction} />
       {stamp && <PosterStamp stamp={stamp} everyone={everyone} cover={cover} />}
       <CornerMarks film={film} />
     </div>
@@ -2218,6 +2221,7 @@ function RedoneToast({
 // and she answers here (#899).
 
 type BillboardProps = {
+  fractions?: Record<string, number>
   billboard: BillboardModel
   /** Where Enviar posts the text (field `texto`): the web. */
   action?: string
@@ -2357,7 +2361,9 @@ type Reply = ReturnType<typeof useBillboard>
 export function Billboard(props: BillboardProps) {
   return (
     <BillboardKind value={titleKind(props.billboard)}>
-      <KindedBillboard {...props} />
+      <PlaybackFractions value={props.fractions ?? {}}>
+        <KindedBillboard {...props} />
+      </PlaybackFractions>
     </BillboardKind>
   )
 }
