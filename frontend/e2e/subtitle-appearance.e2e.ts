@@ -103,13 +103,29 @@ async function customize(page: Page, panel: Locator, cue: Locator) {
   await panel.getByRole('radio', { name: 'Sem serifa' }).click()
 }
 
+/** Whether the cue overlaps either bar of the controls. */
+async function underControls(cue: Locator) {
+  return cue.evaluate((line) => {
+    const box = line.getBoundingClientRect()
+    return [
+      ...document.querySelectorAll(
+        '[data-controls-top], [data-controls-bottom]',
+      ),
+    ]
+      .map((bar) => bar.getBoundingClientRect())
+      .some((bar) => box.bottom > bar.top && box.top < bar.bottom)
+  })
+}
+
 test(
-  'the cue sits above the control bar while it shows, and goes back down once it fades',
+  'the cue stays clear of the controls while they show, and moves back once they fade',
   {
     tag: '@layout',
   },
   async ({ page }, info) => {
-    // Each project plays its own film: they share Bruno's positions.
+    // Each project plays its own film: they share Bruno's positions. The
+    // other test may change his Aparência da legenda meanwhile, so this one
+    // holds for any position.
     const film = info.project.name === 'desktop' ? 'tt9000602' : 'tt9000103'
     const { video, cue } = await playWithCue(page, film)
     const bar = page.locator('[data-controls-bottom]')
@@ -119,14 +135,10 @@ test(
       bubbles: true,
     })
     await expect(bar.locator('..')).not.toHaveAttribute('data-idle')
-    await expect
-      .poll(async () => (await bottom(cue)) <= (await top(bar)))
-      .toBe(true)
+    await expect.poll(() => underControls(cue)).toBe(false)
     await snap(page, info, 'subtitle-over-controls', video.locator('..'))
-    const lifted = await bottom(cue)
+    const shown = await top(cue)
     // The controls fade 3 s after the last move.
-    await expect
-      .poll(() => bottom(cue), { timeout: 10_000 })
-      .toBeGreaterThan(lifted)
+    await expect.poll(() => top(cue), { timeout: 10_000 }).not.toBe(shown)
   },
 )
