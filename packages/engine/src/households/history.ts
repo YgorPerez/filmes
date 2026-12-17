@@ -722,19 +722,36 @@ const unfinished = Effect.fnUntraced(function* (
   )
 })
 
+/** Her Continuar assistindo on the signed-in home (#2027): what the
+ * Finder's home lists in each Casa she is in (`finderProgress`), the Casa
+ * she played in last first, each title once. */
 export const unfinishedFilms = Effect.fnUntraced(function* (
   available?: Availability,
 ) {
   yield* signedIn
   const person = yield* requester
-  const allowed = new Set<string>()
-  const houses = person.playbackPositions?.map((p) => p.household)
-  for (const slug of new Set(houses)) {
-    const h = yield* readHouseholdFile(slug)
-    if (h?.members.includes(person.slug)) allowed.add(slug)
-  }
-  return yield* unfinished(person, allowed, available)
+  const played = (person.playbackPositions ?? [])
+    .toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0))
+    .map((p) => p.household)
+  const houses = (yield* readHouseholds)
+    .filter((h) => h.members.includes(person.slug))
+    .map((h) => h.slug)
+    .toSorted((a, b) => rankOf(played, a) - rankOf(played, b))
+  const seen = new Set<string>()
+  const entries = []
+  for (const slug of houses)
+    for (const entry of yield* finderProgress(person, slug, available))
+      if (!seen.has(entry.id)) {
+        seen.add(entry.id)
+        entries.push(entry)
+      }
+  return entries
 })
+
+const rankOf = (order: readonly string[], slug: string) => {
+  const at = order.indexOf(slug)
+  return at < 0 ? order.length : at
+}
 
 const finderProgress = Effect.fnUntraced(function* (
   viewer: Person,
