@@ -25,11 +25,12 @@ const tag = (meta: Meta) =>
 
 /** `response` as the app answered `request`, or, when a link-preview bot's
  * GET is sent to `/entrar`, the default preview of the page it asked for.
- * `origin` is the site's address (`APP_ORIGIN`, else the request's). */
+ * `origin` is the site's configured address (`APP_ORIGIN`); without it,
+ * the request's. */
 export const previewForBot = (
   request: Request,
   response: Response,
-  origin: string,
+  origin: string | undefined,
 ): Response => {
   const location = response.headers.get('Location')
   if (
@@ -45,7 +46,10 @@ export const previewForBot = (
     { title: SITE.name },
     { property: 'og:title', content: SITE.name },
     { property: 'og:description', content: SITE.tagline },
-    ...rootPreview(origin, new URL(request.url).pathname),
+    ...rootPreview(
+      origin ?? new URL(request.url).origin,
+      new URL(request.url).pathname,
+    ),
     { name: 'robots', content: 'noindex' },
   ]
   return new Response(

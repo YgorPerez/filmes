@@ -66,7 +66,7 @@ export default createServerEntry({
                 (await handleTraktRequest(request)) ??
                 (await handleMcpRequest(request)) ??
                 (await handler.fetch(request, ...rest)),
-              serverEnv().APP_ORIGIN ?? new URL(request.url).origin,
+              serverEnv().APP_ORIGIN,
             ),
             requestTimings(),
           ),

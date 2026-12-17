@@ -56,6 +56,13 @@ describe('a link-preview bot sent to the login', () => {
     expect(meta.get('twitter:card')).toBe('summary_large_image')
     expect(meta.get('robots')).toBe('noindex')
   })
+
+  it('without a configured origin, reads the address it was asked at', async () => {
+    const response = previewForBot(ask(WHATSAPP), toLogin(), undefined)
+    expect(metaOf(await response.text()).get('og:url')).toBe(
+      'http://localhost:3000/sessoes',
+    )
+  })
 })
 
 describe('the redirect stays', () => {
