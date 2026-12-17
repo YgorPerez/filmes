@@ -122,10 +122,10 @@ export async function servedSubtitle(id: string): Promise<string | null> {
 }
 
 /** The most a delay moves the subtitles, either way: the players' own cap. */
-export const MAX_DELAY = 10_000
+const MAX_DELAY = 10_000
 
 /** A delay the players may save: whole tenths of a second, within the cap. */
-export const validDelay = (delay: unknown): delay is number =>
+const validDelay = (delay: unknown): delay is number =>
   Number.isInteger(delay) &&
   Math.abs(delay as number) <= MAX_DELAY &&
   (delay as number) % 100 === 0

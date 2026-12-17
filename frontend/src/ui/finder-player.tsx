@@ -154,10 +154,12 @@ function StyledSubtitles({
   useEffect(() => {
     if (!canvas) return
     const made = styledRenderer(video, canvas, subtitle.url)
-    void made.then((r) => {
-      renderer.current = r
-      if (r) r.timeOffset = latest.current
-    })
+    void made
+      .then((r) => {
+        renderer.current = r
+        if (r) r.timeOffset = latest.current
+      })
+      .catch(() => undefined)
     return () => {
       renderer.current = undefined
       void made.then((r) => r?.destroy())
