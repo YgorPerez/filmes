@@ -1112,12 +1112,24 @@ const createOwn = (slug: string, identity: GoogleIdentity, email: string) =>
     })
   })
 
-/** Her Pessoa, created again when the file went missing. */
+/** Her Pessoa, created again when the file went missing. Another login of
+ * the same Google account (a second tab, another device) may write it
+ * between the read and the create: that file is hers, and it stands. */
 const ownPerson = (account: Account, identity: GoogleIdentity) =>
   Effect.gen(function* () {
     const store = yield* DataStore
-    if ((yield* store.read(personFile(account.person))) === null)
-      yield* createOwn(account.person, identity, account.email)
+    const missing = () =>
+      Effect.map(store.read(personFile(account.person)), (file) => file === null)
+    if (yield* missing())
+      yield* createOwn(account.person, identity, account.email).pipe(
+        Effect.catchIf(
+          (e) => e.code === 'person_exists',
+          (e) =>
+            Effect.flatMap(missing(), (still) =>
+              still ? Effect.fail(e) : Effect.void,
+            ),
+        ),
+      )
     return yield* readPersonBySlug(account.person)
   })
 
@@ -1192,22 +1204,24 @@ const signUp = (identity: GoogleIdentity, email: string) =>
     return signedIn(account, person, true)
   })
 
-/** The account of this Google login, made at the first one. */
-export const signIn = (
+/** The login of the account Google's `sub` already has. */
+const knownSignIn = (known: Account, identity: GoogleIdentity, email: string) =>
+  Effect.gen(function* () {
+    if (known.email !== email)
+      yield* writeAccounts((db) => updateEmail(db, known.id, email))
+    const account = yield* readAccounts((db) => accountById(db, known.id))
+    if (account === null) return CLAIM
+    const person = yield* ownPerson(account, identity)
+    return signedIn(account, yield* finishClaim(account, person), false)
+  })
+
+/** The first login of a `sub`: the account it makes, links or claims. */
+const firstSignIn = (
   identity: GoogleIdentity,
-  { newAccounts = true }: SignInOptions = {},
+  email: string,
+  newAccounts: boolean,
 ) =>
   Effect.gen(function* () {
-    const email = normalizeEmail(identity.email)
-    const known = yield* readAccounts((db) => accountBySub(db, identity.sub))
-    if (known !== null) {
-      if (known.email !== email)
-        yield* writeAccounts((db) => updateEmail(db, known.id, email))
-      const account = yield* readAccounts((db) => accountById(db, known.id))
-      if (account === null) return CLAIM
-      const person = yield* ownPerson(account, identity)
-      return signedIn(account, yield* finishClaim(account, person), false)
-    }
     const owner = yield* ownerByEmail(email)
     if (owner !== null) return yield* linkOwner(identity, email, owner.person)
     const found = yield* personByEmail(email)
@@ -1221,6 +1235,25 @@ export const signIn = (
     )
     if (claimed === null) return CLAIM
     return signedIn(claimed, yield* readPersonBySlug(claimed.person), false)
+  })
+
+/** The account of this Google login, made at the first one. Two first
+ * logins of one `sub` at once (two tabs, or the e2e's two projects) both
+ * miss the account; the one that loses users.sqlite's lock finds the
+ * e-mail taken, and is the other's login, not a claim. */
+export const signIn = (
+  identity: GoogleIdentity,
+  { newAccounts = true }: SignInOptions = {},
+) =>
+  Effect.gen(function* () {
+    const email = normalizeEmail(identity.email)
+    const bySub = readAccounts((db) => accountBySub(db, identity.sub))
+    const known = yield* bySub
+    if (known !== null) return yield* knownSignIn(known, identity, email)
+    const first = yield* firstSignIn(identity, email, newAccounts)
+    if (first.kind !== 'claim') return first
+    const raced = yield* bySub
+    return raced === null ? first : yield* knownSignIn(raced, identity, email)
   })
 
 const ownerCache = connectionCache<{
