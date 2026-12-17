@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
 import { Route as BuscarRouteImport } from './routes/buscar'
 import { Route as CreditosRouteImport } from './routes/creditos'
@@ -21,7 +22,6 @@ import { Route as PerfisRouteImport } from './routes/perfis'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
-import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
@@ -119,6 +119,11 @@ import { Route as ComoFoiSessaoPessoaGostoIndexRouteImport } from './routes/como
 import { Route as UHandleRetrospectivaAnoIndexRouteImport } from './routes/u/$handle/retrospectiva/$ano/index'
 import { Route as UHandleRetrospectivaAnoImagemDotpngRouteImport } from './routes/u/$handle/retrospectiva/$ano/imagem[.]png'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
   getParentRoute: () => rootRouteImport,
@@ -177,11 +182,6 @@ const TraktRoute = TraktRouteImport.update({
   id: '/trakt',
   path: '/trakt',
   getParentRoute: () => rootRouteImport,
-} as any)
-const OwnerIndexRoute = OwnerIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerChegouRoute = OwnerChegouRouteImport.update({
   id: '/chegou',
@@ -689,7 +689,7 @@ const UHandleRetrospectivaAnoImagemDotpngRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof OwnerIndexRoute
+  '/': typeof IndexRoute
   '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
@@ -799,6 +799,7 @@ export interface FileRoutesByFullPath {
   '/u/$handle/retrospectiva/$ano/': typeof UHandleRetrospectivaAnoIndexRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
@@ -832,7 +833,6 @@ export interface FileRoutesByTo {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
-  '/': typeof OwnerIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
   '/fila': typeof FilaIndexRoute
@@ -909,6 +909,7 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_owner': typeof OwnerRouteWithChildren
   '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
@@ -944,7 +945,6 @@ export interface FileRoutesById {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
-  '/_owner/': typeof OwnerIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
@@ -1132,6 +1132,7 @@ export interface FileRouteTypes {
     | '/u/$handle/retrospectiva/$ano/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/buscar'
     | '/creditos'
     | '/entrar'
@@ -1165,7 +1166,6 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
-    | '/'
     | '/exportar'
     | '/feedback'
     | '/fila'
@@ -1241,6 +1241,7 @@ export interface FileRouteTypes {
     | '/u/$handle/retrospectiva/$ano'
   id:
     | '__root__'
+    | '/'
     | '/_owner'
     | '/buscar'
     | '/creditos'
@@ -1276,7 +1277,6 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
-    | '/_owner/'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
@@ -1353,6 +1353,7 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   OwnerRoute: typeof OwnerRouteWithChildren
   BuscarRoute: typeof BuscarRoute
   CreditosRoute: typeof CreditosRoute
@@ -1414,6 +1415,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_owner': {
       id: '/_owner'
       path: ''
@@ -1497,13 +1505,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/trakt'
       preLoaderRoute: typeof TraktRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_owner/': {
-      id: '/_owner/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof OwnerIndexRouteImport
-      parentRoute: typeof OwnerRoute
     }
     '/_owner/chegou': {
       id: '/_owner/chegou'
@@ -2188,7 +2189,6 @@ interface OwnerRouteChildren {
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
-  OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerAmigosBloqueadosRoute: typeof OwnerAmigosBloqueadosRoute
   OwnerCasasNovaRoute: typeof OwnerCasasNovaRoute
   OwnerEstatisticasGrupoRoute: typeof OwnerEstatisticasGrupoRoute
@@ -2237,7 +2237,6 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
-  OwnerIndexRoute: OwnerIndexRoute,
   OwnerAmigosBloqueadosRoute: OwnerAmigosBloqueadosRoute,
   OwnerCasasNovaRoute: OwnerCasasNovaRoute,
   OwnerEstatisticasGrupoRoute: OwnerEstatisticasGrupoRoute,
@@ -2305,6 +2304,7 @@ const ParticiparRouteWithChildren = ParticiparRoute._addFileChildren(
 )
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
   BuscarRoute: BuscarRoute,
   CreditosRoute: CreditosRoute,

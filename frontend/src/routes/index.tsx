@@ -65,8 +65,8 @@ export const Route = createFileRoute('/')({
       shelves: deps.now ? await shelves : shelves,
     }
   },
-  headers: ({ match }) => openPageHeaders(match.context.owner),
   head: () => ({ meta: [{ property: 'og:title', content: SITE.name }] }),
+  headers: ({ match }) => openPageHeaders(match.context.owner),
   component: HomeRoute,
   pendingComponent: OpenPagePending,
 })
