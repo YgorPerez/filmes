@@ -2228,6 +2228,22 @@ async function subtitlesPlayback(
   return translatedSubtitles(engine, wanted, request.household, body, true)
 }
 
+/** Her other subtitle languages, in order (#2047): undefined when the
+ * player sends none (an older client), null when the list is not one of
+ * distinct known languages other than the first. */
+function subtitleFallbacksOf(
+  value: unknown,
+  primary: string,
+): string[] | undefined | null {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) return null
+  const known = value.filter((l): l is string =>
+    AUDIO_LANGUAGES.some((language) => language === l),
+  )
+  const distinct = new Set([primary, ...known]).size === known.length + 1
+  return known.length === value.length && distinct ? known : null
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -2255,8 +2271,8 @@ async function translatedSubtitles(
         return read.exitCode === 0 ? read.output : null
       }
     : undefined
-  const fallbacks = body.subtitleFallbacks
-  if (fallbacks !== undefined && (!Array.isArray(fallbacks) || fallbacks.length >= AUDIO_LANGUAGES.length || !fallbacks.every(l=>AUDIO_LANGUAGES.includes(l)) || new Set([wanted.language,...fallbacks]).size!==fallbacks.length+1)) return invalid()
+  const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
+  if (fallbacks === null) return invalid()
   const answer = await subtitleAnswer(wanted.query, body.delay, async () => {
     const found = await subtitlesWithTranslation(
       wanted.query,
@@ -2268,9 +2284,17 @@ async function translatedSubtitles(
       own ? [own] : [],
     )
     if (!fallbacks) return found
-    const more = await moreLanguages(wanted.query,wanted.language,fallbacks,login)
-    const ids = new Set(found.subtitles.map(s=>s.id))
-    return {...found, subtitles:[...found.subtitles,...more.filter(s=>!ids.has(s.id))]}
+    const more = await moreLanguages(
+      wanted.query,
+      wanted.language,
+      fallbacks,
+      login,
+    )
+    const ids = new Set(found.subtitles.map((s) => s.id))
+    return {
+      ...found,
+      subtitles: [...found.subtitles, ...more.filter((s) => !ids.has(s.id))],
+    }
   })
   if (!answer) return invalid()
   return response(withLocalReading(wanted.query, wanted.language, answer))

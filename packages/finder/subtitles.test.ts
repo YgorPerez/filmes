@@ -8,6 +8,7 @@ import {
   externalLabel,
   fileHash,
   sourceHash,
+  subtitleSections,
   type SubtitleCandidate,
 } from './subtitles.ts'
 
@@ -168,37 +169,96 @@ void test('a host without ranges gives no hash', async (t) => {
   await assert.rejects(fileHash(await listen(plain)))
 })
 
-void test('a translated subtitle says so, and an English one says when translation returns', () => {
+void test('a subtitle says how it was found, by whom, from which release and whether it is for the hearing impaired', () => {
   const at = { id: 'x', url: '/api/legendas/x.vtt' }
   assert.equal(
     externalLabel({
       ...at,
       language: 'pt-BR',
       match: 'translated',
+      provider: 'DeepL',
+      release: 'Film.1080p',
       note: 'traduzida',
     }),
-    'Legenda · traduzida',
+    'traduzida · DeepL · Film.1080p',
   )
   assert.equal(
     externalLabel({
       ...at,
       language: 'en',
       match: 'hash',
+      provider: 'OpenSubtitles',
       note: 'em inglês; a tradução volta em 18 de dez.',
     }),
-    'Legenda deste arquivo · em inglês; a tradução volta em 18 de dez.',
+    'deste arquivo · OpenSubtitles · em inglês; a tradução volta em 18 de dez.',
   )
   assert.equal(
-    externalLabel({ ...at, language: 'pt-BR', match: 'imdb' }),
-    'Legenda do título',
+    externalLabel({
+      ...at,
+      language: 'pt-BR',
+      match: 'imdb',
+      provider: 'Subdl',
+      release: 'Film.720p',
+      hearingImpaired: true,
+    }),
+    'do título · Subdl · Film.720p · para surdos',
+  )
+  assert.equal(
+    externalLabel({
+      ...at,
+      language: 'pt-BR',
+      match: 'hash',
+      provider: 'embedded',
+    }),
+    'embutida',
   )
 })
 
+void test('the list groups by language, hers first in her order, the rest folded, each entry numbered', () => {
+  const track = (value: string, language: string, description: string) => ({
+    value,
+    language,
+    description,
+  })
+  const sections = subtitleSections(
+    [
+      track('a', 'en', 'embutida'),
+      track('b', 'pt-BR', 'deste arquivo · OpenSubtitles'),
+      track('c', 'fr', 'do título · Subdl'),
+      track('d', 'pt', 'do título · OpenSubtitles'),
+      track('e', 'es', 'do título · OpenSubtitles'),
+      track('f', 'de', 'embutida'),
+    ],
+    ['pt-BR', 'es'],
+  )
+  assert.deepEqual(
+    sections.map((s) => [s.name, s.folded, s.entries.map((e) => e.label)]),
+    [
+      ['Português', false, ['Português 1', 'Português 2']],
+      ['Espanhol', false, ['Espanhol 1']],
+      ['Alemão', true, ['Alemão 1']],
+      ['Francês', true, ['Francês 1']],
+      ['Inglês', true, ['Inglês 1']],
+    ],
+  )
+  assert.deepEqual(sections[0]!.entries[1], {
+    value: 'd',
+    label: 'Português 2',
+    note: 'do título · OpenSubtitles',
+  })
+})
+
 void test('language priority beats match quality and only listed languages start automatically', () => {
- const choices: SubtitleCandidate[]=[{language:'en',origin:'embedded'},{language:'es',origin:'imdb'}]
- const profile={...wish,subtitleFallbacks:['es','en']}
- assert.equal(chooseSubtitle(choices,profile),1)
- assert.equal(chooseSubtitle([...choices,pt('translated')], profile),2)
- assert.equal(chooseSubtitle(choices,{...profile,audio:'pt'}),null)
- assert.equal(chooseSubtitle(choices,{...profile,subtitleFallbacks:['fr']}),null)
+  const choices: SubtitleCandidate[] = [
+    { language: 'en', origin: 'embedded' },
+    { language: 'es', origin: 'imdb' },
+  ]
+  const profile = { ...wish, subtitleFallbacks: ['es', 'en'] }
+  assert.equal(chooseSubtitle(choices, profile), 1)
+  assert.equal(chooseSubtitle([...choices, pt('translated')], profile), 2)
+  assert.equal(chooseSubtitle(choices, { ...profile, audio: 'pt' }), null)
+  assert.equal(
+    chooseSubtitle(choices, { ...profile, subtitleFallbacks: ['fr'] }),
+    null,
+  )
 })

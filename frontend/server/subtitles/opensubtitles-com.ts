@@ -4,7 +4,7 @@
 // download costs the quota of the account, or the app key's anonymous one,
 // which is why every file is downloaded once and kept for every Casa.
 import { createHash } from 'node:crypto'
-import {releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
+import { releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
 
 export type OpenSubtitlesLogin = { username: string; password: string }
 /** The Casa's login, read only when a download needs it. */
@@ -121,9 +121,9 @@ type Listed = {
     language?: unknown
     moviehash_match?: unknown
     download_count?: unknown
-    release?:unknown
-    hearing_impaired?:unknown
-    files?: { file_id?: unknown;file_name?:unknown }[]
+    release?: unknown
+    hearing_impaired?: unknown
+    files?: { file_id?: unknown; file_name?: unknown }[]
   }
 }
 
@@ -164,7 +164,7 @@ function ranked(
     hashed && a.moviehash_match === true ? 'hash' : 'imdb'
   const offer: Offer = {
     provider: 'OpenSubtitles',
-    release: releaseName(a.release,a.files?.[0]?.file_name),
+    release: releaseName(a.release, a.files?.[0]?.file_name),
     hearingImpaired: a.hearing_impaired === true,
     source: `opensubtitles:${file}`,
     language: TAG[code] ?? language,

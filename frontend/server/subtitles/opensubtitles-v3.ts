@@ -45,8 +45,11 @@ const CODES: Record<string, readonly string[]> = {
 }
 const TAG: Record<string, string> = { pob: 'pt-BR', por: 'pt' }
 
-const languages = new Map(Object.entries(CODES).flatMap(([language,codes])=>
-  codes.map((code, rank)=>[code,{language,rank}] as const)))
+const languages = new Map(
+  Object.entries(CODES).flatMap(([language, codes]) =>
+    codes.map((code, rank) => [code, { language, rank }] as const),
+  ),
+)
 
 /** The addon's resource for the query: `movie/tt1.json`,
  * `series/tt1:2:3/videoHash=…&videoSize=….json`. */
@@ -57,7 +60,10 @@ export function resource({ imdb, season, episode, hash, size }: SubtitleQuery) {
   return `subtitles/${id}${extra}.json`
 }
 
-type Listed = { url?: unknown; lang?: unknown; m?: unknown
+type Listed = {
+  url?: unknown
+  lang?: unknown
+  m?: unknown
   movieReleaseName?: unknown
   subtitleFileName?: unknown
   hearingImpaired?: unknown
@@ -65,7 +71,12 @@ type Listed = { url?: unknown; lang?: unknown; m?: unknown
 }
 
 export function releaseName(...names: unknown[]) {
-  return names.find((name): name is string => typeof name === 'string' && Boolean(name.trim()))?.trim()
+  return names
+    .find(
+      (name): name is string =>
+        typeof name === 'string' && Boolean(name.trim()),
+    )
+    ?.trim()
 }
 
 /** The addon's subtitles in every language: the hash matches first, then by the
@@ -84,8 +95,18 @@ export async function openSubtitlesV3(
       if (!tag || typeof s.url !== 'string' || !/^https?:\/\//.test(s.url))
         return []
       const match = s.m === 'h' && query.hash ? 'hash' : 'imdb'
-      return [{ provider:'OpenSubtitles', release:releaseName(s.movieReleaseName,s.subtitleFileName),
-      hearingImpaired:s.hearingImpaired === true || s.SubHearingImpaired === '1', source: s.url, language: TAG[code] ?? tag.language, match, rank:tag.rank }]
+      return [
+        {
+          provider: 'OpenSubtitles',
+          release: releaseName(s.movieReleaseName, s.subtitleFileName),
+          hearingImpaired:
+            s.hearingImpaired === true || s.SubHearingImpaired === '1',
+          source: s.url,
+          language: TAG[code] ?? tag.language,
+          match,
+          rank: tag.rank,
+        },
+      ]
     },
   )
   const order = (o: Offer & { rank: number }) =>

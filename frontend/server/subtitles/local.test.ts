@@ -194,7 +194,14 @@ test('the embedded track is the reference of a text sync and the source of a tra
   const id = madeSubtitleId('imdb line')
   keepSubtitle(id, 'test', vtt(other))
   const [aligned] = await syncedSubtitles(film, [
-    { id, url: '', language: 'pt-BR', match: 'imdb' },
+    {
+      id,
+      url: '',
+      language: 'pt-BR',
+      match: 'imdb',
+      provider: 'OpenSubtitles',
+      hearingImpaired: false,
+    },
   ])
   const served = spans((await servedSubtitle(aligned!.id))!)
   expect(Math.abs(served[20]!.start - lines[20]!.start)).toBeLessThan(150)

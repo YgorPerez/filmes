@@ -26,7 +26,7 @@ const profile = {
     preferredAudioLanguage: 'pt-BR',
     fallbackAudioLanguage: 'en',
     subtitleLanguage: 'pt-BR',
-      subtitleFallbacks: [],
+    subtitleFallbacks: [],
     autoplay: true,
     autoSkip: false,
     subtitlesOnlyWhenAudioDiffers: true,

@@ -27,7 +27,8 @@ export type Subtitle = Omit<Offer, 'source'> & {
 }
 
 const PER_LANGUAGE = 10
-const group = (s: {language:string}) => s.language === 'pt' ? 'pt-BR' : s.language
+const group = (s: { language: string }) =>
+  s.language === 'pt' ? 'pt-BR' : s.language
 /** A title's lookup is asked again after a week: new subtitles appear. The
  * files themselves are kept forever. */
 const LOOKUP_AGE = 7 * 24 * 3600_000
@@ -58,7 +59,9 @@ async function offersOf(
   if (known) return JSON.parse(known) as Offer[]
   try {
     const groups = Map.groupBy(await ask(AbortSignal.timeout(TIMEOUT)), group)
-    const offers = Array.from(groups.values()).flatMap(list=>list.slice(0,PER_LANGUAGE))
+    const offers = Array.from(groups.values()).flatMap((list) =>
+      list.slice(0, PER_LANGUAGE),
+    )
     store().keepLookup(key, JSON.stringify(offers))
     return offers
   } catch {
@@ -76,9 +79,9 @@ export async function findSubtitles(
   login?: LoginReader,
 ): Promise<Subtitle[]> {
   const addon = await offersOf('v3', query, '*', (signal) =>
-      openSubtitlesV3(query, signal),
-    )
-  let offers = addon?.filter(s=>group(s)===language) ?? []
+    openSubtitlesV3(query, signal),
+  )
+  let offers = addon?.filter((s) => group(s) === language) ?? []
   for (const next of NEXT_SOURCES) {
     if (offers.length) break
     offers =
@@ -86,10 +89,10 @@ export async function findSubtitles(
         next.find(query, language, signal),
       )) ?? []
   }
-  return listed(offers,login)
+  return listed(offers, login)
 }
 
-function listed(offers:Offer[],login?:LoginReader){
+function listed(offers: Offer[], login?: LoginReader) {
   return offers.map(({ source, ...details }) => {
     const id = fileId(source)
     store().offer(id, source)
@@ -100,10 +103,21 @@ function listed(offers:Offer[],login?:LoginReader){
 
 // v3 returns every language in one request. Ask the other providers only
 // for preferred languages and keep the rest of v3 for manual selection.
-export async function moreLanguages(query:SubtitleQuery,primary:string,fallbacks:string[],login?:LoginReader) {
-  const others = await Promise.all(fallbacks.map(language=>findSubtitles(query,language,login)))
-  const addon = store().lookup(`v2 v3 * ${resource(query)}`,LOOKUP_AGE)
-  const rest = addon ? (JSON.parse(addon) as Offer[]).filter(s=>group(s)!==primary && !fallbacks.includes(group(s))) : []
+export async function moreLanguages(
+  query: SubtitleQuery,
+  primary: string,
+  fallbacks: string[],
+  login?: LoginReader,
+) {
+  const others = await Promise.all(
+    fallbacks.map((language) => findSubtitles(query, language, login)),
+  )
+  const addon = store().lookup(`v2 v3 * ${resource(query)}`, LOOKUP_AGE)
+  const rest = addon
+    ? (JSON.parse(addon) as Offer[]).filter(
+        (s) => group(s) !== primary && !fallbacks.includes(group(s)),
+      )
+    : []
   return [...others.flat(), ...listed(rest)]
 }
 

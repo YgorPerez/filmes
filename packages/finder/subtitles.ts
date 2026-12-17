@@ -39,12 +39,23 @@ const base = (tag: string) => tag.toLowerCase().split('-')[0]
  * file's hash > external by the title's IMDb id > translated. */
 export function chooseSubtitle(
   candidates: readonly SubtitleCandidate[],
-  { audio, subtitleLanguage, subtitleFallbacks = [], onlyWhenAudioDiffers }: SubtitleWish,
+  {
+    audio,
+    subtitleLanguage,
+    subtitleFallbacks = [],
+    onlyWhenAudioDiffers,
+  }: SubtitleWish,
 ): number | null {
   const primary = base(subtitleLanguage)
   const dubbed = Boolean(audio) && base(audio!) === primary
-  const wanted = dubbed && onlyWhenAudioDiffers ? primary :
-    [subtitleLanguage,...subtitleFallbacks].map(base).find(code=>candidates.some(track=>base(track.language)===code))
+  const wanted =
+    dubbed && onlyWhenAudioDiffers
+      ? primary
+      : [subtitleLanguage, ...subtitleFallbacks]
+          .map(base)
+          .find((code) =>
+            candidates.some((track) => base(track.language) === code),
+          )
   if (!wanted) return null
   const inLanguage = candidates
     .map((candidate, index) => ({ candidate, index }))
@@ -64,9 +75,9 @@ export function chooseSubtitle(
 /** An external subtitle as the server lists it. */
 export type ExternalSubtitle = {
   id: string
-  provider?:string
-  release?:string
-  hearingImpaired?:boolean
+  provider?: string
+  release?: string
+  hearingImpaired?: boolean
   url: string
   language: string
   /** `translated`: the server translated an English one (#1944). */
@@ -76,15 +87,83 @@ export type ExternalSubtitle = {
   note?: string
 }
 
-const BASE_LABEL: Record<ExternalSubtitle['match'], string> = {
-  hash: 'Legenda deste arquivo',
-  imdb: 'Legenda do título',
-  translated: 'Legenda',
+const MATCH_WORD: Record<ExternalSubtitle['match'], string> = {
+  hash: 'deste arquivo',
+  imdb: 'do título',
+  translated: 'traduzida',
 }
 
-/** The name a player gives an external subtitle. */
-export const externalLabel = ({ match, note }: ExternalSubtitle) =>
-  BASE_LABEL[match] + (note ? ' · ' + note : '')
+/** What an external subtitle is (#2047): how it was found, the provider,
+ * the release it was made for, whether it is for the hearing impaired, and
+ * the server's note. The list puts it under "Português 1". */
+export function externalLabel(subtitle: ExternalSubtitle) {
+  if (subtitle.provider === 'embedded') return 'embutida'
+  const match = MATCH_WORD[subtitle.match]
+  return [
+    match,
+    subtitle.provider,
+    subtitle.release,
+    subtitle.hearingImpaired && 'para surdos',
+    subtitle.note !== match && subtitle.note,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** A subtitle track as the list gets it: `description` is what
+ * `externalLabel` says, or "embutida" for the file's own. */
+export type ListedTrack = {
+  value: string
+  language: string
+  description: string
+}
+
+export type SubtitleSection = {
+  name: string
+  /** Not one of her languages: under "Outros idiomas", closed. */
+  folded: boolean
+  entries: { value: string; label: string; note: string }[]
+}
+
+const LANGUAGE_NAMES = new Intl.DisplayNames(['pt-BR'], { type: 'language' })
+
+function languageName(code: string) {
+  try {
+    const name = LANGUAGE_NAMES.of(code) ?? code
+    return name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
+  } catch {
+    return code
+  }
+}
+
+/** The subtitle list grouped by language (#2047): her languages first, in
+ * her order, then the others by name, folded; each entry numbered within its
+ * language (Português 1, 2…), so no two share a label. */
+export function subtitleSections(
+  tracks: readonly ListedTrack[],
+  languages: readonly string[],
+): SubtitleSection[] {
+  const hers = languages.map(base)
+  const groups = Map.groupBy(tracks, (track) => base(track.language) ?? '')
+  const rank = (code: string) =>
+    hers.includes(code) ? hers.indexOf(code) : hers.length
+  return [...groups.entries()]
+    .map(([code, list]) => {
+      const name = code ? languageName(code) : 'Sem idioma'
+      return {
+        name,
+        folded: !hers.includes(code),
+        rank: rank(code),
+        entries: list.map((track, index) => ({
+          value: track.value,
+          label: `${name} ${index + 1}`,
+          note: track.description,
+        })),
+      }
+    })
+    .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name, 'pt-BR'))
+    .map(({ rank: _rank, ...section }) => section)
+}
 
 const CHUNK = 65536
 

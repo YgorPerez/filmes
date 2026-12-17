@@ -115,13 +115,23 @@ test('SubRip becomes WebVTT: dots in the times, no cue numbers, no font tags nor
 
 test('ten subtitles per language across matches keep the release and accessibility metadata', async () => {
   const subtitles = Array.from({ length: 14 }, (_, i) => ({
-    url: 'https://subs.test/' + i, lang: 'pob', m: i > 10 ? 'h' : 'i',
-    movieReleaseName: 'Film.' + i, hearingImpaired: i === 11,
+    url: 'https://subs.test/' + i,
+    lang: 'pob',
+    m: i > 10 ? 'h' : 'i',
+    movieReleaseName: 'Film.' + i,
+    hearingImpaired: i === 11,
   }))
   vi.stubGlobal('fetch', async () => Response.json({ subtitles }))
-  onTestFinished(() => {vi.unstubAllGlobals()})
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   const found = await findSubtitles(film, 'pt-BR')
   expect(found).toHaveLength(10)
-  expect(found[0]).toMatchObject({match:'hash', provider:'OpenSubtitles',release:'Film.11',hearingImpaired:true})
-  expect(found[9]).toMatchObject({match:'imdb',release:'Film.6'})
+  expect(found[0]).toMatchObject({
+    match: 'hash',
+    provider: 'OpenSubtitles',
+    release: 'Film.11',
+    hearingImpaired: true,
+  })
+  expect(found[9]).toMatchObject({ match: 'imdb', release: 'Film.6' })
 })

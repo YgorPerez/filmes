@@ -716,13 +716,26 @@ test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads
   }
   const file = { hash: '8e245d9679d31e12', size: 12909756 }
 
-  const found = await post('legendas', { ...request, ...file, subtitleFallbacks:['es'] })
+  const found = await post('legendas', {
+    ...request,
+    ...file,
+    subtitleFallbacks: ['es'],
+  })
   expect(found.status).toBe(200)
   const { subtitles } = (await found.json()) as {
     subtitles: { url: string; match: string; language: string }[]
   }
   expect(subtitles[0]).toMatchObject({ match: 'hash', language: 'pt-BR' })
-  expect(subtitles.map(s=>s.language)).toEqual(['pt-BR','pt-BR','pt-BR','pt-BR','pt-BR','es','en','en'])
+  expect(subtitles.map((s) => s.language)).toEqual([
+    'pt-BR',
+    'pt-BR',
+    'pt-BR',
+    'pt-BR',
+    'pt-BR',
+    'es',
+    'en',
+    'en',
+  ])
   expect(subtitles[0]!.url).toMatch(/^\/api\/legendas\/[0-9a-f]{32}\.vtt$/)
   expect(asked).toEqual([
     '/subtitles/movie/tt9000102/videoHash=8e245d9679d31e12&videoSize=12909756.json',

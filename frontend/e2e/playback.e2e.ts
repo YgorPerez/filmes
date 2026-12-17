@@ -521,15 +521,23 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
 })
 
 async function chooseSubtitleRelease(page: Page, video: Locator) {
-  await page.getByRole('button',{name:'Áudio e legendas'}).click()
-  const list = page.getByRole('group',{name:'Legendas'})
-  await expect(list.getByRole('radio',{name:/Português 1.*deste arquivo.*OpenSubtitles/})).toBeChecked()
-  const second = list.getByRole('radio',{name:/Português 2.*do título.*OpenSubtitles.*Sal.1080p/})
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  const list = page.getByRole('group', { name: 'Legendas' })
+  await expect(
+    list.getByRole('radio', {
+      name: /Português 1.*deste arquivo.*OpenSubtitles/,
+    }),
+  ).toBeChecked()
+  const second = list.getByRole('radio', {
+    name: /Português 2.*do título.*OpenSubtitles.*Sal.1080p/,
+  })
   await second.click()
   await expect(second).toBeChecked()
-  await video.evaluate((v:HTMLVideoElement)=>{v.addTextTrack('captions','English','en')})
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('captions', 'English', 'en')
+  })
   await expect(list.getByText('Outros idiomas')).toBeVisible()
-  const english=list.getByRole('radio',{name:/Inglês 1.*embutida/})
+  const english = list.getByRole('radio', { name: /Inglês 1.*embutida/ })
   await expect(english).toBeHidden()
   await list.getByText('Outros idiomas').click()
   await expect(english).toBeVisible()
@@ -571,8 +579,7 @@ test('a film without subtitles of its own shows the pt-BR one matched to its fil
   ])
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   await snap(page, info, 'hash-subtitle', video.locator('..'))
-  await chooseSubtitleRelease(page,video)
-
+  await chooseSubtitleRelease(page, video)
 })
 
 test('an unplayable last source offers an external player and a fresh attempt', async ({

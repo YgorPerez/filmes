@@ -28,6 +28,7 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel } from './subtitle-delay'
+export { subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import { useLocalReading, type LocalNeed } from './local-reading'
 
@@ -117,9 +118,18 @@ function playbackTracks(
   const text = video.textTracks
   function subtitles() {
     const tracks = subtitleTracks(text)
-    const match = selection.subtitles === null ? undefined : selection.subtitles !== undefined
-      ? tracks.find(track=>track===selection.manual || (track.id && track.id===selection.manual?.id && track.language===selection.subtitles)) ?? preferred(tracks, selection.subtitles)
-      : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
+    const match =
+      selection.subtitles === null
+        ? undefined
+        : selection.subtitles !== undefined
+          ? (tracks.find(
+              (track) =>
+                track === selection.manual ||
+                (track.id &&
+                  track.id === selection.manual?.id &&
+                  track.language === selection.subtitles),
+            ) ?? preferred(tracks, selection.subtitles))
+          : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
     for (const track of tracks)
       track.mode = track === match ? 'showing' : 'disabled'
     selection.lastShown = showing(tracks)
@@ -182,7 +192,7 @@ function automatic(
   const index = chooseSubtitle(tracks.map(candidate), {
     audio,
     subtitleLanguage: profile.subtitleLanguage,
-    subtitleFallbacks:profile.subtitleFallbacks,
+    subtitleFallbacks: profile.subtitleFallbacks,
     onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
   })
   return index === null ? undefined : tracks[index]
@@ -236,7 +246,7 @@ async function listedSubtitles(
   try {
     const response = await post(props, 'legendas', {
       language: props.profile.subtitleLanguage,
-      subtitleFallbacks:props.profile.subtitleFallbacks,
+      subtitleFallbacks: props.profile.subtitleFallbacks,
       ...file,
       ...reading,
     })
@@ -347,9 +357,9 @@ export function styledDefault(
   if (hideSubtitles(audio, profile, hint)) return undefined
   if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
     return undefined
-  for(const code of [profile.subtitleLanguage,...profile.subtitleFallbacks]){
-    const track = preferred([...tracks],code)
-    if(track) return track
+  for (const code of [profile.subtitleLanguage, ...profile.subtitleFallbacks]) {
+    const track = preferred([...tracks], code)
+    if (track) return track
   }
   return undefined
 }

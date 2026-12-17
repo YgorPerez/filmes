@@ -2,7 +2,7 @@
 // (`FILMES_SUBSOURCE_CHAVE`, header `X-API-Key`). It knows a title by its own
 // id, found by the IMDb id (one per season for a series), lists its
 // subtitles by language and sends each in a ZIP.
-import {releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
+import { releaseName, type Offer, type SubtitleQuery } from './opensubtitles-v3'
 import {
   chosenFile,
   episodeMark,
@@ -66,7 +66,7 @@ type Listed = {
   subtitleId?: unknown
   language?: unknown
   releaseInfo?: unknown
-  hearingImpaired?:unknown
+  hearingImpaired?: unknown
 }
 
 /** SubSource's subtitles in `language`, the closest language first, then
@@ -112,7 +112,9 @@ function ranked(
   const other = forOtherEpisode(s.releaseInfo, query) ? 1 : 0
   const offer: Offer = {
     provider: 'SubSource',
-    release: releaseName(...(Array.isArray(s.releaseInfo) ? s.releaseInfo : [s.releaseInfo])),
+    release: releaseName(
+      ...(Array.isArray(s.releaseInfo) ? s.releaseInfo : [s.releaseInfo]),
+    ),
     hearingImpaired: s.hearingImpaired === true,
     source: `subsource:${s.subtitleId}${episodeMark(query)}`,
     language: TAG[code] ?? language,

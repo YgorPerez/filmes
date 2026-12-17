@@ -236,8 +236,8 @@ export function embeddedSubtitle(
     url: `/api/legendas/${row.id}.vtt`,
     language: row.language,
     match: 'hash',
-    provider:'embedded',
-    hearingImpaired:false,
+    provider: 'embedded',
+    hearingImpaired: false,
   }
 }
 
