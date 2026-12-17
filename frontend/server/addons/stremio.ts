@@ -1,6 +1,8 @@
 // A Stremio addon, as source resolution reads it: it lists the torrents of a
 // film or an episode, and Real-Debrid turns the chosen one into a link. Each
 // addon is a file in this folder, listed in `index.ts`.
+import { releaseInfo, type Release } from './release'
+
 export type Media = {
   film: string
   season?: unknown
@@ -20,7 +22,9 @@ export type Stream = {
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]
-}
+  /** The addons that list the torrent, by name. */
+  addons: string[]
+} & Release
 export type Addon = {
   name: string
   /** The streams the addon offers, best first. A failure throws. */
@@ -125,16 +129,20 @@ function trackersOf(sources: unknown) {
   }
   return found.size ? [...found] : undefined
 }
-function parse(stream: unknown): Stream[] {
+function parse(stream: unknown, addon: string): Stream[] {
   const torrent = torrentOf(stream)
   if (!torrent) return []
   const { value, index } = torrent
   const filename = fileName(value.behaviorHints)
   const label = text(value.name)
-  const about = [text(value.title), text(value.description), filename ?? '']
-  const all = [label, ...about].join('\n')
+  const about = text(value.title) || text(value.description)
+  const all = [label, text(value.title), text(value.description), filename]
+    .filter(Boolean)
+    .join('\n')
   return [
     {
+      ...releaseInfo(label, about, filename),
+      addons: [addon],
       hash: torrent.hash.toLowerCase(),
       index,
       filename,
@@ -204,7 +212,7 @@ export function stremioAddon(
     const data: unknown = await reply.json()
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    return data.streams.slice(0, 100).flatMap(parse)
+    return data.streams.slice(0, 100).flatMap((s) => parse(s, name))
   }
   return {
     name,

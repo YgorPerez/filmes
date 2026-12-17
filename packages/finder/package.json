@@ -19,6 +19,7 @@
     "./handoff": "./handoff.ts",
     "./home": "./home.ts",
     "./web-player": "./web-player.ts",
+    "./source-details": "./source-details.ts",
     "./skip-markers": "./skip-markers.ts",
     "./client": "./client.ts",
     "./settings": "./settings.ts",

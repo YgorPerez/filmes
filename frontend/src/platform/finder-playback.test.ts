@@ -97,6 +97,7 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     url: 'https://media.example/backup.mp4',
     next: 1,
     sources: [1],
+    sourceDetails: [{ next: 1 }],
   })
   const first = await resolve()
   expect(first.status).toBe(200)
@@ -106,6 +107,7 @@ test('Finder playback: fallback stays within the title and Casa, rechecking view
     url: 'https://media.example/backup.mp4',
     next: 3,
     sources: [2, 3],
+    sourceDetails: [{ next: 2 }, { next: 3 }],
   })
   expect(await (await resolve({ from: 2 })).json()).toEqual({
     url: 'https://media.example/backup.mp4',
@@ -576,6 +578,37 @@ function stubRealDebrid(key: string, filename?: string) {
     addonHeaders: () => addonHeaders,
   }
 }
+
+test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'details-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.x265.DDP5.1.mkv')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const asked = await post('resolver', { ...request, sources: true })
+  expect(await asked.json()).toMatchObject({
+    next: 1,
+    sources: [1],
+    sourceDetails: [
+      {
+        next: 1,
+        resolution: 1080,
+        release: 'Film.2021.1080p.x265.DDP5.1.mkv',
+        codec: 'HEVC',
+        channels: '5.1',
+        audio: ['en'],
+        addons: ['torrentio'],
+      },
+    ],
+  })
+  // Only the player that lists the sources gets them.
+  expect(await (await post('resolver', request)).json()).not.toHaveProperty(
+    'sourceDetails',
+  )
+})
 
 test('A browser learns when a Real-Debrid file needs the remux on its computer (#1940)', async () => {
   const { post, engine } = personalPlayback(useFixture())

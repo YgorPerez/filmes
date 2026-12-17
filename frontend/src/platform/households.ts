@@ -4,6 +4,7 @@ import {
   validateAccount,
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
+import type { SourceDetail } from '@filmes/finder/source-details'
 import { administration } from '../../server/administration'
 import {
   embeddedSubtitle,
@@ -1949,7 +1950,7 @@ function addonSource(
     next: number
     native: boolean
     resolution?: unknown
-    choices: { next: number; resolution?: unknown }[]
+    choices: Choice[]
   },
   body: Record<string, unknown>,
 ) {
@@ -2315,16 +2316,39 @@ async function curatedPlayback(
 const validDownloadQuality = (value: unknown): value is number | undefined =>
   value === undefined || positive(value)
 
+type Choice = { next: number; resolution?: unknown } & Partial<
+  Omit<Stream, 'resolution'>
+>
+
+/** What each source is, for the player's list of them (#2046). */
+const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
+  ({
+    next,
+    resolution: validResolution(resolution) ? resolution : undefined,
+    release: stream.release,
+    codec: stream.codec,
+    hdr: stream.hdr,
+    size: stream.size,
+    audio: stream.audio,
+    channels: stream.channels,
+    seeds: stream.seeds,
+    addons: stream.addons,
+    site: stream.site,
+  }) satisfies SourceDetail
+
 function playbackOptions(
-  choices: { next: number; resolution?: unknown }[],
+  choices: Choice[],
   body: Record<string, unknown>,
   resolution: unknown,
 ) {
-  const sources = body.sources === true ? choices.map((c) => c.next) : undefined
-  if (body.qualities !== true) return { sources }
+  const listed = body.sources === true
+  const sources = listed ? choices.map((c) => c.next) : undefined
+  const sourceDetails = listed ? choices.map(sourceDetail) : undefined
+  if (body.qualities !== true) return { sources, sourceDetails }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {
     sources,
+    sourceDetails,
     qualities: [...new Set(heights)],
     resolution: validResolution(resolution) ? resolution : undefined,
   }

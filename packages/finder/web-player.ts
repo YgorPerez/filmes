@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
+import type { SourceDetail } from './source-details'
 import { browserStorage, readMaxQuality } from './settings'
 import {
   closeLocal,
@@ -396,6 +397,8 @@ export type Source = {
   url: string
   next: number
   sources: number[]
+  /** What each of `sources` is, when the server knows (#2046). */
+  sourceDetails?: SourceDetail[]
   /** Played through the engine on this computer: the media element asks it
    * with CORS, so the engine sees this site's origin. */
   local?: boolean
@@ -861,8 +864,18 @@ function useLocalEngine(props: FilmPlayerProps) {
       }
       try {
         const url = await engine.open(local, { torrent: chosen.torrent })
-        const { next, sources, nextEpisode, audio, markers } = chosen
-        return { next, sources, nextEpisode, audio, markers, url, local: true }
+        const { next, sources, sourceDetails, nextEpisode, audio, markers } =
+          chosen
+        return {
+          next,
+          sources,
+          sourceDetails,
+          nextEpisode,
+          audio,
+          markers,
+          url,
+          local: true,
+        }
       } catch (error) {
         if (
           !(error instanceof TorrentUnavailable) ||
