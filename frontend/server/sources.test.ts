@@ -92,19 +92,14 @@ async function order(
   }))
 }
 
-test('Portuguese audio comes first, then the highest quality up to the device cap, then seeds', async () => {
+test('Within the cap, Portuguese audio comes first, then quality and seeds', async () => {
   const ranked = await order({ ...pt, cap: 1080 })
   expect(ranked.map((c) => [c.resolution, c.audio, c.seeds])).toEqual([
     [1080, true, 31],
     [1080, true, 26],
     [720, true, 16],
-    [2160, true, 24],
-    [2160, true, 20],
     [1080, false, 1],
     [1080, false, 1],
-    [2160, false, 253],
-    [2160, false, 174],
-    [2160, false, 100],
   ])
 })
 

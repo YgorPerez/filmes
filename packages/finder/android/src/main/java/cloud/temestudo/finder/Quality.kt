@@ -7,7 +7,11 @@ data class FinderQualityPreference(
     val maxResolution: Int = 2160,
     val hdr: Boolean = true,
     val maxSizeGb: Double = 0.0
-)
+) {
+    /** The Pessoa's Qualidade (`maxResolution` of her playback profile) can only
+     * lower the device's limit; 0 is Auto, the device's own. */
+    fun limit(profile: Int) = if (profile > 0) minOf(profile, maxResolution) else maxResolution
+}
 
 /** The resolutions the Conta e aparelho settings offer (`MAX_QUALITIES` in settings.ts). */
 val MAX_RESOLUTIONS = setOf(2160, 1080, 720, 480)
