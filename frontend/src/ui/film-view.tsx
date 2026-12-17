@@ -2391,6 +2391,25 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
+/** What the player tells about the film: its facts, and her Nota or else
+ * her Nota prevista for the pause screen (#2050). */
+function playerDetails(
+  page: FilmPage,
+  viewer: NonNullable<FilmPage['viewer']>,
+) {
+  const { rating, predicted } = viewer
+  const score = rating
+    ? { predicted: false, text: rating.text }
+    : predicted && { predicted: true, text: predicted.text }
+  const { ageRating, convertedRating, backdrop } = page.details
+  return {
+    ...page,
+    backdrop,
+    ageRating: ageRating ?? convertedRating?.rating,
+    score,
+  }
+}
+
 /** `paged` is a film's own page (an address to share), where Assistir takes the column's width. */
 function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
   const { viewer } = page
@@ -2415,18 +2434,7 @@ function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
       key={page.id}
       fullWidth={paged}
       film={page.id}
-      details={{
-        ...page,
-        backdrop: page.details.backdrop,
-        ageRating:
-          page.details.ageRating ?? page.details.convertedRating?.rating,
-        score: viewer.rating
-          ? { predicted: false, text: viewer.rating.text }
-          : viewer.predicted && {
-              predicted: true,
-              text: viewer.predicted.text,
-            },
-      }}
+      details={playerDetails(page, viewer)}
       person={viewer.person}
       {...viewer.playbackPosition}
     />
