@@ -1,5 +1,5 @@
 import { filmPage, firstSentence, type FilmPage } from '@filmes/engine'
-import type { CardImage } from '#/ui/link-preview'
+import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
 
@@ -105,25 +105,27 @@ export async function titleCardResponse(
   request: Request,
   id: string,
 ): Promise<Response> {
-  const [{ cardResponse }, { TitleLinkCard }] = await Promise.all([
-    import('./card-image'),
-    import('#/ui/ds/title-link-card'),
-  ])
-  const preview = TITLE_ID.test(id) ? await appTitlePreview(id) : 'unknown'
-  if (preview === 'unknown' || preview === null) {
-    const [{ DefaultLinkCard }, { DEFAULT_CARD, SITE }] = await Promise.all([
-      import('#/ui/ds/default-link-card'),
-      import('#/ui/link-preview'),
+  const [{ cardResponse, defaultCardResponse }, { TitleLinkCard }] =
+    await Promise.all([
+      import('./card-image'),
+      import('#/ui/ds/title-link-card'),
     ])
-    return cardResponse(request, {
-      card: DEFAULT_CARD,
-      component: DefaultLinkCard,
-      props: { name: SITE.name, tagline: DEFAULT_CARD.shows.tagline },
-    })
-  }
+  const preview = TITLE_ID.test(id) ? await appTitlePreview(id) : 'unknown'
+  if (preview === 'unknown' || preview === null)
+    return defaultCardResponse(request)
   return cardResponse(request, {
     card: preview.card,
     component: TitleLinkCard,
     props: preview.card.shows,
   })
 }
+
+/** A page's tags from a preview its server function built as a visitor
+ * reads it (`linkPreview`); none where a visitor sees nothing there, so the
+ * site's defaults stay (the Perfil and the Lista, #1999). */
+export const previewTags = (
+  origin: string,
+  path: string,
+  preview: Omit<Parameters<typeof linkPreview>[0], 'origin' | 'path'> | null,
+): readonly Meta[] =>
+  preview === null ? [] : linkPreview({ origin, path, ...preview })

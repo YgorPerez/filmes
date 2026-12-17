@@ -10,13 +10,15 @@ import { siteOrigin } from './site-origin'
 export const readProfilePreview = createServerFn({ method: 'GET' })
   .validator(pathSlug)
   .handler(async ({ data }) => {
-    const { appProfilePreview, previewMeta } =
-      await import('#/platform/social-card')
+    const [{ appProfilePreview }, { previewTags }] = await Promise.all([
+      import('#/platform/social-card'),
+      import('#/platform/title-card'),
+    ])
     const [preview, origin] = await Promise.all([
       appProfilePreview(data),
       siteOrigin(),
     ])
-    return previewMeta(origin, `/u/${encodeURIComponent(data)}`, preview)
+    return previewTags(origin, `/u/${encodeURIComponent(data)}`, preview)
   })
 
 /** The tags of `/u/<handle>/lista/<id>`. */
@@ -26,13 +28,15 @@ export const readListPreview = createServerFn({ method: 'GET' })
     return { handle: pathSlug(handle), id: pathSlug(id) }
   })
   .handler(async ({ data }) => {
-    const { appListPreview, previewMeta } =
-      await import('#/platform/social-card')
+    const [{ appListPreview }, { previewTags }] = await Promise.all([
+      import('#/platform/social-card'),
+      import('#/platform/title-card'),
+    ])
     const [preview, origin] = await Promise.all([
       appListPreview(data.handle, data.id),
       siteOrigin(),
     ])
-    return previewMeta(
+    return previewTags(
       origin,
       `/u/${encodeURIComponent(data.handle)}/lista/${encodeURIComponent(data.id)}`,
       preview,

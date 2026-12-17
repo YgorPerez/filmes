@@ -4,7 +4,7 @@ import { Route as ProfileCard } from '#/routes/cartao/perfil/{$handle}[.]jpg'
 import { Route as ListCard } from '#/routes/cartao/lista/$handle/{$id}[.]jpg'
 import { Route as ProfileRoute } from '#/routes/u/$handle/index'
 import { Route as ListRoute } from '#/routes/u/$handle/lista/$id'
-import { cardVersion } from '#/ui/link-preview'
+import { previewTags } from './title-card'
 import { listPreview, profilePreview } from './social-card'
 
 // The link preview of a Perfil and of a public Lista (#1999, map #1993): the card routes and the pages' tags read
@@ -56,20 +56,17 @@ vi.mock('./engine', async (original) => ({
 // same reads as their handlers.
 vi.mock('#/content/social-preview', async () => {
   const card = await import('./social-card')
+  const { previewTags: tags } = await import('./title-card')
   const origin = 'https://finder.example'
   return {
     readProfilePreview: async ({ data }: { data: string }) =>
-      card.previewMeta(
-        origin,
-        `/u/${data}`,
-        await card.appProfilePreview(data),
-      ),
+      tags(origin, `/u/${data}`, await card.appProfilePreview(data)),
     readListPreview: async ({
       data,
     }: {
       data: { handle: string; id: string }
     }) =>
-      card.previewMeta(
+      tags(
         origin,
         `/u/${data.handle}/lista/${data.id}`,
         await card.appListPreview(data.handle, data.id),
@@ -149,6 +146,12 @@ const get = (
     { request: new Request(url), params },
   )
 
+/** The card's address as the page's `og:image` gives it, with its `v`. */
+const imageOf = (preview: Parameters<typeof previewTags>[2]) =>
+  previewTags('https://finder.example', '/', preview).flatMap((meta) =>
+    'property' in meta && meta.property === 'og:image' ? [meta.content] : [],
+  )[0] ?? ''
+
 /** A JPEG's width and height, from its frame header (SOF0 or SOF2). */
 const jpegSize = (bytes: Uint8Array) => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
@@ -180,10 +183,9 @@ const reads = (op: string) =>
 describe('the card of a Perfil', () => {
   it('reads her Perfil with no viewer and no Conta and is a 1200×630 JPEG, a day at its v', async () => {
     engine.profile = profile()
-    const { card } = profilePreview(profile(), {})
     const response = await get(
       ProfileCard,
-      `https://finder.example${card.path}?v=${cardVersion(card.shows)}`,
+      imageOf(profilePreview(profile(), {})),
       { handle: 'ana' },
     )
 
@@ -217,10 +219,9 @@ describe('the card of a Lista', () => {
   it('reads the Lista and her Perfil with no viewer and is a JPEG with its first five posters', async () => {
     engine.profile = profile()
     engine.list = list()
-    const { card } = listPreview(list(), 'Ana Ruiz', {})
     const response = await get(
       ListCard,
-      `https://finder.example${card.path}?v=${cardVersion(card.shows)}`,
+      imageOf(listPreview(list(), 'Ana Ruiz', {})),
       { handle: 'ana', id: '0a1b2c3d4e' },
     )
 
@@ -326,13 +327,13 @@ describe('the page’s head', () => {
     const meta = head(ProfileRoute, {
       loaderData: await load(ProfileRoute, profileContext),
     })
-    const { card } = profilePreview(profile(), {})
     expect(reads('publicProfile')).toEqual([{ handle: 'ana', viewer: null }])
     expect(tag(meta, 'robots')).toBe('noindex')
     expect(tag(meta, 'og:title')).toBe('Ana Ruiz')
     expect(tag(meta, 'og:url')).toBe('https://finder.example/u/ana')
-    expect(tag(meta, 'og:image')).toBe(
-      `https://finder.example/cartao/perfil/ana.jpg?v=${cardVersion(card.shows)}`,
+    expect(tag(meta, 'og:image')).toBe(imageOf(profilePreview(profile(), {})))
+    expect(tag(meta, 'og:image')).toMatch(
+      /^https:\/\/finder\.example\/cartao\/perfil\/ana\.jpg\?v=\w+$/,
     )
   })
 

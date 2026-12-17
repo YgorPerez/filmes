@@ -6,7 +6,6 @@ import {
   type Outcome,
   type PublicProfile,
 } from '@filmes/engine'
-import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import { shortDate } from '#/ui/dates'
 import { PROFILE } from '#/ui/social-labels'
 import type { ProfileCardShows } from '#/ui/ds/profile-link-card'
@@ -22,7 +21,8 @@ import { appEngine, logEngineError } from './engine'
 export interface SocialPreview<Shows> {
   readonly title: string
   readonly description: string
-  readonly card: CardImage & { readonly shows: Shows }
+  /** The card route's path and what it draws (a `CardImage`). */
+  readonly card: { readonly path: string; readonly shows: Shows }
 }
 
 /** What the cards and the descriptions say. */
@@ -43,7 +43,7 @@ const COPY = {
 const REVISION = 1
 
 /** How many posters a Lista's card shows. */
-export const LIST_POSTERS = 5
+const LIST_POSTERS = 5
 
 /** A description's length at most: a Lista's own words can be long. */
 const DESCRIPTION = 200
@@ -182,42 +182,19 @@ export async function appListPreview(
   return listPreview(list, profile.name, posters)
 }
 
-/** A page's tags from its preview; none (the site's defaults stay) where
- * a visitor sees nothing. */
-export const previewMeta = (
-  origin: string,
-  path: string,
-  preview: SocialPreview<unknown> | null,
-): readonly Meta[] =>
-  preview === null ? [] : linkPreview({ origin, path, ...preview })
-
-/** The default card, for what a visitor does not see. */
-async function defaultCard(request: Request): Promise<Response> {
-  const [{ cardResponse }, { DefaultLinkCard }, { DEFAULT_CARD, SITE }] =
-    await Promise.all([
-      import('./card-image'),
-      import('#/ui/ds/default-link-card'),
-      import('#/ui/link-preview'),
-    ])
-  return cardResponse(request, {
-    card: DEFAULT_CARD,
-    component: DefaultLinkCard,
-    props: { name: SITE.name, tagline: DEFAULT_CARD.shows.tagline },
-  })
-}
-
 /** The response of `/cartao/perfil/<handle>.jpg`: her Perfil's card, or
  * the default card where a visitor sees no Perfil. */
 export async function profileCardResponse(
   request: Request,
   handle: string,
 ): Promise<Response> {
+  const [{ cardResponse, defaultCardResponse }, { ProfileLinkCard }] =
+    await Promise.all([
+      import('./card-image'),
+      import('#/ui/ds/profile-link-card'),
+    ])
   const preview = await appProfilePreview(handle)
-  if (preview === null) return defaultCard(request)
-  const [{ cardResponse }, { ProfileLinkCard }] = await Promise.all([
-    import('./card-image'),
-    import('#/ui/ds/profile-link-card'),
-  ])
+  if (preview === null) return defaultCardResponse(request)
   return cardResponse(request, {
     card: preview.card,
     component: ProfileLinkCard,
@@ -232,12 +209,13 @@ export async function listCardResponse(
   handle: string,
   id: string,
 ): Promise<Response> {
+  const [{ cardResponse, defaultCardResponse }, { ListLinkCard }] =
+    await Promise.all([
+      import('./card-image'),
+      import('#/ui/ds/list-link-card'),
+    ])
   const preview = await appListPreview(handle, id)
-  if (preview === null) return defaultCard(request)
-  const [{ cardResponse }, { ListLinkCard }] = await Promise.all([
-    import('./card-image'),
-    import('#/ui/ds/list-link-card'),
-  ])
+  if (preview === null) return defaultCardResponse(request)
   return cardResponse(request, {
     card: preview.card,
     component: ListLinkCard,
