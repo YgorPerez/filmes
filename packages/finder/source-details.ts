@@ -127,3 +127,22 @@ export function sourceSummary(detail: SourceDetail) {
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : 'Fonte ' + detail.next
 }
+
+/** The sources a player has: their numbers, and what each is when the server
+ * said. */
+export type ListedSources = {
+  next: number
+  sources: readonly number[]
+  sourceDetails?: readonly SourceDetail[]
+}
+
+/** What the server said of each source; a server that said nothing gives
+ * their numbers. */
+export const detailsOf = (source: ListedSources): readonly SourceDetail[] =>
+  source.sourceDetails ?? source.sources.map((next) => ({ next }))
+
+/** The source playing, for the row of Opções. */
+export function playingSource(source: ListedSources) {
+  const playing = detailsOf(source).find((d) => d.next === source.next)
+  return sourceSummary(playing ?? { next: source.next })
+}

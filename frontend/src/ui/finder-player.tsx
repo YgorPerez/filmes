@@ -69,7 +69,8 @@ import {
   type PanelGroup,
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
-import { playingSource, SourceList } from './finder-player-sources'
+import { SourceList } from './finder-player-sources'
+import { playingSource } from '@filmes/finder/source-details'
 import { Icon, InlineIcon } from './ds/icons'
 import { OverPicture } from './finder-skip'
 

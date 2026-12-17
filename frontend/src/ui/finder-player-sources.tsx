@@ -1,30 +1,13 @@
 import { Fragment, useId } from 'react'
 import {
+  detailsOf,
   sourceGroups,
-  sourceSummary,
-  type SourceDetail,
+  type ListedSources,
 } from '@filmes/finder/source-details'
 import { InlineIcon } from './ds/icons'
 
 // Opções › Fonte (#2046, map #2041): the Fontes de reprodução by resolution, each with what it is (codec, HDR, size,
 // audio, seeders, provider) and its release name, the one playing checked and the best ranked "recomendada".
-
-type Listed = {
-  next: number
-  sources: readonly number[]
-  sourceDetails?: readonly SourceDetail[]
-}
-
-/** What the server said of each source; a server that said nothing gives
- * their numbers. */
-const detailsOf = (source: Listed) =>
-  source.sourceDetails ?? source.sources.map((next) => ({ next }))
-
-/** The source playing, for the row of Opções. */
-export function playingSource(source: Listed) {
-  const playing = detailsOf(source).find((d) => d.next === source.next)
-  return sourceSummary(playing ?? { next: source.next })
-}
 
 const badge =
   'rounded-xs border border-line px-1.5 text-caption tabular-nums whitespace-nowrap'
@@ -83,7 +66,7 @@ export function SourceList({
   disabled = false,
   choose,
 }: {
-  source: Listed
+  source: ListedSources
   disabled?: boolean
   choose: (next: number) => void
 }) {
