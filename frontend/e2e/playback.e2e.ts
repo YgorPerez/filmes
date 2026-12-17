@@ -219,6 +219,25 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
   await snap(page, info, 'switched', video.locator('..'))
 })
 
+/** Breaks Fonte 1's clip until the player asks for the next source. The
+ * element at times fetches the same file twice in a row, so breaking only the
+ * first request would let the second one play Fonte 1. */
+async function breakClipUntilNextSource(page: Page) {
+  let broken = true
+  page.on('request', (request) => {
+    if (
+      new URL(request.url()).pathname.endsWith('/resolver') &&
+      (request.postDataJSON() as { from: number }).from > 0
+    )
+      broken = false
+  })
+  await page.route('**/fixture.webm', (route) =>
+    broken
+      ? route.fulfill({ contentType: 'video/webm', body: 'invalid' })
+      : route.fallback(),
+  )
+}
+
 /** Holds the next source lookup until the returned function lets it go. */
 async function holdResolver(page: Page) {
   let answer = () => {}
@@ -399,11 +418,7 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   await page.goto('/filme/tt9000301')
   const start = page.getByRole('button', { name: 'Assistir filme' })
   await reactHydrated(start)
-  await page.route(
-    '**/fixture.webm',
-    (route) => route.fulfill({ contentType: 'video/webm', body: 'invalid' }),
-    { times: 1 },
-  )
+  await breakClipUntilNextSource(page)
   await start.click()
   await expect(
     page.getByRole('link', { name: 'Abrir no VLC' }),
@@ -1212,7 +1227,9 @@ test('a search result leads to a playable episode on the series ficha', async ({
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/explorar?tipo=serie')
-  await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
+  await reactHydrated(poster)
+  await poster.click()
   await page
     .getByRole('dialog')
     .getByRole('link', { name: 'Abrir página' })
@@ -1225,11 +1242,7 @@ test('a search result leads to a playable episode on the series ficha', async ({
   expect(html).not.toContain('fixture.webm')
   const start = season.getByRole('button', { name: 'Reproduzir T2E1' })
   await reactHydrated(start)
-  await page.route(
-    '**/fixture.webm',
-    (route) => route.fulfill({ contentType: 'video/webm', body: 'broken' }),
-    { times: 1 },
-  )
+  await breakClipUntilNextSource(page)
   const completions: unknown[] = []
   page.on('request', (request) => {
     if (
