@@ -21,16 +21,14 @@ export type { SubtitleQuery } from './opensubtitles-v3'
 export type { LoginReader } from './opensubtitles-com'
 
 /** A subtitle as the players get it. */
-export type Subtitle = {
+export type Subtitle = Omit<Offer, 'source'> & {
   id: string
   url: string
-  language: string
-  match: Offer['match']
 }
 
-/** How many of each match a player gets: enough to try another, few
- * enough for the panel. */
-const KEPT = 3
+const PER_LANGUAGE = 10
+const group = (s: { language: string }) =>
+  s.language === 'pt' ? 'pt-BR' : s.language
 /** A title's lookup is asked again after a week: new subtitles appear. The
  * files themselves are kept forever. */
 const LOOKUP_AGE = 7 * 24 * 3600_000
@@ -48,12 +46,6 @@ export function forgetSubtitles(path = ':memory:') {
 const fileId = (source: string) =>
   createHash('sha256').update(source).digest('hex').slice(0, 32)
 
-function trimmed(offers: Offer[]) {
-  const hash = offers.filter((o) => o.match === 'hash').slice(0, KEPT)
-  const imdb = offers.filter((o) => o.match === 'imdb').slice(0, KEPT)
-  return [...hash, ...imdb]
-}
-
 /** One source's offers, from the cache or asked; null when it failed (not
  * kept: asked again next time). */
 async function offersOf(
@@ -62,17 +54,25 @@ async function offersOf(
   language: string,
   ask: (signal: AbortSignal) => Promise<Offer[]>,
 ): Promise<Offer[] | null> {
-  const key = `${name} ${language} ${resource(query)}`
+  const key = `v2 ${name} ${language} ${resource(query)}`
   const known = store().lookup(key, LOOKUP_AGE)
   if (known) return JSON.parse(known) as Offer[]
   try {
-    const offers = trimmed(await ask(AbortSignal.timeout(TIMEOUT)))
+    const groups = Map.groupBy(await ask(AbortSignal.timeout(TIMEOUT)), group)
+    const offers = Array.from(groups.values()).flatMap((list) =>
+      list.slice(0, PER_LANGUAGE),
+    )
     store().keepLookup(key, JSON.stringify(offers))
     return offers
   } catch {
     return null
   }
 }
+
+/** v3's subtitles in every language, from one request: cached, so asked
+ * once for a title. */
+const addonOffers = (query: SubtitleQuery) =>
+  offersOf('v3', query, '*', (signal) => openSubtitlesV3(query, signal))
 
 /** The subtitles in `language` for the file, the closest fit first: v3's,
  * else the first of the next sources (#1956) that has one. A source that
@@ -83,10 +83,8 @@ export async function findSubtitles(
   language: string,
   login?: LoginReader,
 ): Promise<Subtitle[]> {
-  let offers =
-    (await offersOf('v3', query, language, (signal) =>
-      openSubtitlesV3(query, language, signal),
-    )) ?? []
+  const addon = await addonOffers(query)
+  let offers = addon?.filter((s) => group(s) === language) ?? []
   for (const next of NEXT_SOURCES) {
     if (offers.length) break
     offers =
@@ -94,12 +92,34 @@ export async function findSubtitles(
         next.find(query, language, signal),
       )) ?? []
   }
-  return offers.map(({ source, language, match }) => {
+  return listed(offers, login)
+}
+
+function listed(offers: Offer[], login?: LoginReader) {
+  return offers.map(({ source, ...details }) => {
     const id = fileId(source)
     store().offer(id, source)
     if (login) foundBy(source, login)
-    return { id, url: `/api/legendas/${id}.vtt`, language, match }
+    return { id, url: `/api/legendas/${id}.vtt`, ...details }
   })
+}
+
+/** The subtitles past the first language (#2047): each of her other
+ * languages as `findSubtitles` finds it, then v3's in every language she did
+ * not list, for the list's "Outros idiomas". The other sources are asked
+ * only for her languages. */
+export async function moreLanguages(
+  query: SubtitleQuery,
+  primary: string,
+  fallbacks: string[],
+  login?: LoginReader,
+) {
+  const others = await Promise.all(
+    fallbacks.map((language) => findSubtitles(query, language, login)),
+  )
+  const hers = new Set([primary, ...fallbacks])
+  const rest = (await addonOffers(query))?.filter((s) => !hers.has(group(s)))
+  return [...others.flat(), ...listed(rest ?? [])]
 }
 
 /** A file's WebVTT, downloaded the first time any Casa asks; null when the

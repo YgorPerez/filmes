@@ -19,6 +19,7 @@ export type PlaybackPreferences = {
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
   subtitleLanguage: string
+  subtitleFallbacks: readonly string[]
   autoplay: boolean
   autoSkip: boolean
   maxResolution: number

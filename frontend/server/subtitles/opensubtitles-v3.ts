@@ -19,6 +19,9 @@ export type SubtitleQuery = {
 /** A subtitle the addon offers. `match` says how it found it: by the file's
  * hash (it fits this release) or only by the title's IMDb id. */
 export type Offer = {
+  provider: string
+  release?: string
+  hearingImpaired: boolean
   source: string
   /** The player's tag: `pt-BR`, `pt`, `en`... */
   language: string
@@ -42,7 +45,11 @@ const CODES: Record<string, readonly string[]> = {
 }
 const TAG: Record<string, string> = { pob: 'pt-BR', por: 'pt' }
 
-const subtitleCodes = (language: string) => CODES[language] ?? []
+const languages = new Map(
+  Object.entries(CODES).flatMap(([language, codes]) =>
+    codes.map((code, rank) => [code, { language, rank }] as const),
+  ),
+)
 
 /** The addon's resource for the query: `movie/tt1.json`,
  * `series/tt1:2:3/videoHash=…&videoSize=….json`. */
@@ -53,28 +60,53 @@ export function resource({ imdb, season, episode, hash, size }: SubtitleQuery) {
   return `subtitles/${id}${extra}.json`
 }
 
-type Listed = { url?: unknown; lang?: unknown; m?: unknown }
+type Listed = {
+  url?: unknown
+  lang?: unknown
+  m?: unknown
+  movieReleaseName?: unknown
+  subtitleFileName?: unknown
+  hearingImpaired?: unknown
+  SubHearingImpaired?: unknown
+}
 
-/** The addon's subtitles in `language`: the hash matches first, then by the
+export function releaseName(...names: unknown[]) {
+  return names
+    .find(
+      (name): name is string =>
+        typeof name === 'string' && Boolean(name.trim()),
+    )
+    ?.trim()
+}
+
+/** The addon's subtitles in every language: the hash matches first, then by the
  * closest code (pt-BR before pt), then in the addon's order. */
 export async function openSubtitlesV3(
   query: SubtitleQuery,
-  language: string,
   signal: AbortSignal,
 ): Promise<Offer[]> {
-  const codes = subtitleCodes(language)
-  if (!codes.length) return []
   const reply = await fetch(base() + resource(query), { signal })
   if (!reply.ok) throw new Error('opensubtitles ' + reply.status)
   const { subtitles } = (await reply.json()) as { subtitles?: Listed[] }
   const offers = (subtitles ?? []).flatMap(
     (s): (Offer & { rank: number })[] => {
       const code = typeof s.lang === 'string' ? s.lang : ''
-      const rank = codes.indexOf(code)
-      if (rank < 0 || typeof s.url !== 'string' || !/^https?:\/\//.test(s.url))
+      const tag = languages.get(code)
+      if (!tag || typeof s.url !== 'string' || !/^https?:\/\//.test(s.url))
         return []
       const match = s.m === 'h' && query.hash ? 'hash' : 'imdb'
-      return [{ source: s.url, language: TAG[code] ?? language, match, rank }]
+      return [
+        {
+          provider: 'OpenSubtitles',
+          release: releaseName(s.movieReleaseName, s.subtitleFileName),
+          hearingImpaired:
+            s.hearingImpaired === true || s.SubHearingImpaired === '1',
+          source: s.url,
+          language: TAG[code] ?? tag.language,
+          match,
+          rank: tag.rank,
+        },
+      ]
     },
   )
   const order = (o: Offer & { rank: number }) =>
@@ -82,9 +114,5 @@ export async function openSubtitlesV3(
   return offers
     .map((offer, index) => ({ offer, index }))
     .sort((a, b) => order(a.offer) - order(b.offer) || a.index - b.index)
-    .map(({ offer: { source, language, match } }) => ({
-      source,
-      language,
-      match,
-    }))
+    .map(({ offer: { rank: _rank, ...offer } }) => offer)
 }

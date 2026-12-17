@@ -15,6 +15,7 @@ import { buttonClass } from '#/ui/ds/button-class'
 import { Screen } from '#/ui/ds/page-head'
 import { Section, SelectField, Submit } from '#/ui/person-parts'
 import { ValidatedForm } from '#/ui/post-form'
+import { SubtitleLanguages } from '#/ui/subtitle-languages'
 import {
   LANGUAGES,
   PREFERRED_AUDIO,
@@ -237,13 +238,10 @@ function SubtitleSection({ values }: { values: PlaybackProfile }) {
     <Section
       id="legendas"
       title="Legendas"
-      lead="Escolha o idioma e quando mostrá-las."
+      lead="Escolha os idiomas, quando mostrá-las e como aparecem. O primeiro idioma que o filme tiver começa sozinho, e o player lista os seus idiomas primeiro."
     >
-      <SelectField
-        name="legenda-idioma"
-        label="Idioma das legendas"
-        options={LANGUAGE_OPTIONS}
-        defaultValue={values.subtitleLanguage}
+      <SubtitleLanguages
+        initial={[values.subtitleLanguage, ...values.subtitleFallbacks]}
       />
       <label className="flex min-h-touch items-start gap-3 text-body text-ink">
         <input
