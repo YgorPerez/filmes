@@ -254,12 +254,14 @@ export const readHistoryWatchPage = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     // No watch has an id like that.
     if (data.id === null) return 'unknown' as const
-    const { appHistoryDayPage, appHistoryWatchPage } =
-      await import('#/platform/lists')
     const viewer = context.owner?.person ?? null
-    return DAY_ID.test(data.id)
-      ? appHistoryDayPage(data.handle, data.id, viewer)
-      : appHistoryWatchPage(data.handle, data.id, viewer)
+    if (DAY_ID.test(data.id)) {
+      const { appHistoryDayPage } = await import('#/platform/lists')
+      return appHistoryDayPage(data.handle, data.id, viewer)
+    }
+    // A watch, with its link preview as a visitor reads it (#2000).
+    const { historyWatchWithPreview } = await import('#/platform/history-card')
+    return historyWatchWithPreview(data.handle, data.id, viewer)
   })
 
 /** Meu gosto's switch: whether her Perfil is open; null without a Conta. */

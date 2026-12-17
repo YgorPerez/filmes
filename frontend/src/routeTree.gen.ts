@@ -33,6 +33,7 @@ import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
 import { Route as CartaoComoFoiDotjpgRouteImport } from './routes/cartao/como-foi[.]jpg'
 import { Route as CartaoFinderDotjpgRouteImport } from './routes/cartao/finder[.]jpg'
+import { Route as CartaoHistoricoDotjpgRouteImport } from './routes/cartao/historico[.]jpg'
 import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
@@ -233,6 +234,11 @@ const CartaoComoFoiDotjpgRoute = CartaoComoFoiDotjpgRouteImport.update({
 const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
   id: '/cartao/finder.jpg',
   path: '/cartao/finder.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoHistoricoDotjpgRoute = CartaoHistoricoDotjpgRouteImport.update({
+  id: '/cartao/historico.jpg',
+  path: '/cartao/historico.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CartaoSessaoDotjpgRoute = CartaoSessaoDotjpgRouteImport.update({
@@ -694,6 +700,7 @@ export interface FileRoutesByFullPath {
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -799,6 +806,7 @@ export interface FileRoutesByTo {
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -908,6 +916,7 @@ export interface FileRoutesById {
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -1018,6 +1027,7 @@ export interface FileRouteTypes {
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
     | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1123,6 +1133,7 @@ export interface FileRouteTypes {
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
     | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1231,6 +1242,7 @@ export interface FileRouteTypes {
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
     | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1331,6 +1343,7 @@ export interface RootRouteChildren {
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
   CartaoComoFoiDotjpgRoute: typeof CartaoComoFoiDotjpgRoute
   CartaoFinderDotjpgRoute: typeof CartaoFinderDotjpgRoute
+  CartaoHistoricoDotjpgRoute: typeof CartaoHistoricoDotjpgRoute
   CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
@@ -1538,6 +1551,13 @@ declare module '@tanstack/react-router' {
       path: '/cartao/finder.jpg'
       fullPath: '/cartao/finder.jpg'
       preLoaderRoute: typeof CartaoFinderDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/historico.jpg': {
+      id: '/cartao/historico.jpg'
+      path: '/cartao/historico.jpg'
+      fullPath: '/cartao/historico.jpg'
+      preLoaderRoute: typeof CartaoHistoricoDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cartao/sessao.jpg': {
@@ -2262,6 +2282,7 @@ const rootRouteChildren: RootRouteChildren = {
   AvisosInscricaoRoute: AvisosInscricaoRoute,
   CartaoComoFoiDotjpgRoute: CartaoComoFoiDotjpgRoute,
   CartaoFinderDotjpgRoute: CartaoFinderDotjpgRoute,
+  CartaoHistoricoDotjpgRoute: CartaoHistoricoDotjpgRoute,
   CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,

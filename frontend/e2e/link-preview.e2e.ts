@@ -4,12 +4,22 @@
 
 import {
   favoritesSet,
+  history,
   listCreate,
   setProfilePublic,
   signIn,
 } from '@filmes/engine'
 import { BOT, jpegSize, metaOf } from './link-preview-tags'
-import { engineRun, expect, loginAsBruno, ownName, test } from './support'
+import {
+  addOwner,
+  engineRun,
+  expect,
+  loginAs,
+  loginAsBruno,
+  ownName,
+  test,
+  writeWatch,
+} from './support'
 
 for (const path of ['/entrar', '/creditos'])
   test(`a bot sees the default card on ${path}`, async ({
@@ -245,4 +255,60 @@ test('a bot sees the name card on a name page', async ({
   const jpeg = await card.body()
   expect(jpegSize(jpeg)).toEqual({ width: 1200, height: 630 })
   expect(jpeg.length).toBeLessThan(300_000)
+})
+
+// A watch of her Histórico, the old Diário entry (#2000): "Ulla viu X" with her Nota, never what she wrote; her "só eu"
+// watch is a 404 with the default card. What the card draws is the platform test's (`src/platform/history-card.test.ts`).
+test('a bot sees the card of a public watch, and the default card of a "só eu" one', async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  await addOwner('Ulla', 'ulla@example.org')
+  await loginAs(page, 'ulla@example.org')
+  await writeWatch('ulla', {
+    film: 'tt9000101',
+    watched: '2026-11-15',
+    rating: 8,
+    text: 'O farol apaga no fim.',
+  })
+  await writeWatch('ulla', { film: 'tt9000501', rating: 2, private: true })
+  const { items } = await engineRun((engine) =>
+    engine.run(history({ person: 'ulla', viewer: 'ulla', limit: 100 })),
+  )
+  const pathOf = (film: string) =>
+    `/u/ulla/historico/${encodeURIComponent(items.find((w) => w.film === film)?.id ?? '')}`
+
+  const open = await request.get(pathOf('tt9000101'), { headers: BOT })
+  expect(open.status()).toBe(200)
+  const html = await open.text()
+  const meta = metaOf(html)
+  expect(meta.get('og:title')).toBe('Ulla viu O Farol de Areia')
+  const description = meta.get('og:description') ?? ''
+  expect(description).toBe(
+    'Nota 8 de 10 · O Farol de Areia (2012) no Histórico de Ulla',
+  )
+  expect(meta.get('og:url')).toBe(`${baseURL}${pathOf('tt9000101')}`)
+  expect(meta.get('og:image:alt')).toBe(
+    `Ulla viu O Farol de Areia: ${description}`,
+  )
+  expect(meta.get('robots')).toBe('noindex')
+  expect(html).toContain('<title>Ulla viu O Farol de Areia · Finder</title>')
+  expect([...meta.values()].join(' ')).not.toContain('farol apaga')
+  const image = meta.get('og:image') ?? ''
+  expect(image).toMatch(
+    new RegExp(
+      `^${baseURL}/cartao/historico\\.jpg\\?pessoa=ulla&id=.+&v=\\w+$`,
+    ),
+  )
+  const card = await request.get(image)
+  expect(card.status()).toBe(200)
+  expect(card.headers()['content-type']).toBe('image/jpeg')
+  expect(jpegSize(await card.body())).toEqual({ width: 1200, height: 630 })
+
+  const hidden = await request.get(pathOf('tt9000501'), { headers: BOT })
+  expect(hidden.status()).toBe(404)
+  const fallback = metaOf(await hidden.text())
+  expect(fallback.get('og:image')).toMatch(/\/cartao\/finder\.jpg\?v=/)
+  expect(fallback.get('og:title')).toBeUndefined()
 })

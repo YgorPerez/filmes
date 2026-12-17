@@ -1,5 +1,4 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { DEFAULT_CARD, SITE } from '#/ui/link-preview'
 
 // The name page's link preview (#1996, map #1993): `/nome/<QID>`'s card as a 1200×630 JPEG. It reads the page as a
 // visitor, with no Pessoa (ADR 0015), and draws what the page's `head` put in `og:image` (`ui/name-preview.ts`). A
@@ -10,24 +9,17 @@ export const Route = createFileRoute('/cartao/nome/{$id}.jpg')({
     handlers: {
       GET: async ({ request, params }) => {
         const [
-          { cardResponse },
+          { cardResponse, defaultCardResponse },
           { appNamePage },
           { NameLinkCard },
-          { DefaultLinkCard },
         ] = await Promise.all([
           import('#/platform/card-image'),
           import('#/platform/film-page'),
           import('#/ui/ds/name-link-card'),
-          import('#/ui/ds/default-link-card'),
         ])
         const read = await appNamePage(params.id, null)
         const preview = read === 'unknown' ? null : read.preview
-        if (preview === null)
-          return cardResponse(request, {
-            card: DEFAULT_CARD,
-            component: DefaultLinkCard,
-            props: { name: SITE.name, tagline: DEFAULT_CARD.shows.tagline },
-          })
+        if (preview === null) return defaultCardResponse(request)
         return cardResponse(request, {
           card: preview.card,
           component: NameLinkCard,

@@ -44,6 +44,17 @@ test('a visitor gets the Retrospectiva as an image to share', async ({
       .locator('meta[property="og:image"]')
       .getAttribute('content')
     expect(preview).toMatch(new RegExp(`${review}/imagem\\.png$`))
+    // The same tags as every card (#2000), over its own PNG.
+    const tag = (key: string) =>
+      anonymous.locator(`meta[property="${key}"]`).getAttribute('content')
+    const title = `Retrospectiva de 2025 de ${dona.name}`
+    expect(await tag('og:title')).toBe(title)
+    const description = (await tag('og:description')) ?? ''
+    expect(description).toMatch(/^1 filme( e \d+ horas?)? em 2025, no Finder$/)
+    expect(await tag('og:url')).toMatch(new RegExp(`^https?://[^/]+${review}$`))
+    expect(await tag('og:image:alt')).toBe(`${title}: ${description}`)
+    expect(await tag('og:image:type')).toBe('image/png')
+    expect(await tag('og:image:width')).toBe('1200')
     const download = anonymous.getByRole('link', { name: 'Baixar imagem' })
     await expect(download).toHaveAttribute(
       'href',
