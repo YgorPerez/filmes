@@ -640,7 +640,9 @@ test('phone Conta and PIN links resume on their personal pages after login', asy
     await page.getByRole('link', { name: 'Entrar com Google' }).click()
     await page.getByLabel('E-mail').fill('bruno@example.org')
     await page.getByRole('button', { name: 'Continuar' }).click()
-    await expect(page).toHaveURL(path)
+    await expect(page).toHaveURL(
+      path.endsWith('#pin') ? '/reproducao#pin' : path,
+    )
     await snap(page, info, path.endsWith('conta') ? 'account' : 'pin')
   }
 })

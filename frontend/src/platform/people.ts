@@ -1934,6 +1934,7 @@ export const serveAudioProfile = async (request: {
   const {
     person: target,
     autoplay,
+    autoSkip,
     subtitlesOnlyWhenAudioDiffers,
     ...choices
   } = data
@@ -1941,6 +1942,7 @@ export const serveAudioProfile = async (request: {
   const profile = {
     ...choices,
     autoplay: autoplay === 'sim',
+    autoSkip: autoSkip === 'sim',
     subtitlesOnlyWhenAudioDiffers: subtitlesOnlyWhenAudioDiffers === 'sim',
   }
   const saved = await appEngine().run(

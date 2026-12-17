@@ -2438,7 +2438,7 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
         href={audioProfilePathOf(own ? undefined : page.person)}
         className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
       >
-        Ajustar áudio e legendas
+        Ajustar reprodução
       </AppLink>
     </div>
   )

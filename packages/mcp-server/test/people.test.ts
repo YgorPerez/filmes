@@ -28,6 +28,7 @@ describe('person', () => {
       const profile = {
         ...DEFAULT_AUDIO_PROFILE,
         autoplay: false,
+        autoSkip: true,
         preferredAudioLanguage: 'ja',
         subtitleSize: 'large',
       }
@@ -45,7 +46,12 @@ describe('person', () => {
         (await person(c, { action: 'audio_profile', person: 'teo' })).profile,
         profile,
       )
-      const legacy = { ...profile, autoplay: undefined, subtitleSize: 'small' }
+      const legacy = {
+        ...profile,
+        autoplay: undefined,
+        autoSkip: undefined,
+        subtitleSize: 'small',
+      }
       await person(c, {
         action: 'set_audio_profile',
         person: 'teo',

@@ -1128,11 +1128,23 @@ async function chooseSource(page: Page, name: string) {
 function playbackTracks(page: Page) {
   const video = page.getByLabel('Reprodução do filme')
   const switchSource = (name: string) => chooseSource(page, name)
-  async function addSubtitles() {
+  async function addSubtitles(keepOriginal = false) {
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
       .toBeGreaterThan(0)
-    await switchAudio('en')
+    // No preference saved: keep the original track and subtitle it.
+    if (keepOriginal) {
+      expect(
+        await video.evaluate(
+          (v: HTMLVideoElement) =>
+            (
+              v as HTMLVideoElement & {
+                audioTracks: ArrayLike<{ enabled: boolean }>
+              }
+            ).audioTracks[0]?.enabled,
+        ),
+      ).toBe(true)
+    } else await switchAudio('en')
     return video.evaluate(async (v: HTMLVideoElement) => {
       v.pause()
       const changed = new Promise<void>((resolve) =>
@@ -1200,7 +1212,7 @@ test('automatic subtitles follow audio across sources until manually enabled or 
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
   const { switchSource, switchAudio, addSubtitles } = playbackTracks(page)
-  expect(await addSubtitles()).toBe('showing')
+  expect(await addSubtitles(true)).toBe('showing')
   await verifyPlaybackPanels(page, info)
   await switchSource('Fonte 2')
   expect(await addSubtitles()).toBe('showing')
@@ -1717,11 +1729,39 @@ function playbackRequestsForNext(page: Page) {
   return requests
 }
 
+test('auto-skip jumps past the recap and intro without a tap', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/reproducao')
+  await page.getByLabel('Pular aberturas e resumos automaticamente').check()
+  await page.getByRole('button', { name: 'Salvar preferências' }).click()
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  for (const [inside, end] of [
+    [1, 8.5],
+    [12, 30],
+  ] as const) {
+    await video.evaluate(async (v: HTMLVideoElement, seconds) => {
+      v.muted = true
+      await v.play()
+      v.currentTime = seconds
+    }, inside)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThanOrEqual(end)
+  }
+})
+
 test('disabling autoplay leaves the next episode available manually', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.goto('/meu-gosto/audio')
+  await page.goto('/reproducao')
   await page
     .getByLabel('Reproduzir o próximo episódio automaticamente')
     .uncheck()
