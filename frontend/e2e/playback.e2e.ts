@@ -234,6 +234,14 @@ async function holdResolver(page: Page) {
   return answer
 }
 
+/** From here the page's clock moves only by runFor. The controls fade 3 s
+ * after the last activity, and on a busy runner the real seconds between two
+ * steps would otherwise fade them early. Pausing jumps 1 s ahead: the page's
+ * clock keeps running until the call lands, and it cannot go back. */
+async function holdClock(page: Page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+}
+
 test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
   page,
 }, info) => {
@@ -255,10 +263,7 @@ test('the player says the real step while loading, fades its controls after 3 s 
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
   await expect(step).toHaveCount(0)
-  // The controls fade 3 s after the last activity. From here the page's
-  // clock moves only by runFor: on a busy runner, the real seconds between
-  // two steps would otherwise fade them early.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1))
+  await holdClock(page)
   const row = page.getByRole('group', { name: 'Controles' })
   const tracks = row.getByRole('button', { name: 'Áudio e legendas' })
   await tracks.focus()
