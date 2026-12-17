@@ -54,6 +54,7 @@ import {
   Viewers,
   Ratings,
   PinPrompt,
+  ProfileAvatar,
 } from './access'
 import {
   afterViewing,
@@ -81,6 +82,7 @@ import {
 import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
 import { QualitySettings, SettingsMenu } from './settings-screens'
+import { avatarImage } from './avatars'
 
 const device: {
   origin: string
@@ -1115,6 +1117,7 @@ function Finder() {
             code={screen.code}
             personal={screen.personal}
             television={device.television}
+            origin={device.origin}
             send={client.administer}
             exit={leaveAdministration}
             signedOut={(login) => {
@@ -1139,6 +1142,7 @@ function Finder() {
             <Viewers
               unlock={client.unlock}
               television={device.television}
+              origin={device.origin}
               profiles={screen.profiles}
               last={screen.last}
               reveal={() => scroll.current?.scrollToEnd()}
@@ -1207,6 +1211,15 @@ function Finder() {
         return (
           <SettingsMenu
             name={screen.back?.chooser.name}
+            avatar={
+              screen.back && (
+                <ProfileAvatar
+                  profile={screen.back.chooser}
+                  size={72}
+                  origin={device.origin}
+                />
+              )
+            }
             profile={() => profileSettings(screen)}
             device={() =>
               setScreen({ kind: 'device', home: screen.home, menu: screen })
@@ -1588,6 +1601,11 @@ function Finder() {
                 {
                   name: screen.chooser.name,
                   icon: 'you',
+                  image: avatarImage(
+                    screen.chooser.avatar?.id,
+                    'png',
+                    device.origin,
+                  ),
                   go: () => settings(screen),
                 },
               ]}
@@ -1817,6 +1835,11 @@ function Finder() {
             {
               name: screen.chooser.name,
               icon: 'you',
+              image: avatarImage(
+                screen.chooser.avatar?.id,
+                'png',
+                device.origin,
+              ),
               go: () => settings(screen),
             },
           ]}

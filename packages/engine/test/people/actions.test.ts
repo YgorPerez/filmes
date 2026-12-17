@@ -75,6 +75,7 @@ import {
   previewLinkWeight,
   audioProfile,
   audioProfileSet,
+  avatarSet,
   DEFAULT_AUDIO_PROFILE,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
@@ -1426,6 +1427,32 @@ describe('taste', () => {
       subtitle_size: 'large',
       subtitle_style: 'yellow',
     })
+  })
+
+  test('Avatar: she chooses one under Perfil, it stays in her file, and null gives her initial back (#1951)', async () => {
+    const fixture = useFixture()
+    const chosen = await fixture.ok(
+      avatarSet({ person: 'iara', avatar: 'fox' }),
+    )
+    expect(chosen).toEqual({ person: 'iara', avatar: 'fox', new: true })
+    expect(frontmatter(fixture, 'iara').avatar).toBe('fox')
+    expect(await fixture.ok(audioProfile({ person: 'iara' }))).toMatchObject({
+      avatar: 'fox',
+    })
+    expect(
+      (await fixture.ok(avatarSet({ person: 'iara', avatar: 'fox' }))).new,
+    ).toBe(false)
+
+    await fixture.ok(avatarSet({ person: 'iara', avatar: null }))
+    expect(frontmatter(fixture, 'iara').avatar).toBeUndefined()
+    expect(
+      await fixture.ok(audioProfile({ person: 'iara' })),
+    ).not.toHaveProperty('avatar')
+
+    const odd = await fixture.run(
+      avatarSet({ person: 'iara', avatar: '../segredo' }),
+    )
+    expect(odd.exitCode).toBe(2)
   })
 
   test('Perfil de reprodução: saving the same profile writes nothing, and the default leaves the file clean', async () => {

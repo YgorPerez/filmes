@@ -187,6 +187,8 @@ export type AccountPage = {
   /** Her playback preferences and whether a PIN guards her profile (#1952). */
   playback: PlaybackPreferences
   pin: boolean
+  /** Her Avatar's id (#1951); absent while she keeps her initial. */
+  avatar?: string
   saved: boolean
 }
 

@@ -149,6 +149,8 @@ export interface Person {
   readonly profile: Profile
   readonly settings?: ChoiceSettings
   readonly audioProfile?: PlaybackProfile
+  /** The Avatar she chose from the gallery (#1951), by its id. */
+  readonly avatar?: string
   readonly birthYear?: number
   readonly swipeTutorial?: string
   /** Receipts and progress commit with her history (ADR 0014). */

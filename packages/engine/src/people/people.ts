@@ -602,6 +602,22 @@ const decodeSwipeTutorial = (
     : Effect.fail(invalid(`${file}: swipe_tutorial: ${pyReprValue(value)}`))
 }
 
+/** An Avatar's id: a file name of the gallery, maybe under one folder
+ * (`fox`, `anime/amber`). Which ids exist is the gallery's, not the engine's. */
+export const AVATAR_ID =
+  /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/
+
+const decodeAvatar = (
+  file: string,
+  value: YamlValue | undefined,
+): Effect.Effect<{ avatar?: string }, EngineError> => {
+  if (value === undefined || value === null) return Effect.succeed({})
+  const id = pyStrValue(value)
+  return AVATAR_ID.test(id)
+    ? Effect.succeed({ avatar: id })
+    : Effect.fail(invalid(`${file}: avatar: ${pyReprValue(value)}`))
+}
+
 /** Her `trakt_edits:` (#1745); nothing when she has none. */
 const decodeTraktEditsOf = (
   file: string,
@@ -665,6 +681,7 @@ const decodeParts = (
       ...(yield* decodeAudioProfile(file, frontmatter.get('audio_profile'))),
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
+      ...(yield* decodeAvatar(file, frontmatter.get('avatar'))),
       ...(yield* decodeTraktEditsOf(file, list('trakt_edits'))),
       ...decodePlayback(frontmatter),
       hiddenSessions: list('hidden_sessions').map(pyStrValue),
@@ -823,6 +840,7 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('birth_year', pyInt(person.birthYear))
   if (person.swipeTutorial !== undefined)
     front.set('swipe_tutorial', person.swipeTutorial)
+  if (person.avatar !== undefined) front.set('avatar', person.avatar)
   if (person.traktEdits !== undefined && person.traktEdits.length > 0)
     front.set('trakt_edits', encodeTraktEdits(person.traktEdits))
   if (person.hiddenSessions !== undefined && person.hiddenSessions.length > 0)

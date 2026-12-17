@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { Icon } from './icons'
 
 // A Presente's colour (DESIGN.md, Avatares; The One Color Per Person Rule): one per Pessoa by her slug
@@ -11,6 +11,9 @@ interface Person {
   readonly color: number
   readonly initial: string
   readonly name: string
+  /** The Avatar she chose from the gallery (#1951); without one, or with
+   * one the gallery no longer has, her initial. */
+  readonly id?: string
 }
 
 // One class list per person colour, written out so Tailwind finds them.
@@ -36,7 +39,8 @@ const colorOf = (person: Person, hollow: boolean) =>
 /** A Presente's initial in her colour, 24px; hollow when she has no Fato.
  * `named`: her name sits beside it, so one letter is enough, never the
  * two that tell Iara from Isa in a row of initials (#1298). `large`: the
- * 80px face on "Quem está assistindo?", her name under it (#1950). */
+ * 80px face on "Quem está assistindo?", her name under it (#1950). Her
+ * chosen Avatar takes the initial's place, ringed in her colour (#1951). */
 export function Avatar({
   person,
   hollow = false,
@@ -48,6 +52,26 @@ export function Avatar({
   named?: boolean
   large?: boolean
 }) {
+  // The id's file, without the gallery's list, which stays out of the entry
+  // chunk: an id the gallery no longer has is a 404, and her initial shows.
+  const [failed, setFailed] = useState(false)
+  if (person.id && !failed)
+    return (
+      <img
+        src={`/avatares/${person.id}.svg`}
+        alt=""
+        onError={() => setFailed(true)}
+        // An error before hydration fires no onError: read it on mount.
+        ref={(img) => {
+          if (img?.complete && !img.naturalWidth) setFailed(true)
+        }}
+        width={large ? 80 : 24}
+        height={large ? 80 : 24}
+        className={`shrink-0 rounded-round border-2 object-cover ${
+          large ? 'size-20' : 'size-6'
+        } ${colorOf(person, false)}`}
+      />
+    )
   return (
     <span
       className={`inline-flex shrink-0 items-center justify-center rounded-round border-2 font-display ${

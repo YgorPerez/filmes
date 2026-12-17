@@ -125,9 +125,11 @@ async function draw(
   svg: string,
   type: ImageType,
   fetchImage: FetchImage,
+  width?: number,
 ): Promise<Drawing> {
   await resvg()
   const renderer = new Resvg(svg, {
+    ...(width && { fitTo: { mode: 'width', value: width } }),
     font: {
       fontBuffers: fontBuffers(),
       loadSystemFonts: false,
@@ -179,12 +181,19 @@ export function drawCard(
     type,
     keep,
     fetchImage = fetchTmdbImage,
-  }: { type: ImageType; keep: boolean; fetchImage?: FetchImage },
+    width,
+  }: {
+    type: ImageType
+    keep: boolean
+    fetchImage?: FetchImage
+    /** Scales the drawing to this many pixels wide (an Avatar's PNG). */
+    width?: number
+  },
 ): Promise<Drawing> {
-  const key = `${type}:${createHash('sha256').update(svg).digest('base64url')}`
+  const key = `${type}:${width ?? ''}:${createHash('sha256').update(svg).digest('base64url')}`
   const found = kept.get(key) ?? drawing.get(key)
   if (found) return found
-  const drawn = draw(svg, type, fetchImage)
+  const drawn = draw(svg, type, fetchImage, width)
   drawing.set(key, drawn)
   drawn.then(
     (done) => {

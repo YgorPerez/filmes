@@ -11,9 +11,9 @@ import {
 
 export type Profile = {
   locked?: boolean
-  /** Her initial and colour, and the picture she chose once the gallery
-   * exists (#1951). */
-  avatar?: { initial: string; color?: number; image?: string | null }
+  /** Her initial and colour, and the gallery's Avatar she chose (#1951),
+   * by its id: `avatarImage` says where its picture is. */
+  avatar?: { initial: string; color?: number; id?: string }
   person: string
   name: string
   /** A child today (#1957): "Infantil" on the picker, and the badge

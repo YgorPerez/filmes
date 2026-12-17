@@ -4,20 +4,20 @@
     "cold:/entrar": {
       "requests": 4,
       "jsBytes": 0,
-      "cssBytes": 109475,
+      "cssBytes": 112747,
       "apiBytes": 0,
       "serverFns": 0
     },
     "cold:/": {
       "requests": 10,
-      "jsBytes": 648042,
-      "cssBytes": 109475,
+      "jsBytes": 667695,
+      "cssBytes": 112747,
       "apiBytes": 0,
       "serverFns": 0
     },
     "nav:/amigos": {
       "requests": 3,
-      "jsBytes": 146460,
+      "jsBytes": 148487,
       "cssBytes": 0,
       "apiBytes": 399,
       "serverFns": 1

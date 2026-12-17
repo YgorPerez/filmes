@@ -10,6 +10,9 @@ Cada termo traz, entre colchetes, o nome que ele tem no código, em inglês ([AD
 Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com ele.
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
+**Avatar** [avatar, `Avatar`]:
+A figura da galeria do Finder que uma Pessoa escolhe em Perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
+
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
 As preferências pessoais de reprodução automática do próximo episódio [`autoplay`], áudio e legendas de uma Pessoa para o Finder TV: idioma de áudio preferido e alternativo, idioma e regra de exibição das legendas, tamanho e estilo. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
 

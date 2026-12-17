@@ -1028,6 +1028,9 @@ export function moved(path: string, search: string): never {
 export const AUDIO_PROFILE_PATH = '/meu-gosto/audio'
 export const AUDIO_PROFILE_ACTION = `${AUDIO_PROFILE_PATH}/enviar`
 
+/** Her Avatar's form, on the same page (#1951). */
+export const AVATAR_ACTION = `${AUDIO_PROFILE_PATH}/avatar`
+
 export const audioProfilePathOf = (person?: string) =>
   person === undefined
     ? AUDIO_PROFILE_PATH

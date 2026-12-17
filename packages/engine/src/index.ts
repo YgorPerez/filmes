@@ -879,6 +879,8 @@ export {
   type PlaybackProfileSetInput,
   audioProfile,
   audioProfileSet,
+  type AvatarSetInput,
+  avatarSet,
   type ChoiceSettingsJson,
   type ChoiceSettingsInput,
   choiceSettings,

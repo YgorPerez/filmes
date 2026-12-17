@@ -3,6 +3,7 @@ import {
   accountLogin,
   audioProfile,
   audioProfileSet,
+  avatarSet,
   publicProfile,
   setProfilePin,
   setProfilePublic,
@@ -15,6 +16,7 @@ import {
   type Engine,
   type Outcome,
 } from '@filmes/engine'
+import { avatarOf } from '@filmes/finder/avatars'
 import type {
   householdsFromEngine,
   householdMembers,
@@ -415,6 +417,16 @@ const PROFILE_CHANGES: Readonly<
           owner: by.person,
         }),
       ),
+  // Her Avatar (#1951): an id the gallery lists, or null for her initial.
+  avatar: (by, { avatar }, { authorized, profile: approve }) =>
+    avatar === null || (typeof avatar === 'string' && avatarOf(avatar))
+      ? () =>
+          done(
+            authorized.run(approve(avatarSet({ ...by, avatar })), {
+              owner: by.person,
+            }),
+          )
+      : null,
   pin: (by, { pin }, { authorized, profile: approve }) =>
     pin === null || typeof pin === 'string'
       ? () =>
@@ -491,6 +503,9 @@ async function accountPage({
     showHistory: showHistory ?? true,
     playback: playback.output.profile,
     pin: playback.output.protected === true,
+    ...(playback.output.avatar !== undefined && {
+      avatar: playback.output.avatar,
+    }),
   }
 }
 
