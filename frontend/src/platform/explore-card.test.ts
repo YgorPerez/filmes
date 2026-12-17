@@ -166,7 +166,7 @@ describe('the card route', () => {
   })
 })
 
-describe('the preview', () => {
+describe('the preview’s words', () => {
   it('with no filter is "Explorar o Catálogo"', () => {
     expect(words({})).toEqual({
       title: 'Explorar o Catálogo',
@@ -200,7 +200,9 @@ describe('the preview', () => {
       subtitle: '1 série, dos mais votados',
     })
   })
+})
 
+describe('the preview’s description', () => {
   it('says the search, the other filters, what is out and the order', () => {
     expect(words({ q: 'farol' }, { total: 1 })).toEqual({
       title: 'Busca por “farol” no Finder',
@@ -233,7 +235,9 @@ describe('the preview', () => {
     // A filter the title does not name keeps the page's title.
     expect(words({ com: 'Q42' }).title).toBe('Explorar o Catálogo')
   })
+})
 
+describe('the preview’s card', () => {
   it('changes the card’s v with the filter', () => {
     const plain = vOf(imageOf({}))
     const horror = vOf(imageOf({ genero: 'Horror' }))
@@ -265,32 +269,32 @@ describe('the preview', () => {
   })
 })
 
-describe('a short list', () => {
-  /** The posters' rectangles of the card the preview draws. */
-  const drawn = (films: number, changes: Partial<GalleryFilm> = {}) => {
-    const { card } = explorePreview(
-      { q: 'farol' },
-      page({
-        films: Array.from({ length: films }, (_, i) => ({
-          ...film(i + 1),
-          ...changes,
-        })),
-        total: films,
-      }),
-    )
-    const svg = cardSvg(MosaicLinkCard, card.shows)
-    return {
-      films: card.shows.films.length,
-      posters: [...svg.matchAll(/<rect [^>]*rx="6"[^>]*>/g)].map((rect) => {
-        const [, x, y, w, h] =
-          /x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(
-            rect[0],
-          ) ?? []
-        return { x: Number(x), y: Number(y), w: Number(w), h: Number(h) }
-      }),
-    }
+/** The posters' rectangles of the card the preview draws. */
+const drawn = (films: number, changes: Partial<GalleryFilm> = {}) => {
+  const { card } = explorePreview(
+    { q: 'farol' },
+    page({
+      films: Array.from({ length: films }, (_, i) => ({
+        ...film(i + 1),
+        ...changes,
+      })),
+      total: films,
+    }),
+  )
+  const svg = cardSvg(MosaicLinkCard, card.shows)
+  return {
+    films: card.shows.films.length,
+    posters: [...svg.matchAll(/<rect [^>]*rx="6"[^>]*>/g)].map((rect) => {
+      const [, x, y, w, h] =
+        /x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(
+          rect[0],
+        ) ?? []
+      return { x: Number(x), y: Number(y), w: Number(w), h: Number(h) }
+    }),
   }
+}
 
+describe('a short list', () => {
   it('draws one, three or four of five films in an even grid, inside the card', () => {
     for (const [films, shown] of [
       [1, 1],
