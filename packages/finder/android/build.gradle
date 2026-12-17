@@ -11,7 +11,12 @@ android {
     // Robolectric's native graphics parses vector path data with the C
     // library's strtod, which reads the process locale: under pt_BR it stops
     // at the decimal point, and inflating a ProgressBar fails. CI runs in C.
-    testOptions.unitTests.all { environment 'LC_ALL', 'C.UTF-8' }
+    // Robolectric fetches android-all itself; send it to the same mirror as settings.gradle.
+    testOptions.unitTests.all {
+        environment 'LC_ALL', 'C.UTF-8'
+        systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
+        systemProperty 'robolectric.dependency.repo.id', 'central-mirror'
+    }
     defaultConfig {
         applicationId 'cloud.temestudo.finder'
         minSdk 24
