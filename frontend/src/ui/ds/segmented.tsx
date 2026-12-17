@@ -185,9 +185,13 @@ export function TabBar({
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-raised pb-safe-bottom font-ui min-[900px]:sticky min-[900px]:top-0 min-[900px]:bottom-auto min-[900px]:border-t-0 min-[900px]:border-b min-[900px]:pb-0"
     >
       <div className="mx-auto flex max-w-[1040px] min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4">
-        <span className="hidden pr-6 text-fg min-[900px]:block">
+        <AppLink
+          href="/"
+          aria-label="Finder, início"
+          className="mr-6 hidden min-h-11 items-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink min-[900px]:inline-flex"
+        >
           <Logo height={24} />
-        </span>
+        </AppLink>
         <ul className="grid flex-1 grid-cols-4 min-[900px]:flex min-[900px]:flex-none min-[900px]:gap-1">
           {TABS.map((tab) => {
             const here = tab.id === current
