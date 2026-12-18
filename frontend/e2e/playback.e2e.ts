@@ -461,7 +461,13 @@ async function pauseScreen(
   await page.clock.runFor(1600)
   await expect(watching).toBeVisible()
   await expect(watching.getByText('O Farol de Areia')).toBeVisible()
-  await expect(watching.getByText('Helena Prado')).toBeVisible()
+  await expect(
+    watching.getByText('Helena Prado', { exact: true }),
+  ).toBeVisible()
+  // Her strongest Evidência, in the ficha's words (#2052).
+  await expect(
+    watching.getByText(/^dirigido por Helena Prado, como \d+ filmes/),
+  ).toBeVisible()
   await expect(watching.getByRole('img', { name: /livre/i })).toBeVisible()
   const cover = (await watching.boundingBox())!
   expect(cover.width).toBeLessThan(box.width * 0.75)
@@ -682,6 +688,97 @@ test('the bar puts the title in the middle and Opções opens a menu whose rows 
   await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeChecked()
 })
 
+/** The color of the screen at one point, as the eye sees it. */
+async function pixelAt(page: Page, x: number, y: number) {
+  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: 1 }
+  const png = await page.screenshot({ clip })
+  return page.evaluate(async (data) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + data
+    await image.decode()
+    const canvas = new OffscreenCanvas(1, 1)
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3)
+  }, png.toString('base64'))
+}
+
+/** WCAG's contrast of white over a color. */
+function contrastWithWhite(rgb: number[]) {
+  const [r, g, b] = rgb.map((channel) => {
+    const c = channel / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 1.05 / (0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05)
+}
+
+/** While the film plays, the page around the frame is dark; paused, it is
+ * lit again (#2052). */
+async function expectLightsDown(page: Page, video: Locator) {
+  const box = (await video.boundingBox())!
+  const around = () => pixelAt(page, 4, box.y + box.height / 2)
+  await expect.poll(async () => Math.max(...(await around()))).toBeLessThan(80)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await expect
+    .poll(async () => Math.min(...(await around())))
+    .toBeGreaterThan(200)
+}
+
+/** Over a white picture, the controls sit on dark bands at the top and the
+ * foot, with the middle clear: Voltar, Tela cheia and the time keep WCAG's
+ * 3:1 for an icon (4.5:1 for the time) (#2052). The progress is in the
+ * aisle light, not the velvet. */
+async function expectBands(page: Page, frame: Locator, video: Locator) {
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = v.duration / 2
+    v.style.filter = 'brightness(0) invert(1)'
+  })
+  const box = (await frame.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const back = frame.getByRole('button', { name: 'Voltar' })
+  await expect(back).toBeVisible()
+  const corner = async (control: Locator) => {
+    const at = (await control.boundingBox())!
+    return pixelAt(page, at.x + 2, at.y + 2)
+  }
+  const time = (await frame
+    .getByText(/^\d+:\d\d$/)
+    .first()
+    .boundingBox())!
+  await expect
+    .poll(async () => contrastWithWhite(await corner(back)))
+    .toBeGreaterThanOrEqual(3)
+  const fullscreen = frame.getByRole('button', { name: 'Tela cheia' })
+  expect(contrastWithWhite(await corner(fullscreen))).toBeGreaterThanOrEqual(3)
+  const beside = await pixelAt(page, time.x - 4, time.y + time.height / 2)
+  expect(contrastWithWhite(beside)).toBeGreaterThanOrEqual(4.5)
+  const middle = await pixelAt(page, box.x + 8, box.y + box.height / 2)
+  expect(Math.min(...middle)).toBeGreaterThan(240)
+  // Half played: the fill runs past a third of the frame.
+  const row = time.y + time.height / 2
+  const fill = await pixelAt(page, box.x + box.width / 3, row)
+  expect(fill).toEqual([255, 181, 71])
+}
+
+test('while the film plays the page goes dark, and the controls keep their contrast over a white picture', async ({
+  page,
+}, info) => {
+  await page.clock.install()
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await holdClock(page)
+  await snap(page, info, 'lights-down', undefined)
+  await expectLightsDown(page, video)
+  const frame = video.locator('..')
+  await expectBands(page, frame, video)
+  await snap(page, info, 'bands-white', frame)
+})
+
 /** The whole player shows as it starts, clear of the app's bar at the
  * screen's foot (`foot` px, the phone's tabs) (#2052). */
 async function expectInView(page: Page, frame: Locator, foot: number) {
@@ -823,6 +920,56 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
     .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
     .toBe(true)
   await expectSidePanel(page, info, frame)
+})
+
+const inFullscreen = (page: Page) =>
+  page.evaluate(() => Boolean(document.fullscreenElement))
+
+test('on a phone held upright a pause leaves only the controls, and turning it sideways while the film plays goes fullscreen and back @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'The phone’s layout')
+  await page.clock.install()
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await holdClock(page)
+  const watching = page.getByRole('region', { name: 'Você está assistindo' })
+  const row = page.getByRole('group', { name: 'Controles' })
+
+  // Upright, inline: a pause shows the controls and never the pause screen.
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await expect(row).toBeVisible()
+  await expect(
+    video.locator('..').getByRole('button', { name: 'Voltar' }),
+  ).toBeVisible()
+  await page.clock.runFor(6000)
+  await expect(watching).toHaveCount(0)
+  await snap(page, info, 'paused-upright', undefined)
+
+  // Sideways while it plays: fullscreen, where a pause shows the screen.
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await page.clock.runFor(6000)
+  await expect(watching).toBeVisible()
+  await snap(page, info, 'paused-sideways', undefined)
+
+  // Upright again: out of fullscreen.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => inFullscreen(page)).toBe(false)
+
+  // Paused, turning it does not go fullscreen.
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.clock.runFor(1000)
+  expect(await inFullscreen(page)).toBe(false)
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({

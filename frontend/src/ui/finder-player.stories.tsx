@@ -307,6 +307,7 @@ export const Paused: StoryObj<typeof meta> = {
       genres={['Drama', 'Mistério']}
       score={{ predicted: true, text: '7,9' }}
       synopsis="Na cidade pequena, a chegada de uma família muda o verão de todos: a casa do farol, fechada há vinte anos, acende de novo, e cada vizinho guarda uma razão para não querer saber por quê."
+      evidence="dirigido por Helena Prado, como 3 filmes a que deu nota alta: A Cidade de Pedra (2010)"
       directors={[{ name: 'Helena Prado' }]}
       cast={[
         { name: 'Marta Lins' },

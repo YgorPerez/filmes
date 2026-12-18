@@ -2391,8 +2391,24 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
-/** What the player tells about the film: its facts, and her Nota or else
- * her Nota prevista for the pause screen (#2050). */
+type ViewerLine = FilmPageViewer['lines'][number]
+
+/** Weak, moderate, strong: the higher, the stronger. */
+const rank = (line: ViewerLine) =>
+  ['weak', 'moderate', 'strong'].indexOf(line.strength)
+
+/** Her strongest Evidência for the film, the first of the ficha's lines of
+ * that Força (#2052); none that weighs against it. */
+function strongestLine({ lines }: FilmPageViewer) {
+  let best: ViewerLine | undefined
+  for (const line of lines)
+    if (!line.against && (!best || rank(line) > rank(best))) best = line
+  return best?.text ?? null
+}
+
+/** What the player tells about the film: its facts, her Nota or else her
+ * Nota prevista (#2050) and her strongest Evidência (#2052) for the pause
+ * screen. */
 function playerDetails(
   page: FilmPage,
   viewer: NonNullable<FilmPage['viewer']>,
@@ -2407,6 +2423,7 @@ function playerDetails(
     backdrop,
     ageRating: ageRating ?? convertedRating?.rating,
     score,
+    evidence: strongestLine(viewer),
   }
 }
 

@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import {
@@ -732,7 +733,25 @@ function useRest(paused: boolean, idle: boolean) {
   return paused && idle && rested
 }
 
-/** A paused film that sat still: what is playing, over the frame. */
+/** Whether the media query matches, kept up to date. */
+function useMatch(query: string) {
+  return useSyncExternalStore(
+    (changed) => {
+      const list = matchMedia(query)
+      list.addEventListener('change', changed)
+      return () => list.removeEventListener('change', changed)
+    },
+    () => matchMedia(query).matches,
+    () => false,
+  )
+}
+
+/** A phone held upright. */
+const UPRIGHT = '(pointer: coarse) and (orientation: portrait)'
+
+/** A paused film that sat still: what is playing, over the frame. Not on
+ * a phone held upright outside fullscreen, where the page around already
+ * says it: there a pause leaves only the controls (#2052). */
 function Pause({
   idle,
   details,
@@ -741,8 +760,10 @@ function Pause({
   const paused = useMediaStore(
     (s) => s.paused && s.started && !s.ended && !s.seeking,
   )
+  const inline = useMediaStore((s) => !s.isFullscreen)
+  const upright = useMatch(UPRIGHT)
   const rested = useRest(paused, idle)
-  if (!rested || !details) return null
+  if (!rested || !details || (inline && upright)) return null
   return (
     <PauseScreen
       title={details.title}
@@ -754,6 +775,7 @@ function Pause({
       synopsis={details.synopsis}
       directors={details.directors}
       cast={details.cast}
+      evidence={details.evidence}
     />
   )
 }
@@ -870,9 +892,9 @@ function Progress({ src }: { src?: string }) {
       <TimeSlider.Root className="group relative flex h-6 flex-1 cursor-pointer items-center">
         <TimeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30 transition-[height] group-hover:h-1.5">
           <TimeSlider.Buffer className="absolute inset-y-0 left-0 w-(--media-slider-buffer) rounded-full bg-fg/40" />
-          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-brand" />
+          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark" />
         </TimeSlider.Track>
-        <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-brand transition-transform group-hover:scale-100 focus-visible:scale-100" />
+        <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 focus-visible:scale-100" />
         <SeekPreview src={src} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
@@ -1136,6 +1158,36 @@ function dpad(event: KeyboardEvent) {
   next.focus()
 }
 
+/** On a phone, turning it sideways while the film plays puts it in
+ * fullscreen, and turning it upright again leaves it, as a streaming app
+ * does (#2052). */
+function useTurnToFullscreen() {
+  const store = useMediaStore()
+  const playing = useMediaStore((s) => s.started && !s.paused)
+  const latest = useRef(playing)
+  useEffect(() => {
+    latest.current = playing
+  }, [playing])
+  useEffect(() => {
+    const sideways = matchMedia(
+      '(pointer: coarse) and (orientation: landscape)',
+    )
+    const turned = () => {
+      // A browser may refuse fullscreen without a tap: the film plays on.
+      if (sideways.matches && latest.current)
+        store.requestFullscreen().catch(() => undefined)
+      else if (
+        !sideways.matches &&
+        store.isFullscreen &&
+        matchMedia(UPRIGHT).matches
+      )
+        store.exitFullscreen().catch(() => undefined)
+    }
+    sideways.addEventListener('change', turned)
+    return () => sideways.removeEventListener('change', turned)
+  }, [store])
+}
+
 /** The controls over the picture: back and title on top, play in the middle,
  * the progress and a row of named buttons at the bottom. */
 function Chrome({
@@ -1154,6 +1206,7 @@ function Chrome({
     src?: string
   }) {
   const idle = useFade(frame, panel)
+  useTurnToFullscreen()
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   const keys = useCallback((element: HTMLElement | null) => {
@@ -1165,7 +1218,8 @@ function Chrome({
       {!panel && <Pause idle={idle} details={details} episode={episode} />}
       <Controls.Backdrop
         data-idle={idle || undefined}
-        className={'pointer-events-none absolute inset-0 bg-scrim/50 ' + fade}
+        data-controls-bands
+        className={'pointer-events-none absolute inset-0 ' + fade}
       />
       <Controls.Content
         ref={keys}
@@ -1343,6 +1397,30 @@ function useVideo(player: PlayerControls, source: Source) {
   return { video, ref }
 }
 
+/** True while the film plays: the page around the frame goes dark, as a
+ * room's lights do (`data-dim`, finder-player.css), and a pause or leaving
+ * the film brings it back (#2052). */
+function usePlaying(video: HTMLVideoElement | null) {
+  const subscribe = useCallback(
+    (changed: () => void) => watchPlaying(video, changed),
+    [video],
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => Boolean(video && !video.paused && !video.ended),
+    () => false,
+  )
+}
+
+/** The media events behind usePlaying; returns their cleanup. */
+function watchPlaying(video: HTMLVideoElement | null, changed: () => void) {
+  const events = ['play', 'pause', 'ended', 'emptied']
+  for (const name of events) video?.addEventListener(name, changed)
+  return () => {
+    for (const name of events) video?.removeEventListener(name, changed)
+  }
+}
+
 /** The loading step until the first frame; after it, a stall is the
  * buffering spinner's. */
 function useLoading(video: HTMLVideoElement | null) {
@@ -1435,6 +1513,7 @@ function Skin(props: Props) {
   const styled = useStyledChoice(video, source, props.profile)
   const look = useLook(props)
   const step = useLoading(video)
+  const playing = usePlaying(video)
   useEffect(() => reveal(frame), [frame])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
@@ -1442,6 +1521,7 @@ function Skin(props: Props) {
         <Container
           ref={setFrame}
           data-player
+          data-dim={playing || undefined}
           data-theme="dark"
           className={frameClass}
         >

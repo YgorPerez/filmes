@@ -447,6 +447,9 @@ export type FilmPlayerProps = {
     cast?: readonly { name: string }[]
     /** Her Nota, else her Nota prevista, as "8". */
     score?: { predicted: boolean; text: string } | null
+    /** Her strongest Evidência for the film, as the ficha words it: the
+     * pause screen's one line under the synopsis (#2052). */
+    evidence?: string | null
   }
   advance?: (id: string) => void
   shared?: {

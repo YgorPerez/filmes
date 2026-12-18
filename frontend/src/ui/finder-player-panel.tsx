@@ -13,6 +13,7 @@ import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
 import { ratingText } from './ds/nota'
 import { AgeRating } from './film-details'
+import { EvidenceText } from './ds/film-header'
 import './finder-player.css'
 
 // The player's side panel (#1939, map #1932): what a button of the bottom row opens (#1972), in one column at the right
@@ -361,6 +362,7 @@ export function PauseScreen({
   synopsis,
   directors = [],
   cast = [],
+  evidence,
 }: {
   title: string
   episode?: string
@@ -373,13 +375,16 @@ export function PauseScreen({
   synopsis?: string | null
   directors?: readonly { name: string }[]
   cast?: readonly { name: string }[]
+  /** Her strongest Evidência for the film (#2052). */
+  evidence?: string | null
 }) {
   const heading = useId()
   const line = facts.filter(Boolean).join(' · ')
   return (
     <section
       aria-labelledby={heading}
-      className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-full flex-col justify-center bg-linear-to-r from-canvas/90 via-canvas/60 via-55% to-transparent p-4 pr-16 text-fg transition-opacity duration-700 starting:opacity-0 @lg:w-2/3 @lg:p-12 @lg:pr-24"
+      data-pause-screen
+      className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-full flex-col justify-center p-4 pr-16 text-fg transition-opacity duration-700 starting:opacity-0 @lg:w-2/3 @lg:p-12 @lg:pr-24"
     >
       <div className="flex max-w-[36rem] flex-col gap-1 @lg:gap-2">
         <p id={heading} className="text-caption text-fg-2">
@@ -399,7 +404,12 @@ export function PauseScreen({
           <p className="text-body-m text-fg-2">{genres.join(', ')}</p>
         )}
         {score && <PauseScore {...score} />}
-        <PauseAbout synopsis={synopsis} directors={directors} cast={cast} />
+        <PauseAbout
+          synopsis={synopsis}
+          evidence={evidence}
+          directors={directors}
+          cast={cast}
+        />
       </div>
     </section>
   )
@@ -420,13 +430,16 @@ function PauseScore({ predicted, text }: { predicted: boolean; text: string }) {
 const names = (people: readonly { name: string }[]) =>
   people.map((p) => p.name).join(', ')
 
-/** The pause screen's synopsis and credits, left out on a small frame. */
+/** The pause screen's synopsis, her strongest Evidência under it (#2052)
+ * and the credits; on a small frame, only the Evidência. */
 function PauseAbout({
   synopsis,
+  evidence,
   directors,
   cast,
 }: {
   synopsis?: string | null
+  evidence?: string | null
   directors: readonly { name: string }[]
   cast: readonly { name: string }[]
 }) {
@@ -435,6 +448,11 @@ function PauseAbout({
       {synopsis && (
         <p className="mt-1 hidden text-body-m text-fg-2 @md:line-clamp-3">
           {synopsis}
+        </p>
+      )}
+      {evidence && (
+        <p className="line-clamp-2 text-body-m">
+          <EvidenceText text={evidence} />
         </p>
       )}
       {directors.length > 0 && (
