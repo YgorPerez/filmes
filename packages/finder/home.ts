@@ -2,7 +2,7 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
-import { clockText } from './live.ts'
+import { clockText } from './clock.ts'
 
 export type HomeFilm = {
   id: string
