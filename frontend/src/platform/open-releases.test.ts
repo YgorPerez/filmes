@@ -14,7 +14,7 @@ import {
   appReleases,
   appVisitorReleases,
   type ReleasesPage,
-} from './operations'
+} from './open-releases'
 
 // The Lançamentos for a visitor (#2062, map #2059): Nos cinemas and Chegando by popularity or by date, with no Nota
 // prevista and nothing of a Pessoa; a Dono's page as before. Through the engine over the fixture and its TMDB

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { ReleasesSearch } from '#/content/paths'
 import { Route as ReleasesCard } from '#/routes/cartao/lancamentos[.]jpg'
 import { releasesPath, releasesPreview } from './releases-card'
-import type { ReleasesPage } from './operations'
+import type { ReleasesPage } from './open-releases'
 import { previewTags } from './title-card'
 import { defaultCardResponse } from './card-image'
 
@@ -15,7 +15,7 @@ const visitor = vi.hoisted(() => ({
   page: null as unknown,
 }))
 
-vi.mock('./operations', async (original) => ({
+vi.mock('./open-releases', async (original) => ({
   ...(await original<object>()),
   appVisitorReleases: (search: unknown) => {
     visitor.asked.push(search)

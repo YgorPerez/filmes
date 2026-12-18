@@ -5,7 +5,7 @@ import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import * as engines from './engine'
 import { appHomeShelves } from './sessions'
 import { logEngineError } from './engine'
-import { appVisitorHome } from './operations'
+import { appVisitorHome } from './visitor-home'
 import { visitorHome } from './visitor-home'
 
 // Hoje for a visitor (#2063): Nos cinemas and the Catálogo's most voted films by genre, nothing of a Pessoa; a Dono's

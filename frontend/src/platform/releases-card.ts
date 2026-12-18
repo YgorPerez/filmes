@@ -7,7 +7,7 @@ import {
 } from '#/content/paths'
 import { listed } from '#/ui/dates'
 import { mosaicPreview, type MosaicPreview } from './mosaic-card'
-import { appVisitorReleases, type ReleasesPage } from './operations'
+import { appVisitorReleases, type ReleasesPage } from './open-releases'
 
 // The Lançamentos' link preview (#2065, map #2059): a shared `/lancamentos` link shows the first posters of Nos
 // cinemas under "Nos cinemas agora", read as a visitor reads the page (`appVisitorReleases`, kept 10 minutes), with

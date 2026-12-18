@@ -252,7 +252,7 @@ export const readReleases = createServerFn({ method: 'GET' })
   )
   .handler(async ({ context, data }) => {
     const { appReleases, appVisitorReleases } =
-      await import('#/platform/operations')
+      await import('#/platform/open-releases')
     return context.owner
       ? appReleases(context.owner.person, data)
       : appVisitorReleases(data)
