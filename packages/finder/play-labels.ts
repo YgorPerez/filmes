@@ -101,3 +101,11 @@ export function switchNotice(change: Switch) {
         : 'Legenda: ' + change.label
   }
 }
+
+/** An episode's play button (#2103): one press plays it, on the web, the phone
+ * and the TV, and each says it the same way. */
+export function episodePlayLabel(episode: { code: string; title?: string }) {
+  return ['Reproduzir ' + episode.code, episode.title]
+    .filter(Boolean)
+    .join(' · ')
+}

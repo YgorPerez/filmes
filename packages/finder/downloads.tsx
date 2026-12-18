@@ -13,16 +13,23 @@ function Action({
   title,
   run,
   selected,
+  short,
 }: {
   title: string
   run: () => void
   selected?: boolean
+  /** The word on the button when `title` stays only for the screen reader. */
+  short?: string
 }) {
   return (
-    <Choice selected={selected} onPress={run}>
+    <Choice
+      selected={selected}
+      onPress={run}
+      accessibilityLabel={short && title}
+    >
       <Text style={label}>
         {selected && '✓ '}
-        {title}
+        {short ?? title}
       </Text>
     </Choice>
   )
@@ -106,18 +113,31 @@ export function Library({
   )
 }
 
+/** `short`: a compact button beside an episode's row (#2103); its options
+ * then take a line of their own under the row. */
 export function EpisodeDownload({
   title,
   save,
+  short,
 }: {
   title: string
   save: (quality: number, cellular: boolean) => Promise<void>
+  short?: string
 }) {
   const [expanded, toggle] = useState(false)
   return (
     <>
-      <Action title={title} selected={expanded} run={() => toggle(!expanded)} />
-      {expanded && <DownloadOptions save={save} />}
+      <Action
+        title={title}
+        short={short}
+        selected={expanded}
+        run={() => toggle(!expanded)}
+      />
+      {expanded && (
+        <View style={{ width: '100%', gap: 8 }}>
+          <DownloadOptions save={save} />
+        </View>
+      )}
     </>
   )
 }

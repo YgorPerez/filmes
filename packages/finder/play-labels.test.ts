@@ -9,7 +9,12 @@ import {
   spokenLabel,
   type SourceDetail,
 } from './source-details.ts'
-import { audioTrackLabel, switchNotice, type Switch } from './play-labels.ts'
+import {
+  audioTrackLabel,
+  episodePlayLabel,
+  switchNotice,
+  type Switch,
+} from './play-labels.ts'
 
 // The examples the Android port reads too (PlayLabelsTest.kt): one wording
 // for both players (#2097).
@@ -54,4 +59,12 @@ void test('an audio track says its number, language, channels and codec', () => 
 void test('a switch is told in a short notice', () => {
   for (const { change, notice } of golden.notices)
     assert.equal(switchNotice(change), notice)
+})
+
+void test('an episode row says what one press does, on every host', () => {
+  assert.equal(episodePlayLabel({ code: 'T1E2' }), 'Reproduzir T1E2')
+  assert.equal(
+    episodePlayLabel({ code: 'T1E2', title: 'Chegada' }),
+    'Reproduzir T1E2 · Chegada',
+  )
 })
