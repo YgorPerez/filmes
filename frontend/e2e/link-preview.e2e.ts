@@ -312,3 +312,109 @@ test('a bot sees the card of a public watch, and the default card of a "só eu" 
   expect(fallback.get('og:image')).toMatch(/\/cartao\/finder\.jpg\?v=/)
   expect(fallback.get('og:title')).toBeUndefined()
 })
+
+// A page behind login (#2058): a person with no session is sent to `/entrar`; a link-preview bot reads the site's
+// default card instead, kept out of the index.
+test('a bot sees the default card on a private page, and a person is sent to log in', async ({
+  request,
+  baseURL,
+}) => {
+  const page = await request.get('/sessoes', {
+    headers: BOT,
+    maxRedirects: 0,
+  })
+  expect(page.status()).toBe(200)
+  expect(page.headers()['cache-control']).toBe('private, no-store')
+  const meta = metaOf(await page.text())
+  expect(meta.get('og:title')).toBe('Finder')
+  expect(meta.get('description')).toMatch(/^O Finder escolhe/)
+  expect(meta.get('og:url')).toBe(`${baseURL}/sessoes`)
+  expect(meta.get('robots')).toBe('noindex')
+  expect(meta.get('og:image')).toMatch(
+    new RegExp(`^${baseURL}/cartao/finder\\.jpg\\?v=\\w+$`),
+  )
+
+  const person = await request.get('/sessoes', {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0 Safari/537.36',
+    },
+    maxRedirects: 0,
+  })
+  expect(person.status()).toBe(307)
+  expect(new URL(person.headers().location ?? '', baseURL).pathname).toBe(
+    '/entrar',
+  )
+})
+
+// Explorar (#2064, map #2059): its own card, the first posters of the page as a visitor reads it, and words that
+// follow the filters; another filter is another card.
+test("a bot sees Explorar's card, which follows its filters", async ({
+  request,
+  baseURL,
+}) => {
+  const images: string[] = []
+  for (const [path, title] of [
+    ['/explorar', 'Explorar o Catálogo'],
+    ['/explorar?genero=Horror', 'Terror no Finder'],
+  ] as const) {
+    const page = await request.get(path, { headers: BOT })
+    expect(page.status()).toBe(200)
+    const meta = metaOf(await page.text())
+    expect(meta.get('robots')).toBeUndefined()
+    expect(meta.get('og:title')).toBe(title)
+    expect(meta.get('og:description')).toBeTruthy()
+    expect(meta.get('og:url')).toBe(`${baseURL}${path}`)
+    expect(meta.get('og:image:type')).toBe('image/jpeg')
+    expect(meta.get('og:image:alt')).toBe(
+      `${title}: ${meta.get('og:description')}`,
+    )
+    const image = meta.get('og:image') ?? ''
+    expect(image.startsWith(`${baseURL}/cartao/explorar.jpg?`)).toBe(true)
+    expect(image).toMatch(/[?&]v=\w+$/)
+    images.push(image)
+
+    const card = await request.get(image)
+    expect(card.status()).toBe(200)
+    expect(card.headers()['content-type']).toBe('image/jpeg')
+    expect(card.headers()['cache-control']).toMatch(/^public, max-age=\d+$/)
+    expect(jpegSize(await card.body())).toEqual({ width: 1200, height: 630 })
+  }
+  const [plain, horror] = images.map((image) => new URL(image))
+  expect(horror?.searchParams.get('genero')).toBe('Horror')
+  expect(horror?.searchParams.get('v')).not.toBe(plain?.searchParams.get('v'))
+})
+
+// The Lançamentos (#2065, map #2059): their own card, "Nos cinemas agora" over the first posters in cinemas, read as
+// a visitor reads the page.
+test("a bot sees the Lançamentos' card of what is in cinemas", async ({
+  request,
+  baseURL,
+}) => {
+  const page = await request.get('/lancamentos', { headers: BOT })
+  expect(page.status()).toBe(200)
+  const meta = metaOf(await page.text())
+  expect(meta.get('robots')).toBeUndefined()
+  expect(meta.get('og:title')).toBe('Nos cinemas agora')
+  expect(meta.get('og:description')).toBeTruthy()
+  expect(meta.get('og:url')).toBe(`${baseURL}/lancamentos`)
+  expect(meta.get('og:image:type')).toBe('image/jpeg')
+  expect(meta.get('og:image:alt')).toBe(
+    `Nos cinemas agora: ${meta.get('og:description')}`,
+  )
+  const image = meta.get('og:image') ?? ''
+  expect(image).toMatch(
+    new RegExp(`^${baseURL}/cartao/lancamentos\\.jpg\\?v=\\w+$`),
+  )
+
+  const card = await request.get(image)
+  expect(card.status()).toBe(200)
+  expect(card.headers()['content-type']).toBe('image/jpeg')
+  // A day at its v once every poster came; the e2e has no TMDB, so a minute.
+  expect(card.headers()['cache-control']).toMatch(/^public, max-age=\d+$/)
+  const jpeg = await card.body()
+  expect(jpegSize(jpeg)).toEqual({ width: 1200, height: 630 })
+  // The posters, not the default card.
+  const fallback = await request.get('/cartao/finder.jpg')
+  expect(jpeg.equals(await fallback.body())).toBe(false)
+})

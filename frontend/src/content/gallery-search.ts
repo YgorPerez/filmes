@@ -9,6 +9,7 @@ import {
   galleryHref,
   offersOf,
   sideOf,
+  GALLERY_SORTS,
 } from '@filmes/finder/filter-query'
 export {
   type GallerySearch,
@@ -892,12 +893,47 @@ const OFFER_TYPE: Readonly<Record<GalleryOffer, OfferType>> = {
   compra: 'buy',
 }
 
+// Explorar for a visitor (#2061, map #2059): the Catálogo's filters only. What reads a Pessoa (Já vi, Na minha lista,
+// a Lista, the Nota prevista order) and what asks TMDB of each film (Onde assistir and its offers) are dropped, so the
+// read is the same for every visitor and nothing of a Pessoa goes in. Client-safe.
+
+/** The orders a visitor has: all but the Nota prevista. */
+export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
+
+/** Whether the query asks for what a visitor has not: a Pessoa's marks,
+ * Lista, Serviços or Nota prevista (`visitorSearch` drops them). */
+export const asksForAPessoa = (search: GallerySearch): boolean =>
+  search.visto !== undefined ||
+  search.lista !== undefined ||
+  search.lista_id !== undefined ||
+  search.oferta !== undefined ||
+  search.servico !== undefined ||
+  search['sem-servico'] !== undefined ||
+  search.ordem === 'prevista'
+
+/** The query as a visitor reads it: what reads a Pessoa or TMDB dropped. */
+export function visitorSearch(search: GallerySearch): GallerySearch {
+  const {
+    visto: _seen,
+    lista: _watchlist,
+    lista_id: _list,
+    oferta: _offer,
+    servico: _service,
+    'sem-servico': _noService,
+    ordem,
+    ...rest
+  } = search
+  return ordem === undefined || ordem === 'prevista' ? rest : { ...rest, ordem }
+}
+
 /** `browseCatalog`'s request for the query, about the Pessoa `person`
- * (whoever looks), with no page: the platform walks the pages. */
+ * (whoever looks; null for a visitor, who gets `visitorSearch`), with no
+ * page: the platform walks the pages. */
 export function browseRequestOf(
-  search: GallerySearch,
-  person: string,
+  asked: GallerySearch,
+  person: string | null,
 ): BrowseRequest {
+  const search = person === null ? visitorSearch(asked) : asked
   const state = galleryListState(search)
   const lists = listFiltersOf(state)
   return {
@@ -923,9 +959,8 @@ export function browseRequestOf(
     }),
     ...((search.visto !== undefined ||
       search.lista !== undefined ||
-      search.ordem === 'prevista') && {
-      person,
-    }),
+      search.ordem === 'prevista') &&
+      person !== null && { person }),
     ...(search.visto !== undefined && {
       seen: search.visto === 'sim' ? 'seen' : 'unseen',
     }),

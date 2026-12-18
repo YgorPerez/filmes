@@ -171,7 +171,10 @@ import {
   type WatchlistAnswer,
   type WatchlistRefusal,
   type WatchlistRequest,
+  galleryHref,
+  visitorSearch,
 } from '#/content/gallery-search'
+import { spoiledOnFailure, visitorCache } from './open-page'
 import { MY_TASTE, personPath, RATINGS_PATH, movedPart } from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
@@ -426,18 +429,26 @@ function knownMoods(
   return withListState(search, { ...state, moods })
 }
 
+/** A visitor's progress in the films: none. */
+const NO_FRACTIONS: Readonly<Record<string, number>> = {}
+
+/** The engine's run options for whoever looks: none for a visitor. */
+const lookerOf = (person: string | null) =>
+  person === null ? {} : { owner: person }
+
 /** The filters' choices as the first page gives them: the engine's, the
- * tags the sheet offers and the row of service logos (#1177). */
+ * tags the sheet offers and the row of service logos (#1177); a visitor
+ * (`person` null) has no row, which reads her Casas. */
 export async function firstPageOptions(
   engine: Engine,
-  person: string,
+  person: string | null,
   options: BrowseOptions,
 ): Promise<GalleryOptions> {
   const [tags, serviceRow] = await Promise.all([
     engine
-      .run(popularTags(), { owner: person })
+      .run(popularTags(), lookerOf(person))
       .then((o) => galleryValueOf(o)?.tags ?? []),
-    galleryServiceRow(engine, person),
+    person === null ? [] : galleryServiceRow(engine, person),
   ])
   return {
     ...options,
@@ -449,14 +460,18 @@ export async function firstPageOptions(
 
 /** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
- * cannot run here. */
+ * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
+ * progress nor Nota prevista of anyone. */
 export async function galleryPage(
   engine: Engine,
-  person: string,
+  person: string | null,
   search: GallerySearch,
-  { subject = person, cursor }: { subject?: string; cursor?: string } = {},
+  {
+    subject = person,
+    cursor,
+  }: { subject?: string | null; cursor?: string } = {},
 ): Promise<GalleryPage | null> {
-  const owner = { owner: person }
+  const owner = lookerOf(person)
   const read = (request: GallerySearch) =>
     engine
       .run(
@@ -471,12 +486,12 @@ export async function galleryPage(
   const page = await (reading ?? (options && read(knownMoods(search, options))))
   if (options === null || page === null) return null
   const ids = page.films.map((film) => film.id)
-  const about = { person: subject, films: ids }
+  const about = subject === null ? null : { person: subject, films: ids }
   const [fractions, cards, seen, lists, first] = await Promise.all([
-    playbackFractions(engine, person, ids),
+    person === null ? NO_FRACTIONS : playbackFractions(engine, person, ids),
     engine.run(filmTileMeta(ids), owner).then(galleryValueOf),
-    engine.run(personSeenOf(about), owner).then(galleryValueOf),
-    engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
+    about && engine.run(personSeenOf(about), owner).then(galleryValueOf),
+    about && engine.run(personWatchlistOf(about), owner).then(galleryValueOf),
     cursor === undefined ? firstPageOptions(engine, person, options) : null,
   ])
   const cardOf = new Map(cards?.map((card) => [card.id, card]))
@@ -512,11 +527,11 @@ export async function galleryPage(
  * Galeria's `total`, the streaming services left out (#988); null when the engine cannot run here. */
 async function galleryCount(
   engine: Engine,
-  person: string,
+  person: string | null,
   search: GallerySearch,
-  subject: string = person,
+  subject: string | null = person,
 ): Promise<number | null> {
-  const owner = { owner: person }
+  const owner = lookerOf(person)
   const options = galleryValueOf(await engine.run(browseOptions, owner))
   if (options === null) return null
   // The sort stays: the Nota do IMDb order has its vote floor (#1700).
@@ -562,6 +577,26 @@ export const appGallery = (
   search: GallerySearch,
   cursor?: string,
 ) => galleryPage(appEngine(), person, search, { cursor })
+
+/** Explorar's pages as visitors read them, kept 10 minutes (#2061). */
+const visitorGalleries = visitorCache<GalleryPage | null>()
+
+/** The Galeria page for the app as a visitor reads it (#2061): the same for
+ * every visitor, so it is kept by the query and the cursor. */
+export function appVisitorGallery(search: GallerySearch, cursor?: string) {
+  const asked = visitorSearch(search)
+  return visitorGalleries.read(
+    `${galleryHref(asked)}#${cursor ?? ''}`,
+    (spoil) =>
+      galleryPage(spoiledOnFailure(appEngine(), spoil), null, asked, {
+        cursor,
+      }),
+  )
+}
+
+/** The count of the filters for the app, as a visitor looks (#2061). */
+export const appVisitorGalleryCount = (search: GallerySearch) =>
+  galleryCount(appEngine(), null, visitorSearch(search))
 
 /** Matches for a search in the filter sheet or a chip's QID from a link. */
 export async function appFilterItems(field: FilterItemField, query: string) {

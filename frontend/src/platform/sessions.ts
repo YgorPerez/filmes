@@ -2282,10 +2282,14 @@ export type ShelfFilm = {
 
 /** One row of the home. */
 export type ShelfView = {
-  readonly key: ShelfKey
+  /** Hers, or a visitor's (#2063): Nos cinemas, or a genre. */
+  readonly key: ShelfKey | 'cinema' | 'genre'
   readonly title: string
   /** Its name in the address: `/prateleiras/<slug>`. */
   readonly slug: string
+  /** Where "Ver todos" leads, when not to `/prateleiras/<slug>`: a
+   * visitor's row opens Lançamentos or Explorar (#2063). */
+  readonly href?: string
   /** How many films it keeps, past the ones the row shows. */
   readonly total: number
   readonly films: ReadonlyArray<ShelfFilm>

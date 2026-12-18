@@ -26,6 +26,8 @@ import {
   newSessionLike,
   type NominationSession,
 } from '#/content/gallery-search'
+import { useSorts, useVisitorSignIn } from './visitor-sign-in'
+import { VisitorRow } from './open-page'
 import { Segmented, SegmentedLinks } from './ds/segmented'
 import { TriChip } from './ds/chip'
 import {
@@ -74,6 +76,7 @@ import {
   MENU_LABEL,
   MENU_ROW,
   MENU_PANEL,
+  POSTER_SLOT,
 } from './ds/button-class'
 import { Select, TextField } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
@@ -635,6 +638,8 @@ function GallerySortMenu({
 }) {
   const now = search.ordem ?? 'votos'
   const { ordem: _o, ...rest } = search
+  // A visitor has no Nota prevista (#2061).
+  const sorts = useSorts()
   return (
     <QuickMenu
       name={GALLERY.sort}
@@ -645,7 +650,7 @@ function GallerySortMenu({
       go={go}
       hrefOf={hrefOf}
       end={end}
-      choices={GALLERY_SORTS.map((sort) => ({
+      choices={sorts.map((sort) => ({
         key: sort,
         label: GALLERY.sorts[sort],
         on: sort === now,
@@ -694,10 +699,10 @@ type Marks = {
   readonly topRated: number
 }
 
-const SORT_OPTIONS = GALLERY_SORTS.map((sort) => ({
+const sortOption = (sort: (typeof GALLERY_SORTS)[number]) => ({
   value: sort === 'votos' ? '' : sort,
   label: GALLERY.sorts[sort],
-}))
+})
 
 const AGE_RATING_OPTIONS = [
   { value: '', label: GALLERY.any },
@@ -841,6 +846,7 @@ function SortAndRatings({
 }) {
   const select = (name: 'ordem' | 'nota' | 'votos' | 'classificacao') =>
     selectProps(search, name, change)
+  const sorts = useSorts()
   const votes = (
     <Select
       label={GALLERY.votes}
@@ -854,7 +860,7 @@ function SortAndRatings({
       {!quick && (
         <Select
           label={GALLERY.sort}
-          options={SORT_OPTIONS}
+          options={sorts.map(sortOption)}
           {...select('ordem')}
         />
       )}
@@ -1196,12 +1202,15 @@ function GalleryFilterBar(props: GalleryFilterBarProps): ReactNode {
 function useGalleryFilters({
   options,
   search,
-  marks = true,
+  marks: asked = true,
   shelves = false,
   quick = false,
   person,
 }: GalleryFilterBarProps) {
   const { learned, learn } = useLearned(galleryListState(search))
+  // A visitor (#2061): no Já vi, Na minha lista nor Onde assistir.
+  const visitor = useVisitorSignIn() !== null
+  const marks = asked && !visitor
   const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
   const namedOf = (state: ListState) =>
     listGroups(options, state, learned, only).map((group) =>
@@ -1388,11 +1397,6 @@ function ImportedList({ list }: { list: string | null }) {
   )
 }
 
-/** One icon slot of a card's row (#1368): 44px tall, 38px wide, so three
- * fit a phone's column of the grid on one line. */
-const SLOT =
-  'inline-flex h-11 w-9.5 cursor-pointer items-center justify-center rounded-full transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink'
-
 /** "Quero ver" (#566), out of the "…" menu since #1043: the bookmark
  * beside "Já vi", a toggle for her Lista do Finder, filled while on it.
  * A film only an imported list has gets none: the menu says where to
@@ -1414,7 +1418,7 @@ function WantToWatch({
     // the bookmark filled, the only mark of the list on the card (#1651),
     // and the "…" says where to take an imported one off.
     return (
-      <span className={cx(SLOT, 'cursor-default text-fg-2')}>
+      <span className={cx(POSTER_SLOT, 'cursor-default text-fg-2')}>
         <Icon name="bookmark" size={20} filled />
         <span className="sr-only">{GALLERY.onMyList}</span>
       </span>
@@ -1428,7 +1432,7 @@ function WantToWatch({
         aria-pressed={on}
         aria-label={GALLERY.wantToWatch}
         onClick={onList}
-        className={cx(SLOT, 'text-brand-ink')}
+        className={cx(POSTER_SLOT, 'text-brand-ink')}
       >
         <Icon name="bookmark" size={20} filled={on} />
       </button>
@@ -1482,7 +1486,7 @@ function Actions({ film, n, list, nominate }: ActionsProps) {
     >
       <summary
         className={cx(
-          SLOT,
+          POSTER_SLOT,
           'list-none text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden',
         )}
       >
@@ -1545,6 +1549,7 @@ function Row({
   onList,
   nominate,
 }: RowProps) {
+  if (useVisitorSignIn() !== null) return <VisitorRow title={film.title} />
   return (
     // At the card's foot: a one-line title and a two-line one leave the
     // row's actions on one line across the grid (#1297).
@@ -1554,7 +1559,7 @@ function Row({
           type="button"
           onClick={onUndo}
           aria-label={GALLERY.undo}
-          className={cx(SLOT, 'text-fg')}
+          className={cx(POSTER_SLOT, 'text-fg')}
         >
           <Icon name="undo" size={20} />
         </button>
@@ -1565,7 +1570,7 @@ function Row({
             aria-expanded={open}
             aria-label={GALLERY.seenButton(film.title, mark)}
             onClick={onSeen}
-            className={cx(SLOT, mark === null ? 'text-fg-2' : 'text-fg')}
+            className={cx(POSTER_SLOT, mark === null ? 'text-fg-2' : 'text-fg')}
           >
             <Icon name="eye" size={20} />
           </button>
@@ -2495,16 +2500,20 @@ function CatalogTabs({
   search: GallerySearch
   arrivals: boolean
 }) {
+  // Dar notas is a Dono's (#2061).
+  const visitor = useVisitorSignIn() !== null
   return (
     <ExploreTabs
       current="catalog"
       arrivals={arrivals}
       aside={
-        <ModeSwitch
-          current="explore"
-          explore={galleryHref(search)}
-          rate={rateModeHref(search)}
-        />
+        !visitor && (
+          <ModeSwitch
+            current="explore"
+            explore={galleryHref(search)}
+            rate={rateModeHref(search)}
+          />
+        )
       }
     />
   )

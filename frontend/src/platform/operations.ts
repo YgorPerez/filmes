@@ -51,20 +51,11 @@ import {
   type ErrorOutput,
   type ListedPreset,
   type PresetFields,
-  releases,
-  requestToday,
-  TMDB_GENRES,
-  type Release,
   filmCovers,
   watchedMark,
   type WatchedMarkPage,
 } from '@filmes/engine'
-import {
-  filmPath,
-  feedbackPath,
-  releasesRequestOf,
-  type ReleasesSearch,
-} from '#/content/paths'
+import { filmPath, feedbackPath } from '#/content/paths'
 import { appEngine, engineWarmed, logEngineError, appAdminJobs } from './engine'
 import { quickReactionLink } from './imports'
 import { signedSessionLink } from './session-link'
@@ -102,7 +93,9 @@ import {
   type DefaultsChoices,
 } from './households'
 import type { Owner } from './owners'
-import { ownerAuthor, galleryServiceRow, type GalleryService } from './people'
+import { ownerAuthor } from './people'
+import { spoiledOnFailure, visitorCache } from './open-page'
+import { visitorHome } from './visitor-home'
 
 // Web push by our own code (ADR 0011, #577): each message is encrypted for the browser's keys with aes128gcm (RFC
 // 8291) and signed with a VAPID JWT (RFC 8292), with `node:crypto` only. The VAPID private key is
@@ -1440,62 +1433,14 @@ export const servePrograms = async (request: ProgramsCommand) => {
   return programsAction(request, owner, appPrograms(), origin)
 }
 
-// The Lançamentos page (#641): the engine's `releases` (#640) for the logged-in Dono, her Nota prevista on the
-// Catálogo's films, and Today, so the page splits what is in cinemas from what is coming. With the filters of the
-// address (#1543), and the services Onde assistir offers: the Galeria's row (her Casa's, or the most common of
-// Brazil). Server only.
+/** Hoje's rows as visitors read them (#2063), kept 10 minutes. */
+const visitorHomes = visitorCache<Awaited<ReturnType<typeof visitorHome>>>()
 
-export type ReleasesPage = {
-  /** `YYYY-MM-DD`: a release on it or before is in cinemas. */
-  readonly today: string
-  readonly items: ReadonlyArray<Release>
-  readonly warnings: ReadonlyArray<string>
-  /** The genres of the window, the Gênero filter's choices. */
-  readonly genres: ReadonlyArray<string>
-  /** With a filter only the Catálogo's films have: how many outside it
-   * dropped out. */
-  readonly outside?: number
-  /** The services Onde assistir offers. */
-  readonly services: ReadonlyArray<GalleryService>
-}
-
-const KNOWN_GENRES = new Set(Object.values(TMDB_GENRES))
-
-/** The page, or null when the engine refused it (the log says why). A
- * genre of the address outside TMDB's is dropped, as a broken link. */
-async function releasesPage(
-  engine: Engine,
-  viewer: string,
-  search: ReleasesSearch,
-): Promise<ReleasesPage | null> {
-  const request = releasesRequestOf(search)
-  const genres = request.genres?.filter((genre) => KNOWN_GENRES.has(genre))
-  const [today, listed, services] = await Promise.all([
-    engine.run(requestToday),
-    engine.run(
-      releases({
-        viewer,
-        ...request,
-        ...(genres !== undefined && { genres }),
-      }),
-      { owner: viewer },
-    ),
-    galleryServiceRow(engine, viewer),
-  ])
-  if (listed.exitCode !== 0) {
-    logEngineError(listed)
-    return null
-  }
-  // Today never fails: it only reads `FILMES_HOJE` or the clock.
-  return {
-    today: today.exitCode === 0 ? today.output : '',
-    ...listed.output,
-    services,
-  }
-}
-
-export const appReleases = (viewer: string, search: ReleasesSearch) =>
-  releasesPage(appEngine(), viewer, search)
+/** Hoje's rows for a visitor in the app: Nos cinemas and the genres'. */
+export const appVisitorHome = () =>
+  visitorHomes.read('home', (spoil) =>
+    visitorHome(spoiledOnFailure(appEngine(), spoil), logEngineError),
+  )
 
 // The page of a film she watched (#1682, map #1676), `/u/<handle>/viu/<film>`: the mark as the engine gives it
 // (`watchedMark`: her Nota, the Sessão nights, through the Visibilidade) and the film's poster. Its Curtidas and

@@ -178,6 +178,85 @@ test(
   },
 )
 
+// Explorar open to a visitor (#2061, map #2059): the Catálogo by votes with
+// its filters, in the outside shell, no taste control and nothing of Bruno;
+// an action that writes leads to Entrar, which comes back to the same
+// query. Her page may be kept 10 minutes and is indexable; Bruno's stays
+// private.
+test('a visitor explores the Catálogo, and Entrar brings her back', async ({
+  page,
+}, info) => {
+  const response = await page.goto('/explorar')
+  expect(response?.status()).toBe(200)
+  expect(response?.headers()['cache-control']).toBe('public, max-age=600')
+  expect(response?.headers()['x-robots-tag']).toBeUndefined()
+  const html = await response!.text()
+  expect(html).not.toMatch(/noindex/)
+  expect(html).not.toMatch(/bruno/i)
+  const robots = await page.request.get('/robots.txt')
+  if (robots.ok())
+    expect(await robots.text()).not.toMatch(/^Disallow: *\/(explorar)?\s*$/m)
+
+  await expect(resultCount(page)).toHaveText('120')
+  await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
+    0,
+  )
+  await expect(page.getByRole('link', { name: 'Dar notas' })).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Já vi' })).toHaveCount(0)
+  await expect(page.locator('[aria-label*="Nota prevista"]')).toHaveCount(0)
+  await snap(page, info, 'galeria-visitante')
+
+  // The sheet's searches read the Catálogo alone, so they answer her too.
+  await openSheet(page, 'Mais filtros')
+  const more = sheet(page, 'Mais filtros')
+  for (const [field, text, found] of [
+    ['Buscar diretor ou ator', 'Helena', 'Helena Prado'],
+    ['Buscar tag', 'omanc', 'Romance'],
+  ] as const) {
+    // The server function answers her (a tag the group already lists
+    // shows no new chip, so the answer itself is what is checked).
+    const answer = page.waitForResponse(
+      (response) =>
+        response.url().includes('/_serverFn/') && response.url().includes(text),
+    )
+    await more.getByRole('searchbox', { name: field }).fill(text)
+    const response = await answer
+    expect(response.ok()).toBe(true)
+    expect(await response.text()).toContain(found)
+  }
+  await expect(more.getByRole('button', { name: /Helena Prado/ })).toBeVisible()
+
+  // What reads a Pessoa leaves her address, and Dar notas goes to Entrar.
+  await page.goto('/explorar?visto=sim&ordem=prevista')
+  await expect(page).toHaveURL(/\/explorar$/)
+  await page.goto('/explorar?avaliar=1')
+  await expect(page).toHaveURL(/\/entrar\?voltar=%2Fexplorar%3Favaliar%3D1$/)
+  await page.goto('/explorar')
+
+  await pick(page, 'Gênero', 'Drama')
+  await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
+  await expect(resultCount(page)).not.toHaveText('120')
+  const seen = posters(page)
+    .first()
+    .getByRole('link', { name: /^Entre para dizer que já viu / })
+  await expect(seen).toHaveAttribute(
+    'href',
+    '/entrar?voltar=%2Fexplorar%3Fgenero%3DDrama',
+  )
+  await seen.click()
+  await expect(page).toHaveURL(/\/entrar\?voltar=%2Fexplorar%3Fgenero%3DDrama$/)
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
+  await expect(tab(page, 'Explorar')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Dar notas' })).toBeVisible()
+
+  const owner = await page.goto('/explorar')
+  expect(owner?.headers()['cache-control']).toBe('private, no-store')
+})
+
 // The editorial shelves (#658): a link of the row opens the Galeria with
 // its filter in the address, and the filters say it. The fixture has two
 // films with 25.000 votes and a rating, and none with the Palme d'Or.

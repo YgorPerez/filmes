@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { filmParam } from './catalog-search'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
 import { sessionLinkSearch, listsPage } from './paths'
-import { pushAlertQuery, readPushAlert } from './operations'
+import { adminPushAlert } from './push-alert'
 import { siteOrigin } from './site-origin'
 
 /** The credits page's sources (`CREDITS`, #292), read on the server so the
@@ -80,15 +80,7 @@ export const TITLE_HEADERS = { 'X-Robots-Tag': 'noindex' }
 export const readTitleFrame = (
   owner: { admin: boolean } | null,
   queryClient?: QueryClient,
-) =>
-  Promise.all([
-    owner?.admin
-      ? queryClient
-        ? queryClient.ensureQueryData(pushAlertQuery)
-        : readPushAlert()
-      : null,
-    siteOrigin(),
-  ])
+) => Promise.all([adminPushAlert(owner, queryClient), siteOrigin()])
 
 /** Coalesced title page load for `/filme/<id>`, `/serie/<id>`, and the Galeria's film sheet: runs `appFilmPage`,
  * `appFriendsWatched` (when requested and logged in), `appWatchProviders`, and `appFilmSocial` in parallel in a single RPC. */

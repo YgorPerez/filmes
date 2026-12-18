@@ -640,11 +640,11 @@ export const isClaimKey = (value: unknown): value is string =>
 
 // Where a login goes back to (#1175): a title's page, which anyone opens, sends a visitor to `/entrar?voltar=<its
 // path>`, and the login lands her there again. A title, a name (#1633), a membership link (#1847) or a TV
-// pairing code (#1810) is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
+// pairing code (#1810) or Explorar or the Lançamentos with its query (#2061, #2062) is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+#membros|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto\/(?:conta|audio#pin))$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+#membros|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto\/(?:conta|audio#pin)|(?:explorar|lancamentos)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>
@@ -859,6 +859,34 @@ export function releasesHref(search: ReleasesSearch): string {
   const words = query.toString()
   return words === '' ? RELEASES_PATH : `${RELEASES_PATH}?${words}`
 }
+
+// The Lançamentos for a visitor (#2062, map #2059): the genres, the order by popularity or by date, and Nos cinemas
+// alone (`onde=cinema`, the "Ver todos" of her Hoje's row), which only compares a release's date with Today. What
+// reads a Pessoa (Na minha lista, Já vi, the Nota prevista and its order) and what asks TMDB of each film (Onde
+// assistir's services) are dropped, so the read is the same for every visitor.
+
+const VISITOR_RELEASE_KEYS: ReadonlySet<string> = new Set([
+  'genero',
+  'ordem',
+  'onde',
+])
+
+/** Whether the query asks for what a visitor has not (`visitorReleasesSearch` drops it). */
+export const releasesAskForAPessoa = (search: ReleasesSearch): boolean =>
+  Object.keys(search).some((key) => !VISITOR_RELEASE_KEYS.has(key)) ||
+  search.ordem === 'nota' ||
+  (search.onde !== undefined && search.onde !== 'cinema')
+
+/** The query as a visitor reads it. */
+export const visitorReleasesSearch = ({
+  genero,
+  ordem,
+  onde,
+}: ReleasesSearch): ReleasesSearch => ({
+  ...(genero !== undefined && { genero }),
+  ...(ordem === 'data' && { ordem }),
+  ...(listOf(onde).includes('cinema') && { onde: 'cinema' }),
+})
 
 /** `releases`' request for the query, without the viewer. */
 export function releasesRequestOf(

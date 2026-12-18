@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start'
-import { ownerMiddleware, requireOwner } from './owner'
 import { sessionLinkSearch } from './paths'
 import { countOf, isQueueNotice, isQueueRefusal } from './gallery-search'
 
@@ -40,9 +39,10 @@ export const withPeopleParam = idsParam(/^Q\d+$/)
 export const filmParam = (value: unknown): string | undefined =>
   typeof value === 'string' && /^tt\d+$/.test(value) ? value : undefined
 
-/** The Catálogo search of a page's `?buscar=` (`catalogSearch`). */
+/** The Catálogo search of a page's `?buscar=` (`catalogSearch`). It reads
+ * the Catálogo alone, nothing of a Pessoa, so a visitor's "Com" in
+ * Explorar's filter sheet has it too (map #2059). */
 const readCatalogSearch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const { query, scope } = (value ?? {}) as Record<string, unknown>
     const text = searchParam(query)
@@ -52,8 +52,7 @@ const readCatalogSearch = createServerFn({ method: 'GET' })
       scope: SCOPES.find((s) => s === scope) ?? 'all',
     } as const
   })
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
+  .handler(async ({ data }) => {
     const { appCatalogSearch } = await import('#/platform/people')
     return appCatalogSearch(data.query, data.scope)
   })

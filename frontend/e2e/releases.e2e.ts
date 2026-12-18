@@ -10,6 +10,7 @@ import {
   openVia,
   reactHydrated,
   snap,
+  tab,
   test,
 } from './support'
 
@@ -72,4 +73,69 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
 
   await now.getByRole('link', { name: /Pequenos Milagres/ }).click()
   await expect(page).toHaveURL(/\/filme\/tt9000601$/)
+})
+
+// The Lançamentos open to a visitor (#2062, map #2059): Nos cinemas and
+// Chegando by popularity or by date, in the outside shell, with no Nota
+// prevista and nothing of Bruno; Entrar comes back to the same query. Her
+// page may be kept 10 minutes and is indexable; Bruno's stays private.
+test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
+  page,
+}, info) => {
+  const response = await page.goto('/lancamentos')
+  expect(response?.status()).toBe(200)
+  expect(response?.headers()['cache-control']).toBe('public, max-age=600')
+  expect(response?.headers()['x-robots-tag']).toBeUndefined()
+  const html = await response!.text()
+  expect(html).not.toMatch(/noindex/)
+  expect(html).not.toMatch(/bruno/i)
+
+  const now = page.getByRole('region', { name: 'Nos cinemas' })
+  await expect(now.getByRole('listitem').first()).toContainText(
+    'Guardiões: Hora Final',
+  )
+  await expect(
+    page
+      .getByRole('region', { name: 'Chegando' })
+      .getByRole('link', { name: /Deserto Branco/ }),
+  ).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
+    0,
+  )
+  await expect(page.locator('a', { hasText: 'Nota prevista' })).toHaveCount(0)
+  await expect(page.locator('a', { hasText: 'Na minha lista' })).toHaveCount(0)
+  await snap(page, info, 'lancamentos-visitante')
+
+  // What reads a Pessoa leaves her address; the date order stays.
+  await page.goto('/lancamentos?ordem=nota&visto=sim')
+  await expect(page).toHaveURL(/\/lancamentos$/)
+  // Nos cinemas alone, the "Ver todos" of her Hoje's row, stays.
+  await page.goto('/lancamentos?onde=cinema')
+  await expect(page).toHaveURL(/\/lancamentos\?onde=cinema$/)
+  await expect(now.getByRole('listitem').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /Deserto Branco/ })).toHaveCount(
+    0,
+  )
+  await page.goto('/lancamentos?ordem=data')
+  await expect(now.getByRole('listitem').first()).toContainText(
+    'Pequenos Milagres',
+  )
+
+  const signIn = page.getByRole('link', { name: 'Entrar' })
+  await expect(signIn).toHaveAttribute(
+    'href',
+    '/entrar?voltar=%2Flancamentos%3Fordem%3Ddata',
+  )
+  await signIn.click()
+  await expect(page).toHaveURL(
+    /\/entrar\?voltar=%2Flancamentos%3Fordem%3Ddata$/,
+  )
+  await page.getByRole('link', { name: 'Entrar com Google' }).click()
+  await page.getByLabel('E-mail').fill('bruno@example.org')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await expect(page).toHaveURL(/\/lancamentos\?ordem=data$/)
+  await expect(tab(page, 'Explorar')).toBeVisible()
+
+  const owner = await page.goto('/lancamentos')
+  expect(owner?.headers()['cache-control']).toBe('private, no-store')
 })

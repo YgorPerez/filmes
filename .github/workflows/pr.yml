@@ -339,19 +339,22 @@ jobs:
         if: matrix.shard == 1
         run: node scripts/bundle-budget.ts
 
-      # Without a Dono logged in, `/` leads to the login page.
+      # The login page answers, and `/` opens to a visitor (#2063) with the
+      # invitation to Entrar.
       - name: Serve /entrar
         working-directory: frontend
         run: |
           PORT=3000 node .output/server/index.mjs &
           for _ in $(seq 1 20); do
-            if curl -fsSL http://localhost:3000/ -o "$RUNNER_TEMP/home.html"; then
-              grep -q 'Entrar com Google' "$RUNNER_TEMP/home.html"
+            if curl -fsSL http://localhost:3000/entrar -o "$RUNNER_TEMP/login.html"; then
+              grep -q 'Entrar com Google' "$RUNNER_TEMP/login.html"
+              curl -fsSL http://localhost:3000/ -o "$RUNNER_TEMP/home.html"
+              grep -q 'Entre e o Finder escolhe' "$RUNNER_TEMP/home.html"
               exit $?
             fi
             sleep 1
           done
-          echo '::error::The built app did not answer on /.'
+          echo '::error::The built app did not answer on /entrar.'
           exit 1
 
       # The app in Chrome, with a stand-in for Google (`e2e/fake-google.ts`)

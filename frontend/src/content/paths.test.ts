@@ -14,6 +14,8 @@ import {
   releasesHref,
   releasesRequestOf,
   releasesSearch,
+  releasesAskForAPessoa,
+  visitorReleasesSearch,
   groupStatsPath,
 } from './paths'
 import { restoreSearch } from '#/content/person-action'
@@ -145,7 +147,6 @@ describe('paths', () => {
       undefined,
       7,
       '',
-      '/',
       '/operacoes',
       '/filme/x',
       '/filme/tt1/acao',
@@ -157,6 +158,27 @@ describe('paths', () => {
       '/filme/Q1',
       '/nome/Q1/x',
     ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
+  it('takes Explorar back with its filters (#2061)', () => {
+    const filtered = galleryHref({ genero: 'Horror', q: 'o iluminado' })
+    expect(loginBack('/explorar')).toBe('/explorar')
+    expect(loginBack(filtered)).toBe(filtered)
+    for (const other of [
+      '/explorar/x',
+      '/explorar?',
+      '/explorar?a=b#x',
+      '/explorar?a=<b>',
+      '/explorarx',
+      '//evil.example/explorar',
+    ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
+  it('takes Hoje back, bare (#2063)', () => {
+    expect(loginBack('/')).toBe('/')
+    for (const other of ['/?a=b', '/#membros', '//', '/ '])
       expect(loginBack(other)).toBeUndefined()
   })
 
@@ -1182,6 +1204,48 @@ describe('paths', () => {
       ).toEqual({ onde: '8' })
       // Popularity is the bare address (#1971); the date has its own.
       expect(releasesSearch({ ordem: 'data' })).toEqual({ ordem: 'data' })
+    })
+  })
+
+  describe('the Lançamentos for a visitor (#2062)', () => {
+    it('keep the genres and the order by date, and drop what reads a Pessoa', () => {
+      const asked = releasesSearch({
+        genero: 'Drama',
+        ordem: 'nota',
+        onde: 'cinema',
+        lista: 'sim',
+        visto: 'nao',
+        prevista: 8,
+      })
+      expect(releasesAskForAPessoa(asked)).toBe(true)
+      expect(visitorReleasesSearch(asked)).toEqual({
+        genero: 'Drama',
+        onde: 'cinema',
+      })
+      const plain = { genero: 'Drama', ordem: 'data' } as const
+      expect(releasesAskForAPessoa(plain)).toBe(false)
+      expect(visitorReleasesSearch(plain)).toEqual(plain)
+      // Nos cinemas alone is hers (the "Ver todos" of her Hoje's row); a
+      // service is a Casa's, and asks TMDB of each film.
+      const cinema = releasesSearch({ onde: 'cinema' })
+      expect(releasesAskForAPessoa(cinema)).toBe(false)
+      expect(visitorReleasesSearch(cinema)).toEqual(cinema)
+      const services = releasesSearch({ onde: 'cinema,8' })
+      expect(releasesAskForAPessoa(services)).toBe(true)
+      expect(visitorReleasesSearch(services)).toEqual({ onde: 'cinema' })
+      expect(visitorReleasesSearch(releasesSearch({ onde: '8' }))).toEqual({})
+    })
+
+    it('take the Lançamentos back after Entrar, with the query', () => {
+      const filtered = releasesHref({ genero: 'Drama,Comédia', ordem: 'data' })
+      expect(loginBack('/lancamentos')).toBe('/lancamentos')
+      expect(loginBack(filtered)).toBe(filtered)
+      for (const other of [
+        '/lancamentos/x',
+        '/lancamentosx',
+        '/lancamentos?a=<b>',
+      ])
+        expect(loginBack(other)).toBeUndefined()
     })
   })
 
