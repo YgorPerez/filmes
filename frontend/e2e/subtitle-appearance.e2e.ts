@@ -156,7 +156,7 @@ test(
     if (info.project.name === 'mobile') await expect(cue).toBeHidden()
     await snap(page, info, 'subtitle-over-controls', video.locator('..'))
     const shown = await top(cue)
-    // The controls fade 3 s after the last move.
+    // The controls fade 5 s after the last move.
     await expect.poll(() => top(cue), { timeout: 10_000 }).not.toBe(shown)
   },
 )
