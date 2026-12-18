@@ -38,7 +38,10 @@ const active = (account: unknown, premium: boolean, until: unknown) =>
   ({
     state: 'active',
     detail: {
-      account: String(account ?? ''),
+      account:
+        typeof account === 'string' || typeof account === 'number'
+          ? String(account)
+          : '',
       premiumUntil: premium ? dayOf(until) : null,
     },
   }) as const
