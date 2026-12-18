@@ -6,6 +6,7 @@ import type { SourceDetail } from './source-details'
 import {
   POSITION_FAILURE,
   httpFailure,
+  RESOLVER_TIMEOUT_MS,
   resolverRecovery,
   switchedNote,
   tryNextSource,
@@ -566,16 +567,26 @@ class TorrentOnly extends Error {
   }
 }
 
+/** Why a resolver request got no answer (#2147): it outlasted
+ * RESOLVER_TIMEOUT_MS, as on Android (#2171), the browser is offline, or the
+ * connection dropped. */
+function transportFailure(error: unknown) {
+  if (error instanceof DOMException && error.name === 'TimeoutError')
+    return 'network_timeout'
+  return navigator.onLine === false ? 'network_offline' : 'network_error'
+}
+
 /** A request to the Finder; a resolver request that never got an answer
  * names why (#2147). */
 async function send(url: string, action: string, init: RequestInit) {
+  if (action !== 'resolver') return fetch(url, init)
   try {
-    return await fetch(url, init)
+    return await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(RESOLVER_TIMEOUT_MS),
+    })
   } catch (error) {
-    if (action !== 'resolver') throw error
-    throw new PlaybackProblem(
-      navigator.onLine === false ? 'network_offline' : 'network_error',
-    )
+    throw new PlaybackProblem(transportFailure(error))
   }
 }
 
@@ -625,8 +636,7 @@ async function post(
       throw new TorrentOnly(data.torrents)
     const code =
       typeof data?.error === 'string' ? data.error : httpFailure(status)
-    if (code === 'no_source' || (status === 404 && !data))
-      throw new NoSource(tried, status)
+    if (code === 'no_source') throw new NoSource(tried, status)
     throw new PlaybackProblem(code, tried, status)
   }
   if (!response.ok) throw new Error('Playback request failed')
@@ -821,12 +831,14 @@ function failureOf(
         'Nenhum torrent deste título respondeu. Tente de novo em instantes.',
       actions: ['retry'],
     }
+  // Anything else broke in this page before an answer, as `app_error` does
+  // on Android (#2171).
   const code =
     error instanceof PlaybackProblem
       ? error.code
       : error instanceof NoSource
         ? 'no_source'
-        : undefined
+        : 'app_error'
   const answered = error instanceof PlaybackProblem || error instanceof NoSource
   const { message, actions, details } = resolverRecovery(code, {
     episode: Boolean(props.episode),

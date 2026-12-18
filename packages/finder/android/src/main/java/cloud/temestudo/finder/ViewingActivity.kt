@@ -979,12 +979,21 @@ open class ViewingActivity : Activity() {
             "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
             else -> recovery.message
         }, recovery.details)
-        val settings = if ("settings" in recovery.actions) playbackSettings() else null
-        if (settings == null) return sourceAction(failed = true)
-        loadingChoice = Pair(settings, { resolve(titleId, 0) })
-        loading.offer(PlaybackRecovery.LABELS.getValue("settings"), PlaybackRecovery.LABELS.getValue("retry"))
+        // The step that leaves the player comes first, then the same request again, as the web offers it (#2171).
+        val step = recovery.actions.firstOrNull { it in LEAVING } ?: return sourceAction(failed = true)
+        val leave = leaving(step) ?: return sourceAction(failed = true)
+        loadingChoice = Pair(leave, { resolve(titleId, 0) })
+        loading.offer(PlaybackRecovery.LABELS.getValue(step), PlaybackRecovery.LABELS.getValue("retry"))
         if (isTelevision()) loading.action.requestFocus()
     }
+
+    /** A next step the app carries out: the profile's playback settings, the Casa or the login. */
+    private fun leaving(step: String): (() -> Unit)? =
+        if (step == "settings") playbackSettings()
+        else PlaybackSettingsLink.recover?.let { recover -> {
+            recover(step)
+            finish()
+        } }
 
     private fun resolve(id: String, from: Int, choice: Int? = null) {
         if (ended) return
@@ -1509,3 +1518,6 @@ open class ViewingActivity : Activity() {
 
 /** How long a title plays before its thumbnails are read. */
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
+
+/** The next steps of a failed play that leave the player for the app (#2171). */
+private val LEAVING = setOf("settings", "casa", "signin")

@@ -1655,7 +1655,7 @@ test('a failed manual switch keeps the working source without handoff', async ({
   const video = await startFilm(page, start)
   await page.route(
     '**/api/tv/resolver',
-    (route) => route.fulfill({ status: 404 }),
+    (route) => route.fulfill({ status: 404, json: { error: 'no_source' } }),
     { times: 1 },
   )
   const choice = (await openSources(page)).getByRole('radio', {

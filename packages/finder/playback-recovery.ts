@@ -9,6 +9,10 @@
 /** Sources one play tries on its own, the first included, before it asks. */
 export const AUTOMATIC_SOURCES = 3
 
+/** How long a resolver request waits for the Finder before the play says it
+ * took too long (`network_timeout`), on the web and on Android (#2171). */
+export const RESOLVER_TIMEOUT_MS = 60_000
+
 /** Why the play stopped:
  * - `file`: the sources tried did not open; the next one may.
  * - `none`: no source within her language, quality and playback settings.
@@ -21,7 +25,9 @@ export const AUTOMATIC_SOURCES = 3
  * - `profile`: the profile is locked.
  * - `server`: the Finder is busy, down, or behind a gateway page.
  * - `network`: the request did not reach the Finder, or timed out.
- * - `request`: the Finder refused the request as invalid.
+ * - `request`: the Finder refused the request, found nothing to play, or
+ *   answered an error it did not name.
+ * - `app`: the app or the page failed on this device before an answer.
  * - `unknown`: anything else. */
 export type RecoveryKind =
   | 'file'
@@ -35,6 +41,7 @@ export type RecoveryKind =
   | 'server'
   | 'network'
   | 'request'
+  | 'app'
   | 'unknown'
 
 /** What the screen offers, in order. The hosts carry each out; none changes
@@ -42,8 +49,16 @@ export type RecoveryKind =
  * - `sources`: Opções › Fonte, the other sources of the title.
  * - `settings`: Você › Reprodução, to review the profile.
  * - `retry`: the same request again, by her hand.
- * - `casa`: the Casa's page, where its account and key are. */
-export type RecoveryAction = 'sources' | 'settings' | 'retry' | 'casa'
+ * - `casa`: the Casa's page, where its account and key are: on Android,
+ *   Administrar a Casa.
+ * - `signin`: the login again: /entrar on the web, the app's start on
+ *   Android. */
+export type RecoveryAction =
+  | 'sources'
+  | 'settings'
+  | 'retry'
+  | 'casa'
+  | 'signin'
 
 export type Recovery = {
   kind: RecoveryKind
@@ -59,6 +74,7 @@ export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
   settings: 'Você › Reprodução',
   retry: 'Tentar novamente',
   casa: 'Abrir a Casa',
+  signin: 'Entrar de novo',
 }
 
 const KINDS: Record<string, RecoveryKind> = {
@@ -79,6 +95,10 @@ const KINDS: Record<string, RecoveryKind> = {
   network_offline: 'network',
   network_error: 'network',
   invalid_request: 'request',
+  forbidden: 'request',
+  not_found: 'request',
+  http_error: 'request',
+  app_error: 'app',
 }
 
 /** The kind of a resolver error code, as the server answers it, or of a
@@ -88,10 +108,17 @@ export function recoveryKind(error: string | undefined): RecoveryKind {
   return (error !== undefined && KINDS[error]) || 'unknown'
 }
 
-/** The code of an answer that carried no error of its own: a gateway's page
- * for a 5xx, anything else for the rest. */
+const STATUS_CODES: Record<number, string> = {
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'not_found',
+  429: 'busy',
+}
+
+/** The code of an answer that carried no error of its own: the one its
+ * status stands for, a gateway's page for a 5xx, `http_error` for the rest. */
 export const httpFailure = (status: number) =>
-  status >= 500 ? 'gateway_error' : 'http_error'
+  STATUS_CODES[status] ?? (status >= 500 ? 'gateway_error' : 'http_error')
 
 /** One cause, one sentence and its next step (#2147). */
 const FIXED: Record<string, [string, RecoveryAction[]]> = {
@@ -118,7 +145,7 @@ const FIXED: Record<string, [string, RecoveryAction[]]> = {
   age_rating: ['Este título passa da classificação do perfil infantil.', []],
   unauthorized: [
     'Este aparelho saiu da sua conta. Entre de novo para assistir.',
-    [],
+    ['signin'],
   ],
   locked: [
     'Este perfil está bloqueado. Desbloqueie o perfil e tente novamente.',
@@ -138,6 +165,22 @@ const FIXED: Record<string, [string, RecoveryAction[]]> = {
   ],
   invalid_request: [
     'O Finder recusou o pedido. Atualize o app ou a página e tente novamente.',
+    ['retry'],
+  ],
+  forbidden: [
+    'O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente.',
+    ['retry'],
+  ],
+  not_found: [
+    'O Finder não encontrou este título. Atualize o app ou a página e tente novamente.',
+    ['retry'],
+  ],
+  http_error: [
+    'O Finder respondeu com um erro inesperado. Tente novamente; se continuar, atualize o app ou a página.',
+    ['retry'],
+  ],
+  app_error: [
+    'O Finder falhou neste aparelho antes da resposta. Tente novamente; se continuar, atualize o app ou a página.',
     ['retry'],
   ],
   network_timeout: [
