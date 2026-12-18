@@ -1,3 +1,4 @@
+import { homeLink } from '@filmes/finder/home'
 import { cx } from './ds/cx'
 import type { ReactNode, ComponentProps, MouseEvent } from 'react'
 import { JOIN_PATH } from '#/content/paths'
@@ -64,7 +65,7 @@ export function AppLink(props: Props) {
 }
 
 const LOST = {
-  home: 'Finder, início',
+  home: homeLink.label,
   notFound: {
     title: 'Não achamos esta página',
     lead: 'O endereço pode ter mudado, ou o link veio cortado.',
@@ -232,7 +233,7 @@ export function SkipTarget({ children }: { children: ReactNode }) {
 function Brand() {
   return (
     <AppLink
-      href="/"
+      href={homeLink.href}
       aria-label={SHELL.home}
       className="inline-flex min-h-11 min-w-11 items-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >

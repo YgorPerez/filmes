@@ -3,11 +3,26 @@ import { test } from 'node:test'
 import {
   cardInfo,
   homeHero,
+  returnToShelf,
   homeRows,
   trailerAutoplay,
   trailerEmbed,
   youtubeId,
 } from './home.ts'
+
+test('Home from a search result keeps the group and chooser but leaves both screens', () => {
+  const session = {
+    kind: 'shelf' as const,
+    viewers: ['a', 'b'],
+    chooser: 'b',
+    shelf: ['x'],
+  }
+  const detail = { ...session, film: 'y', search: { query: 'yy' } }
+  const home = returnToShelf(detail)
+  assert.deepEqual(home, { ...session, film: undefined, search: undefined })
+  assert.deepEqual(returnToShelf(home), home)
+  assert.equal(detail.film, 'y')
+})
 
 const film = (id: string) => ({
   id,
