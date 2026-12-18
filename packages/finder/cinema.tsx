@@ -347,18 +347,7 @@ function SeenSeal({ mark }: { mark: SeenMark }) {
     <Text
       importantForAccessibility="no"
       accessibilityElementsHidden
-      style={{
-        ...ink,
-        position: 'absolute',
-        top: 6,
-        right: 6,
-        paddingHorizontal: 6,
-        borderRadius: theme.radius.xs,
-        overflow: 'hidden',
-        backgroundColor: color.canvas,
-        fontSize: 13,
-        fontVariant: ['tabular-nums'],
-      }}
+      className={`${ink} absolute top-[6px] right-[6px] overflow-hidden rounded-xs bg-canvas px-[6px] text-[13px] tabular-nums`}
     >
       {mark === 'seen' ? '✓' : '✓ ' + String(mark).replace('.', ',')}
     </Text>
