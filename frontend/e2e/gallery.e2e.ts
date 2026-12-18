@@ -214,6 +214,21 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await expect(page).toHaveURL(/\/entrar\?voltar=%2Fexplorar%3Favaliar%3D1$/)
   await page.goto('/explorar')
 
+  // The sheet's searches read the Catálogo alone, so they answer her too.
+  await openSheet(page, 'Mais filtros')
+  const more = sheet(page, 'Mais filtros')
+  for (const [field, text, found] of [
+    ['Buscar diretor ou ator', 'Helena', /Helena Prado/],
+    ['Buscar tag', 'omanc', /Romance/],
+  ] as const) {
+    // What the search finds comes as chips under it, beside the group's own.
+    const chips = more.getByRole('button', { name: found })
+    const before = await chips.count()
+    await more.getByRole('searchbox', { name: field }).fill(text)
+    await expect(chips).toHaveCount(before + 1)
+  }
+  await page.keyboard.press('Escape')
+
   await pick(page, 'Gênero', 'Drama')
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(resultCount(page)).not.toHaveText('120')

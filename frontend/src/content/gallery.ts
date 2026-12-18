@@ -147,17 +147,16 @@ export const readFilterItems = createServerFn({ method: 'GET' })
     return appFilterItems(data.field, data.query)
   })
 
-// The tag picker's search as the Dono types (#588): a server function over the engine's `searchTags`.
+// The tag picker's search as the Dono types (#588): a server function over the engine's `searchTags`. It reads the
+// tag vocabulary alone, nothing of a Pessoa, so a visitor's filter sheet has it too (map #2059).
 
 const readTagSearch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const text = searchParam(value)
     if (text === undefined) throw new Error('query required')
     return text
   })
-  .handler(async ({ context, data }): Promise<TagAnswer> => {
-    requireOwner(context.owner)
+  .handler(async ({ data }): Promise<TagAnswer> => {
     const { appTagSearch } = await import('#/platform/people')
     return appTagSearch(data)
   })

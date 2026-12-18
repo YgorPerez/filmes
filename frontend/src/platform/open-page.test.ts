@@ -2,7 +2,12 @@ import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import * as engines from './engine'
-import { appVisitorGallery, galleryPage } from './people'
+import {
+  appCatalogSearch,
+  appTagSearch,
+  appVisitorGallery,
+  galleryPage,
+} from './people'
 import { openPageResponse, visitorCache } from './open-page'
 import { OPEN_PAGE_HEADER, openPageHeaders } from '#/content/open-page'
 
@@ -162,4 +167,16 @@ test('a visitor’s open page may be kept 10 minutes; a Dono’s stays private',
   const failed = openPageResponse(page(openPageHeaders(null), 500))
   expect(failed.headers.get('Cache-Control')).toBe('private, no-store')
   expect(failed.headers.has(OPEN_PAGE_HEADER)).toBe(false)
+})
+
+test('the filter sheet’s Com and Tags searches answer with the Catálogo alone', async () => {
+  // A visitor's sheet asks them too: they take no Pessoa, and give none.
+  vi.spyOn(engines, 'appEngine').mockReturnValue(useFixtureEngine())
+  const people = await appCatalogSearch('Helena', 'people')
+  if (!('found' in people)) throw new Error('search refused')
+  expect(people.found.people.map((p) => p.label)).toContain('Helena Prado')
+  expect(people.found.films).toEqual([])
+  const tags = await appTagSearch('omanc')
+  if (!('found' in tags)) throw new Error('search refused')
+  expect(tags.found.map((tag) => tag.name)).toEqual(['Romance'])
 })
