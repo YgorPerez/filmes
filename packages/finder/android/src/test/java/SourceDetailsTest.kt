@@ -25,10 +25,10 @@ class SourceDetailsTest {
         val groups = sourceGroups(details, playing = 2)
         assertEquals(listOf("4K", "1080p", "Outras"), groups.map { it.label })
         val uhd = groups[0].rows.single()
-        assertEquals(listOf("HEVC", "DV · HDR10", "88,6 GB", "EN · PT-BR 7.1", "24 seeds", "Torrentio + MediaFusion"), uhd.badges)
+        assertEquals(listOf("Fonte 2", "HEVC", "DV · HDR10", "88,6 GB", "EN · PT-BR 7.1", "24 seeds", "Torrentio + MediaFusion"), uhd.badges)
         assertEquals(listOf("em reprodução"), uhd.notes)
         val best = groups[1].rows.single()
-        assertEquals(listOf("H.264", "2,8 GB", "PT-BR · EN 5.1", "31 seeds", "Torrentio · Comando"), best.badges)
+        assertEquals(listOf("Fonte 1", "H.264", "2,8 GB", "PT-BR · EN 5.1", "31 seeds", "Torrentio · Comando"), best.badges)
         assertEquals("Interestelar.2014.1080p.BluRay.5.1.x264.DUAL-WWW.BLUDV.COM.mkv", best.release)
         assertEquals(listOf("recomendada"), best.notes)
         // A source the server knows nothing of has its number.
@@ -36,14 +36,14 @@ class SourceDetailsTest {
     }
 
     @Test fun theFonteRowSaysThePlayingSourceInShort() {
-        assertEquals("4K · HEVC · DV", sourceSummary(details.single { it.next == 2 }))
-        assertEquals("1080p · H.264", sourceSummary(details.single { it.next == 1 }))
+        assertEquals("Fonte 2 · 4K · HEVC · DV · 88,6 GB", sourceSummary(details.single { it.next == 2 }))
+        assertEquals("Fonte 1 · 1080p · H.264 · 2,8 GB", sourceSummary(details.single { it.next == 1 }))
         assertEquals("Fonte 3", sourceSummary(details.single { it.next == 3 }))
     }
 
     @Test fun manyAudioLanguagesAreCounted() {
         val dubbed = SourceDetail.list(JSONArray("""[{"next":1,"audio":["pt","en","es","fr"]}]"""))
-        assertEquals(listOf("4 idiomas"), sourceGroups(dubbed, 1).single().rows.single().badges)
+        assertEquals(listOf("Fonte 1", "4 idiomas"), sourceGroups(dubbed, 1).single().rows.single().badges)
     }
 
     @Test fun withoutDetailsTheSourcesAreTheirNumbers() {

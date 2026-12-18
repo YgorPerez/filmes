@@ -193,7 +193,7 @@ open class ViewingActivity : Activity() {
     }
 
     /** After a failure the loading screen offers another source, or the same again. */
-    private fun sourceLabel(failed: Boolean) {
+    private fun sourceAction(failed: Boolean) {
         positionChoice = null
         loading.alternative.visibility = View.GONE
         loading.action.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
@@ -219,6 +219,10 @@ open class ViewingActivity : Activity() {
     private var offlineTracks: LiveTracks? = null
     private var choices = emptyList<Int>()
     private var active = 0
+    /** She chose the source on its way, or its quality: its notice says so (#2097). */
+    private var chosenSource = false
+    /** The source on its way replaces one that did not open. */
+    private var fellBack = false
     /** The resolution of the last source that played, for the phone's result. */
     private var played: Int? = null
     private var titleId = ""
@@ -496,7 +500,7 @@ open class ViewingActivity : Activity() {
         val playback = media
         val view = titleView
         val shown = shownMedia
-        sections += trackSections(shown, playback) {
+        sections += trackSections(shown, playback, ::tell) {
             view?.let { playback?.style(it) }
             report()
         }
@@ -541,6 +545,7 @@ open class ViewingActivity : Activity() {
         val source = if (online && choices.isNotEmpty()) sourceSection(SourceDetail.of(details, choices), active) { n ->
             if (!replacing && n != active) {
                 overlay.panel.close()
+                chosenSource = true
                 resolve(titleId, n - 1)
             }
         } else null
@@ -548,6 +553,7 @@ open class ViewingActivity : Activity() {
             overlay.panel.close()
             if (cap != qualityLimit && !replacing) {
                 qualityCap = cap
+                chosenSource = true
                 resolve(titleId, 0)
             }
         } else null
@@ -586,13 +592,14 @@ open class ViewingActivity : Activity() {
         loading.describe(film.title, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
     }
 
-    /** Detalhes (#2055, #2057): the film, then what is playing: the source, the audio, the subtitle. */
+    /** Detalhes (#2055, #2057): what is playing (the source, the audio, the subtitle), then the film. */
     private fun openDetails() {
         if (ended || replacing) return
         overlay.openPanel("Detalhes", {
             val (film, subtitle) = currentFilm()
-            listOf(PanelSection("film", "Detalhes", facts = filmFacts(film, subtitle)),
-                PanelSection("playing", "Em reprodução", facts = playingFacts()))
+            // What plays first, where the panel opens (#2097).
+            listOf(PanelSection("playing", "Em reprodução", facts = playingFacts()),
+                PanelSection("film", "Detalhes", facts = filmFacts(film, subtitle)))
         })
     }
 
@@ -892,6 +899,8 @@ open class ViewingActivity : Activity() {
         positionChoice = null
         played = null
         active = 0
+        chosenSource = false
+        fellBack = false
         choices = emptyList()
         episode = item?.let {
             EpisodePlayback(JSONObject(session.toString()).put("film", id).put("episode", it))
@@ -947,10 +956,10 @@ open class ViewingActivity : Activity() {
                             tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1
                         ).message
                     })
-                    sourceLabel(failed = true)
+                    sourceAction(failed = true)
                 } else {
                     unavailable()
-                    sourceLabel(failed = false)
+                    sourceAction(failed = false)
                 }
             }
         }
@@ -1128,10 +1137,12 @@ open class ViewingActivity : Activity() {
                     loading.message(PlaybackRecovery.resolver(
                         "no_source", episode = episode != null, tried = deviceTried, others = choices.size > 1
                     ).message)
-                    sourceLabel(failed = true)
+                    sourceAction(failed = true)
                     showTransport()
-                } else if (restore == null) resolve(id, next)
-                else {
+                } else if (restore == null) {
+                    fellBack = true
+                    resolve(id, next)
+                } else {
                     unavailable()
                     stopSource()
                     load(id, restore, null)
@@ -1139,13 +1150,14 @@ open class ViewingActivity : Activity() {
             }
         }
         fun ready(current: LivePlayer) {
+            tellSource(source)
             prepared = source
             listen(source)
             readFile(source)
             played = source.data.optInt("resolution")
             releaseTorrents(keep = source.torrent)
             active = source.next
-            sourceLabel(failed = false)
+            sourceAction(failed = false)
             controls.prepared = current
             loading.done()
             if (episode == null && phone == null) announceFilm(id, source)
@@ -1168,6 +1180,25 @@ open class ViewingActivity : Activity() {
             }, 1000)
         }
         playTitle(requireNotNull(media), id, version, source, ::ready, ::failed) { rollback = null }
+    }
+
+    /**
+     * The notice after a source switch (#2097): the one she chose, or the one that took over from a
+     * source that did not open. The first source of a title is not a switch.
+     */
+    private fun tellSource(source: Source) {
+        val switched = active != 0 && active != source.next
+        if (chosenSource || fellBack || switched) {
+            val label = sourceLabel(source.data.optJSONArray("sourceDetails"), source.next) ?: sourceNumber(source.next)
+            tell(switchNotice(Switch.Source(label, automatic = !chosenSource && (fellBack || switched))))
+        }
+        chosenSource = false
+        fellBack = false
+    }
+
+    /** A short notice over the player: which source, audio or subtitle took over (#2097). */
+    private fun tell(notice: String) {
+        Toast.makeText(this, notice, Toast.LENGTH_SHORT).show()
     }
 
     /** The TV names the film it plays, and tells the app shell. */

@@ -24,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPausedLooper
+import org.robolectric.shadows.ShadowToast
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -284,6 +285,8 @@ class SourceTest {
         phone.answer(source(2))
         ready()
         assertEquals("https://fixture.test/2", player.url)
+        // The source she chose is told when it plays (#2097).
+        assertEquals("Tocando: Fonte 2", ShadowToast.getTextOfLatestToast())
         assertEquals(1.5f, player.playbackParameters.speed)
         assertEquals("1,5×", optionValue("Velocidade"))
     }
@@ -316,15 +319,15 @@ class SourceTest {
              "audio":["pt-BR","en"],"channels":"5.1","seeds":31,"addons":["torrentio"],"site":"Comando"},
             {"next":2,"resolution":2160,"codec":"HEVC","hdr":["DV","HDR10"],"addons":["torrentio","mediafusion"]}]""")))
         ready()
-        assertEquals("1080p · H.264", optionValue("Fonte"))
+        assertEquals("Fonte 1 · 1080p · H.264 · 2,8 GB", optionValue("Fonte"))
         option("Fonte", "Fechar")
         val shown = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString().replace("\u200B", "") }.toList()
         // The web's groups and order: 4K, then 1080p.
         assertTrue(shown.indexOf("4K") in 0 until shown.indexOf("1080p"))
-        assertEquals(listOf("HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.startsWith("HEVC") })
-        assertEquals(listOf("✓  H.264 · 2,8 GB · PT-BR · EN 5.1 · 31 seeds · Torrentio · Comando\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
+        assertEquals(listOf("Fonte 2 · HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.contains("HEVC") })
+        assertEquals(listOf("✓  Fonte 1 · H.264 · 2,8 GB · PT-BR · EN 5.1 · 31 seeds · Torrentio · Comando\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
             shown.filter { it.contains("H.264") })
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.startsWith("HEVC") }.performClick()
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.startsWith("Fonte 2 · HEVC") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.request.getInt("from"))
     }
@@ -384,7 +387,7 @@ class SourceTest {
             "Uma noite no mar.", "dirigido por Helena Prado", "Direção: Helena Prado")))
         bar("Detalhes").performClick()
         assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama · Livre", "Sua nota: 10 de 10",
-            "Em reprodução", "Fonte", "4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
+            "Em reprodução", "Fonte", "Fonte 1 · 4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
             "Áudio", "Legenda", "Sem legendas")))
         // Only the first resolve asks for the film.
         closePanel()
@@ -812,6 +815,9 @@ class SourceTest {
         error()
         phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")))
         assertEquals("https://fixture.test/3", player.url)
+        ready()
+        // The player says which source took over, and why (#2097).
+        assertEquals("A fonte anterior não abriu. Tocando: Fonte 3", ShadowToast.getTextOfLatestToast())
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

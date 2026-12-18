@@ -30,19 +30,19 @@ void test('Detalhes tells the source in play: picture, size, provider, release a
   assert.deepEqual(
     playingDetails({ next: 2, sources: [1, 2], sourceDetails }),
     {
-      picture: '4K · HEVC · DV · HDR10 · 88,6 GB',
+      picture: 'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
       provider: 'Torrentio + MediaFusion',
       release: 'Interstellar.2014.2160p.REMUX.HDR10.DV.H265',
-      audio: 'EN',
+      audio: 'Inglês',
     },
   )
   assert.deepEqual(
     playingDetails({ next: 1, sources: [1, 2], sourceDetails }),
     {
-      picture: '1080p · H.264 · 2,8 GB',
+      picture: 'Fonte 1 · 1080p · H.264 · 2,8 GB',
       provider: 'Torrentio · Comando',
       release: 'Interestelar.2014.1080p.BluRay.x264',
-      audio: 'PT-BR · EN 5.1',
+      audio: 'Português e Inglês 5.1',
     },
   )
 })
@@ -82,13 +82,13 @@ void test('the audio of the source playing, and the best source for each other l
           language: 'pt',
           label: 'Outras fontes com áudio em Português',
           next: 2,
-          summary: '720p · H.264',
+          summary: 'Fonte 2 · 720p · H.264',
         },
         {
           language: 'es',
           label: 'Outras fontes com áudio em Espanhol',
           next: 3,
-          summary: '4K · HEVC',
+          summary: 'Fonte 3 · 4K · HEVC',
         },
       ],
     },

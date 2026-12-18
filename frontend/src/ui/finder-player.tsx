@@ -86,7 +86,9 @@ import {
   audioSources,
   playingDetails,
   playingSource,
+  playingSourceLabel,
 } from '@filmes/finder/source-details'
+import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
 import { ratingText } from './ds/nota'
@@ -304,12 +306,25 @@ function useAudioGroup(
   player: PlayerControls,
 ): PanelGroup {
   const audio = useAudioTrackOptions({ formatTrack: trackLabel })
+  // The options carry only the track's id; its language comes from here.
+  const listed = useMediaStore((s) => s.audioTrackList)
   const options = audio?.options ?? []
   if (options.length > 1)
     return {
       label: 'Áudio',
       value: audio?.value ?? '',
-      choices: options.map(({ value, label }) => ({ value, label })),
+      // Numbered, as the Android player numbers them (#2097).
+      choices: options.map(({ value }, index) => {
+        const track = listed.find((t) => t.id === value)
+        return {
+          value,
+          label: audioTrackLabel({
+            position: index + 1,
+            language: track?.language,
+            label: track?.label,
+          }),
+        }
+      }),
       empty: '',
       choose(value) {
         audio?.setValue(value)
@@ -539,6 +554,7 @@ function Panel({
   player,
   styled,
   look,
+  tell,
   onClose,
   ...props
 }: Pick<Props, 'source' | 'player' | 'details' | 'episode'> & {
@@ -546,13 +562,18 @@ function Panel({
   video: HTMLVideoElement | null
   styled: ReturnType<typeof useStyledChoice>
   look: ReturnType<typeof useLook>
+  /** Says a switch in a short notice over the picture. */
+  tell: (notice: string) => void
   onClose: () => void
 }) {
   const store = useMediaStore()
-  const tracks = [
-    useAudioGroup(video, props.source, player),
-    useSubtitleGroup(styled, player.subtitleSync),
-  ]
+  const tracks = told(
+    [
+      useAudioGroup(video, props.source, player),
+      useSubtitleGroup(styled, player.subtitleSync),
+    ],
+    tell,
+  )
   const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
@@ -600,7 +621,31 @@ function Panel({
   )
 }
 
-/** Detalhes (#2055): the film, then what is playing. */
+/** Áudio and Legendas, each switch told in a notice (#2097). An audio that
+ * is another source's is told when that source plays. */
+function told(
+  groups: PanelGroup[],
+  tell: (notice: string) => void,
+): PanelGroup[] {
+  return groups.map((group, index) => ({
+    ...group,
+    choose(value) {
+      group.choose(value)
+      const choice = group.choices.find((c) => c.value === value)
+      if (!choice || value === group.value) return
+      if (index === 0) {
+        if (!choice.note)
+          tell(switchNotice({ kind: 'audio', label: choice.label }))
+        return
+      }
+      const off = group.choices[0] === choice
+      tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
+    },
+  }))
+}
+
+/** Detalhes (#2055): what is playing first, where the panel opens (#2097),
+ * then the film. */
 function DetailsBody({
   details,
   episode,
@@ -608,6 +653,7 @@ function DetailsBody({
 }: Pick<Props, 'details' | 'episode'> & { playing: PlayingFact[] }) {
   return (
     <div className="flex flex-col gap-6">
+      <PlayingFacts facts={playing} />
       {details && (
         <FilmFacts
           title={details.title}
@@ -620,7 +666,6 @@ function DetailsBody({
           cast={details.cast}
         />
       )}
-      <PlayingFacts facts={playing} />
     </div>
   )
 }
@@ -667,7 +712,7 @@ function playingFacts(
     },
     {
       label: 'Áudio',
-      value: chosen(audio) ?? playing.audio ?? 'Faixa do arquivo',
+      value: chosen(audio) ?? playing.audio ?? audioTrackLabel({ position: 1 }),
     },
     {
       label: 'Legenda',
@@ -1518,6 +1563,7 @@ function Skin(props: Props) {
   const look = useLook(props)
   const step = useLoading(video)
   const playing = usePlaying(video)
+  const notice = useSwitchNotice(source, Boolean(step))
   useEffect(() => reveal(frame), [frame])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
@@ -1573,6 +1619,7 @@ function Skin(props: Props) {
               player={player}
               styled={styled}
               look={look}
+              tell={notice.tell}
               details={details}
               episode={episode}
               onClose={() => {
@@ -1581,12 +1628,50 @@ function Skin(props: Props) {
               }}
             />
           )}
+          {notice.text && (
+            <p
+              role="status"
+              className="pointer-events-none absolute top-4 left-1/2 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-sm bg-canvas/85 px-3 py-2 text-center text-body-m text-fg"
+            >
+              {notice.text}
+            </p>
+          )}
           <Shortcuts />
           <StatusAnnouncer />
         </Container>
       </Player>
     </I18nProvider>
   )
+}
+
+const NOTICE_MS = 4000
+
+/** The short notice after a switch (#2097): which source took over, made by
+ * her or by the player when the last one did not open, or the audio or the
+ * subtitle she chose. It waits for the picture, then stays a few seconds. */
+function useSwitchNotice(source: Source, loading: boolean) {
+  const sourceNotice = () =>
+    switchNotice({
+      kind: 'source',
+      label: playingSourceLabel(source),
+      automatic: source.replaced,
+    })
+  const key = source.next + ' ' + source.url
+  const [seen, setSeen] = useState(key)
+  // A source that replaced one that would not open may mount the player anew.
+  const [text, setText] = useState(() =>
+    source.replaced ? sourceNotice() : null,
+  )
+  if (seen !== key) {
+    setSeen(key)
+    setText(sourceNotice())
+  }
+  useEffect(() => {
+    if (!text || loading) return
+    const timer = setTimeout(() => setText(null), NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [text, loading])
+  return { text: loading ? null : text, tell: setText }
 }
 
 /** The Aparência da legenda of this player: the profile's, then what
