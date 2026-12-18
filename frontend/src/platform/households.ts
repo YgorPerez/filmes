@@ -13,7 +13,10 @@ import {
 } from '../../server/subtitles/local'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import { debridStatus } from '../../server/debrid-account'
-import type { ServiceStatuses } from '@filmes/finder/administration'
+import type {
+  ServiceDetails,
+  ServiceStatuses,
+} from '@filmes/finder/administration'
 import {
   checkService,
   forgetServiceStatus,
@@ -1041,9 +1044,30 @@ function memberAction(
   }
 }
 
+/** The service whose live status each action forgets when it goes
+ * through: the one whose login or key it changed (#2132, #2134). */
+const FORGETS: Partial<Record<KeyAction['kind'], keyof ServiceDetails>> = {
+  debrid: 'debrid',
+  'debrid-remove': 'debrid',
+  opensubtitles: 'opensubtitles',
+  'opensubtitles-remove': 'opensubtitles',
+}
+
+async function changeKey(
+  engine: Engine,
+  household: string,
+  action: KeyAction,
+  as: As,
+): Promise<Outcome<unknown>> {
+  const done = await keyAction(engine, household, action, as)
+  const service = FORGETS[action.kind]
+  if (service && done.exitCode === 0) forgetServiceStatus(household, service)
+  return done
+}
+
 /** The Casa's Serviços and keys: the debrid one, DeepL's (#1944) and the
  * OpenSubtitles login (#1956). */
-async function keyAction(
+function keyAction(
   engine: Engine,
   household: string,
   action: KeyAction,
@@ -1056,21 +1080,15 @@ async function keyAction(
         as,
       )
     case 'debrid':
-    case 'debrid-remove': {
-      const done = await debridAct(engine, household, action, as)
-      if (done.exitCode === 0) forgetServiceStatus(household, 'debrid')
-      return done
-    }
+    case 'debrid-remove':
+      return debridAct(engine, household, action, as)
     case 'deepl':
       return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
     case 'deepl-remove':
       return engine.run(removeHouseholdDeepl({ household }), as)
     case 'opensubtitles':
-    case 'opensubtitles-remove': {
-      const done = await openSubtitlesAct(engine, household, action, as)
-      if (done.exitCode === 0) forgetServiceStatus(household, 'opensubtitles')
-      return done
-    }
+    case 'opensubtitles-remove':
+      return openSubtitlesAct(engine, household, action, as)
   }
 }
 
@@ -1111,7 +1129,7 @@ export function householdsFromEngine(engine: Engine): Households {
     act: (household, action, owner) => {
       const as = { owner: owner.person }
       return isKeyAction(action)
-        ? keyAction(engine, household, action, as)
+        ? changeKey(engine, household, action, as)
         : memberAction(engine, household, action, as)
     },
   }

@@ -11,34 +11,43 @@ import type {
   ServiceStatus,
 } from '@filmes/finder/administration'
 
-type Reply = { status: number; body: Record<string, unknown> }
-type Read = (reply: Reply) => ServiceStatus<Omit<DebridAccount, 'service'>>
+type Body = Record<string, unknown>
+type Read = (body: Body) => ServiceStatus<Omit<DebridAccount, 'service'>>
 
-const record = (v: unknown): v is Record<string, unknown> =>
+const record = (v: unknown): v is Body =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** The day of an ISO time or of Unix seconds; null for none. */
+/** The value at `path` inside nested objects; undefined when one is missing. */
+const at = (value: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>((v, key) => (record(v) ? v[key] : undefined), value)
+
+/** The day of Unix seconds or of an ISO time; null for none. */
 function dayOf(value: unknown): string | null {
-  const time =
-    typeof value === 'number' && value > 0
-      ? new Date(value * 1000)
-      : typeof value === 'string' && value
-        ? new Date(value)
-        : null
-  return time && !Number.isNaN(time.getTime())
+  const time = new Date(
+    typeof value === 'number' ? value * 1000 : String(value),
+  )
+  return value && !Number.isNaN(time.getTime())
     ? time.toISOString().slice(0, 10)
     : null
 }
 
-const refusedBy = (status: number) => status === 401 || status === 403
 const REFUSED = { state: 'refused' } as const
-const active = (account: unknown, premiumUntil: string | null) =>
+/** An account the service opened; its premium ends on `until` when it has
+ * one. */
+const active = (account: unknown, premium: boolean, until: unknown) =>
   ({
     state: 'active',
-    detail: { account: String(account ?? ''), premiumUntil },
+    detail: {
+      account: String(account ?? ''),
+      premiumUntil: premium ? dayOf(until) : null,
+    },
   }) as const
+function answered(ok: boolean, service: string) {
+  if (!ok) throw new Error(service + ' user')
+}
 
-/** Where each service answers for its user, and how to read the answer. */
+/** Where each service answers for its user, and how to read the answer;
+ * a 401 or 403 from any of them is a refusal. */
 const SERVICES: Record<
   DebridService,
   { base: string; path: string; read: Read }
@@ -47,30 +56,22 @@ const SERVICES: Record<
   'real-debrid': {
     base: 'https://api.real-debrid.com/rest/1.0/',
     path: 'user',
-    read: ({ status, body }) => {
-      if (refusedBy(status)) return REFUSED
-      return active(
-        body.username,
-        body.type === 'premium' ? dayOf(body.expiration) : null,
-      )
-    },
+    read: (body) =>
+      active(body.username, body.type === 'premium', body.expiration),
   },
   // https://api-docs.torbox.app (User > Get User Data)
   torbox: {
     base: 'https://api.torbox.app/v1/api/',
     path: 'user/me',
-    read: ({ status, body }) => {
-      if (
-        refusedBy(status) ||
-        body.error === 'BAD_TOKEN' ||
-        body.error === 'AUTH_ERROR'
-      )
+    read: (body) => {
+      if (body.error === 'BAD_TOKEN' || body.error === 'AUTH_ERROR')
         return REFUSED
-      const user = record(body.data) ? body.data : {}
-      if (body.success !== true) throw new Error('torbox user')
+      answered(body.success === true, 'torbox')
+      const user = at(body, 'data')
       return active(
-        user.email,
-        Number(user.plan) > 0 ? dayOf(user.premium_expires_at) : null,
+        at(user, 'email'),
+        Number(at(user, 'plan')) > 0,
+        at(user, 'premium_expires_at'),
       )
     },
   },
@@ -78,20 +79,14 @@ const SERVICES: Record<
   alldebrid: {
     base: 'https://api.alldebrid.com/v4/',
     path: 'user?agent=filmes',
-    read: ({ status, body }) => {
-      const error = record(body.error) ? body.error : {}
-      if (
-        refusedBy(status) ||
-        (typeof error.code === 'string' && error.code.startsWith('AUTH_'))
-      )
-        return REFUSED
-      const data = record(body.data) ? body.data : {}
-      const user = record(data.user) ? data.user : null
-      if (body.status !== 'success' || user === null)
-        throw new Error('alldebrid user')
+    read: (body) => {
+      if (String(at(body, 'error', 'code')).startsWith('AUTH_')) return REFUSED
+      const user = at(body, 'data', 'user')
+      answered(record(user), 'alldebrid')
       return active(
-        user.username,
-        user.isPremium === true ? dayOf(user.premiumUntil) : null,
+        at(user, 'username'),
+        at(user, 'isPremium') === true,
+        at(user, 'premiumUntil'),
       )
     },
   },
@@ -99,10 +94,10 @@ const SERVICES: Record<
   premiumize: {
     base: 'https://www.premiumize.me/api/',
     path: 'account/info',
-    read: ({ status, body }) => {
-      if (refusedBy(status) || body.status === 'error') return REFUSED
-      if (body.status !== 'success') throw new Error('premiumize account')
-      return active(body.customer_id, dayOf(body.premium_until))
+    read: (body) => {
+      if (body.status === 'error') return REFUSED
+      answered(body.status === 'success', 'premiumize')
+      return active(body.customer_id, true, body.premium_until)
     },
   },
 }
@@ -124,11 +119,12 @@ export async function debridStatus(
     redirect: 'error',
     headers: { Authorization: 'Bearer ' + key },
   })
-  // A 5xx says nothing about the key; a refusal may come with any body.
-  if (reply.status >= 500) throw new Error(service + ' ' + reply.status)
-  const body: unknown = await reply.json().catch(() => ({}))
-  const status = read({ status: reply.status, body: record(body) ? body : {} })
-  if (status.state !== 'active') return status
-  if (!reply.ok) throw new Error(service + ' ' + reply.status)
-  return { state: 'active', detail: { service, ...status.detail } }
+  if (reply.status === 401 || reply.status === 403) return REFUSED
+  // Any other failure says nothing about the key.
+  answered(reply.ok, service)
+  const body: unknown = await reply.json()
+  const status = read(record(body) ? body : {})
+  return status.state === 'active'
+    ? { state: 'active', detail: { service, ...status.detail } }
+    : status
 }
