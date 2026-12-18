@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Looper
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.TextView
 import androidx.core.view.allViews
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -23,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPausedLooper
+import org.robolectric.shadows.ShadowToast
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -46,6 +48,7 @@ class SourceTest {
         }
         override fun setPictureInPictureParams(value: android.app.PictureInPictureParams) { params = value }
         var historyOffline = true
+        var positionDown = false
         var savedPosition = 0
         val posts = mutableListOf<Pair<String, JSONObject>>()
         override val requests by lazy {
@@ -55,10 +58,11 @@ class SourceTest {
                 val body = JSONObject(input.readUtf8())
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
+                if (action == "posicao" && positionDown) throw java.io.IOException()
                 posts.add(action to body)
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (action == "resolver")
-                    """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
+                    intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
                     .code(200).message("OK").body(output.toResponseBody()).build()
@@ -178,12 +182,59 @@ class SourceTest {
         phone.finish()
     }
 
+    /** The source answers but where she stopped does not (#2092): the screen asks before playing. */
+    private fun positionFails(): (String) -> Button {
+        intent.putExtra("post", true)
+        phone.positionDown = true
+        phone.savedPosition = 42000
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(views.isEmpty())
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.text == PlaybackRecovery.Position.MESSAGE })
+        return { label -> screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == label } }
+    }
+
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun anUnsupportedProviderFileNeedsAnotherExplicitChoice() {
-        phone.answer(source(1).put("manualFallback", true))
-        error()
-        assertEquals(1, phone.resolutions)
+    @Test fun aPositionThatCannotBeReadIsAskedAgainAndThenResumes() {
+        val button = positionFails()
+        phone.positionDown = false
+        button(PlaybackRecovery.Position.RETRY).performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(42000L, player.currentPosition)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun startingOverAfterAFailedReadNeverOverwritesTheSavedPosition() {
+        val button = positionFails()
+        button(PlaybackRecovery.Position.START).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(0L, player.currentPosition)
+        ready()
+        player.seekTo(13000)
+        phone.finish()
+        phone.worker.runAll()
+        assertTrue(phone.posts.none { it.first == "posicao" })
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aProviderFileThatDoesNotOpenGivesWayToTheNextUntilTheLimitThenAsks() {
+        // #2092: a few files that do not open are switched on their own, then she chooses.
+        for (n in 1..PlaybackRecovery.AUTOMATIC_SOURCES) {
+            phone.answer(source(n).put("manualFallback", true).put("sources", org.json.JSONArray(listOf(1, 2, 3))))
+            if (n > 1) assertTrue(screen.allViews.filterIsInstance<TextView>().any {
+                it.text.startsWith(PlaybackRecovery.switchedNote(n - 1)!!)
+            })
+            error()
+            assertEquals(minOf(n + 1, PlaybackRecovery.AUTOMATIC_SOURCES), phone.resolutions)
+        }
         assertTrue(screen.allViews.filterIsInstance<Button>().any { it.text == "Trocar fonte" })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any {
+            it.text == "Tentamos ${PlaybackRecovery.AUTOMATIC_SOURCES} fontes deste filme e nenhuma abriu."
+        })
         controller.destroy()
     }
 
@@ -234,6 +285,8 @@ class SourceTest {
         phone.answer(source(2))
         ready()
         assertEquals("https://fixture.test/2", player.url)
+        // The source she chose is told when it plays (#2097).
+        assertEquals("Tocando: Fonte 2", ShadowToast.getTextOfLatestToast())
         assertEquals(1.5f, player.playbackParameters.speed)
         assertEquals("1,5×", optionValue("Velocidade"))
     }
@@ -266,15 +319,15 @@ class SourceTest {
              "audio":["pt-BR","en"],"channels":"5.1","seeds":31,"addons":["torrentio"],"site":"Comando"},
             {"next":2,"resolution":2160,"codec":"HEVC","hdr":["DV","HDR10"],"addons":["torrentio","mediafusion"]}]""")))
         ready()
-        assertEquals("1080p · H.264", optionValue("Fonte"))
+        assertEquals("Fonte 1 · 1080p · H.264 · 2,8 GB", optionValue("Fonte"))
         option("Fonte", "Fechar")
         val shown = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString().replace("\u200B", "") }.toList()
         // The web's groups and order: 4K, then 1080p.
         assertTrue(shown.indexOf("4K") in 0 until shown.indexOf("1080p"))
-        assertEquals(listOf("HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.startsWith("HEVC") })
-        assertEquals(listOf("✓  H.264 · 2,8 GB · PT-BR · EN 5.1 · 31 seeds · Torrentio · Comando\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
+        assertEquals(listOf("Fonte 2 · HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.contains("HEVC") })
+        assertEquals(listOf("✓  Fonte 1 · H.264 · 2,8 GB · PT-BR · EN 5.1 · 31 seeds · Torrentio · Comando\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
             shown.filter { it.contains("H.264") })
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.startsWith("HEVC") }.performClick()
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.startsWith("Fonte 2 · HEVC") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.request.getInt("from"))
     }
@@ -334,12 +387,40 @@ class SourceTest {
             "Uma noite no mar.", "dirigido por Helena Prado", "Direção: Helena Prado")))
         bar("Detalhes").performClick()
         assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama · Livre", "Sua nota: 10 de 10",
-            "Em reprodução", "Fonte", "4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
+            "Em reprodução", "Fonte", "Fonte 1 · 4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
             "Áudio", "Legenda", "Sem legendas")))
         // Only the first resolve asks for the film.
         closePanel()
         switch()
         assertFalse(phone.request.has("details"))
+    }
+
+    @Test fun phoneOffersPlaybackSettingsWhenNoSourceMatches() = checkProfileRecovery(false)
+
+    @Test fun tvFocusesPlaybackSettingsWhenNoSourceMatches() = checkProfileRecovery(true)
+
+    private fun checkProfileRecovery(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        val opened = mutableListOf<String>()
+        PlaybackSettingsLink.open = { opened += it }
+        try {
+            intent.putExtra("viewing", """{"film":"tt9050701","title":"Vila Serena","household":"home",
+                "chooser":"iara","attendees":["bruno","iara"],
+                "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}""")
+            phone.answer(JSONObject("""{"error":"no_source"}"""))
+            val loading = screen.allViews.filterIsInstance<PlayerLoading>().single()
+            assertTrue(loading.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == "Vila Serena · T2E1" })
+            val buttons = loading.allViews.filterIsInstance<Button>().filter { it.isShown }.toList()
+            assertEquals(listOf("Você › Reprodução", "Tentar novamente"), buttons.map { it.text.toString() })
+            if (television) assertTrue(buttons.first().hasFocus())
+            buttons.first().performClick()
+            assertEquals(listOf("iara"), opened)
+            assertEquals(1, phone.resolutions)
+            assertTrue(phone.isFinishing)
+        } finally {
+            PlaybackSettingsLink.open = null
+        }
     }
 
     @Test fun castKeepsTheTelevisionChooserAndViewers() {
@@ -471,6 +552,47 @@ class SourceTest {
             assertEquals(playing, current.playWhenReady)
         }
         phone.onPictureInPictureModeChanged(false, phone.resources.configuration)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun phonePicksAnEpisodeFromThePlayer() = pickEpisode()
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun tvPicksAnEpisodeFromThePlayer() {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", true)
+        pickEpisode()
+    }
+
+    private fun pickEpisode() {
+        val episodes = org.json.JSONArray("""[
+            {"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true},
+            {"episode":"tt9050714","season":2,"number":2,"title":"Verão","code":"T2E2","label":"T2E2 · Verão","current":false}
+        ]""")
+        intent.putExtra("post", true).putExtra("source", source(1).put("seasonEpisodes", episodes).toString())
+        openEpisode()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        ready()
+        player.seekTo(13000)
+        assertTrue(bar("Episódios").isShown)
+        bar("Episódios").performClick()
+        assertTrue(shownButton("T2E1 · Inverno").isSelected)
+        shownButton("T2E1 · Inverno").performClick()
+        assertEquals(1, phone.resolutions)
+        bar("Episódios").performClick()
+        shownButton("T2E2 · Verão").performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        val saved = phone.posts.single { it.first == "posicao" && it.second.has("position") }.second
+        assertEquals("tt9050713", saved.getString("episodeId"))
+        assertEquals(13000, saved.getInt("position"))
+        assertEquals(2, phone.resolutions)
+        assertEquals("home", phone.request.getString("household"))
+        assertEquals("tt9050714", phone.request.getString("episodeId"))
+        assertEquals("iara", phone.request.getString("chooser"))
+        assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
         phone.finish()
     }
 
@@ -762,6 +884,9 @@ class SourceTest {
         error()
         phone.answer(source(3).put("sources", org.json.JSONArray("[1,2,3]")))
         assertEquals("https://fixture.test/3", player.url)
+        ready()
+        // The player says which source took over, and why (#2097).
+        assertEquals("A fonte anterior não abriu. Tocando: Fonte 3", ShadowToast.getTextOfLatestToast())
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

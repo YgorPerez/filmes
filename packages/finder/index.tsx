@@ -1,4 +1,6 @@
-import { cardInfo, withProgress } from './home'
+import { cardInfo, returnToShelf, withProgress } from './home'
+import { episodePlayLabel } from './play-labels'
+import { titleFacts } from './title-facts'
 import {
   Catalog,
   Brand,
@@ -43,8 +45,9 @@ import {
   TextInput,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native'
+import { catalogLayout } from './viewport'
+import { useViewport, ViewportRoot } from './viewport-root'
 import { Library, DownloadOptions, EpisodeDownload } from './downloads'
 import {
   Choice,
@@ -67,12 +70,18 @@ import {
   type Season,
   type Download,
   type Home,
+  pairingWatch,
   phoneAction,
   type PhonePlayback,
   type Profile,
   type ShelfData,
 } from './client'
-import { TitleSearch, type TitleSearchField } from './title-search'
+import {
+  searchEntry,
+  TitleSearch,
+  type Search,
+  type TitleSearchField,
+} from './title-search'
 import {
   playbackChooser,
   handoffViewing,
@@ -83,6 +92,8 @@ import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
+import { personalClient } from './personal'
+import { PersonalArea } from './personal-screens'
 
 const device: {
   origin: string
@@ -98,6 +109,7 @@ async function request(action: string, body?: Record<string, unknown>) {
   )
 }
 const client = finderClient(request)
+const account = personalClient(request)
 function DeviceName({
   name,
   id,
@@ -178,20 +190,14 @@ function DeviceQuality() {
     />
   )
 }
-type Search = {
-  filters?: Filters
-  results?: Discovery
-  editing?: boolean
-  query: string
-  films?: readonly Film[]
-  status?: 'pending' | 'failed' | 'short'
-}
 type ProfilesHome = Extract<Home, { kind: 'profiles' }>
 type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
 /** The avatar menu (#1952); from the shelves it goes back to them. */
 type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
 type Screen =
   | { kind: 'start'; shelves?: boolean }
+  /** Sua Conta on a phone (#2102), back to where it opened. */
+  | { kind: 'you'; back: Screen }
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
@@ -213,8 +219,15 @@ type Screen =
 
 // Android TV skips EditText during directional navigation. Let the remote
 // select a normal focus target before opening the system keyboard.
-function SearchField({ field }: { field: TitleSearchField }) {
-  const [editing, setEditing] = useState(false)
+// `start`: an empty Buscar opens on the keyboard, as on Netflix (#2103).
+function SearchField({
+  field,
+  start = false,
+}: {
+  field: TitleSearchField
+  start?: boolean
+}) {
+  const [editing, setEditing] = useState(start)
   if (device.television && !editing)
     return (
       <Choice onPress={() => setEditing(true)}>
@@ -223,7 +236,7 @@ function SearchField({ field }: { field: TitleSearchField }) {
     )
   return (
     <TextInput
-      autoFocus={device.television}
+      autoFocus={device.television || start}
       onBlur={() => setEditing(false)}
       accessibilityLabel={field.label}
       placeholder={field.placeholder}
@@ -249,10 +262,12 @@ function SearchField({ field }: { field: TitleSearchField }) {
 const home = device.television ? client.home : client.onlinePhone
 
 function PhoneRemote({
+  onHome,
   film,
   household,
   person,
 }: {
+  onHome: () => void
   film?: Film
   household: string
   person: string
@@ -284,7 +299,7 @@ function PhoneRemote({
       </Choice>
     )
   }
-  const { height } = useWindowDimensions()
+  const { height } = useViewport()
   const inactive = !frame || frame.type === 'closed'
   return (
     <View
@@ -303,7 +318,7 @@ function PhoneRemote({
             gap: 8,
           }}
         >
-          <Brand />
+          <Brand onHome={onHome} />
           <View style={{ flexShrink: 1 }}>
             {frame && <Text style={label}>Controle desconectado.</Text>}
             {action('Controlar uma TV', () =>
@@ -407,9 +422,16 @@ function ShowEpisodes({
   initialAttendees,
   profiles,
   play,
+  focusFirst = false,
 }: {
+  /** With no episode to continue, the TV's focus starts on the first one. */
+  focusFirst?: boolean
   show: string
-  download?: (title: string, items: readonly Episode[]) => ReactNode
+  download?: (
+    title: string,
+    items: readonly Episode[],
+    short?: string,
+  ) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
@@ -419,6 +441,14 @@ function ShowEpisodes({
   const person = initialAttendees[0]
   const [attendees, setAttendees] = useState(initialAttendees)
   const [locked, setLocked] = useState<Profile>()
+  // The focus moves to an episode once the rows are laid out, so the page
+  // scrolls to it; asked at mount, it lands below the fold unseen.
+  const [laidOut, setLaidOut] = useState(false)
+  useEffect(() => {
+    if (!seasons) return
+    const frame = requestAnimationFrame(() => setLaidOut(true))
+    return () => cancelAnimationFrame(frame)
+  }, [seasons])
   useEffect(() => {
     let active = true
     if (seasons !== undefined) return
@@ -531,29 +561,41 @@ function ShowEpisodes({
             )}
           </View>
         )}
-        row={(item, selected, select) => (
-          <View key={item.episode} style={{ gap: 6, paddingLeft: 16 }}>
-            <Choice selected={selected} onPress={select}>
-              <Text
-                style={{
-                  ...label,
-                  color: selected ? theme.color.brandInk : theme.color.fg,
-                }}
+        row={(item, resumed) => (
+          // One press plays the episode, as on the web and Netflix (#2103):
+          // the row is the play button, and the one she stopped in has the
+          // TV's focus.
+          <View
+            key={item.episode}
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+              paddingLeft: 16,
+            }}
+          >
+            <View style={{ flexGrow: 1, flexBasis: 200 }}>
+              <Choice
+                selected={resumed}
+                preferred={
+                  laidOut &&
+                  (resumed || (focusFirst && item === chosen.episodes[0]))
+                }
+                accessibilityLabel={episodePlayLabel(item)}
+                onPress={() => play(item, attendees)}
               >
-                {item.code} · {item.title}
-              </Text>
-            </Choice>
-            {selected && download?.('Baixar ' + item.code, [item])}
-            {selected && (
-              <Choice primary onPress={() => play(item, attendees)}>
-                <Text style={label}>
-                  {device.television
-                    ? 'Assistir nesta TV'
-                    : 'Assistir neste celular'}{' '}
-                  · {item.code}
+                <Text
+                  style={{
+                    ...label,
+                    color: resumed ? theme.color.brandInk : theme.color.fg,
+                  }}
+                >
+                  ▶ {item.code} · {item.title}
                 </Text>
               </Choice>
-            )}
+            </View>
+            {download?.('Baixar ' + item.code, [item], 'Baixar')}
           </View>
         )}
       />
@@ -632,14 +674,23 @@ function Finder() {
   const [household, setHousehold] = useState('')
   const [target, setTarget] = useState<ReturnType<typeof readHandoff>>(null)
   const [selected, setSelected] = useState<string>()
+  // A film resumed from a Home card plays at once, and Back from the player
+  // goes back to that card, as on Netflix (#2103): only a film that started
+  // elsewhere (a phone, the next film) opens its page to be rated.
+  const resumedFromHome = useRef<string>(undefined)
   useEffect(() => {
     if (!device.television) return
     const listener = DeviceEventEmitter.addListener(
       'FinderPlaying',
       ({ id, title }: { id: string; title: string | null }) => {
-        setScreen((current) =>
-          current.kind === 'shelf' ? afterViewing(current, id, title) : current,
-        )
+        const fromHome = resumedFromHome.current === id
+        resumedFromHome.current = undefined
+        if (!fromHome)
+          setScreen((current) =>
+            current.kind === 'shelf'
+              ? afterViewing(current, id, title)
+              : current,
+          )
         setSelected(id)
       },
     )
@@ -687,11 +738,10 @@ function Finder() {
     }
     previous.current = page
   }, [page])
-  const { width } = useWindowDimensions()
-  const gutter = Platform.isTV ? 48 : 20
-  const columns = Platform.isTV ? 5 : width > 600 ? 4 : 2
-  const cardWidth = Math.floor(
-    (width - 2 * gutter - (columns - 1) * 12) / columns,
+  const { width } = useViewport()
+  const { gutter, cardWidth, posterWidth, narrowPadding } = catalogLayout(
+    width,
+    Platform.isTV,
   )
   useEffect(() => {
     device.updates(false)
@@ -708,8 +758,6 @@ function Finder() {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
       if (screen.kind === 'profiles' && !device.television) void open(home)
-      if (screen.kind === 'pair' && !device.television)
-        void open(() => client.resume(screen))
       if (screen.kind === 'shelf' && screen.viewers.length === 1) {
         void client
           .shelf(screen.viewers[0].person)
@@ -731,6 +779,25 @@ function Finder() {
     })
     return () => subscription.remove()
   }, [screen, open, setScreen])
+  // The pairing screen asks every few seconds whether the Dono approved it,
+  // and again when the phone comes back from the browser (#2099).
+  const pairing = useRef<ReturnType<typeof pairingWatch>>(undefined)
+  useEffect(() => {
+    if (screen.kind !== 'pair') return
+    const watch = pairingWatch(screen, client.resume, (next) =>
+      setScreen((current) => (current === screen ? next : current)),
+    )
+    pairing.current = watch
+    const timer = setInterval(() => void watch.check(), 5000)
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void watch.check()
+    })
+    return () => {
+      watch.stop()
+      clearInterval(timer)
+      subscription.remove()
+    }
+  }, [screen, setScreen])
   async function library(person: string, name: string) {
     await open(async () => ({
       kind: 'library',
@@ -814,6 +881,10 @@ function Finder() {
       setScreen({ kind: 'login' })
       return true
     }
+    if (screen.kind === 'you') {
+      setScreen(screen.back)
+      return true
+    }
     if (screen.kind === 'library' || screen.kind === 'unlock') {
       downloads()
       return true
@@ -869,6 +940,11 @@ function Finder() {
       </Choice>
     )
   }
+  /** Sua Conta (#2102): only a phone signs in as a person; a TV stays the Casa's. */
+  function yourAccount() {
+    if (device.television) return null
+    return button('Sua Conta', () => setScreen({ kind: 'you', back: screen }))
+  }
   const beginSearch = (
     screen: Extract<Screen, { kind: 'shelf' }>,
     input: Search,
@@ -888,7 +964,11 @@ function Finder() {
     filters: Filters,
   ) => {
     setSelected(undefined)
-    const finish = beginSearch(screen, { query: '', filters })
+    const finish = beginSearch(screen, {
+      query: '',
+      filters,
+      fromHome: !screen.search,
+    })
     void client.explore(screen.viewers[0].person, filters).then(
       (results) =>
         finish({ query: '', filters, films: results.films, results }),
@@ -945,7 +1025,20 @@ function Finder() {
                 <Text style={label}>Downloads neste celular</Text>
               </Choice>
             )}
+            {yourAccount()}
           </>
+        )
+      case 'you':
+        return (
+          <PersonalArea
+            account={account}
+            back={() => setScreen(screen.back)}
+            openUrl={(url) =>
+              void Linking.openURL(url).catch(() =>
+                Alert.alert('Não foi possível abrir o navegador.'),
+              )
+            }
+          />
         )
       case 'error':
         return (
@@ -1056,49 +1149,62 @@ function Finder() {
           </>
         )
       case 'pair':
-        return (
+        return device.television ? (
+          // The TV fits on one screen: the QR, which takes the focus, beside
+          // the address and the code (#2099). No "Já confirmei": the TV
+          // moves on alone once the Dono approves.
           <>
             <Text accessibilityRole="header" style={heading}>
               Conectar à Casa
             </Text>
-            {device.television ? (
-              <>
-                {screen.qr && (
+            <View style={{ flexDirection: 'row', gap: 32 }}>
+              {screen.qr && (
+                <Choice
+                  card
+                  preferred
+                  accessibilityLabel={'QR para conectar: ' + screen.url}
+                  onPress={() => void pairing.current?.check()}
+                >
                   <Image
                     source={{ uri: screen.qr }}
                     accessible={false}
-                    style={{ width: 176, height: 176 }}
+                    style={{ width: 200, height: 200 }}
                   />
-                )}
+                </Choice>
+              )}
+              <View style={{ flex: 1, gap: 14 }}>
                 <Text style={body}>
                   {screen.qr ? 'Leia o QR com o celular ou abra ' : 'Abra '}
-                  {screen.url}. Para controlar a TV pelo celular, marque Android
-                  TV ou Fire TV Stick.
+                  {screen.url}. Para controlar a TV pelo celular, deixe marcado
+                  Android TV ou Fire TV Stick.
                 </Text>
-              </>
-            ) : (
-              <>
+                <Text style={codeStyle}>{screen.code}</Text>
                 <Text style={body}>
-                  Entre no navegador, confira o código e escolha sua Casa.
-                  Depois volte ao Finder.
+                  A TV continua sozinha quando você confirmar.
                 </Text>
-                {button('Entrar com Google', () => {
-                  void Linking.openURL(screen.url).catch(() =>
-                    Alert.alert('Não foi possível abrir o navegador.'),
-                  )
-                })}
-              </>
-            )}
+                <Choice preferred={!screen.qr} onPress={back}>
+                  <Text style={label}>Voltar à entrada</Text>
+                </Choice>
+              </View>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text accessibilityRole="header" style={heading}>
+              Conectar à Casa
+            </Text>
+            <Text style={body}>
+              Entre no navegador, confira o código e escolha sua Casa. O Finder
+              continua sozinho quando você confirmar.
+            </Text>
+            {button('Entrar com Google', () => {
+              void Linking.openURL(screen.url).catch(() =>
+                Alert.alert('Não foi possível abrir o navegador.'),
+              )
+            })}
             <Text selectable style={codeStyle}>
               {screen.code}
             </Text>
-            <Choice
-              primary
-              preferred={device.television}
-              onPress={() => void open(() => client.resume(screen))}
-            >
-              <Text style={label}>Já confirmei</Text>
-            </Choice>
             <Choice onPress={back}>
               <Text style={label}>Voltar à entrada</Text>
             </Choice>
@@ -1224,6 +1330,7 @@ function Finder() {
                 <Text style={label}>Gerenciar perfis</Text>
               </Choice>
             )}
+            {yourAccount()}
             {!screen.id && signOut()}
           </>
         )
@@ -1392,10 +1499,7 @@ function Finder() {
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 <View
                   style={{
-                    width: Math.min(
-                      220,
-                      width * (device.television ? 0.24 : 0.28),
-                    ),
+                    width: posterWidth,
                   }}
                 >
                   <TitleCard
@@ -1412,17 +1516,7 @@ function Finder() {
                       film.originalTitle === film.title
                         ? null
                         : film.originalTitle,
-                    facts: [
-                      film.kind === 'show' && 'Série',
-                      film.year,
-                      film.imdbRating && 'IMDb ' + film.imdbRating,
-                      film.seasons &&
-                        (film.seasons === 1
-                          ? '1 temporada'
-                          : film.seasons + ' temporadas'),
-                      film.runtimeMinutes && film.runtimeMinutes + ' min',
-                      film.genres?.join(', '),
-                    ]
+                    facts: [titleFacts(film), film.genres?.join(', ')]
                       .filter(Boolean)
                       .join(' · '),
                   }}
@@ -1505,9 +1599,10 @@ function Finder() {
                   download={
                     device.television
                       ? undefined
-                      : (title, items) => (
+                      : (title, items, short) => (
                           <EpisodeDownload
                             title={title}
+                            short={short}
                             save={async (quality, cellular) => {
                               const { person, name } = viewers[0]
                               await afterDownload(
@@ -1526,6 +1621,7 @@ function Finder() {
                         )
                   }
                   profiles={profiles}
+                  focusFirst={!resume?.episode}
                   initialAttendees={attendees}
                   play={(episode, attendees) =>
                     view(film.id, episode, attendees)
@@ -1592,14 +1688,15 @@ function Finder() {
         if (!search)
           return (
             <Catalog
-              resume={(item) =>
+              resume={(item) => {
+                resumedFromHome.current = item.id
                 view(
                   item.id,
                   shelf.unfinished?.find((f) => f.id === item.id)?.episode,
                   attendees,
                   item,
                 )
-              }
+              }}
               shelf={shelf}
               selected={selected}
               tv={device.television}
@@ -1632,6 +1729,7 @@ function Finder() {
               ]}
             />
           )
+        const entry = searchEntry(search, device.television)
         return (
           <>
             <Choice quiet onPress={back}>
@@ -1639,12 +1737,44 @@ function Finder() {
                 Voltar às Prateleiras
               </Text>
             </Choice>
-            {search.filters && (
+            {entry === 'shortcut' ? (
               <Choice onPress={find}>
                 <Text style={label}>Buscar filmes e séries</Text>
               </Choice>
+            ) : (
+              <TitleSearch
+                value={search.query}
+                change={(query) => setScreen({ ...screen, search: { query } })}
+                submit={submit}
+              >
+                {(field) => (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      gap: 10,
+                      alignItems: 'center',
+                      maxWidth: 760,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <SearchField field={field} start={entry === 'focus'} />
+                    </View>
+                    <Choice
+                      preferred={!films.length && !!field.value}
+                      primary
+                      onPress={() => field.search()}
+                    >
+                      <Text style={label}>
+                        {!search.filters && search.status === 'failed'
+                          ? 'Tentar novamente'
+                          : 'Buscar'}
+                      </Text>
+                    </Choice>
+                  </View>
+                )}
+              </TitleSearch>
             )}
-            {search.filters ? (
+            {search.filters && (
               <>
                 <Text accessibilityRole="header" style={heading}>
                   Explorar
@@ -1672,38 +1802,6 @@ function Finder() {
                   </Choice>
                 )}
               </>
-            ) : (
-              <TitleSearch
-                value={search.query}
-                change={(query) => setScreen({ ...screen, search: { query } })}
-                submit={submit}
-              >
-                {(field) => (
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      gap: 10,
-                      alignItems: 'center',
-                      maxWidth: 760,
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <SearchField field={field} />
-                    </View>
-                    <Choice
-                      preferred={!films.length}
-                      primary
-                      onPress={() => field.search()}
-                    >
-                      <Text style={label}>
-                        {search.status === 'failed'
-                          ? 'Tentar novamente'
-                          : 'Buscar'}
-                      </Text>
-                    </Choice>
-                  </View>
-                )}
-              </TitleSearch>
             )}
             {search.status === 'pending' && (
               <View
@@ -1762,12 +1860,19 @@ function Finder() {
       }
     }
   }
+  function goHome() {
+    if (screen.kind !== 'shelf') return
+    offset.current = 0
+    setSelected(undefined)
+    setScreen(returnToShelf(screen))
+  }
   const catalog = page === 'shelf'
   const compact = !['shelf', 'search', 'film', 'filters'].includes(page)
   const phone = screen.kind === 'shelf' && !device.television
   const tabs = phone && (catalog || page === 'search')
   const remote = phone && (
     <PhoneRemote
+      onHome={goHome}
       film={screen.film?.kind === 'show' ? undefined : screen.film}
       household={household}
       person={screen.viewers[0].person}
@@ -1794,15 +1899,9 @@ function Finder() {
           contentContainerStyle={{
             paddingHorizontal:
               compact || page === 'filters'
-                ? Math.max(
-                    gutter,
-                    (width - (device.television ? 680 : 560)) / 2,
-                  )
+                ? narrowPadding(device.television ? 680 : 560)
                 : page === 'film'
-                  ? Math.max(
-                      gutter,
-                      (width - (device.television ? 940 : 680)) / 2,
-                    )
+                  ? narrowPadding(device.television ? 940 : 680)
                   : gutter,
             flexGrow: 1,
             justifyContent:
@@ -1816,7 +1915,9 @@ function Finder() {
             gap: 18,
           }}
         >
-          {!phone && <Brand />}
+          {!phone && (
+            <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
+          )}
           <View key={page} style={{ gap: 16 }}>
             {content()}
             {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
@@ -1834,10 +1935,7 @@ function Finder() {
             {
               name: 'Início',
               icon: 'today',
-              go: () => {
-                setSelected(undefined)
-                setScreen({ ...screen, search: undefined })
-              },
+              go: goHome,
             },
             {
               name: 'Explorar',
@@ -1908,7 +2006,11 @@ function playbackDetails({
   }
 }
 
-AppRegistry.registerComponent('Finder', () => Finder)
+AppRegistry.registerComponent('Finder', () => () => (
+  <ViewportRoot>
+    <Finder />
+  </ViewportRoot>
+))
 
 function useFilterLabel(
   person: string,

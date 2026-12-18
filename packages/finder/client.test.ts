@@ -7,6 +7,7 @@ import {
   updateLibrary,
   discoveryViewers,
   screenNavigation,
+  pairingWatch,
   childRating,
   childDescription,
 } from './client.ts'
@@ -17,6 +18,7 @@ import {
   handoffViewing,
   listenHandoff,
   playbackTarget,
+  pairedPhoneLink,
 } from './handoff.ts'
 
 const profile = {
@@ -147,6 +149,73 @@ await test('returning from Google keeps the code until approval and opens the ch
     household: 'casa-do-bruno',
     profiles: [{ person: 'bruno', name: 'Bruno' }],
   })
+})
+
+await test('the pairing moves on alone once approved, asking one question at a time', async () => {
+  const pair = {
+    kind: 'pair' as const,
+    code: 'ABCDEFGH',
+    url: 'https://finder.example/tv?codigo=ABCDEFGH',
+  }
+  const home = {
+    kind: 'profiles' as const,
+    target: true,
+    household: 'casa-do-bruno',
+    profiles: [],
+  }
+  let approved = false
+  let questions = 0
+  const moves: unknown[] = []
+  const watch = pairingWatch(
+    pair,
+    async (current) => {
+      questions++
+      return approved ? home : current
+    },
+    (next) => moves.push(next),
+  )
+  await watch.check()
+  assert.deepEqual(moves, [])
+  approved = true
+  await Promise.all([watch.check(), watch.check()])
+  assert.equal(questions, 2)
+  assert.deepEqual(moves, [home])
+  await watch.check()
+  assert.equal(questions, 2)
+})
+
+await test('a stopped or offline pairing watch moves nowhere', async () => {
+  const pair = {
+    kind: 'pair' as const,
+    code: 'ABCDEFGH',
+    url: 'https://finder.example/tv?codigo=ABCDEFGH',
+  }
+  const moves: unknown[] = []
+  const offline = pairingWatch(
+    pair,
+    () => Promise.reject(new Error('offline')),
+    (next) => moves.push(next),
+  )
+  await offline.check()
+  const stopped = pairingWatch(
+    pair,
+    async () => ({ kind: 'login' }),
+    (next) => moves.push(next),
+  )
+  stopped.stop()
+  await stopped.check()
+  assert.deepEqual(moves, [])
+})
+
+await test('the connected phone goes back to the Finder app from the browser', () => {
+  const page = 'https://finder.example/casas/casa-do-bruno?feito=celular'
+  assert.equal(
+    pairedPhoneLink('Mozilla/5.0 (Linux; Android 14; Pixel 8)', page),
+    'intent://conectado#Intent;scheme=finder;package=cloud.temestudo.finder;S.browser_fallback_url=' +
+      encodeURIComponent(page) +
+      ';end',
+  )
+  assert.equal(pairedPhoneLink('Mozilla/5.0 (X11; Linux x86_64)', page), null)
 })
 
 await test('returning after expiry offers a fresh challenge', async () => {

@@ -151,6 +151,40 @@ export type Home =
       last?: LastViewers
     }
 
+/** Asks whether the pairing was approved, one question at a time (#2099):
+ * the TV and the phone move on alone once the Dono confirms in the browser.
+ * Two questions at once could spend the grant on one and lose it on the
+ * other, so a check while one is out is dropped. `moved` gets the Casa, or a
+ * fresh challenge when the code expired. */
+export function pairingWatch(
+  pair: Pairing,
+  resume: (pair: Pairing) => Promise<Home>,
+  moved: (next: Home) => void,
+) {
+  let asking = false
+  let stopped = false
+  return {
+    async check() {
+      if (asking || stopped) return
+      asking = true
+      try {
+        const next = await resume(pair)
+        if (!stopped && next !== pair) {
+          stopped = true
+          moved(next)
+        }
+      } catch {
+        // Offline for now: the next check asks again.
+      } finally {
+        asking = false
+      }
+    },
+    stop() {
+      stopped = true
+    },
+  }
+}
+
 function needsPairing(error: unknown) {
   return error instanceof Object && 'code' in error && error.code === 'pair'
 }
@@ -295,7 +329,7 @@ export function finderClient(request: Request) {
       const local = await downloads()
       return local.profiles.length ? local : onlinePhone()
     },
-    async resume(pair: Pairing): Promise<Home> {
+    async resume(this: void, pair: Pairing): Promise<Home> {
       try {
         const { status } = (await request('token')) as { status?: string }
         if (status === 'pending') return pair

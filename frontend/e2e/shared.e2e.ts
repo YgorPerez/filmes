@@ -596,7 +596,7 @@ async function checkPersonalApproval(
   await snap(page, info, 'account-approval', personal)
   await personal.getByLabel('Código da Conta').fill(account.code)
   await personal
-    .getByRole('button', { name: 'Autorizar meu Perfil e Histórico' })
+    .getByRole('button', { name: 'Autorizar o celular na minha Conta' })
     .click()
   await page.waitForLoadState('domcontentloaded')
   await expect(personal.getByLabel('Código da Conta')).toBeHidden()

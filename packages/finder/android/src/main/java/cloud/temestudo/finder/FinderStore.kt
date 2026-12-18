@@ -12,7 +12,7 @@ import org.json.JSONObject
 const val ORIGIN = BuildConfig.ORIGIN
 
 class FinderStore(context: Context, private val now: () -> Long = System::currentTimeMillis, key: ((String) -> SecretKey)? = null) {
-    private val preferences = ProtectedProfilePreferences(context, "finder_device", "finder_device_$ORIGIN", key)
+    private val preferences = DeviceRecords(context, key)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
 
@@ -209,9 +209,12 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         if (status == 401 || status == 410) revoke(token)
     }
 
+    /** Leaves the Casa. The Entrada pessoal (#2102) is her own and stays: "Sair da sua Conta" ends it. */
     fun signOut() = synchronized(DownloadStore.lock) {
         lockProfiles()
+        val personal = runCatching { preferences.read(PERSONAL_SLOT) }.getOrNull()
         preferences.clear()
+        personal?.let { preferences.write(PERSONAL_SLOT, it) }
         stopRevoked()
         downloads.clear()
     }

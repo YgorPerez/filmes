@@ -29,7 +29,7 @@ import java.util.Locale
  *   it one row of [actions] (#2053): on TV the transport at the left, then the title, then the
  *   icons that open the one [panel], Opções among them.
  *
- * Everything fades after 3 s without input and comes back on a touch or a key. Paused, 5 s after
+ * Everything fades after 5 s without input and comes back on a touch or a key. Paused, 5 s after
  * the last input, the pause screen shows (#2050, #2057): what is on, as the web's, over a gradient
  * from the left that keeps the frame in sight. The ⓘ opens Detalhes ([onDetails]). On TV the bands
  * keep inside the overscan safe area.
@@ -157,7 +157,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     /**
      * The bottom row, as the web's (#2043): on TV −10 s, play and +10 s at the left; the title in
-     * the middle; then Próximo episódio, Áudio e legendas, Velocidade and Opções at the right. On the
+     * the middle; then Próximo episódio, Episódios, Áudio e legendas and Opções at the right ([PlayerOptions.bar]). On the
      * phone, as on a touch screen on the web, the transport stays in the middle of the picture.
      */
     val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -172,7 +172,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private var opener: View? = null
     private var playing = false
     private var prepared = false
-    /** 5 s after the last input, as the web's `useRest`: the controls fade at 3 s, the pause screen comes 2 s later. */
+    /** When she hides the controls herself, leave the paused frame clear for a moment. */
     private var rested = false
     private val rest = Runnable {
         rested = true
@@ -275,7 +275,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             leftMargin = side
             topMargin = edge + dp(4)
         })
-        addView(panel, LayoutParams(minOf(dp(420), (resources.displayMetrics.widthPixels * .92f).toInt()), -1, Gravity.END))
+        val metrics = resources.displayMetrics
+        addView(panel, LayoutParams(dp(panelWidthDp((metrics.widthPixels / metrics.density).toInt(), television)), -1, Gravity.END))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             chrome.setPadding(cut.left, cut.top, cut.right, 0)
@@ -409,11 +410,11 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 
     val shown get() = chrome.visibility == VISIBLE
 
-    private val hideLater = Runnable { if (prepared && !panel.isOpen) hide() }
+    private val hideLater = Runnable { if (prepared && !panel.isOpen) hide(idle = true) }
 
     private fun scheduleHide() {
         removeCallbacks(hideLater)
-        postDelayed(hideLater, 3000)
+        postDelayed(hideLater, BuildConfig.CONTROLS_IDLE_MS)
     }
 
     /** Before the first frame only the back arrow is ours: the rest of the screen is the loading screen's. */
@@ -462,14 +463,14 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         preview.translationY = (y - preview.measuredHeight - dp(4)).toFloat()
     }
 
-    fun hide() {
+    fun hide(idle: Boolean = false) {
         if (panel.isOpen) return
         hidePreview.run()
         val was = shown
         chrome.visibility = INVISIBLE
-        rested = false
+        rested = idle
         removeCallbacks(rest)
-        postDelayed(rest, 2000)
+        if (!idle) postDelayed(rest, 2000)
         bands()
         removeCallbacks(hideLater)
         if (was) onShown(false)

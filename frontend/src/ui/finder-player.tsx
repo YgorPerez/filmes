@@ -1,3 +1,4 @@
+import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
 import {
   lazy,
@@ -62,6 +63,13 @@ import {
   subtitleSections,
   type ListedTrack,
 } from '@filmes/finder/web-player'
+import {
+  CONTROLS_IDLE_MS,
+  PLAYER_BAR_ACTIONS,
+  PLAYER_OPTION_ROWS,
+  optionRowLabel,
+  type PlayerOptionKey,
+} from '@filmes/finder/player-options'
 import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import './finder-player.css'
 import {
@@ -81,7 +89,9 @@ import {
   audioSources,
   playingDetails,
   playingSource,
+  playingSourceLabel,
 } from '@filmes/finder/source-details'
+import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
 import { ratingText } from './ds/nota'
@@ -134,8 +144,8 @@ export type FinderPlayerProps = {
   overlay?: ReactNode
   /** The episode ended. */
   ended?: boolean
-  /** Plays the next episode, from the bottom row. */
-  next?: () => void
+  /** Plays an episode in the same Casa, from the bar or the season list. */
+  advance?: FilmPlayerProps['advance']
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
@@ -143,7 +153,7 @@ export type FinderPlayerProps = {
   onAppearance?: (appearance: SubtitleAppearance) => void
 }
 type Props = FinderPlayerProps & { source: Source }
-type PanelKind = 'tracks' | 'details' | 'options' | 'speed'
+type PanelKind = 'episodes' | 'tracks' | 'details' | 'options' | 'speed'
 
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
@@ -299,12 +309,25 @@ function useAudioGroup(
   player: PlayerControls,
 ): PanelGroup {
   const audio = useAudioTrackOptions({ formatTrack: trackLabel })
+  // The options carry only the track's id; its language comes from here.
+  const listed = useMediaStore((s) => s.audioTrackList)
   const options = audio?.options ?? []
   if (options.length > 1)
     return {
       label: 'Áudio',
       value: audio?.value ?? '',
-      choices: options.map(({ value, label }) => ({ value, label })),
+      // Numbered, as the Android player numbers them (#2097).
+      choices: options.map(({ value }, index) => {
+        const track = listed.find((t) => t.id === value)
+        return {
+          value,
+          label: audioTrackLabel({
+            position: index + 1,
+            language: track?.language,
+            label: track?.label,
+          }),
+        }
+      }),
       empty: '',
       choose(value) {
         audio?.setValue(value)
@@ -427,10 +450,11 @@ function useSpeedGroup(): PanelGroup {
   }
 }
 
+const [nextLabel, episodesLabel, tracksLabel, optionsLabel] = PLAYER_BAR_ACTIONS
 const PANEL_TITLES = {
-  tracks: 'Áudio e legendas',
+  tracks: tracksLabel,
   details: 'Detalhes',
-  speed: 'Velocidade',
+  speed: optionRowLabel('speed'),
 } as const
 
 /** The current choice's label, for the row of Opções that opens the list. */
@@ -440,7 +464,7 @@ const chosen = (group: PanelGroup) =>
 /** Opções › Fonte (#2046): the sources by resolution, with what each is. */
 function sourceRow(source: Source, player: PlayerControls): MenuRow {
   return {
-    label: 'Fonte',
+    label: optionRowLabel('source'),
     value: playingSource(source),
     icon: <Icon name="list" size={20} />,
     page: (
@@ -454,41 +478,46 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
 }
 
 /** Opções (#2043): a row per submenu, each with its current value, then
- * the rows that act at once or leave the player. */
+ * the rows that act at once or leave the player, in the order and with the
+ * labels Android uses too (`PLAYER_OPTION_ROWS`, #2098). */
 function optionRows(
   source: MenuRow,
   speed: PanelGroup,
   quality: PanelGroup,
   appearance: MenuRow,
 ): MenuRow[] {
-  return [
+  const rows: Record<Exclude<PlayerOptionKey, 'remote'>, MenuRow> = {
     source,
-    {
-      label: 'Velocidade',
+    speed: {
+      label: optionRowLabel('speed'),
       value: chosen(speed),
       icon: <SpeedIcon />,
       list: speed,
     },
-    {
-      label: quality.label,
+    quality: {
+      label: optionRowLabel('quality'),
       value: chosen(quality),
       icon: <Icon name="film" size={20} />,
       list: quality,
     },
     appearance,
     ...ACTION_ROWS,
-  ]
+  }
+  // Controles conectados is a TV's that receives from phones: the web has none.
+  return PLAYER_OPTION_ROWS.flatMap(({ key }) =>
+    key === 'remote' ? [] : [rows[key]],
+  )
 }
 
 /** The rows of Opções that act at once, or leave the player. */
-const ACTION_ROWS: MenuRow[] = [
-  {
-    label: 'Janela flutuante',
+const ACTION_ROWS = {
+  float: {
+    label: optionRowLabel('float'),
     render: ({ className, children }) => (
       <PiPButton
         className={className}
         render={(attrs) => (
-          <button {...attrs} aria-label="Janela flutuante">
+          <button {...attrs} aria-label={optionRowLabel('float')}>
             {children}
           </button>
         )}
@@ -496,14 +525,14 @@ const ACTION_ROWS: MenuRow[] = [
     ),
     icon: <PipEnterIcon />,
   },
-  {
-    label: 'Transmitir',
+  cast: {
+    label: optionRowLabel('cast'),
     render: ({ className, children }) => (
       <CastButton
         // Shown only with a device to cast to, as a streaming app does.
         className={className + ' data-disabled:hidden'}
         render={(attrs) => (
-          <button {...attrs} aria-label="Transmitir">
+          <button {...attrs} aria-label={optionRowLabel('cast')}>
             {children}
           </button>
         )}
@@ -511,9 +540,9 @@ const ACTION_ROWS: MenuRow[] = [
     ),
     icon: <CastEnterIcon />,
   },
-  {
+  settings: {
     // Her playback preferences, out of the player (#2041).
-    label: 'Você › Reprodução',
+    label: optionRowLabel('settings'),
     render: ({ className, children }) => (
       <AppLink href={AUDIO_PROFILE_PATH} className={className}>
         {children}
@@ -521,76 +550,132 @@ const ACTION_ROWS: MenuRow[] = [
     ),
     icon: <InlineIcon name="sliders" />,
   },
-]
+} satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
-function Panel({
-  kind,
-  video,
-  player,
-  styled,
-  look,
-  onClose,
-  ...props
-}: Pick<Props, 'source' | 'player' | 'details' | 'episode'> & {
+function episodeRows(
+  source: Source,
+  advance: Props['advance'],
+  onClose: () => void,
+): MenuRow[] {
+  return (source.seasonEpisodes ?? []).map(({ label, episode, current }) => ({
+    label,
+    icon: current && <Icon name="check" size={20} />,
+    render: ({ className, children }) => (
+      <button
+        type="button"
+        className={className}
+        aria-current={current}
+        onClick={() => {
+          onClose()
+          if (!current) advance?.(episode)
+        }}
+      >
+        {children}
+      </button>
+    ),
+  }))
+}
+
+type PanelProps = Pick<
+  Props,
+  'source' | 'player' | 'details' | 'episode' | 'advance'
+> & {
   kind: PanelKind
   video: HTMLVideoElement | null
   styled: ReturnType<typeof useStyledChoice>
   look: ReturnType<typeof useLook>
+  /** Says a switch in a short notice over the picture. */
+  tell: (notice: string) => void
   onClose: () => void
-}) {
+}
+
+function Panel(props: PanelProps) {
+  const { kind, video, player, styled, look, tell, onClose } = props
   const store = useMediaStore()
-  const tracks = [
-    useAudioGroup(video, props.source, player),
-    useSubtitleGroup(styled, player.subtitleSync),
-  ]
+  const tracks = told(
+    [
+      useAudioGroup(video, props.source, player),
+      useSubtitleGroup(styled, player.subtitleSync),
+    ],
+    tell,
+  )
   const speed = useSpeedGroup()
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
-  if (kind === 'options')
+  if (kind === 'options' || kind === 'episodes') {
+    const rows =
+      kind === 'episodes'
+        ? episodeRows(props.source, props.advance, onClose)
+        : optionRows(
+            sourceRow(props.source, player),
+            speed,
+            qualityGroup(player),
+            appearanceRow(look.appearance, look.change, look.preview),
+          )
     return (
       <PlayerMenu
-        title="Opções"
-        rows={optionRows(
-          sourceRow(props.source, player),
-          speed,
-          qualityGroup(player),
-          appearanceRow(look.appearance, look.change, look.preview),
-        )}
+        title={kind === 'episodes' ? episodesLabel : optionsLabel}
+        rows={rows}
         busy={player.pending}
         onClose={onClose}
       />
     )
+  }
   return (
     <PlayerPanel
       title={PANEL_TITLES[kind]}
       groups={{ tracks, speed: [speed], details: [] }[kind]}
       busy={player.pending}
       onClose={onClose}
-      footer={
-        kind === 'tracks' ? (
-          <TracksFooter
-            player={player}
-            video={video}
-            chosen={tracks[1]!.value}
-          />
-        ) : (
-          kind === 'details' && (
-            <DetailsBody
-              {...props}
-              playing={playingFacts(
-                props.source,
-                tracks,
-                player.subtitleDelay.value,
-              )}
-            />
-          )
-        )
-      }
+      footer={panelFooter(props, tracks)}
     />
   )
 }
 
-/** Detalhes (#2055): the film, then what is playing. */
+function panelFooter(
+  { kind, player, video, source, details, episode }: PanelProps,
+  tracks: PanelGroup[],
+) {
+  if (kind === 'tracks')
+    return (
+      <TracksFooter player={player} video={video} chosen={tracks[1]!.value} />
+    )
+  if (kind === 'details')
+    return (
+      <DetailsBody
+        details={details}
+        episode={episode}
+        playing={playingFacts(source, tracks, player.subtitleDelay.value)}
+      />
+    )
+  return null
+}
+
+/** Áudio and Legendas, each switch told in a notice (#2097). An audio that
+ * is another source's is told when that source plays. */
+function told(
+  groups: PanelGroup[],
+  tell: (notice: string) => void,
+): PanelGroup[] {
+  return groups.map((group, index) => ({
+    ...group,
+    choose(value) {
+      group.choose(value)
+      const choice = group.choices.find((c) => c.value === value)
+      if (!choice || value === group.value) return
+      if (index === 0) {
+        if (!choice.note)
+          tell(switchNotice({ kind: 'audio', label: choice.label }))
+        return
+      }
+      const off = group.choices[0] === choice
+      tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
+    },
+  }))
+}
+
+/** Detalhes (#2055): what is playing first, where the panel opens (#2097),
+ * then the film. */
 function DetailsBody({
   details,
   episode,
@@ -598,6 +683,7 @@ function DetailsBody({
 }: Pick<Props, 'details' | 'episode'> & { playing: PlayingFact[] }) {
   return (
     <div className="flex flex-col gap-6">
+      <PlayingFacts facts={playing} />
       {details && (
         <FilmFacts
           title={details.title}
@@ -610,7 +696,6 @@ function DetailsBody({
           cast={details.cast}
         />
       )}
-      <PlayingFacts facts={playing} />
     </div>
   )
 }
@@ -657,7 +742,7 @@ function playingFacts(
     },
     {
       label: 'Áudio',
-      value: chosen(audio) ?? playing.audio ?? 'Faixa do arquivo',
+      value: chosen(audio) ?? playing.audio ?? audioTrackLabel({ position: 1 }),
     },
     {
       label: 'Legenda',
@@ -707,10 +792,8 @@ function episodeLine({ details, episode }: Pick<Props, 'details' | 'episode'>) {
   )
 }
 
-const REST_MS = 5000
-
 /** True once the film has sat paused about 5 s with no move, tap or key
- * (#2050): `idle` comes 3 s after the last one, and the pause itself may be
+ * (#2050): `idle` comes 5 s after the last one, and the pause itself may be
  * later. Any move ends it. */
 function useRest(paused: boolean, idle: boolean) {
   const since = useRef(0)
@@ -720,10 +803,7 @@ function useRest(paused: boolean, idle: boolean) {
   }, [paused])
   useEffect(() => {
     if (!paused || !idle) return
-    const wait = Math.max(
-      REST_MS - IDLE_MS,
-      REST_MS - (Date.now() - since.current),
-    )
+    const wait = Math.max(0, CONTROLS_IDLE_MS - (Date.now() - since.current))
     const timer = setTimeout(() => setRested(true), wait)
     return () => {
       clearTimeout(timer)
@@ -969,28 +1049,8 @@ function Transport() {
  * volume at the left, what is playing in the middle, and at the right the
  * panels and Tela cheia. In a narrow frame or on a touch screen the middle
  * of the picture holds play and the jumps, there is no volume, and
- * Velocidade is in Opções. */
-function Row({
-  open,
-  next,
-  title,
-}: {
-  open: (panel: PanelKind) => void
-  next?: () => void
-  title?: ReactNode
-}) {
-  const panelButton = (panel: PanelKind, label: string, icon: ReactNode) => (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      aria-label={label}
-      data-hint={label}
-      onClick={() => open(panel)}
-      className={control}
-    >
-      {icon}
-    </button>
-  )
+ * Velocidade is in Opções alone, as on Android's phone and TV (#2098). */
+function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
   return (
     <Controls.Group
       aria-label="Controles"
@@ -1005,25 +1065,54 @@ function Row({
         {title}
       </p>
       <div className="flex items-center justify-end gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
-        {next && (
-          <button
-            type="button"
-            aria-label="Próximo episódio"
-            data-hint="Próximo episódio"
-            onClick={next}
-            className={control}
-          >
-            {nextIcon}
-          </button>
-        )}
-        {panelButton('tracks', 'Áudio e legendas', <SpeechIcon />)}
-        <span className="hidden pointer-fine:@lg:contents">
-          {panelButton('speed', 'Velocidade', <SpeedIcon />)}
-        </span>
-        {panelButton('options', 'Opções', <GearIcon />)}
-        <Fullscreen />
+        <BarActions {...actions} />
       </div>
     </Controls.Group>
+  )
+}
+
+type BarActionsProps = {
+  open: (panel: PanelKind) => void
+  next?: () => void
+  episodes: boolean
+}
+
+function BarActions({ open, next, episodes }: BarActionsProps) {
+  const panelButton = (panel: PanelKind, label: string, icon: ReactNode) => (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={label}
+      data-hint={label}
+      onClick={() => open(panel)}
+      className={control}
+    >
+      {icon}
+    </button>
+  )
+  return (
+    <>
+      {next && (
+        <button
+          type="button"
+          aria-label={nextLabel}
+          data-hint={nextLabel}
+          onClick={next}
+          className={control}
+        >
+          {nextIcon}
+        </button>
+      )}
+      {episodes && panelButton('episodes', episodesLabel, <Icon name="list" />)}
+      {panelButton('tracks', tracksLabel, <SpeechIcon />)}
+      {/* With a mouse, as the volume: one click to Velocidade. On a touch
+            screen and on a TV it is only in Opções (#2098). */}
+      <span className="hidden pointer-fine:@lg:contents">
+        {panelButton('speed', optionRowLabel('speed'), <SpeedIcon />)}
+      </span>
+      {panelButton('options', optionsLabel, <GearIcon />)}
+      <Fullscreen />
+    </>
   )
 }
 
@@ -1040,9 +1129,7 @@ function Fullscreen() {
   )
 }
 
-const IDLE_MS = 3000
-
-/** The controls fade 3 s after the last mouse move, tap or key, playing or
+/** The controls fade 5 s after the last mouse move, tap or key, playing or
  * paused, and come back on the next one (Video.js alone waits 2 s and never
  * fades a paused film). A tap away from a control hides them at once, as a
  * phone player does. True while they are faded. */
@@ -1050,76 +1137,12 @@ function useFade(frame: HTMLElement | null, panel: boolean) {
   const store = useMediaStore()
   const [idle, setIdle] = useState(false)
   // An open panel holds the controls: a sheet is out of the frame, where
-  // its taps never reach these listeners. Closed, they fade 3 s later.
+  // its taps never reach these listeners. Closed, they fade 5 s later.
   useEffect(
     () => (frame && !panel ? fadeControls(frame, store, setIdle) : undefined),
     [frame, store, panel],
   )
   return idle && !panel
-}
-
-/** The listeners and the timer behind useFade; returns their cleanup. */
-function fadeControls(
-  frame: HTMLElement,
-  store: {
-    toggleControls: (visible: boolean) => void
-    requestControlsLock: () => () => void
-  },
-  setIdle: (idle: boolean) => void,
-) {
-  let release: (() => void) | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const hide = () => {
-    clearTimeout(timer)
-    if (!release) return
-    release()
-    release = undefined
-    store.toggleControls(false)
-    setIdle(true)
-  }
-  const wake = () => {
-    setIdle(false)
-    if (!release) release = store.requestControlsLock()
-    clearTimeout(timer)
-    timer = setTimeout(hide, IDLE_MS)
-  }
-  const point = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch') wake()
-  }
-  // A tap on a faded control only brings the controls back, as on a phone.
-  let swallow = false
-  const tapped = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch') return
-    const control = (event.target as Element).closest(
-      'button,[role=slider],dialog',
-    )
-    swallow = !release && Boolean(control?.closest('[data-idle]'))
-    if (release && !control) hide()
-    else wake()
-  }
-  const clicked = (event: MouseEvent) => {
-    if (!swallow) return
-    swallow = false
-    event.preventDefault()
-    event.stopPropagation()
-  }
-  const on = [
-    ['pointermove', point],
-    ['pointerdown', point],
-    ['pointerup', tapped],
-    ['keydown', wake],
-  ] as const
-  frame.addEventListener('click', clicked, true)
-  for (const [name, listener] of on)
-    frame.addEventListener(name, listener as EventListener)
-  wake()
-  return () => {
-    for (const [name, listener] of on)
-      frame.removeEventListener(name, listener as EventListener)
-    frame.removeEventListener('click', clicked, true)
-    clearTimeout(timer)
-    release?.()
-  }
 }
 
 const shown = (element: HTMLElement) =>
@@ -1473,10 +1496,6 @@ function reveal(frame: HTMLElement | null) {
   frame?.scrollIntoView({ block: 'nearest' })
 }
 
-/** A source that would not open was swapped on its own: the loading screen
- * says so before its step. */
-const REPLACED = 'A fonte anterior não abriu · '
-
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
   step,
@@ -1500,16 +1519,64 @@ function Loading({
   )
 }
 
-function Skin(props: Props) {
-  const { source, player, details, episode, overlay, next, ended } = props
-  const { video, ref } = useVideo(player, source)
-  const [frame, setFrame] = useState<HTMLElement | null>(null)
+function PlaybackControls({
+  frame,
+  ...props
+}: Props &
+  Pick<PanelProps, 'video' | 'styled' | 'look' | 'tell'> & {
+    frame: HTMLElement | null
+  }) {
+  const { source, video, details, episode, overlay, advance, ended } = props
+  const next = source.nextEpisode
   const [panel, setPanel] = useState<PanelKind>()
   const opener = useRef<HTMLElement | null>(null)
+  return (
+    <>
+      <Chrome
+        frame={frame}
+        panel={Boolean(panel)}
+        // A remuxed file's frames come from the file, not the playlist.
+        src={source.file ?? source.url}
+        details={details}
+        episode={episode}
+        next={next && advance ? () => advance(next.episode) : undefined}
+        episodes={Boolean(advance && source.seasonEpisodes?.length)}
+        open={(kind) => {
+          opener.current = document.activeElement as HTMLElement | null
+          setPanel(kind)
+        }}
+      />
+      <OverPicture
+        video={video}
+        markers={props.markers ?? source.markers}
+        autoSkip={props.profile.autoSkip}
+        ended={ended}
+      >
+        {panel !== 'episodes' && overlay}
+      </OverPicture>
+      {panel && (
+        <Panel
+          kind={panel}
+          {...props}
+          onClose={() => {
+            setPanel(undefined)
+            opener.current?.focus()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function Skin(props: Props) {
+  const { source, player, details } = props
+  const { video, ref } = useVideo(player, source)
+  const [frame, setFrame] = useState<HTMLElement | null>(null)
   const styled = useStyledChoice(video, source, props.profile)
   const look = useLook(props)
   const step = useLoading(video)
   const playing = usePlaying(video)
+  const notice = useSwitchNotice(source, Boolean(step))
   useEffect(() => reveal(frame), [frame])
   return (
     <I18nProvider locale="pt-BR" translations={ptBR}>
@@ -1531,51 +1598,70 @@ function Skin(props: Props) {
           />
           <GoogleCast />
           <Loading
-            step={step && (source.replaced ? REPLACED + step : step)}
+            // A source swapped on its own, or a start over that saves
+            // nothing, is said before the step (#2092).
+            step={step && (source.note ? source.note + ' · ' + step : step)}
             details={details}
           />
-          <Chrome
+          <PlaybackControls
+            {...props}
             frame={frame}
-            panel={Boolean(panel)}
-            // A remuxed file's frames come from the file, not the playlist.
-            src={source.file ?? source.url}
-            details={details}
-            episode={episode}
-            next={source.nextEpisode && next}
-            open={(kind) => {
-              opener.current = document.activeElement as HTMLElement | null
-              setPanel(kind)
-            }}
-          />
-          <OverPicture
             video={video}
-            markers={props.markers ?? source.markers}
-            autoSkip={props.profile.autoSkip}
-            ended={ended}
-          >
-            {overlay}
-          </OverPicture>
-          {panel && (
-            <Panel
-              kind={panel}
-              video={video}
-              source={source}
-              player={player}
-              styled={styled}
-              look={look}
-              details={details}
-              episode={episode}
-              onClose={() => {
-                setPanel(undefined)
-                opener.current?.focus()
-              }}
-            />
-          )}
+            styled={styled}
+            look={look}
+            tell={notice.tell}
+          />
+          <SwitchNotice text={notice.text} />
           <Shortcuts />
           <StatusAnnouncer />
         </Container>
       </Player>
     </I18nProvider>
+  )
+}
+
+const NOTICE_MS = 4000
+
+/** The short notice after a switch (#2097): which source took over, made by
+ * her or by the player when the last one did not open, or the audio or the
+ * subtitle she chose. It waits for the picture, then stays a few seconds. */
+function useSwitchNotice(source: Source, loading: boolean) {
+  const sourceNotice = () =>
+    switchNotice({
+      kind: 'source',
+      label: playingSourceLabel(source),
+      // The play passed over sources that did not open (#2052, #2092).
+      automatic: Boolean(source.replaced || source.skipped),
+    })
+  const key = source.next + ' ' + source.url
+  const [seen, setSeen] = useState(key)
+  // Each source mounts the player anew (film-watch keys it by its number):
+  // the source says whether it came by a switch.
+  const [text, setText] = useState(() =>
+    source.replaced || source.skipped || source.chosen ? sourceNotice() : null,
+  )
+  if (seen !== key) {
+    setSeen(key)
+    setText(sourceNotice())
+  }
+  useEffect(() => {
+    if (!text || loading) return
+    const timer = setTimeout(() => setText(null), NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [text, loading])
+  return { text: loading ? null : text, tell: setText }
+}
+
+/** The notice over the picture, at the top. */
+function SwitchNotice({ text }: { text: string | null }) {
+  if (!text) return null
+  return (
+    <p
+      role="status"
+      className="pointer-events-none absolute top-4 left-1/2 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-sm bg-canvas/85 px-3 py-2 text-center text-body-m text-fg"
+    >
+      {text}
+    </p>
   )
 }
 

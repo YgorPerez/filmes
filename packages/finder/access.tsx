@@ -7,9 +7,9 @@ import {
   Pressable,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native'
+import { useViewport } from './viewport-root'
 import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
 import { CHILD_BADGE, childDescription, type Profile } from './client'
 import type { LastViewers } from './last-viewers'
@@ -120,13 +120,13 @@ export function Choice({
         paddingVertical: card ? 3 : 10,
         borderRadius: theme.radius.md,
         borderWidth: 3,
+        // Only focus draws a ring; a selected choice is filled (#2101), so
+        // the chosen quality never reads as the focused one.
         borderColor: focused
           ? excluded
             ? theme.color.brand
             : theme.color.fg
-          : selected
-            ? accent
-            : 'transparent',
+          : 'transparent',
         opacity: primary && pressed ? 0.82 : 1,
         backgroundColor: excluded
           ? theme.color.excluded
@@ -134,9 +134,11 @@ export function Choice({
             ? actionColor
             : focused || pressed
               ? theme.color.lifted
-              : quiet || card
-                ? 'transparent'
-                : surface,
+              : selected
+                ? theme.color.brandTint
+                : quiet || card
+                  ? 'transparent'
+                  : surface,
         gap: 8,
       })}
     >
@@ -346,7 +348,7 @@ export function Viewers({
     viewers: Profile[]
     chooser: Profile
   }>()
-  const { width, fontScale } = useWindowDimensions()
+  const { width, fontScale } = useViewport()
   const locked = pending?.viewers.find((p) => p.locked)
   function start(viewers: Profile[], chooser: Profile) {
     if (viewers.some((p) => p.locked)) setPending({ viewers, chooser })

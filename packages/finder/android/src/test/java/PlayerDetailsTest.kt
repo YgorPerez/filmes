@@ -19,10 +19,10 @@ class PlayerDetailsTest {
          "hdr":["DV","HDR10"],"size":95100000000,"audio":["en"],"addons":["torrentio","mediafusion"]}]""")
 
     @Test fun detalhesTellsTheSourceInPlayPictureSizeProviderReleaseAndAudio() {
-        assertEquals(PlayingDetails("4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion",
-            "Interstellar.2014.2160p.REMUX.HDR10.DV.H265", "EN"), playingDetails(sourceDetails, 2))
-        assertEquals(PlayingDetails("1080p · H.264 · 2,8 GB", "Torrentio · Comando",
-            "Interestelar.2014.1080p.BluRay.x264", "PT-BR · EN 5.1"), playingDetails(sourceDetails, 1))
+        assertEquals(PlayingDetails("Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion",
+            "Interstellar.2014.2160p.REMUX.HDR10.DV.H265", "Inglês"), playingDetails(sourceDetails, 2))
+        assertEquals(PlayingDetails("Fonte 1 · 1080p · H.264 · 2,8 GB", "Torrentio · Comando",
+            "Interestelar.2014.1080p.BluRay.x264", "Português e Inglês 5.1"), playingDetails(sourceDetails, 1))
     }
 
     @Test fun aSourceTheServerSaidNothingOfIsItsNumber() {

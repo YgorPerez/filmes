@@ -1,3 +1,4 @@
+import { homeLink } from '@filmes/finder/home-link'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/segmented'
@@ -156,7 +157,7 @@ export const FOLLOWER_VIEW = {
 } as const
 
 export const SHELL = {
-  home: 'Finder, início',
+  home: homeLink.label,
   /** The way in, on a public page a visitor reads (#594). */
   signIn: 'Entrar',
   /** The first stop of the Tab key, past the bars (#1060). */

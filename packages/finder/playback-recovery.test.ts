@@ -1,0 +1,96 @@
+import { strict as assert } from 'node:assert'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { test } from 'node:test'
+import {
+  AUTOMATIC_SOURCES,
+  POSITION_FAILURE,
+  RECOVERY_LABELS,
+  resolverRecovery,
+  switchedNote,
+  tryNextSource,
+} from './playback-recovery.ts'
+
+// The cases the Android player reads too (PlaybackRecoveryTest.kt): what each
+// says must be the same on both. UPDATE_GOLDEN=1 writes the file again.
+type Case = {
+  error?: string
+  episode?: boolean
+  from?: number
+  tried?: number
+  others?: boolean
+}
+const CASES: Case[] = [
+  { error: 'no_source' },
+  { error: 'no_source', episode: true },
+  { error: 'no_source', from: 2 },
+  { error: 'no_source', from: 2, others: true },
+  { error: 'no_source', tried: 1 },
+  { error: 'no_source', tried: 3, others: true },
+  { error: 'no_source', tried: 2, episode: true },
+  { error: 'preparing' },
+  { error: 'preparing', others: true },
+  { error: 'provider_unavailable', others: true },
+  { error: 'addon_unavailable' },
+  { error: 'provider_denied' },
+  { error: 'invalid_key' },
+  { error: 'age_rating' },
+  { error: 'something_new' },
+  { episode: true },
+]
+
+const golden = new URL('./playback-recovery-golden.json', import.meta.url)
+
+function current() {
+  return {
+    about:
+      'What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).',
+    automaticSources: AUTOMATIC_SOURCES,
+    labels: RECOVERY_LABELS,
+    position: POSITION_FAILURE,
+    switched: [0, 1, 2, 3].map((n) => ({
+      skipped: n,
+      note: switchedNote(n) ?? null,
+    })),
+    cases: CASES.map(({ error, ...context }) => ({
+      error: error ?? null,
+      ...context,
+      ...resolverRecovery(error, context),
+    })),
+  }
+}
+
+void test('Both players say the same of a failed play', () => {
+  const now = current()
+  if (process.env.UPDATE_GOLDEN)
+    writeFileSync(golden, JSON.stringify(now, null, 2) + '\n')
+  assert.deepEqual(now, JSON.parse(readFileSync(golden, 'utf8')))
+})
+
+void test('A bad file gives way to the next source; an outage or a refused account waits for her', () => {
+  assert.equal(resolverRecovery('no_source', { tried: 2 }).kind, 'file')
+  assert.deepEqual(
+    resolverRecovery('provider_unavailable', { others: true }).actions,
+    ['retry'],
+  )
+  assert.deepEqual(resolverRecovery('invalid_key').actions, ['casa'])
+  assert.equal(tryNextSource(AUTOMATIC_SOURCES - 1), true)
+  assert.equal(tryNextSource(AUTOMATIC_SOURCES), false)
+})
+
+void test('The switch is said only when a source was skipped', () => {
+  assert.equal(switchedNote(0), undefined)
+  assert.equal(switchedNote(1), 'Trocamos de fonte: a anterior não abriu')
+  assert.equal(switchedNote(2), 'Trocamos de fonte: 2 fontes não abriram')
+})
+
+void test('A profile mismatch offers playback settings before another attempt', () => {
+  assert.deepEqual(resolverRecovery('no_source').actions, ['settings', 'retry'])
+  assert.deepEqual(resolverRecovery('no_source', { episode: true }).actions, [
+    'settings',
+    'retry',
+  ])
+  assert.deepEqual(resolverRecovery('no_source', { others: true }).actions, [
+    'sources',
+  ])
+  assert.deepEqual(resolverRecovery('age_rating').actions, [])
+})

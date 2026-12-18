@@ -62,6 +62,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private val requests = FinderRequests(client, store)
+    private val account = PersonalAccount(client, DeviceRecords(context))
     private var pending: String? = null
     override fun getName() = "FinderDevice"
     private val remote = LiveSocket(store) { frame ->
@@ -131,9 +132,44 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    /** Sua Conta (#2102): the Entrada pessoal's steps and reads. The tokens stay in PersonalAccount. */
+    private fun personal(input: JSONObject, promise: Promise) {
+        when (input.getString("op")) {
+            "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
+            "entrar" -> promise.resolve(account.start().toString())
+            "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
+            "sair" -> {
+                account.signOut()
+                promise.resolve("{}")
+            }
+            "ler" -> {
+                val query = input.optJSONObject("query")
+                    ?.let { q -> q.keys().asSequence().associateWith { q.getString(it) } }
+                    .orEmpty()
+                val (status, data) = account.read(input.getString("path"), query)
+                if (status in 200..299) promise.resolve(data)
+                else promise.reject(
+                    when (status) {
+                        401 -> "pair"
+                        404 -> "missing"
+                        else -> "offline"
+                    },
+                    "Personal read failed",
+                )
+            }
+            else -> error("Unsupported personal request")
+        }
+    }
+
     @ReactMethod fun call(action: String, body: String?, promise: Promise) {
         worker.execute {
             try {
+                if (action == "conta") {
+                    // A TV is shared: it stays paired with its Casa and never holds a person's own sign-in.
+                    if (reactApplicationContext.isTelevision()) promise.reject("pair", "Personal sign-in is phone only")
+                    else personal(JSONObject(requireNotNull(body)), promise)
+                    return@execute
+                }
                 if (action == "sair") {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     pending = null

@@ -1,0 +1,77 @@
+// Opções in the player (#2098, map #2090): one order and one set of labels for
+// the web's `PlayerMenu` and Android's `optionRows` (phone and TV). A host
+// leaves out a row it cannot offer (a download has no Fonte, a browser without
+// a device to cast to has no Transmitir, only a TV that receives from phones
+// has Controles conectados), never reorders or renames one. Android reads
+// player-options-golden.json, which player-options.test.ts keeps in step.
+
+import timing from './player-timing.json' with { type: 'json' }
+
+/** Android reads the same timeout into BuildConfig for phone and TV. */
+export const CONTROLS_IDLE_MS = timing.controlsIdleMs
+
+/** The rows of Opções, in order: what changes the picture first (Fonte opens
+ * its own list, so Velocidade is one row below it, never under the sources),
+ * then the rarely used ones that act at once, then the way out of the player. */
+export const PLAYER_OPTION_ROWS = [
+  { key: 'source', label: 'Fonte' },
+  { key: 'speed', label: 'Velocidade' },
+  { key: 'quality', label: 'Qualidade' },
+  { key: 'appearance', label: 'Aparência da legenda' },
+  { key: 'float', label: 'Janela flutuante' },
+  { key: 'cast', label: 'Transmitir' },
+  { key: 'remote', label: 'Controles conectados' },
+  { key: 'settings', label: 'Você › Reprodução' },
+] as const
+
+export type PlayerOptionKey = (typeof PLAYER_OPTION_ROWS)[number]['key']
+
+const LABELS = Object.fromEntries(
+  PLAYER_OPTION_ROWS.map(({ key, label }) => [key, label]),
+) as Record<PlayerOptionKey, string>
+
+/** The label of a row of Opções. */
+export const optionRowLabel = (key: PlayerOptionKey) => LABELS[key]
+
+/** The bar's buttons at the right, in order, on a touch screen and on a TV,
+ * web and Android: Velocidade is only in Opções. With a mouse the web also
+ * has Velocidade after Áudio e legendas, as it has the volume, and Tela
+ * cheia last. */
+export const PLAYER_BAR_ACTIONS = [
+  'Próximo episódio',
+  'Episódios',
+  'Áudio e legendas',
+  'Opções',
+] as const
+
+type Episode = {
+  episode: string
+  season: number | null
+  number: number | null
+  code: string | null
+  title: string
+}
+
+/** The resolver gives all three players the same rows. Only Próximo
+ * episódio can cross into another season. */
+export function playerEpisodes(
+  episodes: readonly Episode[],
+  season: number,
+  number: number,
+  available: (season: number, number: number) => boolean,
+) {
+  const at = episodes.findIndex(
+    (e) => e.season === season && e.number === number,
+  )
+  if (at < 0) return {}
+  const nextEpisode = episodes
+    .slice(at + 1)
+    .find((e) => e.season && e.number && available(e.season, e.number))
+  const seasonEpisodes = episodes.flatMap((e) => {
+    if (e.season !== season || !e.number || !e.code) return []
+    const current = e.number === number
+    if (!current && !available(season, e.number)) return []
+    return [{ ...e, label: e.code + ' · ' + e.title, current }]
+  })
+  return { nextEpisode, seasonEpisodes }
+}

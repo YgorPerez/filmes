@@ -3,6 +3,11 @@ import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
+import { episodePlayLabel } from '@filmes/finder/play-labels'
+import {
+  POSITION_FAILURE,
+  RECOVERY_LABELS,
+} from '@filmes/finder/playback-recovery'
 import {
   useAudioMarkers,
   usePlayer,
@@ -16,6 +21,7 @@ import {
 } from '@filmes/finder/web-player'
 import { InlineIcon } from './ds/icons'
 import { RatingScale } from './rating-scale'
+import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
@@ -173,7 +179,7 @@ export function EpisodeAction({
   ) : (
     <Button variant="secondary" onClick={select}>
       <InlineIcon name="play" className="size-[18px]" />
-      {`Reproduzir ${episode.code}`}
+      {episodePlayLabel({ code: episode.code })}
     </Button>
   )
 }
@@ -222,11 +228,7 @@ export function FilmPlayer({
             onAppearance={saveAppearance}
             details={props.details}
             episode={props.episode}
-            next={
-              source?.nextEpisode && props.advance
-                ? () => props.advance?.(source.nextEpisode!.episode)
-                : undefined
-            }
+            advance={props.advance}
             ended={player.ended}
             markers={markers}
             overlay={
@@ -245,6 +247,7 @@ export function FilmPlayer({
       <SourceActions
         fullWidth={fullWidth}
         player={player}
+        household={props.household}
         episode={props.episode?.code}
         {...removal}
       />
@@ -273,19 +276,71 @@ function useRemoval(props: FilmPlayerProps) {
 
 function SourceActions({
   player,
+  household,
   ...play
-}: PlayRowProps & { player: ReturnType<typeof usePlayer> }) {
+}: PlayRowProps & {
+  player: ReturnType<typeof usePlayer>
+  household: string
+}) {
   const { source, pending, failure } = player
+  if (failure?.position)
+    return <PositionFailure player={player} message={failure.message} />
+  const notice = failure && (
+    <SourceFailure
+      failure={failure}
+      household={household}
+      episode={play.episode}
+    />
+  )
+  const retry = () => void player.play(0)
+  if (failure?.actions?.includes('settings'))
+    return (
+      <>
+        {notice}
+        <PlayRow {...play} settings play={retry} />
+      </>
+    )
   return (
     <>
       {!source
         ? // While it looks, the player says the step (#1972).
-          !pending && <PlayRow {...play} play={() => void player.play(0)} />
+          !pending && <PlayRow {...play} play={retry} />
         : failure?.mediaFailed && (
             <SourceChoices player={player} source={source} />
           )}
-      {failure && <SourceFailure failure={failure} />}
+      {notice}
     </>
+  )
+}
+
+/** The source was found, but not where she stopped (#2092): she reads it
+ * again or starts over, and the saved position stays either way. */
+function PositionFailure({
+  player,
+  message,
+}: {
+  player: ReturnType<typeof usePlayer>
+  message?: string
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p role="alert">{message}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          disabled={player.pending}
+          onClick={() => void player.settle(false)}
+        >
+          {POSITION_FAILURE.retry}
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={player.pending}
+          onClick={() => void player.settle(true)}
+        >
+          {POSITION_FAILURE.start}
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -304,21 +359,33 @@ function PlayRow({
   start,
   onRemove,
   play,
-}: PlayRowProps & { play: () => void }) {
+  settings,
+}: PlayRowProps & { play: () => void; settings?: boolean }) {
   const actions = useRef<HTMLDivElement>(null)
   return (
     <div ref={actions} className="flex w-full flex-wrap items-center gap-2">
-      <Button
-        className={fullWidth ? 'w-full max-w-88' : undefined}
-        onClick={play}
-      >
-        <InlineIcon name="play" className="size-[18px]" />
-        {start
-          ? 'Continuar de ' + clockText(start)
-          : episode
-            ? 'Reproduzir ' + episode
-            : 'Assistir filme'}
-      </Button>
+      {settings ? (
+        <>
+          <AppLink href={AUDIO_PROFILE_PATH} className={buttonClass()}>
+            {RECOVERY_LABELS.settings}
+          </AppLink>
+          <Button variant="secondary" onClick={play}>
+            {RECOVERY_LABELS.retry}
+          </Button>
+        </>
+      ) : (
+        <Button
+          className={fullWidth ? 'w-full max-w-88' : undefined}
+          onClick={play}
+        >
+          <InlineIcon name="play" className="size-[18px]" />
+          {start
+            ? 'Continuar de ' + clockText(start)
+            : episode
+              ? episodePlayLabel({ code: episode })
+              : 'Assistir filme'}
+        </Button>
+      )}
       {onRemove && (
         <RemoveFromContinue
           resumes={start > 0}
@@ -374,11 +441,15 @@ function RemoveFromContinue({
 }
 
 function SourceFailure({
+  episode,
   failure,
+  household,
 }: {
+  episode?: string
   failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
+  household: string
 }) {
-  const { links, message, torrents, installers } = failure
+  const { links, message, torrents, installers, actions } = failure
   if (torrents)
     return (
       <TorrentSources
@@ -392,9 +463,38 @@ function SourceFailure({
     <>
       {links && <PlayerHandoff links={links} />}
       {/* The hand-off already says it could not play. */}
-      {message && <p role={links ? undefined : 'alert'}>{message}</p>}
+      <FailureMessage message={message} episode={episode} alert={!links} />
+      {/* Retrying and the other sources are the play row and the source
+          choices; a refused account is fixed in the Casa (#2092). */}
+      {actions?.includes('casa') && (
+        <AppLink
+          href={'/casas/' + encodeURIComponent(household)}
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {RECOVERY_LABELS.casa}
+        </AppLink>
+      )}
       {installers && <MotorInstallers installers={installers} />}
     </>
+  )
+}
+
+/** What failed, with the episode's code when an episode failed (#2121). */
+function FailureMessage({
+  message,
+  episode,
+  alert,
+}: {
+  message?: string
+  episode?: string
+  alert: boolean
+}) {
+  if (!message) return null
+  return (
+    <p role={alert ? 'alert' : undefined}>
+      {episode && <strong>{episode} · </strong>}
+      {message}
+    </p>
   )
 }
 
@@ -521,7 +621,7 @@ function SourceChoices({
           </Button>
         ))}
       <Button variant="quiet" disabled={pending} onClick={() => void play(0)}>
-        Tentar novamente
+        {RECOVERY_LABELS.retry}
       </Button>
     </div>
   )

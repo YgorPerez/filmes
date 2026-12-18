@@ -1,5 +1,18 @@
 import type { ReactNode } from 'react'
 
+import type { Discovery, Filters } from './discovery'
+import type { Film } from './screens'
+
+export type Search = {
+  filters?: Filters
+  results?: Discovery
+  editing?: boolean
+  fromHome?: boolean
+  query: string
+  films?: readonly Film[]
+  status?: 'pending' | 'failed' | 'short'
+}
+
 export type TitleSearchField = {
   label: string
   placeholder: string
@@ -26,4 +39,11 @@ export function TitleSearch({
     change,
     search: (text = value) => submit(text.trim()),
   })
+}
+
+/** Only the first tap from Home requests the keyboard. TV has its own Buscar in the rail. */
+export function searchEntry(search: Search, television: boolean) {
+  if (search.filters && television) return 'shortcut'
+  if (search.filters) return search.fromHome ? 'focus' : 'field'
+  return !search.films?.length && !search.query ? 'focus' : 'field'
 }

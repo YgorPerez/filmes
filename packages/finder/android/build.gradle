@@ -23,6 +23,8 @@ android {
         targetSdk 36
         versionCode 1089
         versionName '1.2.0-beta.10'
+        def timing = new groovy.json.JsonSlurper().parse(file('../player-timing.json'))
+        buildConfigField 'long', 'CONTROLS_IDLE_MS', "${timing.controlsIdleMs}L"
         buildConfigField 'String', 'ORIGIN', '"https://finder.temestudo.cloud"'
         manifestPlaceholders = [networkSecurity: '@xml/network_security']
     }
@@ -74,10 +76,13 @@ dependencies {
     testImplementation 'org.robolectric:robolectric:4.16'
 }
 
+// Windows cannot start the `.bin` shims nor `pnpm` directly: they go through cmd.
+def windows = System.getProperty('os.name').toLowerCase().contains('windows')
+def shell = { List args -> windows ? ['cmd', '/c'] + args : args }
 def bundle = tasks.register('bundleFinder', Exec) {
     workingDir '..'
-    commandLine 'node_modules/.bin/metro', 'build', 'index.tsx', '--platform', 'android',
-            '--dev', 'false', '--minify', 'true', '--out', 'android/build/generated/finder/index.android'
+    commandLine shell([windows ? 'node_modules\\.bin\\metro.cmd' : 'node_modules/.bin/metro', 'build', 'index.tsx', '--platform', 'android',
+            '--dev', 'false', '--minify', 'true', '--out', 'android/build/generated/finder/index.android'])
     doFirst { file('build/generated/finder').mkdirs() }
     doLast {
         copy {
@@ -87,7 +92,7 @@ def bundle = tasks.register('bundleFinder', Exec) {
         }
         providers.exec {
             workingDir '../../../frontend'
-            commandLine 'pnpm', 'run', 'finder:assets', file('build/generated/finder').absolutePath
+            commandLine shell(['pnpm', 'run', 'finder:assets', file('build/generated/finder').absolutePath])
         }.result.get()
     }
     doLast { copy { from '../LICENSE', '../NOTICE'; into 'build/generated/finder' } }

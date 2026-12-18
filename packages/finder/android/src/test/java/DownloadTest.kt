@@ -149,7 +149,7 @@ class DownloadTest {
         }
     }
 
-    @org.robolectric.annotation.Implements(ProtectedProfilePreferences::class)
+    @org.robolectric.annotation.Implements(DeviceRecords::class)
     class UnprotectedProfile {
         @org.robolectric.annotation.Implementation
         fun read(slot: Int): String? = if (slot == 2) """{"bruno":false}""" else null
