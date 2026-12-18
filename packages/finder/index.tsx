@@ -114,6 +114,7 @@ import {
   type Opening,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
+import { TitleSections } from './title-sections'
 import { devicePageStore, offlineNote, savedPages } from './page-cache'
 
 const device: {
@@ -1763,6 +1764,13 @@ function Finder() {
                   }
                 />
               )}
+              <TitleSections
+                person={chooser.person}
+                film={film.id}
+                client={client}
+                television={device.television}
+                open={(card) => setScreen({ ...screen, film: card })}
+              />
               {film.kind !== 'show' && !device.television && (
                 <>
                   {viewers.length > 1 && (
