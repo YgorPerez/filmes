@@ -63,20 +63,29 @@ export async function titleCards(
   return titles.flatMap(({ id, predicted, known }) => {
     const tile = tiles.exitCode === 0 ? tileOf.get(id) : known
     if (!tile) return []
-    const poster = tileOf.get(id)?.poster ?? null
     const card: TitleCard = {
       id,
-      ...(tile.kind === 'show' && { kind: 'show' }),
       title: tile.title,
-      ...(tile.year !== null && { year: tile.year }),
-      ...(poster !== null && { poster }),
-      ...(tile.imdbRating !== null && { imdbRating: tile.imdbRating }),
-      ...(id in marks && { seen: marks[id] }),
-      ...(predicted && { predicted }),
-      ...(id in fractions && { progress: fractions[id] }),
+      ...present({
+        kind: tile.kind === 'show' ? ('show' as const) : null,
+        year: tile.year,
+        poster: tileOf.get(id)?.poster,
+        imdbRating: tile.imdbRating,
+        seen: marks[id],
+        predicted,
+        progress: fractions[id],
+      }),
     }
     return [card]
   })
+}
+
+/** `fields` without the ones that are null or absent: a card leaves out
+ * what a title lacks, so the cards of a page stay light. */
+function present<T extends object>(fields: T) {
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value != null),
+  ) as { [K in keyof T]?: NonNullable<T[K]> }
 }
 
 /** `films` with each one's card laid over it: what the app's shelves and

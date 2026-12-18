@@ -3897,31 +3897,16 @@ async function discovery(
     [person, ...group],
     discoverySearch(filters),
   )
-  const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
-  const results = stored
-    ? groupResults(stored)
-    : group.length
-      ? await groupFilms(
-          engine,
-          person,
-          group,
-          casa.household,
-          search,
-          kind,
-          filters.visto !== 'todos',
-        )
-      : await galleryPage(engine, person, search, {
-          cursor: discoveryCursor(filters.cursor),
-        })
+  const results = await discoveryResults(engine, person, filters, search, {
+    group,
+    household: casa.household,
+    stored,
+  })
   if (!results) return null
   const options = results.options ?? (await discoveryMenu(engine, person))
   if (!options) return null
   return {
-    // The title cards as the web's Explorar draws them, none of their facts stripped (#2151).
-    films:
-      stored || group.length
-        ? await groupCards(engine, person, results.films)
-        : results.films,
+    films: results.films,
     total: discoveryTotal(search, results.total),
     warnings: results.warnings,
     computing: results.computing,
@@ -3929,6 +3914,33 @@ async function discovery(
     next: results.next,
     groups: discoveryGroups(options, others),
   }
+}
+
+/** The titles Explorar lists, as cards (#2151) the web's Explorar draws,
+ * none of their facts stripped: a group's from its Recomendação (the one
+ * kept, or a new one), her own from the Galeria. */
+async function discoveryResults(
+  engine: Engine,
+  person: string,
+  filters: Record<string, unknown>,
+  search: GallerySearch,
+  {
+    group,
+    household,
+    stored,
+  }: { group: string[]; household: string; stored?: StoredGroup },
+) {
+  if (!stored && !group.length)
+    return galleryPage(engine, person, search, {
+      cursor: discoveryCursor(filters.cursor),
+    })
+  const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
+  const unseen = filters.visto !== 'todos'
+  const results = stored
+    ? groupResults(stored)
+    : await groupFilms(engine, person, group, household, search, kind, unseen)
+  if (!results) return null
+  return { ...results, films: await groupCards(engine, person, results.films) }
 }
 
 /** A group's titles as cards (#2151): the synopsis the group's screen
