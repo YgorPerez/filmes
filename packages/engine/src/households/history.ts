@@ -54,6 +54,7 @@ import {
   type ToldReaction,
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
+import { identifierHash, keepAccessIdentifier } from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
@@ -304,7 +305,6 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
 
 const loginDenied = () =>
   engineError('invalid_usage', 'Confira o identificador e a senha da Casa.')
-const identifierHash = (value: string) => digest(value.trim().toLowerCase())
 const newSalt = () => crypto.randomBytes(16).toString('hex')
 const derive = (password: string, salt: string) =>
   Effect.promise(
@@ -361,6 +361,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
       yield* writeHousehold(withTvGrants({ ...h, rest }, grants))
     }),
   )
+  yield* keepAccessIdentifier(household, identifier)
 })
 
 // Only the server keeps this reference. A reset or a recreated Casa gets a fresh salt.

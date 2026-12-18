@@ -596,6 +596,9 @@ export const deleteHousehold = (input: {
         db.prepare(
           'DELETE FROM household_opensubtitles WHERE household = ?',
         ).run(deleted.household)
+        db.prepare('DELETE FROM household_access WHERE household = ?').run(
+          deleted.household,
+        )
       }),
     ),
   )

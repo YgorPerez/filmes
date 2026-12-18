@@ -133,12 +133,15 @@ async function configureCasa(page: Page, info: TestInfo, own?: string) {
   await expect(page).toHaveURL(casa + '#membros')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
   await snap(page, info, 'household')
+  const access = page.getByRole('region', { name: 'Acesso compartilhado' })
   await page.getByLabel('Identificador da Casa').fill(identifier)
   await page.getByLabel('Nova senha da Casa').fill(password)
   await page.getByRole('button', { name: 'Salvar acesso' }).click()
   await expect(notice(page)).toHaveText('Acesso compartilhado salvo.')
   expect(await page.content()).not.toContain(password)
-  expect(await page.content()).not.toContain(identifier)
+  await expect(access).toContainText(
+    `Ativo: identificador ${identifier}, salvo em 20 nov 2026`,
+  )
 
   await checkMembershipChanges(page, info)
   const signIn = await page.request.post('/api/casa/entrar', {
