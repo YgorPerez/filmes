@@ -1,7 +1,5 @@
-Finder Android, modified 2026-12-15. GNU General Public License version 3.
-Based on Nuvio TV by NuvioMedia and contributors and Finder TV by
-YgorPerez and contributors. No warranty. See LICENSE.
-https://github.com/YgorPerez/finder-tv/tree/45352e0a47ee48fba4bebb700ef9e9854c1e79da
+Finder Android. GNU General Public License version 3, because the APK bundles
+the GPL-3.0 FFmpeg decoder below. No warranty. See LICENSE.
 https://github.com/YgorPerez/filmes
 
 rivulet-engine v0.34.0 (MIT, under the license text below), built as

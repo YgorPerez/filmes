@@ -12,7 +12,7 @@ import org.json.JSONObject
 const val ORIGIN = BuildConfig.ORIGIN
 
 class FinderStore(context: Context, private val now: () -> Long = System::currentTimeMillis, key: ((String) -> SecretKey)? = null) {
-    private val preferences = ProtectedProfilePreferences(context, "finder_device", "finder_device_$ORIGIN", key)
+    private val preferences = DeviceRecords(context, key)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
 

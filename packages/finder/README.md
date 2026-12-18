@@ -56,13 +56,11 @@ A atualização lê as antigas SharedPreferences cifradas no lugar, sem copiar o
 
 ## Origem e distribuição
 
-O aplicativo Android deriva do [Finder TV em 45352e0](https://github.com/YgorPerez/finder-tv/tree/45352e0a47ee48fba4bebb700ef9e9854c1e79da), baseado no [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Consulte LICENSE e NOTICE. Em 15 de dezembro de 2026, sob GPLv3, o projeto fez as seguintes mudanças.
+O código do aplicativo Android é do próprio Finder. O armazenamento cifrado do aparelho (`DeviceRecords.kt`, #2093) foi reescrito e lê o mesmo formato em disco da versão 1085, então uma atualização não desfaz o pareamento. A interface compartilhada fica em TypeScript e React Native Web; React, React Native TV e Hermes declaram licenças MIT. O Gradle Wrapper segue sob Apache-2.0 e fica fora do APK.
 
-- Adaptou `core/profile/ProtectedProfilePreferences.kt`, `finder/api/FinderDeviceStore.kt` e `finder/watch/{FinderTracking,FinderWatch}.kt` para remover a injeção e preservar registros ilegíveis ou sem confirmação.
-- Adaptou `finder/play/{FinderPlayer,FinderStreamRanking,FinderPlaybackPlan}.kt` para escolher qualidade, áudio e legendas no aparelho, sem a navegação do Compose, os provedores de mídia ou as credenciais de debrid. Manteve a camada frontal do ícone do Finder da variante completa e o Gradle Wrapper sob Apache-2.0.
-- Criou a interface compartilhada em TypeScript e React Native Web. O site não importa o código Kotlin sob GPL. React, React Native TV e Hermes declaram licenças MIT. As ferramentas do Gradle ficam separadas do APK.
+O APK empacota o decodificador FFmpeg do Jellyfin, sob GPL-3.0, e por isso o aplicativo combinado é distribuído sob GPLv3. O NOTICE lista os componentes de terceiros e as licenças deles.
 
-Distribua o aplicativo Android combinado sob GPLv3. Preserve os créditos, os textos das licenças, os avisos de alteração e a isenção de garantia. Ao lado de cada download, ofereça acesso equivalente, sem custo extra, ao código-fonte correspondente completo daquela compilação, incluindo cliente compartilhado, modificações, dependências que exigem fonte, arquivo de versões fixadas e scripts de compilação e instalação. Inclua informações de instalação quando a seção 6 da GPLv3 exigir. Antes de publicar, confira as licenças e os avisos de terceiros empacotados, o acesso dos destinatários ao código mesmo com repositório privado e os termos de distribuição incompatíveis. Uma compilação de depuração não autoriza a distribuição.
+Distribua o aplicativo Android combinado sob GPLv3. Preserve os textos das licenças, os avisos de terceiros e a isenção de garantia. Ao lado de cada download, ofereça acesso equivalente, sem custo extra, ao código-fonte correspondente completo daquela compilação, incluindo cliente compartilhado, modificações, dependências que exigem fonte, arquivo de versões fixadas e scripts de compilação e instalação. Inclua informações de instalação quando a seção 6 da GPLv3 exigir. Antes de publicar, confira as licenças e os avisos de terceiros empacotados, o acesso dos destinatários ao código mesmo com repositório privado e os termos de distribuição incompatíveis. Uma compilação de depuração não autoriza a distribuição.
 
 ## Canais Android (#1866)
 
