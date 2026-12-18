@@ -296,6 +296,9 @@ function Settings({
             Use de 4 a 48 letras sem acentos, números ou hífens e senha de pelo
             menos 12 caracteres. Salvar encerra os acessos por senha.
           </Text>
+          {data.access !== undefined && (
+            <Text style={body}>{page.access(data.access)}</Text>
+          )}
           <HouseholdSignIn
             setting
             field={(item, title) =>

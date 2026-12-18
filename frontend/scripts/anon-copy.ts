@@ -97,6 +97,7 @@ const USERS_TABLES = new Set([
   'household_debrid',
   'household_deepl',
   'household_opensubtitles',
+  'household_access',
   'profile_pins',
   'schema_migrations',
 ])

@@ -111,6 +111,8 @@ import {
   readHouseholdDebrid,
   householdDeeplKey,
   readHouseholdDeepl,
+  readHouseholdAccess,
+  type HouseholdAccessStatus,
   setHouseholdDeepl,
   removeHouseholdDeepl,
   type HouseholdDeeplStatus,
@@ -925,6 +927,9 @@ export type HouseholdPage = HouseholdEntry & {
   deepl: HouseholdDeeplStatus | null
   /** The OpenSubtitles account linked (#1956); null without one. */
   openSubtitles: HouseholdOpenSubtitlesStatus | null
+  /** The Acesso compartilhado (#2135): null without one, undefined when
+   * it did not open. */
+  access: HouseholdAccessStatus | null | undefined
   /** Null when it did not open (the log says why). */
   tvs: TvDevice[] | null
   history: HouseholdHistoryView | null
@@ -956,6 +961,11 @@ interface Households {
     household: string,
     owner: Owner,
   ): Promise<Outcome<HouseholdOpenSubtitlesStatus | null>>
+  /** Whether the Casa has an Acesso compartilhado, and which (#2135). */
+  access(
+    household: string,
+    owner: Owner,
+  ): Promise<Outcome<HouseholdAccessStatus | null>>
   create(input: NewHouseholdForm, owner: Owner): Promise<Outcome<string>>
   act(
     household: string,
@@ -1091,6 +1101,8 @@ export function householdsFromEngine(engine: Engine): Households {
       engine.run(readHouseholdOpenSubtitles({ household }), {
         owner: owner.person,
       }),
+    access: (household, owner) =>
+      engine.run(readHouseholdAccess({ household }), { owner: owner.person }),
     create: (input, owner) =>
       engine
         .run(createHousehold(input), { owner: owner.person })
@@ -1205,18 +1217,29 @@ async function householdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPage | 'unknown' | null> {
-  const [found, people, pickable, services, history, debrid, tvs, deepl, os] =
-    await Promise.all([
-      households.read(household, owner),
-      households.people(),
-      households.pickable(owner),
-      households.services(),
-      households.history(household, owner),
-      households.debrid(household, owner),
-      households.tvs(household, owner),
-      households.deepl(household, owner),
-      households.openSubtitles(household, owner),
-    ])
+  const [
+    found,
+    people,
+    pickable,
+    services,
+    history,
+    debrid,
+    tvs,
+    deepl,
+    os,
+    access,
+  ] = await Promise.all([
+    households.read(household, owner),
+    households.people(),
+    households.pickable(owner),
+    households.services(),
+    households.history(household, owner),
+    households.debrid(household, owner),
+    households.tvs(household, owner),
+    households.deepl(household, owner),
+    households.openSubtitles(household, owner),
+    households.access(household, owner),
+  ])
   if (found.exitCode !== 0)
     return found.output.error.code === 'unknown_household'
       ? 'unknown'
@@ -1236,6 +1259,7 @@ async function householdPage(
     debrid: succeeded(debrid),
     deepl,
     openSubtitles: succeeded(os),
+    access: access.exitCode === 0 ? access.output : undefined,
     tvs: succeeded(tvs),
     history: historyOf(history, people.output),
   }

@@ -14,6 +14,7 @@ import {
   setHouseholdLogin,
   tvProfiles,
   type Engine,
+  type HouseholdAccessStatus,
   type Outcome,
 } from '@filmes/engine'
 import { avatarOf } from '@filmes/finder/avatars'
@@ -24,6 +25,7 @@ import type {
   HouseholdPerson,
 } from '#/platform/households'
 import type { Owner } from '#/platform/owners'
+import { shortDate } from '#/ui/dates'
 import type { AccountPage, AdminPage } from '@filmes/finder/administration'
 import { serviceGroups } from '@filmes/finder/service-ids'
 import { parseHouseholdAction, householdPath } from '#/content/session-request'
@@ -159,6 +161,15 @@ function householdChange(
   return async () => (await data.act(household, change, owner)).exitCode === 0
 }
 
+/** The status with its date written as the web page writes it. */
+const shownAccess = (status: HouseholdAccessStatus | null) =>
+  status && {
+    ...status,
+    ...(status.configuredOn && {
+      configuredOn: shortDate(status.configuredOn),
+    }),
+  }
+
 async function adminPage(
   port: typeof householdsFromEngine,
   serviceOptions: typeof servicesOf,
@@ -170,7 +181,7 @@ async function adminPage(
 ) {
   const data = port(engine)
   const { household } = entry
-  const [found, people, services, tvs, debrid, deepl, openSubtitles] =
+  const [found, people, services, tvs, debrid, deepl, openSubtitles, access] =
     await Promise.all([
       data.read(household, owner),
       data.pickable(owner),
@@ -179,6 +190,7 @@ async function adminPage(
       data.debrid(household, owner),
       data.deepl(household, owner),
       data.openSubtitles(household, owner),
+      data.access(household, owner),
     ])
   if (
     found.exitCode !== 0 ||
@@ -209,6 +221,7 @@ async function adminPage(
     service: succeeded(debrid)?.service,
     deepl: deepl !== null,
     openSubtitles: succeeded(openSubtitles)?.username,
+    ...(access.exitCode === 0 && { access: shownAccess(access.output) }),
   } satisfies Omit<AdminPage, 'saved'>
 }
 

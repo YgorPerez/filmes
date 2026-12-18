@@ -420,3 +420,23 @@ test('Casa administration never changes a playback profile or PIN (#1952)', asyn
   ])
     expect((await send({ ...action, proof: opened.proof })).status).toBe(403)
 })
+
+test('Casa administration shows whether the Acesso compartilhado is on, never its password (#2135)', async () => {
+  const device = await approvedDevice(useFixture())
+  let proof = device.proof
+  const open = async () => {
+    const result = await device.send({ action: 'open', proof })
+    expect(result.status).toBe(200)
+    const page = (await result.json()) as { proof: string; access?: unknown }
+    proof = page.proof
+    return page
+  }
+  expect((await open()).access).toBeNull()
+  const { identifier, password } = adminCredentials
+  const login = setHouseholdLogin(tvCasa, identifier, password)
+  const saved = await device.engine.run(login, { owner: 'bruno' })
+  expect(saved.exitCode).toBe(0)
+  const page = await open()
+  expect(page.access).toEqual({ identifier, configuredOn: '20 nov 2026' })
+  expect(JSON.stringify(page)).not.toContain(password)
+})

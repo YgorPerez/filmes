@@ -166,6 +166,22 @@ const USERS_MIGRATIONS: readonly string[] = [
     ciphertext TEXT NOT NULL
   ) STRICT;
   `,
+  // The Acesso compartilhado's identifier (#2135), sealed, shown back to a
+  // Dono member; sign-in keeps the hash in the Casa's document. A login set
+  // before this has no identifier: its date comes from the change log.
+  `
+  CREATE TABLE household_access (
+    household TEXT PRIMARY KEY,
+    configured_on TEXT NOT NULL,
+    nonce TEXT,
+    tag TEXT,
+    ciphertext TEXT
+  ) STRICT;
+  INSERT INTO household_access (household, configured_on)
+  SELECT substr(message, length('casa set login ') + 1), substr(max(at), 1, 10)
+  FROM changes WHERE message LIKE 'casa set login %'
+  GROUP BY message;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

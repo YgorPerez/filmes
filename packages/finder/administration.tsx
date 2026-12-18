@@ -83,6 +83,15 @@ export const HOUSEHOLDS = {
     deeplSave: 'Salvar chave do DeepL',
     deeplRemove: 'Remover chave do DeepL',
     deeplConfigured: (date: string) => `Chave do DeepL salva em ${date}`,
+    /** The Acesso compartilhado's status (#2135); never the password. */
+    access: (status: AccessStatus | null | undefined) =>
+      !status
+        ? 'Sem acesso compartilhado'
+        : status.identifier && status.configuredOn
+          ? `Ativo: identificador ${status.identifier}, salvo em ${status.configuredOn}`
+          : status.configuredOn
+            ? `Ativo desde ${status.configuredOn}`
+            : 'Ativo',
     debridServices: {
       'real-debrid': 'Real-Debrid',
       torbox: 'TorBox',
@@ -150,6 +159,10 @@ export const OPEN_SUBTITLES = {
   unlinking: 'Desligando…',
 }
 
+/** The Acesso compartilhado as a Dono member sees it, the date already
+ * written for the page. */
+export type AccessStatus = { identifier?: string; configuredOn?: string }
+
 export type Member = { person: string; name: string; owner: boolean }
 export type AdminPage = {
   name: string
@@ -163,6 +176,8 @@ export type AdminPage = {
   deepl?: boolean
   /** The OpenSubtitles account linked (#1956), by user name. */
   openSubtitles?: string
+  /** The Acesso compartilhado (#2135); null without one. */
+  access?: AccessStatus | null
   saved: boolean
 }
 

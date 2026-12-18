@@ -1677,6 +1677,18 @@ function HouseholdAdministration({
           4 a 48 letras sem acentos, números ou hífens e uma senha de pelo menos
           12 caracteres. Salvar encerra os acessos compartilhados anteriores.
         </p>
+        {household.access !== undefined && (
+          <p className="text-meta text-ink-2">
+            {HOUSEHOLDS.page.access(
+              household.access && {
+                ...household.access,
+                ...(household.access.configuredOn && {
+                  configuredOn: shortDate(household.access.configuredOn),
+                }),
+              },
+            )}
+          </p>
+        )}
         <HouseholdLoginForm household={household.household} />
       </Section>
       {householdTvs(household, self)}
