@@ -63,9 +63,8 @@ export type CardProgress = {
   year?: number | null
 }
 
-/** What a title card says: the year and the previsto, or the IMDb rating
- * where she has no previsto (as Explorar, #1703), how much of it she
- * saw (0 to 100) and whether it belongs in Continuar assistindo, between 3%
+/** What a title card says: the year, the previsto and the IMDb rating
+ * (#2170), how much of it she saw (0 to 100) and whether it belongs in Continuar assistindo, between 3%
  * and 95% for a film (past 95% are the credits) and any episode to watch. */
 export function cardInfo(film: CardProgress) {
   const duration = film.lengthMs || (film.runtimeMinutes ?? 0) * 60000
@@ -75,11 +74,8 @@ export function cardInfo(film: CardProgress) {
       : Math.min(100, (film.position * 100) / duration)
   const detail = [
     film.year,
-    film.predicted != null
-      ? 'previsto ' + decimalText(film.predicted.value)
-      : film.imdbRating != null
-        ? 'IMDb ' + decimalText(film.imdbRating)
-        : null,
+    film.predicted != null && 'previsto ' + decimalText(film.predicted.value),
+    film.imdbRating != null && 'IMDb ' + decimalText(film.imdbRating),
   ]
     .filter(Boolean)
     .join(' · ')
