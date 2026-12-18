@@ -438,6 +438,54 @@ export interface SessionEdits {
   ): Promise<Outcome<{ warnings: string[] }>>
 }
 
+/** The Casa's services and the ones on offer, for the edit's Só o que
+ * temos. */
+async function householdChoices(
+  engine: Engine,
+  household: string | undefined,
+  viewer: string,
+): ReturnType<SessionEdits['ours']> {
+  const run = engine.run
+  const listed = await run(streamingServices)
+  const offered = listed.exitCode === 0 ? listed.output.services : null
+  const casa =
+    household === undefined
+      ? null
+      : await run(readHousehold({ household }), { owner: viewer })
+  // A Casa gone, or one she is not in, gives no services.
+  const theirs = casa?.exitCode === 0 ? casa.output : null
+  return {
+    household:
+      theirs && theirs.services.length > 0
+        ? {
+            name: theirs.name,
+            services: serviceChoices(theirs.services, offered),
+          }
+        : null,
+    offered,
+  }
+}
+
+/** The Painel's sliders, the popular tags and the browse options. */
+async function panelChoices(engine: Engine): ReturnType<SessionEdits['panel']> {
+  const run = engine.run
+  const [sliders, popular, browse] = await Promise.all([
+    run(panelSliders),
+    run(popularTags()),
+    run(browseOptions),
+  ])
+  if (sliders.exitCode !== 0) return sliders
+  if (popular.exitCode !== 0) return popular
+  return {
+    exitCode: 0,
+    output: {
+      sliders: sliders.output,
+      popularTags: popular.output.tags,
+      browse: browse.exitCode === 0 ? browse.output : null,
+    },
+  }
+}
+
 export function sessionEditsFromEngine(engine: Engine): SessionEdits {
   const run = engine.run
   return {
@@ -453,49 +501,14 @@ export function sessionEditsFromEngine(engine: Engine): SessionEdits {
         },
       }
     },
-    ours: async (household, viewer) => {
-      const listed = await run(streamingServices)
-      const offered = listed.exitCode === 0 ? listed.output.services : null
-      const casa =
-        household === undefined
-          ? null
-          : await run(readHousehold({ household }), { owner: viewer })
-      // A Casa gone, or one she is not in, gives no services.
-      const theirs = casa?.exitCode === 0 ? casa.output : null
-      return {
-        household:
-          theirs && theirs.services.length > 0
-            ? {
-                name: theirs.name,
-                services: serviceChoices(theirs.services, offered),
-              }
-            : null,
-        offered,
-      }
-    },
+    ours: (household, viewer) => householdChoices(engine, household, viewer),
     moods: async () => {
       const read = await run(readMoods)
       return read.exitCode === 0
         ? { exitCode: 0, output: moodChoices(read.output) }
         : read
     },
-    panel: async () => {
-      const [sliders, popular, browse] = await Promise.all([
-        run(panelSliders),
-        run(popularTags()),
-        run(browseOptions),
-      ])
-      if (sliders.exitCode !== 0) return sliders
-      if (popular.exitCode !== 0) return popular
-      return {
-        exitCode: 0,
-        output: {
-          sliders: sliders.output,
-          popularTags: popular.output.tags,
-          browse: browse.exitCode === 0 ? browse.output : null,
-        },
-      }
-    },
+    panel: () => panelChoices(engine),
     people: (viewer, attendees) =>
       sessionPeople(engine, viewer, true, attendees),
     filters: async (words, owner) => {
@@ -1068,51 +1081,60 @@ function keyAction(
   as: As,
   clock: ServiceClock,
 ): Promise<Outcome<unknown>> {
-  const change = (service: Service, steps: KeyChange) =>
-    keyChange(engine, household, as, clock, service, steps)
+  if (action.kind === 'services')
+    return engine.run(
+      setHouseholdServices({ household, services: action.services }),
+      as,
+    )
+  const run = (effect: Parameters<Engine['run']>[0]) => () =>
+    engine.run(effect, as)
+  const [service, steps] = serviceChange(household, action, run)
+  return keyChange(engine, household, as, clock, service, steps)
+}
+
+/** Which service a key action changes, and how. */
+function serviceChange(
+  household: string,
+  action: Exclude<KeyAction, { kind: 'services' }>,
+  run: (effect: Parameters<Engine['run']>[0]) => KeyChange['write'],
+): [Service, KeyChange] {
   switch (action.kind) {
-    case 'services':
-      return engine.run(
-        setHouseholdServices({ household, services: action.services }),
-        as,
-      )
     case 'debrid-remove':
-      return change('debrid', {
-        write: () => engine.run(removeHouseholdDebrid({ household }), as),
-      })
+      return ['debrid', { write: run(removeHouseholdDebrid({ household })) }]
     case 'deepl-remove':
-      return change('deepl', {
-        write: () => engine.run(removeHouseholdDeepl({ household }), as),
-      })
+      return ['deepl', { write: run(removeHouseholdDeepl({ household })) }]
     case 'opensubtitles-remove':
-      return change('opensubtitles', {
-        write: () =>
-          engine.run(removeHouseholdOpenSubtitles({ household }), as),
-      })
+      return [
+        'opensubtitles',
+        { write: run(removeHouseholdOpenSubtitles({ household })) },
+      ]
     case 'debrid': {
       const { service, key } = action
-      return change('debrid', {
-        check: (signal) => debridStatus(service, key, signal),
-        write: () =>
-          engine.run(setHouseholdDebrid({ household, service, key }), as),
-      })
+      return [
+        'debrid',
+        {
+          check: (signal) => debridStatus(service, key, signal),
+          write: run(setHouseholdDebrid({ household, service, key })),
+        },
+      ]
     }
     case 'deepl':
-      return change('deepl', {
-        check: (signal) => deeplStatus(action.key.trim(), signal),
-        write: () =>
-          engine.run(setHouseholdDeepl({ household, key: action.key }), as),
-      })
+      return [
+        'deepl',
+        {
+          check: (signal) => deeplStatus(action.key.trim(), signal),
+          write: run(setHouseholdDeepl({ household, key: action.key })),
+        },
+      ]
     case 'opensubtitles': {
-      const { username, password } = action
-      return change('opensubtitles', {
-        check: (signal) => openSubtitlesStatus({ username, password }, signal),
-        write: () =>
-          engine.run(
-            setHouseholdOpenSubtitles({ household, username, password }),
-            as,
-          ),
-      })
+      const login = { username: action.username, password: action.password }
+      return [
+        'opensubtitles',
+        {
+          check: (signal) => openSubtitlesStatus(login, signal),
+          write: run(setHouseholdOpenSubtitles({ household, ...login })),
+        },
+      ]
     }
   }
 }

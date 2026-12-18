@@ -427,8 +427,10 @@ async function liveStatus(
 ) {
   if (!(await signedIn(authorized, account, owner)) || !active())
     return forbidden()
-  const status = await data.serviceStatus(entry.household, owner)
-  const grant = await authorized.run(verify, { owner: owner.person })
+  const [status, grant] = await Promise.all([
+    data.serviceStatus(entry.household, owner),
+    authorized.run(verify, { owner: owner.person }),
+  ])
   return status && grant.exitCode === 0 && active()
     ? response({
         status,
