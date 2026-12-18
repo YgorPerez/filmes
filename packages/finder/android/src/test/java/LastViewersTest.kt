@@ -21,4 +21,11 @@ class LastViewersTest {
         LastViewers(app).clear()
         assertNull(LastViewers(app).read("casa"))
     }
+
+    @Test fun leavingTheProfileForgetsTheChoice() {
+        val app = RuntimeEnvironment.getApplication()
+        LastViewers(app).save("""{"household":"casa","people":["iara"],"chooser":"iara"}""")
+        LastViewers(app).save("""{"household":"casa","people":[],"chooser":""}""")
+        assertNull(LastViewers(app).read("casa"))
+    }
 }
