@@ -27,6 +27,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="finder" android:host="play" android:pathPrefix="/" />
             </intent-filter>
+            <!-- The browser hands the phone back after pairing (#2099). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="finder" android:host="conectado" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

@@ -22,9 +22,9 @@ function playPath({ film, season, episode }: Target) {
   )
 }
 /** An Android intent that opens `uri` in `app`, or this page without it. */
-function intent(uri: string, app: string, page: string) {
+function intent(uri: string, app: string, page: string, hash = 'player') {
   const fallback = new URL(page)
-  fallback.hash = 'player'
+  fallback.hash = hash
   const scheme = uri.slice(0, uri.indexOf(':'))
   const data = uri.slice(scheme.length + 1)
   const type = scheme === 'finder' ? '' : ';type=video/*'
@@ -82,6 +82,17 @@ export function appLink(
     label: 'Abrir no app',
     href: /Android/i.test(agent) ? intent(uri, finderApp(page), page) : uri,
   }
+}
+
+/** Back to the Finder app after the browser connected the phone (#2099):
+ * the app, on top again, sees the approval itself. Only Android has the
+ * app. */
+export function pairedPhoneLink(
+  agent = navigator.userAgent,
+  page = location.href,
+) {
+  if (!/Android/i.test(agent)) return null
+  return intent('finder://conectado', finderApp(page), page, '')
 }
 
 export function playbackTarget({

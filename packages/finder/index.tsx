@@ -68,6 +68,7 @@ import {
   type Season,
   type Download,
   type Home,
+  pairingWatch,
   phoneAction,
   type PhonePlayback,
   type Profile,
@@ -708,8 +709,6 @@ function Finder() {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
       if (screen.kind === 'profiles' && !device.television) void open(home)
-      if (screen.kind === 'pair' && !device.television)
-        void open(() => client.resume(screen))
       if (screen.kind === 'shelf' && screen.viewers.length === 1) {
         void client
           .shelf(screen.viewers[0].person)
@@ -731,6 +730,25 @@ function Finder() {
     })
     return () => subscription.remove()
   }, [screen, open, setScreen])
+  // The pairing screen asks every few seconds whether the Dono approved it,
+  // and again when the phone comes back from the browser (#2099).
+  const pairing = useRef<ReturnType<typeof pairingWatch>>(undefined)
+  useEffect(() => {
+    if (screen.kind !== 'pair') return
+    const watch = pairingWatch(screen, client.resume, (next) =>
+      setScreen((current) => (current === screen ? next : current)),
+    )
+    pairing.current = watch
+    const timer = setInterval(() => void watch.check(), 5000)
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void watch.check()
+    })
+    return () => {
+      watch.stop()
+      clearInterval(timer)
+      subscription.remove()
+    }
+  }, [screen, setScreen])
   async function library(person: string, name: string) {
     await open(async () => ({
       kind: 'library',
@@ -1056,49 +1074,62 @@ function Finder() {
           </>
         )
       case 'pair':
-        return (
+        return device.television ? (
+          // The TV fits on one screen: the QR, which takes the focus, beside
+          // the address and the code (#2099). No "Já confirmei": the TV
+          // moves on alone once the Dono approves.
           <>
             <Text accessibilityRole="header" style={heading}>
               Conectar à Casa
             </Text>
-            {device.television ? (
-              <>
-                {screen.qr && (
+            <View style={{ flexDirection: 'row', gap: 32 }}>
+              {screen.qr && (
+                <Choice
+                  card
+                  preferred
+                  accessibilityLabel={'QR para conectar: ' + screen.url}
+                  onPress={() => void pairing.current?.check()}
+                >
                   <Image
                     source={{ uri: screen.qr }}
                     accessible={false}
-                    style={{ width: 176, height: 176 }}
+                    style={{ width: 200, height: 200 }}
                   />
-                )}
+                </Choice>
+              )}
+              <View style={{ flex: 1, gap: 14 }}>
                 <Text style={body}>
                   {screen.qr ? 'Leia o QR com o celular ou abra ' : 'Abra '}
-                  {screen.url}. Para controlar a TV pelo celular, marque Android
-                  TV ou Fire TV Stick.
+                  {screen.url}. Para controlar a TV pelo celular, deixe marcado
+                  Android TV ou Fire TV Stick.
                 </Text>
-              </>
-            ) : (
-              <>
+                <Text style={codeStyle}>{screen.code}</Text>
                 <Text style={body}>
-                  Entre no navegador, confira o código e escolha sua Casa.
-                  Depois volte ao Finder.
+                  A TV continua sozinha quando você confirmar.
                 </Text>
-                {button('Entrar com Google', () => {
-                  void Linking.openURL(screen.url).catch(() =>
-                    Alert.alert('Não foi possível abrir o navegador.'),
-                  )
-                })}
-              </>
-            )}
+                <Choice preferred={!screen.qr} onPress={back}>
+                  <Text style={label}>Voltar à entrada</Text>
+                </Choice>
+              </View>
+            </View>
+          </>
+        ) : (
+          <>
+            <Text accessibilityRole="header" style={heading}>
+              Conectar à Casa
+            </Text>
+            <Text style={body}>
+              Entre no navegador, confira o código e escolha sua Casa. O Finder
+              continua sozinho quando você confirmar.
+            </Text>
+            {button('Entrar com Google', () => {
+              void Linking.openURL(screen.url).catch(() =>
+                Alert.alert('Não foi possível abrir o navegador.'),
+              )
+            })}
             <Text selectable style={codeStyle}>
               {screen.code}
             </Text>
-            <Choice
-              primary
-              preferred={device.television}
-              onPress={() => void open(() => client.resume(screen))}
-            >
-              <Text style={label}>Já confirmei</Text>
-            </Choice>
             <Choice onPress={back}>
               <Text style={label}>Voltar à entrada</Text>
             </Choice>
