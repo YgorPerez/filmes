@@ -10,6 +10,7 @@ import {
   saveMaxQuality,
   type PlaybackPreferences,
 } from '@filmes/finder/settings'
+import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { householdPath } from '#/content/session-request'
 import { AppLink } from '#/ui/outside-shell'
 import { buttonClass } from '#/ui/ds/button-class'
@@ -107,7 +108,7 @@ export function ProfileSettings({
         Para mudar avatar, áudio, legendas, próximo episódio e PIN, entre com a
         sua Conta. O acesso da Casa não muda o perfil de ninguém.
       </p>
-      <AppLink href="/meu-gosto/audio" data-reload className={secondary}>
+      <AppLink href={AUDIO_PROFILE_PATH} data-reload className={secondary}>
         Mudar com a minha Conta
       </AppLink>
     </section>

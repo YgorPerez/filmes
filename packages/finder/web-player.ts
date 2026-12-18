@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
+import type { SourceDetail } from './source-details'
 import { browserStorage, readMaxQuality } from './settings'
 import {
   closeLocal,
@@ -28,6 +29,7 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel } from './subtitle-delay'
+export { subtitleSections, type ListedTrack } from './subtitles'
 import { applyDelay, steppedDelay } from './subtitle-delay'
 import { useLocalReading, type LocalNeed } from './local-reading'
 
@@ -35,7 +37,12 @@ type PlaybackProfile = Profile['playbackProfile']
 
 // HTMLMediaElement.audioTracks is optional in browsers. Leave native
 // selection alone when the file or browser exposes no matching language.
-type Audio = { language: string; label?: string; enabled: boolean }
+type Audio = {
+  kind?: string
+  language: string
+  label?: string
+  enabled: boolean
+}
 type Tracks = ArrayLike<Audio> & EventTarget
 
 const language = (code: string) => code.toLowerCase().split('-')[0]
@@ -69,7 +76,8 @@ function hideSubtitles(
 type Selection = {
   audio?: string
   subtitles?: string | null
-  lastShown?: string | null
+  manual?: TextTrack
+  lastShown?: TextTrack | null
   /** The source's one audio language, when the server knows it. */
   hint?: string | null
 }
@@ -81,7 +89,7 @@ function subtitleTracks(text: TextTrackList) {
 }
 
 function showing(tracks: TextTrack[]) {
-  return tracks.find((t) => t.mode === 'showing')?.language ?? null
+  return tracks.find((t) => t.mode === 'showing') ?? null
 }
 
 function rememberTracks(video: HTMLVideoElement, selection: Selection) {
@@ -95,7 +103,8 @@ function rememberTracks(video: HTMLVideoElement, selection: Selection) {
   // after a source switch has already captured the same selection.
   const shown = showing(tracks)
   if (shown !== selection.lastShown) {
-    selection.subtitles = shown
+    selection.manual = shown ?? undefined
+    selection.subtitles = shown?.language ?? null
     selection.lastShown = shown
   }
 }
@@ -109,16 +118,21 @@ function playbackTracks(
     .audioTracks
   const text = video.textTracks
   function subtitles() {
-    const hide =
-      selection.subtitles === null ||
-      (!selection.subtitles && hideSubtitles(audio, profile, selection.hint))
     const tracks = subtitleTracks(text)
-    const match = selection.subtitles
-      ? preferred(tracks, selection.subtitles)
-      : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
-    if (hide || match)
-      for (const track of tracks)
-        track.mode = !hide && track === match ? 'showing' : 'disabled'
+    const match =
+      selection.subtitles === null
+        ? undefined
+        : selection.subtitles !== undefined
+          ? (tracks.find(
+              (track) =>
+                track === selection.manual ||
+                (track.id &&
+                  track.id === selection.manual?.id &&
+                  track.language === selection.subtitles),
+            ) ?? preferred(tracks, selection.subtitles))
+          : automatic(tracks, spokenLanguage(audio, selection.hint), profile)
+    for (const track of tracks)
+      track.mode = track === match ? 'showing' : 'disabled'
     selection.lastShown = showing(tracks)
   }
   function select() {
@@ -126,8 +140,10 @@ function playbackTracks(
       const tracks = Array.from(audio)
       const choice =
         (selection.audio && preferred(tracks, selection.audio)) ||
-        (preferred(tracks, profile.preferredAudioLanguage) ??
-          preferred(tracks, profile.fallbackAudioLanguage))
+        (profile.preferredAudioLanguage === 'original'
+          ? tracks.find((track) => track.kind === 'main')
+          : (preferred(tracks, profile.preferredAudioLanguage) ??
+            preferred(tracks, profile.fallbackAudioLanguage)))
       if (choice) for (const track of tracks) track.enabled = track === choice
     }
     subtitles()
@@ -177,6 +193,7 @@ function automatic(
   const index = chooseSubtitle(tracks.map(candidate), {
     audio,
     subtitleLanguage: profile.subtitleLanguage,
+    subtitleFallbacks: profile.subtitleFallbacks,
     onlyWhenAudioDiffers: profile.subtitlesOnlyWhenAudioDiffers,
   })
   return index === null ? undefined : tracks[index]
@@ -230,6 +247,8 @@ async function listedSubtitles(
   try {
     const response = await post(props, 'legendas', {
       language: props.profile.subtitleLanguage,
+      subtitleFallbacks: props.profile.subtitleFallbacks,
+      autosync: props.profile.subtitleAutosync,
       ...file,
       ...reading,
     })
@@ -271,6 +290,17 @@ export async function saveSubtitleDelay(
     ...source.subtitleFile,
     delay,
   }).catch(() => undefined)
+}
+
+/** Saves the Aparência da legenda chosen in the player on her account
+ * (#2045), so the phone and the TV show it too. */
+export async function saveSubtitleAppearance(
+  props: FilmPlayerProps,
+  appearance: object,
+) {
+  await post(props, 'aparencia', { person: props.person, appearance }).catch(
+    () => undefined,
+  )
 }
 
 /** The subtitle delay of what plays (#1943): the one saved for the file
@@ -317,6 +347,55 @@ function useSubtitleDelay(
   return { value: delay, shift }
 }
 
+/** How a subtitle the server aligned shows (#2048): aligned, or with the
+ * timing it came with after Desfazer. */
+export type SyncState = 'synced' | 'raw'
+
+/** Sincronização automática of what plays (#2048): for each `<track>` the
+ * server aligned, Desfazer puts back the timing it came with, and Sincronizar
+ * de novo aligns it again around the second the film is at. Both swap the
+ * track's file, so its cues reload and the delay moves them again; a new
+ * source starts aligned. */
+function useSubtitleSync(
+  shown: Source | undefined,
+  video: HTMLVideoElement | null,
+) {
+  const [changed, setChanged] = useState<{
+    source?: Source
+    raw: Record<string, boolean>
+  }>({ raw: {} })
+  const raw = changed.source === shown ? changed.raw : {}
+  const subtitleOf = (track: string) => {
+    const index = /^finder-[a-z]+-(\d+)$/.exec(track)?.[1]
+    const subtitle = index && shown?.subtitles?.[Number(index)]
+    return subtitle && subtitle.synced && subtitle.raw ? subtitle : undefined
+  }
+  function retime(track: string, url: string, undone: boolean) {
+    const element = video?.querySelector<HTMLTrackElement>(
+      `track#${CSS.escape(track)}`,
+    )
+    if (!element) return
+    element.src = url
+    setChanged({ source: shown, raw: { ...raw, [track]: undone } })
+  }
+  return {
+    /** Undefined for a track the server did not align. */
+    state(track: string): SyncState | undefined {
+      if (!subtitleOf(track)) return undefined
+      return raw[track] ? 'raw' : 'synced'
+    },
+    undo(track: string) {
+      const subtitle = subtitleOf(track)
+      if (subtitle) retime(track, subtitle.raw!, true)
+    },
+    again(track: string, seconds: number) {
+      const subtitle = subtitleOf(track)
+      const from = Math.max(0, Math.floor(seconds))
+      if (subtitle) retime(track, `${subtitle.url}?desde=${from}`, false)
+    },
+  }
+}
+
 /** The source's audio, when the server names one language only (a dual
  * audio source leaves it to the browser's track). */
 export const audioHint = (source?: Source) =>
@@ -340,7 +419,11 @@ export function styledDefault(
   if (hideSubtitles(audio, profile, hint)) return undefined
   if (subtitleTracks(video.textTracks).some((t) => t.mode === 'showing'))
     return undefined
-  return preferred([...tracks], profile.subtitleLanguage)
+  for (const code of [profile.subtitleLanguage, ...profile.subtitleFallbacks]) {
+    const track = preferred([...tracks], code)
+    if (track) return track
+  }
+  return undefined
 }
 
 export type FilmPlayerProps = {
@@ -356,6 +439,17 @@ export type FilmPlayerProps = {
     duration?: string | null
     imdbRating?: number | null
     episodeTitle?: string
+    /** What the pause screen tells besides (#2050): ClassInd's rating,
+     * else another country's on its scale. */
+    ageRating?: 'L' | '10' | '12' | '14' | '16' | '18' | null
+    directors?: readonly { name: string }[]
+    /** The top-billed first. */
+    cast?: readonly { name: string }[]
+    /** Her Nota, else her Nota prevista, as "8". */
+    score?: { predicted: boolean; text: string } | null
+    /** Her strongest Evidência for the film, as the ficha words it: the
+     * pause screen's one line under the synopsis (#2052). */
+    evidence?: string | null
   }
   advance?: (id: string) => void
   shared?: {
@@ -389,6 +483,8 @@ export type Source = {
   url: string
   next: number
   sources: number[]
+  /** What each of `sources` is, when the server knows (#2046). */
+  sourceDetails?: SourceDetail[]
   /** Played through the engine on this computer: the media element asks it
    * with CORS, so the engine sees this site's origin. */
   local?: boolean
@@ -413,6 +509,8 @@ export type Source = {
   file?: string
   /** It came from a fallback that was already automatic. */
   retried?: boolean
+  /** Played in place of a source that would not open. */
+  replaced?: boolean
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -443,7 +541,13 @@ const problems: Record<string, string> = {
 
 async function post(
   { household, film, shared, episode, person }: FilmPlayerProps,
-  action: 'resolver' | 'posicao' | 'assistida' | 'legendas' | 'impressao',
+  action:
+    | 'resolver'
+    | 'posicao'
+    | 'assistida'
+    | 'legendas'
+    | 'impressao'
+    | 'aparencia',
   data: object,
 ) {
   const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
@@ -711,8 +815,15 @@ function useSource(
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
+  const [maxResolution, setMaxResolution] = useState(
+    props.profile.maxResolution,
+  )
   const engine = useLocalEngine(props)
-  async function play(from: number, mediaFailed = false) {
+  async function play(
+    from: number,
+    mediaFailed = false,
+    quality = maxResolution,
+  ) {
     if (pending) return
     const next = mediaFailed ? afterMediaError(props, source) : undefined
     if (next && 'mediaFailed' in next) {
@@ -723,10 +834,16 @@ function useSource(
     setFailure(undefined)
     if (failure?.mediaFailed) setSource(undefined)
     try {
-      const chosen = await engine.resolve(from)
+      const chosen = await engine.resolve(from, quality)
       await restore()
       remember()
-      setSource(next?.retried ? { ...chosen, retried: true } : chosen)
+      setMaxResolution(quality)
+      setSource({
+        ...chosen,
+        ...(next?.retried && { retried: true }),
+        // The player says the last one did not open (#2052).
+        ...(mediaFailed && { replaced: true }),
+      })
     } catch (error) {
       setFailure(failureOf(error, props, { from, mediaFailed, source }))
     }
@@ -746,7 +863,7 @@ function useSource(
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
-  return { source, pending, failure, play, found }
+  return { source, pending, failure, play, found, maxResolution }
 }
 
 /** How many torrents a play tries before giving up: each one without peers
@@ -798,18 +915,20 @@ function useLocalEngine(props: FilmPlayerProps) {
   const torrentOnly = useRef(false)
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
-  const options = () => ({
+  const options = (maxResolution: number) => ({
     sources: true,
     audio: props.profile.preferredAudioLanguage,
-    maxResolution: readMaxQuality(browserStorage()),
+    maxResolution,
     successor: props.episode ? true : undefined,
   })
-  async function resolve(from: number): Promise<Source> {
+  async function resolve(from: number, quality: number): Promise<Source> {
+    const device = readMaxQuality(browserStorage())
+    const cap = Math.min(device, quality || device)
     const local = torrentOnly.current ? await engine.find() : null
-    if (local) return playTorrent(local, from)
+    if (local) return playTorrent(local, from, cap)
     try {
       const response = await post(props, 'resolver', {
-        ...options(),
+        ...options(cap),
         from,
         browser: true,
         remux: remux || undefined,
@@ -820,7 +939,7 @@ function useLocalEngine(props: FilmPlayerProps) {
       const found = await engine.find()
       if (!found) throw error
       torrentOnly.current = true
-      return playTorrent(found, from)
+      return playTorrent(found, from, cap)
     }
   }
   /** A file the browser may not open plays through the remux when the
@@ -841,11 +960,12 @@ function useLocalEngine(props: FilmPlayerProps) {
   async function playTorrent(
     local: LocalService,
     from: number,
+    cap: number,
   ): Promise<Source> {
     let after = from
     for (let tries = 0; ; tries++) {
       const response = await post(props, 'resolver', {
-        ...options(),
+        ...options(cap),
         from: after,
         torrents: true,
       })
@@ -854,8 +974,18 @@ function useLocalEngine(props: FilmPlayerProps) {
       }
       try {
         const url = await engine.open(local, { torrent: chosen.torrent })
-        const { next, sources, nextEpisode, audio, markers } = chosen
-        return { next, sources, nextEpisode, audio, markers, url, local: true }
+        const { next, sources, sourceDetails, nextEpisode, audio, markers } =
+          chosen
+        return {
+          next,
+          sources,
+          sourceDetails,
+          nextEpisode,
+          audio,
+          markers,
+          url,
+          local: true,
+        }
       } catch (error) {
         if (
           !(error instanceof TorrentUnavailable) ||
@@ -999,6 +1129,7 @@ export function usePlayer(
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const subtitleDelay = useSubtitleDelay(props, shown, video)
+  const subtitleSync = useSubtitleSync(shown, video)
   // What the Motor reads of the file comes back as a new list (#1945).
   const file = shown?.subtitleFile
   useLocalReading(
@@ -1097,6 +1228,7 @@ export function usePlayer(
     save: pause,
     attach,
     subtitleDelay,
+    subtitleSync,
   }
 }
 

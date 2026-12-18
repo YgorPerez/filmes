@@ -92,19 +92,14 @@ async function order(
   }))
 }
 
-test('Portuguese audio comes first, then the highest quality up to the device cap, then seeds', async () => {
+test('Within the cap, Portuguese audio comes first, then quality and seeds', async () => {
   const ranked = await order({ ...pt, cap: 1080 })
   expect(ranked.map((c) => [c.resolution, c.audio, c.seeds])).toEqual([
     [1080, true, 31],
     [1080, true, 26],
     [720, true, 16],
-    [2160, true, 24],
-    [2160, true, 20],
     [1080, false, 1],
     [1080, false, 1],
-    [2160, false, 253],
-    [2160, false, 174],
-    [2160, false, 100],
   ])
 })
 
@@ -224,7 +219,7 @@ test('A failing or throttled addon leaves the others; only all failing fails the
   })
 })
 
-test('Two addons listing one torrent make one source, with the higher seed count', async () => {
+test('Two addons listing one torrent make one source, with the higher seed count and both names', async () => {
   const hash = 'a'.repeat(40)
   stub({
     torrentio: () =>
@@ -256,6 +251,8 @@ test('Two addons listing one torrent make one source, with the higher seed count
         resolution: 1080,
         seeds: 40,
         audio: ['en', 'pt-BR'],
+        addons: ['torrentio', 'brazuca'],
+        release: 'X',
         filename: undefined,
         index: undefined,
       },

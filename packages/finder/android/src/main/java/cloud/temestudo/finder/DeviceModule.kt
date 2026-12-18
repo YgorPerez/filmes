@@ -44,6 +44,11 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
     }
 }
 
+/** Opções › Você › Reprodução (#2053): leaving the player, the app opens the Pessoa's playback settings. */
+internal object PlaybackSettingsLink {
+    @Volatile var open: ((String) -> Unit)? = null
+}
+
 // Only these operations cross the bridge. Neither bearer is returned to JS.
 class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = FinderStore(context)
@@ -74,11 +79,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {
         context.addActivityEventListener(playback)
+        PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         if (!context.isTelevision()) connectivity?.registerDefaultNetworkCallback(network)
     }
 
     override fun invalidate() {
         reactApplicationContext.removeActivityEventListener(playback)
+        PlaybackSettingsLink.open = null
         if (!reactApplicationContext.isTelevision()) connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread { remote.close() }
         downloads.close()

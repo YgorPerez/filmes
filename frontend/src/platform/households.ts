@@ -4,6 +4,7 @@ import {
   validateAccount,
 } from '../../server/real-debrid'
 import type { Stream } from '../../server/addons/stremio'
+import type { SourceDetail } from '@filmes/finder/source-details'
 import { administration } from '../../server/administration'
 import {
   embeddedSubtitle,
@@ -11,6 +12,7 @@ import {
   withLocalReading,
 } from '../../server/subtitles/local'
 import { checkOpenSubtitlesLogin } from '../../server/subtitles/opensubtitles-com'
+import { moreLanguages } from '../../server/subtitles'
 import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
@@ -20,6 +22,7 @@ import {
   fileKey,
   recordFingerprint,
 } from '../../server/fingerprints'
+import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
   discoverySearch,
@@ -61,6 +64,7 @@ import {
   householdCollection,
   removeFromCollection,
   type CollectionFilmJson,
+  filmPage,
   type Engine,
   type Outcome,
   panelSliders,
@@ -80,6 +84,7 @@ import {
   tvProfiles,
   tvPosition,
   dismissPlayback,
+  subtitleAppearanceSet,
   sharedProgress,
   tvSync,
   tvDebrid,
@@ -170,6 +175,7 @@ import {
   type SessionRequestForm,
 } from '#/content/session-request'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { playerFilm } from '#/content/player-details'
 import {
   attemptLimit,
   type AttemptLimit,
@@ -1948,7 +1954,7 @@ function addonSource(
     next: number
     native: boolean
     resolution?: unknown
-    choices: { next: number; resolution?: unknown }[]
+    choices: Choice[]
   },
   body: Record<string, unknown>,
 ) {
@@ -1966,7 +1972,10 @@ function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
     resolution: body.resolution,
-    language: AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR',
+    language:
+      audio === 'original'
+        ? audio
+        : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     browser: body.browser === true,
     remux: body.remux === true,
@@ -2152,6 +2161,41 @@ async function resolvePlayback(
   body: Record<string, unknown>,
   owner?: Owner,
 ) {
+  const answer = await sourceAnswer(engine, token, body, owner)
+  return body.details === true ? withFilm(engine, body, answer, owner) : answer
+}
+
+/** The film beside the source, once the playback was allowed, for the
+ * Android player's pause screen and Detalhes (#2057): read for the signed-in chooser
+ * among the viewers, else the Catálogo's part alone. An episode has none. */
+async function withFilm(
+  engine: Engine,
+  body: Record<string, unknown>,
+  answer: Response,
+  owner?: Owner,
+) {
+  const request = playbackRequest(body)
+  if (!answer.ok || !request || request.season !== undefined) return answer
+  const { chooser } = body
+  const viewer =
+    owner && chooser === owner.person && request.attendees.includes(chooser)
+      ? chooser
+      : undefined
+  const page = await engine.run(
+    filmPage({ id: request.film, viewer }),
+    viewer ? { owner: viewer } : undefined,
+  )
+  if (page.exitCode !== 0) return answer
+  const found = (await answer.json()) as Record<string, unknown>
+  return response({ ...found, details: playerFilm(page.output) })
+}
+
+async function sourceAnswer(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  body: Record<string, unknown>,
+  owner?: Owner,
+) {
   const request = playbackRequest(body)
   if (!request) return invalid()
   const session = typeof body.session === 'string' ? body.session : undefined
@@ -2223,6 +2267,22 @@ async function subtitlesPlayback(
   return translatedSubtitles(engine, wanted, request.household, body, true)
 }
 
+/** Her other subtitle languages, in order (#2047): undefined when the
+ * player sends none (an older client), null when the list is not one of
+ * distinct known languages other than the first. */
+function subtitleFallbacksOf(
+  value: unknown,
+  primary: string,
+): string[] | undefined | null {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) return null
+  const known = value.filter((l): l is string =>
+    AUDIO_LANGUAGES.some((language) => language === l),
+  )
+  const distinct = new Set([primary, ...known]).size === known.length + 1
+  return known.length === value.length && distinct ? known : null
+}
+
 /** The subtitles and, with the Casa's DeepL key, a translation (#1944),
  * the ones found by the title aligned, with the file's delay (#1943); with
  * `delay` in the body, saves it instead. The key, and the Casa's
@@ -2250,19 +2310,43 @@ async function translatedSubtitles(
         return read.exitCode === 0 ? read.output : null
       }
     : undefined
-  const answer = await subtitleAnswer(wanted.query, body.delay, () =>
-    subtitlesWithTranslation(
-      wanted.query,
-      wanted.language,
-      household,
-      key,
-      Date.now(),
-      login,
-      own ? [own] : [],
-    ),
+  const fallbacks = subtitleFallbacksOf(body.subtitleFallbacks, wanted.language)
+  if (fallbacks === null) return invalid()
+  // Sincronização automática (#2048): on unless the player turns it off.
+  const autosync = body.autosync ?? true
+  if (typeof autosync !== 'boolean') return invalid()
+  const answer = await subtitleAnswer(
+    wanted.query,
+    body.delay,
+    async () => {
+      const found = await subtitlesWithTranslation(
+        wanted.query,
+        wanted.language,
+        household,
+        key,
+        Date.now(),
+        login,
+        own ? [own] : [],
+      )
+      if (!fallbacks) return found
+      const more = await moreLanguages(
+        wanted.query,
+        wanted.language,
+        fallbacks,
+        login,
+      )
+      const ids = new Set(found.subtitles.map((s) => s.id))
+      return {
+        ...found,
+        subtitles: [...found.subtitles, ...more.filter((s) => !ids.has(s.id))],
+      }
+    },
+    autosync,
   )
   if (!answer) return invalid()
-  return response(withLocalReading(wanted.query, wanted.language, answer))
+  return response(
+    withLocalReading(wanted.query, wanted.language, answer, autosync),
+  )
 }
 
 async function sharedSubtitles(
@@ -2285,7 +2369,13 @@ async function curatedPlayback(
   authorizePlayback: () => Promise<Outcome<PlaybackCredential>>,
 ) {
   const { from } = request
-  const choices = playbackChoices(options, credential)
+  const { cap } = sourceOptions(body)
+  const choices = playbackChoices(options, credential).filter(
+    ({ resolution }) =>
+      cap === undefined ||
+      resolution === undefined ||
+      (validResolution(resolution) && resolution <= cap),
+  )
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
     nextSource(choices, from, body.resolution, async (key) => {
@@ -2311,16 +2401,39 @@ async function curatedPlayback(
 const validDownloadQuality = (value: unknown): value is number | undefined =>
   value === undefined || positive(value)
 
+type Choice = { next: number; resolution?: unknown } & Partial<
+  Omit<Stream, 'resolution'>
+>
+
+/** What each source is, for the player's list of them (#2046). */
+const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
+  ({
+    next,
+    resolution: validResolution(resolution) ? resolution : undefined,
+    release: stream.release,
+    codec: stream.codec,
+    hdr: stream.hdr,
+    size: stream.size,
+    audio: stream.audio,
+    channels: stream.channels,
+    seeds: stream.seeds,
+    addons: stream.addons,
+    site: stream.site,
+  }) satisfies SourceDetail
+
 function playbackOptions(
-  choices: { next: number; resolution?: unknown }[],
+  choices: Choice[],
   body: Record<string, unknown>,
   resolution: unknown,
 ) {
-  const sources = body.sources === true ? choices.map((c) => c.next) : undefined
-  if (body.qualities !== true) return { sources }
+  const listed = body.sources === true
+  const sources = listed ? choices.map((c) => c.next) : undefined
+  const sourceDetails = listed ? choices.map(sourceDetail) : undefined
+  if (body.qualities !== true) return { sources, sourceDetails }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {
     sources,
+    sourceDetails,
     qualities: [...new Set(heights)],
     resolution: validResolution(resolution) ? resolution : undefined,
   }
@@ -2692,6 +2805,26 @@ async function personalDismiss(
   return result(await engine.run(dismiss, { owner: owner.person }))
 }
 
+/** The Aparência da legenda her player's Opções chose (#2045): saved on
+ * her account, so the phone and the TV show it too. */
+async function personalAppearance(
+  engine: Engine,
+  _token: null,
+  { person, appearance }: Record<string, unknown>,
+  owner: Owner,
+) {
+  if (
+    !object(appearance) ||
+    (person !== undefined && typeof person !== 'string')
+  )
+    return invalid()
+  const save = subtitleAppearanceSet({
+    person: person ?? owner.person,
+    appearance,
+  })
+  return result(await engine.run(save, { owner: owner.person }))
+}
+
 /** What a signed-in browser asks for itself, as a device would. */
 const PERSONAL_PLAY: Readonly<
   Record<
@@ -2708,6 +2841,7 @@ const PERSONAL_PLAY: Readonly<
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
   remover: personalDismiss,
+  aparencia: personalAppearance,
 }
 
 /** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions but casting (`transmitir`,
@@ -3662,7 +3796,7 @@ async function savePin(owner: Owner, person: string, form: FormData) {
   const done = remove ? 'feito=removido' : 'feito=pin'
   const query = person === owner.person ? '' : 'pessoa=' + person + '&'
   const status = saved.exitCode === 0 ? done : 'erro=pin'
-  return sharedRedirect('/meu-gosto/audio?' + query + status + '#pin')
+  return sharedRedirect(AUDIO_PROFILE_PATH + '?' + query + status + '#pin')
 }
 
 function validLookupQuery(query: unknown): query is string {

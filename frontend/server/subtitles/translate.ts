@@ -137,6 +137,9 @@ function translatedOf(source: Subtitle, language: string): ListedSubtitle {
     url: `/api/legendas/${id}.vtt`,
     language,
     match: 'translated',
+    provider: 'DeepL',
+    release: source.release,
+    hearingImpaired: source.hearingImpaired,
     note: TRANSLATED,
   }
 }

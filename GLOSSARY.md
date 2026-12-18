@@ -13,8 +13,14 @@ _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 **Avatar** [avatar, `Avatar`]:
 A figura da galeria do Finder que uma Pessoa escolhe em Perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
 
+**Reprodução** [playback settings, `PlaybackSettings`]:
+A página de Você onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
+
 **Perfil de reprodução** [playback profile, `PlaybackProfile`]:
-As preferências pessoais de reprodução automática do próximo episódio [`autoplay`], áudio e legendas de uma Pessoa para o Finder TV: idioma de áudio preferido e alternativo, idioma e regra de exibição das legendas, tamanho e estilo. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+As preferências de uma Pessoa no Finder para o áudio original ou um idioma preferido e outro alternativo, as legendas (idioma principal e alternativas em ordem [`subtitleFallbacks`], regra de exibição e Aparência da legenda), a reprodução automática do próximo episódio [`autoplay`] e o salto automático de resumos e aberturas. Fica em `audio_profile:` no arquivo da Pessoa; quem cuida dela também pode editar.
+
+**Aparência da legenda** [subtitle appearance, `SubtitleAppearance`]:
+Como a legenda aparece para uma Pessoa, parte do Perfil de reprodução: tamanho em cinco passos, cor do texto, borda (contorno, sombra, relevo ou nenhuma), fundo de 0 a 100%, fonte e posição. Os prontos são Padrão (branca, média, contorno escuro com sombra suave e sem fundo), Grande e legível, Amarelo clássico e Com fundo; o resto é Personalizada. Vale na web, no celular e na TV, e se muda em Opções do player ou em Reprodução (#2045).
 
 **Dono** [owner, `owner`]:
 A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
@@ -190,6 +196,9 @@ O áudio de um arquivo de episódio reduzido a um número de 32 bits a cada oita
 **Legenda** [subtitle, `SubtitleCandidate`, `SubtitleQuery`; origem [`SubtitleOrigin`]]:
 O texto de um filme ou episódio que o player mostra por cima da imagem, num idioma. Vem embutida no arquivo, de uma fonte de fora casada pelo hash do arquivo ou pelo ID do IMDb (OpenSubtitles, Subdl, SubSource), sincronizada pelo texto ou pelo áudio, ou traduzida pelo DeepL da Casa. Quando o áudio não está no idioma do Perfil de reprodução, o player escolhe sozinho, nessa ordem. O atraso que alguém acerta à mão vale por arquivo [`subtitleDelay`] (mapa #1932, #1942–#1945, #1956).
 
+**Sincronização automática** [subtitle autosync, `subtitleAutosync`; desfazer [`undo`]; sincronizar de novo [`again`]]:
+O acerto que o servidor faz no tempo de uma Legenda achada só pelo título: ela vem alinhada à Legenda casada pelo hash do arquivo, à faixa embutida ou à fala que o aparelho leu, e o player a marca "sincronizada automaticamente". Desfazer volta ao tempo com que ela chegou; Sincronizar de novo alinha outra vez pelo trecho que está passando. O atraso feito à mão soma por cima e continua valendo por arquivo. Fica no Perfil de reprodução, ligada por padrão (#2048, mapa #2041).
+
 **Perfil infantil** [child profile, `ChildLimit`]:
 Uma Pessoa com Idade da criança, no Finder: o seletor a marca "Infantil", e o Finder só mostra e toca o que a "Classificação até" da idade dela deixa, nas prateleiras, em Continuar assistindo, na busca e na reprodução. Num grupo, vale a criança mais nova, também nas prateleiras de Quem escolhe (#1957).
 
@@ -198,7 +207,7 @@ O programa que roda no PC de quem assiste no site e toca torrent sem debrid: esc
 _Evitar_: motor (o motor é o `packages/engine`)
 
 **Qualidade de reprodução** [playback quality, `resolution`]:
-A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes.
+A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes. O limite de Qualidade [`maxResolution`] é a maior altura que o player pode escolher. Auto (0) mantém o limite do aparelho.
 
 **Serviço de debrid** [debrid service, `DebridService`: Real-Debrid `real-debrid`, TorBox `torbox`, AllDebrid `alldebrid`, Premiumize `premiumize`]:
 O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave na página da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
@@ -605,7 +614,7 @@ A autorização que uma Pessoa dá ao Finder para ler e gravar na conta dela do 
 _Evitar_: login do Trakt, integração
 
 **Leitura do Trakt** [Trakt sync, `syncTrakt`]:
-O que o Finder lê do Trakt de uma Pessoa pela API: o histórico, as notas e a watchlist de filmes, da conta dela pela Conexão com o Trakt ou de um perfil público pelo nome. Fica em filmes-dados como um Import `trakt-api`, uma foto que a seguinte substitui, e carrega como o ZIP do Trakt. Roda no "Ler agora" do import e quando uma Sessão nova abre, para cada Presente conectado ou com nome; uma falha vira aviso. Se o Trakt recusou a Conexão dela, a leitura vai pelo nome do perfil, quando ela tem um, e leva o mesmo aviso do Envio ao Trakt: reconectar o Trakt. "Sincronizar" vale aqui, e só aqui: trazer agora o Trakt dela para o Finder, num sentido só, trocando a foto anterior.
+O que o Finder lê do Trakt de uma Pessoa pela API: o histórico, as notas e a watchlist de filmes, da conta dela pela Conexão com o Trakt ou de um perfil público pelo nome. Fica em filmes-dados como um Import `trakt-api`, uma foto que a seguinte substitui, e carrega como o ZIP do Trakt. Roda no "Ler agora" do import e quando uma Sessão nova abre, para cada Presente conectado ou com nome; uma falha vira aviso. Se o Trakt recusou a Conexão dela, a leitura vai pelo nome do perfil, quando ela tem um, e leva o mesmo aviso do Envio ao Trakt: reconectar o Trakt. "Sincronizar" vale aqui, e fora da Sincronização automática das legendas só aqui: trazer agora o Trakt dela para o Finder, num sentido só, trocando a foto anterior.
 
 **Envio ao Trakt** [Trakt write-back, `syncTraktFeedback`]:
 O que o Finder grava no Trakt de cada Presente com Conexão com o Trakt, depois de gravar o Feedback: o Filme escolhido e os Já vi do Cartaz no histórico, e as Notas, de 1 a 10. Também os episódios que uma Pessoa marca como vistos, depois da marcação, e as notas deles (#533). Filme que o Trakt não conhece fica de fora, com um aviso que o nomeia, e o resto segue. Se o Trakt falhar, o Feedback fica salvo e o resultado leva um aviso.

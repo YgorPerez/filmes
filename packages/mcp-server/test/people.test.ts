@@ -28,8 +28,16 @@ describe('person', () => {
       const profile = {
         ...DEFAULT_AUDIO_PROFILE,
         autoplay: false,
+        autoSkip: true,
+        subtitleAutosync: false,
+        maxResolution: 720,
         preferredAudioLanguage: 'ja',
         subtitleSize: 'large',
+        // The Aparência da legenda (#2045).
+        subtitleEdge: 'shadow',
+        subtitleBackground: 50,
+        subtitleFont: 'mono',
+        subtitlePosition: 'higher',
       }
       assert.equal(
         (
@@ -45,7 +53,15 @@ describe('person', () => {
         (await person(c, { action: 'audio_profile', person: 'teo' })).profile,
         profile,
       )
-      const legacy = { ...profile, autoplay: undefined, subtitleSize: 'small' }
+      const legacy = {
+        ...profile,
+        autoplay: undefined,
+        autoSkip: undefined,
+        subtitleAutosync: undefined,
+        maxResolution: undefined,
+        subtitleEdge: undefined,
+        subtitleSize: 'small',
+      }
       await person(c, {
         action: 'set_audio_profile',
         person: 'teo',

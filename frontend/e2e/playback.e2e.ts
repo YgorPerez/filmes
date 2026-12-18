@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
 import {
   createHousehold,
   editSessionAttendees,
@@ -21,9 +21,11 @@ import {
 } from './support'
 
 test.describe.configure({ mode: 'default' })
-test.skip(
-  ({ isMobile }) => Boolean(isMobile),
-  'The two projects share Bruno’s saved positions and viewings',
+test.beforeEach(({ isMobile }, info) =>
+  test.skip(
+    Boolean(isMobile) && !info.tags.includes('@layout'),
+    'The two projects share Bruno’s saved positions and viewings',
+  ),
 )
 
 function playbackRequests(page: Page, action: 'assistida' | 'posicao') {
@@ -140,8 +142,12 @@ test('a search link opens the ficha and a failed source advances to the next aut
   await expect(film).toHaveAttribute('href', '/filme/tt9000101')
   await reactHydrated(film)
   await film.click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-  const start = page.getByRole('button', { name: 'Assistir filme' })
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  // The phone layout test may already have paused this film for Bruno.
+  const start = dialog.getByRole('button', {
+    name: /^(Assistir filme|Continuar de \d+:\d{2})$/,
+  })
   await reactHydrated(start)
   await page.route('**/fixture.webm', (route) =>
     route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
@@ -160,6 +166,13 @@ test('a search link opens the ficha and a failed source advances to the next aut
         .evaluate((v: HTMLVideoElement) => v.currentTime),
     )
     .toBeGreaterThan(0)
+  // Detalhes says the source was swapped on its own (#2052).
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Detalhes' })
+      .getByText('no lugar de uma fonte que não abriu'),
+  ).toBeVisible()
 })
 
 test('switching sources keeps a paused film, its subtitles and one viewing', async ({
@@ -219,6 +232,197 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
   await snap(page, info, 'switched', video.locator('..'))
 })
 
+/** What the addons say of the fixture's two sources, as the server reads it
+ * from their release names (#2046). */
+const SOURCE_DETAILS = [
+  {
+    next: 1,
+    resolution: 1080,
+    release: 'Interestelar.2014.1080p.BluRay.5.1.x264.DUAL-WWW.BLUDV.COM.mkv',
+    codec: 'H.264',
+    size: 2_995_739_771,
+    audio: ['pt-BR', 'en'],
+    channels: '5.1',
+    seeds: 31,
+    addons: ['torrentio'],
+    site: 'Comando',
+  },
+  {
+    next: 2,
+    resolution: 2160,
+    release:
+      'Interstellar.2014.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-KC',
+    codec: 'HEVC',
+    hdr: ['DV', 'HDR10'],
+    size: 95_100_000_000,
+    audio: ['en', 'pt-BR'],
+    channels: '7.1',
+    seeds: 24,
+    addons: ['torrentio', 'mediafusion'],
+  },
+]
+
+/** The fixture's sources, described as the addons' would be. */
+async function describedSources(
+  page: Page,
+  details: readonly object[] = SOURCE_DETAILS,
+) {
+  await page.route('**/api/tv/resolver', async (route) => {
+    const response = await route.fetch()
+    const json = (await response.json()) as { sources?: number[] }
+    const sourceDetails = json.sources?.map((n) => details[n - 1])
+    await route.fulfill({ response, json: { ...json, sourceDetails } })
+  })
+}
+
+/** Opções › Fonte, its resolution groups in order, and their radios. */
+async function sourceGroups(page: Page) {
+  const panel = await openSources(page)
+  const groups = panel.getByRole('group')
+  await expect(groups.nth(0)).toHaveAccessibleName('4K')
+  await expect(groups.nth(1)).toHaveAccessibleName('1080p')
+  return {
+    panel,
+    best: groups.nth(1).getByRole('radio'),
+    uhd: groups.nth(0).getByRole('radio'),
+  }
+}
+
+test('Opções › Fonte groups the sources by resolution and says what each one is', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await describedSources(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+  })
+  const { panel, best, uhd } = await sourceGroups(page)
+  await snap(page, info, 'sources', video.locator('..'))
+  await expect(best).toBeChecked()
+  await expect(best).toHaveAccessibleName(
+    /^H\.264 2,8 GB PT-BR · EN 5\.1 31 seeds Torrentio · Comando.*recomendada · em reprodução$/,
+  )
+  await expect(panel.getByText(SOURCE_DETAILS[0].release)).toBeVisible()
+  await expect(uhd).toHaveAccessibleName(
+    /^HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 24 seeds Torrentio \+ MediaFusion/,
+  )
+  await uhd.click()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await expect((await sourceGroups(page)).uhd).toBeChecked()
+  await expectPlaying(page, {
+    Fonte: [
+      '4K · HEVC · DV · HDR10 · 88,6 GB',
+      'Torrentio + MediaFusion',
+      SOURCE_DETAILS[1].release,
+    ],
+    // The browser lists no audio track: the source's own, as Áudio names it (#2049).
+    Áudio: ['Inglês e Português 7.1'],
+    Legenda: ['Sem legendas'],
+  })
+})
+
+/** The fixture's sources as one in English and one dubbed, neither with
+ * tracks the browser can switch (#2049). */
+const AUDIO_DETAILS = [
+  { next: 1, resolution: 1080, codec: 'H.264', audio: ['en'], channels: '5.1' },
+  { next: 2, resolution: 720, codec: 'H.264', audio: ['pt-BR'] },
+]
+
+/** Áudio e legendas' Áudio group. */
+async function audioGroup(page: Page) {
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  return page
+    .getByRole('dialog', { name: 'Áudio e legendas' })
+    .getByRole('group', { name: 'Áudio' })
+}
+
+/** The video's subtitle shown, by language. */
+const shownSubtitle = (video: Locator) =>
+  video.evaluate(
+    (v: HTMLVideoElement) =>
+      Array.from(v.textTracks).find((t) => t.mode === 'showing')?.language,
+  )
+
+async function pauseWithSubtitles(video: Locator) {
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 56
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR').mode = 'showing'
+  })
+  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+}
+
+test('without tracks to switch, Áudio names the source’s audio and plays another source with the chosen one at the same time and subtitle', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await describedSources(page, AUDIO_DETAILS)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await pauseWithSubtitles(video)
+  const audio = await audioGroup(page)
+  await expect(audio.getByRole('radio', { name: /^Inglês 5\.1/ })).toBeChecked()
+  await snap(page, info, 'audio-sources', video.locator('..'))
+  await audio
+    .getByRole('radio', { name: /^Outras fontes com áudio em Português 720p/ })
+    .click()
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
+    )
+    .toBe(56)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'English', 'en')
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
+  const switched = await audioGroup(page)
+  await expect(
+    switched.getByRole('radio', { name: /^Português/ }),
+  ).toBeChecked()
+  await expect(
+    switched.getByRole('radio', { name: /^Outras fontes com áudio em Inglês/ }),
+  ).toBeVisible()
+})
+
+/** Detalhes (#2055), from the top bar: each line of Em reprodução, as
+ * Opções and Áudio e legendas name it. */
+async function expectPlaying(
+  page: Page,
+  facts: Record<string, (string | RegExp)[]>,
+) {
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  const playing = page
+    .getByRole('dialog', { name: 'Detalhes' })
+    .getByRole('region', { name: 'Em reprodução' })
+  for (const [label, lines] of Object.entries(facts))
+    await expect(
+      playing
+        .locator('div')
+        .filter({
+          has: page.getByRole('term').getByText(label, { exact: true }),
+        })
+        .getByRole('definition'),
+    ).toHaveText(lines)
+}
+
 /** Holds the next source lookup until the returned function lets it go. */
 async function holdResolver(page: Page) {
   let answer = () => {}
@@ -240,6 +444,42 @@ async function holdResolver(page: Page) {
  * clock keeps running until the call lands, and it cannot go back. */
 async function holdClock(page: Page) {
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+}
+
+/** Paused, the controls fade too, and about 5 s after the last move the
+ * pause screen says what is playing (#2050), on a gradient from the left
+ * that leaves the frame in sight; any move puts the controls back. */
+async function pauseScreen(
+  page: Page,
+  info: TestInfo,
+  video: Locator,
+  shown: () => Promise<string>,
+) {
+  const box = (await video.boundingBox())!
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const watching = page.getByRole('region', { name: 'Você está assistindo' })
+  await expect(watching).toHaveCount(0)
+  await page.clock.runFor(3500)
+  await expect.poll(shown).toBe('0')
+  await expect(watching).toHaveCount(0)
+  await page.clock.runFor(1600)
+  await expect(watching).toBeVisible()
+  await expect(watching.getByText('O Farol de Areia')).toBeVisible()
+  await expect(
+    watching.getByText('Helena Prado', { exact: true }),
+  ).toBeVisible()
+  // Her strongest Evidência, in the ficha's words (#2052).
+  await expect(
+    watching.getByText(/^dirigido por Helena Prado, como \d+ filmes/),
+  ).toBeVisible()
+  await expect(watching.getByRole('img', { name: /livre/i })).toBeVisible()
+  const cover = (await watching.boundingBox())!
+  expect(cover.width).toBeLessThan(box.width * 0.75)
+  await snap(page, info, 'paused', video.locator('..'))
+  // Any move puts the controls back in its place.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 20)
+  await expect(watching).toHaveCount(0)
+  await expect.poll(shown).toBe('1')
 }
 
 test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
@@ -268,7 +508,7 @@ test('the player says the real step while loading, fades its controls after 3 s 
   const tracks = row.getByRole('button', { name: 'Áudio e legendas' })
   await tracks.focus()
   await page.keyboard.press('ArrowRight')
-  await expect(row.getByRole('button', { name: 'Detalhes' })).toBeFocused()
+  await expect(row.getByRole('button', { name: 'Velocidade' })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(page.getByRole('slider').first()).toBeFocused()
   await snap(page, info, 'controls', video.locator('..'))
@@ -287,14 +527,453 @@ test('the player says the real step while loading, fades its controls after 3 s 
   await expect.poll(shown).toBe('1')
   await page.clock.runFor(2500)
   await expect.poll(shown).toBe('1')
-  // Paused, they fade too, into what is playing, as on Android.
+  await pauseScreen(page, info, video, shown)
+})
+
+/** The bar (#2043): the title in the middle, Áudio e legendas, Velocidade,
+ * Opções and Tela cheia on the right, Detalhes up top. */
+async function expectBar(
+  page: Page,
+  info: TestInfo,
+  row: Locator,
+  video: Locator,
+) {
+  await expect(row.getByText('O Farol de Areia')).toBeVisible()
+  const right = ['Áudio e legendas', 'Velocidade', 'Opções', 'Tela cheia']
+  const names = await row
+    .getByRole('button')
+    .evaluateAll((buttons) =>
+      buttons
+        .filter((button) => button.getClientRects().length > 0)
+        .map((button) => button.getAttribute('aria-label')),
+    )
+  expect(names.slice(-right.length)).toEqual(right)
+  for (const moved of ['Janela flutuante', 'Transmitir', 'Detalhes'])
+    await expect(row.getByRole('button', { name: moved })).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Detalhes', exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'bar', video.locator('..'))
+}
+
+/** Opções (#2043): two taps to Velocidade, its value on the row, back to the
+ * same row, and the keyboard down the menu, into a list and back. */
+async function walkOptions(
+  page: Page,
+  info: TestInfo,
+  row: Locator,
+  video: Locator,
+) {
+  // Two taps to Velocidade, its value on the row, back to the same row.
+  const opener = row.getByRole('button', { name: 'Opções' })
+  await opener.click()
+  const menu = page.getByRole('dialog', { name: 'Opções' })
+  await expect(menu.getByRole('button', { name: /^Fonte/ })).toContainText(
+    '48p',
+  )
+  // The bar moves beside the open panel: its buttons stay in reach (#2052).
+  const bar = (await opener.boundingBox())!
+  expect(bar.x + bar.width).toBeLessThanOrEqual((await menu.boundingBox())!.x)
+  const speed = menu.getByRole('button', { name: /^Velocidade/ })
+  await expect(speed).toContainText('Normal')
+  await expect(
+    menu.getByRole('button', { name: /^Janela flutuante/ }),
+  ).toBeVisible()
+  // Her preferences are one tap out of the player (#2052).
+  await expect(
+    menu.getByRole('link', { name: 'Você › Reprodução' }),
+  ).toHaveAttribute('href', '/reproducao')
+  await snap(page, info, 'options', video.locator('..'))
+  await speed.click()
+  const speeds = page.getByRole('dialog', { name: 'Velocidade' })
+  await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeFocused()
+  await snap(page, info, 'options-speed', video.locator('..'))
+  await speeds.getByRole('radio', { name: '1,5×' }).click()
+  await expect(video).toHaveJSProperty('playbackRate', 1.5)
+  await speeds.getByRole('button', { name: 'Voltar ao menu' }).click()
+  await expect(speed).toBeFocused()
+  await expect(speed).toContainText('1,5×')
+
+  // The keyboard reaches every row: down the menu, right into a list, left back.
+  await page.keyboard.press('ArrowUp')
+  const source = menu.getByRole('button', { name: /^Fonte/ })
+  await expect(source).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('button', { name: /^Qualidade/ })).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowRight')
+  await expect(speeds.getByRole('radio', { name: '1,5×' })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(speed).toBeFocused()
+  await expect(video).toHaveJSProperty('paused', true)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(opener).toBeFocused()
+  return { opener, menu, speeds }
+}
+
+test('Qualidade switches to the best source under the cap at the paused time for this film only', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000106')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 18
+  })
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
+  const request = page.waitForRequest('**/api/tv/resolver')
+  // A cap, and it reads as one (#2052).
+  await page.getByRole('radio', { name: 'Até 1080p' }).click()
+  expect((await request).postDataJSON()).toMatchObject({
+    maxResolution: 1080,
+    from: 0,
+  })
+  await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(video).toHaveJSProperty('currentTime', 18)
+  await expect(video).toHaveJSProperty('paused', true)
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
+    'Até 1080p',
+  )
+  await page.goto('/reproducao')
+  await expect(page.getByRole('combobox', { name: 'Qualidade' })).toHaveValue(
+    '0',
+  )
+})
+
+test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await expectInView(page, video.locator('..'), 0)
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  const watching = page.getByText('Você está assistindo')
+  const row = page.getByRole('group', { name: 'Controles' })
+  await expectBar(page, info, row, video)
+
+  const { opener, menu, speeds } = await walkOptions(page, info, row, video)
+
+  // The bar's Velocidade is the same list in one tap.
+  await row.getByRole('button', { name: 'Velocidade' }).click()
+  await speeds.getByRole('radio', { name: 'Normal' }).click()
+  await expect(video).toHaveJSProperty('playbackRate', 1)
+  await page.keyboard.press('Escape')
+
+  // Janela flutuante works from Opções.
+  await opener.click()
+  await menu.getByRole('button', { name: /^Janela flutuante/ }).click()
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.pictureInPictureElement)))
+    .toBe(true)
+  await page.evaluate(() => document.exitPictureInPicture())
+
+  // On a phone, Velocidade is in Opções alone, still two taps away.
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
+  await snap(page, info, 'bar-390', video.locator('..'))
+  await opener.click()
+  await snap(page, info, 'options-390', video.locator('..'))
+  await menu.getByRole('button', { name: /^Velocidade/ }).click()
+  await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeChecked()
+})
+
+/** The color of the screen at one point, as the eye sees it. */
+async function pixelAt(page: Page, x: number, y: number) {
+  const clip = { x: Math.round(x), y: Math.round(y), width: 1, height: 1 }
+  const png = await page.screenshot({ clip })
+  return page.evaluate(async (data) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + data
+    await image.decode()
+    const canvas = new OffscreenCanvas(1, 1)
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3)
+  }, png.toString('base64'))
+}
+
+/** WCAG's contrast of white over a color. */
+function contrastWithWhite(rgb: number[]) {
+  const [r, g, b] = rgb.map((channel) => {
+    const c = channel / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 1.05 / (0.2126 * r! + 0.7152 * g! + 0.0722 * b! + 0.05)
+}
+
+/** While the film plays, the page around the frame is dark; paused, it is
+ * lit again (#2052). */
+async function expectLightsDown(page: Page, video: Locator) {
+  const box = (await video.boundingBox())!
+  const around = () => pixelAt(page, 4, box.y + box.height / 2)
+  await expect.poll(async () => Math.max(...(await around()))).toBeLessThan(80)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await expect
+    .poll(async () => Math.min(...(await around())))
+    .toBeGreaterThan(200)
+}
+
+/** Over a white picture, the controls sit on dark bands at the top and the
+ * foot, with the middle clear: Voltar, Tela cheia and the time keep WCAG's
+ * 3:1 for an icon (4.5:1 for the time) (#2052). The progress is in the
+ * aisle light, not the velvet. */
+async function expectBands(page: Page, frame: Locator, video: Locator) {
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.currentTime = v.duration / 2
+    v.style.filter = 'brightness(0) invert(1)'
+  })
+  const box = (await frame.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const back = frame.getByRole('button', { name: 'Voltar' })
+  await expect(back).toBeVisible()
+  const corner = async (control: Locator) => {
+    const at = (await control.boundingBox())!
+    return pixelAt(page, at.x + 2, at.y + 2)
+  }
+  const time = (await frame
+    .getByText(/^\d+:\d\d$/)
+    .first()
+    .boundingBox())!
+  await expect
+    .poll(async () => contrastWithWhite(await corner(back)))
+    .toBeGreaterThanOrEqual(3)
+  const fullscreen = frame.getByRole('button', { name: 'Tela cheia' })
+  expect(contrastWithWhite(await corner(fullscreen))).toBeGreaterThanOrEqual(3)
+  const beside = await pixelAt(page, time.x - 4, time.y + time.height / 2)
+  expect(contrastWithWhite(beside)).toBeGreaterThanOrEqual(4.5)
+  const middle = await pixelAt(page, box.x + 8, box.y + box.height / 2)
+  expect(Math.min(...middle)).toBeGreaterThan(240)
+  // Half played: the fill runs past a third of the frame.
+  const row = time.y + time.height / 2
+  const fill = await pixelAt(page, box.x + box.width / 3, row)
+  expect(fill).toEqual([255, 181, 71])
+}
+
+test('while the film plays the page goes dark, and the controls keep their contrast over a white picture', async ({
+  page,
+}, info) => {
+  await page.clock.install()
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await holdClock(page)
+  await snap(page, info, 'lights-down', undefined)
+  await expectLightsDown(page, video)
+  const frame = video.locator('..')
+  await expectBands(page, frame, video)
+  await snap(page, info, 'bands-white', frame)
+})
+
+/** The whole player shows as it starts, clear of the app's bar at the
+ * screen's foot (`foot` px, the phone's tabs) (#2052). */
+async function expectInView(page: Page, frame: Locator, foot: number) {
+  const box = (await frame.boundingBox())!
+  const { height } = page.viewportSize()!
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(height - foot + 1)
+}
+
+/** Every button the player shows, the bar's and the picture's, takes a
+ * finger: 44 px each way (#2051). */
+async function expectTargets(frame: Locator) {
+  const small = await frame.getByRole('button').evaluateAll((buttons) =>
+    buttons
+      .filter((button) => button.getClientRects().length > 0)
+      .map((button) => ({
+        name: button.getAttribute('aria-label'),
+        box: button.getBoundingClientRect(),
+      }))
+      .filter(({ box }) => box.width < 44 || box.height < 44)
+      .map(({ name }) => name),
+  )
+  expect(small).toEqual([])
+}
+
+/** No volume and no Velocidade on a phone's bar: speed is in Opções. */
+async function expectPhoneBar(row: Locator) {
+  await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
+  await expect(row.getByRole('slider', { name: /volume/i })).toBeHidden()
+}
+
+/** Each panel of the bar opens over the page's foot, under the picture,
+ * which stays in view whole above it (#2051). */
+async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
+  const row = page.getByRole('group', { name: 'Controles' })
+  const panels: Array<[Locator, string]> = [
+    [row.getByRole('button', { name: 'Opções' }), 'Opções'],
+    [row.getByRole('button', { name: 'Áudio e legendas' }), 'Áudio e legendas'],
+    [page.getByRole('button', { name: 'Detalhes', exact: true }), 'Detalhes'],
+  ]
+  for (const [opener, name] of panels) {
+    await opener.click()
+    const sheet = page.getByRole('dialog', { name })
+    await expect(sheet).toBeVisible()
+    // The controls stay while a sheet is open, past their 3 s (#2052).
+    await page.clock.runFor(4000)
+    await expect(
+      page.locator('[data-controls-bottom]').locator('..'),
+    ).not.toHaveAttribute('data-idle')
+    const picture = (await frame.boundingBox())!
+    const box = (await sheet.boundingBox())!
+    expect(picture.y).toBeGreaterThanOrEqual(0)
+    expect(box.y).toBeGreaterThanOrEqual(picture.y + picture.height - 1)
+    // Down to the screen's foot, over the tabs (#2052).
+    expect(box.y + box.height).toBeCloseTo(844, 0)
+    expect(box.width).toBeGreaterThanOrEqual(389)
+    await expectTargets(sheet)
+    await snap(page, info, 'sheet-' + name, undefined)
+    await sheet.getByRole('button', { name: 'Fechar' }).click()
+    await expect(sheet).toHaveCount(0)
+  }
+}
+
+/** In landscape and in fullscreen the panel is the side one, inside the
+ * picture at its right (#2051). */
+async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
+  const opener = page
+    .getByRole('group', { name: 'Controles' })
+    .getByRole('button', { name: 'Opções' })
+  await opener.click()
+  const panel = page.getByRole('dialog', { name: 'Opções' })
+  const picture = (await frame.boundingBox())!
+  const box = (await panel.boundingBox())!
+  expect(box.x + box.width).toBeCloseTo(picture.x + picture.width, 0)
+  expect(box.y).toBeCloseTo(picture.y, 0)
+  // The panel's 20rem, never the whole picture.
+  expect(box.width).toBeLessThanOrEqual(320)
+  await snap(page, info, 'side-panel', undefined)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+}
+
+/** A long submenu scrolls under its head: the way back and Fechar stay in
+ * reach on a short screen (#2052). */
+async function expectHeadStays(page: Page) {
+  await page
+    .getByRole('group', { name: 'Controles' })
+    .getByRole('button', { name: 'Opções' })
+    .click()
+  await page.getByRole('button', { name: /^Aparência da legenda/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Aparência da legenda' })
+  await panel.getByText('Personalizar', { exact: true }).click()
+  await panel.evaluate((dialog) => (dialog.scrollTop = dialog.scrollHeight))
+  // Measured against the panel: a click may scroll the page itself.
+  const top = (await panel.boundingBox())!.y
+  for (const name of ['Voltar ao menu', 'Fechar']) {
+    const head = (await panel.getByRole('button', { name }).boundingBox())!
+    expect(head.y).toBeGreaterThanOrEqual(top)
+    expect(head.y).toBeLessThan(top + 64)
+  }
+  await page.keyboard.press('Escape')
+}
+
+test('on a phone the panels rise as a sheet under the picture in portrait and stay at its side in landscape and fullscreen @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'The phone’s layout')
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/filme/tt9000106')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await holdClock(page)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  const frame = video.locator('..')
+  await expectInView(page, frame, 88)
+  const row = page.getByRole('group', { name: 'Controles' })
+  await expectPhoneBar(row)
+  await expectTargets(frame)
+  await snap(page, info, 'bar-portrait', undefined)
+  await expectSheets(page, info, frame)
+
+  // Sideways, the picture fits over the tabs, and the bar is still the
+  // phone's: play in the middle, no volume (#2052).
+  await page.setViewportSize({ width: 844, height: 390 })
+  expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(390 - 88)
+  await expectPhoneBar(row)
+  await expect(frame.locator('[data-controls-middle]')).toBeVisible()
+  await expectSidePanel(page, info, frame)
+  await expectHeadStays(page)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await row.getByRole('button', { name: 'Tela cheia' }).click()
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(true)
+  await expectSidePanel(page, info, frame)
+})
+
+const inFullscreen = (page: Page) =>
+  page.evaluate(() => Boolean(document.fullscreenElement))
+
+test('on a phone held upright a pause leaves only the controls, and turning it sideways while the film plays goes fullscreen and back @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'The phone’s layout')
+  await page.clock.install()
+  await loginAsBruno(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  await holdClock(page)
+  const watching = page.getByRole('region', { name: 'Você está assistindo' })
+  const row = page.getByRole('group', { name: 'Controles' })
+
+  // Upright, inline: a pause shows the controls and never the pause screen.
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await expect(row).toBeVisible()
+  await expect(
+    video.locator('..').getByRole('button', { name: 'Voltar' }),
+  ).toBeVisible()
+  await page.clock.runFor(6000)
   await expect(watching).toHaveCount(0)
-  await page.clock.runFor(3500)
-  await expect.poll(shown).toBe('0')
+  await snap(page, info, 'paused-upright', undefined)
+
+  // Sideways while it plays: fullscreen, where a pause shows the screen.
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await page.clock.runFor(6000)
   await expect(watching).toBeVisible()
-  await snap(page, info, 'paused', video.locator('..'))
+  await snap(page, info, 'paused-sideways', undefined)
+
+  // Upright again: out of fullscreen.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => inFullscreen(page)).toBe(false)
+
+  // Paused, turning it does not go fullscreen.
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.clock.runFor(1000)
+  expect(await inFullscreen(page)).toBe(false)
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
@@ -401,6 +1080,30 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
   ).toMatchObject([{ watched: '2026-11-20', rating: null }])
 })
 
+async function chooseSubtitleRelease(page: Page, video: Locator) {
+  await page.getByRole('button', { name: 'Áudio e legendas' }).click()
+  const list = page.getByRole('group', { name: 'Legendas' })
+  await expect(
+    list.getByRole('radio', {
+      name: /Português 1.*deste arquivo.*OpenSubtitles/,
+    }),
+  ).toBeChecked()
+  const second = list.getByRole('radio', {
+    name: /Português 2.*do título.*OpenSubtitles.*Sal.1080p/,
+  })
+  await second.click()
+  await expect(second).toBeChecked()
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('captions', 'English', 'en')
+  })
+  await expect(list.getByText('Outros idiomas')).toBeVisible()
+  const english = list.getByRole('radio', { name: /Inglês 1.*embutida/ })
+  await expect(english).toBeHidden()
+  await list.getByText('Outros idiomas').click()
+  await expect(english).toBeVisible()
+  await expect(second).toBeChecked()
+}
+
 test('a film without subtitles of its own shows the pt-BR one matched to its file, unasked (#1942)', async ({
   page,
 }, info) => {
@@ -436,6 +1139,10 @@ test('a film without subtitles of its own shows the pt-BR one matched to its fil
   ])
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   await snap(page, info, 'hash-subtitle', video.locator('..'))
+  await chooseSubtitleRelease(page, video)
+  await expectPlaying(page, {
+    Legenda: ['Português 2', /^do título · OpenSubtitles · Sal\.1080p/],
+  })
 })
 
 test('an unplayable last source offers an external player and a fresh attempt', async ({
@@ -481,10 +1188,19 @@ test('an unplayable last source offers an external player and a fresh attempt', 
   ).toBeVisible()
 })
 
+/** Opções › Fonte, the list of the other sources (#1939, #2043). */
+async function openSources(page: Page) {
+  await page.getByRole('button', { name: 'Opções' }).click()
+  await page
+    .getByRole('dialog', { name: 'Opções' })
+    .getByRole('button', { name: /^Fonte/ })
+    .click()
+  return page.getByRole('dialog', { name: 'Fonte' })
+}
+
 /** The player's side panel offers the other sources (#1939). */
 async function switchSource(page: Page, shown?: () => Promise<void>) {
-  await page.getByRole('button', { name: 'Opções' }).click()
-  const panel = page.getByRole('dialog', { name: 'Opções' })
+  const panel = await openSources(page)
   await expect(panel.getByRole('radio', { name: /Fonte 1/ })).toBeChecked()
   await shown?.()
   await panel.getByRole('radio', { name: /Fonte 2/ }).click()
@@ -492,11 +1208,10 @@ async function switchSource(page: Page, shown?: () => Promise<void>) {
 
 /** The new source plays in a new player, whose panel has it checked. */
 async function choosePlaying(page: Page) {
-  const button = page.getByRole('button', { name: 'Opções' })
-  const panel = page.getByRole('dialog', { name: 'Opções' })
+  const panel = page.getByRole('dialog', { name: 'Fonte' })
   // A fallback after a media error swaps the player on its own time.
   await expect(async () => {
-    if (!(await panel.count())) await button.click()
+    if (!(await panel.count())) await openSources(page)
     await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toBeChecked({
       timeout: 1000,
     })
@@ -904,10 +1619,9 @@ test('a failed manual switch keeps the working source without handoff', async ({
     (route) => route.fulfill({ status: 404 }),
     { times: 1 },
   )
-  await page.getByRole('button', { name: 'Opções' }).click()
-  const choice = page
-    .getByRole('dialog', { name: 'Opções' })
-    .getByRole('radio', { name: /Fonte 2/ })
+  const choice = (await openSources(page)).getByRole('radio', {
+    name: /Fonte 2/,
+  })
   await choice.click()
   await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
@@ -1113,12 +1827,10 @@ const playerText = (page: Page, text: string) =>
 
 /** Plays another source from the panel: the new player has it checked. */
 async function chooseSource(page: Page, name: string) {
-  const open = page.getByRole('button', { name: 'Opções' })
-  const panel = page.getByRole('dialog', { name: 'Opções' })
-  await open.click()
+  const panel = await openSources(page)
   await panel.getByRole('radio', { name: new RegExp(name) }).click()
   await expect(panel).toHaveCount(0)
-  await open.click()
+  await openSources(page)
   await expect(
     panel.getByRole('radio', { name: new RegExp(name) }),
   ).toBeChecked()
@@ -1128,11 +1840,23 @@ async function chooseSource(page: Page, name: string) {
 function playbackTracks(page: Page) {
   const video = page.getByLabel('Reprodução do filme')
   const switchSource = (name: string) => chooseSource(page, name)
-  async function addSubtitles() {
+  async function addSubtitles(keepOriginal = false) {
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
       .toBeGreaterThan(0)
-    await switchAudio('en')
+    // No preference saved: keep the original track and subtitle it.
+    if (keepOriginal) {
+      expect(
+        await video.evaluate(
+          (v: HTMLVideoElement) =>
+            (
+              v as HTMLVideoElement & {
+                audioTracks: ArrayLike<{ enabled: boolean }>
+              }
+            ).audioTracks[0]?.enabled,
+        ),
+      ).toBe(true)
+    } else await switchAudio('en')
     return video.evaluate(async (v: HTMLVideoElement) => {
       v.pause()
       const changed = new Promise<void>((resolve) =>
@@ -1200,7 +1924,7 @@ test('automatic subtitles follow audio across sources until manually enabled or 
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
   const { switchSource, switchAudio, addSubtitles } = playbackTracks(page)
-  expect(await addSubtitles()).toBe('showing')
+  expect(await addSubtitles(true)).toBe('showing')
   await verifyPlaybackPanels(page, info)
   await switchSource('Fonte 2')
   expect(await addSubtitles()).toBe('showing')
@@ -1717,11 +2441,39 @@ function playbackRequestsForNext(page: Page) {
   return requests
 }
 
+test('auto-skip jumps past the recap and intro without a tap', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.goto('/reproducao')
+  await page.getByLabel('Pular aberturas e resumos automaticamente').check()
+  await page.getByRole('button', { name: 'Salvar preferências' }).click()
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução de T1E2')
+  for (const [inside, end] of [
+    [1, 8.5],
+    [12, 30],
+  ] as const) {
+    await video.evaluate(async (v: HTMLVideoElement, seconds) => {
+      v.muted = true
+      await v.play()
+      v.currentTime = seconds
+    }, inside)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThanOrEqual(end)
+  }
+})
+
 test('disabling autoplay leaves the next episode available manually', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
-  await page.goto('/meu-gosto/audio')
+  await page.goto('/reproducao')
   await page
     .getByLabel('Reproduzir o próximo episódio automaticamente')
     .uncheck()

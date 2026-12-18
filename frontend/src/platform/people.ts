@@ -1969,14 +1969,26 @@ export const serveAudioProfile = async (request: {
   const {
     person: target,
     autoplay,
+    autoSkip,
+    maxResolution,
     subtitlesOnlyWhenAudioDiffers,
+    subtitleAutosync,
+    subtitleBackground,
     ...choices
   } = data
   const person = target || poster.person
   const profile = {
     ...choices,
+    // The box's opacity is a number; a form without it keeps hers.
+    ...(subtitleBackground !== undefined && {
+      subtitleBackground: Number(subtitleBackground),
+    }),
     autoplay: autoplay === 'sim',
+    autoSkip: autoSkip === 'sim',
+    maxResolution:
+      maxResolution === undefined ? undefined : Number(maxResolution),
     subtitlesOnlyWhenAudioDiffers: subtitlesOnlyWhenAudioDiffers === 'sim',
+    subtitleAutosync: subtitleAutosync === 'sim',
   }
   const saved = await appEngine().run(
     audioProfileSet({

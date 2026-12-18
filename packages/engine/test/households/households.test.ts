@@ -937,19 +937,22 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
   await refuses(f.run(tvProfiles(second.deviceToken)))
 })
 
-test('Finder TV: only Iara turns off autoplay and changes her audio and subtitles', async () => {
+test('Finder TV: only Iara enables auto-skip, disables autoplay and changes her audio and subtitles', async () => {
   const { f, token } = await viewingFixture(useFixture())
   const defaults = DEFAULT_AUDIO_PROFILE
   const iara = {
     ...defaults,
     preferredAudioLanguage: 'en',
     autoplay: false,
+    autoSkip: true,
+    maxResolution: 1080,
     subtitleStyle: 'yellow',
   } as const
   await asBruno(f, audioProfileSet({ person: 'iara', profile: iara }))
   const { profiles } = await f.ok(tvProfiles(token))
   const audio = profiles.map((p) => p.playbackProfile)
   expect(audio).toEqual([defaults, iara, defaults])
+  expect(audio[0]?.autoSkip).toBe(false)
 })
 
 test('Finder TV: the picker shows the Avatar Iara chose, and the initial for the others (#1951)', async () => {

@@ -132,7 +132,14 @@ function openSubtitles(path: string): Reply {
     (clip) => clipHash(clip) === hash,
   )
   const subtitles = [
-    { id: '2', url: origin + 'title.srt', lang: 'pob', m: 'i' },
+    {
+      id: '2',
+      url: origin + 'title.srt',
+      movieReleaseName: 'Sal.1080p',
+      hearingImpaired: true,
+      lang: 'pob',
+      m: 'i',
+    },
     ...(matched
       ? [{ id: '1', url: origin + 'hash.srt', lang: 'pob', m: 'h' }]
       : []),

@@ -234,7 +234,7 @@ São a única exceção sancionada à paleta (#1340, #1415): verde, vermelho, az
 
 ### Named Rules
 
-- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu.
+- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player, na luz do corredor por decisão do Dono (#2052).
 - **The Swipe Exception.** Os quatro lados do swipe (swipe-no, swipe-yes, swipe-like, swipe-dislike) são as únicas cores fora dos neutros, do veludo, da luz do corredor e de erro/ok, e só no swipe e no tutorial dele.
 - **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto; o escolhido é contorno de veludo sobre o veludo claro, nunca cheio, e o botão desligado é neutro (sunken, texto fg-2), nunca um veludo apagado (#1350).
 
@@ -272,7 +272,7 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 
 ### Named Rules
 
-- **The No Shadow Rule.** Nenhuma sombra com desfoque, deslocada ou gradiente (a lint `cohesion/no-shadow` vale para `ds/` também). O fundo do cabeçalho do filme é a única transição de tom, do fundo da imagem para a sala. A trilha do segmentado que rola de lado apaga, por máscara, a borda que esconde mais opções (#1098): some o conteúdo, não muda o tom.
+- **The No Shadow Rule.** Nenhuma sombra com desfoque, deslocada ou gradiente (a lint `cohesion/no-shadow` vale para `ds/` também). O fundo do cabeçalho do filme é a única transição de tom, do fundo da imagem para a sala; a tela de pausa do player põe o texto num gradiente que vem da esquerda e deixa a imagem à vista (#2050), e os controles do player ficam sobre uma faixa escura no alto e outra no pé, com o meio da imagem limpo (#2052); os dois ficam em `finder-player.css`. A trilha do segmentado que rola de lado apaga, por máscara, a borda que esconde mais opções (#1098): some o conteúdo, não muda o tom.
 
 ## Shapes
 

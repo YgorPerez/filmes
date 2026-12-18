@@ -2,12 +2,15 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import FinderPlayer from './finder-player'
 import {
   FilmFacts,
+  PlayingFacts,
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
   DelayStepper,
+  SyncControls,
   type PanelGroup,
 } from './finder-player-panel'
+import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { dark } from './ds/theme-decorators'
 import { SkipButton } from './finder-skip'
 import type { usePlayer } from '@filmes/finder/web-player'
@@ -19,6 +22,7 @@ const idle = () => undefined
 const player = {
   source: undefined,
   pending: false,
+  maxResolution: 0,
   failure: undefined,
   play: () => Promise.resolve(),
   video: () => null,
@@ -32,6 +36,7 @@ const player = {
   save: idle,
   attach: () => undefined,
   subtitleDelay: { value: 0, shift: idle },
+  subtitleSync: { state: () => undefined, undo: idle, again: idle },
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {
@@ -44,10 +49,18 @@ const meta = {
       preferredAudioLanguage: 'pt-BR',
       fallbackAudioLanguage: 'en',
       subtitleLanguage: 'pt-BR',
+      subtitleFallbacks: [],
       autoplay: true,
+      autoSkip: false,
+      maxResolution: 0,
       subtitlesOnlyWhenAudioDiffers: true,
       subtitleSize: 'medium',
       subtitleStyle: 'white',
+      subtitleAutosync: true,
+      subtitleEdge: 'outline',
+      subtitleBackground: 0,
+      subtitleFont: 'sans',
+      subtitlePosition: 'bottom',
     },
     details: {
       title: 'Vila Serena',
@@ -109,7 +122,7 @@ const tracks: PanelGroup[] = [
   },
 ]
 
-const options: PanelGroup[] = [
+const [source, speed]: PanelGroup[] = [
   {
     label: 'Fonte',
     value: '1',
@@ -154,10 +167,51 @@ export const Panel: StoryObj<typeof meta> = {
   ),
 }
 
+/** A subtitle the server aligned (#2048): the sync above the delay. */
+export const SyncedSubtitle: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Áudio e legendas"
+      groups={tracks}
+      onClose={choose}
+      footer={
+        <>
+          <SyncControls synced onUndo={idle} onAgain={idle} />
+          <DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />
+        </>
+      }
+    />
+  ),
+}
+
+/** Opções (#2043): each row shows its value and opens its list; Janela
+ * flutuante acts at once. */
+const optionRows: MenuRow[] = [
+  { label: 'Fonte', value: 'Fonte 1', list: source },
+  { label: 'Velocidade', value: 'Normal', list: speed },
+  {
+    label: 'Janela flutuante',
+    render: ({ className, children }) => (
+      <button type="button" className={className}>
+        {children}
+      </button>
+    ),
+  },
+]
+
 export const Options: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
-    <PlayerPanel title="Opções" groups={options} onClose={choose} />
+    <PlayerMenu title="Opções" rows={optionRows} onClose={choose} />
+  ),
+}
+
+/** The bar's Velocidade: the list alone, under its own heading. */
+export const Speed: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel title="Velocidade" groups={[speed]} onClose={choose} />
   ),
 }
 
@@ -169,19 +223,47 @@ export const Details: StoryObj<typeof meta> = {
       groups={[]}
       onClose={choose}
       footer={
-        <FilmFacts
-          title="Vila Serena"
-          episode="T1E2 · A volta"
-          facts={[2019, '45 min', 'Drama']}
-          synopsis="Na cidade pequena, a chegada de uma família muda o verão."
-        />
+        <div className="flex flex-col gap-6">
+          <FilmFacts
+            title="Vila Serena"
+            episode="T1E2 · A volta"
+            facts={[2019, '45 min', 'Drama']}
+            ageRating="14"
+            ratings={[
+              { text: 'Nota prevista: 8 de 10', predicted: true },
+              { text: 'IMDb 7,9' },
+            ]}
+            synopsis="Na cidade pequena, a chegada de uma família muda o verão."
+            directors={[{ name: 'Ana Souza' }]}
+            cast={[{ name: 'Bia Lima' }, { name: 'Caio Reis' }]}
+          />
+          <PlayingFacts
+            facts={[
+              {
+                label: 'Fonte',
+                value: '4K · HEVC · DV · HDR10 · 88,6 GB',
+                notes: [
+                  'Torrentio + MediaFusion',
+                  'Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC',
+                ],
+              },
+              { label: 'Áudio', value: 'EN · PT-BR 5.1' },
+              {
+                label: 'Legenda',
+                value: 'Português 1',
+                notes: ['deste arquivo · OpenSubtitles', 'Atraso de +0,5 s'],
+              },
+            ]}
+          />
+        </div>
       }
     />
   ),
 }
 
-/** A browser that lists no audio track and a source with no subtitle. */
-export const PanelEmpty: StoryObj<typeof meta> = {
+/** A browser that cannot switch the file's audio: the source's own, the
+ * other sources by language (#2049), and a source with no subtitle. */
+export const PanelAudioBySource: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel
@@ -190,9 +272,16 @@ export const PanelEmpty: StoryObj<typeof meta> = {
       groups={[
         {
           label: 'Áudio',
-          value: '',
-          choices: [],
-          empty: 'O navegador não oferece outras faixas de áudio nesta fonte.',
+          value: 'current',
+          choices: [
+            { value: 'current', label: 'Inglês 5.1' },
+            {
+              value: '2',
+              label: 'Outras fontes com áudio em Português',
+              note: '720p · H.264',
+            },
+          ],
+          empty: '',
           choose,
         },
         {
@@ -213,7 +302,19 @@ export const Paused: StoryObj<typeof meta> = {
     <PauseScreen
       title="Vila Serena"
       episode="T1E2 · A volta"
-      synopsis="Na cidade pequena, a chegada de uma família muda o verão de todos."
+      facts={[2019, '48 min']}
+      ageRating="14"
+      genres={['Drama', 'Mistério']}
+      score={{ predicted: true, text: '7,9' }}
+      synopsis="Na cidade pequena, a chegada de uma família muda o verão de todos: a casa do farol, fechada há vinte anos, acende de novo, e cada vizinho guarda uma razão para não querer saber por quê."
+      evidence="dirigido por Helena Prado, como 3 filmes a que deu nota alta: A Cidade de Pedra (2010)"
+      directors={[{ name: 'Helena Prado' }]}
+      cast={[
+        { name: 'Marta Lins' },
+        { name: 'Caio Duarte' },
+        { name: 'Júlia Sá' },
+        { name: 'Rui Neves' },
+      ]}
     />
   ),
 }

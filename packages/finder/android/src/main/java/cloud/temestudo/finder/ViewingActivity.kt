@@ -218,12 +218,14 @@ open class ViewingActivity : Activity() {
     private var played: Int? = null
     private var titleId = ""
     private var filmTitle: String? = null
+    /** The film as the server tells it for the chooser (#2057): the pause screen's and Detalhes'. */
+    private var filmDetails: JSONObject? = null
     private val plan by lazy { session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) } }
 
     private fun chooseSource() {
         if (replacing) return
         if (choices.none { it != active }) return resolve(titleId, 0)
-        overlay.openPanel(::panelSections, "source")
+        overlay.openMenu("Opções", "Fonte", ::optionMenu)
     }
 
     private fun remember() {
@@ -333,6 +335,7 @@ open class ViewingActivity : Activity() {
             }
         })
         playback.open(player, file.absolutePath)
+        player.setPlaybackSpeed(playback.speed)
         player.prepare()
     }
 
@@ -362,7 +365,7 @@ open class ViewingActivity : Activity() {
 
     private fun attach(view: PlayerView) {
         titleView = view
-        if (overlay.shown) view.subtitleView?.setBottomPaddingFraction(.3f)
+        placeCues(view)
         val phone = phone
         if (phone != null) phone.show(view) else stage.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
     }
@@ -390,10 +393,13 @@ open class ViewingActivity : Activity() {
         overlay.onSeek = { value -> seekTo(value) }
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
-        // Subtitles move above the bar while it shows.
-        overlay.onShown = { shown ->
-            titleView?.subtitleView?.setBottomPaddingFraction(
-                if (shown) .3f else androidx.media3.ui.SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+        overlay.onDetails = ::openDetails
+        // Subtitles keep clear of the bars while they show.
+        overlay.onShown = { titleView?.let(::placeCues) }
+        // A sample line stands in while Aparência da legenda is open and no cue shows.
+        overlay.panel.onPage = { page ->
+            media?.sample = page == APPEARANCE
+            titleView?.let(::placeCues)
         }
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
@@ -410,16 +416,17 @@ open class ViewingActivity : Activity() {
         val back = Button(this).apply { setOnClickListener { seek(-10000) } }
         val forward = Button(this).apply { setOnClickListener { seek(10000) } }
         overlay.attachTransport(back, toggle, forward)
-        overlay.action("Áudio e legendas", R.drawable.player_tracks) { openPanel("audio") }
-        overlay.action("Detalhes", R.drawable.player_details) { overlay.showDetails() }
-        if (!offline) overlay.action("Opções", R.drawable.player_options) { openPanel("source") }
-        if (phone != null && !offline && phone.canFloat) overlay.action("Janela flutuante", R.drawable.player_float) {
-            overlay.hide()
-            phone.float()
-        }
+        // The right of the bar, in the web's order (#2053); Velocidade only on TV, as on a touch screen on the web.
         if (!offline) nextButton = overlay.action("Próximo episódio", R.drawable.player_next) {
             if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
         }.apply { visibility = View.GONE }
+        overlay.action("Áudio e legendas", R.drawable.player_tracks) { openPanel("audio") }
+        if (television) overlay.action("Velocidade", R.drawable.player_speed) {
+            if (!ended && !replacing) overlay.openPanel("Velocidade", { listOf(speedPanel()) }, "speed")
+        }
+        overlay.action("Opções", R.drawable.player_options) {
+            if (!ended && !replacing) overlay.openMenu("Opções", rows = ::optionMenu)
+        }
         phone?.onFloating = { active ->
             floating = active
             overlay.pictureMode(active)
@@ -461,48 +468,96 @@ open class ViewingActivity : Activity() {
     /** Opens the side panel on [section]: audio, subtitles, source, quality, remote controls. */
     private fun openPanel(section: String) {
         if (ended || replacing) return
-        overlay.openPanel(::panelSections, section)
+        overlay.openPanel("Áudio e legendas", ::panelSections, section)
     }
+
+    /** What plays now: the online title's Media3, or the download's. */
+    private val shownMedia get() = controls.player?.media3 ?: titleView?.player?.takeIf { download != null }
 
     private fun panelSections(): List<PanelSection> {
         val sections = mutableListOf<PanelSection>()
         val playback = media
         val view = titleView
-        val shown = controls.player?.media3 ?: view?.player?.takeIf { download != null }
+        val shown = shownMedia
         sections += trackSections(shown, playback) {
             view?.let { playback?.style(it) }
             report()
         }
         if (shown == null) sections += PanelSection("audio", "Áudio e legendas", note = "O vídeo ainda está abrindo.")
-        if (download == null && choices.size > 1) sections += PanelSection("source", "Fonte", choices.map { n ->
-            PanelChoice("Fonte $n", n == active) {
-                if (!replacing && n != active) {
-                    overlay.panel.close()
-                    resolve(titleId, n - 1)
-                }
-            }
-        })
-        val data = prepared?.data
-        val qualities = data?.optJSONArray("qualities")?.let { values -> List(values.length()) { values.optInt(it) } }
-            ?.filter { it > 0 }.orEmpty()
-        if (controls.prepared != null && qualities.size > 1) sections += PanelSection("quality", "Qualidade", qualities.map { value ->
-            PanelChoice("${value}p", value == data?.optInt("resolution")) {
-                if (!replacing && value != data?.optInt("resolution")) {
-                    overlay.panel.close()
-                    resolve(titleId, 0, value)
-                }
-            }
-        })
-        val code = receiverCode
-        if (code != null) sections += PanelSection("remote", "Controles conectados · TV $code",
-            controllers.toList().map { (id, label) -> PanelChoice("Desconectar $label", false) { decision(id, false) } },
-            note = if (controllers.isEmpty()) "Nenhum controle conectado." else null)
         return sections
     }
 
-    /** The pause screen's title, episode, facts and synopsis for what is on. */
-    private fun describeTitle() {
-        if (!::overlay.isInitialized) return
+    /** The cues of [view] in the Aparência da legenda, clear of the controls while they show. */
+    private fun placeCues(view: PlayerView) {
+        val playback = media ?: return
+        playback.controlsShown = overlay.shown
+        playback.style(view)
+    }
+
+    /** Personalizar was opened in Aparência da legenda. */
+    private var customizing = false
+
+    /** Opções › Aparência da legenda (#2057): the profile's look, changed for this viewing. */
+    private fun appearanceMenu(): MenuRow? {
+        val playback = media ?: return null
+        return appearanceRow(playback.appearance, customizing, { customizing = true }) { look ->
+            playback.appearance = look
+            titleView?.let(::placeCues)
+        }
+    }
+
+    /** Velocidade (#2053): the title keeps it across its sources. */
+    private fun speedPanel() = speedSection(media?.speed ?: 1f) { speed ->
+        media?.speed = speed
+        shownMedia?.setPlaybackSpeed(speed)
+    }
+
+    /** Qualidade for this viewing (#2042): the profile's, until the viewer picks another; 0 is Auto. */
+    private var qualityCap = -1
+    private val qualityLimit get() = qualityCap.takeIf { it >= 0 }
+        ?: session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
+
+    /** Opções (#2053), as the web's: Fonte, Velocidade, Qualidade, Janela flutuante, Você › Reprodução. */
+    private fun optionMenu(): List<MenuRow> {
+        val online = download == null
+        val details = prepared?.data?.optJSONArray("sourceDetails")
+        val source = if (online && choices.isNotEmpty()) sourceSection(SourceDetail.of(details, choices), active) { n ->
+            if (!replacing && n != active) {
+                overlay.panel.close()
+                resolve(titleId, n - 1)
+            }
+        } else null
+        val quality = if (online) qualitySection(qualityLimit) { cap ->
+            overlay.panel.close()
+            if (cap != qualityLimit && !replacing) {
+                qualityCap = cap
+                resolve(titleId, 0)
+            }
+        } else null
+        val phone = phone
+        val float = if (phone != null && online && phone.canFloat) ({
+            overlay.hide()
+            phone.float()
+        }) else null
+        val settings = PlaybackSettingsLink.open?.takeIf { online }?.let { open -> {
+            open(chooser)
+            finish()
+        } }
+        return optionRows(source, sourceSummary(details, active),
+            speedPanel(), quality, appearanceMenu(), float, settings, remoteRows())
+    }
+
+    /** On a TV that receives from phones: the phones connected to it, each one to disconnect. */
+    private fun remoteRows(): List<MenuRow> {
+        val code = receiverCode ?: return emptyList()
+        val list = PanelSection("remote", "Controles conectados · TV $code",
+            controllers.toList().map { (id, label) -> PanelChoice("Desconectar $label", false) { decision(id, false) } },
+            note = if (controllers.isEmpty()) "Nenhum controle conectado." else null)
+        return listOf(MenuRow("Controles conectados", R.drawable.player_tracks, "TV $code", list = list))
+    }
+
+    /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
+    private fun currentFilm(): Pair<FilmFacts, String?> {
         val local = download
         val original = titleId == session.optString("film") && local == null
         val card = (if (original) session.optJSONObject("details") else null)
@@ -510,17 +565,34 @@ open class ViewingActivity : Activity() {
         val title = local?.title ?: filmTitle ?: card?.optString("title")?.takeIf { it.isNotBlank() }
             ?: (if (original) session.optString("title") else "").ifBlank { episode?.title ?: "" }
         val subtitle = if (local?.show != null) "T${local.season}E${local.number}" else episode?.title?.takeUnless { it == title }
-        val genres = card?.optJSONArray("genres")
-        val facts = listOfNotNull(
-            card?.optInt("year")?.takeIf { it > 0 }?.toString(),
-            card?.optInt("runtimeMinutes")?.takeIf { it > 0 }?.let { "$it min" },
-            card?.optDouble("imdbRating")?.takeIf { it > 0 }?.let { "IMDb $it" },
-            (local?.quality ?: prepared?.data?.optInt("resolution"))?.takeIf { it > 0 }?.let { "${it}p" },
-            if (local != null) "Offline" else active.takeIf { it > 0 }?.let { "Fonte $it" },
-            genres?.let { (0 until it.length()).joinToString(" · ") { i -> genres.getString(i) } }?.takeIf { it.isNotBlank() }
-        ).joinToString(" · ")
-        overlay.describe(title, subtitle, facts.ifBlank { null }, card?.optString("synopsis")?.takeUnless { it.isBlank() || it == "null" })
-        loading.describe(title, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
+        val details = filmDetails?.takeIf { titleId == session.optString("film") && episode == null }
+        return FilmFacts.of(title, details, card) to subtitle
+    }
+
+    private fun describeTitle() {
+        if (!::overlay.isInitialized) return
+        val (film, subtitle) = currentFilm()
+        overlay.describe(film, subtitle)
+        val card = session.optJSONObject("details")?.takeIf { titleId == session.optString("film") && download == null }
+        loading.describe(film.title, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
+    }
+
+    /** Detalhes (#2055, #2057): the film, then what is playing: the source, the audio, the subtitle. */
+    private fun openDetails() {
+        if (ended || replacing) return
+        overlay.openPanel("Detalhes", {
+            val (film, subtitle) = currentFilm()
+            listOf(PanelSection("film", "Detalhes", facts = filmFacts(film, subtitle)),
+                PanelSection("playing", "Em reprodução", facts = playingFacts()))
+        })
+    }
+
+    /** Detalhes › Em reprodução of the source on screen, or of the download. */
+    private fun playingFacts(): List<PanelFact> {
+        val local = download
+        val playing = if (local != null) PlayingDetails(resolutionLabel(local.quality), "Baixado neste aparelho")
+            else playingDetails(prepared?.data?.optJSONArray("sourceDetails"), active)
+        return playingFacts(playing, shownMedia, media)
     }
 
     private fun seekTo(value: Int) {
@@ -822,7 +894,8 @@ open class ViewingActivity : Activity() {
         body.put("chooser", chooser).put("sources", true)
         if (episode != null) body.put("successor", true)
         else if (phone == null && filmTitle == null) body.put("title", true)
-        body.put("qualities", true).put("maxResolution", store.quality().maxResolution)
+        if (episode == null && filmDetails == null) body.put("details", true)
+        body.put("maxResolution", store.quality().limit(qualityLimit))
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true)
         fun accept(response: JSONObject?) {
@@ -907,7 +980,9 @@ open class ViewingActivity : Activity() {
     private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject) -> Unit) {
         val engine = torrentEngine
         val link = response.getString("url")
-        val language = session.optJSONObject("playbackProfile")?.optString("subtitleLanguage").orEmpty()
+        val profile = session.optJSONObject("playbackProfile")
+        val language = profile?.optString("subtitleLanguage").orEmpty()
+        val asking = subtitleRequest(body, profile)
         val device = token
         torrentWorker.execute {
             val opened = JSONObject(response.toString())
@@ -915,11 +990,8 @@ open class ViewingActivity : Activity() {
                 runCatching { engine.relay(link) }.getOrNull() else null
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
             if (device != null && language.isNotBlank()) {
-                val found = lookUpSubtitles(device, body, opened.getString("url"), language)
-                opened.put("subtitles", JSONArray(found.subtitles.map {
-                    JSONObject().put("url", it.url.removePrefix(ORIGIN)).put("language", it.language)
-                        .put("match", it.origin.name.lowercase())
-                }))
+                val found = lookUpSubtitles(device, asking, opened.getString("url"), language)
+                opened.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
                 found.file?.let { opened.put("subtitleFile", it.json()) }
                 if (found.needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(found.needs))
             }
@@ -1047,6 +1119,7 @@ open class ViewingActivity : Activity() {
             controls.prepared = current
             loading.done()
             if (episode == null && phone == null) announceFilm(id, source)
+            if (episode == null && id == titleId) source.data.optJSONObject("details")?.let { filmDetails = it }
             describeTitle()
             showTransport()
             // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
@@ -1225,6 +1298,7 @@ open class ViewingActivity : Activity() {
         })
         keepSubtitleDelay(playback, source.subtitleFile)
         playback.open(media, source.url, source.subtitles)
+        media.setPlaybackSpeed(playback.speed)
         media.prepare()
     }
 

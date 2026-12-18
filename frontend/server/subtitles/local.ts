@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { align, GAIN, spans, shifted, type Span } from './align'
+import { align, around, GAIN, spans, shifted, type Span } from './align'
 import {
   keepSubtitle,
   madeSubtitleId,
@@ -236,11 +236,10 @@ export function embeddedSubtitle(
     url: `/api/legendas/${row.id}.vtt`,
     language: row.language,
     match: 'hash',
+    provider: 'embedded',
+    hearingImpaired: false,
   }
 }
-
-/** What the player's label says of a subtitle aligned by the audio. */
-const BY_AUDIO = 'sincronizada pelo áudio'
 
 type Listed = Omit<Subtitle, 'match'> & {
   match: string
@@ -249,7 +248,8 @@ type Listed = Omit<Subtitle, 'match'> & {
 }
 
 /** The list with each subtitle found only by the title, and aligned to no
- * text, served aligned to the speech the device read from the file. */
+ * text, served aligned to the speech the device read from the file; `raw`
+ * keeps its own timing, for Desfazer (#2048). */
 function audioSynced<T extends Listed>(file: string, listed: T[]): T[] {
   return listed.map((subtitle) => {
     if (subtitle.match !== 'imdb' || subtitle.synced) return subtitle
@@ -258,13 +258,12 @@ function audioSynced<T extends Listed>(file: string, listed: T[]): T[] {
       .digest('hex')
       .slice(0, 32)
     store().offer(id, subtitle.id, file)
-    const note = [subtitle.note, BY_AUDIO].filter(Boolean).join(' · ')
     return {
       ...subtitle,
       id,
       url: `/api/legendas/${id}.vtt`,
       synced: true,
-      note,
+      raw: subtitle.url,
     }
   })
 }
@@ -272,9 +271,15 @@ function audioSynced<T extends Listed>(file: string, listed: T[]): T[] {
 /** What the server asks the device to read from the file: its speech, when a
  * subtitle in the list has no text to align to; its embedded track, when
  * nothing in `language` matched the file. */
-function wanted(file: string, language: string, listed: Listed[]) {
+function wanted(
+  file: string,
+  language: string,
+  listed: Listed[],
+  autosync: boolean,
+) {
   const wants: ('speech' | 'embedded')[] = []
-  const unsynced = listed.some((s) => s.match === 'imdb' && !s.synced)
+  const unsynced =
+    autosync && listed.some((s) => s.match === 'imdb' && !s.synced)
   if (unsynced && store().speech(file) === undefined) wants.push('speech')
   const base = (tag: string) => tag.toLowerCase().split('-')[0]
   const own = listed.some(
@@ -285,19 +290,23 @@ function wanted(file: string, language: string, listed: Listed[]) {
 }
 
 /** The answer to a player's `legendas` with what its local server read:
- * subtitles aligned by the audio where it can, and what to read when it
- * cannot yet (`local`). Nothing changes without the file's hash. */
+ * subtitles aligned by the audio where it can, unless `autosync` is off
+ * (#2048), and what to read when it cannot yet (`local`). Nothing changes
+ * without the file's hash. */
 export function withLocalReading<T extends object>(
   query: SubtitleQuery,
   language: string,
   answer: T,
+  autosync = true,
 ): T & { local?: ('speech' | 'embedded')[] } {
   const file = fileKey(query)
   if (file === null || !('subtitles' in answer)) return answer
   const listed = answer.subtitles as Listed[]
   const subtitles =
-    store().speech(file) === undefined ? listed : audioSynced(file, listed)
-  const local = wanted(file, language, subtitles)
+    !autosync || store().speech(file) === undefined
+      ? listed
+      : audioSynced(file, listed)
+  const local = wanted(file, language, subtitles, autosync)
   return local.length
     ? { ...answer, subtitles, local }
     : { ...answer, subtitles }
@@ -309,25 +318,34 @@ export function withLocalReading<T extends object>(
 const STANDS_OUT = 0.25
 
 /** `incoming` moved onto the speech, or as it was when no shift fits
- * clearly better. */
-export function alignedToSpeech(speech: Span[], incoming: string) {
-  const best = align(speech, spans(incoming))
+ * clearly better; with `from`, fitted around that time (#2048). */
+export function alignedToSpeech(
+  speech: Span[],
+  incoming: string,
+  from?: number,
+) {
+  const lines = around(speech, spans(incoming), from)
+  const best = align(lines.reference, lines.incoming)
   const clear = best.score - best.typical >= STANDS_OUT * (1 - best.typical)
   if (!clear || best.score < best.before + GAIN) return incoming
   return shifted(incoming, best)
 }
 
 /** A subtitle aligned by the audio, by the id the players got: aligned the
- * first time anyone asks; null for any other id. */
-export async function audioSyncedFile(id: string): Promise<string | null> {
+ * first time anyone asks; null for any other id. With `from` (ms),
+ * Sincronizar de novo (#2048): aligned again around that time, not kept. */
+export async function audioSyncedFile(
+  id: string,
+  from?: number,
+): Promise<string | null> {
   if (!/^[0-9a-f]{32}$/.test(id)) return null
   const sync = store().sync(id)
   if (!sync) return null
-  if (sync.vtt !== null) return sync.vtt
+  if (sync.vtt !== null && from === undefined) return sync.vtt
   const incoming = await subtitleFile(sync.subtitle)
   const speech = speechSpans(JSON.parse(store().speech(sync.file) ?? 'null'))
   if (incoming === null || !speech) return incoming
-  const vtt = alignedToSpeech(speech, incoming)
-  store().keep(id, vtt)
+  const vtt = alignedToSpeech(speech, incoming, from)
+  if (from === undefined) store().keep(id, vtt)
   return vtt
 }

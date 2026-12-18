@@ -92,6 +92,7 @@ import {
   QueryClient,
 } from '@tanstack/react-query'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
+import { scoreOf, strongestLine } from '#/content/player-details'
 import { ServiceLogo } from './explore-tabs'
 import { WATCH, providerGroups, type ProviderGroup } from './service-ids'
 import {
@@ -2392,6 +2393,23 @@ function FilmSynopsis({ page }: { page: FilmPage }) {
   )
 }
 
+/** What the player tells about the film: its facts, her Nota or else her
+ * Nota prevista (#2050) and her strongest Evidência (#2052) for the pause
+ * screen. */
+function playerDetails(
+  page: FilmPage,
+  viewer: NonNullable<FilmPage['viewer']>,
+) {
+  const { ageRating, convertedRating, backdrop } = page.details
+  return {
+    ...page,
+    backdrop,
+    ageRating: ageRating ?? convertedRating?.rating,
+    score: scoreOf(viewer),
+    evidence: strongestLine(viewer),
+  }
+}
+
 /** `paged` is a film's own page (an address to share), where Assistir takes the column's width. */
 function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
   const { viewer } = page
@@ -2416,7 +2434,7 @@ function FilmPlayback({ page, paged }: { page: FilmPage; paged: boolean }) {
       key={page.id}
       fullWidth={paged}
       film={page.id}
-      details={{ ...page, backdrop: page.details.backdrop }}
+      details={playerDetails(page, viewer)}
       person={viewer.person}
       {...viewer.playbackPosition}
     />

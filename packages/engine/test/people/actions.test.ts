@@ -75,6 +75,7 @@ import {
   previewLinkWeight,
   audioProfile,
   audioProfileSet,
+  subtitleAppearanceSet,
   avatarSet,
   DEFAULT_AUDIO_PROFILE,
 } from '../../src/index.ts'
@@ -1397,10 +1398,20 @@ describe('taste', () => {
   test('Perfil de reprodução: reads defaults and saves per-Pessoa preferences in her file', async () => {
     const fixture = useFixture()
 
-    expect(await fixture.ok(audioProfile({ person: 'iara' }))).toEqual({
+    const initial = await fixture.ok(audioProfile({ person: 'iara' }))
+    expect(initial).toEqual({
       person: 'iara',
       name: 'Iara',
       profile: DEFAULT_AUDIO_PROFILE,
+    })
+    expect(initial.profile).toMatchObject({
+      preferredAudioLanguage: 'original',
+      subtitlesOnlyWhenAudioDiffers: true,
+      subtitleLanguage: 'pt-BR',
+      autoplay: true,
+      autoSkip: false,
+      maxResolution: 0,
+      subtitleAutosync: true,
     })
 
     const profile = {
@@ -1411,6 +1422,7 @@ describe('taste', () => {
       subtitlesOnlyWhenAudioDiffers: false,
       subtitleSize: 'large' as const,
       subtitleStyle: 'yellow' as const,
+      subtitleAutosync: false,
     }
     await fixture.ok(audioProfileSet({ person: 'iara', profile }))
 
@@ -1426,7 +1438,39 @@ describe('taste', () => {
       subtitles_only_when_audio_differs: false,
       subtitle_size: 'large',
       subtitle_style: 'yellow',
+      subtitle_autosync: false,
     })
+  })
+
+  test('subtitle fallbacks keep their order across older clients and reject duplicate languages', async () => {
+    const fixture = useFixture()
+    const person = 'iara'
+    const profile = {
+      ...DEFAULT_AUDIO_PROFILE,
+      subtitleFallbacks: ['es', 'en'],
+    }
+    await fixture.ok(audioProfileSet({ person, profile }))
+    expect((await fixture.ok(audioProfile({ person }))).profile).toEqual(
+      profile,
+    )
+    expect((await fixture.ok(audioProfileSet({ person, profile }))).new).toBe(
+      false,
+    )
+    const older = {
+      ...DEFAULT_AUDIO_PROFILE,
+      autoplay: false,
+      subtitleFallbacks: undefined,
+    }
+    await fixture.ok(audioProfileSet({ person, profile: older }))
+    expect(
+      (await fixture.ok(audioProfile({ person }))).profile.subtitleFallbacks,
+    ).toEqual(['es', 'en'])
+    for (const subtitleFallbacks of [['es', 'es'], ['pt-BR'], ['xx']]) {
+      const result = await fixture.run(
+        audioProfileSet({ person, profile: { ...profile, subtitleFallbacks } }),
+      )
+      expect(result.exitCode).toBe(2)
+    }
   })
 
   test('Avatar: she chooses one under Perfil, it stays in her file, and null gives her initial back (#1951)', async () => {
@@ -1473,6 +1517,105 @@ describe('taste', () => {
       audioProfileSet({ person: 'iara', profile: DEFAULT_AUDIO_PROFILE }),
     )
     expect(frontmatter(fixture, 'iara').audio_profile).toBeUndefined()
+  })
+
+  test('Aparência da legenda: Padrão is white, medium, outlined and boxless; an older client keeps what she chose', async () => {
+    const fixture = useFixture()
+    expect(DEFAULT_AUDIO_PROFILE).toMatchObject({
+      subtitleSize: 'medium',
+      subtitleStyle: 'white',
+      subtitleEdge: 'outline',
+      subtitleBackground: 0,
+      subtitleFont: 'sans',
+      subtitlePosition: 'bottom',
+    })
+    const appearance = {
+      subtitleSize: 'x-large',
+      subtitleStyle: 'yellow',
+      subtitleEdge: 'raised',
+      subtitleBackground: 75,
+      subtitleFont: 'serif',
+      subtitlePosition: 'top',
+    } as const
+    await fixture.ok(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...DEFAULT_AUDIO_PROFILE, ...appearance },
+      }),
+    )
+    expect(plain(frontmatter(fixture, 'iara').audio_profile)).toEqual({
+      subtitle_size: 'x-large',
+      subtitle_style: 'yellow',
+      subtitle_edge: 'raised',
+      subtitle_background: 75,
+      subtitle_font: 'serif',
+      subtitle_position: 'top',
+    })
+    // The TV of before sends the profile without the new fields.
+    const {
+      subtitleEdge: _edge,
+      subtitleBackground: _box,
+      subtitleFont: _font,
+      subtitlePosition: _position,
+      ...older
+    } = DEFAULT_AUDIO_PROFILE
+    await fixture.ok(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...older, subtitleLanguage: 'es' },
+      }),
+    )
+    expect(
+      (await fixture.ok(audioProfile({ person: 'iara' }))).profile,
+    ).toMatchObject({
+      subtitleLanguage: 'es',
+      subtitleEdge: 'raised',
+      subtitleBackground: 75,
+      subtitleFont: 'serif',
+      subtitlePosition: 'top',
+    })
+  })
+
+  test('Aparência da legenda: the player saves only the appearance and keeps the rest of her profile', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      audioProfileSet({
+        person: 'iara',
+        profile: { ...DEFAULT_AUDIO_PROFILE, subtitleLanguage: 'es' },
+      }),
+    )
+    const saved = await fixture.ok(
+      subtitleAppearanceSet({
+        person: 'iara',
+        appearance: { subtitleStyle: 'yellow', subtitleEdge: 'shadow' },
+      }),
+    )
+    expect(saved.new).toBe(true)
+    expect(
+      (await fixture.ok(audioProfile({ person: 'iara' }))).profile,
+    ).toEqual({
+      ...DEFAULT_AUDIO_PROFILE,
+      subtitleLanguage: 'es',
+      subtitleStyle: 'yellow',
+      subtitleEdge: 'shadow',
+    })
+    const odd = await fixture.run(
+      subtitleAppearanceSet({
+        person: 'iara',
+        appearance: { subtitleBackground: 33 },
+      }),
+    )
+    expect(odd.exitCode).toBe(2)
+    expect(JSON.stringify(odd.output)).toContain('fundo da legenda')
+    const language = await fixture.run(
+      subtitleAppearanceSet({
+        person: 'iara',
+        appearance: { subtitleLanguage: 'en' },
+      }),
+    )
+    expect(JSON.stringify(language.output)).toContain(
+      'não é da aparência da legenda',
+    )
   })
 
   test('Perfil de reprodução: rejects an unsupported language and subtitle style', async () => {

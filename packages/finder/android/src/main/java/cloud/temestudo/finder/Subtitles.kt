@@ -14,18 +14,32 @@ enum class SubtitleOrigin { EMBEDDED, HASH, IMDB, TRANSLATED }
 data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false)
 
 /**
- * A subtitle the server found for the file (#1942), side-loaded beside the video. [note] is what
- * the server says after its name: "traduzida" (#1944), or when translation returns.
+ * A subtitle the server found for the file (#1942), side-loaded beside the video: who has it
+ * ([provider]; `embedded` is the file's own track the server read), the [release] it was made
+ * for, and the server's [note] ("traduzida", #1944). A [synced] one (#2048) is served aligned to
+ * the file at [url], and with the timing it came with at [raw].
  */
 data class ExternalSubtitle(
-    val id: String, val url: String, val language: String, val origin: SubtitleOrigin, val note: String? = null
+    val id: String, val url: String, val language: String, val origin: SubtitleOrigin, val note: String? = null,
+    val provider: String? = null, val release: String? = null, val hearingImpaired: Boolean = false,
+    val synced: Boolean = false, val raw: String? = null
 ) {
-    /** The track's name in the panel, as the web player gives it (packages/finder/subtitles.ts). */
-    val label: String get() = when (origin) {
-        SubtitleOrigin.HASH -> "Legenda deste arquivo"
-        SubtitleOrigin.TRANSLATED -> "Legenda"
-        else -> "Legenda do título"
-    } + (note?.let { " · $it" } ?: "")
+    /** What it is (#2047), the web's `externalLabel` (packages/finder/subtitles.ts): "do título · Subdl · Film.720p". */
+    val label: String get() {
+        if (provider == "embedded") return "embutida"
+        val match = when (origin) {
+            SubtitleOrigin.HASH -> "deste arquivo"
+            SubtitleOrigin.TRANSLATED -> "traduzida"
+            else -> "do título"
+        }
+        return listOfNotNull(match, provider, release, "para surdos".takeIf { hearingImpaired }, note?.takeIf { it != match })
+            .joinToString(" · ")
+    }
+
+    /** As the server sent it, to keep it with the source. */
+    fun json(): JSONObject = JSONObject().put("url", url.removePrefix(ORIGIN)).put("language", language)
+        .put("match", origin.name.lowercase()).put("note", note).put("provider", provider).put("release", release)
+        .put("hearingImpaired", hearingImpaired).put("synced", synced).put("raw", raw?.removePrefix(ORIGIN))
 
     companion object {
         /** The server's list; an entry it cannot read is skipped. */
@@ -37,10 +51,13 @@ data class ExternalSubtitle(
                 "translated" -> SubtitleOrigin.TRANSLATED
                 else -> return@mapNotNull null
             }
+            fun text(key: String) = item.optString(key).takeIf { item.has(key) && it.isNotBlank() && it != "null" }
             val url = item.optString("url")
             if (!url.startsWith("/api/legendas/")) return@mapNotNull null
-            val note = item.optString("note").takeIf { it.isNotBlank() }
-            ExternalSubtitle("finder-${origin.name.lowercase()}-$i", ORIGIN + url, item.optString("language"), origin, note)
+            val raw = text("raw")?.takeIf { it.startsWith("/api/legendas/") }
+            ExternalSubtitle("finder-${origin.name.lowercase()}-$i", ORIGIN + url, item.optString("language"), origin,
+                text("note"), text("provider"), text("release"), item.optBoolean("hearingImpaired"),
+                item.optBoolean("synced") && raw != null, raw?.let { ORIGIN + it })
         }
 
         /** Which track Media3 side-loaded from [ExternalSubtitle.id]; the file's own otherwise. */
@@ -61,14 +78,19 @@ internal fun language(tag: String): String {
 
 /**
  * Which subtitle starts showing, or none. With the audio in the subtitle language, only a forced
- * track, unless the profile asks for subtitles always. Otherwise, in that language: the file's own >
+ * track, unless the profile asks for subtitles always. Otherwise, in the first of her languages
+ * some track is in: the file's own >
  * external by the file's hash > external by the title's IMDb id > translated.
  */
 fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int? {
-    val wanted = language(subtitleLanguage)
+    val primary = language(subtitleLanguage)
+    val onlyForced = subtitlesOnlyWhenAudioDiffers && audio.isNotBlank() && language(audio) == primary
+    // Her languages in order (#2047): the first one some track is in.
+    val wanted = if (onlyForced) primary else (listOf(subtitleLanguage) + subtitleFallbacks).map(::language)
+        .firstOrNull { code -> tracks.any { language(it.language) == code } } ?: return null
     val inLanguage = tracks.indices.filter { language(tracks[it].language) == wanted }
     val forced = inLanguage.firstOrNull { tracks[it].forced }
-    if (subtitlesOnlyWhenAudioDiffers && audio.isNotBlank() && language(audio) == wanted) return forced
+    if (onlyForced) return forced
     return inLanguage.filter { !tracks[it].forced }.minByOrNull { tracks[it].origin.ordinal } ?: forced
 }
 
@@ -95,6 +117,16 @@ internal fun fileHash(client: OkHttpClient, url: String): Pair<String, Long> {
         while (words.remaining() >= 8) hash += words.long
     }
     return String.format("%016x", hash) to size
+}
+
+/**
+ * What the lookup sends beside the playback [body]: her other subtitle languages, in order (#2047),
+ * and whether the server aligns the subtitles made for another release (#2048; on by default).
+ */
+internal fun subtitleRequest(body: JSONObject, profile: JSONObject?): JSONObject {
+    val ask = JSONObject(body.toString())
+    profile?.optJSONArray("subtitleFallbacks")?.let { ask.put("subtitleFallbacks", it) }
+    return ask.put("autosync", profile?.optBoolean("subtitleAutosync", true) ?: true)
 }
 
 /**

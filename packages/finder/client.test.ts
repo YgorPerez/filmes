@@ -26,10 +26,18 @@ const profile = {
     preferredAudioLanguage: 'pt-BR',
     fallbackAudioLanguage: 'en',
     subtitleLanguage: 'pt-BR',
+    subtitleFallbacks: [],
     autoplay: true,
+    autoSkip: false,
+    maxResolution: 0,
     subtitlesOnlyWhenAudioDiffers: true,
     subtitleSize: 'small',
     subtitleStyle: 'yellow',
+    subtitleAutosync: true,
+    subtitleEdge: 'outline',
+    subtitleBackground: 0,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
   },
 }
 

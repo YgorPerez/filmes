@@ -1,7 +1,6 @@
 package cloud.temestudo.finder
 
 import android.content.Context
-import android.graphics.Color
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -15,8 +14,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.text.TextOutput
-import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 
@@ -38,9 +38,23 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
     @Volatile var subtitleDelayMs = 0L
-    /** The caption size and colour the viewer picked in the panel; the plan's by default. */
-    var subtitleSizePercent = plan?.subtitleSizePercent ?: 100
-    var subtitleColor = plan?.subtitleColor ?: R.color.finder_subtitle_white
+    /** The Aparência da legenda: the plan's, until the viewer picks another in Opções for this viewing. */
+    internal var appearance = plan?.appearance ?: SubtitleAppearance()
+        set(value) {
+            field = value
+            styled = true
+        }
+    /** Without a plan, the source's own caption style shows until the viewer picks a look. */
+    private var styled = plan != null
+    /** The controls show: the cues keep clear of them. */
+    internal var controlsShown = false
+    /** Opções › Aparência da legenda is open: a sample line stands in while no cue shows. */
+    internal var sample = false
+    /** Where the text renderers' cues go, to place them again after a change. */
+    internal var cues: PlacedCues? = null
+
+    /** Velocidade (#2053), kept across sources; 1 is Normal. */
+    var speed = 1f
 
     /** Told each delay the viewer steps to, to keep it for the file (#1943). */
     var delayChanged: ((Long) -> Unit)? = null
@@ -50,13 +64,17 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         delayChanged?.invoke(subtitleDelayMs)
     }
 
-    /** Applies the caption style to [view]'s subtitles. */
+    /** Applies the Aparência da legenda to [view]'s subtitles, and places them clear of the controls. */
     fun style(view: PlayerView) {
         val captions = view.subtitleView ?: return
-        captions.setApplyEmbeddedStyles(false)
-        captions.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subtitleSizePercent / 100f)
-        captions.setStyle(CaptionStyleCompat(view.context.token(subtitleColor), Color.TRANSPARENT, Color.TRANSPARENT,
-            CaptionStyleCompat.EDGE_TYPE_OUTLINE, view.context.token(R.color.finder_subtitle_edge), null))
+        val look = appearance
+        if (styled) {
+            captions.setApplyEmbeddedStyles(false)
+            captions.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale)
+            captions.setStyle(look.captionStyle(view.context.token(look.colorToken), view.context.token(R.color.finder_subtitle_edge)))
+        }
+        captions.setBottomPaddingFraction(look.placement(controlsShown).bottomFraction)
+        cues?.again()
     }
 
     fun restore(position: Int, playing: Boolean = playWhenReady) {
@@ -110,18 +128,65 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
 
+    /** What [open] opened last: the side-loaded subtitles, and which of them Desfazer put back to their own timing. */
+    private var url = ""
+    internal var subtitles: List<ExternalSubtitle> = emptyList()
+        private set
+    private val loaded = mutableMapOf<String, String>()
+    private val undone = mutableSetOf<String>()
+
     /** A URL, or the absolute path of a downloaded file, with the server's [subtitles] beside it. */
     fun open(media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
-        val item = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
-            MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it.url))
-                .setId(it.id)
-                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
-                .setLanguage(it.language)
-                .setLabel(it.label)
-                .build()
-        }).build()
-        media.setMediaItem(item, positionMs)
+        this.url = url
+        this.subtitles = subtitles
+        loaded.clear()
+        undone.clear()
+        media.setMediaItem(item(), positionMs)
         media.playWhenReady = playWhenReady
+    }
+
+    private fun item() = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
+        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(loaded[it.id] ?: it.url))
+            .setId(it.id)
+            .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+            .setLanguage(it.language)
+            .setLabel(it.label)
+            .build()
+    }).build()
+
+    /** The side-loaded subtitle Media3 lists as [formatId]; none for the file's own. */
+    internal fun subtitleOf(formatId: String?): ExternalSubtitle? =
+        formatId?.let { id -> subtitles.firstOrNull { id == it.id || id.endsWith(":" + it.id) } }
+
+    /** Sincronização automática (#2048) of the track [formatId]: null when the server did not align it. */
+    internal fun syncState(formatId: String?): SyncState? {
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return null
+        return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED
+    }
+
+    /** Desfazer: the subtitle with the timing it came with. */
+    internal fun undoSync(media: Player, formatId: String?) {
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
+        retime(media, subtitle, subtitle.raw!!, true)
+    }
+
+    /** Sincronizar de novo: aligned again on the lines around the second the film is at, not saved. */
+    internal fun syncAgain(media: Player, formatId: String?) {
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
+        retime(media, subtitle, subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000, false)
+    }
+
+    /**
+     * Media3 reads a side-loaded file only when it prepares the item: the same item comes back
+     * with the other file, at the same second and play intent (a prepared player prepares it again). The track keeps its id, language
+     * and label, so the viewer's choice of it holds; the delay still moves it.
+     */
+    private fun retime(media: Player, subtitle: ExternalSubtitle, file: String, raw: Boolean) {
+        loaded[subtitle.id] = file
+        if (raw) undone += subtitle.id else undone -= subtitle.id
+        val playing = media.playWhenReady
+        media.setMediaItem(item(), media.currentPosition)
+        media.playWhenReady = playing
     }
 }
 
@@ -146,8 +211,37 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
     override fun buildTextRenderers(context: Context, output: TextOutput, outputLooper: android.os.Looper,
                                     extensionRendererMode: Int, out: ArrayList<Renderer>) {
         val built = ArrayList<Renderer>()
-        super.buildTextRenderers(context, output, outputLooper, extensionRendererMode, built)
+        val placed = PlacedCues(output) { playback }
+        playback?.cues = placed
+        super.buildTextRenderers(context, placed, outputLooper, extensionRendererMode, built)
         built.mapTo(out) { DelayedText(it) { playback?.subtitleDelayMs ?: 0L } }
+    }
+}
+
+/**
+ * The text renderers' output, with each cue where the Aparência da legenda puts it (at the top,
+ * below the top bar while it shows), and a sample line while Aparência da legenda is open and no
+ * cue shows. [again] sends the last cues once more after the look or the controls changed.
+ */
+internal class PlacedCues(private val output: TextOutput, private val playback: () -> TitlePlayback?) : TextOutput {
+    private var last: CueGroup = CueGroup.EMPTY_TIME_ZERO
+
+    override fun onCues(cueGroup: CueGroup) {
+        last = cueGroup
+        send()
+    }
+
+    fun again() = send()
+
+    private fun send() {
+        val current = playback()
+        val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
+        val placed = current?.appearance?.placement(current.controlsShown)?.place(cues) ?: cues
+        output.onCues(CueGroup(placed, last.presentationTimeUs))
+    }
+
+    companion object {
+        val SAMPLE: Cue = Cue.Builder().setText("Assim fica a legenda").build()
     }
 }
 
@@ -178,6 +272,9 @@ fun titleView(context: Context, playback: TitlePlayback?) = PlayerView(context).
     useController = false
     if (playback?.plan != null) playback.style(this)
 }
+
+/** How a subtitle the server aligned shows (#2048): aligned, or with its own timing after Desfazer. */
+internal enum class SyncState { SYNCED, RAW }
 
 internal data class Track(val group: Tracks.Group, val index: Int) {
     val format get() = group.getTrackFormat(index)

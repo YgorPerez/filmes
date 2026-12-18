@@ -1,3 +1,5 @@
+import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
+
 /** The avatar menu's two areas (#1952), the same on the phone, the TV and
  * the web: Perfil is hers, Conta e aparelho is this device and its Casa. */
 export const SETTINGS = {
@@ -17,10 +19,18 @@ export type PlaybackPreferences = {
   preferredAudioLanguage: string
   fallbackAudioLanguage: string
   subtitleLanguage: string
+  subtitleFallbacks: readonly string[]
   autoplay: boolean
+  autoSkip: boolean
+  maxResolution: number
   subtitlesOnlyWhenAudioDiffers: boolean
   subtitleSize: string
   subtitleStyle: string
+  subtitleAutosync: boolean
+  subtitleEdge: string
+  subtitleBackground: number
+  subtitleFont: string
+  subtitlePosition: string
 }
 
 type Options = readonly (readonly [string, string])[]
@@ -41,22 +51,18 @@ export const LANGUAGES: Options = [
   ['ar', 'Árabe'],
 ]
 
-export const SUBTITLE_SIZES: Options = [
-  ['small', 'Pequena'],
-  ['medium', 'Média'],
-  ['large', 'Grande'],
+export const PREFERRED_AUDIO: Options = [
+  ['original', 'Áudio original'],
+  ...LANGUAGES,
 ]
 
-export const SUBTITLE_STYLES: Options = [
-  ['white', 'Branca'],
-  ['yellow', 'Amarela'],
-  ['cyan', 'Ciano'],
-  ['green', 'Verde'],
-]
+export const SUBTITLE_SIZES: Options = SIZE_OPTIONS
+
+export const SUBTITLE_STYLES: Options = COLOR_OPTIONS
 
 /** Each choice of Perfil: the field, its title and its options. */
 export const PLAYBACK_CHOICES = [
-  ['preferredAudioLanguage', 'Idioma de áudio preferido', LANGUAGES],
+  ['preferredAudioLanguage', 'Idioma de áudio preferido', PREFERRED_AUDIO],
   ['fallbackAudioLanguage', 'Idioma de áudio alternativo', LANGUAGES],
   ['subtitleLanguage', 'Idioma das legendas', LANGUAGES],
   ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],
@@ -78,6 +84,14 @@ export const optionLabel = (options: Options, value: string) =>
 /** The next option after `value`, for a remote that cycles through them. */
 export const nextOption = (options: Options, value: string) =>
   options[(options.findIndex(([v]) => v === value) + 1) % options.length][0]
+
+/** Auto follows the device. A profile or the current film can lower its limit. */
+export const PLAYBACK_QUALITIES = [
+  { value: '0', label: 'Auto' },
+  { value: '2160', label: 'Até 4K' },
+  { value: '1080', label: 'Até 1080p' },
+  { value: '720', label: 'Até 720p' },
+] as const
 
 /** The highest resolution this device asks for. Each device keeps its own:
  * Android in its preferences, the web in the browser. */

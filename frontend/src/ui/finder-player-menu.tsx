@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Icon } from './ds/icons'
+import { Choices, PanelFrame, type PanelGroup } from './finder-player-panel'
+
+// Opções (#2043, map #2041): a menu of rows in the player's side panel. Each row says what is chosen now and opens its own
+// submenu, with the way back to the menu; a row may also be a control that acts at once (Janela flutuante, Transmitir) or
+// a link out of the player. A later ticket adds its row (Qualidade, Aparência da legenda, Você › Reprodução) to the list
+// the skin hands over, without touching this file.
+
+export type MenuRow = {
+  /** Unique in the menu: names the row and the submenu it opens. */
+  label: string
+  /** What is chosen now, at the row's right. */
+  value?: string
+  icon?: ReactNode
+} & (
+  | {
+      /** Opens the group's choices, one radio each. */
+      list: PanelGroup
+    }
+  | {
+      /** Opens a submenu of its own, under the row's label. */
+      page: ReactNode
+    }
+  | {
+      /** A row the caller draws, which acts at once (a Video.js button, a
+       * link): it gets the row's class and body. */
+      render: (row: { className: string; children: ReactNode }) => ReactNode
+    }
+)
+
+const rowClass =
+  'flex min-h-11 w-full shrink-0 items-center gap-3 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg data-disabled:opacity-40 data-hidden:hidden [&_svg]:shrink-0'
+
+function RowBody({ row, opens }: { row: MenuRow; opens: boolean }) {
+  return (
+    <>
+      {row.icon && (
+        <span className="grid size-6 place-items-center [&_svg]:size-5">
+          {row.icon}
+        </span>
+      )}
+      <span className="flex-1">{row.label}</span>
+      {row.value && (
+        <span className="min-w-0 truncate text-fg-2">{row.value}</span>
+      )}
+      {opens && <Icon name="back" size={18} className="rotate-180 text-fg-2" />}
+    </>
+  )
+}
+
+function Row({ row, open }: { row: MenuRow; open: () => void }) {
+  if ('render' in row)
+    return row.render({
+      className: rowClass,
+      children: <RowBody row={row} opens={false} />,
+    })
+  return (
+    <button
+      type="button"
+      data-menu-row={row.label}
+      onClick={open}
+      className={rowClass}
+    >
+      <RowBody row={row} opens />
+    </button>
+  )
+}
+
+const visible = (element: HTMLElement) => element.getClientRects().length > 0
+
+/** The arrows as a remote's D-pad: up and down along the menu, right into a
+ * row's submenu, left back out of it. Handled here, before the player's
+ * hotkeys (which seek and change the volume on the arrows) see them. */
+function menuKeys(
+  dialog: HTMLDialogElement,
+  view: () => string | undefined,
+  back: () => void,
+) {
+  const listener = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement
+    if (view() !== undefined) {
+      if (event.key !== 'ArrowLeft' && event.key !== 'Backspace') return
+      event.preventDefault()
+      back()
+      return
+    }
+    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+    if (event.key === 'ArrowRight' && target.dataset.menuRow) {
+      event.preventDefault()
+      target.click()
+    } else if (step) {
+      const items = [
+        ...dialog.querySelectorAll<HTMLElement>('button,a[href]'),
+      ].filter(visible)
+      event.preventDefault()
+      items[items.indexOf(target) + step]?.focus()
+    }
+  }
+  dialog.addEventListener('keydown', listener)
+  return () => dialog.removeEventListener('keydown', listener)
+}
+
+/** Where focus lands when the view changes: the chosen item of a submenu,
+ * or, back in the menu, the row that opened it. */
+function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
+  const body = dialog.querySelector('[data-menu-body]')
+  const target = opened
+    ? (body?.querySelector<HTMLElement>('input:checked') ??
+      body?.querySelector<HTMLElement>('button,a[href],input'))
+    : null
+  if (!target) return
+  // In the middle of the panel, clear of its sticky head: the browser would
+  // scroll it to the top edge, under the head, and scroll the page too.
+  target.focus({ preventScroll: true })
+  const offset =
+    target.getBoundingClientRect().top - dialog.getBoundingClientRect().top
+  dialog.scrollTop += offset - dialog.clientHeight / 2
+}
+
+/** Opções: the menu, or the submenu of one of its rows. */
+export function PlayerMenu({
+  title,
+  rows,
+  busy = false,
+  onClose,
+}: {
+  title: string
+  rows: readonly MenuRow[]
+  /** A source is loading: the lists wait for it. */
+  busy?: boolean
+  onClose: () => void
+}) {
+  const [opened, setOpened] = useState<string>()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const view = useRef(opened)
+  const left = useRef<string>(undefined)
+  const back = useCallback(() => {
+    left.current = view.current
+    setOpened(undefined)
+  }, [])
+  useEffect(() => {
+    view.current = opened
+  }, [opened])
+  useEffect(() => {
+    const element = dialog.current
+    if (element) return menuKeys(element, () => view.current, back)
+  }, [back])
+  useEffect(() => {
+    const element = dialog.current
+    if (!element) return
+    if (opened) focusView(element, opened)
+    else if (left.current)
+      element
+        .querySelector<HTMLElement>(
+          `[data-menu-row="${CSS.escape(left.current)}"]`,
+        )
+        ?.focus()
+  }, [opened])
+  const row = rows.find((r) => r.label === opened)
+  return (
+    <PanelFrame
+      title={row?.label ?? title}
+      frame={dialog}
+      onClose={onClose}
+      onBack={row && back}
+    >
+      <div data-menu-body className="flex flex-col gap-1">
+        {!row &&
+          rows.map((r) => (
+            <Row key={r.label} row={r} open={() => setOpened(r.label)} />
+          ))}
+        {row && 'list' in row && (
+          <Choices group={row.list} disabled={busy} legend={false} />
+        )}
+        {row && 'page' in row && row.page}
+      </div>
+    </PanelFrame>
+  )
+}

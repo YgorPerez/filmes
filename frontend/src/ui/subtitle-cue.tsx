@@ -1,0 +1,162 @@
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  cueData,
+  type SubtitleAppearance,
+} from '@filmes/finder/subtitle-appearance'
+import './subtitle-cue.css'
+
+// The subtitle as the Finder draws it on the web (#2045, map #2041): the player hides the browser's own cue and draws the
+// lines of the track that shows here, with the Aparência da legenda of the profile (`subtitle-cue.css`, `[data-cue]`), so every
+// option changes the cue at once and the cue moves up out of the way of the controls. The preview in Reprodução draws
+// the same line over a still.
+
+/** The room the player's controls take now, in px: the cue stays clear of
+ * them (none while they are hidden), and of a side panel at the right. When
+ * they cover the picture's middle (a phone's play and jumps), the line
+ * waits for them to fade. */
+export type CueRoom = {
+  bottom: number
+  top: number
+  right?: number
+  covered?: boolean
+}
+
+const NO_ROOM: CueRoom = { bottom: 0, top: 0 }
+
+export const SAMPLE_CUE = 'Assim fica a legenda.'
+
+/** Where the lines sit: near the bottom, a little higher or at the top,
+ * and never under the controls. */
+function placement(position: string, room: CueRoom): CSSProperties {
+  const gap = 8
+  if (position === 'top') return { top: `max(6%, ${room.top + gap}px)` }
+  const base = position === 'higher' ? '22%' : '6%'
+  return { bottom: `max(${base}, ${room.bottom + gap}px)` }
+}
+
+/** The lines of a cue, in the Aparência da legenda, over a picture. */
+export function CueArea({
+  appearance,
+  room = NO_ROOM,
+  children,
+}: {
+  appearance: SubtitleAppearance
+  room?: CueRoom
+  children: ReactNode
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      data-cue-area
+      style={{
+        ...placement(appearance.subtitlePosition, room),
+        paddingInline: '5%',
+        right: room.right || undefined,
+        visibility: room.covered ? 'hidden' : undefined,
+      }}
+      className="pointer-events-none absolute inset-x-0 z-[11] flex flex-col items-center gap-1 text-center transition-[top,bottom] duration-200"
+    >
+      {children}
+    </div>
+  )
+}
+
+/** The look as the span's data attributes and its CSS variables. */
+function cueAttributes(appearance: SubtitleAppearance) {
+  const { style, ...data } = cueData(appearance)
+  return { ...data, style: style as CSSProperties }
+}
+
+/** One line, styled by the appearance; a cue keeps its italics and the
+ * rest of its markup (`getCueAsHTML`). */
+export function CueLine({
+  appearance,
+  cue,
+  children,
+}: {
+  appearance: SubtitleAppearance
+  cue?: VTTCue
+  children?: ReactNode
+}) {
+  return (
+    <span
+      data-cue
+      {...cueAttributes(appearance)}
+      ref={(element) => {
+        if (element && cue) element.replaceChildren(cue.getCueAsHTML())
+      }}
+    >
+      {cue ? null : children}
+    </span>
+  )
+}
+
+const shownTrack = (video: HTMLVideoElement) =>
+  Array.from(video.textTracks).find(
+    (track) =>
+      track.mode === 'showing' &&
+      (track.kind === 'subtitles' || track.kind === 'captions'),
+  )
+
+/** Follows the cues on screen of the subtitle track that shows, whichever
+ * it is; returns the cleanup. */
+function watchCues(video: HTMLVideoElement, setCues: (cues: VTTCue[]) => void) {
+  const tracks = video.textTracks
+  let current: TextTrack | undefined
+  const read = () => setCues(Array.from(current?.activeCues ?? []) as VTTCue[])
+  const pick = () => {
+    const shown = shownTrack(video)
+    if (shown !== current) {
+      current?.removeEventListener('cuechange', read)
+      current = shown
+      current?.addEventListener('cuechange', read)
+    }
+    read()
+  }
+  const events = ['change', 'addtrack', 'removetrack']
+  for (const name of events) tracks.addEventListener(name, pick)
+  pick()
+  return () => {
+    for (const name of events) tracks.removeEventListener(name, pick)
+    current?.removeEventListener('cuechange', read)
+  }
+}
+
+/** The cues on screen now of the subtitle track that shows. */
+function useActiveCues(video: HTMLVideoElement | null) {
+  const [cues, setCues] = useState<VTTCue[]>([])
+  useEffect(() => (video ? watchCues(video, setCues) : undefined), [video])
+  return cues
+}
+
+/** The cues of a plain subtitle over the picture; while the appearance is
+ * being chosen and no line shows, a sample stands in for one. */
+export function SubtitleCues({
+  video,
+  appearance,
+  room,
+  sample,
+}: {
+  video: HTMLVideoElement | null
+  appearance: SubtitleAppearance
+  room: CueRoom
+  sample: boolean
+}) {
+  const cues = useActiveCues(video)
+  if (!cues.length && !sample) return null
+  return (
+    <CueArea appearance={appearance} room={room}>
+      {cues.length ? (
+        cues.map((cue) => (
+          <CueLine
+            key={`${cue.startTime}-${cue.endTime}-${cue.text}`}
+            appearance={appearance}
+            cue={cue}
+          />
+        ))
+      ) : (
+        <CueLine appearance={appearance}>{SAMPLE_CUE}</CueLine>
+      )}
+    </CueArea>
+  )
+}

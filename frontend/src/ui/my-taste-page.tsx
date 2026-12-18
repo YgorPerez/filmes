@@ -27,7 +27,6 @@ import type { MyTasteSearch } from '#/content/owner'
 import { PersonScreen } from './people'
 import { ProgramList } from './household'
 import { choiceSettingsSubmit } from '#/content/people-mutations'
-import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import type { Bonus, ChoiceSettingsJson, ChoiceValues } from '@filmes/engine'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './account-labels'
 import { formatNumber } from './ds/nota'
@@ -252,6 +251,21 @@ type ChoiceSettingsScreenProps = {
   refusal?: ChoiceRefusal
 }
 
+/** Whose screen it is, its title and where Voltar leads. */
+function choiceHead(
+  settings: ChoiceSettingsScreenProps['settings'],
+  other: ChoiceSettingsScreenProps['other'],
+) {
+  const person = other === true ? settings?.person : undefined
+  const back =
+    person === undefined
+      ? YOU_BACK
+      : { href: personPath(person, false), label: settings?.name ?? person }
+  const title =
+    person === undefined ? CHOICE.title : CHOICE.titleOf(settings?.name ?? '')
+  return { person, back, title }
+}
+
 /** The screen: what she changed, the three sections in one form, and
  * "Voltar ao padrão" when something is off the default. */
 export function ChoiceSettingsScreen({
@@ -260,13 +274,7 @@ export function ChoiceSettingsScreen({
   done,
   refusal,
 }: ChoiceSettingsScreenProps) {
-  const person = other === true ? settings?.person : undefined
-  const back =
-    person === undefined
-      ? YOU_BACK
-      : { href: personPath(person, false), label: settings?.name ?? person }
-  const title =
-    person === undefined ? CHOICE.title : CHOICE.titleOf(settings?.name ?? '')
+  const { person, back, title } = choiceHead(settings, other)
   if (settings === null)
     return (
       <Screen title={title} lead={CHOICE.lead} back={back}>
@@ -321,14 +329,7 @@ function ChoiceSettingsLink() {
   // A menu row with its chevron, as Você's (#1456): it leads to a page.
   return (
     <LinkList
-      items={[
-        { href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead },
-        {
-          href: AUDIO_PROFILE_PATH,
-          label: 'Áudio e legendas',
-          hint: 'Idiomas, tamanho e cor das legendas no Finder TV.',
-        },
-      ]}
+      items={[{ href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead }]}
     />
   )
 }

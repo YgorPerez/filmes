@@ -182,7 +182,7 @@ The same viewing retains the TV's chooser, group and controller approvals. Pause
 
 ## Next episode (#1861)
 
-The designated chooser's playback profile supplies `autoplay`, enabled by default. A personal Conta or keeper changes it under Meu gosto → Áudio e legendas. The device retains the last setting per profile for local playback, separate from PIN proofs. Offline advancement checks the unlocked library again before opening the file.
+The designated chooser's playback profile supplies `autoplay`, enabled by default. A personal Conta changes it under Você → Reprodução, or a keeper opens Reprodução from the Pessoa’s page (#2044). The device retains the last setting per profile for local playback, separate from PIN proofs. Offline advancement checks the unlocked library again before opening the file.
 
 With `successor: true`, an episode resolution includes `nextEpisode` only for an unambiguous later episode with an authorized source in this Casa. The field carries catalog metadata. Starting that episode still requires a fresh resolution and position read. Completion at the watch threshold only updates history. Actual playback end offers ten seconds to cancel, or just a manual action when disabled.
 

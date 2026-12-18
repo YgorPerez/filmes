@@ -1,17 +1,38 @@
-import { useId, type ReactNode } from 'react'
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { SpinnerIcon } from '@videojs/react/icons'
-import { InlineIcon } from './ds/icons'
+import type { ClassIndRating } from '@filmes/engine'
+import { Icon, InlineIcon } from './ds/icons'
+import { ratingText } from './ds/nota'
+import { AgeRating } from './film-details'
+import { EvidenceText } from './ds/film-header'
 import './finder-player.css'
 
 // The player's side panel (#1939, map #1932): what a button of the bottom row opens (#1972), in one column at the right
-// of the picture, as on the Android player: audio and subtitles, the details, or the options (source and speed). It sits inside the player's container, so it stays on screen in fullscreen. It only draws:
-// the skin hands it the choices and what each one does.
+// of the picture, as on the Android player: audio and subtitles, the details or the speed; Opções is a menu of submenus in
+// the same frame (finder-player-menu.tsx, #2043). It sits inside the player's container, so it stays on screen in
+// fullscreen. It only draws: the skin hands it the choices and what each one does. On a phone in portrait (#2051) the
+// picture is a strip across the page, too short for a column: there the frame is a sheet from the picture's foot to the
+// screen's, over the page and its tabs, so the film stays in view above it; in landscape and fullscreen it is the side
+// panel again.
 
 export type PanelChoice = {
   value: string
   label: string
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
+  /** The heading it sits under, such as a subtitle's language (#2047). */
+  section?: string
+  /** Its section is under "Outros idiomas", closed until opened. */
+  folded?: boolean
 }
 
 export type PanelGroup = {
@@ -23,41 +44,277 @@ export type PanelGroup = {
   choose: (value: string) => void
 }
 
-function Group({ group, disabled }: { group: PanelGroup; disabled: boolean }) {
-  const name = useId()
+function ChoiceRow({
+  choice,
+  name,
+  group,
+}: {
+  choice: PanelChoice
+  name: string
+  group: PanelGroup
+}) {
   return (
-    <fieldset className="flex flex-col gap-1" disabled={disabled}>
-      <legend className="mb-2 text-title-s">{group.label}</legend>
-      {group.choices.length ? (
-        group.choices.map((choice) => (
-          <label
-            key={choice.value}
-            className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg"
-          >
-            <input
-              type="radio"
-              name={name}
-              value={choice.value}
-              checked={choice.value === group.value}
-              onChange={() => group.choose(choice.value)}
-              className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
-            />
-            <InlineIcon
-              name="check"
-              className="size-[18px] opacity-0 peer-checked:opacity-100"
-            />
-            <span className="flex flex-col">
-              {choice.label}
-              {choice.note && (
-                <span className="text-caption text-fg-2">{choice.note}</span>
-              )}
-            </span>
-          </label>
-        ))
-      ) : (
+    <label className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-2 text-body-m hover:bg-lifted has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-fg">
+      <input
+        type="radio"
+        name={name}
+        value={choice.value}
+        checked={choice.value === group.value}
+        onChange={() => group.choose(choice.value)}
+        className="peer absolute inset-0 size-full cursor-pointer appearance-none opacity-0"
+      />
+      <InlineIcon
+        name="check"
+        className="size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
+      />
+      <span className="flex min-w-0 flex-col">
+        {choice.label}
+        {choice.note && (
+          <span className="text-caption break-words text-fg-2">
+            {choice.note}
+          </span>
+        )}
+      </span>
+    </label>
+  )
+}
+
+/** The choices in order, each section under its heading. */
+function Rows({
+  choices,
+  name,
+  group,
+}: {
+  choices: readonly PanelChoice[]
+  name: string
+  group: PanelGroup
+}) {
+  return choices.map((choice, index) => (
+    <div key={choice.value} className="contents">
+      {choice.section && choice.section !== choices[index - 1]?.section && (
+        <p className="mt-3 px-2 text-caption text-fg-2">{choice.section}</p>
+      )}
+      <ChoiceRow choice={choice} name={name} group={group} />
+    </div>
+  ))
+}
+
+/** A group's choices, one radio each; the legend names them unless the
+ * panel's heading already does. Folded sections go under "Outros idiomas",
+ * open when the choice in use is there. */
+export function Choices({
+  group,
+  disabled = false,
+  legend = true,
+}: {
+  group: PanelGroup
+  disabled?: boolean
+  legend?: boolean
+}) {
+  const name = useId()
+  const open = group.choices.filter((choice) => !choice.folded)
+  const folded = group.choices.filter((choice) => choice.folded)
+  return (
+    <fieldset
+      className="flex flex-col gap-1"
+      disabled={disabled}
+      aria-label={legend ? undefined : group.label}
+    >
+      {legend && <legend className="mb-2 text-title-s">{group.label}</legend>}
+      {!group.choices.length && (
         <p className="text-body-m text-fg-2">{group.empty}</p>
       )}
+      <Rows choices={open} name={name} group={group} />
+      {folded.length > 0 && (
+        <details
+          open={folded.some((choice) => choice.value === group.value)}
+          className="group flex flex-col gap-1"
+        >
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-sm px-2 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg">
+            Outros idiomas
+            <InlineIcon
+              name="chevron"
+              className="size-5 transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <Rows choices={folded} name={name} group={group} />
+        </details>
+      )}
     </fieldset>
+  )
+}
+
+const round =
+  'grid size-11 shrink-0 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+
+/** A phone held upright (the app's phone width, under 900px). */
+const PORTRAIT = '(orientation: portrait) and (max-width: 899px)'
+
+function watchSheet(change: () => void) {
+  const query = matchMedia(PORTRAIT)
+  query.addEventListener('change', change)
+  document.addEventListener('fullscreenchange', change)
+  return () => {
+    query.removeEventListener('change', change)
+    document.removeEventListener('fullscreenchange', change)
+  }
+}
+
+/** True on a phone held upright, out of fullscreen: the panel is a sheet. */
+function useSheet() {
+  return useSyncExternalStore(
+    watchSheet,
+    () => matchMedia(PORTRAIT).matches && !document.fullscreenElement,
+    () => false,
+  )
+}
+
+/** The sheet's top: the picture's foot, brought into the upper half of the
+ * screen as the sheet opens, and followed as the page scrolls; never lower
+ * than 60% of the screen, so a short page still leaves the sheet room. */
+function useSheetTop(sheet: boolean) {
+  const anchor = useRef<HTMLSpanElement>(null)
+  const [top, setTop] = useState(0)
+  useLayoutEffect(() => {
+    const picture = anchor.current?.parentElement
+    if (!sheet || !picture) return
+    const { top, bottom } = picture.getBoundingClientRect()
+    if (top < 0 || bottom > innerHeight / 2)
+      picture.scrollIntoView({ block: 'start' })
+    const place = () =>
+      setTop(
+        Math.min(
+          Math.max(picture.getBoundingClientRect().bottom, 0),
+          innerHeight * 0.6,
+        ),
+      )
+    place()
+    addEventListener('scroll', place, { passive: true })
+    addEventListener('resize', place)
+    return () => {
+      removeEventListener('scroll', place)
+      removeEventListener('resize', place)
+    }
+  }, [sheet])
+  return { anchor, top }
+}
+
+const SIDE =
+  'absolute inset-y-0 right-0 left-auto z-20 h-full max-w-80 border-l'
+
+/** Fechar takes the focus as the panel opens; a menu then moves it to its
+ * row. One function, so React calls it only as the button arrives. */
+const focusOnOpen = (button: HTMLButtonElement | null) =>
+  button?.focus({ preventScroll: true })
+
+const HEAD = {
+  position: 'sticky',
+  top: '-1rem',
+  zIndex: 1,
+  margin: '-1rem -1rem 0',
+  padding: '1rem 1rem 0.5rem',
+} as const
+
+/** The frame's top: the way back from a submenu, the heading and Fechar. */
+function FrameHead({
+  heading,
+  title,
+  onClose,
+  onBack,
+}: {
+  heading: string
+  title: string
+  onClose: () => void
+  onBack?: () => void
+}) {
+  return (
+    // Stays on top while a long list scrolls, so the way back and Fechar
+    // never leave (a phone held sideways shows three rows). Inline: a
+    // `sticky` utility here would beat the app's own variants of it.
+    <div style={HEAD} className="flex items-center gap-1 bg-raised">
+      {onBack && (
+        <button
+          type="button"
+          aria-label="Voltar ao menu"
+          onClick={onBack}
+          className={round + ' -ml-2'}
+        >
+          <Icon name="back" size={20} />
+        </button>
+      )}
+      <h2
+        id={heading}
+        className={'flex-1 ' + (onBack ? 'text-title-s' : 'text-title-m')}
+      >
+        {title}
+      </h2>
+      <button
+        type="button"
+        ref={focusOnOpen}
+        aria-label="Fechar"
+        onClick={onClose}
+        className={round}
+      >
+        <InlineIcon name="close" className="size-5" />
+      </button>
+    </div>
+  )
+}
+
+/** The side panel's frame: a dialog at the right of the picture with its
+ * heading, the way back when it shows a submenu (`onBack`), and Fechar. */
+export function PanelFrame({
+  title,
+  onClose,
+  onBack,
+  frame,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  onBack?: () => void
+  /** The dialog element, for a caller that moves focus inside it. */
+  frame?: Ref<HTMLDialogElement>
+  children: ReactNode
+}) {
+  const heading = useId()
+  const sheet = useSheet()
+  const { anchor, top } = useSheetTop(sheet)
+  const dialog = (
+    <dialog
+      open
+      ref={frame}
+      aria-labelledby={heading}
+      data-theme={sheet ? 'dark' : undefined}
+      style={sheet ? { top } : undefined}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        onClose()
+      }}
+      className={
+        'm-0 flex max-h-none w-full flex-col gap-6 overflow-y-auto border-line bg-raised p-4 text-fg ' +
+        // Out of the player, the sheet brings its colours and font along
+        // (finder-player.css).
+        (sheet ? 'finder-player-sheet' : SIDE)
+      }
+    >
+      <FrameHead
+        heading={heading}
+        title={title}
+        onClose={onClose}
+        onBack={onBack}
+      />
+      {children}
+    </dialog>
+  )
+  if (!sheet) return dialog
+  return (
+    <>
+      {/* Where the panel would be: its parent is the picture. */}
+      <span ref={anchor} hidden />
+      {createPortal(dialog, document.body)}
+    </>
   )
 }
 
@@ -75,85 +332,232 @@ export function PlayerPanel({
   onClose: () => void
   footer?: ReactNode
 }) {
-  const heading = useId()
   return (
-    <dialog
-      open
-      aria-labelledby={heading}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
-        event.stopPropagation()
-        onClose()
-      }}
-      className="absolute inset-y-0 right-0 left-auto z-20 m-0 flex h-full max-h-none w-full max-w-80 flex-col gap-6 overflow-y-auto border-l border-line bg-raised p-4 text-fg"
-    >
-      <div className="flex items-center justify-between">
-        <h2 id={heading} className="text-title-m">
-          {title}
-        </h2>
-        <button
-          type="button"
-          autoFocus
-          aria-label="Fechar"
-          onClick={onClose}
-          className="grid size-11 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg"
-        >
-          <InlineIcon name="close" className="size-5" />
-        </button>
-      </div>
+    <PanelFrame title={title} onClose={onClose}>
       {groups.map((group) => (
-        <Group key={group.label} group={group} disabled={busy} />
+        <Choices
+          key={group.label}
+          group={group}
+          disabled={busy}
+          // One group under a heading of its name needs no legend.
+          legend={groups.length > 1 || group.label !== title}
+        />
       ))}
       {footer}
-    </dialog>
+    </PanelFrame>
   )
 }
 
-/** What the paused picture says, as Android's pause screen: what is playing,
- * the episode and the synopsis, over a dimmed frame. */
+/** What the paused picture says once it has sat still about 5 s (#2050),
+ * as a streaming service's: on a gradient from the left that leaves the
+ * frame in sight, what is playing, its facts, the Nota, the synopsis and who
+ * made it. */
 export function PauseScreen({
   title,
   episode,
+  facts = [],
+  ageRating,
+  genres = [],
+  score,
   synopsis,
+  directors = [],
+  cast = [],
+  evidence,
 }: {
   title: string
   episode?: string
+  /** Year and duration. */
+  facts?: readonly (string | number | null | undefined)[]
+  ageRating?: ClassIndRating | null
+  genres?: readonly string[]
+  /** Her Nota, else her Nota prevista. */
+  score?: { predicted: boolean; text: string } | null
   synopsis?: string | null
+  directors?: readonly { name: string }[]
+  cast?: readonly { name: string }[]
+  /** Her strongest Evidência for the film (#2052). */
+  evidence?: string | null
 }) {
+  const heading = useId()
+  const line = facts.filter(Boolean).join(' · ')
   return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-center bg-scrim p-6 text-fg @lg:p-12">
-      <div className="flex max-w-[36rem] flex-col gap-2">
-        <p className="text-caption text-fg-2">Você está assistindo</p>
-        <p className="text-title-l @lg:text-display">{title}</p>
+    <section
+      aria-labelledby={heading}
+      data-pause-screen
+      className="pointer-events-none absolute inset-y-0 left-0 z-10 flex w-full flex-col justify-center p-4 pr-16 text-fg transition-opacity duration-700 starting:opacity-0 @lg:w-2/3 @lg:p-12 @lg:pr-24"
+    >
+      <div className="flex max-w-[36rem] flex-col gap-1 @lg:gap-2">
+        <p id={heading} className="text-caption text-fg-2">
+          Você está assistindo
+        </p>
+        <p className="line-clamp-2 text-title-m font-stretch-condensed @lg:text-display">
+          {title}
+        </p>
         {episode && <p className="text-title-s">{episode}</p>}
-        {synopsis && (
-          <p className="line-clamp-4 text-body-m text-fg-2">{synopsis}</p>
+        {(line || ageRating) && (
+          <p className="flex items-center gap-2 text-body-m text-fg-2">
+            {line}
+            {ageRating && <AgeRating rating={ageRating} />}
+          </p>
         )}
+        {genres.length > 0 && (
+          <p className="text-body-m text-fg-2">{genres.join(', ')}</p>
+        )}
+        {score && <PauseScore {...score} />}
+        <PauseAbout
+          synopsis={synopsis}
+          evidence={evidence}
+          directors={directors}
+          cast={cast}
+        />
       </div>
-    </div>
+    </section>
   )
 }
 
-/** The film or episode, as the Detalhes panel tells it. */
+/** Her Nota, or the Nota prevista in the mark's ink (#2052). */
+function PauseScore({ predicted, text }: { predicted: boolean; text: string }) {
+  return (
+    <p className="text-body-m">
+      {predicted ? 'Nota prevista: ' : 'Sua nota: '}
+      <span className={'font-semibold' + (predicted ? ' text-mark-ink' : '')}>
+        {ratingText(text)}
+      </span>
+    </p>
+  )
+}
+
+const names = (people: readonly { name: string }[]) =>
+  people.map((p) => p.name).join(', ')
+
+/** The pause screen's synopsis, her strongest Evidência under it (#2052)
+ * and the credits; on a small frame, only the Evidência. */
+function PauseAbout({
+  synopsis,
+  evidence,
+  directors,
+  cast,
+}: {
+  synopsis?: string | null
+  evidence?: string | null
+  directors: readonly { name: string }[]
+  cast: readonly { name: string }[]
+}) {
+  return (
+    <>
+      {synopsis && (
+        <p className="mt-1 hidden text-body-m text-fg-2 @md:line-clamp-3">
+          {synopsis}
+        </p>
+      )}
+      {evidence && (
+        <p className="line-clamp-2 text-body-m">
+          <EvidenceText text={evidence} />
+        </p>
+      )}
+      {directors.length > 0 && (
+        <p className="hidden text-caption text-fg-2 @md:block">
+          Direção: <span className="text-fg">{names(directors)}</span>
+        </p>
+      )}
+      {cast.length > 0 && (
+        <p className="hidden text-caption text-fg-2 @md:block">
+          Elenco: <span className="text-fg">{names(cast.slice(0, 3))}</span>
+        </p>
+      )}
+    </>
+  )
+}
+
+/** The film or episode, as the Detalhes panel tells it (#2055): its facts,
+ * the ratings, the synopsis and who made it. */
 export function FilmFacts({
   title,
   episode,
   facts,
+  ageRating,
+  ratings = [],
   synopsis,
+  directors = [],
+  cast = [],
 }: {
   title: string
   episode?: string
   facts: readonly (string | number | null | undefined)[]
+  ageRating?: ClassIndRating | null
+  /** "Sua nota 8", "IMDb 7,9". */
+  /** Each rating; a Nota prevista in the app's light (DESIGN, Two Lights). */
+  ratings?: readonly { text: string; predicted?: boolean }[]
   synopsis?: string | null
+  directors?: readonly { name: string }[]
+  cast?: readonly { name: string }[]
 }) {
   const line = facts.filter(Boolean).join(' · ')
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-title-m">{title}</p>
+      <p className="text-title-m font-stretch-condensed">{title}</p>
       {episode && <p className="text-title-s">{episode}</p>}
-      {line && <p className="text-caption text-fg-2">{line}</p>}
+      {(line || ageRating) && (
+        <p className="flex items-center gap-2 text-caption text-fg-2">
+          {line}
+          {ageRating && <AgeRating rating={ageRating} />}
+        </p>
+      )}
+      {ratings.length > 0 && (
+        <p className="text-body-m">
+          {ratings.map(({ text, predicted }, i) => (
+            <span key={text} className={predicted ? 'text-mark-ink' : ''}>
+              {i > 0 && ' · '}
+              {text}
+            </span>
+          ))}
+        </p>
+      )}
       {synopsis && <p className="text-body-m text-fg-2">{synopsis}</p>}
+      {directors.length > 0 && (
+        <p className="text-caption text-fg-2">
+          Direção: <span className="text-fg">{names(directors)}</span>
+        </p>
+      )}
+      {cast.length > 0 && (
+        <p className="text-caption text-fg-2">
+          Elenco: <span className="text-fg">{names(cast.slice(0, 5))}</span>
+        </p>
+      )}
     </div>
+  )
+}
+
+/** One line of Em reprodução: what it is, then its notes. */
+export type PlayingFact = {
+  label: string
+  value: string
+  notes?: readonly (string | false | undefined)[]
+}
+
+/** What is playing (#2055): the source, the audio and the subtitle, as
+ * Opções and Áudio e legendas name them. */
+export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
+  const heading = useId()
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
+      <h3 id={heading} className="text-title-s">
+        Em reprodução
+      </h3>
+      <dl className="flex flex-col gap-3">
+        {facts.map(({ label, value, notes = [] }) => (
+          <div key={label} className="flex flex-col">
+            <dt className="text-caption text-fg-2">{label}</dt>
+            <dd className="text-body-m">{value}</dd>
+            {notes.filter(Boolean).map((note) => (
+              <dd key={note} className="text-caption wrap-anywhere text-fg-2">
+                {note}
+              </dd>
+            ))}
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
@@ -188,6 +592,50 @@ export function LoadingScreen({
         </p>
       </div>
     </div>
+  )
+}
+
+/** Sincronização automática (#2048), under the subtitles when the chosen one
+ * came aligned to the file: Desfazer puts back the timing it came with, and
+ * Sincronizar de novo aligns it again around what is playing now. The delay
+ * below still moves it on top. */
+export function SyncControls({
+  synced,
+  onUndo,
+  onAgain,
+}: {
+  /** False after Desfazer. */
+  synced: boolean
+  onUndo: () => void
+  onAgain: () => void
+}) {
+  const heading = useId()
+  const action =
+    'min-h-11 rounded-full border border-line px-3 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
+      <h3 id={heading} className="text-title-s">
+        Sincronização
+      </h3>
+      <p role="status" className="text-body-m">
+        {synced
+          ? 'Sincronizada automaticamente'
+          : 'No tempo original da legenda'}
+      </p>
+      <div className="flex gap-2">
+        {synced && (
+          <button type="button" className={action} onClick={onUndo}>
+            Desfazer
+          </button>
+        )}
+        <button type="button" className={action} onClick={onAgain}>
+          Sincronizar de novo
+        </button>
+      </div>
+      <p className="text-caption text-fg-2">
+        Sincronizar de novo acerta a legenda pelo trecho que está passando.
+      </p>
+    </section>
   )
 }
 
@@ -240,8 +688,8 @@ export function DelayStepper({
         </button>
       </div>
       <p className="text-caption text-fg-2">
-        Para mais tarde, +; para antes, −. Vale para este arquivo em todos os
-        aparelhos.
+        Legenda depois da fala? Toque −. Antes da fala? Toque +. Vale para este
+        arquivo em todos os aparelhos.
       </p>
     </section>
   )

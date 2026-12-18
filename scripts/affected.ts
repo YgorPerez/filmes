@@ -106,7 +106,7 @@ const ALL_E2E = [
 export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/account-delet|excluir-conta/, ['account-delete.e2e.ts']],
   [/arrivals|chegou/, ['arrivals.e2e.ts']],
-  [/audio-profile|meu-gosto\/audio/, ['audio-profile.e2e.ts']],
+  [/audio-profile|reproducao|meu-gosto\/audio/, ['audio-profile.e2e.ts']],
   [/billboard|cartaz/, ['billboard.e2e.ts']],
   [/catalog/, ['catalog-search.e2e.ts']],
   [/child|crianca|age-rating|classificacao/, ['child-age.e2e.ts']],
@@ -118,6 +118,11 @@ export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
   [/export/, ['export.e2e.ts']],
   [/feedback|contar|tonight/, ['feedback.e2e.ts']],
   [/film-watch|playback|film-view|film-page|household/, ['playback.e2e.ts']],
+  [/subtitle|legenda|finder-player|web-player/, ['subtitle-sync.e2e.ts']],
+  [
+    /subtitle-appearance|subtitle-cue|finder-player|film-watch|audio-profile|reproducao/,
+    ['subtitle-appearance.e2e.ts'],
+  ],
   [/film-page|film-details|film-view|film-actions|filme/, ['film-page.e2e.ts']],
   [/follow|feed|seguindo|seguidores/, ['follow-feed.e2e.ts']],
   [/gallery|galeria|shelves|prateleira|explore|explorar/, ['gallery.e2e.ts']],
