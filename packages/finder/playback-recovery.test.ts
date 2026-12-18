@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   AUTOMATIC_SOURCES,
+  httpFailure,
   POSITION_FAILURE,
   RECOVERY_LABELS,
   resolverRecovery,
@@ -14,6 +15,7 @@ import {
 // says must be the same on both. UPDATE_GOLDEN=1 writes the file again.
 type Case = {
   error?: string
+  status?: number
   episode?: boolean
   from?: number
   tried?: number
@@ -34,8 +36,19 @@ const CASES: Case[] = [
   { error: 'provider_denied' },
   { error: 'invalid_key' },
   { error: 'age_rating' },
-  { error: 'something_new' },
+  { error: 'something_new', status: 500 },
   { episode: true },
+  { error: 'addon_throttled', status: 502 },
+  { error: 'unauthorized', status: 401 },
+  { error: 'locked', status: 403 },
+  { error: 'busy', status: 429 },
+  { error: 'unavailable', status: 503 },
+  { error: 'invalid_request', status: 400 },
+  { error: 'gateway_error', status: 502 },
+  { error: 'http_error', status: 405 },
+  { error: 'network_timeout' },
+  { error: 'network_offline' },
+  { error: 'network_error' },
 ]
 
 const golden = new URL('./playback-recovery-golden.json', import.meta.url)
@@ -50,6 +63,10 @@ function current() {
     switched: [0, 1, 2, 3].map((n) => ({
       skipped: n,
       note: switchedNote(n) ?? null,
+    })),
+    http: [400, 404, 499, 500, 502, 504].map((status) => ({
+      status,
+      code: httpFailure(status),
     })),
     cases: CASES.map(({ error, ...context }) => ({
       error: error ?? null,
@@ -93,4 +110,21 @@ void test('A profile mismatch offers playback settings before another attempt', 
     'sources',
   ])
   assert.deepEqual(resolverRecovery('age_rating').actions, [])
+})
+
+void test('A throttled addon says so, offers another try and shows the code and status', () => {
+  assert.deepEqual(resolverRecovery('addon_throttled', { status: 502 }), {
+    kind: 'provider',
+    message:
+      'As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.',
+    actions: ['retry'],
+    details: 'Detalhes: addon_throttled · HTTP 502',
+  })
+})
+
+void test('A failure with no answer still names its cause in Detalhes', () => {
+  assert.equal(resolverRecovery(undefined).details, 'Detalhes: unknown')
+  assert.equal(resolverRecovery('network_timeout').kind, 'network')
+  assert.equal(httpFailure(502), 'gateway_error')
+  assert.equal(httpFailure(405), 'http_error')
 })

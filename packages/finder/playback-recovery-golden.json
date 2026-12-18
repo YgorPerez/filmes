@@ -31,26 +31,55 @@
       "note": "Trocamos de fonte: 3 fontes não abriram"
     }
   ],
+  "http": [
+    {
+      "status": 400,
+      "code": "http_error"
+    },
+    {
+      "status": 404,
+      "code": "http_error"
+    },
+    {
+      "status": 499,
+      "code": "http_error"
+    },
+    {
+      "status": 500,
+      "code": "gateway_error"
+    },
+    {
+      "status": 502,
+      "code": "gateway_error"
+    },
+    {
+      "status": 504,
+      "code": "gateway_error"
+    }
+  ],
   "cases": [
     {
       "error": "no_source",
       "kind": "none",
       "message": "Nenhuma fonte deste filme combina com o áudio, a qualidade e a reprodução do perfil.",
-      "actions": ["settings", "retry"]
+      "actions": ["settings", "retry"],
+      "details": "Detalhes: no_source"
     },
     {
       "error": "no_source",
       "episode": true,
       "kind": "none",
       "message": "Nenhuma fonte deste episódio combina com o áudio, a qualidade e a reprodução do perfil.",
-      "actions": ["settings", "retry"]
+      "actions": ["settings", "retry"],
+      "details": "Detalhes: no_source"
     },
     {
       "error": "no_source",
       "from": 2,
       "kind": "none",
       "message": "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.",
-      "actions": ["settings", "retry"]
+      "actions": ["settings", "retry"],
+      "details": "Detalhes: no_source"
     },
     {
       "error": "no_source",
@@ -58,14 +87,16 @@
       "others": true,
       "kind": "none",
       "message": "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.",
-      "actions": ["sources"]
+      "actions": ["sources"],
+      "details": "Detalhes: no_source"
     },
     {
       "error": "no_source",
       "tried": 1,
       "kind": "file",
       "message": "Tentamos 1 fonte deste filme e nenhuma abriu.",
-      "actions": ["retry"]
+      "actions": ["retry"],
+      "details": "Detalhes: no_source"
     },
     {
       "error": "no_source",
@@ -73,7 +104,8 @@
       "others": true,
       "kind": "file",
       "message": "Tentamos 3 fontes deste filme e nenhuma abriu.",
-      "actions": ["sources", "retry"]
+      "actions": ["sources", "retry"],
+      "details": "Detalhes: no_source"
     },
     {
       "error": "no_source",
@@ -81,64 +113,160 @@
       "episode": true,
       "kind": "file",
       "message": "Tentamos 2 fontes deste episódio e nenhuma abriu.",
-      "actions": ["retry"]
+      "actions": ["retry"],
+      "details": "Detalhes: no_source"
     },
     {
       "error": "preparing",
       "kind": "preparing",
       "message": "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.",
-      "actions": ["retry"]
+      "actions": ["retry"],
+      "details": "Detalhes: preparing"
     },
     {
       "error": "preparing",
       "others": true,
       "kind": "preparing",
       "message": "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.",
-      "actions": ["sources", "retry"]
+      "actions": ["sources", "retry"],
+      "details": "Detalhes: preparing"
     },
     {
       "error": "provider_unavailable",
       "others": true,
       "kind": "provider",
       "message": "O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.",
-      "actions": ["retry"]
+      "actions": ["retry"],
+      "details": "Detalhes: provider_unavailable"
     },
     {
       "error": "addon_unavailable",
       "kind": "provider",
       "message": "As fontes de torrent não responderam. Não tentamos de novo sozinhos: tente daqui a alguns minutos.",
-      "actions": ["retry"]
+      "actions": ["retry"],
+      "details": "Detalhes: addon_unavailable"
     },
     {
       "error": "provider_denied",
       "kind": "account",
       "message": "O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa.",
-      "actions": ["casa"]
+      "actions": ["casa"],
+      "details": "Detalhes: provider_denied"
     },
     {
       "error": "invalid_key",
       "kind": "account",
       "message": "A chave do Real-Debrid foi recusada. Atualize a chave na Casa.",
-      "actions": ["casa"]
+      "actions": ["casa"],
+      "details": "Detalhes: invalid_key"
     },
     {
       "error": "age_rating",
       "kind": "rules",
       "message": "Este título passa da classificação do perfil infantil.",
-      "actions": []
+      "actions": [],
+      "details": "Detalhes: age_rating"
     },
     {
       "error": "something_new",
+      "status": 500,
       "kind": "unknown",
       "message": "Não foi possível buscar a fonte deste filme.",
-      "actions": ["retry"]
+      "actions": ["retry"],
+      "details": "Detalhes: something_new · HTTP 500"
     },
     {
       "error": null,
       "episode": true,
       "kind": "unknown",
       "message": "Não foi possível buscar a fonte deste episódio.",
-      "actions": ["retry"]
+      "actions": ["retry"],
+      "details": "Detalhes: unknown"
+    },
+    {
+      "error": "addon_throttled",
+      "status": 502,
+      "kind": "provider",
+      "message": "As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.",
+      "actions": ["retry"],
+      "details": "Detalhes: addon_throttled · HTTP 502"
+    },
+    {
+      "error": "unauthorized",
+      "status": 401,
+      "kind": "session",
+      "message": "Este aparelho saiu da sua conta. Entre de novo para assistir.",
+      "actions": [],
+      "details": "Detalhes: unauthorized · HTTP 401"
+    },
+    {
+      "error": "locked",
+      "status": 403,
+      "kind": "profile",
+      "message": "Este perfil está bloqueado. Desbloqueie o perfil e tente novamente.",
+      "actions": ["retry"],
+      "details": "Detalhes: locked · HTTP 403"
+    },
+    {
+      "error": "busy",
+      "status": 429,
+      "kind": "server",
+      "message": "Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente.",
+      "actions": ["retry"],
+      "details": "Detalhes: busy · HTTP 429"
+    },
+    {
+      "error": "unavailable",
+      "status": 503,
+      "kind": "server",
+      "message": "O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos.",
+      "actions": ["retry"],
+      "details": "Detalhes: unavailable · HTTP 503"
+    },
+    {
+      "error": "invalid_request",
+      "status": 400,
+      "kind": "request",
+      "message": "O Finder recusou o pedido. Atualize o app ou a página e tente novamente.",
+      "actions": ["retry"],
+      "details": "Detalhes: invalid_request · HTTP 400"
+    },
+    {
+      "error": "gateway_error",
+      "status": 502,
+      "kind": "server",
+      "message": "O servidor do Finder está fora do ar. Tente de novo em alguns minutos.",
+      "actions": ["retry"],
+      "details": "Detalhes: gateway_error · HTTP 502"
+    },
+    {
+      "error": "http_error",
+      "status": 405,
+      "kind": "unknown",
+      "message": "Não foi possível buscar a fonte deste filme.",
+      "actions": ["retry"],
+      "details": "Detalhes: http_error · HTTP 405"
+    },
+    {
+      "error": "network_timeout",
+      "kind": "network",
+      "message": "O Finder demorou demais para responder. Confira a conexão e tente novamente.",
+      "actions": ["retry"],
+      "details": "Detalhes: network_timeout"
+    },
+    {
+      "error": "network_offline",
+      "kind": "network",
+      "message": "Sem conexão com a internet. Confira o Wi-Fi ou os dados móveis e tente novamente.",
+      "actions": ["retry"],
+      "details": "Detalhes: network_offline"
+    },
+    {
+      "error": "network_error",
+      "kind": "network",
+      "message": "A conexão com o Finder caiu. Tente novamente.",
+      "actions": ["retry"],
+      "details": "Detalhes: network_error"
     }
   ]
 }
