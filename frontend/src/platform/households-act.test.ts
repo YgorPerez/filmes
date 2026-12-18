@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { householdsFromEngine } from './households'
@@ -21,6 +21,13 @@ test('the Casa page forms reach the engine as the Dono, the DeepL key among them
     FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
   })
   onTestFinished(engine.dispose)
+  // DeepL's Free API takes the key (#2133).
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ character_count: 0, character_limit: 500000 }),
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
   const households = householdsFromEngine(engine)
   const act = async (action: Parameters<typeof households.act>[1]) =>
     (await households.act(casa, action, bruno)).exitCode
