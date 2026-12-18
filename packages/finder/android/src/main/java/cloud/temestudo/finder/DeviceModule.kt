@@ -153,6 +153,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 pages.clear("conta:")
                 promise.resolve("{}")
             }
+            "site" -> {
+                // The one-use link never crosses the bridge: the browser gets it here. Without one, the plain page,
+                // where she signs in with Google.
+                val path = input.getString("path")
+                openBrowser(account.siteLink(path) ?: "$ORIGIN$path")
+                promise.resolve("{}")
+            }
             "ler" -> {
                 val query = input.optJSONObject("query")
                     ?.let { q -> q.keys().asSequence().associateWith { q.getString(it) } }
@@ -184,6 +191,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
             else -> error("Unsupported personal request")
         }
+    }
+
+    private fun openBrowser(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        reactApplicationContext.startActivity(intent)
     }
 
     /** What she has seen (#2152): `ler` a kept page, `gravar` one, `esquecer` those under a prefix or a person's (#2170). */
@@ -254,6 +266,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     val resolution = body?.let { JSONObject(it).optInt("maxResolution") }
                     if (resolution != null) store.saveMaxResolution(resolution)
                     promise.resolve(JSONObject().put("maxResolution", store.quality().maxResolution).toString())
+                    return@execute
+                }
+                if (action == "site-qr") {
+                    // The TV (#2173): a QR of a page of the site, which the phone that reads it opens and signs in to.
+                    promise.resolve(siteQr(JSONObject(requireNotNull(body)).getString("path"), reactApplicationContext).toString())
                     return@execute
                 }
                 if (action == "ultimo") {

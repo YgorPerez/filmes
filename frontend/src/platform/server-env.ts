@@ -341,6 +341,11 @@ const migrations: readonly string[] = [
   // and connectors in Meu gosto: set by each token issued and, at most once
   // a minute, by each access token checked. A grant from before has none.
   `ALTER TABLE oauth_grants ADD COLUMN used_at INTEGER;`,
+  // The phone's one-use links to the site, signed in (#2173,
+  // `site-sign-in.ts`): the key's hash, her Conta and the page, for two
+  // minutes; opening one deletes it.
+  `CREATE TABLE site_links (token_hash TEXT PRIMARY KEY, account TEXT NOT NULL,
+    email TEXT NOT NULL, path TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;`,
 ]
 
 export const tokenHash = (token: string) =>
