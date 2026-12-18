@@ -403,6 +403,10 @@ O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não �
 O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist. Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
+**Barra de Explorar** [explore chrome, `ExploreChrome`]:
+O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos mais estão em Mais filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi.
+_Evitar_: toolbar, cabeçalho de filtros
+
 **Filtros de lista** [list filters, `ListFilters`, `list_filters`]:
 Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga (`sagas`), compositor (`composers`) e estúdio (`studios`)), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Na Recomendação são uma Restrição (#988).
 _Evitar_: filtro negativo, blacklist
@@ -531,7 +535,7 @@ O que a Capa de um filme ou de uma série diz em qualquer tela, no site, no celu
 _Evitar_: tile, card do app
 
 **Modelo da página** [view model]:
-O que uma página mostra, montado uma vez no servidor para quem olha e lido igual pela rota do site e pela API do app; cada tela o desenha do seu jeito (ADR 0017). O Cartão do título é o primeiro.
+O que uma página mostra, montado uma vez no servidor para quem olha e lido igual pela rota do site e pela API do app; cada tela o desenha do seu jeito (ADR 0017). O Cartão do título é o primeiro. No código, o de uma página leva o nome do termo dela com `View`: `SessionView` é o da Sessão, `FeedView` o do Feed, `ProfileView` o do Perfil.
 
 **Página do título** [title page, `TitlePage`]:
 O Modelo da página de um filme ou de uma série, além do cabeçalho: classificação, Onde assistir, Por que com a Nota prevista e "Como chegamos nisso", Amigos que viram, elenco e Ficha técnica, os filmes da série ou coleção como Cartões do título, Listas e Favoritos, prêmios e crítica, e as ações Quero ver e Nunca mais. O `/filme` e o `/serie` do site e o `titulo` do app a leem; no app, as ações vão por `acao`, como a Pessoa escolhida no perfil (#2153).

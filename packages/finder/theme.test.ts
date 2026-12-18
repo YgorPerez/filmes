@@ -125,6 +125,33 @@ await test('the shared text styles and choices are the site classes', () => {
   assert.doesNotMatch(read('page-skeleton.tsx'), /theme\./)
 })
 
+await test('a fixed layout of the personal screens is a class, not a style', () => {
+  // A style object whose every value is a literal has a class (ADR 0016); a style stays for runtime values.
+  const fixed = /(?:style|Style)=\{\{((?:[^{}]|\{[^{}]*\})*)\}\}/g
+  const literal = /^\s*\w+:\s*(-?[\d.]+|'[^']*')\s*$/
+  const files = [
+    'social-parts.tsx',
+    'personal-lists.tsx',
+    'tv-social.tsx',
+    'page-skeleton.tsx',
+    'title-sections.tsx',
+    'social-screens.tsx',
+    'session-screen.tsx',
+  ]
+  const found = files.flatMap((file) =>
+    [...read(file).matchAll(fixed)]
+      .filter(([, body]) =>
+        body!
+          .split(',')
+          .filter((part) => part.trim() !== '')
+          .every((part) => literal.test(part)),
+      )
+      .map(([object]) => `${file}: ${object}`),
+  )
+  assert.deepEqual(found, [])
+  assert.doesNotMatch(read('social-parts.tsx'), /cardStyle|theme\./)
+})
+
 await test('the playback chrome names only the fonts the APK carries', () => {
   // android/build.gradle copies the Archivo files under theme.ts's names.
   const carried = new Set(Object.values(theme.font))

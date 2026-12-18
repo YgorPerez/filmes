@@ -1117,11 +1117,11 @@ export interface People {
   keepers(person: string): Promise<Outcome<Keeper[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
   email(person: string): Promise<Outcome<string | null>>
-  /** Runs the action on the Pessoa as the logged-in Dono, who signs the commit; says what happened. */
+  /** Runs the action on the Pessoa as `owner`, who signs the commit; says what happened. */
   act(
     person: string,
     action: PersonAction,
-    owner: Owner,
+    owner: Acting,
   ): Promise<Outcome<PersonDone>>
   /** Creates a Pessoa as the logged-in Dono, who signs the commit; gives her slug. */
   create(input: NewPersonForm, owner: Owner): Promise<Outcome<string>>
@@ -1228,7 +1228,7 @@ function writeFact(
   run: Engine['run'],
   by: By,
   action: FactWrite,
-  owner: Owner,
+  owner: Acting,
 ): Promise<Outcome<PersonNotice>> {
   const added = (r: { new: boolean }) => newOrSame(r.new)
   switch (action.kind) {
@@ -1771,7 +1771,11 @@ async function personCreateAction(
 
 /** The logged-in Dono as the commit's author: the engine's `authorOf` of her file, which the login read with the engine's
  * own reader (the email in lower case). */
-export const ownerAuthor = (owner: Owner): Author => ({
+/** Who an action runs as: the Pessoa whose run it is, and her name and e-mail, which sign the commit. A logged-in Dono is
+ * one; so is a profile of a paired TV, acting in her own file. */
+export type Acting = Pick<Owner, 'person' | 'name' | 'email'>
+
+export const ownerAuthor = (owner: Acting): Author => ({
   name: owner.name,
   email: owner.email,
 })

@@ -10,7 +10,7 @@ import {
   Failed,
   Heading,
   backChoice,
-  cardStyle,
+  card,
   titled,
   useRead,
 } from './social-parts'
@@ -37,7 +37,7 @@ function ListCards({
   if (lists.length === 0)
     return <Text className={body}>Nenhuma Lista pública ainda.</Text>
   return (
-    <ScrollView horizontal contentContainerStyle={{ gap: 12 }}>
+    <ScrollView horizontal contentContainerClassName="gap-3">
       {lists.map((list, index) => (
         <Choice
           card
@@ -45,7 +45,7 @@ function ListCards({
           preferred={index === 0}
           onPress={() => open(list.id)}
         >
-          <View style={{ gap: 2, width: 220 }}>
+          <View className="gap-0.5 w-55">
             <Text className={label} numberOfLines={2}>
               {list.title}
             </Text>
@@ -118,16 +118,13 @@ function OpenList({
         <Text className={body}>Esta Lista ainda não tem filmes.</Text>
       )}
       {list.items.map((item, index) => (
-        <View
-          key={item.film}
-          style={{ ...cardStyle, flexDirection: 'row', gap: 12 }}
-        >
+        <View key={item.film} className={card}>
           <Cover
             film={item.film}
             title={item.title}
             poster={value.covers[item.film]}
           />
-          <View style={{ flex: 1, gap: 4 }}>
+          <View className="flex-1 gap-1">
             <Text className={label}>
               {list.ranked ? `${index + 1}. ` : ''}
               {titled(item)}

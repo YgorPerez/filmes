@@ -5,6 +5,7 @@
 // Each host lays out the header (poster, title, facts) from its own card,
 // and plays the title its own way.
 
+import { FEED_ITEM } from './feed-words.ts'
 import type { TitleCard } from './title-card.ts'
 
 /** Someone with a Perfil, as the social sections name her. */
@@ -326,8 +327,7 @@ export const TITLE_PAGE = {
     `dados: JustWatch · conferido em ${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''}`,
   friends: 'Amigos que viram',
   friendsAverage: (average: number) => `Média dos amigos: ${decimal(average)}`,
-  friendSaw: (name: string, rewatched: boolean) =>
-    `${name} ${rewatched ? 'reviu' : 'viu'}`,
+  friendSaw: FEED_ITEM.watched,
   spoiler: 'Tem spoiler',
   cast: 'Elenco',
   ficha: 'Ficha técnica',

@@ -43,9 +43,9 @@ export function Favorites({
   return (
     <>
       <Text className={label}>Favoritos</Text>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
+      <View className="flex-row gap-2">
         {favorites.map((favorite) => (
-          <View key={favorite.film} style={{ width: 72, gap: 2 }}>
+          <View key={favorite.film} className="w-18 gap-0.5">
             <Cover
               film={favorite.film}
               title={favorite.title}
@@ -79,7 +79,7 @@ export function ProfileHeader({
       side,
     })
   return (
-    <View style={{ gap: 6 }}>
+    <View className="gap-1.5">
       <Heading>{profile.name}</Heading>
       <Text className={body}>{memberSince(profile.memberSince)}</Text>
       {!profile.public && (
@@ -91,7 +91,7 @@ export function ProfileHeader({
         </Text>
       )}
       <Text className={body}>{counts.slice(0, 2).join(' · ')}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View className="flex-row flex-wrap gap-2">
         <Choice quiet onPress={() => follows('followers')}>
           <Text className={label}>{counts[2]}</Text>
         </Choice>
@@ -171,14 +171,14 @@ function ProfileActions({
     )
   }
   return (
-    <View style={{ gap: 8 }}>
+    <View className="gap-2">
       {words.state && <Text className={body}>{words.state}</Text>}
       {view.follow && (
         <Choice primary={!view.follow.following} onPress={() => void toggle()}>
           <Text className={label}>{words.action}</Text>
         </Choice>
       )}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View className="flex-row flex-wrap gap-2">
         <Choice quiet onPress={() => setFlagging(!flagging)}>
           <Text className={label}>Denunciar</Text>
         </Choice>
