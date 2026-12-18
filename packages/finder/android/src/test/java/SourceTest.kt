@@ -62,7 +62,7 @@ class SourceTest {
                 posts.add(action to body)
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (action == "resolver")
-                    """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
+                    intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
                     .code(200).message("OK").body(output.toResponseBody()).build()
@@ -538,13 +538,16 @@ class SourceTest {
     }
 
     private fun pickEpisode() {
-        openEpisode()
         val episodes = org.json.JSONArray("""[
             {"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true},
             {"episode":"tt9050714","season":2,"number":2,"title":"Verão","code":"T2E2","label":"T2E2 · Verão","current":false}
         ]""")
-        phone.answer(source(1).put("seasonEpisodes", episodes))
+        intent.putExtra("post", true).putExtra("source", source(1).put("seasonEpisodes", episodes).toString())
+        openEpisode()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
         ready()
+        player.seekTo(13000)
         assertTrue(bar("Episódios").isShown)
         bar("Episódios").performClick()
         assertTrue(shownButton("T2E1 · Inverno").isSelected)
@@ -554,7 +557,11 @@ class SourceTest {
         shownButton("T2E2 · Verão").performClick()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
+        val saved = phone.posts.single { it.first == "posicao" && it.second.has("position") }.second
+        assertEquals("tt9050713", saved.getString("episodeId"))
+        assertEquals(13000, saved.getInt("position"))
         assertEquals(2, phone.resolutions)
+        assertEquals("home", phone.request.getString("household"))
         assertEquals("tt9050714", phone.request.getString("episodeId"))
         assertEquals("iara", phone.request.getString("chooser"))
         assertEquals("""["bruno","iara"]""", phone.request.getJSONArray("attendees").toString())
