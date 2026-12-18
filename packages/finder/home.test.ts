@@ -10,7 +10,7 @@ import {
   youtubeId,
 } from './home.ts'
 
-test('Home from a search result keeps the group and chooser but leaves both screens', () => {
+void test('Home from a search result keeps the group and chooser but leaves both screens', () => {
   const session = {
     kind: 'shelf' as const,
     viewers: ['a', 'b'],
