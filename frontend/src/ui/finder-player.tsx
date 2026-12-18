@@ -453,7 +453,7 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
 }
 
 /** Opções (#2043): a row per submenu, each with its current value, then
- * Janela flutuante and Transmitir, which act at once. */
+ * the rows that act at once or leave the player. */
 function optionRows(
   source: MenuRow,
   speed: PanelGroup,
