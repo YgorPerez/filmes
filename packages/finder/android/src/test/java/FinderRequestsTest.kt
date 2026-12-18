@@ -25,7 +25,7 @@ class FinderRequestsTest {
     private val token = "fixture.grant"
     private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
     private val store get() = FinderStore(app) { key }
-    private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+    private val queue get() = DeviceRecords(app) { key }
 
     @Test fun onlyRecommendationsWaitForColdShelves() {
         store.pair(token)

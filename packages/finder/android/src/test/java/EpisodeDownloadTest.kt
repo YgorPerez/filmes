@@ -256,7 +256,7 @@ class EpisodeDownloadTest {
     }
 
     // Share the same offline flags between the queue and the activity without AndroidKeyStore.
-    @org.robolectric.annotation.Implements(ProtectedProfilePreferences::class)
+    @org.robolectric.annotation.Implements(DeviceRecords::class)
     class OfflinePreferences {
         companion object { val slots = mutableMapOf<Int, String?>() }
 
