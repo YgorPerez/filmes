@@ -1,5 +1,6 @@
 import { BrowserCasting } from '@filmes/finder/casting'
 import { ApprovalForm } from '@filmes/finder/approval'
+import { pairedPhoneLink } from '@filmes/finder/handoff'
 import { serviceGroups } from '@filmes/finder/service-ids'
 import {
   DebridFields,
@@ -1611,6 +1612,24 @@ type HouseholdScreenProps = {
   shows?: ComponentProps<typeof HouseholdShows>
 }
 
+/** The phone was connected in its browser: on Android the page hands it
+ * back to the Finder app (#2099), which then sees the approval itself. */
+function PairedPhoneReturn() {
+  const hydrated = useHydrated()
+  const href = hydrated ? pairedPhoneLink() : null
+  useEffect(() => {
+    if (href) location.assign(href)
+  }, [href])
+  if (!hydrated) return null
+  return href ? (
+    <a href={href} className={buttonClass({ className: 'self-start' })}>
+      Voltar ao app Finder
+    </a>
+  ) : (
+    <p>Volte ao app Finder.</p>
+  )
+}
+
 /** What the Casa's last form heard back (the name and the rest are the
  * screen's head). */
 function HouseholdHead({
@@ -1624,6 +1643,7 @@ function HouseholdHead({
   return (
     <>
       {notice && <PlainNotice>{HOUSEHOLDS.notices[notice]}</PlainNotice>}
+      {notice === 'celular' && <PairedPhoneReturn />}
       {refusal && !nameRefused && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
     </>
   )
@@ -2342,7 +2362,14 @@ function TvPairingForm({
           </label>
           <label className="flex flex-col gap-xs">
             Casa
-            <select className={FIELD} name="casa" required defaultValue="">
+            <select
+              className={FIELD}
+              name="casa"
+              required
+              defaultValue={
+                households.length === 1 ? households[0].household : ''
+              }
+            >
               <option value="" disabled>
                 Escolha uma Casa
               </option>
@@ -2359,6 +2386,7 @@ function TvPairingForm({
                 type="checkbox"
                 name="receptor"
                 value="sim"
+                defaultChecked
                 className="size-6 shrink-0 accent-ink"
               />
               É uma Android TV ou Fire TV Stick e pode receber comandos após

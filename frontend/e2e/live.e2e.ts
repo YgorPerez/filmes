@@ -774,9 +774,8 @@ test('a phone signs in with Google and chooses a Casa on the same device', async
   await expect(page.getByLabel('Código do celular')).toHaveValue(code)
   await expect(page.getByRole('checkbox')).toHaveCount(0)
   await page.getByRole('button', { name: 'Conectar celular' }).click()
-  await expect(
-    page.getByText('Celular conectado. Volte ao app Finder.'),
-  ).toBeVisible()
+  await expect(page.getByText('Celular conectado.')).toBeVisible()
+  await expect(page.getByText('Volte ao app Finder.')).toBeVisible()
   const grant = await page.request.post('/api/tv/token', {
     headers: { authorization: 'Bearer ' + pollToken },
   })
