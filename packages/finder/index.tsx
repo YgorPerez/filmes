@@ -106,6 +106,8 @@ import { avatarImage } from './avatars'
 import { personalClient } from './personal'
 import { PersonalArea } from './personal-screens'
 import { TvSocial } from './tv-social'
+import { SiteQrScreen } from './site-links'
+import type { SitePath } from './site-pages'
 import {
   opening,
   screenTab,
@@ -141,6 +143,9 @@ const pages = savedPages(
 const request = device.television ? network : pages.request
 const client = finderClient(request)
 const account = personalClient(request)
+/** The TV's QR of a page of the site (#2173), drawn natively. */
+const siteQr = async (path: SitePath) =>
+  (await network('site-qr', { path })) as { url: string; qr: string }
 function DeviceName({
   name,
   id,
@@ -237,6 +242,7 @@ type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  | { kind: 'site'; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | { kind: 'social'; person: string; menu: Menu }
   | { kind: 'administration'; id: string; code: string; personal?: string }
@@ -1462,6 +1468,8 @@ function Finder() {
           </>
         )
       }
+      case 'site':
+        return <SiteQrScreen qr={siteQr} back={() => setScreen(screen.menu)} />
       case 'social':
         return (
           <TvSocial
@@ -1496,6 +1504,10 @@ function Finder() {
                   person: screen.back?.chooser.person ?? '',
                   menu: screen,
                 }),
+              )}
+            {device.television &&
+              button('No celular', () =>
+                setScreen({ kind: 'site', menu: screen }),
               )}
             {screen.back && button('Trocar de perfil', () => void open(home))}
             {screen.back &&

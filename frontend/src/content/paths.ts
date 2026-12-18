@@ -640,11 +640,12 @@ export const isClaimKey = (value: unknown): value is string =>
 
 // Where a login goes back to (#1175): a title's page, which anyone opens, sends a visitor to `/entrar?voltar=<its
 // path>`, and the login lands her there again. A title, a name (#1633), a membership link (#1847) or a TV
-// pairing code (#1810) or Explorar or the Lançamentos with its query (#2061, #2062) is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
+// pairing code (#1810) or Explorar or the Lançamentos with its query (#2061, #2062), or a page the TV's QR opens on
+// the phone (Importar, Dados e apps, the Casas, #2173) is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+#membros|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto\/(?:conta|audio#pin)|(?:explorar|lancamentos)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+#membros|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto\/(?:conta|audio#pin|importar|dados)|casas|(?:explorar|lancamentos)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>

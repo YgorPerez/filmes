@@ -51,3 +51,11 @@ internal fun membershipUrl(household: String, television: Boolean): String? =
     if (!television && household.matches(Regex("[a-z0-9-]+")))
         "$ORIGIN/casas/$household#membros"
     else null
+
+/** A QR of one of the site's admin pages (#2173): the TV holds no person's sign-in, so the phone that reads it signs in
+ * there with her own Google. */
+internal fun siteQr(path: String, context: Context): JSONObject {
+    require(path in SITE_PATHS)
+    val url = "$ORIGIN$path"
+    return JSONObject().put("url", url).put("qr", qrImage(url, context))
+}

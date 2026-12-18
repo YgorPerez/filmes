@@ -41,11 +41,21 @@ export type PersonalDeps = {
   writes?: RequestLimit
   /** Seals the `next` of the Amigos pages (the Session link's key, `signingKey`). */
   cursorKey: Uint8Array
+  /** A one-use link that signs a browser into her Conta on a page of the site (`Auth.siteLink`, #2173), or null for
+   * a path it refuses. */
+  siteLink?: (
+    holder: { account: string; email: string },
+    path: unknown,
+  ) => string | null
+  /** Site links per Conta, in this process. */
+  siteLinks?: RequestLimit
   now?: () => number
 }
 
 const READS = { max: 120, windowMs: 60_000, waitMs: 60_000 }
 const WRITES = { max: 30, windowMs: 60_000, waitMs: 60_000 }
+const SITE_LINKS = { max: 10, windowMs: 10 * 60_000, waitMs: 10 * 60_000 }
+const SITE = 'site'
 
 /** A sealed `next` of Amigos: the engine's key, up to 300, encrypted, in base64url. */
 const SEALED_MAX = 512
@@ -170,6 +180,26 @@ function allowed(limit: RequestLimit, account: string, time: number) {
   return true
 }
 
+/** `POST /api/pessoal/site` (#2173): `{ path }` gives `{ url }`, a link the phone opens in the browser. Each one
+ * counts, a refused path too. */
+async function siteLinkFor(
+  request: Request,
+  { account, owner }: { account: string; owner: Owner },
+  deps: PersonalDeps,
+) {
+  const { siteLink, siteLinks = appSiteLinks, now = Date.now } = deps
+  if (!siteLink) return reply({ error: 'unavailable' }, 503)
+  if (!allowed(siteLinks, account, now())) return reply({ error: 'busy' }, 429)
+  const body: unknown = await request.json().catch(() => null)
+  const path =
+    body && typeof body === 'object' && 'path' in body ? body.path : undefined
+  const url =
+    typeof path === 'string'
+      ? siteLink({ account, email: owner.email }, path)
+      : null
+  return url ? reply({ url }) : reply({ error: 'invalid_request' }, 400)
+}
+
 /** One request of a phone with the Entrada pessoal: a GET reads, a POST does. */
 export async function personalRequest(
   request: Request,
@@ -178,12 +208,13 @@ export async function personalRequest(
 ) {
   const { verify, engine, reads, cursorKey, now = Date.now } = deps
   const read = isRead(action)
-  if (!read && !isSocialAction(action))
+  if (!read && !isSocialAction(action) && action !== SITE)
     return reply({ error: 'not_found' }, 404)
   if (request.method !== (read ? 'GET' : 'POST'))
     return reply({ error: 'method' }, 405)
   const signed = await holder(request, verify)
   if (signed instanceof Response) return signed
+  if (action === SITE) return siteLinkFor(request, signed, deps)
   const as = asHolder(engine, signed)
   if (!read) {
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
@@ -200,6 +231,7 @@ export async function personalRequest(
 
 const appReads = requestLimit(READS)
 const appWrites = requestLimit(WRITES)
+const appSiteLinks = requestLimit(SITE_LINKS)
 
 /** `personalRequest` with the app's OAuth server and engine, which the caller gives (`mcp-endpoint.ts`). */
 export function servePersonal(
@@ -207,7 +239,8 @@ export function servePersonal(
   action: string,
   engine: Engine,
 ) {
-  const oauth = authFromEnvironment().oauth
+  const auth = authFromEnvironment()
+  const { oauth } = auth
   const cursorKey = signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
   if (!oauth || !cursorKey) return reply({ error: 'unavailable' }, 503)
   return personalRequest(request, action, {
@@ -216,5 +249,7 @@ export function servePersonal(
     reads: appReads,
     writes: appWrites,
     cursorKey,
+    siteLink: (holder, path) => auth.siteLink(holder, path),
+    siteLinks: appSiteLinks,
   })
 }

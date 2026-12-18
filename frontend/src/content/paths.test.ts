@@ -161,6 +161,13 @@ describe('paths', () => {
       expect(loginBack(other)).toBeUndefined()
   })
 
+  it('takes the pages the TV\u2019s QR opens on the phone (#2173)', () => {
+    for (const page of ['/meu-gosto/importar', '/meu-gosto/dados', '/casas'])
+      expect(loginBack(page)).toBe(page)
+    for (const other of ['/casas/x', '/meu-gosto/importar?x=1', '/casasx'])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
   it('takes Explorar back with its filters (#2061)', () => {
     const filtered = galleryHref({ genero: 'Horror', q: 'o iluminado' })
     expect(loginBack('/explorar')).toBe('/explorar')
