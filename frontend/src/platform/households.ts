@@ -1043,7 +1043,7 @@ function memberAction(
 
 /** The Casa's Serviços and keys: the debrid one, DeepL's (#1944) and the
  * OpenSubtitles login (#1956). */
-async function keyAction(
+function keyAction(
   engine: Engine,
   household: string,
   action: KeyAction,
@@ -1067,18 +1067,32 @@ async function keyAction(
     case 'debrid-remove':
       return engine.run(removeHouseholdDebrid({ household }), as)
     case 'deepl':
-    case 'deepl-remove': {
-      const done = await deeplAct(engine, household, action, as)
-      if (done.exitCode === 0) forgetServiceStatus(household, 'deepl')
-      return done
-    }
+    case 'deepl-remove':
+      return forgetting(
+        household,
+        'deepl',
+        deeplAct(engine, household, action, as),
+      )
     case 'opensubtitles':
-    case 'opensubtitles-remove': {
-      const done = await openSubtitlesAct(engine, household, action, as)
-      if (done.exitCode === 0) forgetServiceStatus(household, 'opensubtitles')
-      return done
-    }
+    case 'opensubtitles-remove':
+      return forgetting(
+        household,
+        'opensubtitles',
+        openSubtitlesAct(engine, household, action, as),
+      )
   }
+}
+
+/** The change of a service's login or key; once it went through, the
+ * Casa's cached status of that service is forgotten (#2132). */
+async function forgetting(
+  household: string,
+  service: 'deepl' | 'opensubtitles',
+  change: Promise<Outcome<unknown>>,
+) {
+  const done = await change
+  if (done.exitCode === 0) forgetServiceStatus(household, service)
+  return done
 }
 
 export function householdsFromEngine(engine: Engine): Households {
