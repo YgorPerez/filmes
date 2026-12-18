@@ -517,10 +517,16 @@ export type OAuthServerOptions = {
   now: () => number
 }
 
-/** The scope every token carries; `offline_access` is accepted and adds
- * nothing (a refresh token always comes). */
+/** The scope of the MCP connector's tokens; `offline_access` is accepted
+ * and adds nothing (a refresh token always comes). */
 export const MCP_SCOPE = 'mcp'
-const SCOPES = [MCP_SCOPE, 'offline_access']
+/** The Entrada pessoal of the Android phone (#2102): her Perfil and
+ * Histórico through `/api/pessoal/*`, never the MCP. A token gets it only
+ * when asked, and then without `mcp`. */
+export const FINDER_SCOPE = 'finder'
+const SCOPES = [MCP_SCOPE, FINDER_SCOPE, 'offline_access']
+/** Device codes a client IP may ask for, like the TV's pairing codes. */
+const DEVICE_STARTS = { max: 10, windowMs: 10 * 60_000, waitMs: 60_000 }
 
 const CODE_MS = 5 * 60_000
 const ACCESS_SECONDS = 60 * 60
@@ -724,6 +730,8 @@ export class OAuthServer {
   private readonly options: OAuthServerOptions
   /** The connector URL, the `resource` of every token. */
   readonly resource: string
+  /** The device codes each client IP asked for, in this process. */
+  private readonly deviceStarts = attemptLimit(DEVICE_STARTS)
 
   constructor(options: OAuthServerOptions) {
     this.options = options
@@ -852,11 +860,14 @@ export class OAuthServer {
     return row ? String(row.name) : null
   }
 
-  /** The scopes asked for, or null if one is unknown. Every token gets
-   * `mcp`, the only one that grants anything. */
+  /** The scopes asked for, or null if one is unknown. A token gets `mcp`
+   * unless it asks for `finder`, which never comes with `mcp`: the phone
+   * gets no more than its own screens. */
   private scope(requested: string | undefined) {
     const asked = (requested ?? '').split(' ').filter(Boolean)
     if (!asked.every((scope) => SCOPES.includes(scope))) return null
+    if (asked.includes(FINDER_SCOPE))
+      return asked.includes(MCP_SCOPE) ? null : [...new Set(asked)].join(' ')
     return [...new Set([MCP_SCOPE, ...asked])].join(' ')
   }
 
@@ -1097,6 +1108,14 @@ export class OAuthServer {
   /** RFC 8628 §3.1–3.2: a device code for the client to poll with and a
    * user code for the Dono, with the page that takes it. */
   private async deviceAuthorization(request: Request) {
+    const client = clientIpHash(request)
+    const now = this.options.now()
+    if (this.deviceStarts.waiting(client, now))
+      return oauthError(
+        'slow_down',
+        'Too many device codes; wait a minute.',
+        429,
+      )
     const form = await this.form(request)
     if (form instanceof Response) return form
     const clientId = single(form, 'client_id')
@@ -1106,9 +1125,9 @@ export class OAuthServer {
     if (scope === null) return oauthError('invalid_scope', 'Unknown scope.')
     if (!this.sameResource(single(form, 'resource')))
       return oauthError('invalid_target', 'Unknown resource.')
+    this.deviceStarts.wrong(client, now)
     const deviceCode = oauthServerRandom()
     const code = userCode()
-    const now = this.options.now()
     this.db((db) => {
       db.prepare('DELETE FROM oauth_device_codes WHERE expires_at <= ?').run(
         now,
@@ -1144,7 +1163,7 @@ export class OAuthServer {
     const row = this.db((db) =>
       db
         .prepare(
-          `SELECT client_id FROM oauth_device_codes WHERE user_hash = ?
+          `SELECT client_id, scope FROM oauth_device_codes WHERE user_hash = ?
             AND email IS NULL AND denied = 0 AND expires_at > ?`,
         )
         .get(hash(typed), this.options.now()),
@@ -1154,6 +1173,7 @@ export class OAuthServer {
           key: hash(typed),
           shown: `${typed.slice(0, 4)}-${typed.slice(4)}`,
           client: this.clientName(String(row.client_id)) || 'Um aplicativo',
+          personal: String(row.scope).split(' ').includes(FINDER_SCOPE),
         }
       : null
   }
@@ -1175,7 +1195,7 @@ export class OAuthServer {
       )
     return devicePage(
       'Conectar um aplicativo ao Finder',
-      `<p><strong>${escapeHtml(device.client)}</strong> quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.</p>
+      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil e o seu Histórico.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
       <p>Confira se o código é o mesmo que o aplicativo mostra:</p>
       <p class="code">${device.shown}</p>
       <form method="post" action="/oauth/device">

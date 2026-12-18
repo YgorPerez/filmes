@@ -2102,6 +2102,80 @@ describe('oauth-server', () => {
     })
   })
 
+  /** A device code of the phone's client, with the scope it asks for. */
+  async function phoneStart(server: Server, scope = 'finder') {
+    const registered = await server.register({
+      client_name: 'Finder no celular',
+      grant_types: [DEVICE, 'refresh_token'],
+    })
+    const clientId = (await json(registered)).client_id!
+    const started = await server.post('/oauth/device_authorization', {
+      client_id: clientId,
+      scope,
+    })
+    return { clientId, started }
+  }
+
+  it('Entrada pessoal: a phone gets a finder token without mcp, which the MCP refuses and no refresh widens (#2102)', async () => {
+    const server = new Server()
+    expect(server.oauth.metadata().scopes_supported).toContain('finder')
+    const both = await phoneStart(server, 'finder mcp')
+    expect(await error(both.started)).toBe('invalid_scope')
+    const { clientId, started } = await phoneStart(server)
+    const device = await json(started)
+    const page = await server.send(
+      `/oauth/device?user_code=${device.user_code}`,
+    )
+    const html = await page!.text()
+    expect(html).toContain('Finder no celular')
+    expect(html).toContain('ver o seu Perfil e o seu Histórico')
+    expect(html).not.toContain('Sessões e o gosto das Pessoas')
+    await deviceLogin(server, device.user_code!)
+    server.clock += 5_000
+    const tokens = await json(await poll(server, clientId, device.device_code!))
+    expect(tokens.scope).toBe('finder')
+    const auth = await server.oauth.verifyAccessToken(tokens.access_token!)
+    expect(auth.scopes).toEqual(['finder'])
+    expect(auth.extra?.owner).toMatchObject({ person: 'bruno' })
+
+    const mcp = await mcpRequest(
+      new Request(`${ORIGIN}/mcp`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${tokens.access_token}`,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+        },
+        body: '{}',
+      }),
+      { oauth: server.oauth } as never,
+      {} as never,
+    )
+    expect(mcp!.status).toBe(403)
+
+    expect(
+      await error(
+        await server.post('/oauth/token', {
+          grant_type: 'refresh_token',
+          refresh_token: tokens.refresh_token!,
+          client_id: clientId,
+          scope: 'mcp',
+        }),
+      ),
+    ).toBe('invalid_scope')
+  })
+
+  it('Entrada pessoal: one network gets ten device codes, then a minute of waiting', async () => {
+    const server = new Server()
+    for (let i = 0; i < 10; i++)
+      expect((await phoneStart(server)).started!.status).toBe(200)
+    const refused = (await phoneStart(server)).started!
+    expect(refused.status).toBe(429)
+    expect((await json(refused)).error).toBe('slow_down')
+    server.clock += 60_000
+    expect((await phoneStart(server)).started!.status).toBe(200)
+  })
+
   describe('device authorization refusals', () => {
     it('asks a client that polls too often to slow down', async () => {
       const server = new Server()

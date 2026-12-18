@@ -86,6 +86,8 @@ import { EpisodePicker, Shelf, FilmIdentity, type Film } from './screens'
 import { theme } from './theme'
 import { QualitySettings, SettingsMenu } from './settings-screens'
 import { avatarImage } from './avatars'
+import { personalClient } from './personal'
+import { PersonalArea } from './personal-screens'
 
 const device: {
   origin: string
@@ -101,6 +103,7 @@ async function request(action: string, body?: Record<string, unknown>) {
   )
 }
 const client = finderClient(request)
+const account = personalClient(request)
 function DeviceName({
   name,
   id,
@@ -195,6 +198,8 @@ type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
 type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
 type Screen =
   | { kind: 'start'; shelves?: boolean }
+  /** Sua Conta on a phone (#2102), back to where it opened. */
+  | { kind: 'you'; back: Screen }
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
@@ -835,6 +840,10 @@ function Finder() {
       setScreen({ kind: 'login' })
       return true
     }
+    if (screen.kind === 'you') {
+      setScreen(screen.back)
+      return true
+    }
     if (screen.kind === 'library' || screen.kind === 'unlock') {
       downloads()
       return true
@@ -889,6 +898,11 @@ function Finder() {
         <Text style={{ ...label, color: accent }}>Sair deste aparelho</Text>
       </Choice>
     )
+  }
+  /** Sua Conta (#2102): only a phone signs in as a person; a TV stays the Casa's. */
+  function yourAccount() {
+    if (device.television) return null
+    return button('Sua Conta', () => setScreen({ kind: 'you', back: screen }))
   }
   const beginSearch = (
     screen: Extract<Screen, { kind: 'shelf' }>,
@@ -966,7 +980,20 @@ function Finder() {
                 <Text style={label}>Downloads neste celular</Text>
               </Choice>
             )}
+            {yourAccount()}
           </>
+        )
+      case 'you':
+        return (
+          <PersonalArea
+            account={account}
+            back={() => setScreen(screen.back)}
+            openUrl={(url) =>
+              void Linking.openURL(url).catch(() =>
+                Alert.alert('Não foi possível abrir o navegador.'),
+              )
+            }
+          />
         )
       case 'error':
         return (
@@ -1257,6 +1284,7 @@ function Finder() {
                 <Text style={label}>Gerenciar perfis</Text>
               </Choice>
             )}
+            {yourAccount()}
             {!screen.id && signOut()}
           </>
         )

@@ -1,0 +1,303 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Alert, AppState, Text, View } from 'react-native'
+import { Choice, label } from './access'
+import { accent, body, codeStyle, heading, surface } from './cinema'
+import { theme } from './theme'
+import {
+  appendHistory,
+  memberSince,
+  profileCounts,
+  watchDetails,
+  type PersonalClient,
+  type PersonalHistory,
+  type PersonalPairing,
+  type PersonalProfile,
+  type PersonalWatch,
+} from './personal'
+
+type State =
+  | { kind: 'loading' }
+  | { kind: 'out'; notice?: string }
+  | { kind: 'pair'; pairing: PersonalPairing; notice?: string }
+  | { kind: 'in'; profile: PersonalProfile; history: PersonalHistory }
+  | { kind: 'error' }
+
+const NOTICES = {
+  pending:
+    'Ainda não chegou a confirmação. Confirme no navegador e toque de novo.',
+  expired: 'O código expirou. Peça um novo.',
+  denied:
+    'Uma Pessoa do Finder já tem esse e-mail. Reivindique-a no site e entre de novo.',
+}
+
+function Watch({ watch }: { watch: PersonalWatch }) {
+  const [spoiler, setSpoiler] = useState(false)
+  return (
+    <View
+      style={{
+        gap: 4,
+        padding: 12,
+        borderRadius: theme.radius.md,
+        backgroundColor: surface,
+      }}
+    >
+      <Text style={label}>
+        {watch.title}
+        {watch.year ? ` (${watch.year})` : ''}
+      </Text>
+      <Text style={body}>{watchDetails(watch)}</Text>
+      {watch.text && (!watch.spoiler || spoiler) && (
+        <Text style={body}>{watch.text}</Text>
+      )}
+      {watch.text && watch.spoiler && !spoiler && (
+        <Choice quiet onPress={() => setSpoiler(true)}>
+          <Text style={label}>Mostrar spoiler</Text>
+        </Choice>
+      )}
+    </View>
+  )
+}
+
+function Profile({ profile }: { profile: PersonalProfile }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Text accessibilityRole="header" style={heading}>
+        {profile.name}
+      </Text>
+      <Text style={body}>{memberSince(profile.memberSince)}</Text>
+      {!profile.public && (
+        <Text style={body}>Seu Perfil está fechado: só você o vê.</Text>
+      )}
+      {profile.public && !profile.showHistory && (
+        <Text style={body}>Só você vê o seu Histórico.</Text>
+      )}
+      <Text style={body}>{profileCounts(profile).join(' · ')}</Text>
+      {profile.favorites.length > 0 && (
+        <>
+          <Text style={label}>Favoritos</Text>
+          {profile.favorites.map((favorite) => (
+            <Text key={favorite.film} style={body}>
+              {favorite.title}
+              {favorite.year ? ` (${favorite.year})` : ''}
+            </Text>
+          ))}
+        </>
+      )}
+    </View>
+  )
+}
+
+/** Where she stands: out, or in with her Perfil and the first page of
+ * her Histórico. A refused sign-in (`pair`) is out. */
+async function signedInState(account: PersonalClient): Promise<State> {
+  try {
+    if (!(await account.signedIn())) return { kind: 'out' }
+    const [profile, history] = await Promise.all([
+      account.profile(),
+      account.history(),
+    ])
+    return { kind: 'in', profile, history }
+  } catch (error) {
+    const code =
+      error instanceof Object && 'code' in error ? error.code : undefined
+    return code === 'pair' ? { kind: 'out' } : { kind: 'error' }
+  }
+}
+
+/** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
+ * Histórico, as the site shows them to her. The Casa pairing stays apart. */
+export function PersonalArea({
+  account,
+  openUrl,
+  back,
+}: {
+  account: PersonalClient
+  openUrl: (url: string) => void
+  back: () => void
+}) {
+  const [state, setState] = useState<State>({ kind: 'loading' })
+  const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const load = useCallback(() => {
+    setState({ kind: 'loading' })
+    void signedInState(account).then(setState)
+  }, [account])
+  const confirm = useCallback(
+    async (pairing: PersonalPairing) => {
+      try {
+        const status = await account.poll()
+        if (status === 'done') return load()
+        if (status === 'pending')
+          return setState({ kind: 'pair', pairing, notice: NOTICES.pending })
+        setState({ kind: 'out', notice: NOTICES[status] })
+      } catch {
+        setState({ kind: 'error' })
+      }
+    },
+    [account, load],
+  )
+  useEffect(() => {
+    void signedInState(account).then(setState)
+  }, [account])
+  useEffect(() => {
+    if (state.kind !== 'pair') return
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void confirm(state.pairing)
+    })
+    return () => subscription.remove()
+  }, [state, confirm])
+
+  async function signIn() {
+    setState({ kind: 'loading' })
+    try {
+      const pairing = await account.start()
+      setState({ kind: 'pair', pairing })
+      openUrl(pairing.url)
+    } catch {
+      setState({ kind: 'error' })
+    }
+  }
+  async function nextPage(shown: Extract<State, { kind: 'in' }>) {
+    setMore('busy')
+    try {
+      const page = await account.history(shown.history.next)
+      setState({ ...shown, history: appendHistory(shown.history, page) })
+      setMore('idle')
+    } catch {
+      setMore('failed')
+    }
+  }
+  function signOut() {
+    Alert.alert(
+      'Sair da sua Conta neste celular?',
+      'O acesso da Casa e os downloads continuam.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Sair',
+          onPress: () =>
+            void account.signOut().then(
+              () => setState({ kind: 'out' }),
+              () => setState({ kind: 'out' }),
+            ),
+        },
+      ],
+    )
+  }
+  const backButton = (
+    <Choice quiet onPress={back}>
+      <Text style={label}>Voltar</Text>
+    </Choice>
+  )
+
+  switch (state.kind) {
+    case 'loading':
+      return (
+        <View accessibilityState={{ busy: true }} style={{ gap: 12 }}>
+          <View
+            style={{
+              width: '60%',
+              height: 32,
+              backgroundColor: surface,
+              borderRadius: 6,
+            }}
+          />
+          <View
+            style={{ height: 96, backgroundColor: surface, borderRadius: 8 }}
+          />
+        </View>
+      )
+    case 'error':
+      return (
+        <>
+          <Text accessibilityRole="alert" style={heading}>
+            Não foi possível abrir a sua Conta
+          </Text>
+          <Text style={body}>Confira sua conexão e tente de novo.</Text>
+          <Choice primary onPress={load}>
+            <Text style={label}>Tentar novamente</Text>
+          </Choice>
+          {backButton}
+        </>
+      )
+    case 'out':
+      return (
+        <>
+          <Text accessibilityRole="header" style={heading}>
+            Sua Conta
+          </Text>
+          {state.notice && (
+            <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+              {state.notice}
+            </Text>
+          )}
+          <Text style={body}>
+            Entre com a sua Conta do Google para ver o seu Perfil e o seu
+            Histórico neste celular, como no site. O acesso da Casa continua
+            como está.
+          </Text>
+          <Choice primary onPress={() => void signIn()}>
+            <Text style={label}>Entrar com Google</Text>
+          </Choice>
+          {backButton}
+        </>
+      )
+    case 'pair':
+      return (
+        <>
+          <Text accessibilityRole="header" style={heading}>
+            Entrar com a sua Conta
+          </Text>
+          <Text style={body}>
+            Confira no navegador se o código é o mesmo e entre com o Google.
+            Depois volte ao Finder.
+          </Text>
+          {state.notice && (
+            <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+              {state.notice}
+            </Text>
+          )}
+          <Text selectable style={codeStyle}>
+            {state.pairing.code}
+          </Text>
+          <Choice onPress={() => openUrl(state.pairing.url)}>
+            <Text style={label}>Abrir o navegador</Text>
+          </Choice>
+          <Choice primary onPress={() => void confirm(state.pairing)}>
+            <Text style={label}>Já confirmei</Text>
+          </Choice>
+          {backButton}
+        </>
+      )
+    case 'in':
+      return (
+        <>
+          {backButton}
+          <Profile profile={state.profile} />
+          <Text accessibilityRole="header" style={heading}>
+            Histórico
+          </Text>
+          {state.history.items.length === 0 && (
+            <Text style={body}>
+              O que você vir aparece aqui, do mais novo para o mais antigo.
+            </Text>
+          )}
+          {state.history.items.map((watch, index) => (
+            <Watch key={`${watch.film}-${watch.day}-${index}`} watch={watch} />
+          ))}
+          {more === 'failed' && (
+            <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+              Não foi possível ler mais. Tente de novo.
+            </Text>
+          )}
+          {state.history.next && more !== 'busy' && (
+            <Choice onPress={() => void nextPage(state)}>
+              <Text style={label}>Mais do Histórico</Text>
+            </Choice>
+          )}
+          <Choice quiet onPress={signOut}>
+            <Text style={{ ...label, color: accent }}>Sair da sua Conta</Text>
+          </Choice>
+        </>
+      )
+  }
+}
