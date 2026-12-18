@@ -94,7 +94,7 @@ class SourceTest {
     /** Opções › Fonte lists the sources; the first source not on screen is picked. */
     private fun switch() {
         option("Fonte", "Fechar")
-        screen.allViews.filterIsInstance<Button>().first { it.isShown && it.text.matches(Regex("Fonte \\d+")) }.performClick()
+        screen.allViews.filterIsInstance<Button>().first { it.isShown && it.text.lines().first().matches(Regex("Fonte \\d+")) }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -141,9 +141,9 @@ class SourceTest {
     /** The source Opções › Fonte marks as on screen; the panel is closed again after. */
     private fun sourceOnScreen(): String {
         option("Fonte", "Fechar")
-        val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.matches(Regex("✓  Fonte \\d+")) }
+        val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.lines().first().matches(Regex("✓  Fonte \\d+")) }
         closePanel()
-        return row.text.removePrefix("✓  ").toString()
+        return row.text.lines().first().removePrefix("✓  ")
     }
 
     private fun error(events: Player.Listener = PlayerEvents.listener) {
@@ -257,6 +257,26 @@ class SourceTest {
         } finally {
             PlaybackSettingsLink.open = null
         }
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun opcoesFonteGroupsTheSourcesByResolutionAndSaysWhatEachOneIs() {
+        phone.answer(source(1).put("sources", org.json.JSONArray(listOf(1, 2))).put("sourceDetails", org.json.JSONArray("""[
+            {"next":1,"resolution":1080,"release":"Interestelar.2014.1080p.BluRay","codec":"H.264","size":2995739771,
+             "audio":["pt-BR","en"],"channels":"5.1","seeds":31,"addons":["torrentio"],"site":"Comando"},
+            {"next":2,"resolution":2160,"codec":"HEVC","hdr":["DV","HDR10"],"addons":["torrentio","mediafusion"]}]""")))
+        ready()
+        assertEquals("1080p · H.264", optionValue("Fonte"))
+        option("Fonte", "Fechar")
+        val shown = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString().replace("\u200B", "") }.toList()
+        // The web's groups and order: 4K, then 1080p.
+        assertTrue(shown.indexOf("4K") in 0 until shown.indexOf("1080p"))
+        assertEquals(listOf("HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.startsWith("HEVC") })
+        assertEquals(listOf("✓  H.264 · 2,8 GB · PT-BR · EN 5.1 · 31 seeds · Torrentio · Comando\nInterestelar.2014.1080p.BluRay\nrecomendada · em reprodução"),
+            shown.filter { it.contains("H.264") })
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.startsWith("HEVC") }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, phone.request.getInt("from"))
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

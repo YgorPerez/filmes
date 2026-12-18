@@ -520,14 +520,13 @@ open class ViewingActivity : Activity() {
     /** Opções (#2053), as the web's: Fonte, Velocidade, Qualidade, Janela flutuante, Você › Reprodução. */
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
-        val source = if (online && choices.isNotEmpty()) PanelSection("source", "Fonte", choices.map { n ->
-            PanelChoice("Fonte $n", n == active) {
-                if (!replacing && n != active) {
-                    overlay.panel.close()
-                    resolve(titleId, n - 1)
-                }
+        val details = prepared?.data?.optJSONArray("sourceDetails")
+        val source = if (online && choices.isNotEmpty()) sourceSection(SourceDetail.of(details, choices), active) { n ->
+            if (!replacing && n != active) {
+                overlay.panel.close()
+                resolve(titleId, n - 1)
             }
-        }) else null
+        } else null
         val quality = if (online) qualitySection(qualityLimit) { cap ->
             overlay.panel.close()
             if (cap != qualityLimit && !replacing) {
@@ -544,7 +543,7 @@ open class ViewingActivity : Activity() {
             open(chooser)
             finish()
         } }
-        return optionRows(source, sourceSummary(prepared?.data?.optJSONArray("sourceDetails"), active),
+        return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, appearanceMenu(), float, settings, remoteRows())
     }
 
@@ -593,7 +592,7 @@ open class ViewingActivity : Activity() {
         val local = download
         val playing = if (local != null) PlayingDetails(resolutionLabel(local.quality), "Baixado neste aparelho")
             else playingDetails(prepared?.data?.optJSONArray("sourceDetails"), active)
-        return playingFacts(playing, shownMedia, media?.subtitleDelayMs ?: 0L)
+        return playingFacts(playing, shownMedia, media)
     }
 
     private fun seekTo(value: Int) {
@@ -981,7 +980,9 @@ open class ViewingActivity : Activity() {
     private fun prepare(response: JSONObject, body: JSONObject, current: () -> Boolean, done: (JSONObject) -> Unit) {
         val engine = torrentEngine
         val link = response.getString("url")
-        val language = session.optJSONObject("playbackProfile")?.optString("subtitleLanguage").orEmpty()
+        val profile = session.optJSONObject("playbackProfile")
+        val language = profile?.optString("subtitleLanguage").orEmpty()
+        val asking = subtitleRequest(body, profile)
         val device = token
         torrentWorker.execute {
             val opened = JSONObject(response.toString())
@@ -989,11 +990,8 @@ open class ViewingActivity : Activity() {
                 runCatching { engine.relay(link) }.getOrNull() else null
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
             if (device != null && language.isNotBlank()) {
-                val found = lookUpSubtitles(device, body, opened.getString("url"), language)
-                opened.put("subtitles", JSONArray(found.subtitles.map {
-                    JSONObject().put("url", it.url.removePrefix(ORIGIN)).put("language", it.language)
-                        .put("match", it.origin.name.lowercase())
-                }))
+                val found = lookUpSubtitles(device, asking, opened.getString("url"), language)
+                opened.put("subtitles", JSONArray(found.subtitles.map { it.json() }))
                 found.file?.let { opened.put("subtitleFile", it.json()) }
                 if (found.needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(found.needs))
             }

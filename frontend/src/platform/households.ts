@@ -2162,22 +2162,23 @@ async function resolvePlayback(
   owner?: Owner,
 ) {
   const answer = await sourceAnswer(engine, token, body, owner)
-  return body.details === true ? withFilm(engine, body, answer) : answer
+  return body.details === true ? withFilm(engine, body, answer, owner) : answer
 }
 
 /** The film beside the source, once the playback was allowed, for the
- * Android player's pause screen and Detalhes (#2057): read for the chooser
+ * Android player's pause screen and Detalhes (#2057): read for the signed-in chooser
  * among the viewers, else the Catálogo's part alone. An episode has none. */
 async function withFilm(
   engine: Engine,
   body: Record<string, unknown>,
   answer: Response,
+  owner?: Owner,
 ) {
   const request = playbackRequest(body)
   if (!answer.ok || !request || request.season !== undefined) return answer
   const { chooser } = body
   const viewer =
-    typeof chooser === 'string' && request.attendees.includes(chooser)
+    owner && chooser === owner.person && request.attendees.includes(chooser)
       ? chooser
       : undefined
   const page = await engine.run(

@@ -128,18 +128,65 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         if (player.trackSelectionParameters != next) player.trackSelectionParameters = next
     }
 
+    /** What [open] opened last: the side-loaded subtitles, and which of them Desfazer put back to their own timing. */
+    private var url = ""
+    internal var subtitles: List<ExternalSubtitle> = emptyList()
+        private set
+    private val loaded = mutableMapOf<String, String>()
+    private val undone = mutableSetOf<String>()
+
     /** A URL, or the absolute path of a downloaded file, with the server's [subtitles] beside it. */
     fun open(media: Player, url: String, subtitles: List<ExternalSubtitle> = emptyList()) {
-        val item = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
-            MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it.url))
-                .setId(it.id)
-                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
-                .setLanguage(it.language)
-                .setLabel(it.label)
-                .build()
-        }).build()
-        media.setMediaItem(item, positionMs)
+        this.url = url
+        this.subtitles = subtitles
+        loaded.clear()
+        undone.clear()
+        media.setMediaItem(item(), positionMs)
         media.playWhenReady = playWhenReady
+    }
+
+    private fun item() = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
+        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(loaded[it.id] ?: it.url))
+            .setId(it.id)
+            .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT)
+            .setLanguage(it.language)
+            .setLabel(it.label)
+            .build()
+    }).build()
+
+    /** The side-loaded subtitle Media3 lists as [formatId]; none for the file's own. */
+    internal fun subtitleOf(formatId: String?): ExternalSubtitle? =
+        formatId?.let { id -> subtitles.firstOrNull { id == it.id || id.endsWith(":" + it.id) } }
+
+    /** Sincronização automática (#2048) of the track [formatId]: null when the server did not align it. */
+    internal fun syncState(formatId: String?): SyncState? {
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return null
+        return if (subtitle.id in undone) SyncState.RAW else SyncState.SYNCED
+    }
+
+    /** Desfazer: the subtitle with the timing it came with. */
+    internal fun undoSync(media: Player, formatId: String?) {
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
+        retime(media, subtitle, subtitle.raw!!, true)
+    }
+
+    /** Sincronizar de novo: aligned again on the lines around the second the film is at, not saved. */
+    internal fun syncAgain(media: Player, formatId: String?) {
+        val subtitle = subtitleOf(formatId)?.takeIf { it.synced } ?: return
+        retime(media, subtitle, subtitle.url + "?desde=" + media.currentPosition.coerceAtLeast(0) / 1000, false)
+    }
+
+    /**
+     * Media3 reads a side-loaded file only when it prepares the item: the same item comes back
+     * with the other file, at the same second and play intent (a prepared player prepares it again). The track keeps its id, language
+     * and label, so the viewer's choice of it holds; the delay still moves it.
+     */
+    private fun retime(media: Player, subtitle: ExternalSubtitle, file: String, raw: Boolean) {
+        loaded[subtitle.id] = file
+        if (raw) undone += subtitle.id else undone -= subtitle.id
+        val playing = media.playWhenReady
+        media.setMediaItem(item(), media.currentPosition)
+        media.playWhenReady = playing
     }
 }
 
@@ -225,6 +272,9 @@ fun titleView(context: Context, playback: TitlePlayback?) = PlayerView(context).
     useController = false
     if (playback?.plan != null) playback.style(this)
 }
+
+/** How a subtitle the server aligned shows (#2048): aligned, or with its own timing after Desfazer. */
+internal enum class SyncState { SYNCED, RAW }
 
 internal data class Track(val group: Tracks.Group, val index: Int) {
     val format get() = group.getTrackFormat(index)

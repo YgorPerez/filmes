@@ -77,6 +77,7 @@ class SubtitleAppearanceTest {
         var open = false
         fun row() = appearanceRow(look, open, { open = true }) { look = it }
         assertEquals("Padrão", row().value)
+        assertEquals("Vale só para este vídeo. Para salvar na conta, use Você › Reprodução.", row().lists.single().note)
         assertEquals(listOf("Padrão", "Grande e legível", "Amarelo clássico", "Com fundo", "Personalizar"),
             row().lists.single().choices.map { it.label })
         row().lists.single().choices.last().pick()

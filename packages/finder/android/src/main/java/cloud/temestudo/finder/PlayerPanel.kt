@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.LeadingMarginSpan
+import android.text.style.TextAppearanceSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -14,8 +18,22 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** One row of the side panel: a choice that is on or off. */
-internal class PanelChoice(val label: String, val selected: Boolean, val pick: () -> Unit)
+/**
+ * One row of the side panel: a choice that is on or off, as the web's `PanelChoice`. [note] and
+ * [flags] are lines under the label (a source's release; `recomendada`, drawn in the mark ink when
+ * it is [lit]). A [section] heads the run of choices that share it (a language, a resolution); a
+ * [folded] choice waits under "Outros idiomas" until opened or chosen.
+ */
+internal class PanelChoice(
+    val label: String,
+    val selected: Boolean,
+    val note: String? = null,
+    val flags: List<String> = emptyList(),
+    val lit: String? = null,
+    val section: String? = null,
+    val folded: Boolean = false,
+    val pick: () -> Unit
+)
 
 /** A value moved in steps, such as the subtitle delay. */
 internal class PanelStepper(val value: String, val less: String, val more: String, val down: () -> Unit, val up: () -> Unit)
@@ -64,6 +82,8 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
     private var menu: (() -> List<MenuRow>)? = null
     private var submenu: String? = null
     private var heading = ""
+    /** The sections whose "Outros idiomas" the viewer opened. */
+    private val unfolded = mutableSetOf<String>()
     val isOpen get() = visibility == VISIBLE
     /** Told the submenu on screen, or null when none is. */
     var onPage: (String?) -> Unit = {}
@@ -100,6 +120,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         menu = null
         submenu = null
         onPage(null)
+        unfolded.clear()
         heading = title
         visibility = VISIBLE
         build(focus, null)
@@ -112,6 +133,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
     fun openMenu(title: String, row: String? = null, rows: () -> List<MenuRow>) {
         menu = rows
         heading = title
+        unfolded.clear()
         visibility = VISIBLE
         submenu = row?.takeIf { label -> rows().any { it.label == label && it.opens } }
         onPage(submenu)
@@ -201,7 +223,20 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
             group.note?.let { body.addView(note(it)) }
             group.facts.forEach { body.addView(fact(it)) }
             val focusHere = group.key == section || open != null
+            // The other languages stay folded until opened, unless one of them is on (#2047).
+            val folded = group.key !in unfolded && group.choices.none { it.folded && it.selected }
+            var shownSection: String? = null
+            var foldShown = false
             group.choices.forEachIndexed { index, choice ->
+                if (choice.folded && !foldShown) {
+                    foldShown = true
+                    val fold = foldRow(group.key, folded)
+                    body.addView(fold)
+                    if (row == fold.tag) target = fold
+                }
+                if (choice.folded && folded) return@forEachIndexed
+                if (choice.section != null && choice.section != shownSection) body.addView(heading(choice.section))
+                shownSection = choice.section
                 val id = group.key + ":" + index
                 val view = row(choice, id)
                 body.addView(view)
@@ -365,8 +400,34 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
     }
 
+    /** "Outros idiomas", the web's `<details>`: opens or folds the languages that are not hers. */
+    private fun foldRow(key: String, folded: Boolean) = row(PanelChoice((if (folded) "▸  " else "▾  ") + "Outros idiomas", false) {
+        if (!unfolded.remove(key)) unfolded += key
+    }, "$key:folded").apply {
+        contentDescription = "Outros idiomas, " + if (folded) "fechado" else "aberto"
+        // Its arrow sits where the check would.
+        setPadding(dp(16), dp(8), dp(16), dp(8))
+    }
+
+    /** The label, then the [PanelChoice.note] and the flags in a smaller size, each line under the label. */
+    private fun rowText(choice: PanelChoice, check: String, indent: Int): CharSequence {
+        if (choice.note == null && choice.flags.isEmpty()) return check + choice.label
+        val text = SpannableStringBuilder(check + choice.label)
+        val small = resources.getDimensionPixelSize(R.dimen.finder_text_body_m)
+        fun quiet(color: Int) = TextAppearanceSpan(null, 0, small, ColorStateList(arrayOf(press, focus, intArrayOf()),
+            intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), token(color))), null)
+        choice.note?.let { text.append("\n").append(it, quiet(R.color.finder_fg2), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        if (choice.flags.isNotEmpty()) text.append("\n")
+        choice.flags.forEachIndexed { i, flag ->
+            if (i > 0) text.append(" · ", quiet(R.color.finder_fg), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            // The app's pick wears its light (DESIGN, Two Lights).
+            text.append(flag, quiet(if (flag == choice.lit) R.color.finder_mark_ink else R.color.finder_fg), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (indent > 0) text.setSpan(LeadingMarginSpan.Standard(0, indent), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        return text
+    }
+
     private fun row(choice: PanelChoice, id: String) = Button(context).apply {
-        text = if (choice.selected) "✓  " + choice.label else choice.label
         tag = id
         isSelected = choice.selected
         isAllCaps = false
@@ -378,9 +439,12 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         minHeight = dp(48)
         minimumHeight = dp(48)
         // Every label starts at the same place, with or without the check.
-        val check = if (choice.selected) 0 else paint.measureText("✓  ").toInt()
+        val mark = paint.measureText("✓  ").toInt()
+        val check = if (choice.selected) 0 else mark
+        text = rowText(choice, if (choice.selected) "✓  " else "", if (choice.selected) mark else 0)
         setPadding(dp(16) + check, dp(8), dp(16), dp(8))
-        contentDescription = if (choice.selected) choice.label + ", escolhido" else choice.label
+        contentDescription = (listOfNotNull(choice.label, choice.note) + choice.flags).joinToString(", ") +
+            if (choice.selected) ", escolhido" else ""
         val on = intArrayOf(android.R.attr.state_selected)
         backgroundTintList = null
         background = rowBackground(true)

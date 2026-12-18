@@ -659,7 +659,8 @@ test('The player learns what each source is, to show it in Opções › Fonte (#
 })
 
 test('The Android player learns the film it plays, for the pause screen and Detalhes (#2057)', async () => {
-  const { api, deviceToken } = await pairedDevice(useFixture())
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
   const film = 'tt9000102'
   sources({ ...direct, film })
   const request = { household: tvCasa, film, attendees: ['bruno'] }
@@ -678,7 +679,18 @@ test('The Android player learns the film it plays, for the pause screen and Deta
       ageRating: 'L',
       directors: [{ name: 'Helena Prado' }],
       cast: [],
-      // Her Nota, and her strongest Evidência for the film.
+      score: null,
+      evidence: null,
+    },
+  })
+  const { post } = personalPlayback(fixture)
+  const personal = await post('resolver', {
+    ...request,
+    chooser: 'bruno',
+    details: true,
+  })
+  expect(await personal.json()).toMatchObject({
+    details: {
       score: { predicted: false, text: '9' },
       evidence: expect.stringContaining('dirigido por Helena Prado'),
     },

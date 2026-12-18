@@ -2,7 +2,6 @@ package cloud.temestudo.finder
 
 import java.text.NumberFormat
 import java.util.Locale
-import org.json.JSONArray
 
 /**
  * A row of Opções (#2053), as the web's `MenuRow`: its label, its current value at the right,
@@ -64,25 +63,3 @@ internal fun optionRows(
 
 /** The label of the choice that is on. */
 internal fun PanelSection.chosen() = choices.firstOrNull { it.selected }?.label
-
-/** `4K`, `1080p`...: `resolutionLabel` in packages/finder/source-details.ts. */
-internal fun resolutionLabel(height: Int) = when {
-    height >= 4320 -> "8K"
-    height >= 2160 -> "4K"
-    else -> "${height}p"
-}
-
-/**
- * The playing source in short, for the Fonte row (`sourceSummary` in source-details.ts): its
- * picture, codec and first HDR format from the resolver's `sourceDetails`, else `Fonte N`.
- */
-internal fun sourceSummary(details: JSONArray?, playing: Int): String? {
-    if (playing <= 0) return null
-    val detail = details?.let { list -> (0 until list.length()).map { list.optJSONObject(it) }.firstOrNull { it?.optInt("next") == playing } }
-    val parts = listOfNotNull(
-        detail?.optInt("resolution")?.takeIf { it > 0 }?.let(::resolutionLabel),
-        detail?.optString("codec")?.takeIf { it.isNotBlank() },
-        detail?.optJSONArray("hdr")?.optString(0)?.takeIf { it.isNotBlank() }
-    )
-    return if (parts.isEmpty()) "Fonte $playing" else parts.joinToString(" · ")
-}

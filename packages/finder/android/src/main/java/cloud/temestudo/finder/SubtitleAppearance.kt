@@ -155,12 +155,13 @@ internal fun appearanceRow(current: SubtitleAppearance, open: Boolean, customize
     val preset = current.preset
     val styles = SUBTITLE_PRESETS.map { PanelChoice(it.label, it === preset) { change(it.values) } } +
         (if (preset == null) listOf(PanelChoice("Personalizada", true) {}) else emptyList()) +
-        (if (preset != null && !open) listOf(PanelChoice("Personalizar", false, customize)) else emptyList())
+        (if (preset != null && !open) listOf(PanelChoice("Personalizar", false, pick = customize)) else emptyList())
     val fields = if (preset == null || open) APPEARANCE_CHOICES.map { (field, label, options) ->
         PanelSection(field, label, options.map { (value, text) ->
             PanelChoice(text, current.value(field) == value) { change(current.with(field, value)) }
         })
     } else emptyList()
     return MenuRow(APPEARANCE, R.drawable.player_tracks, preset?.label ?: "Personalizada",
-        lists = listOf(PanelSection("appearance", APPEARANCE, styles)) + fields)
+        lists = listOf(PanelSection("appearance", APPEARANCE, styles,
+            note = "Vale só para este vídeo. Para salvar na conta, use Você › Reprodução.")) + fields)
 }

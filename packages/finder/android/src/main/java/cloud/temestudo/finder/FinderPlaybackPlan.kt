@@ -15,7 +15,9 @@ data class FinderPlaybackPlan(
     val subtitleLanguage: String,
     val subtitlesOnlyWhenAudioDiffers: Boolean,
     /** The Aparência da legenda (#2057). */
-    val appearance: SubtitleAppearance = SubtitleAppearance()
+    val appearance: SubtitleAppearance = SubtitleAppearance(),
+    /** Her other subtitle languages, in order (#2047): tried when none is in [subtitleLanguage]. */
+    val subtitleFallbacks: List<String> = emptyList()
 ) {
     /** The player's second audio choice; none when it repeats the first. */
     val secondaryAudioLanguage: String?
@@ -28,7 +30,9 @@ data class FinderPlaybackPlan(
                 fallbackAudioLanguage = playerLanguage(chooser.getString("fallbackAudioLanguage")),
                 subtitleLanguage = playerLanguage(chooser.getString("subtitleLanguage")),
                 subtitlesOnlyWhenAudioDiffers = chooser.getBoolean("subtitlesOnlyWhenAudioDiffers"),
-                appearance = SubtitleAppearance.of(chooser)
+                appearance = SubtitleAppearance.of(chooser),
+                subtitleFallbacks = chooser.optJSONArray("subtitleFallbacks")
+                    ?.let { list -> List(list.length()) { playerLanguage(list.optString(it)) } }.orEmpty()
             )
         }
 

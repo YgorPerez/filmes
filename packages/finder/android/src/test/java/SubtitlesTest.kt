@@ -91,9 +91,9 @@ class SubtitlesTest {
             {"url":"/api/legendas/${"e".repeat(32)}.vtt","language":"en","match":"hash","note":"em inglês; a tradução volta em 18 de dez."},
             {"url":"/api/legendas/${"i".repeat(32)}.vtt","language":"pt-BR","match":"imdb"}]"""))
         assertEquals(listOf(SubtitleOrigin.TRANSLATED, SubtitleOrigin.HASH, SubtitleOrigin.IMDB), list.map { it.origin })
-        assertEquals("Legenda · traduzida", list[0].label)
-        assertEquals("Legenda deste arquivo · em inglês; a tradução volta em 18 de dez.", list[1].label)
-        assertEquals("Legenda do título", list[2].label)
+        assertEquals("traduzida", list[0].label)
+        assertEquals("deste arquivo · em inglês; a tradução volta em 18 de dez.", list[1].label)
+        assertEquals("do título", list[2].label)
         assertEquals(SubtitleOrigin.TRANSLATED, ExternalSubtitle.origin("1:" + list[0].id))
     }
 
@@ -151,14 +151,17 @@ class SubtitlesTest {
         override val torrentEngine by lazy { TorrentEngine(fake, OkHttpClient()) }
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
         val read = mutableListOf<String>()
+        val asked = mutableListOf<JSONObject>()
         lateinit var answer: (JSONObject?) -> Unit
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
             answer = done
         }
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String): FoundSubtitles {
             read += url
+            asked += body
             assertEquals("pt-BR", language)
-            return FoundSubtitles(listOf(ExternalSubtitle("finder-hash-0", "$ORIGIN/api/legendas/x.vtt", "pt-BR", SubtitleOrigin.HASH)))
+            return FoundSubtitles(listOf(ExternalSubtitle("finder-imdb-0", "$ORIGIN/api/legendas/x.vtt", "pt-BR", SubtitleOrigin.IMDB,
+                provider = "OpenSubtitles", release = "Farol.1080p", synced = true, raw = "$ORIGIN/api/legendas/y.vtt")))
         }
     }
 
@@ -180,14 +183,35 @@ class SubtitlesTest {
         assertTrue(relayed.startsWith(fake.http.url("/proxy/stream").toString()))
         // The subtitles are looked up on the bytes the player reads.
         assertEquals(listOf(relayed), phone.read)
-        assertEquals(listOf("finder-hash-0"), openedSubtitles.map { it.id })
+        // The server's description and its Sincronização automática reach the player whole.
+        assertEquals(listOf("finder-imdb-0"), openedSubtitles.map { it.id })
+        assertEquals("do título · OpenSubtitles · Farol.1080p", openedSubtitles.single().label)
+        assertEquals("$ORIGIN/api/legendas/y.vtt", openedSubtitles.single().raw)
+        // A profile without the toggle keeps the server's default: aligned.
+        assertTrue(phone.asked.single().getBoolean("autosync"))
 
         PlayerEvents.listener.onPlayerError(PlaybackException("relay", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
         idle()
         assertEquals(host.link, video.view!!.player!!.url)
-        assertEquals(listOf("finder-hash-0"), openedSubtitles.map { it.id })
+        assertEquals(listOf("finder-imdb-0"), openedSubtitles.map { it.id })
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
         idle()
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun theLookupSendsHerOtherLanguagesAndHerAutosyncToggle() {
+        val intent = Intent().putExtra("viewing", """{"film":"tt9000102","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "subtitleFallbacks":["es","en"],"subtitleAutosync":false,
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        val controller = Robolectric.buildActivity(RealDebridPhone::class.java, intent).setup()
+        val phone = controller.get()
+        phone.answer(JSONObject().put("url", host.link).put("next", 1).put("sources", JSONArray().put(1)))
+        shadowOf(Looper.getMainLooper()).idle()
+        val asked = phone.asked.single()
+        assertEquals(listOf("es", "en"), asked.getJSONArray("subtitleFallbacks").let { list -> List(list.length()) { list.getString(it) } })
+        assertFalse(asked.getBoolean("autosync"))
+        assertEquals("tt9000102", asked.getString("film"))
         controller.pause().stop().destroy()
     }
 }

@@ -80,40 +80,6 @@ private fun JSONArray?.strings() = if (this == null) emptyList() else (0 until l
 /** The source playing, as Detalhes tells it: its picture and size, who lists it, its release name and its audio. */
 internal data class PlayingDetails(val picture: String, val provider: String? = null, val release: String? = null, val audio: String? = null)
 
-private val ADDONS = mapOf("torrentio" to "Torrentio", "mediafusion" to "MediaFusion", "comet" to "Comet", "brazuca" to "Brazuca")
-
-/** `playingDetails` in packages/finder/source-details.ts, from the resolver's `sourceDetails`. */
-internal fun playingDetails(details: JSONArray?, playing: Int): PlayingDetails {
-    val detail = details.objects().firstOrNull { it.optInt("next") == playing } ?: JSONObject()
-    val size = detail.optLong("size").takeIf { detail.has("size") && it > 0 }
-    val picture = listOfNotNull(
-        detail.optInt("resolution").takeIf { it > 0 }?.let(::resolutionLabel),
-        detail.optString("codec").ifBlank { null },
-        *detail.optJSONArray("hdr").strings().toTypedArray(),
-        size?.let(::sizeLabel)
-    )
-    val addons = detail.optJSONArray("addons").strings().joinToString(" + ") { ADDONS[it] ?: it }
-    val provider = listOf(addons, detail.optString("site")).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }
-    return PlayingDetails(
-        picture = if (picture.isEmpty()) "Fonte $playing" else picture.joinToString(" · "),
-        provider = provider,
-        release = detail.optString("release").ifBlank { null },
-        audio = audioLabel(detail.optJSONArray("audio").strings(), detail.optString("channels").ifBlank { null })
-    )
-}
-
-private fun sizeLabel(bytes: Long): String {
-    val gb = bytes / 1024.0 / 1024 / 1024
-    val (amount, unit) = if (gb >= 1) gb to "GB" else bytes / 1024.0 / 1024 to "MB"
-    return NumberFormat.getNumberInstance(portuguese).apply { maximumFractionDigits = if (unit == "GB") 1 else 0 }
-        .format(amount) + " " + unit
-}
-
-private fun audioLabel(audio: List<String>, channels: String?): String? {
-    val languages = if (audio.size > 3) "${audio.size} idiomas" else audio.joinToString(" · ") { it.uppercase() }
-    return listOf(languages, channels.orEmpty()).filter { it.isNotBlank() }.joinToString(" ").ifBlank { null }
-}
-
 /** One line of Detalhes: what it is ([label]), then its [notes]. */
 internal class PanelFact(val value: String, val label: String? = null, val notes: List<String> = emptyList(),
                          val kind: Kind = Kind.BODY, val mark: IntRange? = null) {
