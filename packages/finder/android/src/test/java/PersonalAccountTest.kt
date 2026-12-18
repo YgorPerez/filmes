@@ -10,6 +10,7 @@ import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,6 +66,12 @@ class PersonalAccountTest {
         site.routes["/api/pessoal/perfil"] = mutableListOf(200 to """{"person":"bruno"}""")
         assertEquals(200 to """{"person":"bruno"}""", account.read("perfil", null))
         assertEquals("Bearer access-1", site.seen.last().second)
+
+        site.routes["/api/pessoal/feed"] = mutableListOf(200 to """{"items":[],"next":null}""")
+        site.routes["/api/pessoal/resenhas"] = mutableListOf(200 to """{"items":[],"next":null}""")
+        assertEquals(200, account.read("feed", null).first)
+        assertEquals(200, account.read("resenhas", null).first)
+        assertThrows(IllegalArgumentException::class.java) { account.read("seguir", null) }
     }
 
     @Test fun refreshesOnARefusalAndSignsOutWhenTheGrantIsGone() {
