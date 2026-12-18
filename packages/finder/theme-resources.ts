@@ -1,9 +1,18 @@
-// Writes the Android theme from theme.ts (#1949):
+// Writes the app's theme from the site's tokens (#1949, #2150):
 // node packages/finder/theme-resources.ts
-import { writeFileSync } from 'node:fs'
-import { themeResources } from './theme.ts'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { readTokens, tokensModule, uniwindTheme } from './theme-tokens.ts'
 
+const at = (path: string) => new URL(path, import.meta.url)
+const tokens = readTokens(
+  readFileSync(at('../../frontend/src/ui/ds/tokens.css'), 'utf8'),
+)
+writeFileSync(at('theme.gen.ts'), tokensModule(tokens))
+writeFileSync(at('uniwind-theme.gen.css'), uniwindTheme(tokens))
+// The Android resources come from theme.ts, which reads theme.gen.ts: a new
+// process sees the file just written.
+const { themeResources } = await import('./theme.ts')
 writeFileSync(
-  new URL('android/src/main/res/values/finder_theme.xml', import.meta.url),
+  at('android/src/main/res/values/finder_theme.xml'),
   themeResources(),
 )

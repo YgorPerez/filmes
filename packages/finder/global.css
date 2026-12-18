@@ -1,0 +1,8 @@
+/* The phone's and the TV's Tailwind (#2150, ADR 0016): uniwind turns the
+ * site's classes into React Native styles at build time, with the site's
+ * tokens in the dark room (uniwind-theme.gen.css, from
+ * frontend/src/ui/ds/tokens.css). index.tsx imports it; metro.config.cjs
+ * names it to uniwind. */
+@import 'tailwindcss';
+@import 'uniwind';
+@import './uniwind-theme.gen.css';

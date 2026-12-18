@@ -36,7 +36,11 @@ export function SettingsMenu({
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         {avatar}
-        <Text accessibilityRole="header" style={{ ...heading, flexShrink: 1 }}>
+        <Text
+          accessibilityRole="header"
+          className={heading}
+          style={{ flexShrink: 1 }}
+        >
           {name ?? SETTINGS.menu}
         </Text>
       </View>
@@ -47,7 +51,7 @@ export function SettingsMenu({
         ] as const
       ).map(([area, go], index) => (
         <Choice key={area.title} preferred={index === 0} onPress={go}>
-          <Text style={label}>{area.title}</Text>
+          <Text className={label}>{area.title}</Text>
           <Text style={hint}>{area.lead}</Text>
         </Choice>
       ))}
@@ -75,7 +79,7 @@ export function PlaybackSettings({
   const changed = JSON.stringify(draft) !== JSON.stringify(playback)
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header" style={label}>
+      <Text accessibilityRole="header" className={label}>
         Áudio e legendas
       </Text>
       {PLAYBACK_CHOICES.map(([field, title, options]) => (
@@ -87,7 +91,7 @@ export function PlaybackSettings({
           }
         >
           <Text style={hint}>{title}</Text>
-          <Text style={label}>{optionLabel(options, draft[field])}</Text>
+          <Text className={label}>{optionLabel(options, draft[field])}</Text>
         </Choice>
       ))}
       {PLAYBACK_SWITCHES.map(([field, title]) => (
@@ -96,7 +100,7 @@ export function PlaybackSettings({
           selected={draft[field]}
           onPress={() => setDraft({ ...draft, [field]: !draft[field] })}
         >
-          <Text style={label}>
+          <Text className={label}>
             {title} · {draft[field] ? 'Ligado' : 'Desligado'}
           </Text>
         </Choice>
@@ -105,7 +109,7 @@ export function PlaybackSettings({
         primary
         onPress={() => save({ action: 'playback', person, profile: draft })}
       >
-        <Text style={label}>
+        <Text className={label}>
           {changed ? 'Salvar preferências' : 'Preferências salvas'}
         </Text>
       </Choice>
@@ -153,10 +157,10 @@ export function AvatarSettings({
   )
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header" style={label}>
+      <Text accessibilityRole="header" className={label}>
         Avatar
       </Text>
-      <Text style={body}>
+      <Text className={body}>
         Aparece em “Quem está assistindo?” e no menu, no celular, na TV e no
         navegador.
       </Text>
@@ -205,10 +209,10 @@ export function PinSettings({
   const valid = /^\d{4}$/.test(value)
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header" style={label}>
+      <Text accessibilityRole="header" className={label}>
         PIN do perfil
       </Text>
-      <Text style={body}>
+      <Text className={body}>
         {pin
           ? 'Este perfil pede um PIN de quatro dígitos para abrir.'
           : 'Sem PIN, qualquer pessoa da Casa abre este perfil.'}
@@ -228,7 +232,7 @@ export function PinSettings({
           setValue('')
         }}
       >
-        <Text style={label}>{pin ? 'Trocar PIN' : 'Criar PIN'}</Text>
+        <Text className={label}>{pin ? 'Trocar PIN' : 'Criar PIN'}</Text>
       </Choice>
       {pin && (
         <Choice
@@ -243,7 +247,7 @@ export function PinSettings({
             ])
           }
         >
-          <Text style={label}>Remover PIN</Text>
+          <Text className={label}>Remover PIN</Text>
         </Choice>
       )}
     </View>
@@ -260,10 +264,10 @@ export function QualitySettings({
 }) {
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header" style={label}>
+      <Text accessibilityRole="header" className={label}>
         Qualidade máxima neste aparelho
       </Text>
-      <Text style={body}>
+      <Text className={body}>
         As fontes acima dela ficam por último. Vale só para este aparelho.
       </Text>
       {value === undefined ? (
@@ -275,7 +279,7 @@ export function QualitySettings({
             selected={quality === value}
             onPress={() => choose(quality)}
           >
-            <Text style={label}>
+            <Text className={label}>
               {quality === value ? '✓ ' : ''}
               {title}
             </Text>
