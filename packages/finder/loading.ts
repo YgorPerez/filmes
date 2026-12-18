@@ -6,7 +6,13 @@ import type { PageShape } from './page-shape.ts'
 /** A tab of the phone's bar and the TV's rail. */
 export type Tab = 'today' | 'explore' | 'download' | 'you'
 
-type Screen = { kind: string; search?: unknown; tab?: Tab; shell?: unknown }
+type Screen = {
+  kind: string
+  search?: unknown
+  tab?: Tab
+  shell?: unknown
+  list?: unknown
+}
 
 /** The page on its way, in place of the content. */
 export type Opening = {
@@ -31,11 +37,20 @@ const TABS: Readonly<Record<string, Tab>> = {
   social: 'you',
 }
 
-/** The tab a screen lights; none on a screen without the shell. */
-export function screenTab(screen: Screen): Tab | undefined {
+/** The tab a screen lights; none on a screen without the shell. On the
+ * phone the Sessões are in Você, and a Sessão opened from its card on Início
+ * stays in Início (#2183); the TV opens them from its rail, which they leave. */
+export function screenTab(
+  screen: Screen,
+  { television = false }: { television?: boolean } = {},
+): Tab | undefined {
   if (screen.kind === 'shelf') return screen.search ? 'explore' : 'today'
   // An error keeps the tab of the page that failed (#2170).
   if (screen.kind === 'start' || screen.kind === 'error') return screen.tab
+  if (screen.kind === 'sessions' || screen.kind === 'session') {
+    if (television) return undefined
+    return screen.kind === 'session' && !screen.list ? 'today' : 'you'
+  }
   return TABS[screen.kind]
 }
 
@@ -75,13 +90,14 @@ export function opening(
     shelves = false,
     shape,
     tab,
-  }: { shelves?: boolean; shape?: PageShape; tab?: Tab },
+    television,
+  }: { shelves?: boolean; shape?: PageShape; tab?: Tab; television?: boolean },
 ): Opening {
   return {
     kind: 'start',
     shape: shape ?? (shelves ? 'home' : 'text'),
     shelves,
-    tab: tab ?? screenTab(current),
+    tab: tab ?? screenTab(current, { television }),
   }
 }
 
