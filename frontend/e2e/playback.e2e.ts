@@ -307,13 +307,20 @@ test('Opções › Fonte groups the sources by resolution and says what each one
   await snap(page, info, 'sources', video.locator('..'))
   await expect(best).toBeChecked()
   await expect(best).toHaveAccessibleName(
-    /^H\.264 2,8 GB PT-BR · EN 5\.1 31 seeds Torrentio · Comando.*recomendada · em reprodução$/,
+    /^Fonte 1 H\.264 2,8 GB PT-BR · EN 5\.1 31 seeds Torrentio · Comando.*recomendada · em reprodução$/,
   )
   await expect(panel.getByText(SOURCE_DETAILS[0].release)).toBeVisible()
   await expect(uhd).toHaveAccessibleName(
-    /^HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 24 seeds Torrentio \+ MediaFusion/,
+    /^Fonte 2 HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 24 seeds Torrentio \+ MediaFusion/,
   )
   await uhd.click()
+  // The switch is told over the picture (#2097).
+  await expect(
+    page.getByRole('status').filter({
+      hasText:
+        'Tocando: Fonte 2 · 4K · HEVC · DV · 88,6 GB · Torrentio + MediaFusion',
+    }),
+  ).toBeVisible()
   await expect
     .poll(() =>
       video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
@@ -322,7 +329,7 @@ test('Opções › Fonte groups the sources by resolution and says what each one
   await expect((await sourceGroups(page)).uhd).toBeChecked()
   await expectPlaying(page, {
     Fonte: [
-      '4K · HEVC · DV · HDR10 · 88,6 GB',
+      'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
       'Torrentio + MediaFusion',
       SOURCE_DETAILS[1].release,
     ],
@@ -380,7 +387,7 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   await expect(audio.getByRole('radio', { name: /^Inglês 5\.1/ })).toBeChecked()
   await snap(page, info, 'audio-sources', video.locator('..'))
   await audio
-    .getByRole('radio', { name: /^Outras fontes com áudio em Português 720p/ })
+    .getByRole('radio', { name: /^Outras fontes com áudio em Português.*720p/ })
     .click()
   await expect
     .poll(() =>

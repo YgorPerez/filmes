@@ -56,7 +56,7 @@ class PlayerMenuTest {
     }
 
     @Test fun aSourceWithNoTrackMedia3CanListStillShowsItsAudio() {
-        val audio = audioSection(emptyList()) {}
+        val audio = audioSection(emptyList()) { _, _ -> }
         assertEquals("Áudio", audio.title)
         assertEquals(listOf("Áudio desta fonte"), audio.choices.map { it.label })
         assertEquals(true, audio.choices.single().selected)
@@ -99,8 +99,8 @@ class PlayerMenuTest {
 
     @Test fun theFonteRowNamesThePlayingSourceAsTheWebDoes() {
         val details = JSONArray("""[{"next":1,"resolution":2160,"codec":"HEVC","hdr":["DV","HDR10"]},{"next":2,"resolution":1080,"codec":"H.264"},{"next":3}]""")
-        assertEquals("4K · HEVC · DV", sourceSummary(details, 1))
-        assertEquals("1080p · H.264", sourceSummary(details, 2))
+        assertEquals("Fonte 1 · 4K · HEVC · DV", sourceSummary(details, 1))
+        assertEquals("Fonte 2 · 1080p · H.264", sourceSummary(details, 2))
         assertEquals("Fonte 3", sourceSummary(details, 3))
         assertEquals("Fonte 2", sourceSummary(null, 2))
         assertNull(sourceSummary(null, 0))
