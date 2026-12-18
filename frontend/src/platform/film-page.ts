@@ -1,6 +1,7 @@
 import { playbackFractions } from './playback-fractions'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { buildTitlePage } from './title-page'
+import { personFilmAction, refusalOf } from './film-actions'
 import {
   episodeAvailability,
   addonHousehold,
@@ -79,12 +80,7 @@ import {
 } from './form-post'
 import {
   parseFilmAction,
-  TODAY,
   type FilmAction,
-  type FilmNotice,
-  type FilmRefusal,
-  type PersonAction,
-  type PersonDone,
   parseShowAction,
   showDoneQuery,
   showPagePath,
@@ -179,141 +175,6 @@ export const appContentNotes = (
     database: serverEnv().AUTH_DATABASE_PATH,
   })
 
-// The film page's actions (#473): a Nota, a Veto on the film or one taken out, a Declarado about it (or a change to
-// one, #1542), the film on her Lista do Finder or off it (#970). Each is a `pessoa` action the engine already has,
-// run through `People` as the logged-in Dono on herself, who signs the commit; then back to `/filme/<id>`, which
-// reads the change. Server only.
-
-/** Where what the page writes says it came from. */
-const SOURCE = 'página do filme'
-
-/** A film action made of `pessoa` actions: all but Não vi and its "Desfazer" (`unseeAction`). */
-export type PersonFilmAction = Exclude<
-  FilmAction,
-  { kind: 'unsee' | 'restore' }
->
-
-const NOTICES: Record<PersonFilmAction['kind'], FilmNotice> = {
-  rate: 'nota',
-  veto: 'vetado',
-  unveto: 'veto-removido',
-  state: 'declarado',
-  want: 'na-lista',
-  unwant: 'fora-da-lista',
-  watch: 'vez',
-}
-
-const rating = (r: number) => `${r}/10`
-
-/** A Nota: a new one is a watch of today (#1742), whose form changes the day; one that replaces another edits it. */
-function rateActions(
-  action: Extract<FilmAction, { kind: 'rate' }>,
-  film: string,
-): PersonAction[] {
-  if (action.replaces !== undefined)
-    return [
-      {
-        kind: 'edit',
-        what: 'seen',
-        id: action.replaces,
-        rating: rating(action.rating),
-        source: SOURCE,
-      },
-    ]
-  return [
-    {
-      kind: 'seen',
-      film,
-      rating: rating(action.rating),
-      source: SOURCE,
-      watched: TODAY,
-    },
-  ]
-}
-
-/** A Declarado on the film, new or replacing hers. */
-function stateActions(
-  action: Extract<FilmAction, { kind: 'state' }>,
-  film: string,
-): PersonAction[] {
-  if (action.replaces !== undefined)
-    return [
-      {
-        kind: 'edit',
-        what: 'stated',
-        id: action.replaces,
-        text: action.text,
-        target: film,
-        reaction: action.reaction,
-        source: SOURCE,
-      },
-    ]
-  return [
-    {
-      kind: 'state',
-      text: action.text,
-      target: film,
-      ...(action.reaction === null ? {} : { reaction: action.reaction }),
-      source: SOURCE,
-    },
-  ]
-}
-
-/** The `pessoa` actions that make up the film action, run in turn. */
-function personActions(action: PersonFilmAction, film: string): PersonAction[] {
-  switch (action.kind) {
-    case 'rate':
-      return rateActions(action, film)
-    case 'veto':
-      return [{ kind: 'veto', text: action.text, target: film, group: false }]
-    case 'unveto':
-      return [{ kind: 'remove', what: 'veto', id: action.id }]
-    case 'state':
-      return stateActions(action, film)
-    case 'watch': {
-      const { kind: _kind, id, ...watch } = action
-      if (!id) return [{ kind: 'seen', film, source: SOURCE, ...watch }]
-      return [{ kind: 'edit', what: 'seen', id, ...watch }]
-    }
-    case 'want':
-      return [{ kind: 'want', film }]
-    case 'unwant':
-      return [{ kind: 'unwant', film }]
-  }
-}
-
-/** Runs the actions in turn, stopping at the first refusal. A Nota that
- * replaces one out of her file (an import's) cannot edit it: it is a new
- * Nota, today's, which wins. */
-async function run(
-  people: People,
-  owner: Owner,
-  action: PersonFilmAction,
-  film: string,
-): Promise<Outcome<PersonDone>> {
-  let done: Outcome<PersonDone> = { exitCode: 0, output: 'igual' }
-  for (const step of personActions(action, film)) {
-    done = await people.act(owner.person, step, owner)
-    if (
-      done.exitCode !== 0 &&
-      done.output.error.code === 'unknown_seen' &&
-      action.kind === 'rate'
-    )
-      return run(people, owner, { ...action, replaces: undefined }, film)
-    if (done.exitCode !== 0) return done
-  }
-  return done
-}
-
-function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
-  const { code } = outcome.output.error
-  if (code === 'invalid_usage') return 'pedido'
-  if (code.startsWith('unknown_') || code.startsWith('ambiguous_'))
-    return 'item'
-  logEngineError(outcome)
-  return failureOf(outcome)
-}
-
 /** Não vi and its "Desfazer" (#2029): not `pessoa` actions, but the held removal of `unsee.ts`. Não vi's notice carries
  * the hold's due time (`ate`, epoch ms), so the page's "Desfazer" goes when the server's hold does. */
 async function unseeAction(
@@ -327,12 +188,12 @@ async function unseeAction(
     if (done.exitCode === 0)
       return `feito=nao-vi&ate=${Date.parse(done.output.due)}`
     if (done.output.error.reason === 'seen_elsewhere') return 'erro=visto-fora'
-    return `erro=${refusalOf(done)}`
+    return `erro=${refusalOf(done, logEngineError)}`
   }
   const back = await unseen.restore(owner, film)
   if (back === 'restored') return 'feito=desfeito'
   if (back === 'expired') return 'erro=expirou'
-  return `erro=${back.exitCode === 0 ? 'falha' : refusalOf(back)}`
+  return `erro=${back.exitCode === 0 ? 'falha' : refusalOf(back, logEngineError)}`
 }
 
 let processUnseenSends: UnseenSends | undefined
@@ -361,26 +222,16 @@ async function filmAction(
   if (action === null) return back('erro=pedido')
   if (action.kind === 'unsee' || action.kind === 'restore')
     return back(await unseeAction(action, unseen, poster, film))
-  const answer = await personFilmAction(people, poster, action, film)
+  const answer = await personFilmAction(
+    people,
+    poster,
+    action,
+    film,
+    logEngineError,
+  )
   return back(
     'notice' in answer ? `feito=${answer.notice}` : `erro=${answer.refusal}`,
   )
-}
-
-/** A film action of hers that is `pessoa` actions, run as `owner` on
- * herself: what happened, or why not. The web's page and the app's title
- * page (#2153) both run it. */
-export async function personFilmAction(
-  people: People,
-  owner: Owner,
-  action: PersonFilmAction,
-  film: string,
-): Promise<{ notice: FilmNotice } | { refusal: FilmRefusal }> {
-  const outcome = await run(people, owner, action, film)
-  if (outcome.exitCode !== 0) return { refusal: refusalOf(outcome) }
-  return {
-    notice: outcome.output === 'igual' ? 'igual' : NOTICES[action.kind],
-  }
 }
 
 /** The action route for the app: the logged-in Dono, the process's
@@ -608,14 +459,16 @@ export const appFilmSocial = (id: string, viewer: string | null) =>
  * read, with her Nota prevista's breakdown: what the phone and the TV get
  * from `titulo` for the same Pessoa. */
 export async function appTitleView(
-  page: FilmPage,
+  page: FilmPage | 'unknown' | null,
   read: {
     friends: FriendsWatched | null
     providers: WatchProviders | null
     social: FilmSocial | null
   },
-  viewer: string | null,
-): Promise<TitlePage> {
+  owner: { person: string } | null,
+): Promise<TitlePage | null> {
+  if (page === null || page === 'unknown') return null
+  const viewer = owner?.person ?? null
   const engine = appEngine()
   const breakdown =
     viewer === null

@@ -1,9 +1,9 @@
-import { tvTitleAccess, type Engine } from '@filmes/engine'
+import { tvTitleAccess, type Engine, type ErrorOutput } from '@filmes/engine'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { parseFilmAction } from '#/content/person-action'
 import type { FilmActionInput } from '#/content/gallery'
 import { FILM_ACTIONS } from '#/ui/film-declared'
-import { personFilmAction } from './film-page'
+import { personFilmAction } from './film-actions'
 import { peopleFromEngine } from './people'
 import { titlePage } from './title-page'
 
@@ -104,6 +104,7 @@ export async function titleActionRequest(
   engine: Engine,
   token: string,
   { person, film, action }: Record<string, unknown>,
+  log: (failed: { output: ErrorOutput }) => void,
 ): Promise<TitleReply> {
   const allowed = await access(engine, token, person, film)
   if (isReply(allowed)) return allowed
@@ -122,6 +123,7 @@ export async function titleActionRequest(
     owner,
     parsed,
     allowed.film,
+    log,
   )
   const page = await pageFor(engine, token, allowed.person, allowed.film)
   if (isReply(page)) return page

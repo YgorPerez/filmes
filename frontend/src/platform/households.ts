@@ -2596,7 +2596,7 @@ const PLAY: Readonly<Record<string, Play>> = {
   },
   acao: async (engine, token, body) => {
     const { titleActionRequest } = await import('./title-requests')
-    const done = await titleActionRequest(engine, token, body)
+    const done = await titleActionRequest(engine, token, body, logEngineError)
     return response(done.body, done.status)
   },
   assistida: async (engine, token, { film, viewers, day }) =>

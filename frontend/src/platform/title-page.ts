@@ -44,7 +44,7 @@ import { titleCards } from './title-cards'
 // device's `titulo`, read what this builds. Server only.
 
 /** What the engine gave for the page: the builder only maps it. */
-export type TitleParts = {
+type TitleParts = {
   page: FilmPage
   friends: FriendsWatched | null
   providers: WatchProviders | null
@@ -65,33 +65,40 @@ const okOr = <A>(outcome: Outcome<A>, log: Log | undefined): A | null => {
   return null
 }
 
+/** Her own reads of title `id`: friends who watched and the breakdown
+ * of her Nota prevista; none for a visitor. */
+async function viewerReads(engine: Engine, id: string, viewer: string | null) {
+  if (viewer === null) return { friends: null, breakdown: null }
+  const [friends, breakdown] = await Promise.all([
+    engine.run(friendsWatched({ film: id, viewer })),
+    engine.run(predictionBreakdown({ person: viewer, film: id })),
+  ])
+  return { friends, breakdown }
+}
+
 /** What the engine knows of title `id` for `viewer` (null: a visitor);
  * `unknown` out of the Catálogo, null when the page itself failed. */
-export async function readTitleParts(
+async function readTitleParts(
   engine: Engine,
   id: string,
   viewer: string | null,
   log?: Log,
 ): Promise<TitleParts | 'unknown' | null> {
   const as = viewer === null ? {} : { owner: viewer }
-  const [page, friends, providers, lists, breakdown] = await Promise.all([
+  const [page, providers, lists, own] = await Promise.all([
     engine.run(filmPage(viewer === null ? { id } : { id, viewer }), as),
-    viewer === null ? null : engine.run(friendsWatched({ film: id, viewer })),
     engine.run(watchProviders({ film: id })),
     engine.run(listsWithFilm({ film: id, viewer, pageSize: PAGE_LISTS })),
-    viewer === null
-      ? null
-      : engine.run(predictionBreakdown({ person: viewer, film: id })),
+    viewerReads(engine, id, viewer),
   ])
   if (page.exitCode !== 0)
     return page.output.error.code === 'unknown_target' ? 'unknown' : null
   return {
     page: page.output,
-    friends: friends && okOr(friends, log),
-    providers:
-      providers.exitCode === 0 ? providers.output.watchProviders : null,
+    friends: own.friends && okOr(own.friends, log),
+    providers: okOr(providers, undefined)?.watchProviders ?? null,
     lists: okOr(lists, log),
-    breakdown: breakdown && okOr(breakdown, log),
+    breakdown: own.breakdown && okOr(own.breakdown, log),
   }
 }
 
