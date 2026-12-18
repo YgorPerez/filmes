@@ -58,7 +58,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         background = shade(false)
     }
     /** What is on, in the middle of the bottom row: the title and the episode. */
-    private val heading = text(R.dimen.finder_text_title_s, R.color.finder_fg, "archivo-latin-650").apply {
+    private val heading = text(R.dimen.finder_text_title_s, R.color.finder_fg, "archivo-strong").apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = if (television) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
@@ -86,19 +86,19 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         orientation = LinearLayout.VERTICAL
         visibility = GONE
     }
-    private val pauseOverline = text(R.dimen.finder_text_overline, R.color.finder_fg2, "archivo-latin-650").apply {
+    private val pauseOverline = text(R.dimen.finder_text_overline, R.color.finder_fg2, "archivo-strong").apply {
         text = "Você está assistindo"
         isAllCaps = true
         letterSpacing = .08f
     }
-    private val pauseTitle = text(R.dimen.finder_text_display_wide, R.color.finder_fg, "archivo-condensed-latin-800").apply {
+    private val pauseTitle = text(R.dimen.finder_text_display_wide, R.color.finder_fg, "archivo-title").apply {
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val pauseEpisode = text(R.dimen.finder_text_title_m, R.color.finder_brand_ink, "archivo-latin-650")
-    private val pauseFacts = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
+    private val pauseEpisode = text(R.dimen.finder_text_title_m, R.color.finder_brand_ink, "archivo-strong")
+    private val pauseFacts = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular")
     /** ClassInd's seal, in the room's own colours as the title cards draw it. */
-    private val pauseSeal = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-condensed-latin-800").apply {
+    private val pauseSeal = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-title").apply {
         gravity = Gravity.CENTER
         minWidth = dp(26)
         setPadding(dp(4), 0, dp(4), 0)
@@ -108,19 +108,19 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             setStroke(dp(2), token(R.color.finder_fg2))
         }
     }
-    private val pauseGenres = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
-    private val pauseScore = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-latin-500")
-    private val pauseSynopsis = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500").apply {
+    private val pauseGenres = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular")
+    private val pauseScore = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular")
+    private val pauseSynopsis = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular").apply {
         maxLines = 3
         ellipsize = TextUtils.TruncateAt.END
     }
     /** Her strongest Evidência for the film (#2052), under the synopsis. */
-    private val pauseEvidence = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-latin-500").apply {
+    private val pauseEvidence = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular").apply {
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val pauseDirectors = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
-    private val pauseCast = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-latin-500")
+    private val pauseDirectors = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular")
+    private val pauseCast = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular")
 
     private val transport = Row(context).apply { gravity = Gravity.CENTER }
     private val bottom = LinearLayout(context).apply {
@@ -292,7 +292,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         setTextColor(token(color))
     }
 
-    private fun clockText() = text(R.dimen.finder_text_control_s, R.color.finder_fg, "archivo-latin-650").apply {
+    private fun clockText() = text(R.dimen.finder_text_control_s, R.color.finder_fg, "archivo-strong").apply {
         fontFeatureSettings = "tnum"
         minWidth = dp(44)
         gravity = Gravity.CENTER

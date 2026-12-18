@@ -19,23 +19,19 @@ import { cardInfo, homeLink, homeHero, homeRows } from './home'
 import { seenStamp, type SeenMark } from './title-card'
 import { heroAction, titleFacts } from './title-facts'
 
-// The design system's dark room (theme.ts, #1949): the same tokens as the web.
+// The design system's dark room (theme.ts, #1949): the same tokens as the
+// web. The shared text styles are the site's Tailwind classes, which uniwind
+// draws on the phone and the TV (#2150): one change reaches all three.
 const { color } = theme
-export const ink = { color: color.fg, fontFamily: theme.font.strong }
-export const muted = { fontFamily: theme.font.regular, color: color.fg2 }
+export const ink = 'font-strong text-fg'
+export const muted = 'font-regular text-fg-2'
 export const accent = color.brandInk
-export const heading = { ...ink, ...theme.text.titleL }
-export const body = {
-  ...muted,
-  ...theme.text.bodyL,
-  fontFamily: theme.font.regular,
-}
-export const codeStyle = {
-  ...heading,
-  ...theme.text.display,
-  letterSpacing: 3,
-  color: accent,
-}
+export const heading = 'text-title-l text-fg'
+export const body = 'text-body-l text-fg-2'
+/** A failure or a notice in the running text. */
+export const alert = 'text-body-l text-brand-ink'
+/** The pairing code, read across a room: spaced out by its own `style`. */
+export const codeStyle = 'text-display text-brand-ink'
 export const surface = color.sunken
 export const canvas = color.canvas
 export const actionColor = color.brand
@@ -150,7 +146,7 @@ export function Navigation({
       {items.map(({ name, go, icon, image }, index) => {
         const here = current === icon
         const focus = active === icon
-        const tint = focus ? color.fg : here ? accent : muted.color
+        const tint = focus ? color.fg : here ? accent : color.fg2
         return (
           <Pressable
             key={icon}
@@ -217,8 +213,8 @@ export function Navigation({
             {(!vertical || labels || !current || active !== '') && (
               <Text
                 numberOfLines={1}
+                className={ink}
                 style={{
-                  ...ink,
                   color: tint,
                   fontSize: vertical
                     ? theme.text.titleS.fontSize
@@ -387,8 +383,8 @@ export function TitleCard({
       <Artwork film={film}>
         {film.episode && (
           <Text
+            className={ink}
             style={{
-              ...ink,
               position: 'absolute',
               bottom: 10,
               left: 6,
@@ -409,7 +405,8 @@ export function TitleCard({
         <Text
           numberOfLines={tv ? 1 : 2}
           ellipsizeMode="tail"
-          style={{ ...ink, fontSize: tv ? 17 : 15 }}
+          className={ink}
+          style={{ fontSize: tv ? 17 : 15 }}
         >
           {film.title}
         </Text>
@@ -418,7 +415,8 @@ export function TitleCard({
         <Text
           numberOfLines={1}
           ellipsizeMode="tail"
-          style={{ ...muted, fontSize: 14 }}
+          className={muted}
+          style={{ fontSize: 14 }}
         >
           {detail}
         </Text>
@@ -482,7 +480,7 @@ function Preview({ film }: { film: Film }) {
           }}
         />
         {film.synopsis && (
-          <Text numberOfLines={3} style={body}>
+          <Text numberOfLines={3} className={body}>
             {film.synopsis}
           </Text>
         )}
@@ -510,18 +508,13 @@ function Hero({
     <View style={{ gap: 10 }}>
       <Artwork film={film} wide />
       <View style={{ paddingHorizontal: 18, gap: 6 }}>
-        <Text style={{ ...muted, ...theme.text.caption, color: accent }}>
-          Para você
-        </Text>
-        <Text
-          accessibilityRole="header"
-          style={{ ...ink, ...theme.text.display }}
-        >
+        <Text className="text-caption text-brand-ink">Para você</Text>
+        <Text accessibilityRole="header" className="text-display text-fg">
           {film.title}
         </Text>
-        {!!facts && <Text style={muted}>{facts}</Text>}
+        {!!facts && <Text className={muted}>{facts}</Text>}
         {film.synopsis && (
-          <Text numberOfLines={3} style={body}>
+          <Text numberOfLines={3} className={body}>
             {film.synopsis}
           </Text>
         )}
@@ -540,9 +533,7 @@ function Hero({
             marginTop: 6,
           })}
         >
-          <Text style={{ ...ink, color: color.onBrand, ...theme.text.titleS }}>
-            {action.label}
-          </Text>
+          <Text className="text-title-s text-on-brand">{action.label}</Text>
         </Pressable>
       </View>
     </View>
@@ -658,10 +649,10 @@ export function Catalog({
         {tv && current && <Preview key={current.id} film={current} />}
         {!current && (
           <View style={{ padding: 20, gap: 10 }}>
-            <Text accessibilityRole="header" style={heading}>
+            <Text accessibilityRole="header" className={heading}>
               Sem títulos por aqui
             </Text>
-            <Text style={body}>
+            <Text className={body}>
               Abra Explorar para buscar filmes e séries ou mude de perfil.
             </Text>
           </View>
@@ -688,8 +679,8 @@ export function Catalog({
                   <>
                     <Text
                       accessibilityRole="header"
+                      className={ink}
                       style={{
-                        ...ink,
                         fontSize: tv ? 21 : theme.text.titleM.fontSize,
                         paddingLeft: tv ? 4 : 18,
                       }}

@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { theme, themeResources } from './theme.ts'
+import { readTokens, tokensModule, uniwindTheme } from './theme-tokens.ts'
 
 const here = new URL('.', import.meta.url)
 const read = (path: string) => readFileSync(new URL(path, here), 'utf8')
@@ -51,11 +52,31 @@ await test('the Android resources are the theme, regenerated', () => {
   assert.equal(
     xml,
     themeResources(),
-    'run: node packages/finder/theme.ts > packages/finder/android/src/main/res/values/finder_theme.xml',
+    'run: node packages/finder/theme-resources.ts',
   )
   assert.match(xml, /<color name="finder_canvas">#FF130C10<\/color>/)
   assert.match(xml, /<color name="finder_scrim">#B3000000<\/color>/)
   assert.match(xml, /<dimen name="finder_text_title_m">20sp<\/dimen>/)
+})
+
+await test('the app theme and the uniwind theme are tokens.css, regenerated', () => {
+  const run = 'run: node packages/finder/theme-resources.ts'
+  const fresh = readTokens(tokens)
+  assert.equal(read('theme.gen.ts'), tokensModule(fresh), run)
+  assert.equal(read('uniwind-theme.gen.css'), uniwindTheme(fresh), run)
+})
+
+await test('the phone and the TV get the site class names, in the dark room', () => {
+  const css = read('uniwind-theme.gen.css')
+  assert.match(css, /--color-brand-ink: #ff6f91;/)
+  assert.match(css, /--color-fg-2: #b9abb2;/)
+  assert.match(css, /--radius-md: 12px;/)
+  assert.match(
+    css,
+    /@utility text-body-l \{\n {2}font-size: 17px;\n {2}line-height: 26px;\n {2}font-family: var\(--font-regular\);\n\}/,
+  )
+  assert.match(css, /@utility text-title-l \{[^}]*var\(--font-title\)/)
+  assert.match(read('global.css'), /@import '.\/uniwind-theme.gen.css';/)
 })
 
 const SCREENS = [
@@ -71,10 +92,48 @@ const SCREENS = [
   'administration.tsx',
   'posters.tsx',
 ]
+const MORE_SCREENS = [
+  'friends-screens.tsx',
+  'personal-lists.tsx',
+  'personal-screens.tsx',
+  'personal-stats-screen.tsx',
+  'settings-screens.tsx',
+  'visibility.native.tsx',
+  'page-skeleton.tsx',
+]
 const KOTLIN = 'android/src/main/java/cloud/temestudo/finder/'
 const CHROME = readdirSync(new URL(KOTLIN, here)).filter((f) =>
   f.endsWith('.kt'),
 )
+
+await test('the shared text styles and choices are the site classes', () => {
+  const byHand =
+    /style=\{(ink|muted|heading|body|label|codeStyle)\}|\.\.\.(ink|muted|heading|body|label|codeStyle)\b/
+  const found = [...SCREENS, ...MORE_SCREENS].flatMap((file) =>
+    read(file)
+      .split('\n')
+      .flatMap((line, n) => (byHand.test(line) ? [file + ':' + (n + 1)] : [])),
+  )
+  assert.deepEqual(found, [])
+  const choice = read('access.tsx').split('export function Choice')[1]!
+  assert.doesNotMatch(choice.split('export ')[0]!, /theme\./)
+  assert.doesNotMatch(read('page-skeleton.tsx'), /theme\./)
+})
+
+await test('the playback chrome names only the fonts the APK carries', () => {
+  // android/build.gradle copies the Archivo files under theme.ts's names.
+  const carried = new Set(Object.values(theme.font))
+  const named = CHROME.flatMap((file) =>
+    [...read(KOTLIN + file).matchAll(/"(archivo-[\w-]+)"/g)].map(
+      ([, name]) => name!,
+    ),
+  )
+  assert.ok(named.length > 0)
+  assert.deepEqual(
+    named.filter((name) => !carried.has(name)),
+    [],
+  )
+})
 
 await test('no Finder screen or playback chrome writes a colour of its own', () => {
   const literal =

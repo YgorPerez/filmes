@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { accent, body, heading, surface } from './cinema'
+import { body, heading, surface, alert } from './cinema'
 import { theme } from './theme'
 import {
   listDetails,
@@ -37,8 +37,8 @@ function ListRow({
   return (
     <Choice card onPress={busy ? () => undefined : open}>
       <View style={{ gap: 2 }}>
-        <Text style={label}>{list.title}</Text>
-        <Text style={body}>{listDetails(list)}</Text>
+        <Text className={label}>{list.title}</Text>
+        <Text className={body}>{listDetails(list)}</Text>
       </View>
     </Choice>
   )
@@ -50,24 +50,24 @@ function OpenList({ list, close }: { list: PersonalList; close: () => void }) {
   return (
     <>
       <Choice quiet onPress={close}>
-        <Text style={label}>Todas as Listas</Text>
+        <Text className={label}>Todas as Listas</Text>
       </Choice>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         {list.title}
       </Text>
-      <Text style={body}>{listDetails(list)}</Text>
-      {list.description && <Text style={body}>{list.description}</Text>}
+      <Text className={body}>{listDetails(list)}</Text>
+      {list.description && <Text className={body}>{list.description}</Text>}
       {list.items.length === 0 && (
-        <Text style={body}>Esta Lista ainda não tem filmes.</Text>
+        <Text className={body}>Esta Lista ainda não tem filmes.</Text>
       )}
       {list.items.map((item, index) => (
         <View key={item.film} style={card}>
-          <Text style={label}>
+          <Text className={label}>
             {list.ranked ? `${index + 1}. ` : ''}
             {item.title}
             {item.year ? ` (${item.year})` : ''}
           </Text>
-          {item.note && <Text style={body}>{item.note}</Text>}
+          {item.note && <Text className={body}>{item.note}</Text>}
         </View>
       ))}
     </>
@@ -110,12 +110,12 @@ export function PersonalListsSection({
     )
   return (
     <>
-      <Text accessibilityRole="header" style={heading}>
+      <Text accessibilityRole="header" className={heading}>
         {words.heading}
       </Text>
-      {lists.lists.length === 0 && <Text style={body}>{words.empty}</Text>}
+      {lists.lists.length === 0 && <Text className={body}>{words.empty}</Text>}
       {opened.kind === 'failed' && (
-        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+        <Text accessibilityRole="alert" className={alert}>
           {opened.missing ? FAILED.missing : FAILED.offline}
         </Text>
       )}

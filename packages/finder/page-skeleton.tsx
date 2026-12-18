@@ -1,31 +1,45 @@
 import type { ReactNode } from 'react'
 import { View, type DimensionValue } from 'react-native'
 import { OPENING, type PageShape } from './page-shape'
-import { theme } from './theme'
 
 // The app's page while its data comes (#2148), the web's PageSkeleton
 // (`frontend/src/ui/page-skeleton.tsx`) in native blocks: each shape is the
 // screen it stands for, with its title and blocks where they will land. No
 // spinner and no "Carregando": the reader hears the hidden line once.
 
-const block = (
-  width: DimensionValue,
-  height: number,
-  radius: number = theme.radius.sm,
-) => ({
+// The site's sunken fill and radii, as classes (#2150).
+const SHAPE = {
+  xs: 'rounded-xs bg-sunken',
+  sm: 'rounded-sm bg-sunken',
+  md: 'rounded-md bg-sunken',
+}
+type Round = keyof typeof SHAPE
+
+const Block = ({
   width,
   height,
-  borderRadius: radius,
-  backgroundColor: theme.color.sunken,
-})
+  round = 'sm',
+}: {
+  width: DimensionValue
+  height: number
+  round?: Round
+}) => <View className={SHAPE[round]} style={{ width, height }} />
 
 /** A block as wide as its column, in the `ratio` of a poster or a hero. */
-const cover = (ratio: number, radius = 8) => ({
-  width: '100%' as const,
-  aspectRatio: ratio,
-  borderRadius: radius,
-  backgroundColor: theme.color.sunken,
-})
+const Cover = ({
+  ratio,
+  round = 'sm',
+  maxHeight,
+}: {
+  ratio: number
+  round?: Round
+  maxHeight?: number
+}) => (
+  <View
+    className={SHAPE[round]}
+    style={{ width: '100%', aspectRatio: ratio, maxHeight }}
+  />
+)
 
 const Line = ({
   width,
@@ -33,7 +47,7 @@ const Line = ({
 }: {
   width: DimensionValue
   height?: number
-}) => <View style={block(width, height, 4)} />
+}) => <Block width={width} height={height} round="xs" />
 
 const Title = ({ width = '55%' }: { width?: DimensionValue }) => (
   <Line width={width} height={30} />
@@ -47,7 +61,7 @@ const repeat = (count: number, piece: () => ReactNode) =>
 function Poster({ width }: { width: number }) {
   return (
     <View style={{ width, gap: 6 }}>
-      <View style={cover(2 / 3)} />
+      <Cover ratio={2 / 3} />
       <Line width="85%" height={12} />
     </View>
   )
@@ -66,7 +80,7 @@ function Posters({ count, width }: { count: number; width: number }) {
 function Row() {
   return (
     <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 8 }}>
-      <View style={block(56, 84)} />
+      <Block width={56} height={84} />
       <View style={{ flex: 1, gap: 8 }}>
         <Line width="70%" />
         <Line width="45%" height={12} />
@@ -89,7 +103,7 @@ function Paragraphs() {
 const list = () => (
   <>
     <Title />
-    <View style={block(160, 44)} />
+    <Block width={160} height={44} />
     {repeat(6, Row)}
   </>
 )
@@ -98,7 +112,7 @@ const SHAPES: Record<PageShape, (poster: number) => ReactNode> = {
   /** Início in the app: the hero, then the shelves. */
   home: (poster) => (
     <>
-      <View style={{ ...cover(16 / 10, 12), maxHeight: 360 }} />
+      <Cover ratio={16 / 10} round="md" maxHeight={360} />
       {repeat(2, () => (
         <View style={{ gap: 10 }}>
           <Line width="40%" height={20} />
@@ -114,7 +128,7 @@ const SHAPES: Record<PageShape, (poster: number) => ReactNode> = {
   grid: (poster) => (
     <>
       <Title width="40%" />
-      <View style={block('100%', 44)} />
+      <Block width="100%" height={44} />
       <Posters count={9} width={poster} />
     </>
   ),
@@ -122,12 +136,12 @@ const SHAPES: Record<PageShape, (poster: number) => ReactNode> = {
     <>
       <View style={{ flexDirection: 'row', gap: 16 }}>
         <View style={{ width: poster }}>
-          <View style={cover(2 / 3)} />
+          <Cover ratio={2 / 3} />
         </View>
         <View style={{ flex: 1, gap: 10 }}>
           <Title width="90%" />
           <Line width="70%" height={12} />
-          <View style={block('80%', 48)} />
+          <Block width="80%" height={48} />
         </View>
       </View>
       <Paragraphs />
