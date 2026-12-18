@@ -1,13 +1,19 @@
 import {
+  billboard,
+  pyStrValue,
+  readSession,
+  sessionVotesOf,
+  waitingOf,
   tvSessionRead,
   tvSessions,
   tvVote,
+  type Billboard,
   type Engine,
   type Outcome,
 } from '@filmes/engine'
 import type { SessionView, SessionVote } from '@filmes/finder/session-view'
 import { sessionInvite } from './session-link'
-import { sessionView } from './session-view'
+import { sessionView, type SessionSource } from './session-view'
 import { voteNow } from './session-votes'
 
 // The Sessões of a Casa on its TV and phone (#2156): `POST /api/tv/sessoes`
@@ -87,4 +93,53 @@ export async function deviceVote(
       engine.run(tvVote(token, session, person, [{ film, vote }])),
     ),
   )
+}
+
+/** The Sessão `id` as `person` sees it: the web Cartaz's view, with her
+ * Votos while she is a Presente and they are open. */
+export async function personSessionView(
+  engine: Engine,
+  id: string,
+  person: string,
+): Promise<Outcome<SessionView>> {
+  const [made, read, votes] = await Promise.all([
+    engine.run(billboard({ session: id })),
+    engine.run(readSession(id)),
+    engine.run(sessionVotesOf(id, person)),
+  ])
+  if (read.exitCode !== 0) return read
+  if (made.exitCode !== 0) return made
+  if (votes.exitCode !== 0) return votes
+  const source = await personSource(engine, person, {
+    billboard: made.output.billboard,
+    front: read.output.frontmatter,
+    votes: votes.output,
+  })
+  const view = await sessionView(engine, source, { kind: 'person', person })
+  return { exitCode: 0, output: view }
+}
+
+type PersonRead = {
+  billboard: Billboard
+  front: Parameters<typeof waitingOf>[0]
+  votes: Readonly<Record<string, SessionVote>>
+}
+
+/** What `person` sees of a Sessão: Hoje é este hers to confirm, her Votos
+ * and the invite while she is a Presente. */
+async function personSource(
+  engine: Engine,
+  person: string,
+  { billboard: model, front, votes }: PersonRead,
+): Promise<SessionSource> {
+  const attends = model.attendees.some((p) => p.slug === person)
+  const open = model.open && !model.tonight?.confirmed
+  return {
+    billboard: model,
+    waiting: waitingOf(front),
+    date: pyStrValue(front.get('date') ?? ''),
+    invite: open && attends ? await sessionInvite(engine, model.session) : null,
+    canConfirm: attends,
+    voter: attends ? { votes } : null,
+  }
 }

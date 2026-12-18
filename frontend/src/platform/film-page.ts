@@ -134,6 +134,8 @@ import {
   sessionsFromEngine,
   type Sessions,
   type SessionItem,
+  openRequested,
+  personSessions,
 } from './sessions'
 import { cartazWanted } from './lists'
 import type { SessionView } from '@filmes/finder/session-view'
@@ -1084,6 +1086,14 @@ export async function appCartazPage(
   if (!page.session.open) return page
   return withOpenSessionLinks(page, id, viewer, sessionLink, engine)
 }
+
+/** Pedir filme from the phone with her Conta (#2172): the Presentes and her
+ * words, opened as the web's Recomendar já opens them, as `person`. */
+export const openAsked = (
+  engine: Engine,
+  person: string,
+  form: Parameters<typeof openRequested>[0],
+) => openRequested(form, person, personSessions(engine, person))
 
 /** The public page of a Link da Sessão, for the app, as `viewer` (the
  * logged-in Dono's Pessoa, or null) opens it. */

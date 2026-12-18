@@ -5,26 +5,18 @@
 // Dono among the Presentes confirms. Server only.
 
 import {
-  billboard,
   confirmTonight,
   castVotesNow,
   listSessions,
-  pyStrValue,
-  readSession,
-  sessionVotesOf,
-  waitingOf,
   type Engine,
   type ErrorOutput,
   type Outcome,
   type PersonLogin as Owner,
 } from '@filmes/engine'
-import type { SessionView } from '@filmes/finder/session-view'
-import { voteAsked, voted } from './device-sessions'
+import { personSessionView, voteAsked, voted } from './device-sessions'
+import { openAsked } from './film-page'
 import type { SocialCaller } from './finder-social'
-import { sessionInvite } from './session-link'
-import { sessionView } from './session-view'
 import { voteNow } from './session-votes'
-import { openRequested, personSessions } from './sessions'
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -61,40 +53,6 @@ async function readSessions(_url: URL, engine: Engine) {
     .slice(0, LISTED)
     .map(({ id, date }) => ({ id, date }))
   return reply({ sessions })
-}
-
-/** The Sessão `id` as `person` sees it: the web Cartaz's view, with her
- * Votos while she is a Presente and they are open. */
-export async function personSessionView(
-  engine: Engine,
-  id: string,
-  person: string,
-): Promise<Outcome<SessionView>> {
-  const [made, read, votes] = await Promise.all([
-    engine.run(billboard({ session: id })),
-    engine.run(readSession(id)),
-    engine.run(sessionVotesOf(id, person)),
-  ])
-  if (read.exitCode !== 0) return read
-  if (made.exitCode !== 0) return made
-  if (votes.exitCode !== 0) return votes
-  const model = made.output.billboard
-  const front = read.output.frontmatter
-  const attends = model.attendees.some((p) => p.slug === person)
-  const open = model.open && !model.tonight?.confirmed
-  const view = await sessionView(
-    engine,
-    {
-      billboard: model,
-      waiting: waitingOf(front),
-      date: pyStrValue(front.get('date') ?? ''),
-      invite: open && attends ? await sessionInvite(engine, id) : null,
-      canConfirm: attends,
-      voter: attends ? { votes: votes.output } : null,
-    },
-    { kind: 'person', person },
-  )
-  return { exitCode: 0, output: view }
 }
 
 const SESSION = /^[\w.-]{1,80}$/
@@ -152,28 +110,28 @@ const tonight: SessionAct = async ({ session, film }, engine) => {
   return answer(await engine.run(confirmTonight({ session, film })))
 }
 
+/** Pedir filme's body: the Presentes and her words, or null. */
+function askedOf({ attendees, request }: Record<string, unknown>) {
+  const people = Array.isArray(attendees) ? attendees : []
+  const named = people.every((p) => isText(p, 64))
+  const sized = people.length > 0 && people.length <= 20
+  const words =
+    request === undefined ||
+    (typeof request === 'string' && request.length <= 400)
+  if (!named || !sized || !words) return null
+  const text = typeof request === 'string' ? request.trim() : ''
+  return { attendees: people as string[], ...(text && { request: text }) }
+}
+
 /** `sessao-pedir`: Pedir filme, the Presentes and her words. */
-const ask: SessionAct = async ({ attendees, request }, engine, poster) => {
-  const people = Array.isArray(attendees) ? attendees : null
-  if (
-    !people ||
-    people.length === 0 ||
-    people.length > 20 ||
-    !people.every((p) => isText(p, 64)) ||
-    (request !== undefined && typeof request !== 'string') ||
-    (typeof request === 'string' && request.length > 400)
-  )
-    return invalid()
-  const opened = await openRequested(
-    {
-      attendees: people,
-      moods: [],
-      filters: {},
-      ...(typeof request === 'string' && request.trim() && { request }),
-    },
-    poster.person,
-    personSessions(engine, poster.person),
-  )
+const ask: SessionAct = async (body, engine, poster) => {
+  const asked = askedOf(body)
+  if (!asked) return invalid()
+  const opened = await openAsked(engine, poster.person, {
+    ...asked,
+    moods: [],
+    filters: {},
+  })
   return 'id' in opened
     ? reply({ ok: true, id: opened.id })
     : reply({ error: opened.refused }, 400)
