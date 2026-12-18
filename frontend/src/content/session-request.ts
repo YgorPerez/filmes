@@ -1323,6 +1323,9 @@ const HOUSEHOLD_REFUSALS = [
   // A debrid key its service refused, or the service not answering (#2134).
   'debrid-recusado',
   'debrid-fora',
+  // The DeepL key the Free API refused, and DeepL not answering (#2133).
+  'deepl-recusado',
+  'deepl-fora',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.

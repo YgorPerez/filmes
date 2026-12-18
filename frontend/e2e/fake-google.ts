@@ -202,6 +202,13 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
       return request.method === 'POST' ? token(request) : text(404, 'not found')
     case '/userinfo':
       return userinfo(request)
+    // DeepL's Free API for a Casa's key (#2133): the e2e key is taken, any
+    // other refused, never the network.
+    case '/deepl/v2/usage':
+      return request.headers.authorization ===
+        'DeepL-Auth-Key fake-e2e-deepl-key:fx'
+        ? json(200, { character_count: 1234, character_limit: 500000 })
+        : json(403, { message: 'Forbidden' })
     case '/':
       return text(200, 'ok')
     // The browser asks for it on the sign-in page; a 404 there showed in

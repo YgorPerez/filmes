@@ -13,16 +13,14 @@ import {
 } from '../../server/subtitles/local'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import { debridStatus } from '../../server/debrid-account'
-import type {
-  ServiceDetails,
-  ServiceStatuses,
-} from '@filmes/finder/administration'
+import type { ServiceStatuses } from '@filmes/finder/administration'
 import {
   checkService,
   forgetServiceStatus,
   serviceStatuses,
 } from './household-services'
 import { moreLanguages } from '../../server/subtitles'
+import { deeplStatus } from '../../server/subtitles/deepl'
 import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
@@ -1054,27 +1052,6 @@ function memberAction(
   }
 }
 
-/** The service whose live status each action forgets when it goes
- * through: the one whose login or key it changed (#2132, #2134). */
-const FORGETS: Partial<Record<KeyAction['kind'], keyof ServiceDetails>> = {
-  debrid: 'debrid',
-  'debrid-remove': 'debrid',
-  opensubtitles: 'opensubtitles',
-  'opensubtitles-remove': 'opensubtitles',
-}
-
-async function changeKey(
-  engine: Engine,
-  household: string,
-  action: KeyAction,
-  as: As,
-): Promise<Outcome<unknown>> {
-  const done = await keyAction(engine, household, action, as)
-  const service = FORGETS[action.kind]
-  if (service && done.exitCode === 0) forgetServiceStatus(household, service)
-  return done
-}
-
 /** The Casa's Serviços and keys: the debrid one, DeepL's (#1944) and the
  * OpenSubtitles login (#1956). */
 function keyAction(
@@ -1091,15 +1068,38 @@ function keyAction(
       )
     case 'debrid':
     case 'debrid-remove':
-      return debridAct(engine, household, action, as)
+      return forgetting(
+        household,
+        'debrid',
+        debridAct(engine, household, action, as),
+      )
     case 'deepl':
-      return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
     case 'deepl-remove':
-      return engine.run(removeHouseholdDeepl({ household }), as)
+      return forgetting(
+        household,
+        'deepl',
+        deeplAct(engine, household, action, as),
+      )
     case 'opensubtitles':
     case 'opensubtitles-remove':
-      return openSubtitlesAct(engine, household, action, as)
+      return forgetting(
+        household,
+        'opensubtitles',
+        openSubtitlesAct(engine, household, action, as),
+      )
   }
+}
+
+/** The change of a service's login or key; once it went through, the
+ * Casa's cached status of that service is forgotten (#2132). */
+async function forgetting(
+  household: string,
+  service: 'debrid' | 'deepl' | 'opensubtitles',
+  change: Promise<Outcome<unknown>>,
+) {
+  const done = await change
+  if (done.exitCode === 0) forgetServiceStatus(household, service)
+  return done
 }
 
 export function householdsFromEngine(engine: Engine): Households {
@@ -1141,7 +1141,7 @@ export function householdsFromEngine(engine: Engine): Households {
     act: (household, action, owner) => {
       const as = { owner: owner.person }
       return isKeyAction(action)
-        ? changeKey(engine, household, action, as)
+        ? keyAction(engine, household, action, as)
         : memberAction(engine, household, action, as)
     },
   }
@@ -1166,7 +1166,12 @@ async function openSubtitlesAct(
   const checked = await checkService((signal) =>
     openSubtitlesStatus({ username, password }, signal),
   )
-  if (checked.state !== 'active') return loginRefused(checked.state)
+  if (checked.state !== 'active')
+    return refused(
+      'o OpenSubtitles não aceitou o login',
+      'opensubtitles',
+      checked.state,
+    )
   return engine.run(
     setHouseholdOpenSubtitles({ household, username, password }),
     as,
@@ -1190,40 +1195,53 @@ async function debridAct(
   const checked = await checkService((signal) =>
     debridStatus(service, key, signal),
   )
-  if (checked.state !== 'active') return debridRefused(checked.state)
+  if (checked.state !== 'active')
+    return refused(
+      'o serviço de debrid não aceitou a chave',
+      'debrid',
+      checked.state,
+    )
   return engine.run(setHouseholdDebrid({ household, service, key }), as)
 }
 
-/** The debrid service refused the key, or could not be asked (#2134): the
- * form goes back saying which, and the key is not kept. */
-const debridRefused = (why: 'refused' | 'unavailable'): Outcome<never> => ({
-  exitCode: 2,
-  output: {
-    error: {
-      code: 'invalid_usage',
-      message: 'o serviço de debrid não aceitou a chave',
-      reason: why === 'refused' ? 'debrid_refused' : 'debrid_unavailable',
-    },
-  },
-})
+/** Saves or removes the Casa's DeepL key (#1944): a new key is checked
+ * against DeepL's Free API first (#2133), for a Dono of the Casa only. */
+async function deeplAct(
+  engine: Engine,
+  household: string,
+  action: Extract<HouseholdAction, { kind: 'deepl' | 'deepl-remove' }>,
+  as: { owner: string },
+): Promise<Outcome<unknown>> {
+  if (action.kind === 'deepl-remove')
+    return engine.run(removeHouseholdDeepl({ household }), as)
+  const read = await engine.run(readHousehold({ household }), as)
+  if (read.exitCode !== 0) return read
+  const checked = await checkService((signal) =>
+    deeplStatus(action.key.trim(), signal),
+  )
+  if (checked.state !== 'active')
+    return refused('o DeepL não aceitou a chave', 'deepl', checked.state)
+  return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
+}
 
 /** The value of an outcome that went through; null otherwise (the page
  * leaves out what did not open). */
 const succeeded = <A>(outcome: Outcome<A>): A | null =>
   outcome.exitCode === 0 ? outcome.output : null
 
-/** OpenSubtitles refused the login, or could not be asked (#1956): the
- * form goes back saying which, and the login is not kept. */
-const loginRefused = (why: 'refused' | 'unavailable'): Outcome<never> => ({
+/** The service refused the login or key, or could not be asked (#1956,
+ * #2133, #2134): the form goes back saying which, and nothing is kept. */
+const refused = (
+  message: string,
+  service: 'opensubtitles' | 'deepl' | 'debrid',
+  why: 'refused' | 'unavailable',
+): Outcome<never> => ({
   exitCode: 2,
   output: {
     error: {
       code: 'invalid_usage',
-      message: 'o OpenSubtitles não aceitou o login',
-      reason:
-        why === 'refused'
-          ? 'opensubtitles_refused'
-          : 'opensubtitles_unavailable',
+      message,
+      reason: `${service}_${why}` as const,
     },
   },
 })
@@ -1402,6 +1420,8 @@ const REFUSALS: Partial<Record<ErrorReason, HouseholdRefusal>> = {
   opensubtitles_unavailable: 'opensubtitles-fora',
   debrid_refused: 'debrid-recusado',
   debrid_unavailable: 'debrid-fora',
+  deepl_refused: 'deepl-recusado',
+  deepl_unavailable: 'deepl-fora',
 }
 
 function refusalOf(outcome: { output: ErrorOutput }): HouseholdRefusal {

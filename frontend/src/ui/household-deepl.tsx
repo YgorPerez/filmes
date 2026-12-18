@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { HOUSEHOLDS, SERVICE_SITES } from '@filmes/finder/administration'
+import {
+  DEEPL_STATUS,
+  HOUSEHOLDS,
+  SERVICE_SITES,
+} from '@filmes/finder/administration'
 import { householdActionPath } from '#/content/session-request'
 import { householdActionSubmit } from '#/content/lists'
 import type { HouseholdDeeplStatus } from '@filmes/engine'
@@ -8,10 +12,12 @@ import { ValidatedForm } from './post-form'
 import { Submit } from './person-parts'
 import { shortDate } from './dates'
 import { ServiceSiteLink } from './service-site-link'
+import { ServiceStatusBadge } from './household-service-status'
 
 // The Casa's DeepL key (#1944): a write-only field, like the debrid key. With
 // it, a film with no subtitle in the profile's language gets a translated
-// one; the page only says since when the key is saved.
+// one; the page says since when the key is saved and, once DeepL answers,
+// how much of the month it used (#2133).
 
 function KeyField({ busy }: { busy: boolean }) {
   const copy = HOUSEHOLDS.page
@@ -74,6 +80,13 @@ export function HouseholdDeeplSection({
           <p className="text-meta text-ink-2">
             {copy.deeplConfigured(shortDate(deepl.configuredOn))}
           </p>
+        )}
+        {deepl !== null && (
+          <ServiceStatusBadge
+            household={household}
+            service="deepl"
+            copy={DEEPL_STATUS}
+          />
         )}
         <ValidatedForm
           {...form('deepl', copy.deeplSave)}

@@ -60,6 +60,8 @@ export const appEnv = (
   `FILMES_OPENSUBTITLES_URL=http://localhost:${GOOGLE_PORT}/opensubtitles-v3/`,
   // So do the debrid services' account checks (#2134).
   `FILMES_DEBRID_URL=http://localhost:${GOOGLE_PORT}/debrid/`,
+  // And DeepL checks a Casa's key there (#2133).
+  `FILMES_DEEPL_URL=http://localhost:${GOOGLE_PORT}/deepl/`,
   `AUTH_DATABASE_PATH=${authDatabase}`,
   `DATA_REPO_PATH=${engine}/data`,
   `FILMES_CONFIG=${engine}/config`,

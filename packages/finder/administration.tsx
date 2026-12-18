@@ -139,6 +139,9 @@ export const HOUSEHOLDS = {
       'O OpenSubtitles recusou esse usuário e senha. Confira e tente de novo.',
     'opensubtitles-fora':
       'O OpenSubtitles não respondeu agora. Tente de novo daqui a pouco.',
+    'deepl-recusado':
+      'O DeepL recusou essa chave. Confira se é uma chave da API Free e tente de novo.',
+    'deepl-fora': 'O DeepL não respondeu agora. Tente de novo daqui a pouco.',
     acesso:
       'Não foi possível salvar o acesso. Confira a senha ou tente outro identificador.',
     acao: 'O formulário veio incompleto. Tente de novo.',
@@ -205,10 +208,26 @@ export const DEBRID_STATUS = {
     'O serviço de debrid recusou a chave salva. Cole a chave de agora e salve de novo.',
 }
 
-/** What each service's active status carries; DeepL (#2133) adds its own. */
+/** The month's characters of the Casa's DeepL key (#2133). */
+export type DeeplUsage = { used: number; limit: number }
+
+/** What each service's active status carries. */
 export type ServiceDetails = {
   opensubtitles: OpenSubtitlesAccount
+  deepl: DeeplUsage
   debrid: DebridAccount
+}
+
+/** A count with the dot between thousands, as in pt-BR. */
+const thousands = (count: number) =>
+  String(count).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+
+/** The badge of the Casa's DeepL key (#2133). */
+export const DEEPL_STATUS = {
+  active: ({ used, limit }: DeeplUsage) =>
+    `Chave ativa: ${thousands(used)} de ${thousands(limit)} caracteres usados neste mês.`,
+  refused:
+    'O DeepL recusou a chave salva. Cole uma chave nova da API Free do DeepL.',
 }
 
 /** The status of each service the Casa configured; one it did not is

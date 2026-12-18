@@ -489,7 +489,7 @@ export const section = (page: Page, name: string) =>
 /** What the last action did (`role="status"`), not the state line beside a
  * switch (the push switch on Meu gosto says whether this device gets
  * avisos, also as a status), nor a toast region with no toast in it (the
- * filter sheet's, #989), nor a Casa service's live badge (#2132). */
+ * filter sheet's, #989), nor the live badge of a Casa's service (#2132). */
 export const notice = (page: Page) =>
   page
     .getByRole('status')

@@ -1,5 +1,6 @@
 import {
   debridCredentialOf,
+  householdDeeplKey,
   openSubtitlesLoginOf,
   readHousehold,
   type Engine,
@@ -10,6 +11,7 @@ import type {
   ServiceStatuses,
 } from '@filmes/finder/administration'
 import { debridStatus } from '../../server/debrid-account'
+import { deeplStatus } from '../../server/subtitles/deepl'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import type { Owner } from './owners'
 
@@ -33,8 +35,7 @@ const AGE = 5 * 60_000
 const UNAVAILABLE = { state: 'unavailable' } as const
 
 /** Each service's checker for the Casa, with its login or key read from
- * the engine; null when the Casa configured none. DeepL (#2133) and debrid
- * (#2134) add theirs. */
+ * the engine; null when the Casa configured none. Debrid (#2134) adds its. */
 const CHECKERS: {
   [S in Service]: (
     engine: Engine,
@@ -54,6 +55,11 @@ const CHECKERS: {
       credential &&
       ((signal) => debridStatus(credential.service, credential.key, signal))
     )
+  },
+  deepl: async (engine, household) => {
+    const read = await engine.run(householdDeeplKey(household))
+    const key = read.exitCode === 0 ? read.output : null
+    return key ? (signal) => deeplStatus(key, signal) : null
   },
 }
 

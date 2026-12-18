@@ -216,6 +216,10 @@ const ERROR_REASONS = [
   // service, or the service could not be asked.
   'debrid_refused',
   'debrid_unavailable',
+  // The Casa's DeepL key (#2133, `invalid_usage`): refused by DeepL's Free
+  // API, or DeepL could not be asked.
+  'deepl_refused',
+  'deepl_unavailable',
 ] as const
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]

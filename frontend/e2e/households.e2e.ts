@@ -373,12 +373,23 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
   )
   const section = page.getByRole('region', { name: 'Tradução de legendas' })
   await expect(section).toContainText('com o DeepL Free desta Casa')
+  // A key DeepL refuses is not kept (#2133).
+  await reactHydrated(section.getByLabel('Chave do DeepL (API Free)'))
+  await section.getByLabel('Chave do DeepL (API Free)').fill('wrong-key:fx')
+  await section.getByRole('button', { name: 'Salvar chave do DeepL' }).click()
+  await expect(page.getByRole('alert')).toContainText(
+    'O DeepL recusou essa chave.',
+  )
+  await expect(section).not.toContainText('Chave do DeepL salva em')
   await section
     .getByLabel('Chave do DeepL (API Free)')
     .fill('fake-e2e-deepl-key:fx')
   await section.getByRole('button', { name: 'Salvar chave do DeepL' }).click()
   await expect(notice(page)).toHaveText('Chave do DeepL salva.')
   await expect(section).toContainText('Chave do DeepL salva em')
+  await expect(section.getByRole('status')).toHaveText(
+    'Chave ativa: 1.234 de 500.000 caracteres usados neste mês.',
+  )
   await expect(section).not.toContainText('fake-e2e-deepl-key')
   await expect(section.getByLabel('Chave do DeepL (API Free)')).toHaveValue('')
   await snap(page, info, 'casa-deepl-configurado')

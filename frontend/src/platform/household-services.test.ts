@@ -189,3 +189,94 @@ test('linking keeps a login only when OpenSubtitles takes it: refused and unavai
     output: null,
   })
 })
+
+// DeepL's Free API (#2133): its usage answer, stubbed per test.
+const KEY = 'fake-deepl-key:fx'
+
+/** DeepL as `answer` says, a month of 1234 out of 500000 characters by
+ * default; each key asked is kept. */
+function deepl(
+  answer: () => Promise<Response> | Response | undefined = () => undefined,
+) {
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    expect(input).toBe('https://api-free.deepl.com/v2/usage')
+    asked.push(new Headers(init?.headers).get('authorization') ?? '')
+    return (
+      (await answer()) ??
+      Response.json({ character_count: 1234, character_limit: 500000 })
+    )
+  })
+  return asked
+}
+
+const saveKey = (port: ReturnType<typeof useHouseholds>, key = KEY) =>
+  port.act(casa, { kind: 'deepl', key }, bruno)
+
+test('a DeepL key the Free API takes is kept, and reads as active with the characters used this month', async () => {
+  const port = useHouseholds()
+  const asked = deepl()
+  expect((await saveKey(port)).exitCode).toBe(0)
+  expect(asked).toEqual(['DeepL-Auth-Key ' + KEY])
+  expect(await port.deepl(casa, bruno)).toEqual({ configuredOn: '2026-11-20' })
+
+  expect(await port.serviceStatus(casa, bruno)).toEqual({
+    deepl: { state: 'active', detail: { used: 1234, limit: 500000 } },
+  })
+  expect(await port.serviceStatus(casa, vera)).toBeNull()
+})
+
+test('a DeepL key the Free API refuses, or a DeepL that does not answer, comes back as the form refusals and keeps nothing', async () => {
+  const port = useHouseholds()
+  let answer: Response | undefined
+  deepl(() => answer)
+
+  answer = new Response('{"message":"Wrong endpoint"}', { status: 403 })
+  expect(await saveKey(port)).toMatchObject({
+    output: { error: { reason: 'deepl_refused' } },
+  })
+  answer = new Response(null, { status: 503 })
+  expect(await saveKey(port)).toMatchObject({
+    output: { error: { reason: 'deepl_unavailable' } },
+  })
+  expect(await port.deepl(casa, bruno)).toBeNull()
+})
+
+test('a kept DeepL key now refused reads as refused, and one that does not answer in 5 s as unavailable', async () => {
+  const port = useHouseholds()
+  let answer: () => Promise<Response> | Response | undefined = () => undefined
+  deepl(() => answer())
+  expect((await saveKey(port)).exitCode).toBe(0)
+
+  answer = () => new Response(null, { status: 401 })
+  expect(await port.serviceStatus(casa, bruno)).toEqual({
+    deepl: { state: 'refused' },
+  })
+
+  answer = () => new Promise<Response>(() => {})
+  forgetServiceStatuses()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const read = port.serviceStatus(casa, bruno)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(await read).toEqual({ deepl: { state: 'unavailable' } })
+})
+
+test('the DeepL status is kept 5 minutes, and saving or removing the key forgets it', async () => {
+  const port = useHouseholds()
+  const asked = deepl()
+  expect((await saveKey(port)).exitCode).toBe(0)
+
+  await port.serviceStatus(casa, bruno)
+  await port.serviceStatus(casa, bruno)
+  expect(asked).toHaveLength(2)
+
+  expect((await saveKey(port, 'other-deepl-key:fx')).exitCode).toBe(0)
+  await port.serviceStatus(casa, bruno)
+  expect(asked.at(-1)).toBe('DeepL-Auth-Key other-deepl-key:fx')
+  expect(asked).toHaveLength(4)
+
+  expect((await port.act(casa, { kind: 'deepl-remove' }, bruno)).exitCode).toBe(
+    0,
+  )
+  expect(await port.serviceStatus(casa, bruno)).toEqual({})
+})
