@@ -5,6 +5,12 @@
 // `canSee` rules stay the engine's. A TV never holds such a token: it pairs with a Casa (ADR 0014).
 
 import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  randomBytes,
+} from 'node:crypto'
+import {
   feed,
   history,
   listGet,
@@ -29,26 +35,72 @@ import type {
 } from '@filmes/finder/personal'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
-  attemptLimit,
   authFromEnvironment,
   FINDER_SCOPE,
-  type AttemptLimit,
+  requestLimit,
   type Owner,
+  type RequestLimit,
 } from './owners'
 import { readPersonalStats, yearOf } from './finder-personal-stats'
+import { serverEnv } from './server-env'
+import { signingKey } from './session-link'
 
 export type PersonalDeps = {
   /** The OAuth server's check: a live access token and its Conta. */
   verify: (token: string) => Promise<AuthInfo>
   engine: Engine
   /** Reads per Conta, in this process. */
-  reads: AttemptLimit
+  reads: RequestLimit
+  /** Seals the `next` of the Amigos pages (the Session link's key, `signingKey`). */
+  cursorKey: Uint8Array
   now?: () => number
 }
 
 const READS = { max: 120, windowMs: 60_000, waitMs: 60_000 }
 /** The `next` of a history page (the day, the day it entered and the Fato's id), only compared by the engine. */
 const CURSOR_MAX = 300
+
+/** A sealed `next` of Amigos: the engine's key, up to 300, encrypted, in base64url. */
+const SEALED_MAX = 512
+const NONCE_BYTES = 12
+const TAG_BYTES = 16
+
+// The engine's `next` of the Feed and of the Resenhas ends with a Fato id or a Lista id, which the phone must not
+// read (docs/decisions/finder-tv.md, "Amigos no celular"). The phone gets it encrypted with a key of this purpose,
+// bound to the read and to her Conta: an opaque `next` that only this server opens, and only for her.
+
+const cursorCipherKey = (key: Uint8Array) =>
+  createHmac('sha256', key).update('personal-cursor:v1').digest()
+
+function sealCursor(key: Uint8Array, bound: string, cursor: string | null) {
+  if (cursor === null) return null
+  const nonce = randomBytes(NONCE_BYTES)
+  const cipher = createCipheriv('aes-256-gcm', cursorCipherKey(key), nonce)
+  cipher.setAAD(Buffer.from(bound))
+  const body = Buffer.concat([cipher.update(cursor, 'utf8'), cipher.final()])
+  return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64url')
+}
+
+/** The engine's key inside a sealed `next` this server gave her for this read, or null. */
+function openCursor(key: Uint8Array, bound: string, sealed: string) {
+  const bytes = Buffer.from(sealed, 'base64url')
+  if (bytes.length <= NONCE_BYTES + TAG_BYTES) return null
+  try {
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      cursorCipherKey(key),
+      bytes.subarray(0, NONCE_BYTES),
+    )
+    decipher.setAAD(Buffer.from(bound))
+    decipher.setAuthTag(bytes.subarray(NONCE_BYTES, NONCE_BYTES + TAG_BYTES))
+    return Buffer.concat([
+      decipher.update(bytes.subarray(NONCE_BYTES + TAG_BYTES)),
+      decipher.final(),
+    ]).toString('utf8')
+  } catch {
+    return null
+  }
+}
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, {
@@ -105,7 +157,18 @@ const watchOf = (item: {
   source: item.source.kind,
 })
 
-type Signed = { account: string; owner: Owner }
+type Signed = { account: string; owner: Owner; cursorKey: Uint8Array }
+
+/** The engine's key from the `antes` of an Amigos page: undefined for the first, null when it is not one she got. */
+function amigosCursorOf(url: URL, read: string, signed: Signed) {
+  const sealed = url.searchParams.get('antes')
+  if (sealed === null) return undefined
+  if (sealed.length > SEALED_MAX) return null
+  return openCursor(signed.cursorKey, `${read}\0${signed.account}`, sealed)
+}
+
+const sealedNext = (read: string, signed: Signed, next: string | null) =>
+  sealCursor(signed.cursorKey, `${read}\0${signed.account}`, next)
 
 async function readProfile(engine: Engine, { account, owner }: Signed) {
   const me = owner.person
@@ -308,8 +371,9 @@ function feedItemOf(item: FeedItem): PersonalFeedItem {
 }
 
 /** Her Feed (Seguindo), as the engine lets her see it: who she follows, Bloqueio and Oculto out. */
-async function readFeed(url: URL, engine: Engine, { account, owner }: Signed) {
-  const before = cursorOf(url)
+async function readFeed(url: URL, engine: Engine, signed: Signed) {
+  const { account, owner } = signed
+  const before = amigosCursorOf(url, 'feed', signed)
   if (before === null) return reply({ error: 'invalid_request' }, 400)
   const me = owner.person
   const done = await engine.run(
@@ -322,18 +386,15 @@ async function readFeed(url: URL, engine: Engine, { account, owner }: Signed) {
   if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
   const page: PersonalFeed = {
     items: done.output.items.map(feedItemOf),
-    next: done.output.next,
+    next: sealedNext('feed', signed, done.output.next),
   }
   return reply(page)
 }
 
 /** The Resenhas tab of Amigos, as the engine lets her see it. */
-async function readWriteups(
-  url: URL,
-  engine: Engine,
-  { account, owner }: Signed,
-) {
-  const cursor = cursorOf(url)
+async function readWriteups(url: URL, engine: Engine, signed: Signed) {
+  const { account, owner } = signed
+  const cursor = amigosCursorOf(url, 'resenhas', signed)
   if (cursor === null) return reply({ error: 'invalid_request' }, 400)
   const me = owner.person
   const done = await engine.run(
@@ -358,7 +419,7 @@ async function readWriteups(
       hearts: counts.hearts,
       comments: counts.comments,
     })),
-    next: done.output.next,
+    next: sealedNext('resenhas', signed, done.output.next),
   }
   return reply(page)
 }
@@ -384,7 +445,7 @@ const isAction = (action: string): action is keyof typeof READERS =>
 export async function personalRequest(
   request: Request,
   action: string,
-  { verify, engine, reads, now = Date.now }: PersonalDeps,
+  { verify, engine, reads, cursorKey, now = Date.now }: PersonalDeps,
 ) {
   if (!isAction(action)) return reply({ error: 'not_found' }, 404)
   if (request.method !== 'GET') return reply({ error: 'method' }, 405)
@@ -392,11 +453,14 @@ export async function personalRequest(
   if (signed instanceof Response) return signed
   const time = now()
   if (reads.waiting(signed.account, time)) return reply({ error: 'busy' }, 429)
-  reads.wrong(signed.account, time)
-  return READERS[action](new URL(request.url), engine, signed)
+  reads.count(signed.account, time)
+  return READERS[action](new URL(request.url), engine, {
+    ...signed,
+    cursorKey,
+  })
 }
 
-const appReads = attemptLimit(READS)
+const appReads = requestLimit(READS)
 
 /** `personalRequest` with the app's OAuth server and engine, which the caller gives (`mcp-endpoint.ts`). */
 export function servePersonal(
@@ -405,10 +469,12 @@ export function servePersonal(
   engine: Engine,
 ) {
   const oauth = authFromEnvironment().oauth
-  if (!oauth) return reply({ error: 'unavailable' }, 503)
+  const cursorKey = signingKey(serverEnv(process.env).AUTH_DATABASE_PATH, true)
+  if (!oauth || !cursorKey) return reply({ error: 'unavailable' }, 503)
   return personalRequest(request, action, {
     verify: (token) => oauth.verifyAccessToken(token),
     engine,
     reads: appReads,
+    cursorKey,
   })
 }

@@ -249,6 +249,24 @@ export function attemptLimit({
   }
 }
 
+/** Requests per client, the same brake as `attemptLimit`, where every request counts, not only a wrong one: the
+ * reads of a phone, the device codes a network asks for. */
+export type RequestLimit = {
+  /** Whether `client` must wait before asking again. */
+  readonly waiting: (client: string, now: number) => boolean
+  /** Counts a request of `client`. */
+  readonly count: (client: string, now: number) => void
+}
+
+export function requestLimit(options: {
+  max: number
+  windowMs: number
+  waitMs: number
+}): RequestLimit {
+  const { waiting, wrong } = attemptLimit(options)
+  return { waiting, count: wrong }
+}
+
 // The hand-written Google login, in the shape of pesquisa-relacionamentos' `accounts.ts`: authorization code with
 // PKCE, the state bound to the browser by a cookie and consumed once, and from Google only the verified email, its
 // `sub` (what an account is, #497) and the name for a new Pessoa. Tokens and every other identity field are dropped.
@@ -747,7 +765,7 @@ export class OAuthServer {
   /** The connector URL, the `resource` of every token. */
   readonly resource: string
   /** The device codes each client IP asked for, in this process. */
-  private readonly deviceStarts = attemptLimit(DEVICE_STARTS)
+  private readonly deviceStarts = requestLimit(DEVICE_STARTS)
 
   constructor(options: OAuthServerOptions) {
     this.options = options
@@ -1141,7 +1159,7 @@ export class OAuthServer {
     if (scope === null) return oauthError('invalid_scope', 'Unknown scope.')
     if (!this.sameResource(single(form, 'resource')))
       return oauthError('invalid_target', 'Unknown resource.')
-    this.deviceStarts.wrong(client, now)
+    this.deviceStarts.count(client, now)
     const deviceCode = oauthServerRandom()
     const code = userCode()
     this.db((db) => {
@@ -1211,7 +1229,7 @@ export class OAuthServer {
       )
     return devicePage(
       'Conectar um aplicativo ao Finder',
-      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil e o seu Histórico.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
+      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Histórico, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
       <p>Confira se o código é o mesmo que o aplicativo mostra:</p>
       <p class="code">${device.shown}</p>
       <form method="post" action="/oauth/device">

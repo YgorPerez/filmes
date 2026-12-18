@@ -7,11 +7,14 @@ import {
   appendPage,
   feedDetails,
   feedHeadline,
+  listsOwner,
   writeupDetails,
   type PersonalClient,
   type PersonalFeedItem,
+  type PersonalLists,
   type PersonalWriteup,
 } from './personal'
+import { PersonalListsSection } from './personal-lists'
 
 /** A card of the Entrada pessoal: a title, the line under it, and what she wrote, the spoiler folded until asked. */
 export function EntryCard({
@@ -69,19 +72,76 @@ function itemTitle(item: PersonalFeedItem) {
   }
 }
 
-function FeedCard({ item }: { item: PersonalFeedItem }) {
+type Author = { handle: string; name: string }
+
+function FeedCard({
+  item,
+  openLists,
+}: {
+  item: PersonalFeedItem
+  openLists: (author: Author) => void
+}) {
   const watch =
     item.kind === 'watch' || item.kind === 'session' ? item.watch : null
+  const author = listsOwner(item)
   return (
-    <EntryCard
-      headline={feedHeadline(item)}
-      title={itemTitle(item)}
-      details={feedDetails(item)}
-      text={
-        watch?.text ?? (item.kind === 'list' ? item.list.description : null)
-      }
-      spoiler={watch?.spoiler ?? false}
-    />
+    <>
+      <EntryCard
+        headline={feedHeadline(item)}
+        title={itemTitle(item)}
+        details={feedDetails(item)}
+        text={
+          watch?.text ?? (item.kind === 'list' ? item.list.description : null)
+        }
+        spoiler={watch?.spoiler ?? false}
+      />
+      {author && (
+        <Choice quiet onPress={() => openLists(author)}>
+          <Text style={label}>{author.action}</Text>
+        </Choice>
+      )}
+    </>
+  )
+}
+
+/** The public Listas of someone from her Feed (#2110), through `?de=`: what she may see is the engine's. */
+function AuthorLists({
+  account,
+  author,
+  close,
+}: {
+  account: PersonalClient
+  author: Author
+  close: () => void
+}) {
+  const [lists, setLists] = useState<PersonalLists | 'busy' | 'failed'>('busy')
+  useEffect(() => {
+    void account.lists(author.handle).then(setLists, () => setLists('failed'))
+  }, [account, author.handle])
+  return (
+    <>
+      <Choice quiet onPress={close}>
+        <Text style={label}>Voltar a Amigos</Text>
+      </Choice>
+      {lists === 'busy' && (
+        <View
+          accessibilityState={{ busy: true }}
+          style={{ height: 96, backgroundColor: surface, borderRadius: 8 }}
+        />
+      )}
+      {lists === 'failed' && (
+        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+          Não foi possível abrir as Listas de {author.name}.
+        </Text>
+      )}
+      {typeof lists === 'object' && (
+        <PersonalListsSection
+          account={account}
+          lists={lists}
+          owner={author.name}
+        />
+      )}
+    </>
   )
 }
 
@@ -167,10 +227,20 @@ function TabList<T>({
   )
 }
 
-/** Amigos on a phone (#2111): Seguindo, her Feed, and the Resenhas, as the site shows them. The engine decides what
- * she sees (who she follows, Bloqueio, Oculto); following someone stays on the site. */
+/** Amigos on a phone (#2111): Seguindo, her Feed, and the Resenhas, as the site shows them; a Feed item about a Lista
+ * opens the public Listas of whoever made it (#2110). The engine decides what she sees (who she follows, Bloqueio,
+ * Oculto, `canSee`); following someone stays on the site. */
 export function FriendsSection({ account }: { account: PersonalClient }) {
   const [tab, setTab] = useState<Tab>('feed')
+  const [author, setAuthor] = useState<Author | null>(null)
+  if (author)
+    return (
+      <AuthorLists
+        account={account}
+        author={author}
+        close={() => setAuthor(null)}
+      />
+    )
   return (
     <>
       <Text accessibilityRole="header" style={heading}>
@@ -196,7 +266,11 @@ export function FriendsSection({ account }: { account: PersonalClient }) {
           tab="feed"
           read={account.feed}
           render={(item, index) => (
-            <FeedCard key={`${item.at}-${index}`} item={item} />
+            <FeedCard
+              key={`${item.at}-${index}`}
+              item={item}
+              openLists={setAuthor}
+            />
           )}
         />
       ) : (

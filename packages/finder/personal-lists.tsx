@@ -5,6 +5,7 @@ import { accent, body, heading, surface } from './cinema'
 import { theme } from './theme'
 import {
   listDetails,
+  listsWords,
   type PersonalClient,
   type PersonalList,
   type PersonalListSummary,
@@ -81,15 +82,19 @@ const FAILED = {
 const isMissing = (error: unknown) =>
   error instanceof Object && 'code' in error && error.code === 'missing'
 
-/** Her Listas on a phone (#2110), as "Suas Listas" on the site lists them,
- * each opening in place. Who may see what is the engine's (`canSee`). */
+/** Her Listas on a phone (#2110), as "Suas Listas" on the site lists them, or with `owner` the ones she sees of
+ * that Perfil (from Amigos), each opening in place. Who may see what is the engine's (`canSee`). */
 export function PersonalListsSection({
   account,
   lists,
+  owner = null,
 }: {
   account: PersonalClient
   lists: PersonalLists
+  /** The name of whose Listas these are; null for her own. */
+  owner?: string | null
 }) {
+  const words = listsWords(owner)
   const [opened, setOpened] = useState<Opened>({ kind: 'none' })
   async function open(id: string) {
     setOpened({ kind: 'busy', id })
@@ -106,13 +111,9 @@ export function PersonalListsSection({
   return (
     <>
       <Text accessibilityRole="header" style={heading}>
-        Listas
+        {words.heading}
       </Text>
-      {lists.lists.length === 0 && (
-        <Text style={body}>
-          Você ainda não tem nenhuma Lista. Crie as suas no site.
-        </Text>
-      )}
+      {lists.lists.length === 0 && <Text style={body}>{words.empty}</Text>}
       {opened.kind === 'failed' && (
         <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
           {opened.missing ? FAILED.missing : FAILED.offline}

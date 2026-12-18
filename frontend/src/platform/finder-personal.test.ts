@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
   block,
   feed,
   follow,
   history,
+  publicWriteups,
   listCreate,
   makeEngine,
   personSeen,
@@ -17,14 +19,14 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
-import { attemptLimit } from './owners'
+import { requestLimit } from './owners'
 import type { PersonalStats } from '@filmes/finder/personal-stats'
 
 /** An engine over the fixture where Bruno has his Conta, and the tokens a
  * verifier knows: a phone's (`finder`) and the MCP connector's (`mcp`). */
 async function signedIn(
   fixture: Fixture,
-  reads = attemptLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
+  reads = requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
 ) {
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
@@ -47,11 +49,12 @@ async function signedIn(
       extra: token === 'orphan' ? {} : { account, owner: tvOwner },
     }
   }
+  const cursorKey = randomBytes(32)
   const ask = (path: string, init: RequestInit = {}) =>
     personalRequest(
       new Request(tvOrigin + '/api/pessoal/' + path, init),
       path.split('?')[0]!,
-      { verify, engine, reads },
+      { verify, engine, reads, cursorKey },
     )
   const bearer = (token: string) => ({
     headers: { authorization: 'Bearer ' + token },
@@ -170,7 +173,7 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
 test('Entrada pessoal: a Conta that reads too fast waits', async () => {
   const { ask, bearer } = await signedIn(
     useFixture(),
-    attemptLimit({ max: 2, windowMs: 60_000, waitMs: 60_000 }),
+    requestLimit({ max: 2, windowMs: 60_000, waitMs: 60_000 }),
   )
   expect((await ask('perfil', bearer('phone'))).status).toBe(200)
   expect((await ask('perfil', bearer('phone'))).status).toBe(200)
@@ -303,7 +306,6 @@ test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see the
   if (mine.exitCode !== 0) throw new Error('no feed')
   const page = await read('feed')
   expect(page.items).toHaveLength(mine.output.items.length)
-  expect(page.next).toBe(mine.output.next)
   const watch = page.items.find((item) => item['kind'] === 'watch')
   expect(watch).toMatchObject({
     person: { handle: ana.owner, name: 'Ana' },
@@ -338,4 +340,105 @@ test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see the
   expect(
     (await read('resenhas')).items.some((item) => item['film'] === 'tt9000101'),
   ).toBe(false)
+})
+
+/** The films of the fixture after Ana's first, each a public watch of hers with a Resenha: a Feed and a Resenhas
+ * page and one more. */
+const MORE_FILMS = [
+  'tt9000102',
+  'tt9000103',
+  'tt9000104',
+  'tt9000105',
+  'tt9000106',
+  'tt9000201',
+  'tt9000202',
+  'tt9000203',
+  'tt9000301',
+  'tt9000302',
+  'tt9000303',
+  'tt9000401',
+  'tt9000402',
+  'tt9000403',
+  'tt9000501',
+  'tt9000502',
+  'tt9000503',
+  'tt9000601',
+  'tt9000602',
+  'tt9000701',
+]
+
+/** Carla, with her own Conta, whom Bruno follows too; with Ana, a public watch with a Resenha of each of
+ * `MORE_FILMS`. Each Conta writes at most 20 at once (`config/limits.toml`): half each. */
+async function moreWatches(
+  engine: Engine,
+  account: string,
+  ana: { account: string; owner: string },
+) {
+  const carla = await engine.run(
+    signIn({ sub: 'carla', email: 'carla@example.org', name: 'Carla' }),
+  )
+  if (carla.exitCode !== 0 || carla.output?.kind !== 'account')
+    throw new Error('no account')
+  const asCarla = {
+    account: carla.output.account,
+    owner: carla.output.login.person,
+  }
+  const followed = await engine.run(follow({ handle: asCarla.owner }), {
+    owner: 'bruno',
+    account,
+  })
+  if (followed.exitCode !== 0) throw new Error('no follow')
+  for (const [index, film] of MORE_FILMS.entries()) {
+    const as = index % 2 ? asCarla : ana
+    const seen = await engine.run(
+      personSeen({
+        person: as.owner,
+        film,
+        source: 'página do filme',
+        watched: `2026-10-${String(index + 1).padStart(2, '0')}`,
+        text: 'Mais um.',
+      }),
+      as,
+    )
+    if (seen.exitCode !== 0) throw new Error('no watch')
+  }
+}
+
+test('Entrada pessoal: the next page of Amigos comes from a cursor that carries no Fato id nor Lista id (#2111)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  await moreWatches(engine, account, await anaFollowed(engine, account))
+  const as = { owner: 'bruno', account }
+  const read = async (path: string) => {
+    const response = await ask(path, bearer('phone'))
+    expect(response.status).toBe(200)
+    return (await response.json()) as Page
+  }
+  const pages = [
+    {
+      path: 'feed',
+      raw: await engine.run(feed({ viewer: 'bruno' }), as),
+      film: (item: Record<string, unknown>) =>
+        (item['watch'] as { film: string }).film,
+    },
+    {
+      path: 'resenhas',
+      raw: await engine.run(publicWriteups({ viewer: 'bruno' }), as),
+      film: (item: Record<string, unknown>) => item['film'] as string,
+    },
+  ]
+  for (const { path, raw, film } of pages) {
+    const engineNext = raw.exitCode === 0 ? raw.output.next : null
+    const first = await read(path)
+    const next = first.next ?? ''
+    expect(next).not.toBe('')
+    // The engine's key ends with the Fato id (or the Lista id).
+    expect(next).not.toContain(engineNext?.split(' ').at(-1))
+    const second = await read(`${path}?antes=${encodeURIComponent(next)}`)
+    expect([...first.items, ...second.items].map(film)).toEqual(
+      expect.arrayContaining(['tt9000101', ...MORE_FILMS]),
+    )
+    expect(second.items).toHaveLength(1)
+    const forged = `${path}?antes=${encodeURIComponent(engineNext ?? '')}`
+    expect((await ask(forged, bearer('phone'))).status).toBe(400)
+  }
 })

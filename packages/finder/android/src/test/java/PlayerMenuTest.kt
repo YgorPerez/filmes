@@ -68,8 +68,16 @@ class PlayerMenuTest {
         assertEquals(true, 851 - panelWidthDp(851, false) >= 851 / 2 + 42)
         assertEquals(262, panelWidthDp(640, false))
         assertEquals(true, 640 - panelWidthDp(640, false) >= 640 / 2 + 42)
-        assertEquals(240, panelWidthDp(480, false))
         assertEquals(420, panelWidthDp(960, true))
+    }
+
+    @Test fun onANarrowScreenThePanelNarrowsRatherThanCoverThePlayButton() {
+        // A small phone, or one turned upright: the panel never reaches the button.
+        for (screen in listOf(600, 480, 411, 360, 320)) {
+            assertEquals(true, screen - panelWidthDp(screen, false) >= screen / 2 + 42 + 16)
+        }
+        assertEquals(182, panelWidthDp(480, false))
+        assertEquals(122, panelWidthDp(360, false))
     }
 
     @Test fun rowsTheViewingCannotOfferAreLeftOut() {
