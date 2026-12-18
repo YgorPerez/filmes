@@ -90,8 +90,3 @@ const opened = (key: Buffer, found: Record<string, unknown>) => {
     return undefined
   }
 }
-
-/** The Casa is gone: so is its row. */
-export const forgetHouseholdAccess = (db: DatabaseSync, household: string) => {
-  db.prepare('DELETE FROM household_access WHERE household = ?').run(household)
-}

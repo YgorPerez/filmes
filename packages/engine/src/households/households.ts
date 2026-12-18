@@ -48,7 +48,6 @@ import { text } from '../sqlite/row.ts'
 import { seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { WANTED } from '../recommendation/signals/index.ts'
-import { forgetHouseholdAccess } from './access.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import {
   serviceIds,
@@ -597,7 +596,9 @@ export const deleteHousehold = (input: {
         db.prepare(
           'DELETE FROM household_opensubtitles WHERE household = ?',
         ).run(deleted.household)
-        forgetHouseholdAccess(db, deleted.household)
+        db.prepare('DELETE FROM household_access WHERE household = ?').run(
+          deleted.household,
+        )
       }),
     ),
   )
