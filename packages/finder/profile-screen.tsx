@@ -210,7 +210,7 @@ export function OtherProfile({
           <ProfileHeader page={loaded.page} />
           <FollowButton account={account} page={loaded.page} />
           <PersonalListsSection
-            read={(list) => account.list(list.owner, list.id)}
+            read={(list) => account.list(list.id, list.owner)}
             lists={loaded.page.lists}
             owner={loaded.page.profile.name}
           />

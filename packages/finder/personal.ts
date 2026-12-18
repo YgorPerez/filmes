@@ -167,9 +167,9 @@ export function personalClient(request: Request) {
     async lists(this: void) {
       return listsOf(await ask('listas'))
     },
-    /** The Lista `id` of the Perfil `of`. */
-    async list(this: void, of: string, id: string) {
-      return listOf(await ask('lista', { de: of, id }))
+    /** Her Lista `id`, or with `of` that Perfil's. */
+    async list(this: void, id: string, of?: string) {
+      return listOf(await ask('lista', { id, de: of }))
     },
     async feed(this: void, before?: string | null) {
       return pageOf<FeedView>(await ask('feed', { antes: before }), 'feed')

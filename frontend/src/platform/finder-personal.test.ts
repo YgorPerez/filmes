@@ -243,7 +243,7 @@ test('Entrada pessoal: her Listas, and another Perfil with the ones she may see,
   expect(theirs.follow).toEqual({ following: false })
 
   const opened = (await (
-    await ask(`lista?de=bruno&id=${ranked}`, bearer('phone'))
+    await ask(`lista?id=${ranked}`, bearer('phone'))
   ).json()) as ListPageView
   expect(opened).toMatchObject({
     name: 'Bruno',
@@ -268,7 +268,8 @@ test('Entrada pessoal: her Listas, and another Perfil with the ones she may see,
   expect((await ask('lista?de=bruno&id=../x', bearer('phone'))).status).toBe(
     400,
   )
-  expect((await ask('lista?id=' + ranked, bearer('phone'))).status).toBe(400)
+  expect((await ask('lista', bearer('phone'))).status).toBe(400)
+  expect((await ask('lista?id=' + open, bearer('phone'))).status).toBe(404)
   expect((await ask('perfil?de=a%2Fb', bearer('phone'))).status).toBe(400)
 })
 

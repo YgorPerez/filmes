@@ -166,13 +166,16 @@ async function readLists(_url: URL, engine: Engine, signed: Signed) {
   return reply({ person: signed.owner.person, lists } satisfies ListsView)
 }
 
-/** One Lista of the Perfil `de`, as `/u/<de>/lista/<id>` shows it to her. */
+/** One Lista of hers, or with `de` of that Perfil, as `/u/<de>/lista/<id>`
+ * shows it to her. */
 async function readList(url: URL, engine: Engine, signed: Signed) {
   const of = queryOf(url, 'de', HANDLE)
   const id = queryOf(url, 'id', LIST_ID)
-  if (!of || !id) return invalid()
+  if (of === null || !id) return invalid()
   const me = signed.owner.person
-  return page<ListPageView>(await publicList(asHer(engine, signed), of, id, me))
+  return page<ListPageView>(
+    await publicList(asHer(engine, signed), of ?? me, id, me),
+  )
 }
 
 /** Her Feed (Seguindo), as the site's: who she follows, Bloqueio and Oculto out. */

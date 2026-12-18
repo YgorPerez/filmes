@@ -190,7 +190,7 @@ await test('Listas, a Lista and a Perfil go through the native module with their
     return answers.shift()
   })
   assert.equal((await account.lists()).lists.length, 1)
-  assert.equal((await account.list('bruno', 'a1b2c3d4e5')).list.title, 'Faróis')
+  assert.equal((await account.list('a1b2c3d4e5', 'ana')).list.title, 'Faróis')
   assert.equal((await account.profile('ana')).profile.name, 'Ana')
   assert.equal((await account.profile(undefined, true)).follow, null)
   await assert.rejects(account.lists())
@@ -199,7 +199,7 @@ await test('Listas, a Lista and a Perfil go through the native module with their
     ['conta', { op: 'ler', path: 'listas' }],
     [
       'conta',
-      { op: 'ler', path: 'lista', query: { de: 'bruno', id: 'a1b2c3d4e5' } },
+      { op: 'ler', path: 'lista', query: { id: 'a1b2c3d4e5', de: 'ana' } },
     ],
     ['conta', { op: 'ler', path: 'perfil', query: { de: 'ana' } }],
     ['conta', { op: 'ler', path: 'perfil', query: { como: 'seguidor' } }],
