@@ -389,6 +389,29 @@ test('Out of sources to try on its own, the play stops with how many it tried', 
   expect(magnets(asked)).toHaveLength(3)
 })
 
+test('A play that already spent sources on the device tries only what is left of the three (#2180)', async () => {
+  const asked = failing(() => true)
+  const resolved = await resolveAddon(
+    film,
+    'budget-key',
+    { ...pt, cap: 1080, tries: 1 },
+    allow,
+  )
+  expect(resolved).toEqual({ error: 'no_source', tried: 1 })
+  expect(magnets(asked)).toHaveLength(1)
+})
+
+test('A budget the server cannot read is the whole three', async () => {
+  const asked = failing(() => true)
+  await resolveAddon(
+    film,
+    'budget-key-2',
+    { ...pt, cap: 1080, tries: 'x' },
+    allow,
+  )
+  expect(magnets(asked)).toHaveLength(3)
+})
+
 test('A provider outage is not asked again with the next source', async () => {
   const asked = failing(() => false, true)
   const resolved = await resolveAddon(

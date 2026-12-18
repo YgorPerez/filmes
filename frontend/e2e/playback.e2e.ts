@@ -2956,3 +2956,38 @@ test('Remover de Continuar assistindo takes a film out of the home row and the f
   await page.reload()
   await expect(card).toBeVisible()
 })
+
+test('sources the server skipped spend the same three tries as the browser (#2180)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const asked: { from: number; tries?: number }[] = []
+  await page.route('**/api/tv/resolver', async (route) => {
+    const body = route.request().postDataJSON() as (typeof asked)[number]
+    asked.push({ from: body.from, tries: body.tries })
+    const next = body.from === 0 ? 2 : body.from + 1
+    return route.fulfill({
+      json: {
+        url: `https://rd.example/d/${next}/broken.mp4`,
+        manualFallback: true,
+        next,
+        // The first answer passed over a source whose file did not open.
+        skipped: body.from === 0 ? 1 : 0,
+        sources: [1, 2, 3, 4, 5],
+      },
+    })
+  })
+  await page.route('https://rd.example/**', (route) =>
+    route.fulfill({ status: 404, body: '' }),
+  )
+  await page.goto('/filme/tt9000302')
+  const start = page.getByRole('button', { name: 'Assistir filme' })
+  await reactHydrated(start)
+  await start.click()
+  await expect(
+    page.getByText('Tentamos 3 fontes deste filme e nenhuma abriu.'),
+  ).toBeVisible()
+  // One skipped on the server, then two in the browser: the second request
+  // let the server try only the one left.
+  expect(asked).toEqual([{ from: 0 }, { from: 2, tries: 1 }])
+})

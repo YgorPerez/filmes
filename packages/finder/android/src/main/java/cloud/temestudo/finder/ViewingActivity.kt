@@ -838,7 +838,7 @@ open class ViewingActivity : Activity() {
     private var replacing = false
     /** Started from the beginning after the saved position could not be read (#2092): no position is read or saved. */
     private var unsaved = false
-    /** Sources of this play that did not open on the device (#2092). */
+    /** Sources of this play that did not open, on the device or skipped by the server (#2092, #2180). */
     private var deviceTried = 0
     /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
     private var sourceNote: String? = null
@@ -1016,14 +1016,18 @@ open class ViewingActivity : Activity() {
         body.put("maxResolution", store.quality().limit(qualityLimit))
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true)
+        // Sources that did not open spend the play's budget, on the server too (#2180).
+        if (deviceTried > 0) body.put("tries", PlaybackRecovery.triesLeft(deviceTried))
         fun accept(response: JSONObject?) {
             val source = response?.let { runCatching { parseSource(it) }.getOrNull() }
                 ?.takeIf { it.next > from }
             if (source != null) {
                 remember()
+                // The sources the server skipped count with the device's own (#2180).
+                deviceTried += response?.optInt("skipped") ?: 0
                 // The play says what it switched on its own (#2092).
                 if (sourceNote != PlaybackRecovery.Position.FROM_START)
-                    sourceNote = PlaybackRecovery.switchedNote(deviceTried + (response?.optInt("skipped") ?: 0))
+                    sourceNote = PlaybackRecovery.switchedNote(deviceTried)
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
@@ -1263,7 +1267,8 @@ open class ViewingActivity : Activity() {
      * source that did not open. The first source of a title is not a switch.
      */
     private fun tellSource(source: Source) {
-        val switched = active != 0 && active != source.next
+        // Sources the server passed over did not open: a switch made on its own, the first source too (#2180).
+        val switched = (active != 0 && active != source.next) || source.data.optInt("skipped") > 0
         if (chosenSource || fellBack || switched) {
             val label = sourceLabel(source.data.optJSONArray("sourceDetails"), source.next) ?: sourceNumber(source.next)
             tell(switchNotice(Switch.Source(label, automatic = !chosenSource && (fellBack || switched))))
