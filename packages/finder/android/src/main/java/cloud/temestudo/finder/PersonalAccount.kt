@@ -1,0 +1,140 @@
+package cloud.temestudo.finder
+
+import java.io.IOException
+import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
+internal const val PERSONAL_SLOT = 6
+private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
+private val PERSONAL_READS = setOf("perfil", "historico")
+
+/**
+ * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
+ * flow, in the system browser, with the `finder` scope only. The tokens live only in the encrypted DeviceRecords and
+ * never cross the bridge; JS gets the user code and the page to open, then the reads' JSON. A TV never signs in so
+ * (DeviceModule refuses it): it stays paired with a Casa.
+ */
+internal class PersonalAccount(
+    private val client: OkHttpClient,
+    private val records: DeviceRecords,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    // The device code waits in memory only: a restart asks for a new code.
+    private var pending: Pair<String, String>? = null
+
+    private fun saved() = records.read(PERSONAL_SLOT)?.let(::JSONObject)
+
+    fun signedIn() = saved() != null
+
+    /** A new code for the browser: `{code, url}`. */
+    fun start(): JSONObject {
+        pending = null
+        val metadata = JSONObject().put("client_name", "Finder no celular")
+            .put("grant_types", JSONArray().put(DEVICE_GRANT).put("refresh_token"))
+        val (registered, client) = send("/oauth/register", metadata.toString().toRequestBody(JSON))
+        check(registered == 201)
+        val clientId = JSONObject(client).getString("client_id")
+        val (status, body) = send("/oauth/device_authorization", form("client_id" to clientId, "scope" to "finder"))
+        check(status == 200)
+        val answer = JSONObject(body)
+        val url = answer.getString("verification_uri_complete")
+        require(url.startsWith("$ORIGIN/oauth/device?"))
+        pending = clientId to answer.getString("device_code")
+        return JSONObject().put("code", answer.getString("user_code")).put("url", url)
+    }
+
+    /** `pending` until she confirms in the browser, then `done` once; `expired` or `denied` ask for a new code. */
+    fun poll(): String {
+        val (clientId, device) = pending ?: return "expired"
+        val (status, body) = send(
+            "/oauth/token",
+            form("grant_type" to DEVICE_GRANT, "device_code" to device, "client_id" to clientId),
+        )
+        if (status == 200) {
+            save(clientId, JSONObject(body))
+            pending = null
+            return "done"
+        }
+        if (status >= 500) throw IOException("Sign-in unavailable")
+        return when (runCatching { JSONObject(body).optString("error") }.getOrDefault("")) {
+            "authorization_pending", "slow_down" -> "pending"
+            "access_denied" -> "denied".also { pending = null }
+            else -> "expired".also { pending = null }
+        }
+    }
+
+    private fun save(clientId: String, tokens: JSONObject) {
+        val record = JSONObject().put("client", clientId)
+            .put("access", tokens.getString("access_token"))
+            .put("refresh", tokens.getString("refresh_token"))
+            .put("expires", now() + tokens.getLong("expires_in") * 1000 - 60_000)
+        records.write(PERSONAL_SLOT, record.toString())
+    }
+
+    /** One read of her screens, refreshing the access token when it ran out or the server refused it. A refused
+     * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
+    fun read(path: String, before: String?): Pair<Int, String> {
+        require(path in PERSONAL_READS)
+        var tokens = saved() ?: return 401 to ""
+        if (tokens.getLong("expires") <= now()) tokens = refresh(tokens) ?: return 401 to ""
+        val first = get(path, before, tokens.getString("access"))
+        if (first.first != 401) return first
+        tokens = refresh(tokens) ?: return 401 to ""
+        return get(path, before, tokens.getString("access"))
+    }
+
+    private fun refresh(tokens: JSONObject): JSONObject? {
+        val clientId = tokens.getString("client")
+        val (status, body) = send(
+            "/oauth/token",
+            form("grant_type" to "refresh_token", "refresh_token" to tokens.getString("refresh"), "client_id" to clientId),
+        )
+        if (status >= 500) throw IOException("Sign-in unavailable")
+        if (status != 200) {
+            records.write(PERSONAL_SLOT, null)
+            return null
+        }
+        save(clientId, JSONObject(body))
+        return saved()
+    }
+
+    /** Leaves this phone: the record goes first, then the server ends the grant; offline, the record still goes. */
+    fun signOut() {
+        pending = null
+        val tokens = saved()
+        records.write(PERSONAL_SLOT, null)
+        if (tokens != null) try {
+            send("/oauth/revoke", form("token" to tokens.getString("refresh"), "client_id" to tokens.getString("client")))
+        } catch (_: IOException) {
+            // The grant ends on the server when the refresh token expires.
+        }
+    }
+
+    private fun get(path: String, before: String?, access: String): Pair<Int, String> {
+        val url = StringBuilder("$ORIGIN/api/pessoal/$path")
+        if (before != null) url.append("?antes=").append(java.net.URLEncoder.encode(before, "UTF-8"))
+        val request = Request.Builder().url(url.toString()).header("Authorization", "Bearer $access").build()
+        return client.newCall(request).execute().use {
+            it.code to if (it.isSuccessful) it.body?.string().orEmpty() else ""
+        }
+    }
+
+    private fun send(path: String, body: RequestBody): Pair<Int, String> {
+        val request = Request.Builder().url("$ORIGIN$path").post(body).build()
+        return client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+    }
+
+    private fun form(vararg fields: Pair<String, String>) =
+        FormBody.Builder().apply { fields.forEach { (name, value) -> add(name, value) } }.build()
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
+    }
+}
