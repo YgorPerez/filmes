@@ -1,0 +1,65 @@
+package cloud.temestudo.finder
+
+import android.app.Activity
+import android.app.Application
+import android.view.KeyEvent
+import android.widget.Button
+import android.widget.LinearLayout
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class RailFocusTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val root = LinearLayout(activity).also { activity.setContentView(it) }
+    private val rail = RailFocus(root)
+
+    private fun item(key: String?) = Button(activity).apply {
+        tag = key
+        isFocusableInTouchMode = true
+        root.addView(this)
+    }
+
+    @Test fun rightAfterWalkingTheRailReturnsToTheSameFilmInTheSameRow() {
+        val home = item("menu/today")
+        val search = item("menu/search")
+        val guide = item(null)
+        item("poster/0/film")
+        val poster = item("poster/2/film")
+        assertTrue(poster.requestFocus())
+        assertTrue(guide.requestFocus())
+        assertTrue(home.requestFocus())
+        assertTrue(search.requestFocus())
+        assertFalse(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertSame(poster, root.findFocus())
+    }
+
+    @Test fun rightFindsARemountedCardAndFallsThroughWhenItIsGone() {
+        val home = item("menu/today")
+        val poster = item("poster/1/film")
+        assertTrue(poster.requestFocus())
+        assertTrue(home.requestFocus())
+        root.removeView(poster)
+        val right = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFalse(rail.dispatchKeyEvent(right))
+        val replacement = item("poster/1/film")
+        assertTrue(rail.dispatchKeyEvent(right))
+        assertSame(replacement, root.findFocus())
+    }
+
+    @Test fun rightReturnsToTheFirstCardEvenIfReactTaggedItAfterItGotFocus() {
+        val home = item("menu/today")
+        val first = item(null)
+        assertTrue(first.requestFocus())
+        first.tag = "poster/0/film"
+        assertTrue(home.requestFocus())
+        assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertSame(first, root.findFocus())
+    }
+}

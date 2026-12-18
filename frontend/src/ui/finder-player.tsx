@@ -1,3 +1,4 @@
+import { fadeControls } from './player-fade'
 import { loadingStep } from './player-loading'
 import {
   lazy,
@@ -63,6 +64,7 @@ import {
   type ListedTrack,
 } from '@filmes/finder/web-player'
 import {
+  CONTROLS_IDLE_MS,
   PLAYER_BAR_ACTIONS,
   PLAYER_OPTION_ROWS,
   optionRowLabel,
@@ -790,10 +792,8 @@ function episodeLine({ details, episode }: Pick<Props, 'details' | 'episode'>) {
   )
 }
 
-const REST_MS = 5000
-
 /** True once the film has sat paused about 5 s with no move, tap or key
- * (#2050): `idle` comes 3 s after the last one, and the pause itself may be
+ * (#2050): `idle` comes 5 s after the last one, and the pause itself may be
  * later. Any move ends it. */
 function useRest(paused: boolean, idle: boolean) {
   const since = useRef(0)
@@ -803,10 +803,7 @@ function useRest(paused: boolean, idle: boolean) {
   }, [paused])
   useEffect(() => {
     if (!paused || !idle) return
-    const wait = Math.max(
-      REST_MS - IDLE_MS,
-      REST_MS - (Date.now() - since.current),
-    )
+    const wait = Math.max(0, CONTROLS_IDLE_MS - (Date.now() - since.current))
     const timer = setTimeout(() => setRested(true), wait)
     return () => {
       clearTimeout(timer)
@@ -1132,9 +1129,7 @@ function Fullscreen() {
   )
 }
 
-const IDLE_MS = 3000
-
-/** The controls fade 3 s after the last mouse move, tap or key, playing or
+/** The controls fade 5 s after the last mouse move, tap or key, playing or
  * paused, and come back on the next one (Video.js alone waits 2 s and never
  * fades a paused film). A tap away from a control hides them at once, as a
  * phone player does. True while they are faded. */
@@ -1142,76 +1137,12 @@ function useFade(frame: HTMLElement | null, panel: boolean) {
   const store = useMediaStore()
   const [idle, setIdle] = useState(false)
   // An open panel holds the controls: a sheet is out of the frame, where
-  // its taps never reach these listeners. Closed, they fade 3 s later.
+  // its taps never reach these listeners. Closed, they fade 5 s later.
   useEffect(
     () => (frame && !panel ? fadeControls(frame, store, setIdle) : undefined),
     [frame, store, panel],
   )
   return idle && !panel
-}
-
-/** The listeners and the timer behind useFade; returns their cleanup. */
-function fadeControls(
-  frame: HTMLElement,
-  store: {
-    toggleControls: (visible: boolean) => void
-    requestControlsLock: () => () => void
-  },
-  setIdle: (idle: boolean) => void,
-) {
-  let release: (() => void) | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const hide = () => {
-    clearTimeout(timer)
-    if (!release) return
-    release()
-    release = undefined
-    store.toggleControls(false)
-    setIdle(true)
-  }
-  const wake = () => {
-    setIdle(false)
-    if (!release) release = store.requestControlsLock()
-    clearTimeout(timer)
-    timer = setTimeout(hide, IDLE_MS)
-  }
-  const point = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch') wake()
-  }
-  // A tap on a faded control only brings the controls back, as on a phone.
-  let swallow = false
-  const tapped = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch') return
-    const control = (event.target as Element).closest(
-      'button,[role=slider],dialog',
-    )
-    swallow = !release && Boolean(control?.closest('[data-idle]'))
-    if (release && !control) hide()
-    else wake()
-  }
-  const clicked = (event: MouseEvent) => {
-    if (!swallow) return
-    swallow = false
-    event.preventDefault()
-    event.stopPropagation()
-  }
-  const on = [
-    ['pointermove', point],
-    ['pointerdown', point],
-    ['pointerup', tapped],
-    ['keydown', wake],
-  ] as const
-  frame.addEventListener('click', clicked, true)
-  for (const [name, listener] of on)
-    frame.addEventListener(name, listener as EventListener)
-  wake()
-  return () => {
-    for (const [name, listener] of on)
-      frame.removeEventListener(name, listener as EventListener)
-    frame.removeEventListener('click', clicked, true)
-    clearTimeout(timer)
-    release?.()
-  }
 }
 
 const shown = (element: HTMLElement) =>

@@ -445,7 +445,7 @@ async function holdResolver(page: Page) {
   return answer
 }
 
-/** From here the page's clock moves only by runFor. The controls fade 3 s
+/** From here the page's clock moves only by runFor. The controls fade 5 s
  * after the last activity, and on a busy runner the real seconds between two
  * steps would otherwise fade them early. Pausing jumps 1 s ahead: the page's
  * clock keeps running until the call lands, and it cannot go back. */
@@ -489,7 +489,7 @@ async function pauseScreen(
   await expect.poll(shown).toBe('1')
 }
 
-test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
+test('the player says the real step while loading, fades its controls after 5 s and walks them by keyboard', async ({
   page,
 }, info) => {
   await page.clock.install()
@@ -525,7 +525,9 @@ test('the player says the real step while loading, fades its controls after 3 s 
         getComputedStyle(element.parentElement!.parentElement!).opacity,
     )
   await expect.poll(shown).toBe('1')
-  await page.clock.runFor(3500)
+  await page.clock.runFor(4500)
+  await expect.poll(shown).toBe('1')
+  await page.clock.runFor(1000)
   await expect.poll(shown).toBe('0')
   await snap(page, info, 'faded', video.locator('..'))
   const box = (await video.boundingBox())!
@@ -834,8 +836,8 @@ async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
     await opener.click()
     const sheet = page.getByRole('dialog', { name })
     await expect(sheet).toBeVisible()
-    // The controls stay while a sheet is open, past their 3 s (#2052).
-    await page.clock.runFor(4000)
+    // The controls stay while a sheet is open, past their 5 s (#2052).
+    await page.clock.runFor(6000)
     await expect(
       page.locator('[data-controls-bottom]').locator('..'),
     ).not.toHaveAttribute('data-idle')

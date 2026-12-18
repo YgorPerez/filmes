@@ -53,11 +53,11 @@ class PlayerControlsTest {
         assertTrue(controls.texts().containsAll(listOf("0:05", "−0:55")))
         assertFalse(controls.texts().contains("Você está assistindo"))
         assertEquals("Reproduzir", controls.toggle.contentDescription)
-        // The controls fade at 3 s; the pause screen comes 2 s later, as the web's.
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
-        assertFalse(controls.shown)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        assertTrue(controls.shown)
         assertFalse(controls.texts().contains("Você está assistindo"))
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertFalse(controls.shown)
         val shown = controls.texts()
         assertEquals(listOf("Você está assistindo", "Maré Baixa", "T1E2 · A Ponte", "2015 · 1h38", "14", "Drama, Romance",
             "Nota prevista: 8 de 10", "Uma cidade espera a maré voltar.",
@@ -69,6 +69,18 @@ class PlayerControlsTest {
         assertFalse(controls.texts().contains("Você está assistindo"))
     }
 
+    @Test fun tvControlsStayForFiveSecondsAfterTheLastRemoteInput() {
+        val controls = controls(true)
+        controls.update(0, 60000, playing = true, active = true)
+        val clock = shadowOf(Looper.getMainLooper())
+        clock.idleFor(Duration.ofSeconds(2))
+        controls.show()
+        clock.idleFor(Duration.ofMillis(4999))
+        assertTrue(controls.shown)
+        clock.idleFor(Duration.ofMillis(1))
+        assertFalse(controls.shown)
+    }
+
     @Test fun playingHidesTheControlsAfterAWhileAndATouchKeepsThemUp() {
         val controls = controls(false)
         controls.describe(FilmFacts("Maré Baixa"), null)
@@ -76,14 +88,14 @@ class PlayerControlsTest {
         assertTrue(controls.shown)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         controls.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 1f, 1f, 0))
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
         assertTrue(controls.shown)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         assertFalse(controls.shown)
         // Paused too, the controls fade after a while and leave the pause screen.
         controls.update(1000, 60000, playing = false, active = true)
         controls.show()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
         assertTrue(controls.shown)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         assertFalse(controls.shown)

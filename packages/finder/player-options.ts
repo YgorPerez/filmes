@@ -5,6 +5,11 @@
 // has Controles conectados), never reorders or renames one. Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
+import timing from './player-timing.json' with { type: 'json' }
+
+/** Android reads the same timeout into BuildConfig for phone and TV. */
+export const CONTROLS_IDLE_MS = timing.controlsIdleMs
+
 /** The rows of Opções, in order: what changes the picture first (Fonte opens
  * its own list, so Velocidade is one row below it, never under the sources),
  * then the rarely used ones that act at once, then the way out of the player. */
