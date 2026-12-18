@@ -30,10 +30,11 @@
     "./subtitle-appearance": "./subtitle-appearance.ts",
     "./avatars": "./avatars.ts",
     "./personal": "./personal.ts",
-    "./player-options": "./player-options.ts"
+    "./player-options": "./player-options.ts",
+    "./personal-stats": "./personal-stats.ts"
   },
   "scripts": {
-    "test": "node --test avatars.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts play-labels.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts viewport.test.ts personal.test.ts player-options.test.ts playback-recovery.test.ts",
+    "test": "node --test avatars.test.ts client.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts play-labels.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts viewport.test.ts personal.test.ts player-options.test.ts playback-recovery.test.ts personal-stats.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "cd android && ./gradlew assembleDebug testDebugUnitTest"
   },

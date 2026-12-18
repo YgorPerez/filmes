@@ -90,6 +90,11 @@ class PersonalAccountTest {
         assertEquals("Bearer access-2", site.seen.last().second)
         assertEquals("2026-11-20 x", site.urls.last().queryParameter("antes"))
 
+        site.routes["/api/pessoal/estatisticas"] = mutableListOf(200 to """{"year":2025}""")
+        assertEquals(200, account.read("estatisticas", mapOf("ano" to "2025")).first)
+        assertTrue(site.seen.last().first.endsWith("/estatisticas"))
+        assertEquals("2025", site.urls.last().queryParameter("ano"))
+
         clock += 3600_000
         site.routes["/oauth/token"] = mutableListOf(400 to """{"error":"invalid_grant"}""")
         assertEquals(401, account.read("perfil").first)

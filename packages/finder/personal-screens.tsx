@@ -4,6 +4,7 @@ import { Choice, label } from './access'
 import { accent, body, codeStyle, heading, surface } from './cinema'
 import { EntryCard, FriendsSection } from './friends-screens'
 import { PersonalListsSection } from './personal-lists'
+import { PersonalStatsArea } from './personal-stats-screen'
 import {
   appendHistory,
   memberSince,
@@ -146,6 +147,7 @@ export function PersonalArea({
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
   const [tab, setTab] = useState<'you' | 'friends'>('you')
+  const [stats, setStats] = useState(false)
   const load = useCallback(() => {
     setState({ kind: 'loading' })
     void signedInState(account).then(setState)
@@ -261,8 +263,8 @@ export function PersonalArea({
           )}
           <Text style={body}>
             Entre com a sua Conta do Google para ver o seu Perfil, o seu
-            Histórico, as suas Listas e os seus Amigos neste celular, como no
-            site. O acesso da Casa continua como está.
+            Histórico, as suas Listas, as suas Estatísticas e os seus Amigos
+            neste celular, como no site. O acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
             <Text style={label}>Entrar com Google</Text>
@@ -298,6 +300,10 @@ export function PersonalArea({
         </>
       )
     case 'in':
+      if (stats)
+        return (
+          <PersonalStatsArea account={account} back={() => setStats(false)} />
+        )
       return (
         <>
           {backButton}
@@ -320,6 +326,9 @@ export function PersonalArea({
           ) : (
             <>
               <Profile profile={state.profile} />
+              <Choice onPress={() => setStats(true)}>
+                <Text style={label}>Estatísticas</Text>
+              </Choice>
               <PersonalListsSection account={account} lists={state.lists} />
               <HistorySection
                 history={state.history}

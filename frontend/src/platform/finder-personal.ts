@@ -35,6 +35,7 @@ import {
   type AttemptLimit,
   type Owner,
 } from './owners'
+import { readPersonalStats, yearOf } from './finder-personal-stats'
 
 export type PersonalDeps = {
   /** The OAuth server's check: a live access token and its Conta. */
@@ -156,6 +157,17 @@ async function readHistory(
     next: done.output.next,
   }
   return reply(page)
+}
+
+async function readStats(url: URL, engine: Engine, { account, owner }: Signed) {
+  const year = yearOf(url)
+  if (year === undefined) return reply({ error: 'invalid_request' }, 400)
+  const stats = await readPersonalStats(
+    engine,
+    { account, person: owner.person },
+    year,
+  )
+  return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
 }
 
 /** A Lista's line in her Listas: no films, only how many. */
@@ -359,6 +371,7 @@ const READERS = {
   lista: readList,
   feed: readFeed,
   resenhas: readWriteups,
+  estatisticas: readStats,
 } satisfies Record<
   string,
   (url: URL, engine: Engine, signed: Signed) => Promise<Response>

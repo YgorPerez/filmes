@@ -14,10 +14,10 @@ import org.json.JSONObject
 /** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
 internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
-private val PERSONAL_READS = setOf("perfil", "historico", "listas", "lista", "feed", "resenhas")
+private val PERSONAL_READS = setOf("perfil", "historico", "listas", "lista", "feed", "resenhas", "estatisticas")
 
-/** The query a read may carry: a history page's cursor, a Perfil's handle, a Lista's id. */
-private val PERSONAL_QUERY = setOf("antes", "de", "id")
+/** The query a read may carry: a history page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year. */
+private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano")
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
