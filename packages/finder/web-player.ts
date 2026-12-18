@@ -5,6 +5,7 @@ import type { playerEpisodes } from './player-options'
 import type { SourceDetail } from './source-details'
 import {
   POSITION_FAILURE,
+  httpFailure,
   resolverRecovery,
   switchedNote,
   tryNextSource,
@@ -541,15 +542,20 @@ export type Torrent = {
   filename?: string
 }
 class NoSource extends Error {
-  constructor(readonly tried = 0) {
+  constructor(
+    readonly tried = 0,
+    readonly status?: number,
+  ) {
     super('no_source')
   }
 }
-/** The resolver's error code, as the server answered it. */
+/** The resolver's error code, as the server answered it, or the transport
+ * failure that stood for it (#2147), with the HTTP status. */
 class PlaybackProblem extends Error {
   constructor(
     readonly code: string,
     readonly tried = 0,
+    readonly status?: number,
   ) {
     super(code)
   }
@@ -557,6 +563,19 @@ class PlaybackProblem extends Error {
 class TorrentOnly extends Error {
   constructor(readonly torrents: Torrent[]) {
     super('torrent_only')
+  }
+}
+
+/** A request to the Finder; a resolver request that never got an answer
+ * names why (#2147). */
+async function send(url: string, action: string, init: RequestInit) {
+  try {
+    return await fetch(url, init)
+  } catch (error) {
+    if (action !== 'resolver') throw error
+    throw new PlaybackProblem(
+      navigator.onLine === false ? 'network_offline' : 'network_error',
+    )
   }
 }
 
@@ -571,25 +590,29 @@ async function post(
     | 'aparencia',
   data: object,
 ) {
-  const response = await fetch((shared ? '/api/casa/' : '/api/tv/') + action, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      household,
-      film,
-      episodeId: episode?.episodeId,
-      season: episode?.season,
-      episode: episode?.episode,
-      ...data,
-      ...(action === 'posicao' && !shared
-        ? { person }
-        : {
-            session: shared?.session,
-            attendees: shared?.viewers.map((v) => v.person) ?? [person],
-          }),
-    }),
-    keepalive: action === 'posicao',
-  })
+  const response = await send(
+    (shared ? '/api/casa/' : '/api/tv/') + action,
+    action,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        household,
+        film,
+        episodeId: episode?.episodeId,
+        season: episode?.season,
+        episode: episode?.episode,
+        ...data,
+        ...(action === 'posicao' && !shared
+          ? { person }
+          : {
+              session: shared?.session,
+              attendees: shared?.viewers.map((v) => v.person) ?? [person],
+            }),
+      }),
+      keepalive: action === 'posicao',
+    },
+  )
   if (!response.ok && action === 'resolver') {
     const data = (await response.json().catch(() => null)) as {
       error?: string
@@ -597,11 +620,14 @@ async function post(
       torrents?: Torrent[]
     } | null
     const tried = typeof data?.tried === 'number' ? data.tried : 0
-    if (response.status === 404) throw new NoSource(tried)
+    const { status } = response
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
       throw new TorrentOnly(data.torrents)
-    if (typeof data?.error === 'string')
-      throw new PlaybackProblem(data.error, tried)
+    const code =
+      typeof data?.error === 'string' ? data.error : httpFailure(status)
+    if (code === 'no_source' || (status === 404 && !data))
+      throw new NoSource(tried, status)
+    throw new PlaybackProblem(code, tried, status)
   }
   if (!response.ok) throw new Error('Playback request failed')
   return response
@@ -755,6 +781,8 @@ function useCheckpoint(props: FilmPlayerProps) {
 type Failure = {
   mediaFailed: boolean
   message?: string
+  /** The code and HTTP status under the message (#2147). */
+  details?: string
   /** What the screen offers besides (#2092). */
   actions?: RecoveryAction[]
   /** The source was found, but not where she stopped: "Tentar de novo" or
@@ -799,17 +827,16 @@ function failureOf(
       : error instanceof NoSource
         ? 'no_source'
         : undefined
-  const tried =
-    error instanceof PlaybackProblem || error instanceof NoSource
-      ? error.tried
-      : 0
-  const { message, actions } = resolverRecovery(code, {
+  const answered = error instanceof PlaybackProblem || error instanceof NoSource
+  const { message, actions, details } = resolverRecovery(code, {
     episode: Boolean(props.episode),
     from,
-    tried: tried + (mediaFailed ? 1 : 0),
+    tried: (answered ? error.tried : 0) + (mediaFailed ? 1 : 0),
     others: (source?.sources.length ?? 0) > 1,
+    status: answered ? error.status : undefined,
   })
-  return { mediaFailed, message, actions }
+  console.warn('Playback failed', details, error)
+  return { mediaFailed, message, actions, details }
 }
 
 /** The browser cannot play the title: an external player (or the app) gets

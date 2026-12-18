@@ -53,3 +53,62 @@ it('names the failed episode and links to playback settings when no source match
     .click(screen.getByRole('button', { name: 'Tentar novamente' }))
   expect(resolve).toHaveBeenCalledTimes(2)
 })
+
+const film = {
+  household: 'home',
+  person: 'bruno',
+  film: 'tt9000101',
+  details: { title: 'O Irlandês' },
+  position: 0,
+  profile: {
+    preferredAudioLanguage: 'pt-BR',
+    fallbackAudioLanguage: 'en',
+    subtitleLanguage: 'pt-BR',
+    subtitleFallbacks: [],
+    autoplay: true,
+    autoSkip: false,
+    maxResolution: 720,
+    subtitlesOnlyWhenAudioDiffers: true,
+    subtitleSize: 'medium',
+    subtitleStyle: 'white',
+    subtitleAutosync: true,
+    subtitleEdge: 'outline',
+    subtitleBackground: 0,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
+  },
+} as const
+
+it.each([
+  [
+    'a throttled addon',
+    async () => Response.json({ error: 'addon_throttled' }, { status: 502 }),
+    'As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.',
+    'Detalhes: addon_throttled · HTTP 502',
+  ],
+  [
+    'a gateway page',
+    async () => new Response('<html>Bad Gateway</html>', { status: 504 }),
+    'O servidor do Finder está fora do ar. Tente de novo em alguns minutos.',
+    'Detalhes: gateway_error · HTTP 504',
+  ],
+  [
+    'a request that never reached the server',
+    async (): Promise<Response> => {
+      throw new TypeError('Failed to fetch')
+    },
+    'A conexão com o Finder caiu. Tente novamente.',
+    'Detalhes: network_error',
+  ],
+])(
+  'says the cause and its code for %s',
+  async (_, answer, message, details) => {
+    vi.stubGlobal('fetch', vi.fn<() => Promise<Response>>(answer))
+    render(<FilmPlayer {...film} />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Assistir filme' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(screen.getByText(details)).toBeTruthy()
+  },
+)

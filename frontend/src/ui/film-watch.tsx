@@ -449,7 +449,7 @@ function SourceFailure({
   failure: NonNullable<ReturnType<typeof usePlayer>['failure']>
   household: string
 }) {
-  const { links, message, torrents, installers, actions } = failure
+  const { links, message, details, torrents, installers, actions } = failure
   if (torrents)
     return (
       <TorrentSources
@@ -464,6 +464,10 @@ function SourceFailure({
       {links && <PlayerHandoff links={links} />}
       {/* The hand-off already says it could not play. */}
       <FailureMessage message={message} episode={episode} alert={!links} />
+      {/* The technical cause, so a screenshot says it (#2147). */}
+      {message && details && (
+        <p className="text-caption text-fg-2">{details}</p>
+      )}
       {/* Retrying and the other sources are the play row and the source
           choices; a refused account is fixed in the Casa (#2092). */}
       {actions?.includes('casa') && (

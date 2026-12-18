@@ -51,6 +51,14 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
     }
+    /** Under a failure, its code and HTTP status (#2147). */
+    private val details = TextView(context).apply {
+        typeface = cinemaFont("archivo-latin-500")
+        textToken(R.dimen.finder_text_caption)
+        setTextColor(token(R.color.finder_fg2))
+        gravity = Gravity.CENTER
+        visibility = GONE
+    }
     /** "Trocar fonte" or "Tentar novamente" after a failure. */
     val action = Button(context).apply {
         cinemaStyle(true)
@@ -79,6 +87,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
             addView(title, LinearLayout.LayoutParams(-2, -2))
             addView(spinner, LinearLayout.LayoutParams(dp(40), dp(40)).apply { topMargin = dp(20) })
             addView(step, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
+            addView(details, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
             addView(action, (action.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(18) })
             addView(alternative, (alternative.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(10) })
         }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
@@ -114,6 +123,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         spinner.visibility = VISIBLE
         step.text = text
         step.setTextColor(token(R.color.finder_fg2))
+        details.visibility = GONE
         action.visibility = GONE
         alternative.visibility = GONE
     }
@@ -126,12 +136,14 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         alternative.visibility = VISIBLE
     }
 
-    /** A message without a spinner: a failure, or the TV waiting for a title. */
-    fun message(text: String) {
+    /** A message without a spinner: a failure, with its [detail] line, or the TV waiting for a title. */
+    fun message(text: String, detail: String? = null) {
         visibility = VISIBLE
         spinner.visibility = GONE
         step.text = text
         step.setTextColor(token(R.color.finder_fg))
+        details.text = detail.orEmpty()
+        details.visibility = if (detail == null) GONE else VISIBLE
     }
 
     val loading get() = visibility == VISIBLE && spinner.visibility == VISIBLE
