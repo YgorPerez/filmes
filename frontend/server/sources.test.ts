@@ -324,3 +324,77 @@ test('Each torrent keeps the public trackers its addons listed, merged across ad
     trackers: [opentrackr, 'udp://93.158.213.92:1337/announce'],
   })
 })
+
+/** Real-Debrid as `stub` answers it, but the torrents of `dead` are dead and,
+ * with `down`, any call after the list fails as an outage. */
+function failing(dead: (hash: string) => boolean, down = false) {
+  const asked = stub()
+  const base = globalThis.fetch
+  const ids = new Map<string, string>()
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (
+      url.host !== 'api.real-debrid.com' ||
+      url.pathname.endsWith('/torrents')
+    )
+      return base(input, init)
+    if (down) return new Response(null, { status: 503 })
+    if (url.pathname.endsWith('/addMagnet')) {
+      const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
+      asked.push(magnet)
+      const hash = magnet.slice('magnet:?xt=urn:btih:'.length)
+      const id = 'RD' + String(ids.size + 2)
+      ids.set(id, hash)
+      return Response.json({ id })
+    }
+    const id = url.pathname.split('/').at(-1) ?? ''
+    if (url.pathname.includes('/info/') && dead(ids.get(id) ?? ''))
+      return Response.json({ status: 'dead' })
+    return base(input.replace('/' + id, '/RD1'), init)
+  })
+  return asked
+}
+const magnets = (asked: string[]) =>
+  asked.filter((a) => a.startsWith('magnet:'))
+
+test('A dead torrent gives way to the next compatible source, and the answer says how many were skipped', async () => {
+  const plain = await order({ ...pt, cap: 1080 })
+  const bad = new Set(plain.slice(0, 2).map((c) => c.hash))
+  const asked = failing((hash) => bad.has(hash))
+  const resolved = await resolveAddon(
+    film,
+    'dead-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  expect(resolved).toMatchObject({
+    url: 'https://cdn.example/film.mkv',
+    next: 3,
+    skipped: 2,
+  })
+  expect(magnets(asked)).toHaveLength(3)
+})
+
+test('Out of sources to try on its own, the play stops with how many it tried', async () => {
+  const asked = failing(() => true)
+  const resolved = await resolveAddon(
+    film,
+    'all-dead-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  expect(resolved).toEqual({ error: 'no_source', tried: 3 })
+  expect(magnets(asked)).toHaveLength(3)
+})
+
+test('A provider outage is not asked again with the next source', async () => {
+  const asked = failing(() => false, true)
+  const resolved = await resolveAddon(
+    film,
+    'down-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  expect(resolved).toEqual({ error: 'provider_unavailable', tried: undefined })
+  expect(magnets(asked)).toHaveLength(0)
+})

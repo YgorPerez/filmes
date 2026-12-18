@@ -1,0 +1,143 @@
+{
+  "about": "What a failed play says and offers, from packages/finder/playback-recovery.ts; the Android player says the same (PlaybackRecoveryTest.kt).",
+  "automaticSources": 3,
+  "labels": {
+    "sources": "Escolher outra fonte",
+    "retry": "Tentar novamente",
+    "casa": "Abrir a Casa"
+  },
+  "position": {
+    "message": "Não deu para carregar onde você parou. O progresso salvo continua guardado.",
+    "retry": "Tentar de novo",
+    "start": "Começar do início",
+    "fromStart": "Começando do início. Esta vez não muda o progresso salvo."
+  },
+  "switched": [
+    {
+      "skipped": 0,
+      "note": null
+    },
+    {
+      "skipped": 1,
+      "note": "Trocamos de fonte: a anterior não abriu"
+    },
+    {
+      "skipped": 2,
+      "note": "Trocamos de fonte: 2 fontes não abriram"
+    },
+    {
+      "skipped": 3,
+      "note": "Trocamos de fonte: 3 fontes não abriram"
+    }
+  ],
+  "cases": [
+    {
+      "error": "no_source",
+      "kind": "none",
+      "message": "Nenhuma fonte deste filme combina com o áudio, a qualidade e a reprodução do perfil.",
+      "actions": []
+    },
+    {
+      "error": "no_source",
+      "episode": true,
+      "kind": "none",
+      "message": "Nenhuma fonte deste episódio combina com o áudio, a qualidade e a reprodução do perfil.",
+      "actions": []
+    },
+    {
+      "error": "no_source",
+      "from": 2,
+      "kind": "none",
+      "message": "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.",
+      "actions": []
+    },
+    {
+      "error": "no_source",
+      "from": 2,
+      "others": true,
+      "kind": "none",
+      "message": "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.",
+      "actions": ["sources"]
+    },
+    {
+      "error": "no_source",
+      "tried": 1,
+      "kind": "file",
+      "message": "Tentamos 1 fonte deste filme e nenhuma abriu.",
+      "actions": ["retry"]
+    },
+    {
+      "error": "no_source",
+      "tried": 3,
+      "others": true,
+      "kind": "file",
+      "message": "Tentamos 3 fontes deste filme e nenhuma abriu.",
+      "actions": ["sources", "retry"]
+    },
+    {
+      "error": "no_source",
+      "tried": 2,
+      "episode": true,
+      "kind": "file",
+      "message": "Tentamos 2 fontes deste episódio e nenhuma abriu.",
+      "actions": ["retry"]
+    },
+    {
+      "error": "preparing",
+      "kind": "preparing",
+      "message": "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.",
+      "actions": ["retry"]
+    },
+    {
+      "error": "preparing",
+      "others": true,
+      "kind": "preparing",
+      "message": "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.",
+      "actions": ["sources", "retry"]
+    },
+    {
+      "error": "provider_unavailable",
+      "others": true,
+      "kind": "provider",
+      "message": "O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.",
+      "actions": ["retry"]
+    },
+    {
+      "error": "addon_unavailable",
+      "kind": "provider",
+      "message": "As fontes de torrent não responderam. Não tentamos de novo sozinhos: tente daqui a alguns minutos.",
+      "actions": ["retry"]
+    },
+    {
+      "error": "provider_denied",
+      "kind": "account",
+      "message": "O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa.",
+      "actions": ["casa"]
+    },
+    {
+      "error": "invalid_key",
+      "kind": "account",
+      "message": "A chave do Real-Debrid foi recusada. Atualize a chave na Casa.",
+      "actions": ["casa"]
+    },
+    {
+      "error": "age_rating",
+      "kind": "rules",
+      "message": "Este título passa da classificação do perfil infantil.",
+      "actions": []
+    },
+    {
+      "error": "something_new",
+      "kind": "unknown",
+      "message": "Não foi possível buscar a fonte deste filme.",
+      "actions": ["retry"]
+    },
+    {
+      "error": null,
+      "episode": true,
+      "kind": "unknown",
+      "message": "Não foi possível buscar a fonte deste episódio.",
+      "actions": ["retry"]
+    }
+  ]
+}

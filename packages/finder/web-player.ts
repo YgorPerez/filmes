@@ -2,6 +2,13 @@ import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import { appLink, playbackLinks, playbackTarget } from './handoff'
 import type { Profile } from './client'
 import type { SourceDetail } from './source-details'
+import {
+  POSITION_FAILURE,
+  resolverRecovery,
+  switchedNote,
+  tryNextSource,
+  type RecoveryAction,
+} from './playback-recovery'
 import { browserStorage, readMaxQuality } from './settings'
 import {
   closeLocal,
@@ -511,6 +518,12 @@ export type Source = {
   retried?: boolean
   /** Played in place of a source that would not open. */
   replaced?: boolean
+  /** Sources the server skipped before this one: their files did not open
+   * (#2092). */
+  skipped?: number
+  /** What the loading screen says before its step (#2092): the sources the
+   * play switched on its own, or that it starts over without saving. */
+  note?: string
 }
 
 /** A torrent the server ranked for a Casa without Real-Debrid. */
@@ -522,21 +535,24 @@ export type Torrent = {
   audio: string[]
   filename?: string
 }
-class NoSource extends Error {}
-class PlaybackProblem extends Error {}
+class NoSource extends Error {
+  constructor(readonly tried = 0) {
+    super('no_source')
+  }
+}
+/** The resolver's error code, as the server answered it. */
+class PlaybackProblem extends Error {
+  constructor(
+    readonly code: string,
+    readonly tried = 0,
+  ) {
+    super(code)
+  }
+}
 class TorrentOnly extends Error {
   constructor(readonly torrents: Torrent[]) {
     super('torrent_only')
   }
-}
-const problems: Record<string, string> = {
-  preparing:
-    'O Real-Debrid está preparando o arquivo. Tente novamente em instantes.',
-  provider_denied: 'O Real-Debrid recusou o acesso da conta ou da rede.',
-  provider_unavailable: 'O Real-Debrid não respondeu. Tente novamente.',
-  invalid_key: 'A chave do Real-Debrid foi recusada. Atualize a chave na Casa.',
-  addon_unavailable: 'As fontes de torrent não responderam. Tente novamente.',
-  age_rating: 'Este título passa da classificação do perfil infantil.',
 }
 
 async function post(
@@ -569,16 +585,18 @@ async function post(
     }),
     keepalive: action === 'posicao',
   })
-  if (action === 'resolver' && response.status === 404) throw new NoSource()
   if (!response.ok && action === 'resolver') {
     const data = (await response.json().catch(() => null)) as {
-      error: string
+      error?: string
+      tried?: number
       torrents?: Torrent[]
     } | null
+    const tried = typeof data?.tried === 'number' ? data.tried : 0
+    if (response.status === 404) throw new NoSource(tried)
     if (data?.error === 'torrent_only' && Array.isArray(data.torrents))
       throw new TorrentOnly(data.torrents)
-    if (data && Object.hasOwn(problems, data.error))
-      throw new PlaybackProblem(problems[data.error])
+    if (typeof data?.error === 'string')
+      throw new PlaybackProblem(data.error, tried)
   }
   if (!response.ok) throw new Error('Playback request failed')
   return response
@@ -691,12 +709,19 @@ function useCheckpoint(props: FilmPlayerProps) {
   const write = useRef<ReturnType<typeof checkpointWriter> | undefined>(
     undefined,
   )
+  // Started from the beginning after the saved position could not be read
+  // (#2092): this play reads and writes no position, so the saved one stays.
+  const unsaved = useRef(false)
   async function restore() {
-    if (write.current) return
+    if (write.current || unsaved.current) return
     const saved = await post(props, 'posicao', {})
     const current = (await saved.json()) as Checkpoint
     position.current = current.position / 1000
     write.current = checkpointWriter(props, current, setFinished)
+  }
+  function startOver() {
+    unsaved.current = true
+    position.current = 0
   }
   const save = useCallback((video: HTMLVideoElement, exiting = false) => {
     if (!video.readyState || video.error || video.seeking) {
@@ -719,12 +744,17 @@ function useCheckpoint(props: FilmPlayerProps) {
   function rememberPosition(video: HTMLVideoElement) {
     position.current = video.currentTime
   }
-  return { position, restore, save, rememberPosition, finished }
+  return { position, restore, save, rememberPosition, finished, startOver }
 }
 
 type Failure = {
   mediaFailed: boolean
   message?: string
+  /** What the screen offers besides (#2092). */
+  actions?: RecoveryAction[]
+  /** The source was found, but not where she stopped: "Tentar de novo" or
+   * "Começar do início" (#2092). */
+  position?: boolean
   links?: ReturnType<typeof playbackLinks>
   torrents?: Torrent[]
   /** No engine here: the Motor's installers for this computer. */
@@ -751,19 +781,30 @@ function failureOf(
   }
   if (error instanceof NoSource && mediaFailed && source)
     return handoff(props, source, mediaFailed)
-  return {
-    mediaFailed,
-    message:
-      error instanceof TorrentUnavailable
-        ? 'Nenhum torrent deste título respondeu. Tente de novo em instantes.'
-        : error instanceof PlaybackProblem
-          ? error.message
-          : error instanceof NoSource
-            ? from
-              ? 'Nenhuma outra fonte disponível.'
-              : 'Nenhuma fonte disponível para este título.'
-            : 'Não foi possível buscar a fonte. Tente novamente.',
-  }
+  if (error instanceof TorrentUnavailable)
+    return {
+      mediaFailed,
+      message:
+        'Nenhum torrent deste título respondeu. Tente de novo em instantes.',
+      actions: ['retry'],
+    }
+  const code =
+    error instanceof PlaybackProblem
+      ? error.code
+      : error instanceof NoSource
+        ? 'no_source'
+        : undefined
+  const tried =
+    error instanceof PlaybackProblem || error instanceof NoSource
+      ? error.tried
+      : 0
+  const { message, actions } = resolverRecovery(code, {
+    episode: Boolean(props.episode),
+    from,
+    tried: tried + (mediaFailed ? 1 : 0),
+    others: (source?.sources.length ?? 0) > 1,
+  })
+  return { mediaFailed, message, actions }
 }
 
 /** The browser cannot play the title: an external player (or the app) gets
@@ -795,23 +836,29 @@ type Attempt = { from: number; mediaFailed: boolean; source?: Source }
 function afterMediaError(
   props: FilmPlayerProps,
   source: Source | undefined,
+  tried: number,
 ): { retried: boolean } | Failure {
   if (source?.container)
     return source.retried ? handoff(props, source, true) : { retried: true }
-  if (source?.manualFallback)
-    return {
-      mediaFailed: true,
-      message:
-        'O navegador não conseguiu abrir este arquivo. Escolha outra fonte.',
-    }
+  // A file that does not open gives way to the next compatible source, a few
+  // times on its own, then she chooses (#2092).
+  if (source?.manualFallback && !tryNextSource(tried)) {
+    const { message, actions } = resolverRecovery('no_source', {
+      episode: Boolean(props.episode),
+      tried,
+      others: source.sources.length > 1,
+    })
+    return { mediaFailed: true, message, actions }
+  }
   return { retried: false }
 }
 
 function useSource(
   props: FilmPlayerProps,
-  restore: () => Promise<void>,
+  checkpoint: { restore: () => Promise<void>; startOver: () => void },
   remember: () => void,
 ) {
+  const { restore, startOver } = checkpoint
   const [source, setSource] = useState<Source>()
   const [failure, setFailure] = useState<Failure>()
   const [pending, setPending] = useState(false)
@@ -819,34 +866,82 @@ function useSource(
     props.profile.maxResolution,
   )
   const engine = useLocalEngine(props)
+  /** Sources of this play that did not open in the browser (#2092). */
+  const tried = useRef(0)
+  /** A source found while where she stopped could not be read (#2092). */
+  const held = useRef<{ chosen: Source; quality: number }>(undefined)
+  function show(chosen: Source, quality: number, fromStart = false) {
+    remember()
+    setMaxResolution(quality)
+    // The play says what it switched on its own (#2052, #2092).
+    const skipped = tried.current + (chosen.skipped ?? 0)
+    const note = fromStart ? POSITION_FAILURE.fromStart : switchedNote(skipped)
+    setSource({ ...chosen, note })
+  }
+  /** Where she stopped, then the source; a failed read keeps the source
+   * and waits for her choice, and nothing saved is touched. */
+  async function resume(chosen: Source, quality: number) {
+    try {
+      await restore()
+    } catch {
+      held.current = { chosen, quality }
+      setFailure({
+        mediaFailed: false,
+        position: true,
+        message: POSITION_FAILURE.message,
+      })
+      return
+    }
+    show(chosen, quality)
+  }
   async function play(
     from: number,
     mediaFailed = false,
     quality = maxResolution,
   ) {
     if (pending) return
-    const next = mediaFailed ? afterMediaError(props, source) : undefined
+    // Her own play starts the count again; a failed file adds to it.
+    tried.current = mediaFailed ? tried.current + 1 : 0
+    const next = mediaFailed
+      ? afterMediaError(props, source, tried.current)
+      : undefined
     if (next && 'mediaFailed' in next) {
       setFailure(next)
       return
     }
     setPending(true)
     setFailure(undefined)
+    held.current = undefined
     if (failure?.mediaFailed) setSource(undefined)
+    let chosen: Source
     try {
-      const chosen = await engine.resolve(from, quality)
-      await restore()
-      remember()
-      setMaxResolution(quality)
-      setSource({
-        ...chosen,
+      chosen = {
+        ...(await engine.resolve(from, quality)),
         ...(next?.retried && { retried: true }),
-        // The player says the last one did not open (#2052).
         ...(mediaFailed && { replaced: true }),
-      })
+      }
     } catch (error) {
       setFailure(failureOf(error, props, { from, mediaFailed, source }))
+      setPending(false)
+      return
     }
+    await resume(chosen, quality)
+    setPending(false)
+  }
+  /** After a failed read: "Tentar de novo" reads it again, "Começar do
+   * início" plays from 0 and saves no position in this play. */
+  async function settle(fromStart: boolean) {
+    const waiting = held.current
+    if (!waiting || pending) return
+    setFailure(undefined)
+    if (fromStart) {
+      held.current = undefined
+      startOver()
+      show(waiting.chosen, waiting.quality, true)
+      return
+    }
+    setPending(true)
+    await resume(waiting.chosen, waiting.quality)
     setPending(false)
   }
   const startOnce = useEffectEvent(() => {
@@ -863,7 +958,7 @@ function useSource(
   function found(shown: Source, subtitles: FoundSubtitles) {
     setSource((now) => (now === shown ? { ...shown, ...subtitles } : now))
   }
-  return { source, pending, failure, play, found, maxResolution }
+  return { source, pending, failure, play, settle, found, maxResolution }
 }
 
 /** How many torrents a play tries before giving up: each one without peers
@@ -1105,14 +1200,14 @@ export function usePlayer(
   props: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
 ) {
-  const { position, restore, save, rememberPosition, finished } =
-    useCheckpoint(props)
+  const checkpoint = useCheckpoint(props)
+  const { position, save, rememberPosition, finished } = checkpoint
   const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
   const selection = useRef<Selection>({})
   const resume = useRef(true)
   const { profile } = props
-  const controls = useSource(props, restore, () => {
+  const controls = useSource(props, checkpoint, () => {
     const video = current.current
     if (video?.readyState && !video.error) {
       rememberPosition(video)

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Looper
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.TextView
 import androidx.core.view.allViews
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -46,6 +47,7 @@ class SourceTest {
         }
         override fun setPictureInPictureParams(value: android.app.PictureInPictureParams) { params = value }
         var historyOffline = true
+        var positionDown = false
         var savedPosition = 0
         val posts = mutableListOf<Pair<String, JSONObject>>()
         override val requests by lazy {
@@ -55,6 +57,7 @@ class SourceTest {
                 val body = JSONObject(input.readUtf8())
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
+                if (action == "posicao" && positionDown) throw java.io.IOException()
                 posts.add(action to body)
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (action == "resolver")
@@ -178,12 +181,59 @@ class SourceTest {
         phone.finish()
     }
 
+    /** The source answers but where she stopped does not (#2092): the screen asks before playing. */
+    private fun positionFails(): (String) -> Button {
+        intent.putExtra("post", true)
+        phone.positionDown = true
+        phone.savedPosition = 42000
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(views.isEmpty())
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.text == PlaybackRecovery.Position.MESSAGE })
+        return { label -> screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == label } }
+    }
+
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun anUnsupportedProviderFileNeedsAnotherExplicitChoice() {
-        phone.answer(source(1).put("manualFallback", true))
-        error()
-        assertEquals(1, phone.resolutions)
+    @Test fun aPositionThatCannotBeReadIsAskedAgainAndThenResumes() {
+        val button = positionFails()
+        phone.positionDown = false
+        button(PlaybackRecovery.Position.RETRY).performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(42000L, player.currentPosition)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun startingOverAfterAFailedReadNeverOverwritesTheSavedPosition() {
+        val button = positionFails()
+        button(PlaybackRecovery.Position.START).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("https://fixture.test/1", player.url)
+        assertEquals(0L, player.currentPosition)
+        ready()
+        player.seekTo(13000)
+        phone.finish()
+        phone.worker.runAll()
+        assertTrue(phone.posts.none { it.first == "posicao" })
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aProviderFileThatDoesNotOpenGivesWayToTheNextUntilTheLimitThenAsks() {
+        // #2092: a few files that do not open are switched on their own, then she chooses.
+        for (n in 1..PlaybackRecovery.AUTOMATIC_SOURCES) {
+            phone.answer(source(n).put("manualFallback", true).put("sources", org.json.JSONArray(listOf(1, 2, 3))))
+            if (n > 1) assertTrue(screen.allViews.filterIsInstance<TextView>().any {
+                it.text.startsWith(PlaybackRecovery.switchedNote(n - 1)!!)
+            })
+            error()
+            assertEquals(minOf(n + 1, PlaybackRecovery.AUTOMATIC_SOURCES), phone.resolutions)
+        }
         assertTrue(screen.allViews.filterIsInstance<Button>().any { it.text == "Trocar fonte" })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any {
+            it.text == "Tentamos ${PlaybackRecovery.AUTOMATIC_SOURCES} fontes deste filme e nenhuma abriu."
+        })
         controller.destroy()
     }
 
