@@ -121,7 +121,7 @@ import {
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { ExploreChips } from './explore-chips'
 import { SessionScreen } from './session-screen'
-import { SessionsScreen } from './sessions-screen'
+import { HomeSessionCard, SessionsScreen } from './sessions-screen'
 import {
   casaSessions,
   personalSessions,
@@ -243,6 +243,8 @@ type SessionsScreen = {
   kind: 'sessions'
   access: SessionAccess
   back: ShelfScreen
+  /** Você on the phone, when the list opened from it (#2183). */
+  from?: Screen
 }
 /** The avatar menu (#1952); from the shelves it goes back to them. */
 type Menu = { kind: 'menu'; home: ProfilesHome; back?: ShelfScreen }
@@ -700,7 +702,9 @@ function useScreen() {
       const { shelves = false } = options
       const isCurrent = navigation.begin()
       shown.current = { load, isCurrent }
-      setScreen((current) => opening(current, options))
+      setScreen((current) =>
+        opening(current, { ...options, television: device.television }),
+      )
       try {
         const result = await load(isCurrent)
         if (isCurrent()) setScreen(result)
@@ -716,7 +720,7 @@ function useScreen() {
           kind: 'error',
           retry: shelves ? load : undefined,
           timeout: code === 'timeout',
-          tab: screenTab(current),
+          tab: screenTab(current, { television: device.television }),
         }))
       }
     },
@@ -1114,8 +1118,12 @@ function Finder() {
       setScreen({ kind: 'login' })
       return true
     }
-    if (screen.kind === 'you' || screen.kind === 'sessions') {
+    if (screen.kind === 'you') {
       setScreen(screen.back)
+      return true
+    }
+    if (screen.kind === 'sessions') {
+      setScreen(screen.from ?? screen.back)
       return true
     }
     if (screen.kind === 'session') {
@@ -1596,6 +1604,20 @@ function Finder() {
                   menu: screen,
                 }),
               )}
+            {screen.back &&
+              !device.television &&
+              button('Sessões', () => {
+                const { back: shelf } = screen
+                if (shelf)
+                  void sessionAccess(shelf).then((access) =>
+                    setScreen({
+                      kind: 'sessions',
+                      access,
+                      back: shelf,
+                      from: screen,
+                    }),
+                  )
+              })}
             {device.television &&
               button('No celular', () =>
                 setScreen({ kind: 'site', menu: screen }),
@@ -1675,6 +1697,7 @@ function Finder() {
             profiles={screen.back.profiles}
             chosen={screen.back.chooser.person}
             back={back}
+            backLabel={screen.from && 'Voltar'}
             open={(id) =>
               setScreen({
                 kind: 'session',
@@ -2000,6 +2023,17 @@ function Finder() {
                 setSelected(item.id)
                 setScreen({ ...screen, film: item })
               }}
+              top={
+                !device.television && (
+                  <HomeSessionCard
+                    key={screen.chooser.person}
+                    access={() => sessionAccess(screen)}
+                    open={(id, access) =>
+                      setScreen({ kind: 'session', id, access, back: screen })
+                    }
+                  />
+                )
+              }
               menu={[
                 { name: 'Buscar', icon: 'search', go: find },
                 { name: 'Explorar', icon: 'explore', go: discover },
@@ -2185,7 +2219,7 @@ function Finder() {
   }
   // Her header and tabs stay on every page of the shell, a page on its way
   // included (#2148); the TV keeps its rail while a page opens.
-  const tab = shelfShell && screenTab(screen)
+  const tab = shelfShell && screenTab(screen, { television: device.television })
   const catalog = page === 'shelf'
   // A page on its way takes the width of the page it stands for.
   const layout =

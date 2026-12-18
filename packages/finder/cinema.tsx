@@ -536,6 +536,7 @@ export function Catalog({
   select,
   resume,
   menu,
+  top,
 }: {
   shelf: ShelfData
   tv: boolean
@@ -543,6 +544,8 @@ export function Catalog({
   resume: (item: Film) => void
   select: (item: Film) => void
   menu: Destination[]
+  /** On the phone, above the hero: the open Sessão (#2183). */
+  top?: ReactNode
 }) {
   const { width } = useViewport()
   const films = [
@@ -650,6 +653,7 @@ export function Catalog({
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: 28, gap: 20, paddingTop: 12 }}
         >
+          {!tv && top}
           {!tv && hero && (
             <Hero
               film={hero}
