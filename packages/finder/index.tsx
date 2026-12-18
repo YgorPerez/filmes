@@ -113,6 +113,7 @@ import {
   type Opening,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
+import { TitleSections } from './title-sections'
 
 const device: {
   origin: string
@@ -1730,6 +1731,13 @@ function Finder() {
                   }
                 />
               )}
+              <TitleSections
+                person={chooser.person}
+                film={film.id}
+                client={client}
+                television={device.television}
+                open={(card) => setScreen({ ...screen, film: card })}
+              />
               {film.kind !== 'show' && !device.television && (
                 <>
                   {viewers.length > 1 && (

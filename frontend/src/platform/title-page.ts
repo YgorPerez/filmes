@@ -1,0 +1,358 @@
+import {
+  favoritedBy,
+  filmPage,
+  friendsWatched,
+  listsWithFilm,
+  predictionBreakdown,
+  watchProviders,
+  type Engine,
+  type FilmDetails,
+  type FilmPage,
+  type FilmPageViewer,
+  type Outcome,
+} from '@filmes/engine'
+import type {
+  FichaRow,
+  FriendsWatchedView,
+  PredictionBreakdownView,
+  TitleAbout,
+  TitleAction,
+  TitlePage,
+  TitleSocial,
+  TitleYou,
+  WatchOffers,
+} from '@filmes/finder/title-page'
+import { ownSourceText } from '#/ui/account-labels'
+import {
+  FILM_DETAILS,
+  FILM_PAGE,
+  foreignRating,
+  ratingCountry,
+  viewerFacts,
+  whyTitle,
+} from '#/ui/film-declared'
+import { titleCards, type CardSource } from './title-cards'
+
+// The title page's view model (#2153, ADR 0017): the one place the server
+// says what the page of a film or a series shows beside its header. The
+// web's `/filme` and `/serie` (and the Galeria's sheet) and the app's
+// `titulo` return what this builds, so the web, the phone and the TV show
+// the same sections. Server only.
+
+/** What says why the engine refused a read. */
+export type Log = (outcome: Exclude<Outcome<never>, { exitCode: 0 }>) => void
+
+/** The ids of `ids` the reader may see (a child's limit on the TV);
+ * absent, all of them. */
+export type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
+
+type Options = {
+  /** "Amigos que viram": the web's film page and the app's film ask. */
+  readonly friends: boolean
+  readonly log: Log
+  readonly allowed?: Allowed
+}
+
+/** The output, or null when the engine refused (logged). */
+const outputOf = <A>(outcome: Outcome<A>, log: Log): A | null => {
+  if (outcome.exitCode === 0) return outcome.output
+  log(outcome)
+  return null
+}
+
+/** How many Listas the page names before "Ver todas" (#1174). */
+const PAGE_LISTS = 5
+
+/** "Em N Listas" and "Nos Favoritos de" of the title, as `viewer` may see
+ * them; null when the engine failed (logged). */
+async function socialOf(
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  log: Log,
+): Promise<TitleSocial | null> {
+  const [lists, favorites] = await Promise.all([
+    engine.run(listsWithFilm({ film: id, viewer, pageSize: PAGE_LISTS })),
+    engine.run(favoritedBy({ film: id, viewer })),
+  ])
+  const shown = outputOf(lists, log)
+  const people = shown && outputOf(favorites, log)
+  // Nothing to say: the page leaves the section out, as the web does.
+  if (!shown || !people || shown.total + people.total === 0) return null
+  return { lists: shown, favorites: people }
+}
+
+/** Onde assistir (#990); none when TMDB is off or does not know it. */
+async function watchOf(
+  engine: Engine,
+  id: string,
+  log: Log,
+): Promise<WatchOffers | null> {
+  const outcome = await engine.run(watchProviders({ film: id }))
+  if (outcome.exitCode === 0) return outcome.output.watchProviders
+  if (outcome.output.error.code !== 'unknown_target') log(outcome)
+  return null
+}
+
+async function friendsOf(
+  engine: Engine,
+  id: string,
+  viewer: string,
+  log: Log,
+): Promise<FriendsWatchedView | null> {
+  return outputOf(await engine.run(friendsWatched({ film: id, viewer })), log)
+}
+
+async function breakdownOf(
+  engine: Engine,
+  person: string,
+  film: string,
+  log: Log,
+): Promise<PredictionBreakdownView | null> {
+  return outputOf(await engine.run(predictionBreakdown({ person, film })), log)
+}
+
+/** The rating in words: "Livre", "14 anos", another country's "12
+ * (Alemanha)" (#1369). */
+function ageRatingOf(details: FilmDetails) {
+  if (details.ageRating !== null)
+    return details.ageRating === 'L' ? 'Livre' : `${details.ageRating} anos`
+  const converted = details.convertedRating
+  return converted
+    ? foreignRating(converted.rating, ratingCountry(converted.from))
+    : undefined
+}
+
+const names = (list: readonly { readonly name: string }[]) =>
+  list.map(({ name }) => name).join(', ')
+
+const row = (
+  [one, many]: readonly [string, string],
+  list: readonly { readonly name: string }[],
+): FichaRow[] =>
+  list.length
+    ? [{ label: list.length > 1 ? many : one, value: names(list) }]
+    : []
+
+const CREW = [
+  'director',
+  'writer',
+  'cinematography',
+  'producer',
+  'music',
+] as const
+
+/** The Ficha técnica in words, as the web's lays it out, the cast and
+ * the rating apart. */
+function fichaOf(details: FilmDetails): FichaRow[] {
+  return [
+    ...(details.runtime
+      ? [{ label: FILM_DETAILS.runtime, value: details.runtime }]
+      : []),
+    ...row(FILM_DETAILS.countries, details.countries),
+    ...row(FILM_DETAILS.languages, details.originalLanguages),
+    ...CREW.flatMap((role) =>
+      row(
+        [FILM_DETAILS.crew[role], FILM_DETAILS.crew[role]],
+        details.crew[role],
+      ),
+    ),
+    ...row(FILM_DETAILS.studios, details.studios),
+    ...row(FILM_DETAILS.distributors, details.distributors),
+  ]
+}
+
+/** `fields` without the empty ones: a page leaves out what a title lacks. */
+function present<T extends object>(fields: T) {
+  return Object.fromEntries(
+    Object.entries(fields).filter(
+      ([, value]) =>
+        value != null && !(Array.isArray(value) && value.length === 0),
+    ),
+  ) as { [K in keyof T]?: NonNullable<T[K]> }
+}
+
+/** The films of its series and of its TMDB collection, as cards, the
+ * page's own film left out. */
+async function relatedOf(
+  engine: Engine,
+  page: FilmPage,
+  person: string | null,
+  allowed: Allowed | undefined,
+) {
+  const groups = [
+    ...page.series.map((s) => ({
+      heading: FILM_PAGE.series(s.name),
+      films: s.films,
+    })),
+    ...(page.tmdbCollection
+      ? [
+          {
+            heading: FILM_PAGE.tmdbCollection(page.tmdbCollection.name),
+            films: page.tmdbCollection.films,
+          },
+        ]
+      : []),
+  ]
+  const ids = [
+    ...new Set(groups.flatMap((g) => g.films.map((film) => film.id))),
+  ].filter((id) => id !== page.id)
+  if (ids.length === 0) return []
+  const kept = new Set(allowed ? await allowed(ids) : ids)
+  const sources: CardSource[] = groups
+    .flatMap((g) => g.films)
+    .filter((film, i, all) => kept.has(film.id) && all.indexOf(film) === i)
+    .map(({ id, title, year }) => ({
+      id,
+      known: { kind: 'film', title, year, imdbRating: null },
+    }))
+  const cards = new Map(
+    (await titleCards(engine, person, sources)).map((card) => [card.id, card]),
+  )
+  return groups.flatMap(({ heading, films }) => {
+    const shown = films.flatMap((film) => cards.get(film.id) ?? [])
+    return shown.length ? [{ heading, films: shown }] : []
+  })
+}
+
+/** The Catálogo's part of the page, the same for anyone who looks. */
+async function aboutOf(
+  engine: Engine,
+  page: FilmPage,
+  person: string | null,
+  allowed: Allowed | undefined,
+): Promise<TitleAbout> {
+  const { details } = page
+  return {
+    imdbUrl: page.imdbUrl,
+    ...present({
+      ageRating: ageRatingOf(details),
+      backdrop: details.backdrop,
+      votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
+      trailer: page.trailer,
+      ficha: fichaOf(details),
+      cast: details.cast.map((member) =>
+        present({
+          id: member.id,
+          name: member.name,
+          photo: member.photo,
+          character: member.character,
+        }),
+      ) as TitleAbout['cast'],
+      related: await relatedOf(engine, page, person, allowed),
+      distinctions: [...page.awards, ...page.curatedLists],
+      critics: page.critics,
+    }),
+  }
+}
+
+/** On her own Lista do Finder: Tirar da lista; one an import brought is
+ * not hers to take out. */
+const onOwnList = (viewer: FilmPageViewer) =>
+  viewer.watchlist !== null && /^filmes(?:,|$)/.test(viewer.watchlist.source)
+
+/** What she may do from the page: Quero ver or Tirar da lista, Nunca
+ * mais or Tirar o Veto. */
+function actionsOf(viewer: FilmPageViewer): TitleAction[] {
+  const vetoes = viewer.vetoes.filter((veto) => veto.onFilm)
+  const list: TitleAction[] = onOwnList(viewer)
+    ? [{ kind: 'unwant' }]
+    : viewer.watchlist === null
+      ? [{ kind: 'want' }]
+      : []
+  return [
+    ...list,
+    ...(vetoes.length
+      ? vetoes.map((veto) => ({
+          kind: 'unveto' as const,
+          id: veto.id,
+          text: veto.text,
+        }))
+      : [{ kind: 'veto' as const }]),
+  ]
+}
+
+/** Her part of the page. */
+function youOf(
+  viewer: FilmPageViewer,
+  breakdown: PredictionBreakdownView | null,
+): TitleYou {
+  const { predicted } = viewer
+  return {
+    whyTitle: whyTitle(viewer),
+    why: viewer.lines.map((line) => ({
+      text: line.text,
+      strength: line.strength,
+      ...present({
+        against: line.against ? (true as const) : null,
+        source: ownSourceText(line.source),
+      }),
+    })),
+    actions: actionsOf(viewer),
+    ...present({
+      predicted: predicted && {
+        value: predicted.value,
+        confidence: predicted.confidence,
+        caption: FILM_PAGE.predicted(
+          predicted.text,
+          predicted.raters,
+          predicted.confidence,
+        ),
+      },
+      breakdown,
+      rating: viewer.rating?.value,
+      facts: viewerFacts(viewer),
+    }),
+  }
+}
+
+/** The view model of `page`, read for its viewer (none: a visitor). */
+export async function titlePageOf(
+  engine: Engine,
+  page: FilmPage,
+  { friends, log, allowed }: Options,
+): Promise<TitlePage> {
+  const person = page.viewer?.person ?? null
+  const [about, watch, social, watched, breakdown] = await Promise.all([
+    aboutOf(engine, page, person, allowed),
+    watchOf(engine, page.id, log),
+    socialOf(engine, page.id, person, log),
+    friends && person !== null ? friendsOf(engine, page.id, person, log) : null,
+    person !== null && page.viewer?.predicted
+      ? breakdownOf(engine, person, page.id, log)
+      : null,
+  ])
+  return {
+    id: page.id,
+    ...(page.kind === 'show' && { kind: 'show' as const }),
+    about,
+    ...present({ watch, social, friends: watched }),
+    ...(page.viewer && { you: youOf(page.viewer, breakdown) }),
+  }
+}
+
+/** The page of title `id` as `person` sees it on the app: `unknown` out of
+ * the Catálogo or out of what `allowed` lets her see, null when the engine
+ * failed (logged). */
+export async function titlePage(
+  engine: Engine,
+  id: string,
+  person: string,
+  options: Pick<Options, 'log' | 'allowed'>,
+): Promise<TitlePage | 'unknown' | null> {
+  if (options.allowed && !(await options.allowed([id])).includes(id))
+    return 'unknown'
+  const outcome = await engine.run(filmPage({ id, viewer: person }), {
+    owner: person,
+  })
+  if (outcome.exitCode !== 0) {
+    if (outcome.output.error.code === 'unknown_target') return 'unknown'
+    options.log(outcome)
+    return null
+  }
+  const page = outcome.output
+  return titlePageOf(engine, page, {
+    ...options,
+    friends: page.kind === 'film',
+  })
+}

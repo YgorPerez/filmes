@@ -19,18 +19,16 @@ import { noindexPreviewHead } from '#/ui/route-head'
 export const Route = createFileRoute('/serie/$id')({
   validateSearch: showSearch,
   loader: async ({ params, context: { owner, queryClient } }) => {
-    const [{ page, providers, social, preview }, [alert, origin]] =
-      await Promise.all([
-        readTitleBundle({ data: { id: params.id, includeFriends: false } }),
-        readTitleFrame(owner, queryClient),
-      ])
+    const [{ page, view, preview }, [alert, origin]] = await Promise.all([
+      readTitleBundle({ data: { id: params.id, includeFriends: false } }),
+      readTitleFrame(owner, queryClient),
+    ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'film')
       throw redirect({ href: titlePath(page.id, 'film'), statusCode: 301 })
     return {
       page,
-      providers,
-      social,
+      view,
       alert,
       origin,
       meta: preview
@@ -76,14 +74,13 @@ function ShowNotFound() {
 }
 
 function ShowRoute() {
-  const { page, providers, social, alert, origin } = Route.useLoaderData()
+  const { page, view, alert, origin } = Route.useLoaderData()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
       <FilmScreen
         page={page}
-        providers={providers}
-        social={social}
+        view={view}
         done={readShowDone(Route.useSearch())}
         address={`${origin}${path}`}
         visitor={!owner}
