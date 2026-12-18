@@ -82,3 +82,15 @@ void test('The switch is said only when a source was skipped', () => {
   assert.equal(switchedNote(1), 'Trocamos de fonte: a anterior não abriu')
   assert.equal(switchedNote(2), 'Trocamos de fonte: 2 fontes não abriram')
 })
+
+void test('A profile mismatch offers playback settings before another attempt', () => {
+  assert.deepEqual(resolverRecovery('no_source').actions, ['settings', 'retry'])
+  assert.deepEqual(resolverRecovery('no_source', { episode: true }).actions, [
+    'settings',
+    'retry',
+  ])
+  assert.deepEqual(resolverRecovery('no_source', { others: true }).actions, [
+    'sources',
+  ])
+  assert.deepEqual(resolverRecovery('age_rating').actions, [])
+})

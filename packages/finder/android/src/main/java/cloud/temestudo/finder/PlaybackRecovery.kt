@@ -11,6 +11,7 @@ internal object PlaybackRecovery {
 
     val LABELS = linkedMapOf(
         "sources" to "Escolher outra fonte",
+        "settings" to "Você › Reprodução",
         "retry" to "Tentar novamente",
         "casa" to "Abrir a Casa",
     )
@@ -51,7 +52,7 @@ internal object PlaybackRecovery {
                 kind,
                 if (from != 0) "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil."
                 else "Nenhuma fonte deste ${noun(episode)} combina com o áudio, a qualidade e a reprodução do perfil.",
-                if (others) listOf("sources") else emptyList()
+                if (others) listOf("sources") else listOf("settings", "retry")
             )
             "preparing" -> Recovery(kind, "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.", pick)
             "provider" -> Recovery(

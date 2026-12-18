@@ -395,6 +395,34 @@ class SourceTest {
         assertFalse(phone.request.has("details"))
     }
 
+    @Test fun phoneOffersPlaybackSettingsWhenNoSourceMatches() = checkProfileRecovery(false)
+
+    @Test fun tvFocusesPlaybackSettingsWhenNoSourceMatches() = checkProfileRecovery(true)
+
+    private fun checkProfileRecovery(television: Boolean) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", television)
+        val opened = mutableListOf<String>()
+        PlaybackSettingsLink.open = { opened += it }
+        try {
+            intent.putExtra("viewing", """{"film":"tt9050701","title":"Vila Serena","household":"home",
+                "chooser":"iara","attendees":["bruno","iara"],
+                "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}""")
+            phone.answer(JSONObject("""{"error":"no_source"}"""))
+            val loading = screen.allViews.filterIsInstance<PlayerLoading>().single()
+            assertTrue(loading.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == "Vila Serena · T2E1" })
+            val buttons = loading.allViews.filterIsInstance<Button>().filter { it.isShown }.toList()
+            assertEquals(listOf("Você › Reprodução", "Tentar novamente"), buttons.map { it.text.toString() })
+            if (television) assertTrue(buttons.first().hasFocus())
+            buttons.first().performClick()
+            assertEquals(listOf("iara"), opened)
+            assertEquals(1, phone.resolutions)
+            assertTrue(phone.isFinishing)
+        } finally {
+            PlaybackSettingsLink.open = null
+        }
+    }
+
     @Test fun castKeepsTheTelevisionChooserAndViewers() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)

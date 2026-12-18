@@ -30,9 +30,10 @@ export type RecoveryKind =
 /** What the screen offers, in order. The hosts carry each out; none changes
  * a preference or the playback method without her tap:
  * - `sources`: Opções › Fonte, the other sources of the title.
+ * - `settings`: Você › Reprodução, to review the profile.
  * - `retry`: the same request again, by her hand.
  * - `casa`: the Casa's page, where its account and key are. */
-export type RecoveryAction = 'sources' | 'retry' | 'casa'
+export type RecoveryAction = 'sources' | 'settings' | 'retry' | 'casa'
 
 export type Recovery = {
   kind: RecoveryKind
@@ -42,6 +43,7 @@ export type Recovery = {
 
 export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
   sources: 'Escolher outra fonte',
+  settings: 'Você › Reprodução',
   retry: 'Tentar novamente',
   casa: 'Abrir a Casa',
 }
@@ -96,7 +98,7 @@ export function resolverRecovery(
             message: from
               ? 'Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.'
               : `Nenhuma fonte deste ${noun(episode)} combina com o áudio, a qualidade e a reprodução do perfil.`,
-            actions: others ? ['sources'] : [],
+            actions: others ? ['sources'] : ['settings', 'retry'],
           }
     case 'preparing':
       return {

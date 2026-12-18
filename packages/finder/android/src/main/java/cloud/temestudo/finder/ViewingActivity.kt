@@ -199,7 +199,7 @@ open class ViewingActivity : Activity() {
 
     /** After a failure the loading screen offers another source, or the same again. */
     private fun sourceAction(failed: Boolean) {
-        positionChoice = null
+        loadingChoice = null
         loading.alternative.visibility = View.GONE
         loading.action.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
         loading.action.visibility = if (failed) View.VISIBLE else View.GONE
@@ -237,10 +237,10 @@ open class ViewingActivity : Activity() {
     private val plan by lazy { session.optJSONObject("playbackProfile")?.let { FinderPlaybackPlan.of(it) } }
 
     private fun chooseSource() {
-        positionChoice?.let { (retry, _) ->
-            positionChoice = null
+        loadingChoice?.let { (first, _) ->
+            loadingChoice = null
             loading.alternative.visibility = View.GONE
-            return retry()
+            return first()
         }
         if (replacing) return
         // Her own choice starts the count of files that did not open again.
@@ -406,10 +406,10 @@ open class ViewingActivity : Activity() {
         loading = PlayerLoading(this, LiveSocket.http).apply {
             action.setOnClickListener { chooseSource() }
             alternative.setOnClickListener {
-                val (_, start) = positionChoice ?: return@setOnClickListener
-                positionChoice = null
+                val (_, second) = loadingChoice ?: return@setOnClickListener
+                loadingChoice = null
                 alternative.visibility = View.GONE
-                start()
+                second()
             }
         }
         val television = isTelevision()
@@ -587,6 +587,11 @@ open class ViewingActivity : Activity() {
     private val qualityLimit get() = qualityCap.takeIf { it >= 0 }
         ?: session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
 
+    private fun playbackSettings(): (() -> Unit)? = PlaybackSettingsLink.open?.let { open -> {
+        open(chooser)
+        finish()
+    } }
+
     /** Opções (#2053), in the order the web shares (PlayerOptions, #2098). */
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
@@ -611,10 +616,7 @@ open class ViewingActivity : Activity() {
             overlay.hide()
             phone.float()
         }) else null
-        val settings = PlaybackSettingsLink.open?.takeIf { online }?.let { open -> {
-            open(chooser)
-            finish()
-        } }
+        val settings = if (online) playbackSettings() else null
         return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, appearanceMenu(), float, settings,
             receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } })
@@ -638,7 +640,10 @@ open class ViewingActivity : Activity() {
         val (film, subtitle) = currentFilm()
         overlay.describe(film, subtitle)
         val card = session.optJSONObject("details")?.takeIf { titleId == session.optString("film") && download == null }
-        loading.describe(film.title, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
+        val title = episode?.let {
+            if (film.title == it.title) it.title else "${film.title} · ${it.code}"
+        } ?: film.title
+        loading.describe(title, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
     }
 
     /** Detalhes (#2055, #2057): what is playing (the source, the audio, the subtitle), then the film. */
@@ -836,8 +841,8 @@ open class ViewingActivity : Activity() {
     private var deviceTried = 0
     /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
     private var sourceNote: String? = null
-    /** The two choices after the saved position could not be read, while the screen offers them. */
-    private var positionChoice: Pair<() -> Unit, () -> Unit>? = null
+    /** The callbacks for a pair of choices on the loading screen. */
+    private var loadingChoice: Pair<() -> Unit, () -> Unit>? = null
 
     private fun savePosition(completed: Boolean = false) = checkpointPosition(completed, null)
 
@@ -945,7 +950,7 @@ open class ViewingActivity : Activity() {
         unsaved = false
         deviceTried = 0
         sourceNote = null
-        positionChoice = null
+        loadingChoice = null
         played = null
         active = 0
         chosenSource = false
@@ -957,6 +962,25 @@ open class ViewingActivity : Activity() {
         media = TitlePlayback(plan)
         describeTitle()
         resolve(id, 0, session.optInt("resolution").takeIf { it > 0 })
+    }
+
+    private fun sourceFailure(response: JSONObject?, from: Int) {
+        val error = response?.optString("error")
+        val recovery = PlaybackRecovery.resolver(
+            error, episode = episode != null, from = from,
+            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1
+        )
+        loading.message(when (error) {
+            // The torrent engine is this app's: the web has its own torrent hand-off.
+            "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
+            "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
+            else -> recovery.message
+        })
+        val settings = if ("settings" in recovery.actions) playbackSettings() else null
+        if (settings == null) return sourceAction(failed = true)
+        loadingChoice = Pair(settings, { resolve(titleId, 0) })
+        loading.offer(PlaybackRecovery.LABELS.getValue("settings"), PlaybackRecovery.LABELS.getValue("retry"))
+        if (isTelevision()) loading.action.requestFocus()
     }
 
     private fun resolve(id: String, from: Int, choice: Int? = null) {
@@ -995,17 +1019,7 @@ open class ViewingActivity : Activity() {
                     active = 0
                     exhausted = true
                     report()
-                    val error = response?.optString("error")?.takeIf { it.isNotEmpty() }
-                    loading.message(when (error) {
-                        // The torrent engine is this app's: the web has its own torrent hand-off.
-                        "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
-                        "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
-                        else -> PlaybackRecovery.resolver(
-                            error, episode = episode != null, from = from,
-                            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1
-                        ).message
-                    })
-                    sourceAction(failed = true)
+                    sourceFailure(response, from)
                 } else {
                     unavailable()
                     sourceAction(failed = false)
@@ -1298,7 +1312,7 @@ open class ViewingActivity : Activity() {
             loading.message(PlaybackRecovery.Position.MESSAGE)
         } else Toast.makeText(this, PlaybackRecovery.Position.MESSAGE, Toast.LENGTH_LONG).show()
         val request = resolution
-        positionChoice = Pair({
+        loadingChoice = Pair({
             loading.progress("Procurando fonte")
             requestSource(body, done)
         }, {
