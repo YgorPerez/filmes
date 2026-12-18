@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  appendHistory,
   listDetails,
   appendPage,
   companyText,
@@ -51,12 +50,24 @@ await test('a watch says its day, Nota, Reprise, Fonte and "só você" in the si
 })
 
 await test('her Perfil header says since when and her counts', () => {
-  assert.equal(memberSince('2026-11-02'), 'No filmes desde novembro de 2026')
+  assert.equal(memberSince('2026-11-02'), 'No Finder desde novembro de 2026')
   assert.deepEqual(
     profileCounts({
       counts: { history: 1, lists: 2, followers: 1, following: 0, watched: 0 },
     }),
     ['1 vez no Histórico', '2 Listas', '1 seguidor', 'seguindo 0'],
+  )
+  assert.equal(
+    profileCounts({
+      counts: {
+        history: 1234,
+        lists: 1,
+        followers: 0,
+        following: 0,
+        watched: 0,
+      },
+    })[0],
+    '1.234 vezes no Histórico',
   )
 })
 
@@ -64,15 +75,15 @@ await test('the next history page appends to the ones read', () => {
   const first: PersonalHistory = { items: [watch], total: 2, next: 'a' }
   const second: PersonalHistory = {
     items: [{ ...watch, film: 'tt0000002' }],
-    total: 2,
+    total: 3,
     next: null,
   }
-  assert.deepEqual(appendHistory(null, first), first)
-  assert.deepEqual(
-    appendHistory(first, second).items.map((item) => item.film),
-    ['tt0000001', 'tt0000002'],
-  )
-  assert.equal(appendHistory(first, second).next, null)
+  assert.deepEqual(appendPage(null, first), first)
+  assert.deepEqual(appendPage(first, second), {
+    items: [watch, { ...watch, film: 'tt0000002' }],
+    total: 3,
+    next: null,
+  })
 })
 
 await test('the client asks the native module for each step, and refuses a broken answer', async () => {
@@ -233,7 +244,10 @@ await test('a Resenha says who, when, the Nota and its Curtidas (#2111)', () => 
 })
 
 await test('a page of the Feed appends to the ones read (#2111)', () => {
-  const first = { items: [1], next: 'a' }
+  const first: { items: number[]; next: string | null } = {
+    items: [1],
+    next: 'a',
+  }
   assert.deepEqual(appendPage(null, first), first)
   assert.deepEqual(appendPage(first, { items: [2], next: null }), {
     items: [1, 2],

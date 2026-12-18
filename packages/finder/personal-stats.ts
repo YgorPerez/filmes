@@ -1,6 +1,8 @@
 // The Estatísticas of the Entrada pessoal (#2113, map #2090): what `/api/pessoal/estatisticas` answers, a compact
 // part of the web's `/estatisticas`, and its wording, the site's (`STATS` in the frontend's film-declared.ts).
 
+import { MONTHS, plural } from './personal-words.ts'
+
 /** An item of a ranking, most watched first. */
 export type PersonalRank = {
   label: string
@@ -66,30 +68,16 @@ export function statsOf(value: unknown): PersonalStats {
 }
 
 const count = (n: number) => n.toLocaleString('pt-BR')
-const plural = (n: number, one: string, many: string) =>
-  `${count(n)} ${n === 1 ? one : many}`
 /** A mean to one place: "7,5". */
 const mean = (value: number) =>
   (Math.round(value * 10) / 10).toLocaleString('pt-BR')
 
-const MONTHS = [
-  'jan.',
-  'fev.',
-  'mar.',
-  'abr.',
-  'mai.',
-  'jun.',
-  'jul.',
-  'ago.',
-  'set.',
-  'out.',
-  'nov.',
-  'dez.',
-]
+/** "jan.", as the web's calendar abbreviates a month. */
+const SHORT_MONTHS = MONTHS.map((month) => `${month.slice(0, 3)}.`)
 
 /** "10 jan" or "10 jan 2024", as the web's calendar says a day. */
 const dayName = (date: string, withYear: boolean) =>
-  `${Number(date.slice(8, 10))} ${(MONTHS[Number(date.slice(5, 7)) - 1] ?? '').replace('.', '')}${withYear ? ` ${date.slice(0, 4)}` : ''}`
+  `${Number(date.slice(8, 10))} ${(SHORT_MONTHS[Number(date.slice(5, 7)) - 1] ?? '').replace('.', '')}${withYear ? ` ${date.slice(0, 4)}` : ''}`
 
 /** The heading tiles: films, hours, directors and countries. */
 export function statsTiles({ totals }: Pick<PersonalStats, 'totals'>) {
@@ -151,7 +139,7 @@ export function calendarLines({
 
 /** A bar's label: "mar." for a month, the year itself for a year. */
 export const barLabel = (key: string) =>
-  key.length === 7 ? (MONTHS[Number(key.slice(5, 7)) - 1] ?? key) : key
+  key.length === 7 ? (SHORT_MONTHS[Number(key.slice(5, 7)) - 1] ?? key) : key
 
 /** A ranking's or a decade's line: "12 filmes · média 7,5". */
 export const rankDetails = (item: { films: number; mean: number | null }) =>

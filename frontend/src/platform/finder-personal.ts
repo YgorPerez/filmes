@@ -78,9 +78,7 @@ function sealCursor(key: Uint8Array, bound: string, cursor: string | null) {
   const cipher = createCipheriv('aes-256-gcm', cursorCipherKey(key), nonce)
   cipher.setAAD(Buffer.from(bound))
   const body = Buffer.concat([cipher.update(cursor, 'utf8'), cipher.final()])
-  return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString(
-    'base64url',
-  )
+  return Buffer.concat([nonce, cipher.getAuthTag(), body]).toString('base64url')
 }
 
 /** The engine's key inside a sealed `next` this server gave her for this read, or null. */

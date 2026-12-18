@@ -345,10 +345,26 @@ test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see the
 /** The films of the fixture after Ana's first, each a public watch of hers with a Resenha: a Feed and a Resenhas
  * page and one more. */
 const MORE_FILMS = [
-  'tt9000102', 'tt9000103', 'tt9000104', 'tt9000105', 'tt9000106',
-  'tt9000201', 'tt9000202', 'tt9000203', 'tt9000301', 'tt9000302',
-  'tt9000303', 'tt9000401', 'tt9000402', 'tt9000403', 'tt9000501',
-  'tt9000502', 'tt9000503', 'tt9000601', 'tt9000602', 'tt9000701',
+  'tt9000102',
+  'tt9000103',
+  'tt9000104',
+  'tt9000105',
+  'tt9000106',
+  'tt9000201',
+  'tt9000202',
+  'tt9000203',
+  'tt9000301',
+  'tt9000302',
+  'tt9000303',
+  'tt9000401',
+  'tt9000402',
+  'tt9000403',
+  'tt9000501',
+  'tt9000502',
+  'tt9000503',
+  'tt9000601',
+  'tt9000602',
+  'tt9000701',
 ]
 
 test('Entrada pessoal: the next page of Amigos comes from a cursor that carries no Fato id nor Lista id (#2111)', async () => {

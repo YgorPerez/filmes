@@ -6,7 +6,7 @@ import { EntryCard, FriendsSection } from './friends-screens'
 import { PersonalListsSection } from './personal-lists'
 import { PersonalStatsArea } from './personal-stats-screen'
 import {
-  appendHistory,
+  appendPage,
   memberSince,
   profileCounts,
   watchDetails,
@@ -191,7 +191,7 @@ export function PersonalArea({
     setMore('busy')
     try {
       const page = await account.history(shown.history.next)
-      setState({ ...shown, history: appendHistory(shown.history, page) })
+      setState({ ...shown, history: appendPage(shown.history, page) })
       setMore('idle')
     } catch {
       setMore('failed')

@@ -2,6 +2,7 @@
 // read it through. The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
 import { statsOf } from './personal-stats.ts'
+import { MONTHS, plural } from './personal-words.ts'
 
 /** One time she watched a title, as her Histórico shows it to her. */
 export type PersonalWatch = {
@@ -335,35 +336,19 @@ export function watchDetails(watch: PersonalWatch) {
     .join(' · ')
 }
 
-/** "No filmes desde novembro de 2026", as her Perfil says it. */
+/** "No Finder desde novembro de 2026", as her Perfil says it. */
 export function memberSince(day: string) {
-  const months = [
-    'janeiro',
-    'fevereiro',
-    'março',
-    'abril',
-    'maio',
-    'junho',
-    'julho',
-    'agosto',
-    'setembro',
-    'outubro',
-    'novembro',
-    'dezembro',
-  ]
   const [year, month] = day.split('-')
-  const name = months[Number(month) - 1]
-  return name ? `No filmes desde ${name} de ${year}` : ''
+  const name = MONTHS[Number(month) - 1]
+  return name ? `No Finder desde ${name} de ${year}` : ''
 }
 
 /** Her counts as the Perfil's header shows them, singular or plural. */
 export function profileCounts({ counts }: Pick<PersonalProfile, 'counts'>) {
-  const count = (n: number, one: string, many: string) =>
-    `${n} ${n === 1 ? one : many}`
   return [
-    count(counts.history, 'vez no Histórico', 'vezes no Histórico'),
-    count(counts.lists, 'Lista', 'Listas'),
-    count(counts.followers, 'seguidor', 'seguidores'),
+    plural(counts.history, 'vez no Histórico', 'vezes no Histórico'),
+    plural(counts.lists, 'Lista', 'Listas'),
+    plural(counts.followers, 'seguidor', 'seguidores'),
     `seguindo ${counts.following}`,
   ]
 }
@@ -372,7 +357,7 @@ export function profileCounts({ counts }: Pick<PersonalProfile, 'counts'>) {
  * "numerada", "privada" and "oculta". */
 export function listDetails(list: PersonalListSummary) {
   return [
-    `${list.films} ${list.films === 1 ? 'filme' : 'filmes'}`,
+    plural(list.films, 'filme', 'filmes'),
     list.ranked && 'numerada',
     list.private && 'privada',
     list.hidden && 'oculta pela moderação',
@@ -381,32 +366,13 @@ export function listDetails(list: PersonalListSummary) {
     .join(', ')
 }
 
-/** The history pages read so far, with the next one appended. */
-export function appendHistory(
-  shown: PersonalHistory | null,
-  page: PersonalHistory,
-): PersonalHistory {
-  return shown
-    ? {
-        items: [...shown.items, ...page.items],
-        total: page.total,
-        next: page.next,
-      }
-    : page
+/** The pages read so far, with the next one appended: its `next` and the rest of it (a history's `total`). */
+export function appendPage<P extends { items: unknown[]; next: string | null }>(
+  shown: P | null,
+  page: P,
+): P {
+  return shown ? { ...page, items: [...shown.items, ...page.items] } : page
 }
-
-/** The pages of a list read so far, with the next one appended. */
-export function appendPage<T>(
-  shown: { items: T[]; next: string | null } | null,
-  page: { items: T[]; next: string | null },
-) {
-  return shown
-    ? { items: [...shown.items, ...page.items], next: page.next }
-    : page
-}
-
-const count = (n: number, one: string, many: string) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
 /** "com você, Caio e mais 2 pessoas", as the site's Feed says who watched with her; `null` for nobody. */
 export function companyText({
@@ -417,7 +383,7 @@ export function companyText({
   const all = [
     ...(you ? ['você'] : []),
     ...named,
-    ...(others > 0 ? [`mais ${count(others, 'pessoa', 'pessoas')}`] : []),
+    ...(others > 0 ? [`mais ${plural(others, 'pessoa', 'pessoas')}`] : []),
   ]
   const last = all.at(-1)
   if (last === undefined) return null
@@ -430,7 +396,7 @@ export function feedHeadline(item: PersonalFeedItem) {
   const name = item.person.name
   switch (item.kind) {
     case 'imports':
-      return `${name} viu ${count(item.watches.length, 'filme', 'filmes')}`
+      return `${name} viu ${plural(item.watches.length, 'filme', 'filmes')}`
     case 'list':
       return `${name} ${item.list.created ? 'criou' : 'mudou'} uma Lista`
     default:
@@ -449,7 +415,7 @@ export function feedDetails(item: PersonalFeedItem) {
     case 'list':
       return [
         item.list.title,
-        count(item.list.films, 'filme', 'filmes'),
+        plural(item.list.films, 'filme', 'filmes'),
         item.list.ranked && 'numerada',
       ]
         .filter(Boolean)
@@ -476,9 +442,9 @@ export function writeupDetails(writeup: PersonalWriteup) {
     writeup.day ? dayText(writeup.day) : 'Não lembra quando',
     writeup.rating !== null && `Nota ${writeup.rating}`,
     writeup.rewatch && 'Reprise',
-    writeup.hearts > 0 && count(writeup.hearts, 'Curtida', 'Curtidas'),
+    writeup.hearts > 0 && plural(writeup.hearts, 'Curtida', 'Curtidas'),
     writeup.comments > 0 &&
-      count(writeup.comments, 'comentário', 'comentários'),
+      plural(writeup.comments, 'comentário', 'comentários'),
   ]
     .filter(Boolean)
     .join(' · ')
