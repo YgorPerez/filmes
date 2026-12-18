@@ -3,7 +3,12 @@ import { searchParam } from './catalog-search'
 import { ratingModeSearch, gallerySearch, isSagaId } from './gallery-search'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 import type { TagAnswer } from '#/platform/people'
-import { GRID_PAGE, ROW_PAGE, releasesSearch } from './paths'
+import {
+  GRID_PAGE,
+  ROW_PAGE,
+  releasesSearch,
+  type ReleasesSearch,
+} from './paths'
 import { input, type Command, submit, segment } from './form-fields'
 import { requestContext, parameter } from '#/platform/form-post'
 
@@ -250,12 +255,50 @@ export const readReleases = createServerFn({ method: 'GET' })
         : {},
     ),
   )
-  .handler(async ({ context, data }) => {
-    const { appReleases, appVisitorReleases } =
-      await import('#/platform/operations')
-    return context.owner
-      ? appReleases(context.owner.person, data)
-      : appVisitorReleases(data)
+  .handler(({ context, data }) =>
+    releasesPage(context.owner?.person ?? null, data),
+  )
+
+/** The Lançamentos for `viewer`, or as a visitor reads them with none
+ * (`platform/open-releases.ts`, kept 10 minutes). Server only: the imports
+ * are inside, so the browser bundle never sees the engine. */
+export async function releasesPage(
+  viewer: string | null,
+  search: ReleasesSearch,
+) {
+  const [{ appEngine, logEngineError }, { readReleasesPage }] =
+    await Promise.all([
+      import('#/platform/engine'),
+      import('#/platform/open-releases'),
+    ])
+  return readReleasesPage(appEngine(), logEngineError, viewer, search)
+}
+
+// The Lançamentos' link preview (#2065, map #2059): the page's loader reads its tags here, as a visitor reads the
+// page (Nos cinemas by popularity or by date, with the query's genres), whoever is logged in. When the engine cannot
+// run, no tag: the site's defaults stay.
+
+/** The tags of `/lancamentos` with the query `data`. */
+export const readReleasesPreview = createServerFn({ method: 'GET' })
+  .validator((data: unknown) =>
+    releasesSearch((data ?? {}) as Record<string, unknown>),
+  )
+  .handler(async ({ data }) => {
+    const [{ releasesPath, releasesPreview }, { previewTags }, { siteOrigin }] =
+      await Promise.all([
+        import('#/platform/releases-card'),
+        import('#/platform/title-card'),
+        import('./site-origin'),
+      ])
+    const [page, origin] = await Promise.all([
+      releasesPage(null, data),
+      siteOrigin(),
+    ])
+    return previewTags(
+      origin,
+      releasesPath(data),
+      page === null ? null : releasesPreview(data, page),
+    )
   })
 
 const filmActionInput = input({

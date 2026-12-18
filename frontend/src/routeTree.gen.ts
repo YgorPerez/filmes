@@ -36,6 +36,7 @@ import { Route as CartaoComoFoiDotjpgRouteImport } from './routes/cartao/como-fo
 import { Route as CartaoExplorarDotjpgRouteImport } from './routes/cartao/explorar[.]jpg'
 import { Route as CartaoFinderDotjpgRouteImport } from './routes/cartao/finder[.]jpg'
 import { Route as CartaoHistoricoDotjpgRouteImport } from './routes/cartao/historico[.]jpg'
+import { Route as CartaoLancamentosDotjpgRouteImport } from './routes/cartao/lancamentos[.]jpg'
 import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
@@ -252,6 +253,11 @@ const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
 const CartaoHistoricoDotjpgRoute = CartaoHistoricoDotjpgRouteImport.update({
   id: '/cartao/historico.jpg',
   path: '/cartao/historico.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoLancamentosDotjpgRoute = CartaoLancamentosDotjpgRouteImport.update({
+  id: '/cartao/lancamentos.jpg',
+  path: '/cartao/lancamentos.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CartaoSessaoDotjpgRoute = CartaoSessaoDotjpgRouteImport.update({
@@ -721,6 +727,7 @@ export interface FileRoutesByFullPath {
   '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -831,6 +838,7 @@ export interface FileRoutesByTo {
   '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -944,6 +952,7 @@ export interface FileRoutesById {
   '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -1057,6 +1066,7 @@ export interface FileRouteTypes {
     | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1167,6 +1177,7 @@ export interface FileRouteTypes {
     | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1279,6 +1290,7 @@ export interface FileRouteTypes {
     | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1386,6 +1398,7 @@ export interface RootRouteChildren {
   CartaoExplorarDotjpgRoute: typeof CartaoExplorarDotjpgRoute
   CartaoFinderDotjpgRoute: typeof CartaoFinderDotjpgRoute
   CartaoHistoricoDotjpgRoute: typeof CartaoHistoricoDotjpgRoute
+  CartaoLancamentosDotjpgRoute: typeof CartaoLancamentosDotjpgRoute
   CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
@@ -1616,6 +1629,13 @@ declare module '@tanstack/react-router' {
       path: '/cartao/historico.jpg'
       fullPath: '/cartao/historico.jpg'
       preLoaderRoute: typeof CartaoHistoricoDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/lancamentos.jpg': {
+      id: '/cartao/lancamentos.jpg'
+      path: '/cartao/lancamentos.jpg'
+      fullPath: '/cartao/lancamentos.jpg'
+      preLoaderRoute: typeof CartaoLancamentosDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cartao/sessao.jpg': {
@@ -2344,6 +2364,7 @@ const rootRouteChildren: RootRouteChildren = {
   CartaoExplorarDotjpgRoute: CartaoExplorarDotjpgRoute,
   CartaoFinderDotjpgRoute: CartaoFinderDotjpgRoute,
   CartaoHistoricoDotjpgRoute: CartaoHistoricoDotjpgRoute,
+  CartaoLancamentosDotjpgRoute: CartaoLancamentosDotjpgRoute,
   CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
