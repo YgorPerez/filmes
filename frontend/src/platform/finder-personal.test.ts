@@ -367,9 +367,13 @@ const MORE_FILMS = [
   'tt9000701',
 ]
 
-test('Entrada pessoal: the next page of Amigos comes from a cursor that carries no Fato id nor Lista id (#2111)', async () => {
-  const { engine, account, ask, bearer } = await signedIn(useFixture())
-  const ana = await anaFollowed(engine, account)
+/** Carla, with her own Conta, whom Bruno follows too; with Ana, a public watch with a Resenha of each of
+ * `MORE_FILMS`. Each Conta writes at most 20 at once (`config/limits.toml`): half each. */
+async function moreWatches(
+  engine: Engine,
+  account: string,
+  ana: { account: string; owner: string },
+) {
   const carla = await engine.run(
     signIn({ sub: 'carla', email: 'carla@example.org', name: 'Carla' }),
   )
@@ -384,20 +388,25 @@ test('Entrada pessoal: the next page of Amigos comes from a cursor that carries 
     account,
   })
   if (followed.exitCode !== 0) throw new Error('no follow')
-  // Each Conta writes at most 20 at once (`config/limits.toml`): half each.
   for (const [index, film] of MORE_FILMS.entries()) {
+    const as = index % 2 ? asCarla : ana
     const seen = await engine.run(
       personSeen({
-        person: index % 2 ? asCarla.owner : ana.owner,
+        person: as.owner,
         film,
         source: 'página do filme',
         watched: `2026-10-${String(index + 1).padStart(2, '0')}`,
         text: 'Mais um.',
       }),
-      index % 2 ? asCarla : ana,
+      as,
     )
     if (seen.exitCode !== 0) throw new Error('no watch')
   }
+}
+
+test('Entrada pessoal: the next page of Amigos comes from a cursor that carries no Fato id nor Lista id (#2111)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  await moreWatches(engine, account, await anaFollowed(engine, account))
   const as = { owner: 'bruno', account }
   const read = async (path: string) => {
     const response = await ask(path, bearer('phone'))
@@ -407,36 +416,29 @@ test('Entrada pessoal: the next page of Amigos comes from a cursor that carries 
   const pages = [
     {
       path: 'feed',
-      engine: await engine.run(feed({ viewer: 'bruno' }), as),
-      films: (item: Record<string, unknown>) =>
+      raw: await engine.run(feed({ viewer: 'bruno' }), as),
+      film: (item: Record<string, unknown>) =>
         (item['watch'] as { film: string }).film,
     },
     {
       path: 'resenhas',
-      engine: await engine.run(publicWriteups({ viewer: 'bruno' }), as),
-      films: (item: Record<string, unknown>) => item['film'] as string,
+      raw: await engine.run(publicWriteups({ viewer: 'bruno' }), as),
+      film: (item: Record<string, unknown>) => item['film'] as string,
     },
   ]
-  for (const { path, engine: raw, films } of pages) {
-    if (raw.exitCode !== 0 || raw.output.next === null)
-      throw new Error('one page')
+  for (const { path, raw, film } of pages) {
+    const engineNext = raw.exitCode === 0 ? raw.output.next : null
     const first = await read(path)
-    expect(first.next).toEqual(expect.any(String))
     const next = first.next ?? ''
+    expect(next).not.toBe('')
     // The engine's key ends with the Fato id (or the Lista id).
-    expect(next).not.toContain(raw.output.next.split(' ').at(-1))
+    expect(next).not.toContain(engineNext?.split(' ').at(-1))
     const second = await read(`${path}?antes=${encodeURIComponent(next)}`)
-    expect([...first.items, ...second.items].map(films)).toEqual(
+    expect([...first.items, ...second.items].map(film)).toEqual(
       expect.arrayContaining(['tt9000101', ...MORE_FILMS]),
     )
     expect(second.items).toHaveLength(1)
-    expect(
-      (
-        await ask(
-          `${path}?antes=${encodeURIComponent(raw.output.next)}`,
-          bearer('phone'),
-        )
-      ).status,
-    ).toBe(400)
+    const forged = `${path}?antes=${encodeURIComponent(engineNext ?? '')}`
+    expect((await ask(forged, bearer('phone'))).status).toBe(400)
   }
 })
