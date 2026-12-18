@@ -59,13 +59,15 @@ class SourceTest {
                 val action = req.url.pathSegments.last()
                 if (action == "episodio-visto" && historyOffline) throw java.io.IOException()
                 if (action == "posicao" && positionDown) throw java.io.IOException()
+                if (action == "resolver" && intent.hasExtra("timeout")) throw java.net.SocketTimeoutException()
                 posts.add(action to body)
                 if (body.optBoolean("completed")) throw java.io.IOException()
                 val output = if (action == "resolver")
                     intent.getStringExtra("source") ?: """{"url":"https://fixture.test/1","next":1,"nextEpisode":{"episode":"tt9050714","season":2,"number":2,"title":"O Farol","code":"T2E2"}}"""
                 else """{"position":$savedPosition,"revisions":[2,5]}"""
+                val status = if (action == "resolver") intent.getIntExtra("status", 200) else 200
                 okhttp3.Response.Builder().request(req).protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(200).message("OK").body(output.toResponseBody()).build()
+                    .code(status).message("OK").body(output.toResponseBody()).build()
             }.build(), store)
         }
         lateinit var answer: (JSONObject?) -> Unit
@@ -192,6 +194,41 @@ class SourceTest {
         assertTrue(views.isEmpty())
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.text == PlaybackRecovery.Position.MESSAGE })
         return { label -> screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == label } }
+    }
+
+    /** The resolver fails as [answer] sets it up; the loading screen's texts after it (#2147). */
+    private fun failedResolution(answer: Intent.() -> Unit): List<String> {
+        intent.putExtra("post", true).answer()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(views.isEmpty())
+        return screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aThrottledAddonSaysSoAndShowsItsCodeAndStatus() {
+        val texts = failedResolution {
+            putExtra("status", 502).putExtra("source", """{"error":"addon_throttled"}""")
+        }
+        assertTrue(texts.toString(), "As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto." in texts)
+        assertTrue(texts.toString(), "Detalhes: addon_throttled · HTTP 502" in texts)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aGatewayPageIsNamedInsteadOfTheGenericText() {
+        val gateway = failedResolution { putExtra("status", 504).putExtra("source", "<html>Gateway Timeout</html>") }
+        assertTrue(gateway.toString(), "Detalhes: gateway_error · HTTP 504" in gateway)
+        assertTrue(gateway.toString(), "O servidor do Finder está fora do ar. Tente de novo em alguns minutos." in gateway)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aTimeoutSaysTheFinderTookTooLong() {
+        val texts = failedResolution { putExtra("timeout", true) }
+        assertTrue(texts.toString(), "Detalhes: network_timeout" in texts)
+        assertTrue(texts.toString(), "O Finder demorou demais para responder. Confira a conexão e tente novamente." in texts)
+        phone.finish()
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

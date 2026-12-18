@@ -268,7 +268,15 @@ await test('the film offers the last native position and quality only to its vie
   )
 })
 
-await test('a phone with downloads starts at local profiles without contacting Finder', async () => {
+await test('an online phone with downloads starts at its Casa, not at the downloads', async () => {
+  const client = finderClient(async (action) => {
+    if (action === 'downloads') return [{ person: 'bruno', name: 'Bruno' }]
+    return { household: 'casa', profiles: [] }
+  })
+  assert.equal((await client.startPhone()).kind, 'profiles')
+})
+
+await test('an offline phone with downloads starts at local profiles', async () => {
   const profiles = [{ person: 'bruno', name: 'Bruno' }]
   const client = finderClient(async (action) => {
     if (action === 'downloads') return profiles
