@@ -307,13 +307,20 @@ test('Opções › Fonte groups the sources by resolution and says what each one
   await snap(page, info, 'sources', video.locator('..'))
   await expect(best).toBeChecked()
   await expect(best).toHaveAccessibleName(
-    /^H\.264 2,8 GB PT-BR · EN 5\.1 31 seeds Torrentio · Comando.*recomendada · em reprodução$/,
+    /^Fonte 1 H\.264 2,8 GB PT-BR · EN 5\.1 31 seeds Torrentio · Comando.*recomendada · em reprodução$/,
   )
   await expect(panel.getByText(SOURCE_DETAILS[0].release)).toBeVisible()
   await expect(uhd).toHaveAccessibleName(
-    /^HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 24 seeds Torrentio \+ MediaFusion/,
+    /^Fonte 2 HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 24 seeds Torrentio \+ MediaFusion/,
   )
   await uhd.click()
+  // The switch is told over the picture (#2097).
+  await expect(
+    page.getByRole('status').filter({
+      hasText:
+        'Tocando: Fonte 2 · 4K · HEVC · DV · 88,6 GB · Torrentio + MediaFusion',
+    }),
+  ).toBeVisible()
   await expect
     .poll(() =>
       video.evaluate((v: HTMLVideoElement) => v.paused && v.currentTime),
@@ -322,7 +329,7 @@ test('Opções › Fonte groups the sources by resolution and says what each one
   await expect((await sourceGroups(page)).uhd).toBeChecked()
   await expectPlaying(page, {
     Fonte: [
-      '4K · HEVC · DV · HDR10 · 88,6 GB',
+      'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
       'Torrentio + MediaFusion',
       SOURCE_DETAILS[1].release,
     ],
@@ -380,7 +387,7 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   await expect(audio.getByRole('radio', { name: /^Inglês 5\.1/ })).toBeChecked()
   await snap(page, info, 'audio-sources', video.locator('..'))
   await audio
-    .getByRole('radio', { name: /^Outras fontes com áudio em Português 720p/ })
+    .getByRole('radio', { name: /^Outras fontes com áudio em Português.*720p/ })
     .click()
   await expect
     .poll(() =>
@@ -438,7 +445,7 @@ async function holdResolver(page: Page) {
   return answer
 }
 
-/** From here the page's clock moves only by runFor. The controls fade 3 s
+/** From here the page's clock moves only by runFor. The controls fade 5 s
  * after the last activity, and on a busy runner the real seconds between two
  * steps would otherwise fade them early. Pausing jumps 1 s ahead: the page's
  * clock keeps running until the call lands, and it cannot go back. */
@@ -482,7 +489,7 @@ async function pauseScreen(
   await expect.poll(shown).toBe('1')
 }
 
-test('the player says the real step while loading, fades its controls after 3 s and walks them by keyboard', async ({
+test('the player says the real step while loading, fades its controls after 5 s and walks them by keyboard', async ({
   page,
 }, info) => {
   await page.clock.install()
@@ -518,7 +525,9 @@ test('the player says the real step while loading, fades its controls after 3 s 
         getComputedStyle(element.parentElement!.parentElement!).opacity,
     )
   await expect.poll(shown).toBe('1')
-  await page.clock.runFor(3500)
+  await page.clock.runFor(4500)
+  await expect.poll(shown).toBe('1')
+  await page.clock.runFor(1000)
   await expect.poll(shown).toBe('0')
   await snap(page, info, 'faded', video.locator('..'))
   const box = (await video.boundingBox())!
@@ -827,8 +836,8 @@ async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
     await opener.click()
     const sheet = page.getByRole('dialog', { name })
     await expect(sheet).toBeVisible()
-    // The controls stay while a sheet is open, past their 3 s (#2052).
-    await page.clock.runFor(4000)
+    // The controls stay while a sheet is open, past their 5 s (#2052).
+    await page.clock.runFor(6000)
     await expect(
       page.locator('[data-controls-bottom]').locator('..'),
     ).not.toHaveAttribute('data-idle')
@@ -1604,6 +1613,36 @@ async function expectGroupRatings(
   }
 }
 
+test('a saved position that cannot be read waits for her, and starting over saves nothing', async ({
+  page,
+}) => {
+  // #2092: the source answers, where she stopped does not.
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000102')
+  const start = page.getByRole('button', {
+    name: /^(Assistir filme|Continuar de )/u,
+  })
+  await reactHydrated(start)
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ status: 503, json: { error: 'unavailable' } }),
+  )
+  await start.click()
+  await expect(
+    page.getByText(/^Não deu para carregar onde você parou/u),
+  ).toBeVisible()
+  await expect(page.getByLabel('Reprodução do filme')).toHaveCount(0)
+  const writes = playbackRequests(page, 'posicao')
+  await page.unroute('**/api/tv/posicao')
+  await page.getByRole('button', { name: 'Começar do início' }).click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await page.goto('/filme/tt9000102')
+  expect(writes).toEqual([])
+})
+
 test('a failed manual switch keeps the working source without handoff', async ({
   page,
 }) => {
@@ -1623,7 +1662,7 @@ test('a failed manual switch keeps the working source without handoff', async ({
     name: /Fonte 2/,
   })
   await choice.click()
-  await expect(page.getByText('Nenhuma outra fonte disponível.')).toBeVisible()
+  await expect(page.getByText(/^Não há outra fonte que combine/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
   await expect(video).toHaveJSProperty('paused', false)
   await expect(video).toHaveJSProperty('videoHeight', 48)

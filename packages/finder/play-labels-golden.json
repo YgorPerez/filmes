@@ -1,0 +1,196 @@
+{
+  "sources": [
+    {
+      "detail": {
+        "next": 1,
+        "resolution": 1080,
+        "release": "Interestelar.2014.1080p.BluRay.x264",
+        "codec": "H.264",
+        "size": 2995739771,
+        "audio": ["pt-BR", "en"],
+        "channels": "5.1",
+        "seeds": 31,
+        "addons": ["torrentio"],
+        "site": "Comando"
+      },
+      "summary": "Fonte 1 · 1080p · H.264 · 2,8 GB",
+      "label": "Fonte 1 · 1080p · H.264 · 2,8 GB · Torrentio · Comando",
+      "badges": [
+        "Fonte 1",
+        "H.264",
+        "2,8 GB",
+        "PT-BR · EN 5.1",
+        "31 seeds",
+        "Torrentio · Comando"
+      ],
+      "playing": {
+        "picture": "Fonte 1 · 1080p · H.264 · 2,8 GB",
+        "provider": "Torrentio · Comando",
+        "release": "Interestelar.2014.1080p.BluRay.x264",
+        "audio": "Português e Inglês 5.1"
+      }
+    },
+    {
+      "detail": {
+        "next": 2,
+        "resolution": 2160,
+        "release": "Interstellar.2014.2160p.REMUX.HDR10.DV.H265",
+        "codec": "HEVC",
+        "hdr": ["DV", "HDR10"],
+        "size": 95100000000,
+        "audio": ["en", "pt-BR"],
+        "channels": "7.1",
+        "seeds": 24,
+        "addons": ["torrentio", "mediafusion"]
+      },
+      "summary": "Fonte 2 · 4K · HEVC · DV · 88,6 GB",
+      "label": "Fonte 2 · 4K · HEVC · DV · 88,6 GB · Torrentio + MediaFusion",
+      "badges": [
+        "Fonte 2",
+        "HEVC",
+        "DV · HDR10",
+        "88,6 GB",
+        "EN · PT-BR 7.1",
+        "24 seeds",
+        "Torrentio + MediaFusion"
+      ],
+      "playing": {
+        "picture": "Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB",
+        "provider": "Torrentio + MediaFusion",
+        "release": "Interstellar.2014.2160p.REMUX.HDR10.DV.H265",
+        "audio": "Inglês e Português 7.1"
+      }
+    },
+    {
+      "detail": {
+        "next": 3
+      },
+      "summary": "Fonte 3",
+      "label": "Fonte 3",
+      "badges": ["Fonte 3"],
+      "playing": {
+        "picture": "Fonte 3"
+      }
+    },
+    {
+      "detail": {
+        "next": 4,
+        "resolution": 720,
+        "size": 734003200,
+        "audio": ["pt", "en", "es", "fr"],
+        "addons": ["brazuca"]
+      },
+      "summary": "Fonte 4 · 720p · 700 MB",
+      "label": "Fonte 4 · 720p · 700 MB · Brazuca",
+      "badges": ["Fonte 4", "700 MB", "4 idiomas", "Brazuca"],
+      "playing": {
+        "picture": "Fonte 4 · 720p · 700 MB",
+        "provider": "Brazuca",
+        "audio": "Português, Inglês, Espanhol e Francês"
+      }
+    }
+  ],
+  "spoken": [
+    {
+      "audio": ["en", "pt-BR"],
+      "channels": "7.1",
+      "label": "Inglês e Português 7.1"
+    },
+    {
+      "audio": ["pt", "en", "es"],
+      "label": "Português, Inglês e Espanhol"
+    }
+  ],
+  "audioTracks": [
+    {
+      "track": {
+        "position": 1,
+        "language": "en",
+        "channels": 6,
+        "codec": "audio/ac3"
+      },
+      "label": "Faixa 1 · Inglês · 5.1 · AC-3"
+    },
+    {
+      "track": {
+        "position": 2,
+        "language": "pt-BR",
+        "channels": 2,
+        "codec": "audio/mp4a-latm"
+      },
+      "label": "Faixa 2 · Português (Brasil) · estéreo · AAC"
+    },
+    {
+      "track": {
+        "position": 3,
+        "language": "en",
+        "channels": 2,
+        "label": "Comentário do diretor"
+      },
+      "label": "Faixa 3 · Inglês · estéreo · Comentário do diretor"
+    },
+    {
+      "track": {
+        "position": 4,
+        "language": "und",
+        "channels": 8,
+        "codec": "audio/eac3-joc"
+      },
+      "label": "Faixa 4 · idioma não informado · 7.1 · E-AC-3 Atmos"
+    },
+    {
+      "track": {
+        "position": 5,
+        "language": "es",
+        "channels": 3,
+        "codec": "audio/x-unknown",
+        "label": "Espanhol"
+      },
+      "label": "Faixa 5 · Espanhol · 3 canais"
+    },
+    {
+      "track": {
+        "position": 6
+      },
+      "label": "Faixa 6 · idioma não informado"
+    }
+  ],
+  "notices": [
+    {
+      "change": {
+        "kind": "source",
+        "label": "Fonte 2 · 4K · HEVC"
+      },
+      "notice": "Tocando: Fonte 2 · 4K · HEVC"
+    },
+    {
+      "change": {
+        "kind": "source",
+        "label": "Fonte 2 · 4K · HEVC",
+        "automatic": true
+      },
+      "notice": "A fonte anterior não abriu. Tocando: Fonte 2 · 4K · HEVC"
+    },
+    {
+      "change": {
+        "kind": "audio",
+        "label": "Faixa 2 · Português · estéreo"
+      },
+      "notice": "Áudio: Faixa 2 · Português · estéreo"
+    },
+    {
+      "change": {
+        "kind": "subtitle",
+        "label": "Português 1"
+      },
+      "notice": "Legenda: Português 1"
+    },
+    {
+      "change": {
+        "kind": "subtitle",
+        "label": null
+      },
+      "notice": "Legendas desligadas"
+    }
+  ]
+}

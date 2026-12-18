@@ -6,6 +6,7 @@ import {
   type Media,
   type Stream,
 } from './addons/stremio'
+import { AUTOMATIC_SOURCES } from '@filmes/finder/playback-recovery'
 import { browserPlays, discover, rank, type Ranking } from './sources'
 const api = 'https://api.real-debrid.com/rest/1.0/'
 const record = (v: unknown): v is Record<string, unknown> =>
@@ -199,6 +200,36 @@ export async function torrentSources(
     return { error: reason(error) }
   }
 }
+/** No candidate opened: how many were tried. */
+class Tried extends Failure {
+  constructor(readonly tried: number) {
+    super('no_source')
+  }
+}
+/** The first of `candidates` whose file Real-Debrid opens (#2092): a dead
+ * torrent or one without the file gives way to the next, a file still being
+ * prepared too; an outage or a refused key ends the attempt at once. Out of
+ * candidates, the failure is the first preparing, else `no_source` with how
+ * many were tried. */
+async function firstOpening(
+  candidates: (Stream & { next: number })[],
+  key: string,
+  signal: AbortSignal,
+) {
+  let preparing = false
+  for (const [skipped, selected] of candidates.entries()) {
+    try {
+      const url = await readLink(selected, key, signal)
+      return { selected, url, skipped }
+    } catch (error) {
+      const why = reason(error)
+      if (why !== 'no_source' && why !== 'preparing') throw error
+      preparing ||= why === 'preparing'
+    }
+  }
+  if (preparing) fail('preparing')
+  throw new Tried(candidates.length)
+}
 export async function resolveAddon(
   media: Media,
   key: string,
@@ -216,22 +247,28 @@ export async function resolveAddon(
       rank(streams, { ...options, debrid: true, cached }),
     )
     const { resolution } = options
-    const selected = choices.find(
+    const compatible = choices.filter(
       (s) =>
         s.next > media.from &&
         (!resolution || s.resolution === resolution) &&
         (!media.quality || media.quality === s.resolution),
     )
-    if (!selected) return fail('no_source')
+    if (!compatible.length) return fail('no_source')
     const denied = await authorize()
     if (denied) return denied
-    const url = await readLink(selected, key, signal)
+    const { selected, url, skipped } = await firstOpening(
+      compatible.slice(0, AUTOMATIC_SOURCES),
+      key,
+      signal,
+    )
     return {
       url,
       /** The torrent file behind the link, which names it for the
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
       next: selected.next,
+      /** Sources before it that did not open (#2092). */
+      skipped,
       resolution: selected.resolution,
       audio: selected.audio,
       /** A browser opens it as it is; otherwise it goes through the remux. */
@@ -239,6 +276,9 @@ export async function resolveAddon(
       choices,
     }
   } catch (error) {
-    return { error: reason(error) }
+    return {
+      error: reason(error),
+      tried: error instanceof Tried ? error.tried : undefined,
+    }
   }
 }

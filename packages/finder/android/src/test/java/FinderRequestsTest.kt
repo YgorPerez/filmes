@@ -25,7 +25,7 @@ class FinderRequestsTest {
     private val token = "fixture.grant"
     private val film = Download("iara", "Iara", "tt9000102", "Sal e Ferrugem", 720)
     private val store get() = FinderStore(app) { key }
-    private val queue get() = ProtectedProfilePreferences(app, "finder_device", "finder_device_$ORIGIN") { key }
+    private val queue get() = DeviceRecords(app) { key }
 
     @Test fun onlyRecommendationsWaitForColdShelves() {
         store.pair(token)
@@ -919,11 +919,14 @@ class FinderRequestsTest {
     }
 
     @Config(shadows = [SilentTitle::class])
-    @Test fun onTvVelocidadeIsInTheBarAndSetsTheSpeed() = episodeTv {
+    @Test fun onTvVelocidadeIsInOpcoesOnlyAndSetsTheSpeed() = episodeTv {
         val bar = window.decorView.allViews.filterIsInstance<android.widget.Button>().filter { it.isShown }
             .mapNotNull { it.contentDescription?.toString() }.toList()
-        assertTrue(bar.containsAll(listOf("Voltar 10 segundos", "Avançar 10 segundos", "Áudio e legendas", "Velocidade", "Opções", "Detalhes")))
-        window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Velocidade" }.performClick()
+        assertTrue(bar.containsAll(listOf("Voltar 10 segundos", "Avançar 10 segundos", "Áudio e legendas", "Opções", "Detalhes")))
+        // One place for it, as on a touch screen on the web (#2098).
+        assertFalse("Velocidade" in bar)
+        window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Opções" }.performClick()
+        window.decorView.allViews.single { it.isShown && it.tag == "menu:Velocidade" }.performClick()
         window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.isShown && it.text == "2×" }.performClick()
         assertEquals(2f, settledMedia().playbackParameters.speed)
     }
@@ -937,8 +940,8 @@ class FinderRequestsTest {
         buttons.single { it.contentDescription == "Opções" }.performClick()
         window.decorView.allViews.single { it.isShown && it.tag == "menu:Controles conectados" }.performClick()
         val panel = window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-        assertTrue(panel.contains("Controles conectados · TV 1234"))
-        assertTrue(panel.contains("Nenhum controle conectado."))
+        assertTrue(panel.contains("Controles conectados"))
+        assertTrue(panel.contains("Nenhum controle conectado. Código desta TV: 1234"))
     }
 
     @Config(shadows = [SilentTitle::class])

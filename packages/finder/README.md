@@ -10,6 +10,8 @@ No celular ou na TV, digite o identificador e a senha da Casa. Escolha um perfil
 
 Para parear pelo Google no celular, toque em “Entrar pelo navegador” e em “Entrar com Google”. Entre pelo navegador do sistema, confira o código e confirme a Casa. Volte ao Finder para concluir. Na TV, escolha “Entrar com QR”, leia o código com um aparelho pessoal, confirme a Casa e aperte “Já confirmei” no controle remoto. Ao abrir um perfil, aparece a primeira Prateleira com títulos. Voltar leva à Prateleira e depois aos perfis.
 
+Só no celular, “Sua Conta” entra com a Conta da própria Pessoa (#2102): toque em “Entrar com Google”, confira no navegador o código que o app mostra e volte ao Finder. O app mostra o Perfil, as Listas (cada uma abre com os filmes, #2110) e o Histórico dela e, em Amigos, Seguindo (o Feed) e Resenhas. As Estatísticas dela (#2113) abrem por um botão. “Sair da sua Conta” encerra só essa entrada; a Casa continua pareada.
+
 No Android TV ou Fire TV, marque a opção de receptor ao parear e escolha “Assistir nesta TV” no filme. O player nativo pede a fonte ao servidor (#1874). Use um ambiente de teste com mídia autorizada. No celular pareado, escolha “Controlar uma TV” acima da Prateleira ou abra a Casa no navegador. Em Opções › Controles conectados, na TV, o painel lateral mostra o código de quatro caracteres e desconecta um remetente. O celular autorizado pode substituir o título sem perder as aprovações. Para escolher outro filme pela TV, use Voltar e navegue pelo catálogo. Para receber comandos com um acesso anterior ao #1875, pareie de novo. A verificação nos aparelhos faz parte do #1876.
 
 ## Teste local de transmissão (#1876)
@@ -56,13 +58,11 @@ A atualização lê as antigas SharedPreferences cifradas no lugar, sem copiar o
 
 ## Origem e distribuição
 
-O aplicativo Android deriva do [Finder TV em 45352e0](https://github.com/YgorPerez/finder-tv/tree/45352e0a47ee48fba4bebb700ef9e9854c1e79da), baseado no [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Consulte LICENSE e NOTICE. Em 15 de dezembro de 2026, sob GPLv3, o projeto fez as seguintes mudanças.
+O código do aplicativo Android é do próprio Finder. O armazenamento cifrado do aparelho (`DeviceRecords.kt`, #2093) foi reescrito e lê o mesmo formato em disco da versão 1085, então uma atualização não desfaz o pareamento. A interface compartilhada fica em TypeScript e React Native Web; React, React Native TV e Hermes declaram licenças MIT. O Gradle Wrapper segue sob Apache-2.0 e fica fora do APK.
 
-- Adaptou `core/profile/ProtectedProfilePreferences.kt`, `finder/api/FinderDeviceStore.kt` e `finder/watch/{FinderTracking,FinderWatch}.kt` para remover a injeção e preservar registros ilegíveis ou sem confirmação.
-- Adaptou `finder/play/{FinderPlayer,FinderStreamRanking,FinderPlaybackPlan}.kt` para escolher qualidade, áudio e legendas no aparelho, sem a navegação do Compose, os provedores de mídia ou as credenciais de debrid. Manteve a camada frontal do ícone do Finder da variante completa e o Gradle Wrapper sob Apache-2.0.
-- Criou a interface compartilhada em TypeScript e React Native Web. O site não importa o código Kotlin sob GPL. React, React Native TV e Hermes declaram licenças MIT. As ferramentas do Gradle ficam separadas do APK.
+O APK empacota o decodificador FFmpeg do Jellyfin, sob GPL-3.0, e por isso o aplicativo combinado é distribuído sob GPLv3. O NOTICE lista os componentes de terceiros e as licenças deles.
 
-Distribua o aplicativo Android combinado sob GPLv3. Preserve os créditos, os textos das licenças, os avisos de alteração e a isenção de garantia. Ao lado de cada download, ofereça acesso equivalente, sem custo extra, ao código-fonte correspondente completo daquela compilação, incluindo cliente compartilhado, modificações, dependências que exigem fonte, arquivo de versões fixadas e scripts de compilação e instalação. Inclua informações de instalação quando a seção 6 da GPLv3 exigir. Antes de publicar, confira as licenças e os avisos de terceiros empacotados, o acesso dos destinatários ao código mesmo com repositório privado e os termos de distribuição incompatíveis. Uma compilação de depuração não autoriza a distribuição.
+Distribua o aplicativo Android combinado sob GPLv3. Preserve os textos das licenças, os avisos de terceiros e a isenção de garantia. Ao lado de cada download, ofereça acesso equivalente, sem custo extra, ao código-fonte correspondente completo daquela compilação, incluindo cliente compartilhado, modificações, dependências que exigem fonte, arquivo de versões fixadas e scripts de compilação e instalação. Inclua informações de instalação quando a seção 6 da GPLv3 exigir. Antes de publicar, confira as licenças e os avisos de terceiros empacotados, o acesso dos destinatários ao código mesmo com repositório privado e os termos de distribuição incompatíveis. Uma compilação de depuração não autoriza a distribuição.
 
 ## Canais Android (#1866)
 

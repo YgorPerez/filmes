@@ -5,7 +5,8 @@ import org.json.JSONObject
 /** What the server needs to know about an episode. Only the resolver uses ordinal numbers. */
 class EpisodePlayback(private val session: JSONObject) {
     private val episode = session.getJSONObject("episode")
-    val title get() = episode.getString("code") + " · " + episode.getString("title")
+    val code get() = episode.getString("code")
+    val title get() = code + " · " + episode.getString("title")
 
     fun resolve(from: Int) = JSONObject()
         .put("household", session.getString("household"))

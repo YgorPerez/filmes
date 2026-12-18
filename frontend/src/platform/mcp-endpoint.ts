@@ -24,6 +24,7 @@ import {
   type OAuthServer,
 } from './owners'
 import { appAdminJobs, appEngine } from './engine'
+import { servePersonal } from './finder-personal'
 import { serverEnv } from './server-env'
 import { signedSessionLink } from './session-link'
 
@@ -135,3 +136,8 @@ export const handleMcpRequest = (request: Request) =>
     authFromEnvironment(),
     (handler ??= mcpHandler(appEngine, appAdminJobs)),
   )
+
+/** The Entrada pessoal of the Android phone (#2102), the other door of the
+ * OAuth server's tokens, on the app's engine. */
+export const handlePersonalRequest = (request: Request, action: string) =>
+  servePersonal(request, action, appEngine())

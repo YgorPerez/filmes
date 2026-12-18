@@ -50,6 +50,16 @@ internal class PanelSection(
 )
 
 /**
+ * How wide the side panel is, in dp, on a screen [screenDp] wide (#2098). On TV, up to 420. On the
+ * phone, as the web's (`max-w-80`) up to 320, and never past the play button in the middle of the
+ * picture: half the screen less half the 84 dp button and a 16 dp gap. A narrow screen gets a
+ * narrower panel, whose rows wrap, rather than one over the button.
+ */
+internal fun panelWidthDp(screenDp: Int, television: Boolean): Int =
+    if (television) minOf(420, (screenDp * .92f).toInt())
+    else minOf(320, screenDp / 2 - 42 - 16).coerceAtLeast(0)
+
+/**
  * The player's one side panel (#1941): Áudio e legendas, Velocidade, and Opções as a menu of
  * submenus (#2053), the same on phone and TV. It lives in the player's own layout, not in a
  * dialog, so the D-pad moves through its rows and Back closes it. The head (Voltar ao menu in a

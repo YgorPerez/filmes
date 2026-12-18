@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.KeyEvent
@@ -18,7 +19,7 @@ import com.facebook.soloader.SoLoader
 
 class MainActivity : ReactActivity() {
     override fun getMainComponentName() = "Finder"
-    private var poster: View? = null
+    private var rail: RailFocus? = null
 
     override fun onCreate(state: android.os.Bundle?) {
         super.onCreate(state)
@@ -28,6 +29,8 @@ class MainActivity : ReactActivity() {
             view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
             window
         }
+        // Runs after React Native's own layout listener, which may have put back stale metrics.
+        root.viewTreeObserver.addOnGlobalLayoutListener { root.post { followWindow() } }
         if (!isTelevision()) return
         // Android TV may move focus before React subscribes to the first row.
         val density = resources.displayMetrics.density
@@ -46,21 +49,45 @@ class MainActivity : ReactActivity() {
             if (focused != null && focused.foreground !== outline) focused.foreground = outline
             true
         }
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, current ->
+        rail = RailFocus(root)
+    }
+
+    override fun onConfigurationChanged(config: Configuration) {
+        super.onConfigurationChanged(config)
+        followWindow()
+    }
+
+    // A new layout pass makes React Native send the corrected size to the screens.
+    private fun followWindow() {
+        if (refreshWindowMetrics(this)) findViewById<View>(android.R.id.content).requestLayout()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        rail?.dispatchKeyEvent(event) == true || super.dispatchKeyEvent(event)
+}
+
+internal class RailFocus(private val root: View) {
+    // Keep the row and film across untagged focus guides. React can remount the card
+    // while the rail is open, so look it up in the current screen when she returns.
+    private var posterKey: String? = null
+
+    init {
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { previous, current ->
+            // The first poster may have received focus before React set its tag.
+            val from = previous?.tag as? String
+            if (from?.startsWith("poster/") == true) posterKey = from
             if (current == null) return@addOnGlobalFocusChangeListener
             val key = current.tag as? String ?: ""
-            if (key.startsWith("poster/")) poster = current
-            else if (!key.startsWith("menu/")) poster = null
             (current.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN &&
-            (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == KeyEvent.KEYCODE_BACK) &&
-            currentFocus?.tag?.toString()?.startsWith("menu/") == true &&
-            poster?.isAttachedToWindow == true && poster?.requestFocus() == true) return true
-        return super.dispatchKeyEvent(event)
+    fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT && event.keyCode != KeyEvent.KEYCODE_BACK) return false
+        val key = posterKey ?: return false
+        if (root.findFocus()?.tag?.toString()?.startsWith("menu/") != true) return false
+        return root.findViewWithTag<View>(key)?.requestFocus() == true
     }
 }
 

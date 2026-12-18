@@ -7,7 +7,8 @@ import org.json.JSONObject
 
 // What the player says of each Fonte de reprodução (#2056, map #2041): the port of
 // packages/finder/source-details.ts. The resolver sends `sourceDetails` beside the sources'
-// numbers, and Opções › Fonte groups them by resolution, as the web does.
+// numbers, and Opções › Fonte groups them by resolution, as the web does. Every label is
+// numbered (#2097); PlayLabelsTest reads the web's examples, play-labels-golden.json.
 
 /** A source as the server read it from the addons; only [next] is sure. */
 internal data class SourceDetail(
@@ -55,7 +56,7 @@ internal data class SourceDetail(
     }
 }
 
-/** A source as Opções › Fonte lists it: what it is, its release, and `recomendada` / `em reprodução`. */
+/** A source as Opções › Fonte lists it: its number and what it is, its release, and `recomendada` / `em reprodução`. */
 internal data class SourceRow(val next: Int, val badges: List<String>, val release: String?, val notes: List<String>)
 internal data class SourceGroup(val label: String, val rows: List<SourceRow>)
 
@@ -68,6 +69,9 @@ internal fun resolutionLabel(height: Int?) = when {
     height >= 2160 -> "4K"
     else -> "${height}p"
 }
+
+/** `Fonte 2`: the number a source keeps in every list and notice. */
+internal fun sourceNumber(next: Int) = "Fonte $next"
 
 private fun sizeLabel(bytes: Long): String {
     val gb = bytes / 1024.0 / 1024 / 1024
@@ -87,27 +91,34 @@ private fun providerLabel(detail: SourceDetail): String? {
     return listOf(names, detail.site.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { null }
 }
 
-/** Detalhes uses the same source labels as Opções › Fonte. */
-internal fun playingDetails(details: JSONArray?, playing: Int): PlayingDetails {
-    val detail = SourceDetail.list(details).firstOrNull { it.next == playing } ?: return PlayingDetails("Fonte $playing")
-    val picture = listOfNotNull(detail.resolution?.let(::resolutionLabel), detail.codec,
-        detail.hdr.joinToString(" · ").ifEmpty { null }, detail.size?.let(::sizeLabel))
-    return PlayingDetails(picture.joinToString(" · ").ifEmpty { "Fonte $playing" },
-        providerLabel(detail), detail.release, audioLabel(detail.audio, detail.channels))
+private fun baseLanguage(code: String) = code.lowercase().substringBefore('-')
+
+/** The languages a source speaks, by name, then its channels: `Inglês e Português 7.1`. */
+internal fun spokenLabel(audio: List<String>, channels: String? = null): String? {
+    val names = audio.map(::baseLanguage).distinct().map(::languageName)
+    if (names.isEmpty()) return null
+    val joined = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " e " + names.last()
+    return listOfNotNull(joined, channels?.takeIf { it.isNotBlank() }).joinToString(" ")
 }
 
-private fun badgesOf(detail: SourceDetail): List<String> {
-    val badges = listOfNotNull(
-        detail.codec,
-        detail.hdr.joinToString(" · ").ifEmpty { null },
-        detail.size?.let(::sizeLabel),
-        audioLabel(detail.audio, detail.channels),
-        detail.seeds?.let { "$it seeds" },
-        providerLabel(detail)
-    )
-    // A source the server knows nothing of (a configured file) has its number.
-    return if (badges.isNotEmpty() || detail.release != null) badges else listOf("Fonte ${detail.next}")
+/** Detalhes (#2055): the source's number, picture and size, who lists it, its release and its audio by language. */
+internal fun playingDetails(details: JSONArray?, playing: Int): PlayingDetails {
+    val detail = SourceDetail.list(details).firstOrNull { it.next == playing } ?: return PlayingDetails(sourceNumber(playing))
+    val picture = listOfNotNull(sourceNumber(playing), detail.resolution?.let(::resolutionLabel), detail.codec,
+        detail.hdr.joinToString(" · ").ifEmpty { null }, detail.size?.let(::sizeLabel))
+    return PlayingDetails(picture.joinToString(" · "), providerLabel(detail), detail.release,
+        spokenLabel(detail.audio, detail.channels))
 }
+
+private fun badgesOf(detail: SourceDetail): List<String> = listOfNotNull(
+    sourceNumber(detail.next),
+    detail.codec,
+    detail.hdr.joinToString(" · ").ifEmpty { null },
+    detail.size?.let(::sizeLabel),
+    audioLabel(detail.audio, detail.channels),
+    detail.seeds?.let { "$it seeds" },
+    providerLabel(detail)
+)
 
 /** The sources by resolution, the highest first and the unknown last; in a group, the server's rank. */
 internal fun sourceGroups(details: List<SourceDetail>, playing: Int): List<SourceGroup> {
@@ -123,17 +134,25 @@ internal fun sourceGroups(details: List<SourceDetail>, playing: Int): List<Sourc
     }
 }
 
-/** The source playing, in short, for the row of Opções that opens the list: `1080p · HEVC`. */
-internal fun sourceSummary(detail: SourceDetail): String {
-    val parts = listOfNotNull(detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull())
-    return if (parts.isEmpty()) "Fonte ${detail.next}" else parts.joinToString(" · ")
-}
+/** A source in short, for the row of Opções that opens the list: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
+internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceNumber(detail.next),
+    detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull(), detail.size?.let(::sizeLabel))
+    .joinToString(" · ")
+
+/** A source whole, as the notice after a switch names it: its summary, then who lists it. */
+internal fun sourceLabel(detail: SourceDetail): String =
+    listOfNotNull(sourceSummary(detail), providerLabel(detail)).joinToString(" · ")
+
+private fun playingDetail(details: JSONArray?, playing: Int) =
+    SourceDetail.list(details).firstOrNull { it.next == playing } ?: SourceDetail(playing)
 
 /** The playing source in short, from the resolver's `sourceDetails`, else `Fonte N`; none before one plays. */
-internal fun sourceSummary(details: JSONArray?, playing: Int): String? {
-    if (playing <= 0) return null
-    return sourceSummary(SourceDetail.list(details).firstOrNull { it.next == playing } ?: SourceDetail(playing))
-}
+internal fun sourceSummary(details: JSONArray?, playing: Int): String? =
+    if (playing <= 0) null else sourceSummary(playingDetail(details, playing))
+
+/** The playing source whole, for the notice after a switch; none before one plays. */
+internal fun sourceLabel(details: JSONArray?, playing: Int): String? =
+    if (playing <= 0) null else sourceLabel(playingDetail(details, playing))
 
 /** Opções › Fonte (#2056): a heading per resolution, each source with its badges, release and notes; [choose] gets its number. */
 internal fun sourceSection(details: List<SourceDetail>, playing: Int, choose: (Int) -> Unit) = PanelSection("source", "Fonte",

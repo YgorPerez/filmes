@@ -20,6 +20,7 @@ import {
   ModerationStatus,
 } from './profile'
 import { GuestTasteInvite } from './guest-link'
+import { Connections } from './connections'
 import { GUEST_IMPORT } from './import-status'
 import { MyDataDownload, RestorePackage } from './my-data'
 import type { MyTasteData } from './my-taste-queries'
@@ -338,7 +339,8 @@ function ChoiceSettingsLink() {
 // Favoritos, Notas, taste and Programas) and O que você disse (her Vetos, Declarados and Relatos, #1300); and the two
 // pages Você leads to that were tabs of it (#1419): Dados e apps (the connector and the setup guide's leftovers,
 // "Seus dados" with its download, #605, and restore, #642) and Conta (her name, her Perfil's switch, #594,
-// her browsers' Avisos, #582, who keeps her, whom she blocks, #604, and Excluir minha conta). Each loads only what it
+// her browsers' Avisos, #582, who keeps her, whom she blocks, #604, her connected phones and apps, #2112, and Excluir
+// minha conta). Each loads only what it
 // shows; the notice of her hidden Perfil is on every one.
 
 type MyTastePageProps = {
@@ -393,6 +395,7 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
         refusal={search['moderacao-erro']}
       />
       <BlockedPeople count={moderation.blocked?.length ?? null} />
+      <Connections list={data.connections} />
     </PersonScreen>
   )
 }

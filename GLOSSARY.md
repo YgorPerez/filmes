@@ -168,6 +168,10 @@ Um celular ou navegador autorizado pela TV para comandar a reprodução de uma C
 **TV pareada** [TV device, `TvDevice`, `deviceToken`]:
 Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
 
+**Entrada pessoal** [personal sign-in, `personal`: `personalRequest`, `personalClient`, os tipos `Personal*`; `FINDER_SCOPE`]:
+O celular Android entrando com a Conta da própria Pessoa, pelo mesmo Google do site, ao lado do pareamento com a Casa. Dá ao app o Perfil, o Histórico e as outras partes pessoais do site, com as mesmas regras de quem vê o quê, e nada além disso: não é o MCP nem a sessão do navegador. A TV nunca entra assim (#2102).
+_Evitar_: login do aparelho, conta do celular
+
 **Serviço** [streaming service, `StreamingService`]:
 Um serviço de streaming do Brasil, como vem nos dados da JustWatch pelo TMDB (Netflix, Max, Globoplay), que uma Casa diz ter. Fica gravado na Casa e é o que o Só o que temos lê (#494).
 _Evitar_: plataforma, assinatura, provedor

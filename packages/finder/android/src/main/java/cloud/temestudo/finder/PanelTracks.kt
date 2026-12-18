@@ -3,34 +3,19 @@ package cloud.temestudo.finder
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
-import java.util.Locale
 
-private val portuguese = Locale.forLanguageTag("pt-BR")
-
-/** How a track reads in the panel: its language, then the source's own label or the channels. */
-internal fun trackName(format: Format, position: Int, audio: Boolean): String {
-    val code = format.language?.takeUnless { it.isBlank() || it == "und" }
-    val language = code?.let { Locale.forLanguageTag(it).getDisplayLanguage(portuguese) }?.takeIf { it.isNotBlank() }
-        ?.replaceFirstChar { it.titlecase(portuguese) }
-    val label = format.label?.takeUnless { it.isBlank() || it.equals(language, ignoreCase = true) }
-    val channels = when (format.channelCount) {
-        Format.NO_VALUE, 0 -> null
-        1 -> "mono"
-        2 -> "estéreo"
-        6 -> "5.1"
-        8 -> "7.1"
-        else -> "${format.channelCount} canais"
-    }.takeIf { audio && label == null }
-    val forced = if (!audio && format.selectionFlags and C.SELECTION_FLAG_FORCED != 0) "forçada" else null
-    val name = language ?: (if (audio) "Áudio" else "Legenda") + " $position"
-    return listOfNotNull(name, label, channels, forced).joinToString(" · ")
-}
+/** How an audio track reads in the panel, as the web names it (#2097): `Faixa 2 · Inglês · 5.1 · AC-3`. */
+internal fun audioName(format: Format, position: Int): String = audioTrackLabel(position, format.language, format.label,
+    format.channelCount.takeIf { it != Format.NO_VALUE }, format.sampleMimeType)
 
 /**
  * The audio and subtitle sections of the side panel, read from what Media3 is playing now.
- * A pick sets the same override [LiveTracks] would; [TitlePlayback.remember] keeps it.
+ * A pick sets the same override [LiveTracks] would; [TitlePlayback.remember] keeps it, and [told]
+ * gets the notice that says it (#2097).
  */
-internal fun trackSections(media: Player?, playback: TitlePlayback?, picked: () -> Unit): List<PanelSection> {
+internal fun trackSections(
+    media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {}, picked: () -> Unit
+): List<PanelSection> {
     if (media == null) return emptyList()
     val tracks = media.currentTracks
     fun choose(type: Int, track: Track?) {
@@ -42,13 +27,18 @@ internal fun trackSections(media: Player?, playback: TitlePlayback?, picked: () 
     }
     val sections = mutableListOf<PanelSection>()
     val audio = tracks.available(C.TRACK_TYPE_AUDIO)
-    if (audio.isNotEmpty()) sections += PanelSection("audio", "Áudio", audio.mapIndexed { i, track ->
-        PanelChoice(trackName(track.format, i + 1, true), track.group.isTrackSelected(track.index)) {
-            choose(C.TRACK_TYPE_AUDIO, track)
-        }
-    })
+    sections += audioSection(audio) { track, name ->
+        val already = track.group.isTrackSelected(track.index)
+        choose(C.TRACK_TYPE_AUDIO, track)
+        if (!already) told(switchNotice(Switch.Audio(name)))
+    }
     val text = tracks.available(C.TRACK_TYPE_TEXT)
-    sections += subtitleSection(text, playback) { choose(C.TRACK_TYPE_TEXT, it) }
+    val showing = text.any { it.group.isTrackSelected(it.index) }
+    sections += subtitleSection(text, playback) { track, label ->
+        val already = if (track == null) !showing else track.group.isTrackSelected(track.index)
+        choose(C.TRACK_TYPE_TEXT, track)
+        if (!already) told(switchNotice(Switch.Subtitle(label)))
+    }
     val chosen = text.firstOrNull { it.group.isTrackSelected(it.index) }
     if (playback != null && chosen != null) syncSection(media, playback, chosen.format.id, picked)?.let { sections += it }
     if (playback != null && text.isNotEmpty()) {
@@ -69,13 +59,13 @@ internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: Tit
     val tracks = media?.currentTracks
     val audio = tracks?.available(C.TRACK_TYPE_AUDIO)?.withIndex()
         ?.firstOrNull { (_, track) -> track.group.isTrackSelected(track.index) }
-        ?.let { (i, track) -> trackName(track.format, i + 1, true) }
-    val subtitle = subtitleSection(tracks?.available(C.TRACK_TYPE_TEXT).orEmpty(), playback) {}
+        ?.let { (i, track) -> audioName(track.format, i + 1) }
+    val subtitle = subtitleSection(tracks?.available(C.TRACK_TYPE_TEXT).orEmpty(), playback) { _, _ -> }
         .choices.firstOrNull { it.selected }
     val delay = playback?.subtitleDelayMs ?: 0L
     return listOf(
         PanelFact(playing.picture, "Fonte", listOfNotNull(playing.provider, playing.release)),
-        PanelFact(audio ?: playing.audio ?: "Faixa do arquivo", "Áudio"),
+        PanelFact(audio ?: playing.audio ?: audioTrackLabel(1), "Áudio"),
         PanelFact(subtitle?.label ?: "Sem legendas", "Legenda",
             listOfNotNull(subtitle?.note, if (subtitle?.note != null && delay != 0L) "Atraso de " + delayLabel(delay) else null))
     )
@@ -89,10 +79,21 @@ internal fun delayLabel(ms: Long): String {
 }
 
 /**
+ * Áudio, always above Legendas, as the web's (#2098): the file's tracks, or, when Media3 lists none
+ * it can play, the one the source plays, so a source without subtitles still shows its audio.
+ */
+internal fun audioSection(audio: List<Track>, choose: (Track, String) -> Unit) = PanelSection("audio", "Áudio",
+    if (audio.isEmpty()) listOf(PanelChoice("Áudio desta fonte", true) {})
+    else audio.mapIndexed { i, track ->
+        val name = audioName(track.format, i + 1)
+        PanelChoice(name, track.group.isTrackSelected(track.index)) { choose(track, name) }
+    })
+
+/**
  * Legendas as the web lists them (#2056): Sem legendas, then by language, her languages first and
  * the rest folded, each entry numbered with what it is ([ExternalSubtitle.label], or "embutida").
  */
-private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose: (Track?) -> Unit): PanelSection {
+private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose: (Track?, String?) -> Unit): PanelSection {
     val listed = text.mapIndexed { i, track ->
         val subtitle = playback?.subtitleOf(track.format.id)
         val description = if (subtitle != null) listOfNotNull(subtitle.label,
@@ -108,12 +109,12 @@ private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose:
             val track = text[entry.value.toInt()]
             // Without her languages, nothing is "other".
             PanelChoice(entry.label, track.group.isTrackSelected(track.index), entry.note, section = section.name,
-                folded = section.folded && languages.isNotEmpty()) { choose(track) }
+                folded = section.folded && languages.isNotEmpty()) { choose(track, entry.label) }
         }
     }
     val off = text.none { it.group.isTrackSelected(it.index) }
     return PanelSection("subtitles", "Legendas",
-        if (choices.isEmpty()) emptyList() else listOf(PanelChoice("Sem legendas", off) { choose(null) }) + choices,
+        if (choices.isEmpty()) emptyList() else listOf(PanelChoice("Sem legendas", off) { choose(null, null) }) + choices,
         note = if (text.isEmpty()) "Nenhuma legenda disponível nesta fonte." else null)
 }
 

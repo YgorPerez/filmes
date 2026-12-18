@@ -2,6 +2,13 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
+export { homeLink } from './home-link.ts'
+
+/** Leave the whole detail/search stack without reselecting the group or chooser. */
+export function returnToShelf<T extends { kind: 'shelf' }>(screen: T) {
+  return { ...screen, film: undefined, search: undefined }
+}
+
 export type HomeFilm = {
   id: string
   title: string
@@ -59,9 +66,7 @@ export function cardInfo(film: CardProgress) {
     : 0
   const detail = [
     film.year,
-    film.predicted != null
-      ? 'previsto ' + film.predicted.toFixed(1).replace('.', ',')
-      : null,
+    film.predicted != null ? 'previsto ' + decimalText(film.predicted) : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -69,6 +74,9 @@ export function cardInfo(film: CardProgress) {
     !film.dismissed && (!!film.episode || (percent >= 3 && percent <= 95))
   return { detail, percent, continuing }
 }
+
+/** "7,4": one decimal with a comma, as pt-BR writes it (#2101). */
+export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
 
 /** What a title card says to a screen reader: "Título (ano)", as the rest
  * of the app names a film, then the episode to watch and how much of it

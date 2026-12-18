@@ -1,7 +1,9 @@
 // What the player says of each Fonte de reprodução (#2046, map #2041): the
 // server reads it from the addons (`frontend/server/addons/release.ts`) and
 // sends it beside the sources' numbers; Opções › Fonte groups it by
-// resolution.
+// resolution. Every label is numbered ("Fonte 2 · 1080p · HEVC · 2,8 GB",
+// #2097), and the Android port (SourceDetails.kt) says the same:
+// play-labels-golden.json holds the examples both tests read.
 
 import { languageName } from './subtitles.ts'
 
@@ -29,7 +31,8 @@ export type SourceDetail = {
 /** A source as Opções › Fonte lists it. */
 export type SourceRow = {
   next: number
-  /** What it is, in short: codec, HDR, size, audio, seeders, provider. */
+  /** Its number, then what it is: codec, HDR, size, audio, seeders,
+   * provider. */
   badges: string[]
   release?: string
   /** `recomendada` on the best ranked, `em reprodução` on the one playing. */
@@ -50,6 +53,9 @@ export function resolutionLabel(height?: number) {
   if (height >= 4320) return '8K'
   return height >= 2160 ? '4K' : height + 'p'
 }
+
+/** `Fonte 2`: the number a source keeps in every list and notice. */
+export const sourceNumber = (next: number) => 'Fonte ' + next
 
 function sizeLabel(bytes: number) {
   const gb = bytes / 1024 ** 3
@@ -77,7 +83,8 @@ function providerLabel({ addons = [], site }: SourceDetail) {
 
 function badgesOf(detail: SourceDetail) {
   const { codec, hdr, size, audio, channels, seeds } = detail
-  const badges = [
+  return [
+    sourceNumber(detail.next),
     codec,
     hdr?.join(' · '),
     size === undefined ? undefined : sizeLabel(size),
@@ -85,8 +92,6 @@ function badgesOf(detail: SourceDetail) {
     seeds === undefined ? undefined : seeds + ' seeds',
     providerLabel(detail),
   ].filter((badge): badge is string => Boolean(badge))
-  // A source the server knows nothing of (a configured file) has its number.
-  return badges.length || detail.release ? badges : ['Fonte ' + detail.next]
 }
 
 /** The sources by resolution, the highest first and the unknown last; in a
@@ -118,16 +123,27 @@ export function sourceGroups(
   }))
 }
 
-/** The source playing, in short, for the row of Opções that opens the list:
- * `1080p · HEVC`. */
+/** A source in short, for the row of Opções that opens the list: `Fonte 2 ·
+ * 1080p · HEVC · 2,8 GB`. */
 export function sourceSummary(detail: SourceDetail) {
-  const { resolution, codec, hdr } = detail
-  const parts = [
+  const { resolution, codec, hdr, size } = detail
+  return [
+    sourceNumber(detail.next),
     resolution === undefined ? undefined : resolutionLabel(resolution),
     codec,
     hdr?.[0],
-  ].filter(Boolean)
-  return parts.length ? parts.join(' · ') : 'Fonte ' + detail.next
+    size === undefined ? undefined : sizeLabel(size),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** A source whole, as the notice after a switch names it: its summary, then
+ * who lists it. */
+export function sourceLabel(detail: SourceDetail) {
+  return [sourceSummary(detail), providerLabel(detail)]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** The sources a player has: their numbers, and what each is when the server
@@ -145,11 +161,17 @@ export type ListedSources = {
 export const detailsOf = (source: ListedSources): readonly SourceDetail[] =>
   source.sourceDetails ?? source.sources.map((next) => ({ next }))
 
+/** What the server said of the source playing, or its number. */
+const playingDetail = (source: ListedSources): SourceDetail =>
+  detailsOf(source).find((d) => d.next === source.next) ?? { next: source.next }
+
 /** The source playing, for the row of Opções. */
-export function playingSource(source: ListedSources) {
-  const playing = detailsOf(source).find((d) => d.next === source.next)
-  return sourceSummary(playing ?? { next: source.next })
-}
+export const playingSource = (source: ListedSources) =>
+  sourceSummary(playingDetail(source))
+
+/** The source playing whole, for the notice after a switch. */
+export const playingSourceLabel = (source: ListedSources) =>
+  sourceLabel(playingDetail(source))
 
 /** A language other sources speak, and the best ranked of them. */
 export type AudioSource = {
@@ -165,6 +187,15 @@ const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
 
 const languageOf = (code: string) => code.toLowerCase().split('-')[0] ?? code
 
+/** The languages a source speaks, by name, then its channels: `Inglês e
+ * Português 7.1`. "e", not "·": the file carries both. */
+export function spokenLabel(audio: readonly string[] = [], channels?: string) {
+  const names = AND.format(
+    [...new Set(audio.map(languageOf))].map(languageName),
+  )
+  return [names, names && channels].filter(Boolean).join(' ') || undefined
+}
+
 /** The audio of the source playing (`Inglês 5.1`), and for each language it
  * lacks, the best ranked source that has it (#2049): what the web offers when
  * the browser cannot switch the file's own tracks. */
@@ -174,11 +205,9 @@ export function audioSources(source: ListedSources): {
 } {
   const details = detailsOf(source)
   const playing = details.find((d) => d.next === source.next)
-  const spoken = (playing?.audio ?? source.audio ?? []).map(languageOf)
-  // "Português e Inglês": the file carries both; "·" read as a choice.
-  const names = AND.format([...new Set(spoken)].map(languageName))
-  const current =
-    [names, names && playing?.channels].filter(Boolean).join(' ') || undefined
+  const heard = playing?.audio ?? source.audio ?? []
+  const spoken = heard.map(languageOf)
+  const current = spokenLabel(heard, playing?.channels)
   const others = new Map<string, AudioSource>()
   for (const detail of [...details].sort((a, b) => a.next - b.next))
     for (const language of (detail.audio ?? []).map(languageOf))
@@ -192,8 +221,8 @@ export function audioSources(source: ListedSources): {
   return { current, others: [...others.values()] }
 }
 
-/** The source playing, as Detalhes tells it (#2055): its picture and size,
- * who lists it, its release name and its audio. */
+/** The source playing, as Detalhes tells it (#2055): its number, picture and
+ * size, who lists it, its release name and its audio, by language (#2097). */
 export type PlayingDetails = {
   picture: string
   provider?: string
@@ -202,11 +231,10 @@ export type PlayingDetails = {
 }
 
 export function playingDetails(source: ListedSources): PlayingDetails {
-  const detail = detailsOf(source).find((d) => d.next === source.next) ?? {
-    next: source.next,
-  }
-  const { size, release, audio, channels } = detail
+  const detail = playingDetail(source)
+  const { size, release, channels } = detail
   const picture = [
+    sourceNumber(detail.next),
     detail.resolution === undefined
       ? undefined
       : resolutionLabel(detail.resolution),
@@ -215,10 +243,10 @@ export function playingDetails(source: ListedSources): PlayingDetails {
     size === undefined ? undefined : sizeLabel(size),
   ].filter(Boolean)
   const said = {
-    picture: picture.length ? picture.join(' · ') : 'Fonte ' + detail.next,
+    picture: picture.join(' · '),
     provider: providerLabel(detail),
     release,
-    audio: audioLabel(audio, channels),
+    audio: spokenLabel(detail.audio ?? source.audio, channels),
   }
   return Object.fromEntries(
     Object.entries(said).filter(([, value]) => value !== undefined),

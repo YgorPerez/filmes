@@ -38,10 +38,33 @@ internal fun qualitySection(current: Int, choose: (Int) -> Unit) = PanelSection(
     PLAYBACK_QUALITIES.map { (cap, label) -> PanelChoice(label, cap == current) { choose(cap) } })
 
 /**
- * The rows of Opções, in the web's order (#2041): Fonte, Velocidade, Qualidade, Aparência da
- * legenda (#2057), then the rows that act at once or leave the player, then the device's own
- * [extra] rows. Android does not cast. A row this viewing cannot offer is left out: no
- * [source] nor [quality] for a download, no [float] on a phone without the floating window.
+ * The rows of Opções and the bar's buttons, in the order and with the labels of
+ * packages/finder/player-options.ts, which the web uses too (#2098); PlayerMenuTest holds them to
+ * its player-options-golden.json.
+ */
+internal object PlayerOptions {
+    val rows = listOf(
+        "source" to "Fonte",
+        "speed" to "Velocidade",
+        "quality" to "Qualidade",
+        "appearance" to APPEARANCE,
+        "float" to "Janela flutuante",
+        "cast" to "Transmitir",
+        "remote" to "Controles conectados",
+        "settings" to "Você › Reprodução"
+    )
+    /** The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. */
+    val bar = listOf("Próximo episódio", "Episódios", "Áudio e legendas", "Opções")
+
+    fun label(key: String) = rows.first { it.first == key }.second
+}
+
+/**
+ * The rows of Opções, in the shared order: Fonte, Velocidade, Qualidade, Aparência da legenda
+ * (#2057), then the rows that act at once, Controles conectados on a TV that receives from phones
+ * ([remote]), and the way out of the player. Android does not cast. A row this viewing cannot
+ * offer is left out: no [source] nor [quality] for a download, no [float] on a phone without the
+ * floating window.
  */
 internal fun optionRows(
     source: PanelSection? = null,
@@ -51,15 +74,36 @@ internal fun optionRows(
     appearance: MenuRow? = null,
     float: (() -> Unit)? = null,
     settings: (() -> Unit)? = null,
-    extra: List<MenuRow> = emptyList()
-): List<MenuRow> = listOfNotNull(
-    source?.let { MenuRow("Fonte", R.drawable.player_list, sourceValue ?: it.chosen(), list = it) },
-    MenuRow("Velocidade", R.drawable.player_speed, speed.chosen(), list = speed),
-    quality?.let { MenuRow("Qualidade", R.drawable.player_quality, it.chosen(), list = it) },
-    appearance,
-    float?.let { MenuRow("Janela flutuante", R.drawable.player_float, act = it) },
-    settings?.let { MenuRow("Você › Reprodução", R.drawable.player_profile, act = it) }
-) + extra
+    remote: MenuRow? = null
+): List<MenuRow> {
+    val rows = mapOf(
+        "source" to source?.let { MenuRow(PlayerOptions.label("source"), R.drawable.player_list, sourceValue ?: it.chosen(), list = it) },
+        "speed" to MenuRow(PlayerOptions.label("speed"), R.drawable.player_speed, speed.chosen(), list = speed),
+        "quality" to quality?.let { MenuRow(PlayerOptions.label("quality"), R.drawable.player_quality, it.chosen(), list = it) },
+        "appearance" to appearance,
+        "float" to float?.let { MenuRow(PlayerOptions.label("float"), R.drawable.player_float, act = it) },
+        "remote" to remote,
+        "settings" to settings?.let { MenuRow(PlayerOptions.label("settings"), R.drawable.player_profile, act = it) }
+    )
+    return PlayerOptions.rows.mapNotNull { (key, _) -> rows[key] }
+}
+
+/**
+ * Opções › Controles conectados, on a TV that receives from phones: how many are connected, each
+ * one to disconnect. The TV's own code is for pairing, so it waits inside, under the list.
+ */
+internal fun remoteRow(code: String, controllers: List<Pair<String, String>>, disconnect: (String) -> Unit): MenuRow {
+    val label = PlayerOptions.label("remote")
+    val list = PanelSection("remote", label,
+        controllers.map { (id, name) -> PanelChoice("Desconectar $name", false) { disconnect(id) } },
+        note = (if (controllers.isEmpty()) "Nenhum controle conectado. " else "") + "Código desta TV: $code")
+    val value = when (controllers.size) {
+        0 -> "Nenhum"
+        1 -> "1 conectado"
+        else -> "${controllers.size} conectados"
+    }
+    return MenuRow(label, R.drawable.player_remote, value, list = list)
+}
 
 /** The label of the choice that is on. */
 internal fun PanelSection.chosen() = choices.firstOrNull { it.selected }?.label

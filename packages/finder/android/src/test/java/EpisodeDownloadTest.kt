@@ -256,7 +256,7 @@ class EpisodeDownloadTest {
     }
 
     // Share the same offline flags between the queue and the activity without AndroidKeyStore.
-    @org.robolectric.annotation.Implements(ProtectedProfilePreferences::class)
+    @org.robolectric.annotation.Implements(DeviceRecords::class)
     class OfflinePreferences {
         companion object { val slots = mutableMapOf<Int, String?>() }
 
@@ -265,6 +265,31 @@ class EpisodeDownloadTest {
 
         @org.robolectric.annotation.Implementation
         fun write(slot: Int, value: String?) { slots[slot] = value }
+    }
+
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun theOfflinePlayerCanReturnToAnEarlierDownloadWithoutNetworkWork() {
+        OfflinePreferences.slots.clear()
+        pair(token)
+        phone().enqueue(season, token)
+        tasks.removeFirst().run()
+        device.revoke(token)
+        val intent = android.content.Intent(app, ViewingActivity::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
+        controller.get().store = FinderStore(app)
+        val activity = controller.setup().get()
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val buttons = content.allViews.filterIsInstance<Button>()
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        buttons.single { it.contentDescription == "Episódios" }.performClick()
+        assertTrue(buttons.single { it.text.endsWith("T2E2 · O Farol") }.isSelected)
+        buttons.single { it.text.endsWith("T2E1 · Inverno") }.performClick()
+        val video = content.allViews.filterIsInstance<PhoneVideo>().single()
+        assertEquals(DownloadStore(app).file("bruno", "tt9050713")!!.absolutePath, video.view!!.player!!.url)
+        controller.pause().stop().destroy()
+        assertFalse(activity.worker.hasQueuedTasks())
+        assertTrue(activity.paths.isEmpty())
     }
 
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])

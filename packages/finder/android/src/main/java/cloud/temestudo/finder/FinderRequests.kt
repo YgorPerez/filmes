@@ -6,7 +6,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-internal class PlaybackFailure(val reason: String?) : IllegalStateException("Playback unavailable")
+/** The resolver's error and, for `no_source`, how many sources it tried (#2092). */
+internal class PlaybackFailure(val reason: String?, val tried: Int = 0) : IllegalStateException("Playback unavailable")
 
 internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore) {
     // A cold recommendation query can outlast OkHttp's default ten-second read.
@@ -133,8 +134,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     private fun post(action: String, token: String, body: JSONObject): JSONObject {
         val (status, source) = request(action, token, body.toString())
         if (action == "resolver" && status !in 200..299) {
-            val reason = runCatching { JSONObject(source).optString("error") }.getOrNull()
-            throw PlaybackFailure(reason)
+            val answer = runCatching { JSONObject(source) }.getOrNull()
+            throw PlaybackFailure(answer?.optString("error"), answer?.optInt("tried") ?: 0)
         }
         check(status in 200..299)
         return JSONObject(source)

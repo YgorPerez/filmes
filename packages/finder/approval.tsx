@@ -92,7 +92,7 @@ export function ApprovalForm({
         ) : (
           submit(
             personal
-              ? 'Autorizar meu Perfil e Histórico'
+              ? 'Autorizar o celular na minha Conta'
               : 'Autorizar administração',
           )
         )}

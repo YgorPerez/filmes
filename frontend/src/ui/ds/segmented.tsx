@@ -1,3 +1,4 @@
+import { homeLink } from '@filmes/finder/home-link'
 import { useId, type MouseEvent, type ReactNode } from 'react'
 import { cx } from './cx'
 import { AppLink } from './button'
@@ -194,8 +195,8 @@ export function TabBar({
     >
       <div className="mx-auto flex max-w-[1040px] min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4">
         <AppLink
-          href="/"
-          aria-label="Finder, início"
+          href={homeLink.href}
+          aria-label={homeLink.label}
           className="mr-6 hidden min-h-11 items-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink min-[900px]:inline-flex"
         >
           <Logo height={24} />

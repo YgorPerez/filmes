@@ -5,7 +5,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <application android:networkSecurityConfig="${networkSecurity}" android:name=".FinderApplication" android:allowBackup="false" android:label="Finder"
-        android:icon="@drawable/finder_foreground" android:banner="@drawable/finder_foreground"
+        android:icon="@drawable/finder_icon" android:roundIcon="@drawable/finder_icon" android:banner="@drawable/finder_banner"
         android:theme="@style/Theme.AppCompat.NoActionBar">
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates"
             android:exported="false" android:grantUriPermissions="true">
@@ -26,6 +26,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="finder" android:host="play" android:pathPrefix="/" />
+            </intent-filter>
+            <!-- The browser hands the phone back after pairing (#2099). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="finder" android:host="conectado" />
             </intent-filter>
         </activity>
     </application>
