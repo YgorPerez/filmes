@@ -1,4 +1,6 @@
 import { playbackFractions } from './playback-fractions'
+import type { TitlePage } from '@filmes/finder/title-page'
+import { buildTitlePage } from './title-page'
 import {
   episodeAvailability,
   addonHousehold,
@@ -186,7 +188,7 @@ export const appContentNotes = (
 const SOURCE = 'página do filme'
 
 /** A film action made of `pessoa` actions: all but Não vi and its "Desfazer" (`unseeAction`). */
-type PersonFilmAction = Exclude<FilmAction, { kind: 'unsee' | 'restore' }>
+export type PersonFilmAction = Exclude<FilmAction, { kind: 'unsee' | 'restore' }>
 
 const NOTICES: Record<PersonFilmAction['kind'], FilmNotice> = {
   rate: 'nota',
@@ -356,10 +358,24 @@ async function filmAction(
   if (action === null) return back('erro=pedido')
   if (action.kind === 'unsee' || action.kind === 'restore')
     return back(await unseeAction(action, unseen, poster, film))
-  const outcome = await run(people, poster, action, film)
-  if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
-  const notice = outcome.output === 'igual' ? 'igual' : NOTICES[action.kind]
-  return back(`feito=${notice}`)
+  const answer = await personFilmAction(people, poster, action, film)
+  return back('notice' in answer ? `feito=${answer.notice}` : `erro=${answer.refusal}`)
+}
+
+/** A film action of hers that is `pessoa` actions, run as `owner` on
+ * herself: what happened, or why not. The web's page and the app's title
+ * page (#2153) both run it. */
+export async function personFilmAction(
+  people: People,
+  owner: Owner,
+  action: PersonFilmAction,
+  film: string,
+): Promise<{ notice: FilmNotice } | { refusal: FilmRefusal }> {
+  const outcome = await run(people, owner, action, film)
+  if (outcome.exitCode !== 0) return { refusal: refusalOf(outcome) }
+  return {
+    notice: outcome.output === 'igual' ? 'igual' : NOTICES[action.kind],
+  }
 }
 
 /** The action route for the app: the logged-in Dono, the process's
@@ -582,6 +598,33 @@ async function filmSocialFor(
 /** The film's social block for the app: the process's engine. */
 export const appFilmSocial = (id: string, viewer: string | null) =>
   filmSocialFor(appEngine().run, id, viewer)
+
+/** The title page's view model (#2153, ADR 0017) of what the page already
+ * read, with her Nota prevista's breakdown: what the phone and the TV get
+ * from `titulo` for the same Pessoa. */
+export async function appTitleView(
+  page: FilmPage,
+  read: {
+    friends: FriendsWatched | null
+    providers: WatchProviders | null
+    social: FilmSocial | null
+  },
+  viewer: string | null,
+): Promise<TitlePage> {
+  const engine = appEngine()
+  const breakdown =
+    viewer === null
+      ? null
+      : await engine.run(predictionBreakdown({ person: viewer, film: page.id }))
+  const parts = {
+    page,
+    friends: read.friends,
+    providers: read.providers,
+    lists: read.social?.lists ?? null,
+    breakdown: breakdown?.exitCode === 0 ? breakdown.output : null,
+  }
+  return buildTitlePage(engine, viewer, parts, logEngineError)
+}
 
 /** A page of every public Lista with film `id` that `viewer` may see
  * (#1174); `unknown` out of the Catálogo, null when the engine failed

@@ -98,7 +98,13 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
   })
   .handler(async ({ context, data }) => {
     const [
-      { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders },
+      {
+        appFilmPage,
+        appFilmSocial,
+        appFriendsWatched,
+        appTitleView,
+        appWatchProviders,
+      },
       { titlePreview },
     ] = await Promise.all([
       import('#/platform/film-page'),
@@ -114,9 +120,17 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
     ])
     // The link preview (#1995): the Catálogo's part alone, as a visitor
     // reads it, whoever is logged in.
-    const preview =
-      page === null || page === 'unknown' ? null : titlePreview(page)
-    return { page, friends, providers, social, preview }
+    const known = page === null || page === 'unknown' ? null : page
+    const preview = known && titlePreview(known)
+    // The view model (#2153): what the phone and the TV read of the title.
+    const view =
+      known &&
+      (await appTitleView(
+        known,
+        { friends, providers, social },
+        context.owner?.person ?? null,
+      ))
+    return { page, friends, providers, social, preview, view }
   })
 
 /** The link preview of a title (#1995) for `/entrar?voltar=` (`loginBack`):

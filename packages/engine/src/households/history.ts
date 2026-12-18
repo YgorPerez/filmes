@@ -1363,6 +1363,26 @@ export const tvEpisodes = Effect.fnUntraced(function* (
   if (!includesAll(members, [person])) return yield* invalid()
   return yield* showEpisodes({ show })
 })
+
+/** What a paired device's title page may read for `person` (#2153): fails
+ * `invalid_usage` unless she is a member it may open (not behind a PIN),
+ * and gives her name and the ids among `films` her age allows. */
+export const tvTitleAccess = Effect.fnUntraced(function* (
+  token: string,
+  person: string,
+  films: readonly string[],
+) {
+  const { members } = yield* paired(token)
+  const member = members.find((p) => p.slug === person)
+  if (!member) return yield* invalid()
+  const limit = yield* groupLimit([person])
+  const allowed = limit ? yield* allowedTitles(films, limit.maxRating) : null
+  return {
+    name: member.name,
+    allowed: allowed ? films.filter((film) => allowed.has(film)) : [...films],
+  }
+})
+
 const invalidPin = () =>
   engineError('invalid_usage', 'Confira o PIN do perfil.', 'profile_locked')
 

@@ -19,7 +19,7 @@ import { noindexPreviewHead } from '#/ui/route-head'
 export const Route = createFileRoute('/serie/$id')({
   validateSearch: showSearch,
   loader: async ({ params, context: { owner, queryClient } }) => {
-    const [{ page, providers, social, preview }, [alert, origin]] =
+    const [{ page, providers, social, preview, view }, [alert, origin]] =
       await Promise.all([
         readTitleBundle({ data: { id: params.id, includeFriends: false } }),
         readTitleFrame(owner, queryClient),
@@ -31,6 +31,7 @@ export const Route = createFileRoute('/serie/$id')({
       page,
       providers,
       social,
+      view,
       alert,
       origin,
       meta: preview
@@ -76,7 +77,8 @@ function ShowNotFound() {
 }
 
 function ShowRoute() {
-  const { page, providers, social, alert, origin } = Route.useLoaderData()
+  const { page, providers, social, view, alert, origin } =
+    Route.useLoaderData()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
@@ -84,6 +86,7 @@ function ShowRoute() {
         page={page}
         providers={providers}
         social={social}
+        view={view}
         done={readShowDone(Route.useSearch())}
         address={`${origin}${path}`}
         visitor={!owner}

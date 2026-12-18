@@ -2588,6 +2588,17 @@ const PLAY: Readonly<Record<string, Play>> = {
     const access = await engine.run(tvProfiles(token))
     return access.exitCode === 0 ? fingerprintUpload(body) : result(access)
   },
+  // The title page (#2153): what the web's `/filme` shows, and its actions.
+  titulo: async (engine, token, body) => {
+    const { titleRequest } = await import('./title-requests')
+    const { status, body: answer } = await titleRequest(engine, token, body)
+    return response(answer, status)
+  },
+  acao: async (engine, token, body) => {
+    const { titleActionRequest } = await import('./title-requests')
+    const done = await titleActionRequest(engine, token, body)
+    return response(done.body, done.status)
+  },
   assistida: async (engine, token, { film, viewers, day }) =>
     typeof film === 'string' &&
     Array.isArray(viewers) &&
