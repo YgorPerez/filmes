@@ -35,11 +35,11 @@ import type {
 } from '@filmes/finder/personal'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
-  attemptLimit,
   authFromEnvironment,
   FINDER_SCOPE,
-  type AttemptLimit,
+  requestLimit,
   type Owner,
+  type RequestLimit,
 } from './owners'
 import { readPersonalStats, yearOf } from './finder-personal-stats'
 import { serverEnv } from './server-env'
@@ -50,7 +50,7 @@ export type PersonalDeps = {
   verify: (token: string) => Promise<AuthInfo>
   engine: Engine
   /** Reads per Conta, in this process. */
-  reads: AttemptLimit
+  reads: RequestLimit
   /** Seals the `next` of the Amigos pages (the Session link's key, `signingKey`). */
   cursorKey: Uint8Array
   now?: () => number
@@ -453,14 +453,14 @@ export async function personalRequest(
   if (signed instanceof Response) return signed
   const time = now()
   if (reads.waiting(signed.account, time)) return reply({ error: 'busy' }, 429)
-  reads.wrong(signed.account, time)
+  reads.count(signed.account, time)
   return READERS[action](new URL(request.url), engine, {
     ...signed,
     cursorKey,
   })
 }
 
-const appReads = attemptLimit(READS)
+const appReads = requestLimit(READS)
 
 /** `personalRequest` with the app's OAuth server and engine, which the caller gives (`mcp-endpoint.ts`). */
 export function servePersonal(

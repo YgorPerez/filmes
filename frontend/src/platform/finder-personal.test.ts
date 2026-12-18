@@ -19,14 +19,14 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { tvOrigin, tvOwner } from '../../test/finder'
 import { personalRequest } from './finder-personal'
-import { attemptLimit } from './owners'
+import { requestLimit } from './owners'
 import type { PersonalStats } from '@filmes/finder/personal-stats'
 
 /** An engine over the fixture where Bruno has his Conta, and the tokens a
  * verifier knows: a phone's (`finder`) and the MCP connector's (`mcp`). */
 async function signedIn(
   fixture: Fixture,
-  reads = attemptLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
+  reads = requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
 ) {
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)
@@ -173,7 +173,7 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
 test('Entrada pessoal: a Conta that reads too fast waits', async () => {
   const { ask, bearer } = await signedIn(
     useFixture(),
-    attemptLimit({ max: 2, windowMs: 60_000, waitMs: 60_000 }),
+    requestLimit({ max: 2, windowMs: 60_000, waitMs: 60_000 }),
   )
   expect((await ask('perfil', bearer('phone'))).status).toBe(200)
   expect((await ask('perfil', bearer('phone'))).status).toBe(200)
