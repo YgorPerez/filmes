@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto'
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
   block,
   feed,
   follow,
   history,
+  publicWriteups,
   listCreate,
   makeEngine,
   personSeen,
@@ -47,11 +49,12 @@ async function signedIn(
       extra: token === 'orphan' ? {} : { account, owner: tvOwner },
     }
   }
+  const cursorKey = randomBytes(32)
   const ask = (path: string, init: RequestInit = {}) =>
     personalRequest(
       new Request(tvOrigin + '/api/pessoal/' + path, init),
       path.split('?')[0]!,
-      { verify, engine, reads },
+      { verify, engine, reads, cursorKey },
     )
   const bearer = (token: string) => ({
     headers: { authorization: 'Bearer ' + token },
@@ -303,7 +306,6 @@ test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see the
   if (mine.exitCode !== 0) throw new Error('no feed')
   const page = await read('feed')
   expect(page.items).toHaveLength(mine.output.items.length)
-  expect(page.next).toBe(mine.output.next)
   const watch = page.items.find((item) => item['kind'] === 'watch')
   expect(watch).toMatchObject({
     person: { handle: ana.owner, name: 'Ana' },
@@ -338,4 +340,87 @@ test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see the
   expect(
     (await read('resenhas')).items.some((item) => item['film'] === 'tt9000101'),
   ).toBe(false)
+})
+
+/** The films of the fixture after Ana's first, each a public watch of hers with a Resenha: a Feed and a Resenhas
+ * page and one more. */
+const MORE_FILMS = [
+  'tt9000102', 'tt9000103', 'tt9000104', 'tt9000105', 'tt9000106',
+  'tt9000201', 'tt9000202', 'tt9000203', 'tt9000301', 'tt9000302',
+  'tt9000303', 'tt9000401', 'tt9000402', 'tt9000403', 'tt9000501',
+  'tt9000502', 'tt9000503', 'tt9000601', 'tt9000602', 'tt9000701',
+]
+
+test('Entrada pessoal: the next page of Amigos comes from a cursor that carries no Fato id nor Lista id (#2111)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const carla = await engine.run(
+    signIn({ sub: 'carla', email: 'carla@example.org', name: 'Carla' }),
+  )
+  if (carla.exitCode !== 0 || carla.output?.kind !== 'account')
+    throw new Error('no account')
+  const asCarla = {
+    account: carla.output.account,
+    owner: carla.output.login.person,
+  }
+  const followed = await engine.run(follow({ handle: asCarla.owner }), {
+    owner: 'bruno',
+    account,
+  })
+  if (followed.exitCode !== 0) throw new Error('no follow')
+  // Each Conta writes at most 20 at once (`config/limits.toml`): half each.
+  for (const [index, film] of MORE_FILMS.entries()) {
+    const seen = await engine.run(
+      personSeen({
+        person: index % 2 ? asCarla.owner : ana.owner,
+        film,
+        source: 'página do filme',
+        watched: `2026-10-${String(index + 1).padStart(2, '0')}`,
+        text: 'Mais um.',
+      }),
+      index % 2 ? asCarla : ana,
+    )
+    if (seen.exitCode !== 0) throw new Error('no watch')
+  }
+  const as = { owner: 'bruno', account }
+  const read = async (path: string) => {
+    const response = await ask(path, bearer('phone'))
+    expect(response.status).toBe(200)
+    return (await response.json()) as Page
+  }
+  const pages = [
+    {
+      path: 'feed',
+      engine: await engine.run(feed({ viewer: 'bruno' }), as),
+      films: (item: Record<string, unknown>) =>
+        (item['watch'] as { film: string }).film,
+    },
+    {
+      path: 'resenhas',
+      engine: await engine.run(publicWriteups({ viewer: 'bruno' }), as),
+      films: (item: Record<string, unknown>) => item['film'] as string,
+    },
+  ]
+  for (const { path, engine: raw, films } of pages) {
+    if (raw.exitCode !== 0 || raw.output.next === null)
+      throw new Error('one page')
+    const first = await read(path)
+    expect(first.next).toEqual(expect.any(String))
+    const next = first.next ?? ''
+    // The engine's key ends with the Fato id (or the Lista id).
+    expect(next).not.toContain(raw.output.next.split(' ').at(-1))
+    const second = await read(`${path}?antes=${encodeURIComponent(next)}`)
+    expect([...first.items, ...second.items].map(films)).toEqual(
+      expect.arrayContaining(['tt9000101', ...MORE_FILMS]),
+    )
+    expect(second.items).toHaveLength(1)
+    expect(
+      (
+        await ask(
+          `${path}?antes=${encodeURIComponent(raw.output.next)}`,
+          bearer('phone'),
+        )
+      ).status,
+    ).toBe(400)
+  }
 })
