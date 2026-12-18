@@ -183,3 +183,52 @@ function ActiveChips({
     </View>
   )
 }
+
+/** The top of Explorar (#2182), as on the web: Filmes · Séries, then the
+ * Destaques, each a choice that opens its query at once. The phone scrolls
+ * the Destaques sideways; the TV wraps them, so the D-pad reaches each. */
+export function ExploreTop({
+  chrome,
+  filters,
+  apply,
+  television,
+}: {
+  chrome: ExploreChrome
+  filters: Filters
+  apply: (next: Filters) => void
+  television: boolean
+}) {
+  const go = (next: GallerySearch) => apply(filtersOf(next, filters))
+  const choice = (item: ExploreChoice) => (
+    <Choice
+      key={item.key}
+      selected={item.on}
+      onPress={() => go(item.next)}
+      accessibilityLabel={item.label + (item.on ? ', ligado' : '')}
+    >
+      <Text className={item.on ? link : label}>
+        {item.on ? '✓ ' : ''}
+        {item.label}
+      </Text>
+    </Choice>
+  )
+  const shelves = chrome.shelves.map(choice)
+  return (
+    <View className="gap-2">
+      <View accessibilityLabel={EXPLORE_WORDS.kinds} className="flex-row gap-2">
+        {chrome.kinds.map(choice)}
+      </View>
+      {shelves.length > 0 && (
+        <View accessibilityLabel={EXPLORE_WORDS.shelves}>
+          {television ? (
+            <View className="flex-row flex-wrap gap-2">{shelves}</View>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View className="flex-row gap-2">{shelves}</View>
+            </ScrollView>
+          )}
+        </View>
+      )}
+    </View>
+  )
+}

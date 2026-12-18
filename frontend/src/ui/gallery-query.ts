@@ -453,10 +453,7 @@ export const GALLERY = {
   count: thousands,
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
-  films: 'Filmes',
-  /** The Séries de TV (#531): the switch, the count and the grid. */
-  kinds: 'Filmes ou séries',
-  shows: 'Séries',
+  /** The Séries de TV (#531): the count and the grid. */
   moreShows: 'Mais séries',
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
@@ -473,8 +470,6 @@ export const GALLERY = {
     n >= 1000
       ? `${thousands(n / 1000)} mil ou mais`
       : `${thousands(n)} ou mais`,
-  /** The editorial shelves (#658): a row of links, and their filters. */
-  shelves: 'Destaques',
   curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
