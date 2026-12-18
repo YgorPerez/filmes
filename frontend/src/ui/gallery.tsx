@@ -921,37 +921,16 @@ const needsFilterBand = (
   onSearch !== undefined &&
   filtersOn(search) > (search.visto === undefined ? 0 : 1)
 
-/** Explorar's row: Mais filtros and the quick chips. */
-function QuickBar({
-  options,
-  search,
-  hrefOf,
-  sort,
-  marks,
-  onOpen,
-  go,
-}: GalleryFilterBarProps & {
-  marks: boolean
-  onOpen: () => void
-  go: (next: GallerySearch) => void
-}) {
-  return (
-    <QuickRow>
-      <MoreFilters on={moreOn(search)} onOpen={onOpen} />
-      <GalleryQuickFilters
-        sort={sort}
-        options={options}
-        search={search}
-        go={go}
-        hrefOf={hrefOf}
-        marks={marks}
-      />
-    </QuickRow>
-  )
-}
+/** Explorar's sheet: what the quick chips do not hold, centered. */
+const QUICK_SHEET = {
+  title: GALLERY.moreFilters,
+  size: 'center',
+  upTo: (draft: GallerySearch) =>
+    Object.keys(galleryListState(draft).services ?? {}).length > 0,
+} as const
 
 function GalleryFilterBar(props: GalleryFilterBarProps): ReactNode {
-  const { options, search, onSearch, noun } = props
+  const { options, search, onSearch, noun, hrefOf, sort } = props
   const { flags, groupsOf, namedOf, learn, count } = useGalleryFilters(props)
   const { quick, marks } = flags
   const live = useHydrated()
@@ -971,20 +950,21 @@ function GalleryFilterBar(props: GalleryFilterBarProps): ReactNode {
       opener={
         quick
           ? (open) => (
-              <QuickBar {...props} marks={marks} onOpen={open} go={onSearch} />
+              <QuickRow>
+                <MoreFilters on={moreOn(search)} onOpen={open} />
+                <GalleryQuickFilters
+                  sort={sort}
+                  options={options}
+                  search={search}
+                  go={onSearch}
+                  hrefOf={hrefOf}
+                  marks={marks}
+                />
+              </QuickRow>
             )
           : undefined
       }
-      sheet={
-        quick
-          ? {
-              title: GALLERY.moreFilters,
-              size: 'center',
-              upTo: (draft) =>
-                Object.keys(galleryListState(draft).services ?? {}).length > 0,
-            }
-          : undefined
-      }
+      sheet={quick ? QUICK_SHEET : undefined}
       listOf={galleryListState}
       withList={withListState}
       count={count}

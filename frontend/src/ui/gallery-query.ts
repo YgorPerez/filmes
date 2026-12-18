@@ -1,8 +1,4 @@
-import {
-  LIST_FILTERS,
-  offered,
-  SORT_LABELS,
-} from '@filmes/finder/filter-options'
+import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { ratingText } from './ds/nota'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
@@ -449,6 +445,7 @@ const LOOKED_IN = {
 } as const
 
 export const GALLERY = {
+  ...EXPLORE_WORDS,
   title: 'Galeria',
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
   /** Under Séries (#1043). */
@@ -464,22 +461,13 @@ export const GALLERY = {
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
   filters: 'Filtros',
-  /** Explorar's sheet of what the quick chips do not hold (#1478). */
-  moreFilters: 'Mais filtros',
   apply: 'Aplicar filtros',
   clear: 'Tirar os filtros',
-  /** A filter off, the same word as in Pedir filme (#1556). */
-  any: 'Qualquer',
-  genre: 'Gênero',
   mood: 'Clima',
-  decade: 'Década',
   decadeOf: LIST_FILTERS.decadeOf,
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
-  /** The quick bar's chip (#1478). */
-  quickRating: 'Nota mínima',
-  ratingOf: EXPLORE_WORDS.ratingOf,
   votes: 'Votos no IMDb',
   votesOf: (n: number) =>
     n >= 1000
@@ -490,36 +478,20 @@ export const GALLERY = {
   curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
-  topRated: EXPLORE_WORDS.topRated,
   /** "Classificação até" (#1102): the ClassInd badge, the films with no
    * rating out. */
   ageRating: 'Classificação até',
   ageRatingHint: 'Filme sem classificação fica de fora.',
   ageRatingOf: (rating: string | number) =>
     rating === 'L' ? 'Livre' : `${rating} anos`,
-  /** The chips of the filters that are not a list (#1102). */
-  chips: EXPLORE_WORDS.chips,
   seen: 'Já vi?',
-  seenAny: 'Tanto faz',
-  /** Gênero's and Década's quick menus, first: the group off (#1556). */
-  listAny: 'Tanto faz',
-  seenYes: 'Já vi',
-  seenNo: 'Não vi',
   /** The chip of the Já vi? filter (#1977), the rating mode's default too. */
   seenChipYes: 'Já vi? Sim',
   seenChipNo: 'Já vi? Não',
-  /** The removable chip of "Já vi?" (#1977): Dar notas starts at "Não". */
-  seenChip: EXPLORE_WORDS.seenChip,
-  watchlist: 'Na minha lista',
-  filmList: 'Lista de filmes',
-  /** The streaming services (#559): only the films one offers in Brazil
-   * by subscription, free or with ads. */
-  services: 'Onde assistir',
   /** The sheet's line under the services (#1177): why the button says
    * "até", in the visitor's words, not the sheet's own labels (#1239). */
   servicesHint:
     'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
-  justWatch: 'dados: JustWatch',
   /** The row of logos over the grid (#1177): a tap turns the service's
    * filter on, another takes it out. */
   serviceRow: 'Onde assistir',
@@ -547,10 +519,6 @@ export const GALLERY = {
   lookMore: 'Procurar mais',
   emptySoFar: 'Nenhum filme nesses serviços até aqui',
   emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
-  sort: 'Ordem',
-  /** The button in the filter row (#1543): the order on, which opens the
-   * choice. */
-  sortBy: EXPLORE_WORDS.sortBy,
   ratingOrder: 'Da maior para a menor nota do IMDb.',
   /** #1702: the order is the safe score, the prediction less its doubt;
    * #1703: over every film she has not rated, the ones with none last. */
@@ -576,7 +544,6 @@ export const GALLERY = {
     explore: 'Explorar',
     rate: 'Dar notas',
   },
-  sorts: SORT_LABELS,
   imdb: (rating: string) => `${rating} IMDb`,
   poster: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,

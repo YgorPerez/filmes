@@ -269,18 +269,26 @@ export function chipLabel(
   topRated: number,
 ): string {
   const { chips } = EXPLORE_WORDS
-  const labels: Record<OtherFilter, () => string> = {
-    nota: () => chips.nota(search.nota ?? 0),
-    votos: () => chips.votos(search.votos ?? 0),
-    classificacao: () => chips.classificacao(search.classificacao ?? 'L'),
-    oferta: () => chips.oferta(offersOf(search)),
-    ano: () => chips.ano[search.ano ?? 'este'],
-    visto: () => EXPLORE_WORDS.seenChip(search.visto === 'sim'),
-    lista_id: () => EXPLORE_WORDS.filmList,
-    lista: () => EXPLORE_WORDS.watchlist,
-    maior_nota: () => EXPLORE_WORDS.topRated(topRated),
+  switch (key) {
+    case 'nota':
+      return chips.nota(search.nota ?? 0)
+    case 'votos':
+      return chips.votos(search.votos ?? 0)
+    case 'classificacao':
+      return chips.classificacao(search.classificacao ?? 'L')
+    case 'oferta':
+      return chips.oferta(offersOf(search))
+    case 'ano':
+      return chips.ano[search.ano ?? 'este']
+    case 'visto':
+      return EXPLORE_WORDS.seenChip(search.visto === 'sim')
+    case 'lista_id':
+      return EXPLORE_WORDS.filmList
+    case 'lista':
+      return EXPLORE_WORDS.watchlist
+    case 'maior_nota':
+      return EXPLORE_WORDS.topRated(topRated)
   }
-  return labels[key]()
 }
 
 /** Every filter on that is no list's value, each a chip with the query
