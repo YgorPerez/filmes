@@ -12,6 +12,8 @@ import type {
   SessionEditRefusal,
 } from '#/content/session-request'
 
+import { missingVotes, type Missing } from '@filmes/finder/session-view'
+
 // The Cartaz's words (#111).
 
 const plural = (n: number, one: string, many: string) =>
@@ -1240,22 +1242,8 @@ export const ANNOTATION = (words: string) => `anotação: “${words}”`
 
 // Hoje é este (#398): the words of tonight's film on the Cartaz and on the Link da Sessão.
 
-/** Who still owes her Votos: the Dono who looks (`you`) and the others by name. */
-export type Missing = {
-  readonly you: boolean
-  readonly others: readonly string[]
-}
-
-/** "Falta o seu Voto e os de Iara e Teo.", "Falta o Voto de Iara.", "Faltam os Votos de Iara e Teo." (#966). */
-const missingVotes = ({ you, others }: Missing) => {
-  if (you)
-    return others.length === 0
-      ? 'Falta o seu Voto.'
-      : `Falta o seu Voto e ${others.length === 1 ? 'o' : 'os'} de ${joinList(others)}.`
-  return others.length === 1
-    ? `Falta o Voto de ${joinList(others)}.`
-    : `Faltam os Votos de ${joinList(others)}.`
-}
+/** Who still owes her Votos, and how the page says it (#966): shared with the phone and the TV (#2156). */
+export type { Missing } from '@filmes/finder/session-view'
 
 export const TONIGHT = {
   /** The suggestion, still to confirm. */

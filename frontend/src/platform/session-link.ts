@@ -39,7 +39,7 @@ import {
   type SessionLinkSearch,
 } from '#/content/paths'
 import type { CardImage } from '#/ui/link-preview'
-import { openAuthDatabase } from './server-env'
+import { openAuthDatabase, serverEnv } from './server-env'
 
 // What the Link da Sessão's film sheet toggles of the Lista da Casa (#502): the Session's Casa and its films, when
 // the Presente is in it. Apart from `household-list.ts`, whose posts reach the login, so the Session link reads it
@@ -459,6 +459,16 @@ export async function joinCodeFor(
 ): Promise<string | null> {
   const result = await engine.run(sessionJoinCode(session))
   return result.exitCode === 0 ? result.output : null
+}
+
+/** The Link da Sessão and its Código, which a TV shows as a QR (#2156);
+ * null when either is missing. */
+export async function sessionInvite(engine: Engine, session: string) {
+  const { APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv()
+  const url = signedSessionLink(session, AUTH_DATABASE_PATH, APP_ORIGIN)
+  if (!url) return null
+  const code = await joinCodeFor(session, engine)
+  return code ? { url, code } : null
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)

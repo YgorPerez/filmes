@@ -1,3 +1,7 @@
+import {
+  missingOf,
+  type SessionView as SessionViewModel,
+} from '@filmes/finder/session-view'
 import { AppLink } from './ds/button'
 import {
   lazy,
@@ -1928,6 +1932,8 @@ type TonightProps = {
   tonight: NonNullable<NonNullable<CartazPage['billboard']>['tonight']>
   suggest: boolean
   surprise: Surprise | null
+  /** The Sessão's view model (#2156), when the page has it. */
+  view?: SessionViewModel
   post: {
     onSubmit: ReturnType<typeof useMutationSubmit>['onSubmit']
     busy: string | null
@@ -1935,14 +1941,22 @@ type TonightProps = {
 }
 
 /** Who still owes Votos (the Dono who looks apart, #966), whether a Dono is among the Presentes, and her Confirmar. */
-function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
+function tonightOf(props: TonightProps) {
+  const { id, billboard, tonight, suggest, post } = props
   const attends = billboard.attendees.some((person) => person.owner)
   const waits = new Set(tonight.waiting)
-  const missing = billboard.attendees.filter((person) => waits.has(person.slug))
-  const waiting = {
-    you: missing.some((person) => person.owner),
-    others: missing.filter((p) => !p.owner).map((person) => person.name),
-  }
+  // The Sessão's view model says who voted (#2156), as the phone and the TV read it.
+  const members =
+    props.view?.members ??
+    billboard.attendees.map((p) => ({
+      person: p.slug,
+      name: p.name,
+      voted: !waits.has(p.slug),
+    }))
+  const viewer =
+    billboard.attendees.find((person) => person.owner)?.slug ?? null
+  const missing = members.filter((member) => !member.voted)
+  const waiting = missingOf(members, viewer)
   const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
   const shown =
     tonight.confirmed || missing.length === 0 || (attends && suggest)
@@ -2103,7 +2117,7 @@ function replyVersion(
 }
 
 function availableTonight(
-  { session, billboard }: CartazPage,
+  { session, billboard, view }: CartazPage,
   suggest: boolean,
   surprise: Surprise | null,
   post: TonightProps['post'],
@@ -2112,6 +2126,7 @@ function availableTonight(
   return {
     id: session.id,
     billboard,
+    ...(view && { view }),
     tonight: billboard.tonight,
     suggest,
     surprise,
