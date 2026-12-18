@@ -8,6 +8,11 @@ export const SETTINGS = {
     title: 'Perfil',
     lead: 'Avatar, áudio, legendas, próximo episódio e PIN deste perfil.',
   },
+  /** Only a phone signs in as a person (#2102). */
+  account: {
+    title: 'Sua Conta',
+    lead: 'Seu Perfil, Listas, Histórico, Amigos e Estatísticas.',
+  },
   device: {
     title: 'Conta e aparelho',
     lead: 'Nome e qualidade deste aparelho, downloads, Casa e debrid.',
