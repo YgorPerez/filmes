@@ -46,11 +46,37 @@ export type PersonalStats = {
   rankings: {
     genres: PersonalRank[]
     countries: PersonalRank[]
+    languages: PersonalRank[]
     directors: PersonalRank[]
     cast: PersonalRank[]
+    /** Her films' tags: the site's "Temas". */
+    themes: PersonalRank[]
+    /** The Climas. */
+    moods: PersonalRank[]
   }
   shows: { shows: number; episodes: number; minutes: number; finished: number }
+  /** The site's Progresso, in short. */
+  progress: {
+    lists: PersonalProgressGroup
+    awards: PersonalProgressGroup
+    series: PersonalProgressGroup
+    filmLists: PersonalProgressGroup
+    /** Null when no film was ever on her watchlist. */
+    watchlist: { current: number; listed: number; seen: number } | null
+  }
 }
+
+/** A row of the Progresso: a list and how many of its films she saw. */
+export type PersonalProgressRow = {
+  label: string
+  seen: number
+  total: number
+  /** What follows "n de N": "completa", "falta X", "de Ana". */
+  note: string | null
+}
+
+/** A group of the Progresso: its first rows with a film seen, and how many more the site shows. */
+export type PersonalProgressGroup = { rows: PersonalProgressRow[]; more: number }
 
 /** The answer of the stats read, or the throw of a broken one. */
 export function statsOf(value: unknown): PersonalStats {
@@ -61,7 +87,8 @@ export function statsOf(value: unknown): PersonalStats {
     typeof stats.totals?.films !== 'number' ||
     !Array.isArray(stats.calendar?.bars) ||
     !stats.rankings ||
-    !stats.shows
+    !stats.shows ||
+    !stats.progress
   )
     throw new Error('Invalid stats response')
   return stats
@@ -168,6 +195,65 @@ export function showsLine({ shows }: Pick<PersonalStats, 'shows'>) {
 export const RANKINGS = [
   { key: 'genres', title: 'Gêneros' },
   { key: 'countries', title: 'Países' },
+  { key: 'languages', title: 'Idiomas' },
   { key: 'directors', title: 'Diretores' },
   { key: 'cast', title: 'Elenco' },
+  { key: 'themes', title: 'Temas' },
+  { key: 'moods', title: 'Climas' },
 ] as const
+
+/** The Progresso's words, the site's (`STATS.progress` in the frontend's film-declared.ts): the server names the rows
+ * with them, the phone the groups. */
+export const PROGRESS = {
+  /** A curated list's label is a line of the film ("na Criterion Collection"); here it names the list. */
+  listName: (label: string) => {
+    const name = label.replace(/^n[ao]s? /, '')
+    return name.charAt(0).toUpperCase() + name.slice(1)
+  },
+  topRated: (n: number) => `As ${count(n)} maiores notas do IMDb`,
+  complete: 'completa',
+  missing: (title: string, year: number | null) =>
+    `falta ${title}${year === null ? '' : ` (${year})`}`,
+  /** A followed Pessoa's Lista. */
+  by: (name: string) => `de ${name}`,
+  groups: [
+    { key: 'lists', title: 'Listas' },
+    { key: 'awards', title: 'Ganhadores' },
+    { key: 'series', title: 'Séries de filmes' },
+    { key: 'filmLists', title: 'Listas no Finder' },
+  ],
+} as const
+
+/** "Saga Y · 2 de 3 · falta Z (1999)". */
+export const progressRow = (row: PersonalProgressRow) =>
+  [row.label, `${count(row.seen)} de ${count(row.total)}`, row.note]
+    .filter(Boolean)
+    .join(' · ')
+
+const filmsText = (n: number) => plural(n, 'filme', 'filmes')
+
+/** The Progresso's groups with a film seen, then the watchlist, each with its lines. */
+export function progressGroups({
+  progress,
+  year,
+}: Pick<PersonalStats, 'progress' | 'year'>) {
+  const groups = PROGRESS.groups.flatMap(({ key, title }) => {
+    const { rows, more } = progress[key]
+    if (rows.length === 0) return []
+    const lines = rows.map(progressRow)
+    if (more > 0) lines.push(`E mais ${count(more)} no site.`)
+    return [{ title, lines }]
+  })
+  const { watchlist } = progress
+  if (watchlist === null) return groups
+  const seen = `${count(watchlist.seen)} ${watchlist.seen === 1 ? 'foi visto' : 'foram vistos'}`
+  return [
+    ...groups,
+    {
+      title: 'Watchlist',
+      lines: [
+        `${filmsText(watchlist.current)} na lista agora. Dos ${filmsText(watchlist.listed)} que já estiveram nela, ${seen}${year === null ? '' : ` em ${year}`}.`,
+      ],
+    },
+  ]
+}

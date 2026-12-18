@@ -173,6 +173,24 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   expect(all.calendar.bars.reduce((sum, bar) => sum + bar.viewings, 0)).toBe(
     mine.output.calendar.months.reduce((sum, m) => sum + m.viewings, 0),
   )
+  // Idiomas, Temas, Climas and the Progresso, as the site has them (#2180).
+  expect(all.rankings.languages.map((item) => item.label)).toEqual(
+    mine.output.languages.mostWatched.slice(0, 5).map((item) => item.label),
+  )
+  expect(all.rankings.themes.map((item) => item.label)).toEqual(
+    mine.output.themes.tags.mostWatched.slice(0, 5).map((item) => item.label),
+  )
+  expect(all.rankings.moods).toHaveLength(
+    Math.min(5, mine.output.themes.moods.mostWatched.length),
+  )
+  const { progress } = mine.output
+  const seenLists = progress.lists.filter((list) => list.seen > 0)
+  expect(all.progress.lists.rows.length + all.progress.lists.more).toBe(
+    seenLists.length + (progress.topRated.seen > 0 ? 1 : 0),
+  )
+  expect(all.progress.watchlist?.listed ?? 0).toBe(
+    progress.watchlist?.listed ?? 0,
+  )
 
   const year = all.years.at(-1) ?? 2026
   const inYear = (await (

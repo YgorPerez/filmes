@@ -3,7 +3,13 @@
 // the phone shows (`PersonalStats`). The web's page keeps the rest.
 
 import { personStats, type Engine, type PersonStats } from '@filmes/engine'
-import type { PersonalRank, PersonalStats } from '@filmes/finder/personal-stats'
+import {
+  PROGRESS,
+  type PersonalProgressGroup,
+  type PersonalProgressRow,
+  type PersonalRank,
+  type PersonalStats,
+} from '@filmes/finder/personal-stats'
 
 /** How many items of each ranking the phone shows. */
 const TOP = 5
@@ -47,6 +53,89 @@ function calendarOf(
   }
 }
 
+/** A group's rows with a film seen: the first five, and how many more. */
+function groupOf(rows: PersonalProgressRow[]): PersonalProgressGroup {
+  const seen = rows.filter((row) => row.seen > 0)
+  return { rows: seen.slice(0, TOP), more: Math.max(0, seen.length - TOP) }
+}
+
+type Progress = PersonStats['progress']
+
+/** The curated lists, then the IMDb's top rated, as the site's "Listas". */
+const listRows = ({ lists, topRated }: Progress): PersonalProgressRow[] => [
+  ...lists.map(({ label, seen, total }) => ({
+    label: PROGRESS.listName(label),
+    seen,
+    total,
+    note: null,
+  })),
+  ...(topRated.total > 0
+    ? [
+        {
+          label: PROGRESS.topRated(topRated.total),
+          seen: topRated.seen,
+          total: topRated.total,
+          note: null,
+        },
+      ]
+    : []),
+]
+
+const sentence = (label: string) =>
+  label.charAt(0).toUpperCase() + label.slice(1)
+
+/** The Séries de filmes complete, then those missing one film. */
+const seriesRows = ({ series }: Progress): PersonalProgressRow[] => [
+  ...series.complete.map(({ label, seen, total }) => ({
+    label: sentence(label),
+    seen,
+    total,
+    note: PROGRESS.complete,
+  })),
+  ...series.almostComplete.map(({ label, seen, total, missing }) => ({
+    label: sentence(label),
+    seen,
+    total,
+    note: PROGRESS.missing(missing.title, missing.year),
+  })),
+]
+
+/** The site's Progresso, in short (#2180): her Listas name no owner, a followed one's names hers. */
+function progressOf(
+  progress: Progress,
+  person: string,
+): PersonalStats['progress'] {
+  const { watchlist } = progress
+  return {
+    lists: groupOf(listRows(progress)),
+    awards: groupOf(
+      progress.awards.map(({ label, seen, total }) => ({
+        label,
+        seen,
+        total,
+        note: null,
+      })),
+    ),
+    series: groupOf(seriesRows(progress)),
+    filmLists: groupOf(
+      progress.filmLists.map((list) => ({
+        label: list.title,
+        seen: list.seen,
+        total: list.total,
+        note: list.owner === person ? null : PROGRESS.by(list.ownerName),
+      })),
+    ),
+    watchlist:
+      watchlist.listed > 0
+        ? {
+            current: watchlist.current,
+            listed: watchlist.listed,
+            seen: watchlist.seen,
+          }
+        : null,
+  }
+}
+
 /** The phone's part of her stats. */
 function personalStatsOf(
   stats: PersonStats,
@@ -71,8 +160,11 @@ function personalStatsOf(
     rankings: {
       genres: ranks(stats.genres.mostWatched),
       countries: ranks(stats.countries.mostWatched),
+      languages: ranks(stats.languages.mostWatched),
       directors: ranks(stats.crew.directors.mostWatched),
       cast: ranks(stats.crew.cast.mostWatched),
+      themes: ranks(stats.themes.tags.mostWatched),
+      moods: ranks(stats.themes.moods.mostWatched),
     },
     shows: {
       shows: stats.shows.shows,
@@ -80,6 +172,7 @@ function personalStatsOf(
       minutes: stats.shows.minutes,
       finished: stats.shows.finished.length,
     },
+    progress: progressOf(stats.progress, stats.person),
   }
 }
 
