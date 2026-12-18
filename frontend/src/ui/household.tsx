@@ -2385,13 +2385,13 @@ function TvPairingForm({
             />
           </label>
           <HouseholdPicker households={households} />
-          {/* Unchecked: the Dono confirms the receiver herself (ADR 0014). */}
           {!phone && (
             <label className="flex min-h-touch cursor-pointer items-center gap-md">
               <input
                 type="checkbox"
                 name="receptor"
                 value="sim"
+                defaultChecked
                 className="size-6 shrink-0 accent-ink"
               />
               É uma Android TV ou Fire TV Stick e pode receber comandos após
