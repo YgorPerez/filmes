@@ -113,6 +113,7 @@ export async function sessionView(
   viewer: SessionViewer,
 ): Promise<SessionView> {
   const { billboard, waiting, date, invite, canConfirm } = source
+  const waitingSet = new Set(waiting)
   const cards = await cardsOf(engine, billboard, viewer)
   const tonight = tonightOf(billboard, cards)
   const allYes = billboard.tonight?.allYes ?? []
@@ -126,7 +127,7 @@ export async function sessionView(
       name: p.name,
       initial: p.initial,
       color: p.color,
-      voted: !waiting.includes(p.slug),
+      voted: !waitingSet.has(p.slug),
     })),
     request: requestLabel(billboard),
     ...(billboard.shortfall && { shortfall: billboard.shortfall }),
