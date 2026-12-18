@@ -43,8 +43,9 @@ import {
   TextInput,
   Text,
   View,
-  useWindowDimensions,
 } from 'react-native'
+import { catalogLayout } from './viewport'
+import { useViewport, ViewportRoot } from './viewport-root'
 import { Library, DownloadOptions, EpisodeDownload } from './downloads'
 import {
   Choice,
@@ -284,7 +285,7 @@ function PhoneRemote({
       </Choice>
     )
   }
-  const { height } = useWindowDimensions()
+  const { height } = useViewport()
   const inactive = !frame || frame.type === 'closed'
   return (
     <View
@@ -687,11 +688,10 @@ function Finder() {
     }
     previous.current = page
   }, [page])
-  const { width } = useWindowDimensions()
-  const gutter = Platform.isTV ? 48 : 20
-  const columns = Platform.isTV ? 5 : width > 600 ? 4 : 2
-  const cardWidth = Math.floor(
-    (width - 2 * gutter - (columns - 1) * 12) / columns,
+  const { width } = useViewport()
+  const { gutter, cardWidth, posterWidth, narrowPadding } = catalogLayout(
+    width,
+    Platform.isTV,
   )
   useEffect(() => {
     device.updates(false)
@@ -1391,10 +1391,7 @@ function Finder() {
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 <View
                   style={{
-                    width: Math.min(
-                      220,
-                      width * (device.television ? 0.24 : 0.28),
-                    ),
+                    width: posterWidth,
                   }}
                 >
                   <TitleCard
@@ -1793,15 +1790,9 @@ function Finder() {
           contentContainerStyle={{
             paddingHorizontal:
               compact || page === 'filters'
-                ? Math.max(
-                    gutter,
-                    (width - (device.television ? 680 : 560)) / 2,
-                  )
+                ? narrowPadding(device.television ? 680 : 560)
                 : page === 'film'
-                  ? Math.max(
-                      gutter,
-                      (width - (device.television ? 940 : 680)) / 2,
-                    )
+                  ? narrowPadding(device.television ? 940 : 680)
                   : gutter,
             flexGrow: 1,
             justifyContent:
@@ -1907,7 +1898,11 @@ function playbackDetails({
   }
 }
 
-AppRegistry.registerComponent('Finder', () => Finder)
+AppRegistry.registerComponent('Finder', () => () => (
+  <ViewportRoot>
+    <Finder />
+  </ViewportRoot>
+))
 
 function useFilterLabel(
   person: string,
