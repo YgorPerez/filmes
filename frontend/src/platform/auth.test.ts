@@ -44,6 +44,7 @@ import {
   OAuthServer,
 } from './owners'
 import { connections, disconnect } from './connections'
+import { hasConnector } from './sessions'
 import {
   openAuthDatabase,
   tokenHash,
@@ -2313,6 +2314,23 @@ describe('oauth-server', () => {
       expect(connections(server.oauth, BRUNO).map((c) => c.kind)).toEqual([
         'connector',
       ])
+    })
+
+    it('a grant whose refresh token expired is no longer listed', async () => {
+      const server = new Server()
+      await brunoPhone(server)
+      expect(connections(server.oauth, BRUNO)).toHaveLength(1)
+      server.clock += 91 * 24 * 60 * 60_000
+      expect(connections(server.oauth, BRUNO)).toEqual([])
+    })
+
+    it("only an mcp grant completes the guide's Claude connector step", async () => {
+      const server = new Server()
+      await brunoPhone(server)
+      const connected = () => server.sql((db) => hasConnector(db, BRUNO.email))
+      expect(connected()).toBe(false)
+      await server.tokens()
+      expect(connected()).toBe(true)
     })
 
     it('refuses without a login, from another site, without an id and on a grant not hers', async () => {

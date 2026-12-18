@@ -1516,19 +1516,21 @@ export class OAuthServer {
     )
   }
 
-  /** Her grants (#2112): each phone and connector that holds tokens of her
-   * Conta, with the client's name, the scope, when it was made and when it
-   * was last used, the last used first. */
+  /** Her grants (#2112): each phone and connector that holds a live token
+   * of her Conta, with the client's name, the scope, when it was made and
+   * when it was last used, the last used first. A grant whose tokens all
+   * expired connects nothing and is not listed. */
   grantsOf(holder: GrantHolder): GrantRow[] {
     return this.db((db) =>
       db
         .prepare(
           `SELECT g.grant_id, c.name, g.scope, g.created_at, g.used_at
             FROM oauth_grants g JOIN oauth_clients c USING (client_id)
-            WHERE ${OF_HOLDER}
+            WHERE ${OF_HOLDER} AND EXISTS (SELECT 1 FROM oauth_tokens t
+              WHERE t.grant_id = g.grant_id AND t.expires_at > ?)
             ORDER BY coalesce(g.used_at, g.created_at) DESC, g.grant_id`,
         )
-        .all(holder.account, holder.email),
+        .all(holder.account, holder.email, this.options.now()),
     ).map((row) => ({
       id: String(row.grant_id),
       client: String(row.name),
