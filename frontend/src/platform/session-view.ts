@@ -100,7 +100,7 @@ function tonightOf(
 
 /** A short hash of what the view says: a device that has it gets
  * `{same: true}` instead of the view again. */
-export const revisionOf = (view: Omit<SessionView, 'revision'>) =>
+const revisionOf = (view: Omit<SessionView, 'revision'>) =>
   createHash('sha256')
     .update(JSON.stringify(view))
     .digest('base64url')
