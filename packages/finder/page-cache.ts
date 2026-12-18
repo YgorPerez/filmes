@@ -87,12 +87,16 @@ export function savedPages(
     }
   }
 
-  async function refused(key: string) {
-    const personal = key.startsWith('conta:')
-    const prefix = personal ? 'conta:' : ''
+  /** Forgets the kept pages under `prefix`, here and in the store. */
+  async function forget(prefix: string) {
     for (const kept of fetched.keys())
       if (kept.startsWith(prefix)) fetched.delete(kept)
     await store.clear(prefix).catch(() => undefined)
+  }
+
+  async function refused(key: string) {
+    const personal = key.startsWith('conta:')
+    await forget(personal ? 'conta:' : '')
     emit({ kind: 'refused', personal })
   }
 
@@ -120,6 +124,12 @@ export function savedPages(
 
   return {
     async request(this: void, action: string, body?: Record<string, unknown>) {
+      // What she does with her Conta (#2155) changes what its pages show.
+      if (action === 'conta' && body?.op === 'agir') {
+        const done = await request(action, body)
+        await forget('conta:')
+        return done
+      }
       const key = pageKey(action, body)
       if (!key) return request(action, body)
       const recent = fetched.get(key)

@@ -176,6 +176,7 @@ import {
   type SessionRequestForm,
 } from '#/content/session-request'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { TV_SOCIAL } from './finder-tv-social'
 import { appTitle, appTitleAction, askedOf } from './app-title'
 import { withTitleCards } from './title-cards'
 import { deviceSessionRead, deviceSessions } from './device-sessions'
@@ -2510,6 +2511,7 @@ function syncDetails(body: Record<string, unknown>) {
 
 /** The POST operations of a paired TV, by the last segment of the path. */
 const PLAY: Readonly<Record<string, Play>> = {
+  ...TV_SOCIAL,
   resolver: resolvePlayback,
   legendas: (engine, token, body) => subtitlesPlayback(engine, token, body),
   transmitir: casting,

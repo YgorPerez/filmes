@@ -25,6 +25,7 @@ const TABS: Readonly<Record<string, Tab>> = {
   you: 'you',
   device: 'you',
   accounts: 'you',
+  social: 'you',
 }
 
 /** The tab a screen lights; none on a screen without the shell. */

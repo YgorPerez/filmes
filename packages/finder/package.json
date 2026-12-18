@@ -33,6 +33,7 @@
     "./subtitle-appearance": "./subtitle-appearance.ts",
     "./avatars": "./avatars.ts",
     "./personal": "./personal.ts",
+    "./social-views": "./social-views.ts",
     "./player-options": "./player-options.ts",
     "./personal-stats": "./personal-stats.ts",
     "./page-shape": "./page-shape.ts"

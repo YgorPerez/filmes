@@ -1,0 +1,382 @@
+// Você, Amigos and Listas of the phone (#2155, map #2146, ADR 0017): what `/api/pessoal/<read>` answers and what
+// `POST /api/pessoal/<action>` does. Each read is the site's own builder (`lists.ts`), returned as it built it; each
+// action is the engine operation the site's form runs, as her Conta. Who may see and do what stays the engine's
+// (`canSee`, the Bloqueio, the Oculto): what she may not see is the same 404 as what does not exist. Server only.
+
+import {
+  feedPage,
+  feedRun,
+  followListPage,
+  followState,
+  historyPage,
+  listsView,
+  moderationFromEngine,
+  profilePage,
+  profileSearch,
+  publicList,
+  reactionsOf,
+  runFollow,
+  runListCreate,
+  runListSave,
+  writeupsPage,
+} from './lists'
+import {
+  listClone,
+  listDelete,
+  type Engine,
+  type ErrorOutput,
+  type Outcome,
+  type PersonLogin as Owner,
+} from '@filmes/engine'
+import {
+  FLAG_REASON_LABELS,
+  type FeedView,
+  type FollowListView,
+  type HistoryView,
+  type ListView,
+  type ListsView,
+  type ProfileSearchView,
+  type ProfileView,
+  type ReactionsView,
+  type SocialAction,
+  type SocialActions,
+  type WriteupsView,
+} from '@filmes/finder/social-views'
+
+/** Who asks: her Conta and Pessoa, and the sealing of the Amigos cursors (`finder-personal.ts`). */
+export type SocialCaller = {
+  account: string
+  owner: Owner
+  /** The engine's key inside a sealed `antes` of `read`: undefined for none, null when it is not one she got. */
+  openCursor: (read: string, sealed: string | null) => string | null | undefined
+  sealCursor: (read: string, next: string | null) => string | null
+}
+
+const reply = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: { 'Cache-Control': 'private, no-store' },
+  })
+
+const invalid = () => reply({ error: 'invalid_request' }, 400)
+const missing = () => reply({ error: 'not_found' }, 404)
+const unavailable = () => reply({ error: 'unavailable' }, 503)
+
+/** What a builder gave: the view, the 404 of what she may not see, or the 503 of an engine that could not run. */
+const answer = <T>(view: T | 'unknown' | null) =>
+  view === 'unknown' ? missing() : view === null ? unavailable() : reply(view)
+
+const HANDLE = /^[\w.-]{1,64}$/
+const LIST_ID = /^[0-9a-f]{10}$/
+const TARGET = /^[a-z]+:[\w.:-]{1,200}$/
+/** The `next` of a history page (the day, the day it entered and the Fato's id), only compared by the engine. */
+const CURSOR_MAX = 300
+const QUERY_MAX = 64
+
+/** A query value of `shape`: undefined without one, null when it cannot be one. */
+const queryOf = (url: URL, name: string, shape: RegExp) => {
+  const value = url.searchParams.get(name)
+  if (value === null) return undefined
+  return shape.test(value) ? value : null
+}
+
+/** The Perfil a read is about: `de`, or hers. */
+const handleOf = (url: URL, caller: SocialCaller) => {
+  const of = queryOf(url, 'de', HANDLE)
+  return of === undefined ? caller.owner.person : of
+}
+
+async function readProfile(url: URL, engine: Engine, caller: SocialCaller) {
+  const handle = handleOf(url, caller)
+  if (handle === null) return invalid()
+  const me = caller.owner.person
+  // Only her own Perfil reads as a follower ("Como os outros me veem").
+  const as =
+    url.searchParams.get('como') === 'seguidor' && handle === me
+      ? ('follower' as const)
+      : ('self' as const)
+  const [page, follow] = await Promise.all([
+    profilePage(engine, handle, me, as),
+    followState(engine, handle, caller.owner),
+  ])
+  if (page === 'unknown' || page === null) return answer(page)
+  const view: ProfileView = { ...page, follow }
+  return reply(view)
+}
+
+async function readHistory(url: URL, engine: Engine, caller: SocialCaller) {
+  const handle = handleOf(url, caller)
+  const before = url.searchParams.get('antes')
+  if (
+    handle === null ||
+    (before !== null && (before === '' || before.length > CURSOR_MAX))
+  )
+    return invalid()
+  const page = await historyPage(
+    engine,
+    handle,
+    caller.owner.person,
+    before ?? undefined,
+  )
+  return answer<HistoryView>(page)
+}
+
+async function readLists(url: URL, engine: Engine, caller: SocialCaller) {
+  const handle = handleOf(url, caller)
+  if (handle === null) return invalid()
+  return answer<ListsView>(await listsView(engine, handle, caller.owner.person))
+}
+
+async function readList(url: URL, engine: Engine, caller: SocialCaller) {
+  const id = queryOf(url, 'id', LIST_ID)
+  const handle = handleOf(url, caller)
+  if (!id || handle === null) return invalid()
+  return answer<ListView>(
+    await publicList(engine, handle, id, caller.owner.person),
+  )
+}
+
+async function readFeed(url: URL, engine: Engine, caller: SocialCaller) {
+  const before = caller.openCursor('feed', url.searchParams.get('antes'))
+  if (before === null) return invalid()
+  const page = await feedPage(engine, caller.owner.person, before)
+  if (page === null) return unavailable()
+  const view: FeedView = {
+    ...page,
+    next: caller.sealCursor('feed', page.next),
+  }
+  return reply(view)
+}
+
+async function readWriteups(url: URL, engine: Engine, caller: SocialCaller) {
+  const cursor = caller.openCursor('resenhas', url.searchParams.get('antes'))
+  if (cursor === null) return invalid()
+  const page = await writeupsPage(engine, caller.owner.person, cursor)
+  if (page === null) return unavailable()
+  const view: WriteupsView = {
+    ...page,
+    next: caller.sealCursor('resenhas', page.next),
+  }
+  return reply(view)
+}
+
+const followReader =
+  (side: 'followers' | 'following') =>
+  async (url: URL, engine: Engine, caller: SocialCaller) => {
+    const handle = handleOf(url, caller)
+    const page = Number(url.searchParams.get('pag') ?? '1')
+    if (handle === null || !Number.isInteger(page) || page < 1 || page > 1000)
+      return invalid()
+    const read = await followListPage(
+      engine,
+      handle,
+      caller.owner.person,
+      side,
+      page,
+    )
+    if (read === 'unknown' || read === null) return answer(read)
+    const view: FollowListView = {
+      profile: { handle: read.profile.handle, name: read.profile.name },
+      list: read.list,
+    }
+    return reply(view)
+  }
+
+async function readPeople(url: URL, engine: Engine, caller: SocialCaller) {
+  const query = (url.searchParams.get('q') ?? '').trim()
+  if (query.length > QUERY_MAX) return invalid()
+  const view: ProfileSearchView = await profileSearch(
+    engine,
+    caller.owner.person,
+    query,
+  )
+  return reply(view)
+}
+
+async function readReactions(url: URL, engine: Engine, caller: SocialCaller) {
+  const target = queryOf(url, 'alvo', TARGET)
+  if (!target) return invalid()
+  const view: ReactionsView | null = await reactionsOf(
+    engine,
+    target,
+    caller.owner.person,
+  )
+  return view === null ? missing() : reply(view)
+}
+
+/** Each read of Você, Amigos and Listas. */
+export const SOCIAL_READERS = {
+  perfil: readProfile,
+  historico: readHistory,
+  listas: readLists,
+  lista: readList,
+  feed: readFeed,
+  resenhas: readWriteups,
+  seguidores: followReader('followers'),
+  seguindo: followReader('following'),
+  pessoas: readPeople,
+  reacoes: readReactions,
+} satisfies Record<
+  string,
+  (url: URL, engine: Engine, caller: SocialCaller) => Promise<Response>
+>
+
+// --- the actions -------------------------------------------------------------------------------------------------
+
+/** What the engine's refusal says to the phone: the code, with the status it means. */
+function refused({ output }: { output: ErrorOutput }) {
+  const { code, reason } = output.error
+  const status =
+    code === 'not_found'
+      ? 404
+      : code === 'invalid_usage' || code.startsWith('unknown_')
+        ? 400
+        : code === 'rate_limited' || code === 'quota_exceeded'
+          ? 429
+          : 503
+  return reply({ error: reason ?? code }, status)
+}
+
+/** An action's answer: done, with the id of the Lista it made, or the refusal. */
+const done = (outcome: Outcome<unknown>, id?: string) =>
+  outcome.exitCode === 0
+    ? reply({ ok: true, ...(id !== undefined && { id }) })
+    : refused(outcome)
+
+const isText = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.length <= max
+
+const isFlag = (value: unknown): value is keyof typeof FLAG_REASON_LABELS =>
+  typeof value === 'string' && Object.hasOwn(FLAG_REASON_LABELS, value)
+
+/** Each action's body, as the phone sends it, or null when it cannot be one. */
+const BODIES: {
+  [A in SocialAction]: (
+    body: Record<string, unknown>,
+  ) => SocialActions[A] | null
+} = {
+  seguir: ({ handle, on }) =>
+    isText(handle, 64) && HANDLE.test(handle) && typeof on === 'boolean'
+      ? { handle, on }
+      : null,
+  curtir: ({ target, on }) =>
+    isText(target, 220) && TARGET.test(target) && typeof on === 'boolean'
+      ? { target, on }
+      : null,
+  comentar: ({ target, text }) =>
+    isText(target, 220) && TARGET.test(target) && isText(text, 4000)
+      ? { target, text }
+      : null,
+  'comentario-apagar': ({ id }) => (isText(id, 200) && id ? { id } : null),
+  'lista-criar': ({ title }) => (isText(title, 400) ? { title } : null),
+  'lista-salvar': listBody,
+  'lista-excluir': ({ id }) =>
+    isText(id, 10) && LIST_ID.test(id) ? { id } : null,
+  'lista-copiar': ({ id }) =>
+    isText(id, 10) && LIST_ID.test(id) ? { id } : null,
+  denunciar: ({ target, reason, text }) =>
+    isText(target, 220) &&
+    TARGET.test(target) &&
+    isFlag(reason) &&
+    (text === undefined || isText(text, 2000))
+      ? { target, reason, ...(text && { text }) }
+      : null,
+  bloquear: ({ handle }) =>
+    isText(handle, 64) && HANDLE.test(handle) ? { handle } : null,
+}
+
+type ListBody = SocialActions['lista-salvar']
+
+/** The whole Lista she saves; the engine says what a title, a film or a size it refuses is. */
+function listBody(body: Record<string, unknown>): ListBody | null {
+  const head = listHead(body)
+  const items = head && listItems(body.items)
+  return head && items ? { ...head, items } : null
+}
+
+/** The Lista's own fields: its id, title, description, numbering and who sees it. */
+function listHead(
+  body: Record<string, unknown>,
+): Omit<ListBody, 'items'> | null {
+  const { id, title, description, ranked, visibility } = body
+  const named = isText(id, 10) && LIST_ID.test(id) && isText(title, 400)
+  const described = description === null || isText(description, 4000)
+  const seen = visibility === 'public' || visibility === 'private'
+  return named && described && seen && typeof ranked === 'boolean'
+    ? { id, title, description, ranked, visibility }
+    : null
+}
+
+/** Each film with her note, or null when one of them cannot be. */
+function listItems(items: unknown): ListBody['items'] | null {
+  if (!Array.isArray(items) || items.length > 1000) return null
+  const films: ListBody['items'] = []
+  for (const item of items) {
+    const { film, note } = (item ?? {}) as Record<string, unknown>
+    if (!isText(film, 20) || !(note === null || isText(note, 2000))) return null
+    films.push({ film, note })
+  }
+  return films
+}
+
+type Run<A extends SocialAction> = (
+  engine: Engine,
+  poster: Owner,
+  body: SocialActions[A],
+) => Promise<Response>
+
+const back = '/'
+
+/** Each action: the engine operation the site's form runs. */
+const RUNS: { [A in SocialAction]: Run<A> } = {
+  seguir: async (engine, poster, { handle, on }) =>
+    done(await runFollow(engine, poster, handle, on)),
+  curtir: async (engine, poster, { target, on }) =>
+    done(
+      await feedRun(
+        engine,
+        { kind: on ? 'heart' : 'unheart', target, back },
+        poster,
+      ),
+    ),
+  comentar: async (engine, poster, { target, text }) =>
+    done(
+      await feedRun(engine, { kind: 'comment', target, text, back }, poster),
+    ),
+  'comentario-apagar': async (engine, poster, { id }) =>
+    done(await feedRun(engine, { kind: 'remove', id, back }, poster)),
+  'lista-criar': async (engine, poster, { title }) => {
+    const made = await runListCreate(engine, poster, title)
+    return done(made, made.exitCode === 0 ? made.output.id : undefined)
+  },
+  'lista-salvar': async (engine, poster, list) =>
+    done(await runListSave(engine, poster, list)),
+  'lista-excluir': async (engine, poster, { id }) =>
+    done(await engine.run(listDelete({ id }), { owner: poster.person })),
+  'lista-copiar': async (engine, poster, { id }) => {
+    const copy = await engine.run(listClone({ id }), { owner: poster.person })
+    return done(copy, copy.exitCode === 0 ? copy.output.id : undefined)
+  },
+  denunciar: async (engine, _poster, { target, reason, text }) =>
+    done(await moderationFromEngine(engine).flag(target, reason, text)),
+  bloquear: async (engine, _poster, { handle }) =>
+    done(await moderationFromEngine(engine).block(handle)),
+}
+
+export const isSocialAction = (action: string): action is SocialAction =>
+  Object.hasOwn(RUNS, action)
+
+/** One action of the phone, with its JSON body. */
+export async function socialAction(
+  action: SocialAction,
+  request: Request,
+  engine: Engine,
+  poster: Owner,
+) {
+  const raw: unknown = await request.json().catch(() => null)
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
+    return invalid()
+  const body = BODIES[action](raw as Record<string, unknown>)
+  if (body === null) return invalid()
+  return (RUNS[action] as Run<typeof action>)(engine, poster, body as never)
+}
