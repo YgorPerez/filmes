@@ -65,3 +65,46 @@ export function readLastViewers(
     return undefined
   return { people: people as string[], chooser }
 }
+
+/** Whom the phone opens on at launch, with no picker (#2149): the last
+ * profile or group, whoever chose first; a Casa of one, that one. Nobody
+ * when no one is remembered, someone left the Casa or a profile has a PIN
+ * to type: then "Quem está assistindo?" asks. The TV always asks. */
+export function launchViewers<P extends { person: string; locked?: boolean }>(
+  profiles: readonly P[],
+  last?: LastViewers | null,
+): { viewers: P[]; chooser: P } | undefined {
+  const find = (id: string) => profiles.find((p) => p.person === id)
+  const people = last
+    ? [last.chooser, ...last.people.filter((id) => id !== last.chooser)]
+    : profiles.length === 1
+      ? [profiles[0].person]
+      : []
+  const viewers = people.map(find)
+  if (!viewers.length || viewers.some((p) => !p || p.locked)) return undefined
+  const present = viewers as P[]
+  return { viewers: present, chooser: present[0] }
+}
+
+/** How long a second Back at Início has to close the app. */
+export const EXIT_WINDOW_MS = 2000
+export const EXIT_HINT = 'Toque de novo para sair'
+
+/** Back at Início (#2149): the first press warns with `EXIT_HINT`, a
+ * second within `EXIT_WINDOW_MS` closes the app. */
+export function exitGuard() {
+  let warned: number | undefined
+  return {
+    press(now: number): 'warn' | 'exit' {
+      if (warned !== undefined && now - warned <= EXIT_WINDOW_MS) {
+        warned = undefined
+        return 'exit'
+      }
+      warned = now
+      return 'warn'
+    },
+    reset() {
+      warned = undefined
+    },
+  }
+}
