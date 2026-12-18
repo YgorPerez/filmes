@@ -76,7 +76,10 @@ export type PersonalProgressRow = {
 }
 
 /** A group of the Progresso: its first rows with a film seen, and how many more the site shows. */
-export type PersonalProgressGroup = { rows: PersonalProgressRow[]; more: number }
+export type PersonalProgressGroup = {
+  rows: PersonalProgressRow[]
+  more: number
+}
 
 /** The answer of the stats read, or the throw of a broken one. */
 export function statsOf(value: unknown): PersonalStats {

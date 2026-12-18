@@ -645,8 +645,7 @@ function When({ item }: { item: FeedCard }) {
     case 'imports':
       return (
         <>
-          <Day day={item.day} />{' '}
-          {FEED.via(item.source.kind)}
+          <Day day={item.day} /> {FEED.via(item.source.kind)}
         </>
       )
     default:

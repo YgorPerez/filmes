@@ -145,7 +145,7 @@ await test("the client asks for a year's stats, or all time, and refuses a broke
   ])
 })
 
-await test('Progresso: each group with a film seen, the site\'s words, and the watchlist (#2180)', () => {
+await test("Progresso: each group with a film seen, the site's words, and the watchlist (#2180)", () => {
   assert.equal(
     progressRow({ label: 'Saga Y', seen: 2, total: 3, note: 'falta Z (1999)' }),
     'Saga Y · 2 de 3 · falta Z (1999)',

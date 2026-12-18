@@ -2177,7 +2177,10 @@ describe('oauth-server', () => {
     })
     const clientId = (await json(registered)).client_id!
     const refused = location(
-      await server.authorize(clientId, { redirect_uri: CHATGPT, scope: 'finder' }),
+      await server.authorize(clientId, {
+        redirect_uri: CHATGPT,
+        scope: 'finder',
+      }),
     )
     expect(refused.searchParams.get('error')).toBe('invalid_scope')
     const device = await server.post('/oauth/device_authorization', {
