@@ -42,6 +42,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     var subtitleSizePercent = plan?.subtitleSizePercent ?: 100
     var subtitleColor = plan?.subtitleColor ?: R.color.finder_subtitle_white
 
+    /** Velocidade (#2053), kept across sources; 1 is Normal. */
+    var speed = 1f
+
     /** Told each delay the viewer steps to, to keep it for the file (#1943). */
     var delayChanged: ((Long) -> Unit)? = null
 

@@ -28,7 +28,8 @@ class LivePlayer private constructor(
     val isPlaying get() = playing()
     val currentPosition get() = position().coerceAtLeast(0)
     val duration get() = length().coerceAtLeast(0)
-    fun seekTo(target: Int) = seek(target.coerceIn(0, duration))
+    /** Clamped to the title; before the player knows its length, only to the start (a skip must not land on 0). */
+    fun seekTo(target: Int) = seek(if (duration > 0) target.coerceIn(0, duration) else target.coerceAtLeast(0))
 
     private var sample = 0L
     private var reported = 0L

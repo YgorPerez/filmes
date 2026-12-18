@@ -82,7 +82,7 @@ class PlayerControlsTest {
         var picked = "Português · AC3 5.1"
         val labels = listOf("Português · AC3 5.1", "Inglês · DTS 5.1")
         controls.update(0, 60000, playing = true, active = true)
-        controls.openPanel({
+        controls.openPanel("Áudio e legendas", {
             listOf(PanelSection("audio", "Áudio", labels.map { label -> PanelChoice(label, label == picked) { picked = label } }))
         }, "audio")
         assertTrue(controls.panel.isOpen)
@@ -98,10 +98,128 @@ class PlayerControlsTest {
         assertFalse(controls.back())
     }
 
+    private fun PlayerControls.row(label: String) = allViews.single { it.isShown && it.tag == "menu:$label" }
+
+    private fun PlayerControls.key(code: Int) {
+        panel.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        panel.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    @Test fun opcoesOpensEachRowAsASubmenuAndBackReturnsToTheRow() {
+        val controls = controls(true)
+        controls.update(0, 60000, playing = true, active = true)
+        var speed = 1f
+        var floated = false
+        controls.openMenu("Opções") {
+            optionRows(speed = speedSection(speed) { speed = it }, quality = qualitySection(0) {}, float = { floated = true })
+        }
+        assertTrue(controls.texts().containsAll(listOf("Opções", "Velocidade", "Normal", "Qualidade", "Auto", "Janela flutuante")))
+        assertTrue(controls.allViews.none { it.isShown && it.contentDescription == "Voltar ao menu" })
+        assertSame(controls.row("Velocidade"), controls.panel.findFocus())
+        assertEquals("Velocidade, Normal", controls.row("Velocidade").contentDescription)
+        // → opens the row on the D-pad, as a tap does.
+        controls.key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(controls.allViews.any { it.isShown && it.contentDescription == "Voltar ao menu" })
+        assertFalse(controls.texts().contains("Qualidade"))
+        assertEquals("✓  Normal", (controls.panel.findFocus() as Button).text.toString())
+        controls.button("1,5×").performClick()
+        assertEquals(1.5f, speed)
+        assertTrue(controls.texts().contains("✓  1,5×"))
+        // ← or Back returns to the menu, on the row that opened the list, which shows the new value.
+        controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertSame(controls.row("Velocidade"), controls.panel.findFocus())
+        assertTrue(controls.texts().contains("1,5×"))
+        controls.row("Qualidade").performClick()
+        assertTrue(controls.back())
+        assertTrue(controls.panel.isOpen)
+        assertSame(controls.row("Qualidade"), controls.panel.findFocus())
+        // A row that acts closes the panel.
+        controls.row("Janela flutuante").performClick()
+        assertTrue(floated)
+        assertFalse(controls.panel.isOpen)
+    }
+
+    @Test fun theDpadReachesEveryRowOfOpcoesAndStaysInThePanel() {
+        val controls = controls(true)
+        controls.update(0, 60000, playing = true, active = true)
+        controls.openMenu("Opções") {
+            optionRows(source = PanelSection("source", "Fonte", listOf(PanelChoice("Fonte 1", true) {})),
+                speed = speedSection(1f) {}, quality = qualitySection(0) {}, float = {}, settings = {})
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val reached = mutableListOf<Any?>()
+        var at: View = controls.panel.findFocus()
+        while (true) {
+            reached += at.tag
+            at = at.focusSearch(View.FOCUS_DOWN)?.takeIf { it !== at && it.tag !in reached } ?: break
+        }
+        assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Janela flutuante", "menu:Você › Reprodução"), reached)
+        val first = controls.row("Fonte")
+        assertSame(first, first.focusSearch(View.FOCUS_LEFT) ?: first)
+        assertTrue(generateSequence(first.focusSearch(View.FOCUS_UP)?.parent) { it.parent }.any { it === controls.panel })
+    }
+
+    private fun PlayerControls.described(label: String) = allViews.filterIsInstance<Button>().single { it.contentDescription == label }
+
+    private fun PlayerControls.panels() {
+        action("Áudio e legendas", R.drawable.player_tracks) {}
+        action("Velocidade", R.drawable.player_speed) {}
+        action("Opções", R.drawable.player_options) {}
+    }
+
+    @Test fun onTvTheBarHasTheTransportAtTheLeftTheTitleInTheMiddleAndThePanelsAtTheRight() {
+        val controls = controls(true)
+        controls.panels()
+        controls.describe("Maré Baixa", "T1E2 · A Ponte", null, null)
+        controls.update(0, 60000, playing = true, active = true)
+        val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
+        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Áudio e legendas", "Velocidade", "Opções"),
+            bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals("Maré Baixa · T1E2 · A Ponte", (bar[3] as TextView).text.toString())
+        // Detalhes is the ⓘ beside Voltar, at the top; the phone's screen lock is not on TV.
+        assertNotSame(controls.actions, controls.described("Detalhes").parent)
+        assertTrue(controls.described("Voltar").isShown)
+        assertTrue(controls.allViews.none { it.contentDescription == "Bloquear tela" })
+        val density = controls.resources.displayMetrics.density
+        assertTrue(bar.filterIsInstance<Button>().all { it.layoutParams.width >= 44 * density && it.layoutParams.height >= 44 * density })
+    }
+
+    @Test fun onThePhoneTheTransportStaysInTheMiddleOfThePicture() {
+        val controls = controls(false)
+        controls.panels()
+        controls.describe("Maré Baixa", null, null, null)
+        controls.update(0, 60000, playing = true, active = true)
+        val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
+        assertEquals(listOf(null, "Áudio e legendas", "Velocidade", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
+        assertNotSame(controls.actions, controls.toggle.parent)
+        assertTrue(controls.described("Detalhes").isShown)
+    }
+
+    @Test fun lockingThePhoneScreenIgnoresTouchesAndBackUntilUnlocked() {
+        val controls = controls(false)
+        controls.update(0, 60000, playing = true, active = true)
+        controls.described("Bloquear tela").performClick()
+        assertFalse(controls.shown)
+        // A tap brings only the lock, which goes away again.
+        controls.performClick()
+        assertFalse(controls.shown)
+        assertTrue(controls.described("Desbloquear tela").isShown)
+        assertTrue(controls.back())
+        controls.show()
+        assertFalse(controls.shown)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        assertFalse(controls.described("Desbloquear tela").isShown)
+        controls.performClick()
+        controls.described("Desbloquear tela").performClick()
+        assertTrue(controls.shown)
+        assertFalse(controls.described("Desbloquear tela").isShown)
+    }
+
     @Test fun backOnThePhoneLeavesOnceThePanelIsClosed() {
         val controls = controls(false)
         controls.update(0, 60000, playing = true, active = true)
-        controls.openPanel({ listOf(PanelSection("audio", "Áudio", note = "O vídeo ainda está abrindo.")) })
+        controls.openPanel("Áudio e legendas", { listOf(PanelSection("audio", "Áudio", note = "O vídeo ainda está abrindo.")) })
         assertTrue(controls.back())
         assertFalse(controls.back())
     }
@@ -172,11 +290,8 @@ class PlayerControlsTest {
         assertTrue(controls.frame().isShown)
         assertSame(frame, (controls.frame().drawable as android.graphics.drawable.BitmapDrawable).bitmap)
         assertTrue(controls.texts().contains("0:30"))
-        // The centre row steps aside, so the frame never covers it.
-        assertEquals(0f, (controls.toggle.parent as View).alpha)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
         assertFalse(controls.frame().isShown)
-        assertEquals(1f, (controls.toggle.parent as View).alpha)
         assertFalse(controls.texts().contains("0:30"))
     }
 
@@ -185,6 +300,8 @@ class PlayerControlsTest {
         controls.update(20_000, 600_000, playing = true, active = true)
         controls.scrub(KeyEvent.KEYCODE_DPAD_LEFT)
         assertFalse(controls.frame().isShown)
+        // The centre row steps aside, so the time never covers it.
+        assertEquals(0f, (controls.toggle.parent as View).alpha)
         assertTrue(controls.texts().contains("0:10"))
     }
 }
