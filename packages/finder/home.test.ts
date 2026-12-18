@@ -2,8 +2,10 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { searchEntry } from './title-search.ts'
 import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
+import { seenStamp } from './title-card.ts'
 import {
   cardInfo,
+  cardLabel,
   homeHero,
   returnToShelf,
   homeRows,
@@ -152,8 +154,32 @@ void test('film thresholds, dismissal and episode progress apply across poster r
     [2, 3, 95, 96, 0, 50],
   )
   assert.equal(
-    cardInfo({ year: 2010, predicted: 8.7 }).detail,
+    cardInfo({ year: 2010, predicted: { value: 8.7, confidence: 0.6 } }).detail,
     '2010 · previsto 8,7',
+  )
+})
+
+void test('a title card says the IMDb rating where she has no previsto, and her Já vi', () => {
+  assert.equal(
+    cardInfo({ year: 2010, imdbRating: 7.4 }).detail,
+    '2010 · IMDb 7,4',
+  )
+  assert.equal(
+    cardInfo({
+      year: 2010,
+      imdbRating: 7.4,
+      predicted: { value: 8.2, confidence: 0.5 },
+    }).detail,
+    '2010 · previsto 8,2',
+  )
+  // Explorar's cards carry how much she played as a fraction.
+  assert.equal(cardInfo({ progress: 0.4 }).percent, 40)
+  assert.equal(cardInfo({ progress: 0.4, runtimeMinutes: 90 }).percent, 40)
+  assert.equal(seenStamp('seen'), 'Já vi')
+  assert.equal(seenStamp(8.5), 'Já vi · 8,5 de 10')
+  assert.equal(
+    cardLabel({ title: 'Maré Baixa', year: 2010, seen: 8 }),
+    'Maré Baixa (2010), Já vi · 8 de 10',
   )
 })
 

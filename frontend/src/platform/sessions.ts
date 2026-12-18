@@ -1,4 +1,6 @@
 import { playbackFractions } from './playback-fractions'
+import { titleCards } from './title-cards'
+import type { TitleCard } from '@filmes/finder/title-card'
 import type {
   AttendeeEditCommand,
   RequestCommand,
@@ -2267,18 +2269,8 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
 // the taste neighbours give one (#1228). Each shelf keeps up to 100 films, and `shelfPageView` reads them a page at a
 // time, for the row that loads more and the shelf's own page (#1479). Server only.
 
-/** A film on a shelf, as the home draws it. */
-export type ShelfFilm = {
-  readonly id: string
-  readonly title: string
-  readonly year: number | null
-  /** The TMDB poster, or null: the tape shows the title instead. */
-  readonly poster: string | null
-  /** Her Nota prevista, 1 to 10, or null when none. */
-  readonly predicted: number | null
-  /** How sure it is, 0 to 1 (#1702), or null with no Nota prevista. */
-  readonly confidence: number | null
-}
+/** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0016). */
+export type ShelfFilm = TitleCard
 
 /** One row of the home. */
 export type ShelfView = {
@@ -2336,28 +2328,37 @@ async function homeShelves(
       title: s.title,
       slug: s.slug,
       total: s.total,
-      films: s.films.map(draw),
+      films: s.films.flatMap(draw),
     })),
   }
 }
 
-/** How each film of `films` is drawn for `person`: covers never fail, a
- * film with none shows its title on the tape. */
+/** The card of each film of `films` for `person`, with her Nota prevista where the taste neighbours give one; a film
+ * with no cover shows its title on the tape. */
 async function drawing(
   engine: Engine,
   person: string,
   films: ReadonlyArray<RecommendedFilm>,
 ) {
-  const ids = [...new Set(films.map((f) => f.id))]
-  const covers = valueOf(await engine.run(filmCovers({ films: ids }))) ?? {}
-  return (f: RecommendedFilm): ShelfFilm => ({
-    id: f.id,
-    title: f.title,
-    year: f.year,
-    poster: covers[f.id] ?? null,
-    predicted: f.predictedRating?.[person]?.value ?? null,
-    confidence: f.predictedRating?.[person]?.confidence ?? null,
-  })
+  const unique = [...new Map(films.map((f) => [f.id, f])).values()]
+  const cards = await titleCards(
+    engine,
+    person,
+    unique.map((f) => {
+      const rating = f.predictedRating?.[person]
+      return rating
+        ? {
+            id: f.id,
+            predicted: { value: rating.value, confidence: rating.confidence },
+          }
+        : { id: f.id }
+    }),
+  )
+  const cardOf = new Map(cards.map((card) => [card.id, card]))
+  return (f: RecommendedFilm): ReadonlyArray<ShelfFilm> => {
+    const card = cardOf.get(f.id)
+    return card ? [card] : []
+  }
 }
 
 /** A page of her shelf `slug` from `cursor`; 'unknown' for a shelf she
@@ -2388,7 +2389,7 @@ async function shelfPageView(
     title: page.shelf.title,
     slug: page.shelf.slug,
     total: page.shelf.total,
-    films: page.films.map(draw),
+    films: page.films.flatMap(draw),
     next: page.next,
   }
 }

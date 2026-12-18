@@ -13,6 +13,7 @@ import {
   direct,
   playback,
 } from '../../test/finder'
+import type { TitleCard } from '@filmes/finder/title-card'
 import { galleryPage } from './people'
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {
@@ -31,11 +32,57 @@ test('Finder discovery matches Explorar for genres, exclusions and empty results
     expect(page).not.toBeNull()
     const response = await explore(filters)
     expect(response.status).toBe(200)
+    // The same cards the web's Explorar draws, none of their facts stripped (#2151).
     expect(await response.json()).toMatchObject({
-      films: page!.films.map(({ id }) => ({ id })),
+      films: page!.films,
       total: page!.total,
     })
   }
+})
+
+test('Finder: search and shelves send the title card the web draws (#2151)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const search = async (query: string) =>
+    (
+      (await (
+        await api('buscar', deviceToken, { person: 'bruno', query })
+      ).json()) as { films: TitleCard[] }
+    ).films
+  // Bruno gave O Farol de Areia a 5 of 5 (tests/fixture/LEIAME.md).
+  expect(await search('farol')).toContainEqual(
+    expect.objectContaining({
+      id: 'tt9000101',
+      kind: 'film',
+      title: 'O Farol de Areia',
+      year: 2012,
+      seen: 10,
+      imdbRating: null,
+    }),
+  )
+  expect(await search('Vila Serena')).toContainEqual(
+    expect.objectContaining({
+      id: 'tt9050701',
+      kind: 'show',
+      seen: null,
+      imdbRating: 8.4,
+    }),
+  )
+  const shelves = await api('prateleiras', deviceToken, { person: 'bruno' })
+  const { shelves: rows } = (await shelves.json()) as {
+    shelves: { films: TitleCard[] }[]
+  }
+  const cards = rows.flatMap((row) => row.films)
+  expect(cards).toContainEqual(
+    expect.objectContaining({ id: 'tt9050701', kind: 'show', imdbRating: 8.4 }),
+  )
+  for (const card of cards)
+    expect(card).toEqual(
+      expect.objectContaining({
+        kind: expect.stringMatching(/^(film|show)$/),
+        seen: null,
+        imdbRating: expect.toBeOneOf([null, expect.any(Number)]),
+      }),
+    )
 })
 
 test('Finder discovery offers gallery filters and credit lookup', async () => {

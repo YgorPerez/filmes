@@ -5,6 +5,7 @@ import {
 } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { ratingText } from './ds/nota'
+import { seenStamp } from '@filmes/finder/title-card'
 import {
   nominateFromGallerySubmit,
   markSeenSubmit,
@@ -606,8 +607,7 @@ export const GALLERY = {
   moreFailed: 'Não deu para trazer mais filmes.',
   retry: 'Tentar de novo',
   /** The JÁ VI stamp on a poster (#562), with her Nota. */
-  stamp: (mark: number | 'seen') =>
-    mark === 'seen' ? 'Já vi' : `Já vi · ${ratingText(mark)}`,
+  stamp: seenStamp,
   /** The poster's button that opens the 1–10 strip. */
   seenButton: (title: string, mark: number | 'seen' | null) =>
     mark === null

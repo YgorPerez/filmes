@@ -106,14 +106,19 @@ export interface PublicFilmCard extends TitleSpan {
   readonly details: FilmDetails
 }
 
-/** Lightweight tile metadata for poster grids (`/explorar`, `/amigos`):
- * only the display title and w342 poster, skipping `filmDetails`. */
+/** Lightweight tile metadata for poster grids (`/explorar`, `/amigos`) and
+ * the title card's view model (#2151): the display title, the w342 poster
+ * and the Catálogo's facts a card shows, skipping `filmDetails`. */
 export interface FilmTileMeta {
   readonly id: string
   /** The Brazilian title, else TMDB's pt-BR one, else the original. */
   readonly title: string
   /** The TMDB poster at w342, or null. */
   readonly poster: string | null
+  readonly year: number | null
+  readonly kind: 'film' | 'show'
+  /** The IMDb rating, 0 to 10, or null. */
+  readonly imdbRating: number | null
 }
 
 /** Batched lightweight metadata (`title`, `poster`) for `ids`, in that order;
@@ -132,7 +137,7 @@ export const filmTileMeta = (
     const sqlite = yield* Sqlite
     const rows = yield* sqlite.read((db) =>
       db.all(
-        `SELECT f.id, ${titleColumnsSql('f')}
+        `SELECT f.id, f.ano, f.kind, f.nota_imdb, ${titleColumnsSql('f')}
            FROM filmes f
           WHERE f.id IN (SELECT value FROM json_each(?))`,
         JSON.stringify(unique),
@@ -144,6 +149,12 @@ export const filmTileMeta = (
         {
           brTitle: textOrNull(row, 'titulo_br'),
           originalTitle: textOrNull(row, 'titulo_original') ?? '',
+          year: numOrNull(row, 'ano'),
+          kind:
+            text(row, 'kind') === 'show'
+              ? ('show' as const)
+              : ('film' as const),
+          imdbRating: numOrNull(row, 'nota_imdb'),
         },
       ]),
     )
@@ -160,6 +171,9 @@ export const filmTileMeta = (
         id,
         title,
         poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
+        year: names.year,
+        kind: names.kind,
+        imdbRating: names.imdbRating,
       })
     }
     return tiles

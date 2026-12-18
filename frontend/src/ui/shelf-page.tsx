@@ -94,8 +94,8 @@ export function ShelfScreen({
               title: film.title,
               year: film.year,
               posterUrl: film.poster,
-              predicted: film.predicted,
-              confidence: film.confidence,
+              predicted: film.predicted?.value,
+              confidence: film.predicted?.confidence,
             }}
             priority={priority}
           />
@@ -726,10 +726,12 @@ export function ProfileShelf({
           <FilmCard
             film={{
               ...f,
+              kind: f.kind ?? 'film',
               poster: f.poster ?? null,
               year: f.year ?? null,
-              predicted: null,
-              confidence: null,
+              imdbRating: f.imdbRating ?? null,
+              seen: f.seen ?? null,
+              predicted: f.predicted ?? undefined,
             }}
             priority={priority}
           />
