@@ -34,13 +34,15 @@ export type PageEvent =
 const PERSONAL = new Set(['perfil', 'historico', 'listas', 'lista'])
 
 /** Each read that is a page to keep, by action: the Casa's profiles, Início
- * (her shelves, a group's recommendation), the seasons of a title page and
+ * (her shelves, a group's recommendation), a title page and its seasons, and
  * her Conta. A next page of a list (`antes`) is not kept. */
 const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   perfis: () => true,
   prateleiras: () => true,
   sessao: () => true,
   episodios: () => true,
+  // A title page she opened (#2153).
+  titulo: () => true,
   conta: (body) =>
     body?.op === 'ler' &&
     PERSONAL.has(String(body.path)) &&

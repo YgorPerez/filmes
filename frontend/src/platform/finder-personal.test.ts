@@ -204,8 +204,9 @@ async function made(
   return done.output.id
 }
 
-test('Entrada pessoal: her Listas and the public ones of another Perfil, each opened only when canSee lets her (#2110)', async () => {
-  const { engine, account, ask, bearer } = await signedIn(useFixture())
+/** Bruno's Listas Faróis (ranked) and Rascunho (private), and Ana's Da Ana and Segredo (private). */
+async function withLists(fixture: ReturnType<typeof useFixture>) {
+  const { engine, account, ask, bearer } = await signedIn(fixture)
   const ana = await engine.run(
     signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
   )
@@ -224,7 +225,11 @@ test('Entrada pessoal: her Listas and the public ones of another Perfil, each op
     title: 'Segredo',
     visibility: 'private',
   })
+  return { engine, ask, bearer, asAna, asBruno, ranked, secret }
+}
 
+test('Entrada pessoal: her Listas and the public ones of another Perfil (#2110)', async () => {
+  const { engine, ask, bearer, asAna, asBruno } = await withLists(useFixture())
   const mine = await ask('listas', bearer('phone'))
   expect(mine.headers.get('cache-control')).toBe('private, no-store')
   const lists = (await mine.json()) as ListsView
@@ -252,7 +257,13 @@ test('Entrada pessoal: her Listas and the public ones of another Perfil, each op
     await ask('listas?de=' + asAna.owner, bearer('phone'))
   ).json()) as ListsView
   expect(theirs.lists.map((list) => list.title)).toEqual(['Da Ana'])
+})
 
+test('Entrada pessoal: a Lista opens only when canSee lets her (#2110)', async () => {
+  const { ask, bearer, asAna, ranked, secret } = await withLists(useFixture())
+  const theirs = (await (
+    await ask('listas?de=' + asAna.owner, bearer('phone'))
+  ).json()) as ListsView
   const opened = (await (
     await ask('lista?id=' + ranked, bearer('phone'))
   ).json()) as ListView
@@ -392,7 +403,7 @@ const act = (
     body: JSON.stringify(body),
   })
 
-test('Entrada pessoal: from the phone she opens another Perfil, follows it, hearts and comments, as on the site (#2155)', async () => {
+test('Entrada pessoal: from the phone she opens another Perfil and follows it, as on the site (#2155)', async () => {
   const { engine, account, ask, bearer } = await signedIn(useFixture())
   const ana = await anaFollowed(engine, account)
   const profile = async () =>
@@ -415,7 +426,11 @@ test('Entrada pessoal: from the phone she opens another Perfil, follows it, hear
   expect((await act(ask, 'seguir', { handle: 'bruno', on: true })).status).toBe(
     400,
   )
+})
 
+test('Entrada pessoal: from the phone she hearts and comments on another Perfil, as on the site (#2155)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
   const history = (await (
     await ask('historico?de=' + ana.owner, bearer('phone'))
   ).json()) as { items: { film: string; target: string }[] }
@@ -442,7 +457,11 @@ test('Entrada pessoal: from the phone she opens another Perfil, follows it, hear
     (await ask('curtir', { ...bearer('phone'), method: 'POST', body: '[' }))
       .status,
   ).toBe(400)
+})
 
+test('Entrada pessoal: from the phone she finds, reports and blocks another Perfil, as on the site (#2155)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
   const found = (await (
     await ask('pessoas?q=Ana', bearer('phone'))
   ).json()) as { results: { handle: string; following: boolean }[] }

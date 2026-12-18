@@ -57,9 +57,7 @@ vi.mock('#/content/film-page', async (original) => ({
     const page = { ...(engine.page as FilmPage), id: data.id }
     return {
       page,
-      friends: null,
-      providers: null,
-      social: null,
+      view: null,
       preview: preview(page),
     }
   },

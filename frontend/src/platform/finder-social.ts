@@ -26,6 +26,7 @@ import {
   type Engine,
   type ErrorOutput,
   type Outcome,
+  type PersonLogin as Owner,
 } from '@filmes/engine'
 import {
   FLAG_REASON_LABELS,
@@ -41,7 +42,6 @@ import {
   type SocialActions,
   type WriteupsView,
 } from '@filmes/finder/social-views'
-import type { Owner } from './owners'
 
 /** Who asks: her Conta and Pessoa, and the sealing of the Amigos cursors (`finder-personal.ts`). */
 export type SocialCaller = {
