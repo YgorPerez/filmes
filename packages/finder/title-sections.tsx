@@ -122,7 +122,7 @@ function Links({ page }: { page: TitlePage }) {
     [TITLE_PAGE.imdb, imdbUrl] as const,
   ]
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+    <View className="flex-row flex-wrap gap-3">
       {links.map(([words, url]) => (
         <Choice
           key={url}
@@ -219,7 +219,7 @@ function Watch({ page, television }: { page: TitlePage; television: boolean }) {
       {groups.map((group) => (
         <View key={group.label} style={{ gap: 6 }}>
           <Text className={small}>{group.label}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          <View className="flex-row flex-wrap gap-3">
             {group.offers.map((offer) => (
               <View
                 key={offer.id}
