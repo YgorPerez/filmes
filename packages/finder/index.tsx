@@ -1,4 +1,4 @@
-import { cardInfo, withProgress } from './home'
+import { cardInfo, returnToShelf, withProgress } from './home'
 import {
   Catalog,
   Brand,
@@ -251,10 +251,12 @@ function SearchField({ field }: { field: TitleSearchField }) {
 const home = device.television ? client.home : client.onlinePhone
 
 function PhoneRemote({
+  onHome,
   film,
   household,
   person,
 }: {
+  onHome: () => void
   film?: Film
   household: string
   person: string
@@ -305,7 +307,7 @@ function PhoneRemote({
             gap: 8,
           }}
         >
-          <Brand />
+          <Brand onHome={onHome} />
           <View style={{ flexShrink: 1 }}>
             {frame && <Text style={label}>Controle desconectado.</Text>}
             {action('Controlar uma TV', () =>
@@ -1789,12 +1791,19 @@ function Finder() {
       }
     }
   }
+  function goHome() {
+    if (screen.kind !== 'shelf') return
+    offset.current = 0
+    setSelected(undefined)
+    setScreen(returnToShelf(screen))
+  }
   const catalog = page === 'shelf'
   const compact = !['shelf', 'search', 'film', 'filters'].includes(page)
   const phone = screen.kind === 'shelf' && !device.television
   const tabs = phone && (catalog || page === 'search')
   const remote = phone && (
     <PhoneRemote
+      onHome={goHome}
       film={screen.film?.kind === 'show' ? undefined : screen.film}
       household={household}
       person={screen.viewers[0].person}
@@ -1837,7 +1846,9 @@ function Finder() {
             gap: 18,
           }}
         >
-          {!phone && <Brand />}
+          {!phone && (
+            <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
+          )}
           <View key={page} style={{ gap: 16 }}>
             {content()}
             {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
@@ -1855,10 +1866,7 @@ function Finder() {
             {
               name: 'Início',
               icon: 'today',
-              go: () => {
-                setSelected(undefined)
-                setScreen({ ...screen, search: undefined })
-              },
+              go: goHome,
             },
             {
               name: 'Explorar',
