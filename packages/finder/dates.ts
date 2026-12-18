@@ -1,0 +1,45 @@
+// The short date a page shows, in PT-BR (#268): "1 jun 2025", and the
+// year left out when the caller says it is the current one. Shared by the
+// web pages and the Finder TV (#2134), so both write a date the same way.
+
+export const MONTHS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+] as const
+
+const DAY = /^(\d{4})-(\d{2})-(\d{2})/
+
+/** The calendar day of an ISO date or timestamp, as written: no time zone
+ * moves it. */
+export function partsOf(iso: string) {
+  const match = DAY.exec(iso)
+  if (!match) return null
+  const [, year, month, day] = match.map(Number) as [
+    number,
+    number,
+    number,
+    number,
+  ]
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  return { year, month, day }
+}
+
+/** "1 jun 2025"; "1 jun" when `currentYear` is its year. Anything that is
+ * not an ISO date comes back as it is. */
+export function shortDate(iso: string, currentYear?: number): string {
+  const parts = partsOf(iso)
+  if (!parts) return iso
+  const { year, month, day } = parts
+  const date = `${day} ${MONTHS[month - 1]}`
+  return year === currentYear ? date : `${date} ${year}`
+}

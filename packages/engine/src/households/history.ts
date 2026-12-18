@@ -54,7 +54,7 @@ import {
   type ToldReaction,
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
-import { identifierHash, keepAccessIdentifier } from './access.ts'
+import { digest, identifierHash, keepAccessIdentifier } from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
@@ -164,9 +164,6 @@ export interface TvDevice {
   readonly id: string
   readonly pairedOn: string
 }
-
-const digest = (token: string) =>
-  crypto.createHash('sha256').update(token).digest('hex')
 
 const signedIn = Effect.gen(function* () {
   if ((yield* Owner) === null)

@@ -3,6 +3,7 @@ import { makeEngine, type DebridService } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { householdsFromEngine } from './households'
 import { forgetServiceStatuses } from './household-services'
+import { serviceClock } from '../../test/service-clock'
 
 // The Casa's debrid key (#2134, map #2129): checked with the chosen service
 // before it is kept, and its account and premium expiry read live. Each
@@ -130,18 +131,17 @@ beforeEach(() => {
   forgetServiceStatuses()
   onTestFinished(() => {
     vi.unstubAllGlobals()
-    vi.useRealTimers()
   })
 })
 
-function useHouseholds() {
+function useHouseholds(clock = serviceClock()) {
   const fixture = useFixture()
   const engine = makeEngine({
     ...fixture.vars,
     FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
   })
   onTestFinished(engine.dispose)
-  return householdsFromEngine(engine)
+  return householdsFromEngine(engine, clock)
 }
 
 const save = (
@@ -231,15 +231,14 @@ test('an account without premium reads as active with no expiry', async () => {
 })
 
 test('a debrid service that does not answer in 5 s refuses the save, and nothing is kept', async () => {
-  const port = useHouseholds()
+  const clock = serviceClock()
+  const port = useHouseholds(clock)
   debrid(() => new Promise<Response>(() => {}))
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const saving = save(port, 'torbox')
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(await saving).toMatchObject({
+  clock.late = true
+  expect(await save(port, 'torbox')).toMatchObject({
     output: { error: { reason: 'debrid_unavailable' } },
   })
-  vi.useRealTimers()
+  expect(clock.deadlines).toEqual([5000])
   expect(await port.debrid(casa, bruno)).toEqual({ exitCode: 0, output: null })
 })
 

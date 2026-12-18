@@ -1,4 +1,5 @@
 import { VisibilitySwitch } from './visibility'
+import { shortDate } from './dates'
 import type { ReactNode } from 'react'
 import type { PlaybackPreferences } from './settings'
 /** "Bruno, Iara e Teo". */
@@ -201,8 +202,7 @@ export const DEBRID_STATUS = {
     const name = HOUSEHOLDS.page.debridServices[service]
     if (premiumUntil === null)
       return `${name} ativo: conta ${account}, sem premium agora.`
-    const [year, month, day] = premiumUntil.split('-')
-    return `${name} ativo: conta ${account}, premium até ${day}/${month}/${year}.`
+    return `${name} ativo: conta ${account}, premium até ${shortDate(premiumUntil)}.`
   },
   refused:
     'O serviço de debrid recusou a chave salva. Cole a chave de agora e salve de novo.',

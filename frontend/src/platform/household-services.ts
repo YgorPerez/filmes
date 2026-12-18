@@ -4,6 +4,7 @@ import {
   openSubtitlesLoginOf,
   readHousehold,
   type Engine,
+  type Outcome,
 } from '@filmes/engine'
 import type {
   ServiceDetails,
@@ -23,19 +24,35 @@ import type { Owner } from './owners'
 // page spends no quota, and saving or removing the login forgets it. The
 // save check of each service calls the same checker.
 
-type Service = keyof ServiceDetails
+export type Service = keyof ServiceDetails
 
 /** Asks the service, giving up when `signal` aborts. */
 export type ServiceCheck<Detail> = (
   signal: AbortSignal,
 ) => Promise<ServiceStatus<Detail>>
 
+/** The time the checks and the cache go by: `deadline(ms)` aborts once
+ * `ms` passed. Tests give their own. */
+export type ServiceClock = {
+  now: () => number
+  deadline: (ms: number) => AbortSignal
+}
+
+export const SYSTEM_CLOCK: ServiceClock = {
+  now: () => Date.now(),
+  deadline: (ms) => AbortSignal.timeout(ms),
+}
+
 const TIMEOUT = 5000
 const AGE = 5 * 60_000
 const UNAVAILABLE = { state: 'unavailable' } as const
 
+/** The value a read found; null when it found none or did not open. */
+const found = <A>(read: Outcome<A | null>) =>
+  read.exitCode === 0 ? read.output : null
+
 /** Each service's checker for the Casa, with its login or key read from
- * the engine; null when the Casa configured none. Debrid (#2134) adds its. */
+ * the engine; null when the Casa configured none. */
 const CHECKERS: {
   [S in Service]: (
     engine: Engine,
@@ -43,46 +60,36 @@ const CHECKERS: {
   ) => Promise<ServiceCheck<ServiceDetails[S]> | null>
 } = {
   opensubtitles: async (engine, household) => {
-    const read = await engine.run(openSubtitlesLoginOf(household))
-    const login = read.exitCode === 0 ? read.output : null
+    const login = found(await engine.run(openSubtitlesLoginOf(household)))
     return login && ((signal) => openSubtitlesStatus(login, signal))
   },
   // #2134: the key of the chosen service; one that no longer opens is none.
   debrid: async (engine, household) => {
-    const read = await engine.run(debridCredentialOf(household))
-    const credential = read.exitCode === 0 ? read.output : null
+    const credential = found(await engine.run(debridCredentialOf(household)))
     return (
       credential &&
       ((signal) => debridStatus(credential.service, credential.key, signal))
     )
   },
   deepl: async (engine, household) => {
-    const read = await engine.run(householdDeeplKey(household))
-    const key = read.exitCode === 0 ? read.output : null
+    const key = found(await engine.run(householdDeeplKey(household)))
     return key ? (signal) => deeplStatus(key, signal) : null
   },
 }
 
 /** The check, bounded by TIMEOUT; a failure is unavailable. */
-export async function checkService<Detail>(
+export function checkService<Detail>(
   check: ServiceCheck<Detail>,
+  clock: ServiceClock,
 ): Promise<ServiceStatus<Detail>> {
-  const control = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const signal = clock.deadline(TIMEOUT)
   const late = new Promise<typeof UNAVAILABLE>((resolve) => {
-    timer = setTimeout(() => {
-      control.abort()
-      resolve(UNAVAILABLE)
-    }, TIMEOUT)
+    if (signal.aborted) resolve(UNAVAILABLE)
+    signal.addEventListener('abort', () => resolve(UNAVAILABLE), {
+      once: true,
+    })
   })
-  try {
-    return await Promise.race([
-      check(control.signal).catch(() => UNAVAILABLE),
-      late,
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
+  return Promise.race([check(signal).catch(() => UNAVAILABLE), late])
 }
 
 const kept = new Map<
@@ -104,13 +111,14 @@ function cached<Detail>(
   household: string,
   service: Service,
   check: ServiceCheck<Detail>,
+  clock: ServiceClock,
 ): Promise<ServiceStatus<Detail>> {
-  const now = Date.now()
+  const now = clock.now()
   for (const [key, entry] of kept) if (entry.until <= now) kept.delete(key)
   const key = keyOf(household, service)
   const hit = kept.get(key)
   if (hit) return hit.status as Promise<ServiceStatus<Detail>>
-  const status = checkService(check)
+  const status = checkService(check, clock)
   kept.set(key, { until: now + AGE, status })
   return status
 }
@@ -119,9 +127,12 @@ async function statusOf<S extends Service>(
   engine: Engine,
   household: string,
   service: S,
+  clock: ServiceClock,
 ): Promise<ServiceStatuses> {
   const check = await CHECKERS[service](engine, household)
-  return check ? { [service]: await cached(household, service, check) } : {}
+  return check
+    ? { [service]: await cached(household, service, check, clock) }
+    : {}
 }
 
 /** The status of each service the Casa configured, for a Dono member; null
@@ -130,6 +141,7 @@ export async function serviceStatuses(
   engine: Engine,
   household: string,
   owner: Owner,
+  clock: ServiceClock,
 ): Promise<ServiceStatuses | null> {
   const found = await engine.run(readHousehold({ household }), {
     owner: owner.person,
@@ -137,7 +149,7 @@ export async function serviceStatuses(
   if (found.exitCode !== 0) return null
   const services = Object.keys(CHECKERS) as Service[]
   const each = await Promise.all(
-    services.map((service) => statusOf(engine, household, service)),
+    services.map((service) => statusOf(engine, household, service, clock)),
   )
   return Object.assign({}, ...each) as ServiceStatuses
 }

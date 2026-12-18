@@ -20,9 +20,14 @@ export interface HouseholdAccessStatus {
   readonly configuredOn?: string
 }
 
+/** The SHA-256 of a token, in hex: how the Casa keeps what it never
+ * shows back (its TVs' tokens, its sign-in identifier). */
+export const digest = (token: string) =>
+  createHash('sha256').update(token).digest('hex')
+
 /** The hash of the identifier, as `household_login` keeps it. */
 export const identifierHash = (value: string) =>
-  createHash('sha256').update(value.trim().toLowerCase()).digest('hex')
+  digest(value.trim().toLowerCase())
 
 const loginHash = (h: Household) => {
   const saved = h.rest.get('household_login')

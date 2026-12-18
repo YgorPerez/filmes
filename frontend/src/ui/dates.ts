@@ -1,23 +1,11 @@
 import { FOLLOWER_VIEW } from './came-from'
+import { MONTHS, partsOf, shortDate } from '@filmes/finder/dates'
 
 // The dates a page shows, in PT-BR and short (#268): "1 jun 2025", and the
 // year left out when the caller says it is the current one. Code, not a
 // component: a screen's `Meta` line and the page titles take it.
 
-export const MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-] as const
+export { MONTHS, shortDate }
 
 export const MONTH_NAMES = [
   'janeiro',
@@ -35,33 +23,6 @@ export const MONTH_NAMES = [
 ] as const
 
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'] as const
-
-const DAY = /^(\d{4})-(\d{2})-(\d{2})/
-
-/** The calendar day of an ISO date or timestamp, as written: no time zone
- * moves it. */
-function partsOf(iso: string) {
-  const match = DAY.exec(iso)
-  if (!match) return null
-  const [, year, month, day] = match.map(Number) as [
-    number,
-    number,
-    number,
-    number,
-  ]
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null
-  return { year, month, day }
-}
-
-/** "1 jun 2025"; "1 jun" when `currentYear` is its year. Anything that is
- * not an ISO date comes back as it is. */
-export function shortDate(iso: string, currentYear?: number): string {
-  const parts = partsOf(iso)
-  if (!parts) return iso
-  const { year, month, day } = parts
-  const date = `${day} ${MONTHS[month - 1]}`
-  return year === currentYear ? date : `${date} ${year}`
-}
 
 /** "8 dez": a day close to today, whose year nobody asks (#1175). */
 export function dayAndMonth(iso: string): string {

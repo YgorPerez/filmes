@@ -5,6 +5,7 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { forgetOpenSubtitlesCom } from '../../server/subtitles/opensubtitles-com'
 import { householdsFromEngine } from './households'
 import { forgetServiceStatuses } from './household-services'
+import { serviceClock } from '../../test/service-clock'
 
 // The live status of the services a Casa configured (#2132, map #2129):
 // OpenSubtitles answers from recordings, never the network.
@@ -35,21 +36,21 @@ function openSubtitles(
     undefined,
 ) {
   const asked: string[] = []
-  vi.stubGlobal(
-    'fetch',
-    async (input: string, init?: { signal?: AbortSignal }) => {
-      const path = new URL(input).pathname
-      asked.push(path)
-      const own = answer(path)
-      if (own) return own
-      if (path.endsWith('/login'))
-        return recorded('opensubtitles-com-login.json')
-      if (path.endsWith('/infos/user'))
-        return recorded('opensubtitles-com-user-info.json')
-      init?.signal?.throwIfAborted()
-      return new Response(null, { status: 404 })
-    },
-  )
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const path = new URL(input).pathname
+    asked.push(path)
+    // The login and its token never follow a redirect: a fetch that would
+    // fails the check, and the test with it.
+    const login = path.endsWith('/login') || path.endsWith('/infos/user')
+    if (login && init?.redirect !== 'error') throw new Error('redirect')
+    const own = answer(path)
+    if (own) return own
+    if (path.endsWith('/login')) return recorded('opensubtitles-com-login.json')
+    if (path.endsWith('/infos/user'))
+      return recorded('opensubtitles-com-user-info.json')
+    init?.signal?.throwIfAborted()
+    return new Response(null, { status: 404 })
+  })
   return asked
 }
 
@@ -60,18 +61,17 @@ beforeEach(() => {
   onTestFinished(() => {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
-    vi.useRealTimers()
   })
 })
 
-function useHouseholds() {
+function useHouseholds(clock = serviceClock()) {
   const fixture = useFixture()
   const engine = makeEngine({
     ...fixture.vars,
     FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests',
   })
   onTestFinished(engine.dispose)
-  return householdsFromEngine(engine)
+  return householdsFromEngine(engine, clock)
 }
 
 const link = (port: ReturnType<typeof useHouseholds>) =>
@@ -129,7 +129,8 @@ test('a login OpenSubtitles now refuses reads as refused, and a service that fai
 })
 
 test('an OpenSubtitles that does not answer in 5 s reads as unavailable', async () => {
-  const port = useHouseholds()
+  const clock = serviceClock()
+  const port = useHouseholds(clock)
   let hang = false
   openSubtitles((path) =>
     hang && path.endsWith('/login')
@@ -139,14 +140,16 @@ test('an OpenSubtitles that does not answer in 5 s reads as unavailable', async 
   expect((await link(port)).exitCode).toBe(0)
 
   hang = true
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const read = port.serviceStatus(casa, bruno)
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(await read).toEqual({ opensubtitles: { state: 'unavailable' } })
+  clock.late = true
+  expect(await port.serviceStatus(casa, bruno)).toEqual({
+    opensubtitles: { state: 'unavailable' },
+  })
+  expect(clock.deadlines).toEqual([5000, 5000])
 })
 
 test('the status is kept 5 minutes, and linking again or unlinking forgets it', async () => {
-  const port = useHouseholds()
+  const clock = serviceClock()
+  const port = useHouseholds(clock)
   const asked = openSubtitles()
   expect((await link(port)).exitCode).toBe(0)
   const logins = () => asked.filter((path) => path.endsWith('/login')).length
@@ -156,8 +159,10 @@ test('the status is kept 5 minutes, and linking again or unlinking forgets it', 
   await port.serviceStatus(casa, bruno)
   expect(logins()).toBe(2)
 
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(Date.now() + 5 * 60_000)
+  clock.time += 5 * 60_000 - 1
+  await port.serviceStatus(casa, bruno)
+  expect(logins()).toBe(2)
+  clock.time += 1
   await port.serviceStatus(casa, bruno)
   expect(logins()).toBe(3)
 
@@ -201,6 +206,7 @@ function deepl(
   const asked: string[] = []
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     expect(input).toBe('https://api-free.deepl.com/v2/usage')
+    expect(init?.redirect).toBe('error')
     asked.push(new Headers(init?.headers).get('authorization') ?? '')
     return (
       (await answer()) ??
@@ -243,7 +249,8 @@ test('a DeepL key the Free API refuses, or a DeepL that does not answer, comes b
 })
 
 test('a kept DeepL key now refused reads as refused, and one that does not answer in 5 s as unavailable', async () => {
-  const port = useHouseholds()
+  const clock = serviceClock()
+  const port = useHouseholds(clock)
   let answer: () => Promise<Response> | Response | undefined = () => undefined
   deepl(() => answer())
   expect((await saveKey(port)).exitCode).toBe(0)
@@ -255,10 +262,11 @@ test('a kept DeepL key now refused reads as refused, and one that does not answe
 
   answer = () => new Promise<Response>(() => {})
   forgetServiceStatuses()
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const read = port.serviceStatus(casa, bruno)
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(await read).toEqual({ deepl: { state: 'unavailable' } })
+  clock.late = true
+  expect(await port.serviceStatus(casa, bruno)).toEqual({
+    deepl: { state: 'unavailable' },
+  })
+  expect(clock.deadlines.at(-1)).toBe(5000)
 })
 
 test('the DeepL status is kept 5 minutes, and saving or removing the key forgets it', async () => {

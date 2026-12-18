@@ -82,7 +82,12 @@ export async function deeplStatus(
   const reply = await fetch(
     (process.env.FILMES_DEEPL_URL ?? 'https://api-free.deepl.com/') +
       'v2/usage',
-    { headers: { authorization: 'DeepL-Auth-Key ' + key }, signal },
+    {
+      headers: { authorization: 'DeepL-Auth-Key ' + key },
+      // A redirect would carry the key elsewhere.
+      redirect: 'error',
+      signal,
+    },
   )
   if (reply.status === 401 || reply.status === 403) return { state: 'refused' }
   // Never the key in the error: only the status.

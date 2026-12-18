@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
   DebridFields,
@@ -14,6 +14,7 @@ import {
   statusLine,
   SERVICE_SITES,
   type DebridService,
+  type ServiceStatuses,
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
@@ -36,6 +37,8 @@ type Props = {
   send: (
     command: Command,
   ) => Promise<AdminPage | AccountPage | { kind: 'login' }>
+  /** The live status of the Casa's services (#2132). */
+  serviceStatus: () => Promise<ServiceStatuses>
   signedOut: (screen: { kind: 'login' }) => void
   exit: () => void
 }
@@ -68,6 +71,7 @@ export function Manage({
   personal,
   origin,
   send,
+  serviceStatus,
   exit,
   signedOut,
   television,
@@ -77,6 +81,17 @@ export function Manage({
   const [busy, setBusy] = useState(false)
   const [deadline, setDeadline] = useState(() => Date.now() + 300_000)
   const [hooks] = useState(() => administrationExit(exit, !television))
+  // The page each status answer belongs to: an older one is dropped.
+  const pages = useRef(0)
+  /** The Casa page opens without the live status of its services, and it
+   * fills in after (#2132): a slow service never holds up the page. */
+  async function showStatus(page: number) {
+    const status = await serviceStatus().catch(() => undefined)
+    if (!status || page !== pages.current || !hooks.active()) return
+    setData((shown) =>
+      shown && !('person' in shown) ? { ...shown, status } : shown,
+    )
+  }
   useEffect(() => {
     if (AppState.currentState) hooks.state(AppState.currentState)
     const timer = setTimeout(hooks.timeout, Math.max(0, deadline - Date.now()))
@@ -105,6 +120,8 @@ export function Manage({
       )
       setDeadline(() => Date.now() + 300_000)
       setData(next)
+      const page = ++pages.current
+      if (!('person' in next)) void showStatus(page)
     } catch {
       if (!hooks.active()) return
       if (data) hooks.exit()
