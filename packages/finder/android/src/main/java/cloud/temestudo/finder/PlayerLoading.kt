@@ -53,7 +53,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     }
     /** Under a failure, its code and HTTP status (#2147). */
     private val details = TextView(context).apply {
-        typeface = cinemaFont("archivo-latin-500")
+        typeface = cinemaFont("archivo-regular")
         textToken(R.dimen.finder_text_caption)
         setTextColor(token(R.color.finder_fg2))
         gravity = Gravity.CENTER

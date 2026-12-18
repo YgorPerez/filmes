@@ -118,6 +118,21 @@ await test('the shared text styles and choices are the site classes', () => {
   assert.doesNotMatch(choice.split('export ')[0]!, /theme\./)
 })
 
+await test('the playback chrome names only the fonts the APK carries', () => {
+  // android/build.gradle copies the Archivo files under theme.ts's names.
+  const carried = new Set(Object.values(theme.font))
+  const named = CHROME.flatMap((file) =>
+    [...read(KOTLIN + file).matchAll(/"(archivo-[\w-]+)"/g)].map(
+      ([, name]) => name!,
+    ),
+  )
+  assert.ok(named.length > 0)
+  assert.deepEqual(
+    named.filter((name) => !carried.has(name)),
+    [],
+  )
+})
+
 await test('no Finder screen or playback chrome writes a colour of its own', () => {
   const literal =
     /['"]#[0-9a-fA-F]{3,8}['"]|\b0x[0-9a-fA-F]{8}\b|Color\.(WHITE|BLACK|parseColor|rgb|argb)|'(white|black)'/
