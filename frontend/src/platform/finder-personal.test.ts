@@ -197,8 +197,10 @@ async function made(
   return done.output.id
 }
 
-test('Entrada pessoal: her Listas, and another Perfil with the ones she may see, each opened only when canSee lets her (#2110, #2155)', async () => {
-  const { engine, account, ask, bearer } = await signedIn(useFixture())
+/** Bruno and Ana, each with a Conta, a public Lista and a private one. */
+async function withLists(fixture: Fixture) {
+  const signed = await signedIn(fixture)
+  const { engine, account } = signed
   const ana = await engine.run(
     signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
   )
@@ -218,6 +220,11 @@ test('Entrada pessoal: her Listas, and another Perfil with the ones she may see,
     visibility: 'private',
   })
 
+  return { ...signed, ana: asAna.owner, ranked, open, secret }
+}
+
+test('Entrada pessoal: her Listas, as "Suas Listas" on the site (#2110)', async () => {
+  const { ask, bearer } = await withLists(useFixture())
   const mine = await ask('listas', bearer('phone'))
   expect(mine.headers.get('cache-control')).toBe('private, no-store')
   const lists = (await mine.json()) as ListsView
@@ -234,9 +241,13 @@ test('Entrada pessoal: her Listas, and another Perfil with the ones she may see,
       ['Rascunho', 'private', 0],
     ]),
   )
+})
 
+test('Entrada pessoal: another Perfil with the Listas she may see, and a Lista opened only when canSee lets her (#2155)', async () => {
+  const { ask, bearer, ana, ranked, open, secret } =
+    await withLists(useFixture())
   const theirs = (await (
-    await ask('perfil?de=' + asAna.owner, bearer('phone'))
+    await ask('perfil?de=' + ana, bearer('phone'))
   ).json()) as ProfileView & ProfileFollow
   expect(theirs.profile.name).toBe('Ana')
   expect(theirs.lists.map((list) => list.title)).toEqual(['Da Ana'])
@@ -259,10 +270,10 @@ test('Entrada pessoal: her Listas, and another Perfil with the ones she may see,
   })
   expect(opened.covers).toHaveProperty('tt9000101')
   const hers = (await (
-    await ask(`lista?de=${asAna.owner}&id=${open}`, bearer('phone'))
+    await ask(`lista?de=${ana}&id=${open}`, bearer('phone'))
   ).json()) as ListPageView
   expect(hers.viewer).toBe('other')
-  const hidden = `lista?de=${asAna.owner}&id=${secret}`
+  const hidden = `lista?de=${ana}&id=${secret}`
   expect((await ask(hidden, bearer('phone'))).status).toBe(404)
   expect((await ask('perfil?de=ninguem', bearer('phone'))).status).toBe(404)
   expect((await ask('lista?de=bruno&id=../x', bearer('phone'))).status).toBe(
