@@ -430,3 +430,52 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
   await expect(notice(page)).toHaveText('Conta do OpenSubtitles desligada.')
   await expect(section).not.toContainText('ligada em')
 })
+
+test('each service section links to the service’s site, and the debrid link follows the service picked (#2131)', async ({
+  page,
+}, info) => {
+  await newCasa(
+    page,
+    `Links ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
+    [],
+  )
+  const outside = async (
+    region: string,
+    name: string,
+    href: string | RegExp,
+  ) => {
+    const link = page
+      .getByRole('region', { name: region })
+      .getByRole('link', { name })
+    await expect(link).toHaveAttribute('href', href)
+    await expect(link).toHaveAttribute('target', '_blank')
+  }
+  await outside(
+    'Legendas do OpenSubtitles',
+    'Criar conta no OpenSubtitles.com',
+    /^https:\/\/www\.opensubtitles\.com\//,
+  )
+  await outside(
+    'Tradução de legendas',
+    'Criar conta no DeepL API Free',
+    /^https:\/\/www\.deepl\.com\//,
+  )
+  await outside(
+    'Tradução de legendas',
+    'Ver sua chave no DeepL',
+    /^https:\/\/www\.deepl\.com\//,
+  )
+  const debrid = page.getByRole('region', { name: 'Serviço de debrid' })
+  await outside(
+    'Serviço de debrid',
+    'Pegar a chave no Real-Debrid',
+    'https://real-debrid.com/apitoken',
+  )
+  await reactHydrated(debrid.getByRole('combobox', { name: 'Serviço' }))
+  await debrid.getByRole('combobox', { name: 'Serviço' }).selectOption('torbox')
+  await outside(
+    'Serviço de debrid',
+    'Pegar a chave no TorBox',
+    /^https:\/\/torbox\.app\//,
+  )
+})

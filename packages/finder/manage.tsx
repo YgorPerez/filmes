@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, AppState, BackHandler, Text, View } from 'react-native'
+import { Alert, AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
   DebridFields,
   DeviceList,
@@ -9,6 +9,8 @@ import {
   HOUSEHOLDS,
   type AdminPage,
   OPEN_SUBTITLES,
+  SERVICE_SITES,
+  type DebridService,
 } from './administration'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
@@ -41,6 +43,19 @@ function button(title: string, press: () => void, preferred = false) {
     <Choice key={title} onPress={press} preferred={preferred}>
       <Text style={label}>{title}</Text>
     </Choice>
+  )
+}
+
+/** A service's own site (#2131): it opens in the device's browser, and the
+ * address stays on screen for a TV without one. */
+function site({ label: title, url }: { label: string; url: string }) {
+  return (
+    <View key={url} style={{ gap: 4 }}>
+      {button(title, () => {
+        Linking.openURL(url).catch(() => undefined)
+      })}
+      <Text style={body}>{url}</Text>
+    </View>
   )
 }
 
@@ -343,6 +358,7 @@ function Settings({
       {fold(
         page.debrid,
         <>
+          {site(SERVICE_SITES.debrid(service as DebridService))}
           <DebridFields
             select={(_, options) =>
               options.map(([id, title]) =>
@@ -366,6 +382,8 @@ function Settings({
       {fold(
         page.deepl,
         <>
+          {site(SERVICE_SITES.deepl.signUp)}
+          {site(SERVICE_SITES.deepl.key)}
           {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
           {button(page.deeplSave, () => {
             save({ action: 'deepl', key: deeplKey })
@@ -377,6 +395,7 @@ function Settings({
       {fold(
         OPEN_SUBTITLES.title,
         <>
+          {site(SERVICE_SITES.openSubtitles)}
           {data.openSubtitles && (
             <Text style={body}>
               {OPEN_SUBTITLES.linked(data.openSubtitles)}
