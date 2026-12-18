@@ -110,9 +110,11 @@ import {
   opening,
   screenTab,
   shellAfter,
+  shellChrome,
   shelfMemory,
   freshScreen,
   type Opening,
+  type Tab,
 } from './loading'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { ExploreChips } from './explore-chips'
@@ -240,7 +242,8 @@ type Screen =
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
   | { kind: 'social'; person: string; menu: Menu }
   | { kind: 'administration'; id: string; code: string; personal?: string }
-  | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean }
+  /** `tab`: the page that failed keeps her tabs (#2170). */
+  | { kind: 'error'; retry?: ScreenLoader; timeout?: boolean; tab?: Tab }
   | Awaited<ReturnType<typeof client.startPhone>>
   | { kind: 'unlock'; person: string; name: string }
   | { kind: 'library'; person: string; name: string; films: Download[] }
@@ -253,6 +256,9 @@ type Screen =
       chooser: Profile
       profiles: Profile[]
       search?: Search
+      /** Her shelves on their way at a cold launch: the shell's Início
+       * opens them (#2170). */
+      pending?: ScreenLoader
     }
 
 // Android TV skips EditText during directional navigation. Let the remote
@@ -681,11 +687,12 @@ function useScreen() {
           setScreen({ kind: 'login' })
           return
         }
-        setScreen({
+        setScreen((current) => ({
           kind: 'error',
           retry: shelves ? load : undefined,
           timeout: code === 'timeout',
-        })
+          tab: screenTab(current),
+        }))
       }
     },
     [navigation, setScreen],
@@ -851,13 +858,32 @@ function Finder() {
       profiles: home.profiles,
     }
   }, [])
-  /** The phone opens straight on the last profile (#2149). */
-  const launchPhone = useCallback(async (): Promise<Screen> => {
-    const next = await client.startPhone()
-    if (next.kind !== 'profiles') return next
-    const start = launchViewers(next.profiles, next.last)
-    return start ? openViewers(next, start.viewers, start.chooser) : next
-  }, [openViewers])
+  /** The phone opens straight on the last profile (#2149), her shell up
+   * while her shelves come (#2170). */
+  const launchPhone = useCallback(
+    async (isCurrent: () => boolean): Promise<Screen> => {
+      const next = await client.startPhone()
+      if (next.kind !== 'profiles') return next
+      const start = launchViewers(next.profiles, next.last)
+      if (!start) return next
+      const load = () => openViewers(next, start.viewers, start.chooser)
+      const shell: ShelfScreen = {
+        kind: 'shelf',
+        shelf: { title: '', films: [] },
+        target: next.target,
+        viewers: start.viewers,
+        chooser: start.chooser,
+        profiles: next.profiles,
+        pending: load,
+      }
+      if (isCurrent())
+        setScreen((current) =>
+          current.kind === 'start' ? { ...current, shell } : current,
+        )
+      return load()
+    },
+    [openViewers, setScreen],
+  )
   useEffect(() => {
     device.updates(false)
     if (device.television) {
@@ -927,7 +953,8 @@ function Finder() {
   function downloads() {
     void open(client.downloads, { shape: 'list', tab: 'download' })
   }
-  function settings(back?: ShelfScreen) {
+  function settings(from?: ShelfScreen) {
+    const back = from ?? lastShelf.last()
     void open(
       async () => {
         const next = await home()
@@ -996,16 +1023,23 @@ function Finder() {
       return administer(id, own)
     setScreen({ kind: 'accounts', id, profiles, menu })
   }
-  const leaveAdministration = useCallback(() => {
+  // Leaving the site's settings returns to Você, not the picker (#2170).
+  function leaveAdministration() {
     void request('administrar', { action: 'exit' }).catch(() => {})
-    void open(home)
-  }, [open])
+    settings()
+  }
+  /** A shelf screen again; one still on its way opens (#2170). */
+  function showShelf(shelf: ShelfScreen) {
+    if (shelf.pending) void open(shelf.pending, { shelves: true, tab: 'today' })
+    else setScreen(shelf)
+  }
   function goHome() {
-    if (!shelfShell) return
+    // Her Início is already on its way.
+    if (!shelfShell || (screen.kind === 'start' && screen.shelves)) return
     interrupt()
     offset.current = 0
     setSelected(undefined)
-    setScreen(returnToShelf(shelfShell))
+    showShelf(returnToShelf(shelfShell))
   }
   // The shelf she last left, where Back from Downloads, a failed load or
   // a profile switch returns: never to the login or the picker (#2149).
@@ -1017,22 +1051,36 @@ function Finder() {
   }, [screen, exit, lastShelf])
   function leave() {
     const shelf = lastShelf.last()
-    if (shelf) setScreen(shelf)
+    if (shelf) showShelf(shelf)
     return !!shelf
   }
+  /** Início, never the login or the picker (#2170): the shelf she last
+   * left, or her launch again. */
+  function returnHome() {
+    if (leave()) return
+    void open(device.television ? home : launchPhone, {
+      shelves: !device.television,
+    })
+  }
+  /** Back at Início: a second one soon after closes the app (#2149). */
+  function atHome() {
+    if (exit.press(Date.now()) === 'exit') return false
+    ToastAndroid.show(EXIT_HINT, ToastAndroid.SHORT)
+    return true
+  }
   function back() {
+    // Her Início on its way at a launch is Início.
+    if (screen.kind === 'start' && screen.shelves) return atHome()
     // A page on its way in her shell: Back stays in the app, on Início.
     if (screen.kind === 'start' && shelfShell) {
       goHome()
       return true
     }
     if (['error', 'downloads', 'profiles'].includes(screen.kind)) return leave()
-    if (screen.kind === 'accounts' || screen.kind === 'menu') {
-      const previous = screen.kind === 'menu' ? screen.back : screen.menu
-      if (previous) setScreen(previous)
-      else void open(home)
-      return true
-    }
+    if (screen.kind === 'menu' && screen.back) showShelf(screen.back)
+    else if (screen.kind === 'accounts' && screen.menu) setScreen(screen.menu)
+    else if (screen.kind === 'menu' || screen.kind === 'accounts') returnHome()
+    if (screen.kind === 'menu' || screen.kind === 'accounts') return true
     if (screen.kind === 'device') {
       setScreen(screen.menu)
       return true
@@ -1057,8 +1105,7 @@ function Finder() {
     } else if (screen.search) {
       setSelected(undefined)
       setScreen({ ...screen, search: undefined })
-    } else if (exit.press(Date.now()) === 'exit') return false
-    else ToastAndroid.show(EXIT_HINT, ToastAndroid.SHORT)
+    } else return atHome()
     return true
   }
   useEffect(() => {
@@ -1193,12 +1240,16 @@ function Finder() {
               onPress={() =>
                 screen.retry
                   ? void open(screen.retry, { shelves: true })
-                  : void open(home)
+                  : returnHome()
               }
             >
               <Text className={label}>Tentar novamente</Text>
             </Choice>
-            {screen.retry && button('Voltar aos perfis', () => void open(home))}
+            {lastShelf.last()
+              ? button('Voltar ao Início', returnHome)
+              : screen.retry &&
+                device.television &&
+                button('Voltar aos perfis', () => void open(home))}
             {!device.television && button('Downloads', downloads)}
           </>
         )
@@ -1520,6 +1571,8 @@ function Finder() {
               button('Sair do perfil', () => {
                 lastShelf.keep(undefined)
                 void client.forget(screen.home.household).catch(() => {})
+                // The next person on a shared phone sees none of it (#2170).
+                void pages.forgetPerson(screen.back?.chooser.person ?? '')
                 void open(home)
               })}
             <Choice quiet onPress={back}>
@@ -2082,8 +2135,12 @@ function Finder() {
           : 'start'
   const compact = !['shelf', 'search', 'film', 'filters'].includes(layout)
   const phone = !!tab && !device.television
-  const tabs = phone && page !== 'film' && page !== 'filters'
-  const rail = !!tab && device.television && screen.kind === 'start'
+  // The phone's bar and the TV's rail stay on every page (#2170).
+  const { tabs, rail } = shellChrome({
+    tab,
+    television: device.television,
+    catalog,
+  })
   const shellTabs = (vertical: boolean) =>
     tab &&
     shelfShell && (
@@ -2125,6 +2182,51 @@ function Finder() {
       person={shelfShell.viewers[0].person}
     />
   )
+  const main = catalog ? (
+    content()
+  ) : (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      ref={scroll}
+      onScroll={
+        page === 'search'
+          ? (event) => {
+              offset.current = event.nativeEvent.contentOffset.y
+            }
+          : undefined
+      }
+      key={device.television ? page : screen.kind}
+      style={{ backgroundColor: canvas }}
+      contentContainerStyle={{
+        paddingHorizontal:
+          compact || layout === 'filters'
+            ? narrowPadding(device.television ? 680 : 560)
+            : layout === 'film'
+              ? narrowPadding(device.television ? 940 : 680)
+              : gutter,
+        flexGrow: 1,
+        justifyContent:
+          compact &&
+          !['profiles', 'library', 'administration', 'start'].includes(layout)
+            ? 'center'
+            : 'flex-start',
+        paddingVertical: device.television ? 30 : 24,
+        gap: 18,
+      }}
+    >
+      {!phone && (
+        <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
+      )}
+      <View key={page} style={{ gap: 16 }}>
+        {content()}
+        {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
+          <Choice quiet onPress={() => device.updates(true)}>
+            <Text className={body}>Versões e atualizações</Text>
+          </Choice>
+        )}
+      </View>
+    </ScrollView>
+  )
   return (
     <View style={{ flex: 1, backgroundColor: canvas }}>
       {remote}
@@ -2141,56 +2243,10 @@ function Finder() {
           <View style={{ width: 240, justifyContent: 'center' }}>
             {shellTabs(true)}
           </View>
-          <View style={{ flex: 1, paddingTop: 30, paddingRight: 28 }}>
-            {content()}
-          </View>
+          <View style={{ flex: 1 }}>{main}</View>
         </View>
-      ) : catalog ? (
-        content()
       ) : (
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          ref={scroll}
-          onScroll={
-            page === 'search'
-              ? (event) => {
-                  offset.current = event.nativeEvent.contentOffset.y
-                }
-              : undefined
-          }
-          key={device.television ? page : screen.kind}
-          style={{ backgroundColor: canvas }}
-          contentContainerStyle={{
-            paddingHorizontal:
-              compact || layout === 'filters'
-                ? narrowPadding(device.television ? 680 : 560)
-                : layout === 'film'
-                  ? narrowPadding(device.television ? 940 : 680)
-                  : gutter,
-            flexGrow: 1,
-            justifyContent:
-              compact &&
-              !['profiles', 'library', 'administration', 'start'].includes(
-                layout,
-              )
-                ? 'center'
-                : 'flex-start',
-            paddingVertical: device.television ? 30 : 24,
-            gap: 18,
-          }}
-        >
-          {!phone && (
-            <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
-          )}
-          <View key={page} style={{ gap: 16 }}>
-            {content()}
-            {['device', 'login', 'pair', 'error'].includes(screen.kind) && (
-              <Choice quiet onPress={() => device.updates(true)}>
-                <Text className={body}>Versões e atualizações</Text>
-              </Choice>
-            )}
-          </View>
-        </ScrollView>
+        main
       )}
       {tabs && shellTabs(false)}
     </View>

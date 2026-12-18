@@ -3,20 +3,30 @@ import { test } from 'node:test'
 import {
   devicePageStore,
   offlineNote,
+  pageOf,
   savedPages,
   type PageStore,
   type SavedPage,
 } from './page-cache.ts'
 
-function memoryStore(): PageStore & { pages: Map<string, SavedPage> } {
+function memoryStore(): PageStore & {
+  pages: Map<string, SavedPage>
+  forgotten: string[]
+} {
   const pages = new Map<string, SavedPage>()
+  const forgotten: string[] = []
   return {
     pages,
+    forgotten,
     read: async (key) => pages.get(key) ?? null,
     write: async (key, page) => void pages.set(key, page),
     clear: async (prefix) => {
       for (const key of pages.keys())
         if (key.startsWith(prefix)) pages.delete(key)
+    },
+    forgetPerson: async (person) => {
+      forgotten.push(person)
+      pages.clear()
     },
   }
 }
@@ -215,4 +225,46 @@ void test('what she does with her Conta forgets its kept pages: the next read as
   assert.deepEqual(await pages.request('conta', perfil), { following: true })
   // The Casa's pages are not hers: they stay.
   assert.ok(store.pages.has('prateleiras:{"person":"ana"}'))
+})
+
+void test('Sair do perfil forgets her pages: the next read of them asks the server (#2170)', async () => {
+  const store = memoryStore()
+  let asked = 0
+  const pages = savedPages(async (action, body) => {
+    asked++
+    return { action, body }
+  }, store)
+  await pages.request('prateleiras', { person: 'ana' })
+  await pages.request('titulo', { person: 'ana', film: 'tt1' })
+  await pages.request('sessao', { attendees: ['bia', 'ana'] })
+  await pages.request('prateleiras', { person: 'bia' })
+  await pages.request('perfis')
+  await pages.forgetPerson('ana')
+  assert.deepEqual(store.forgotten, ['ana'])
+  asked = 0
+  await pages.request('prateleiras', { person: 'bia' })
+  await pages.request('perfis')
+  assert.equal(asked, 0)
+  await pages.request('prateleiras', { person: 'ana' })
+  await pages.request('titulo', { person: 'ana', film: 'tt1' })
+  await pages.request('sessao', { attendees: ['bia', 'ana'] })
+  assert.equal(asked, 3)
+})
+
+void test('the phone asks its store to forget her pages by name (#2170)', async () => {
+  const sent: string[] = []
+  const store = devicePageStore(async (_, body) => {
+    sent.push(body)
+    return '{}'
+  })
+  await store.forgetPerson('ana')
+  assert.deepEqual(sent, ['{"op":"esquecer","person":"ana"}'])
+})
+
+void test('her pages are the ones read for her, alone or in a group', () => {
+  assert.equal(pageOf('prateleiras:{"person":"ana"}', 'ana'), true)
+  assert.equal(pageOf('sessao:{"attendees":["bia","ana"]}', 'ana'), true)
+  assert.equal(pageOf('prateleiras:{"person":"anabela"}', 'ana'), false)
+  assert.equal(pageOf('perfis:{}', 'ana'), false)
+  assert.equal(pageOf('conta:{"op":"ler","path":"perfil"}', 'ana'), false)
 })
