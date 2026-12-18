@@ -16,7 +16,12 @@ import { playbackFractions } from './playback-fractions'
 const NO_PROGRESS: Readonly<Record<string, number>> = {}
 
 /** The Catálogo's facts of a card, without the poster. */
-type Known = Pick<TitleCard, 'kind' | 'title' | 'year' | 'imdbRating'>
+type Known = {
+  readonly kind: 'film' | 'show'
+  readonly title: string
+  readonly year: number | null
+  readonly imdbRating: number | null
+}
 
 /** A title a page lists, her Nota prevista where the page computed one,
  * and what the page already read of it (`known`), which the card shows
@@ -58,19 +63,19 @@ export async function titleCards(
   return titles.flatMap(({ id, predicted, known }) => {
     const tile = tiles.exitCode === 0 ? tileOf.get(id) : known
     if (!tile) return []
-    return [
-      {
-        id,
-        kind: tile.kind,
-        title: tile.title,
-        year: tile.year,
-        poster: 'poster' in tile ? tile.poster : null,
-        imdbRating: tile.imdbRating,
-        seen: marks[id] ?? null,
-        ...(predicted && { predicted }),
-        ...(id in fractions && { progress: fractions[id] }),
-      },
-    ]
+    const poster = tileOf.get(id)?.poster ?? null
+    const card: TitleCard = {
+      id,
+      ...(tile.kind === 'show' && { kind: 'show' }),
+      title: tile.title,
+      ...(tile.year !== null && { year: tile.year }),
+      ...(poster !== null && { poster }),
+      ...(tile.imdbRating !== null && { imdbRating: tile.imdbRating }),
+      ...(id in marks && { seen: marks[id] }),
+      ...(predicted && { predicted }),
+      ...(id in fractions && { progress: fractions[id] }),
+    }
+    return [card]
   })
 }
 

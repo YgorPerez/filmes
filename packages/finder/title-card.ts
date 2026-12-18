@@ -10,20 +10,22 @@ export type SeenMark = number | 'seen'
 /** Her Nota prevista for a title, 1 to 10, and how sure it is, 0 to 1. */
 export type CardPrediction = { value: number; confidence: number }
 
-/** One poster of a title, as she sees it. */
+/** One poster of a title, as she sees it. A fact the title lacks is left
+ * out rather than sent empty, so the cards of a page stay light. */
 export type TitleCard = {
   id: string
-  kind: 'film' | 'show'
+  /** `show` for a series; a film has none. */
+  kind?: 'show'
   /** The Portuguese title when there is one, else the Catálogo's. */
   title: string
-  year: number | null
-  /** The TMDB poster, or null: the card shows the title. */
-  poster: string | null
-  /** The IMDb rating, 0 to 10, or null. */
-  imdbRating: number | null
-  /** Her Já vi, or null for a title she has not seen; always null for a
+  year?: number
+  /** The TMDB poster; without one the card shows the title. */
+  poster?: string
+  /** The IMDb rating, 0 to 10. */
+  imdbRating?: number
+  /** Her Já vi; none for a title she has not seen, and never for a
    * visitor. */
-  seen: SeenMark | null
+  seen?: SeenMark
   /** Her Nota prevista, where the page computed one. */
   predicted?: CardPrediction
   /** How much of it she played, strictly between 0 and 1. */

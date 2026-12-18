@@ -338,7 +338,7 @@ const withRowServices = (
 
 /** One poster of the grid: the title card's view model (#2151, ADR 0017), and the list it is on (#566): `filmes` for
  * her Lista do Finder, the service's name for an imported one, or null. */
-export type GalleryFilm = TitleCard & { readonly watchlist: string | null }
+export type GalleryFilm = TitleCard & { readonly watchlist?: string }
 
 /** The choices of the filters (#989): the engine's, and the tags the sheet offers before a search. */
 export type GalleryOptions = BrowseOptions & {
@@ -498,12 +498,16 @@ export async function galleryPage(
   ])
   return {
     // "Já vi" is about `subject`, who is not whoever looks in the rating mode (#569); none for a visitor's.
-    films: cards.map((card) => ({
-      ...card,
-      seen:
-        subject === null ? null : other ? (seen?.[card.id] ?? null) : card.seen,
-      watchlist: lists?.[card.id] ?? null,
-    })),
+    films: cards.map((card) => {
+      const { seen: own, ...rest } = card
+      const mark = other ? seen?.[card.id] : own
+      const list = lists?.[card.id]
+      return {
+        ...rest,
+        ...(mark !== undefined && { seen: mark }),
+        ...(list != null && { watchlist: list }),
+      }
+    }),
     total: page.total,
     next: page.next,
     ...(page.streaming !== undefined && { streaming: page.streaming }),

@@ -752,7 +752,8 @@ export function useSeenMarks(send: SendSeen | undefined) {
     const entry = said[film.id]
     return entry?.over === film ? entry : undefined
   }
-  const markOf = (film: GalleryFilm): Mark => saidOf(film)?.mark ?? film.seen
+  const markOf = (film: GalleryFilm): Mark =>
+    saidOf(film)?.mark ?? film.seen ?? null
   return {
     open,
     refused,
@@ -799,7 +800,7 @@ export function useWatchlistMarks(send: SendWatchlist | undefined) {
   const [refused, setRefused] = useState<WatchlistRefusal | null>(null)
   const listOf = (film: GalleryFilm): string | null => {
     const toggled = lists[film.id]
-    return toggled?.over === film ? toggled.list : film.watchlist
+    return toggled?.over === film ? toggled.list : (film.watchlist ?? null)
   }
   return {
     refused,

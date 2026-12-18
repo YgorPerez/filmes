@@ -725,13 +725,14 @@ export function ProfileShelf({
         ) : (
           <FilmCard
             film={{
-              ...f,
-              kind: f.kind ?? 'film',
-              poster: f.poster ?? null,
-              year: f.year ?? null,
-              imdbRating: f.imdbRating ?? null,
-              seen: f.seen ?? null,
-              predicted: f.predicted ?? undefined,
+              id: f.id,
+              title: f.title,
+              ...(f.kind === 'show' && { kind: 'show' }),
+              ...(f.poster && { poster: f.poster }),
+              ...(f.year != null && { year: f.year }),
+              ...(f.imdbRating != null && { imdbRating: f.imdbRating }),
+              ...(f.seen != null && { seen: f.seen }),
+              ...(f.predicted && { predicted: f.predicted }),
             }}
             priority={priority}
           />

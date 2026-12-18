@@ -49,7 +49,7 @@ test('a visitor’s Hoje is Nos cinemas, then the genres by votes, with no taste
   for (const row of shelves) {
     expect(row.films.length).toBeGreaterThan(0)
     for (const film of row.films) {
-      expect(film.seen).toBeNull()
+      expect(film).not.toHaveProperty('seen')
       expect(film).not.toHaveProperty('predicted')
     }
   }

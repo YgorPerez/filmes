@@ -28,11 +28,8 @@ const film = (i: number): GalleryFilm => ({
   id: `tt90001${String(i).padStart(2, '0')}`,
   title: `Filme ${i}`,
   year: 2000 + i,
-  kind: 'film',
   imdbRating: 7.5,
   poster: `https://image.tmdb.org/t/p/w185/poster-${i}.jpg`,
-  seen: null,
-  watchlist: null,
 })
 
 /** The first page a visitor reads, with the options that name the
@@ -324,7 +321,7 @@ describe('a short list', () => {
       {},
       page({
         films: [
-          { ...film(1), poster: null },
+          { ...film(1), poster: undefined },
           ...Array.from({ length: 4 }, (_, i) => film(i + 2)),
         ],
       }),
@@ -336,7 +333,7 @@ describe('a short list', () => {
       'tt9000105',
     ])
     // Too few posters for the grid: the film shows its title.
-    expect(drawn(3, { poster: null }).films).toBe(3)
+    expect(drawn(3, { poster: undefined }).films).toBe(3)
   })
 
   it('is the default card with no film', async () => {

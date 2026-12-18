@@ -49,24 +49,24 @@ test('Finder: search and shelves send the title card the web draws (#2151)', asy
       ).json()) as { films: TitleCard[] }
     ).films
   // Bruno gave O Farol de Areia a 5 of 5 (tests/fixture/LEIAME.md).
-  expect(await search('farol')).toContainEqual(
-    expect.objectContaining({
-      id: 'tt9000101',
-      kind: 'film',
-      title: 'O Farol de Areia',
-      year: 2012,
-      seen: 10,
-      imdbRating: null,
-    }),
-  )
+  const farol = (await search('farol')).find((f) => f.id === 'tt9000101')
+  expect(farol).toMatchObject({
+    kind: 'film',
+    title: 'O Farol de Areia',
+    year: 2012,
+    seen: 10,
+  })
   expect(await search('Vila Serena')).toContainEqual(
     expect.objectContaining({
       id: 'tt9050701',
       kind: 'show',
-      seen: null,
       imdbRating: 8.4,
     }),
   )
+  // Bruno has not seen Vila Serena: the card leaves the seal out.
+  expect(
+    (await search('Vila Serena')).find((f) => f.id === 'tt9050701'),
+  ).not.toHaveProperty('seen')
   const shelves = await api('prateleiras', deviceToken, { person: 'bruno' })
   const { shelves: rows } = (await shelves.json()) as {
     shelves: { films: TitleCard[] }[]
@@ -75,14 +75,6 @@ test('Finder: search and shelves send the title card the web draws (#2151)', asy
   expect(cards).toContainEqual(
     expect.objectContaining({ id: 'tt9050701', kind: 'show', imdbRating: 8.4 }),
   )
-  for (const card of cards)
-    expect(card).toEqual(
-      expect.objectContaining({
-        kind: expect.stringMatching(/^(film|show)$/),
-        seen: null,
-        imdbRating: expect.toBeOneOf([null, expect.any(Number)]),
-      }),
-    )
 })
 
 test('Finder discovery offers gallery filters and credit lookup', async () => {

@@ -1653,8 +1653,8 @@ function GalleryPosterLink({
   // Under the Nota prevista order, her previsto takes the IMDb's place
   // (#1703).
   const facts = [
-    film.year === null ? null : String(film.year),
-    film.imdbRating === null || film.predicted !== undefined
+    film.year === undefined ? null : String(film.year),
+    film.imdbRating === undefined || film.predicted !== undefined
       ? null
       : GALLERY.imdb(decimalText(film.imdbRating)),
   ].filter((fact) => fact !== null)
@@ -1663,7 +1663,7 @@ function GalleryPosterLink({
     <AppLink
       href={filmPath(film.id)}
       onClick={onOpen}
-      aria-label={GALLERY.poster(film.title, film.year)}
+      aria-label={GALLERY.poster(film.title, film.year ?? null)}
       className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
     >
       <div className="relative">
