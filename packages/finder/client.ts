@@ -263,6 +263,10 @@ export function finderClient(request: Request) {
     ) {
       await request('ultimo', rememberedViewers(household, viewers, chooser))
     },
+    /** "Sair do perfil" (#2149): the next launch asks who is watching. */
+    async forget(this: void, household: string) {
+      await request('ultimo', { household, people: [], chooser: '' })
+    },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
     },
@@ -317,9 +321,16 @@ export function finderClient(request: Request) {
     async library(person: string) {
       return (await request('downloads', { person })) as Download[]
     },
+    /** Where the phone starts (#2149): its Casa online; offline, what it
+     * downloaded. */
     async startPhone() {
-      const local = await downloads()
-      return local.profiles.length ? local : onlinePhone()
+      try {
+        return await onlinePhone()
+      } catch (error) {
+        const local = await downloads().catch(() => null)
+        if (local?.profiles.length) return local
+        throw error
+      }
     },
     async resume(this: void, pair: Pairing): Promise<Home> {
       try {

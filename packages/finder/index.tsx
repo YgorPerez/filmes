@@ -51,8 +51,10 @@ import {
   ScrollView,
   TextInput,
   Text,
+  ToastAndroid,
   View,
 } from 'react-native'
+import { EXIT_HINT, exitGuard, launchViewers } from './last-viewers'
 import { catalogLayout } from './viewport'
 import { useViewport, ViewportRoot } from './viewport-root'
 import { Library, DownloadOptions, EpisodeDownload } from './downloads'
@@ -782,6 +784,33 @@ function Finder() {
     width,
     Platform.isTV,
   )
+  /** Her home, or the group's, remembered for the next launch. */
+  const openViewers = useCallback(async function openViewers(
+    home: ProfilesHome,
+    viewers: Profile[],
+    chooser: Profile,
+  ): Promise<ShelfScreen> {
+    void client
+      .remember(home.household, viewers, chooser)
+      .catch(() => undefined)
+    setHousehold(home.household)
+    setSelected(undefined)
+    return {
+      kind: 'shelf',
+      shelf: await shelfFor(viewers, chooser),
+      target: home.target,
+      viewers,
+      chooser,
+      profiles: home.profiles,
+    }
+  }, [])
+  /** The phone opens straight on the last profile (#2149). */
+  const launchPhone = useCallback(async (): Promise<Screen> => {
+    const next = await client.startPhone()
+    if (next.kind !== 'profiles') return next
+    const start = launchViewers(next.profiles, next.last)
+    return start ? openViewers(next, start.viewers, start.chooser) : next
+  }, [openViewers])
   useEffect(() => {
     device.updates(false)
     if (device.television) {
@@ -790,9 +819,9 @@ function Finder() {
     }
     return listenHandoff(Linking, (next) => {
       setTarget(next)
-      void open(next ? home : () => client.startPhone())
+      void open(next ? home : launchPhone, { shelves: !next })
     })
-  }, [open])
+  }, [open, launchPhone])
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return
@@ -914,16 +943,26 @@ function Finder() {
     setSelected(undefined)
     setScreen(returnToShelf(shelfShell))
   }
+  // The shelf she last left, where Back from Downloads, a failed load or
+  // a profile switch returns: never to the login or the picker (#2149).
+  const [lastShelf] = useState(lastShelfMemory)
+  const [exit] = useState(exitGuard)
+  useEffect(() => {
+    if (screen.kind === 'shelf') lastShelf.keep(screen)
+    if (screen.kind !== 'shelf' || screen.film || screen.search) exit.reset()
+  }, [screen, exit, lastShelf])
+  function leave() {
+    const shelf = lastShelf.last()
+    if (shelf) setScreen(shelf)
+    return !!shelf
+  }
   function back() {
     // A page on its way in her shell: Back stays in the app, on Início.
     if (screen.kind === 'start' && shelfShell) {
       goHome()
       return true
     }
-    if (screen.kind === 'error' && screen.retry) {
-      void open(home)
-      return true
-    }
+    if (['error', 'downloads', 'profiles'].includes(screen.kind)) return leave()
     if (screen.kind === 'accounts' || screen.kind === 'menu') {
       const previous = screen.kind === 'menu' ? screen.back : screen.menu
       if (previous) setScreen(previous)
@@ -954,7 +993,8 @@ function Finder() {
     } else if (screen.search) {
       setSelected(undefined)
       setScreen({ ...screen, search: undefined })
-    } else void open(home)
+    } else if (exit.press(Date.now()) === 'exit') return false
+    else ToastAndroid.show(EXIT_HINT, ToastAndroid.SHORT)
     return true
   }
   useEffect(() => {
@@ -1147,7 +1187,7 @@ function Finder() {
             )}
             {button(
               'Abrir catálogo online',
-              () => void open(client.onlinePhone),
+              () => void open(launchPhone, { shelves: true }),
             )}
             {signOut()}
           </>
@@ -1302,28 +1342,22 @@ function Finder() {
               last={screen.last}
               reveal={() => scroll.current?.scrollToEnd()}
               choose={(viewers, chooser) => {
-                const shelfScreen = (shelf: ShelfData): ShelfScreen => ({
-                  kind: 'shelf',
-                  shelf,
-                  target: screen.target,
-                  viewers,
-                  chooser,
-                  profiles: screen.profiles,
-                })
                 const people = viewers.map((v) => v.person)
                 const saved =
                   !target && lastShelves.recall(people, chooser.person)
                 if (saved) {
                   // Her last shelves at once, the new ones when they come.
-                  void client
-                    .remember(screen.household, viewers, chooser)
-                    .catch(() => undefined)
-                  setHousehold(screen.household)
-                  setSelected(undefined)
                   interrupt()
-                  setScreen(shelfScreen(saved))
-                  void shelfFor(viewers, chooser).then(
-                    (shelf) =>
+                  setScreen({
+                    kind: 'shelf',
+                    shelf: saved,
+                    target: screen.target,
+                    viewers,
+                    chooser,
+                    profiles: screen.profiles,
+                  })
+                  void openViewers(screen, viewers, chooser).then(
+                    ({ shelf }) =>
                       setScreen((current) =>
                         current.kind === 'shelf' && current.viewers === viewers
                           ? { ...current, shelf }
@@ -1335,27 +1369,25 @@ function Finder() {
                 }
                 void open(
                   async (isCurrent) => {
+                    if (!target) return openViewers(screen, viewers, chooser)
                     void client
                       .remember(screen.household, viewers, chooser)
                       .catch(() => undefined)
                     setHousehold(screen.household)
                     setSelected(undefined)
-                    if (target) {
-                      const viewing = await handoffViewing(
-                        target,
-                        screen.household,
-                        viewers,
-                        client,
-                        chooser,
-                      )
-                      if (!isCurrent()) return screen
-                      setTarget(null)
-                      if (viewing) device.view(JSON.stringify(viewing))
-                      else
-                        Alert.alert('Não foi possível encontrar esse episódio.')
-                      return screen
-                    }
-                    return shelfScreen(await shelfFor(viewers, chooser))
+                    const viewing = await handoffViewing(
+                      target,
+                      screen.household,
+                      viewers,
+                      client,
+                      chooser,
+                    )
+                    if (!isCurrent()) return screen
+                    setTarget(null)
+                    if (viewing) device.view(JSON.stringify(viewing))
+                    else
+                      Alert.alert('Não foi possível encontrar esse episódio.')
+                    return screen
                   },
                   { shelves: !target },
                 )
@@ -1399,6 +1431,13 @@ function Finder() {
             }
           >
             {screen.back && button('Trocar de perfil', () => void open(home))}
+            {screen.back &&
+              !device.television &&
+              button('Sair do perfil', () => {
+                lastShelf.keep(undefined)
+                void client.forget(screen.home.household).catch(() => {})
+                void open(home)
+              })}
             <Choice quiet onPress={back}>
               <Text style={label}>Voltar</Text>
             </Choice>
@@ -2075,6 +2114,17 @@ async function shelfFor(viewers: Profile[], chooser: Profile) {
   }
   lastShelves.remember(people, chooser.person, shelf)
   return shelf
+}
+
+/** The last shelf screen, kept outside render. */
+function lastShelfMemory() {
+  let last: ShelfScreen | undefined
+  return {
+    keep(screen: ShelfScreen | undefined) {
+      last = screen
+    },
+    last: () => last,
+  }
 }
 
 /** A group's home (#1953): its recommendation is Para você, and the other
