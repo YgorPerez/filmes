@@ -18,6 +18,7 @@
     "./casting": "./casting.tsx",
     "./handoff": "./handoff.ts",
     "./home": "./home.ts",
+    "./title-facts": "./title-facts.ts",
     "./web-player": "./web-player.ts",
     "./source-details": "./source-details.ts",
     "./skip-markers": "./skip-markers.ts",

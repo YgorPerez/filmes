@@ -1,12 +1,9 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
 import {
   cardInfo,
-  heroAction,
   homeHero,
-  imdbText,
-  runtimeText,
-  titleFacts,
   homeRows,
   trailerAutoplay,
   trailerEmbed,

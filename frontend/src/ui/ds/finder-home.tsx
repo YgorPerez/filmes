@@ -1,7 +1,6 @@
+import { heroAction, titleFacts } from '@filmes/finder/title-facts'
 import {
-  heroAction,
   homeHero,
-  titleFacts,
   trailerAutoplay,
   trailerEmbed,
   type HomeRow,
@@ -111,7 +110,7 @@ function Still({
   load: ImageLoad
 }) {
   const [failed, fail] = useState(false)
-  if (!src || failed) return <span className="block size-full" />
+  if (!src || failed) return null
   return (
     <TmdbImage
       src={src}

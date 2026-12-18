@@ -1,4 +1,5 @@
-import { cardInfo, titleFacts, withProgress } from './home'
+import { cardInfo, withProgress } from './home'
+import { titleFacts } from './title-facts'
 import {
   Catalog,
   Brand,

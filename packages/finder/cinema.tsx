@@ -13,7 +13,8 @@ import {
 import { PosterArt, CinemaRow } from './posters'
 import { FilmIdentity, type Film } from './screens'
 import type { ShelfData } from './client'
-import { cardInfo, heroAction, homeHero, homeRows, titleFacts } from './home'
+import { cardInfo, homeHero, homeRows } from './home'
+import { heroAction, titleFacts } from './title-facts'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the web.
 const { color } = theme
