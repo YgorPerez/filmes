@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   listDetails,
+  listsOwner,
+  listsWords,
   appendPage,
   companyText,
   feedDetails,
@@ -252,5 +254,38 @@ await test('a page of the Feed appends to the ones read (#2111)', () => {
   assert.deepEqual(appendPage(first, { items: [2], next: null }), {
     items: [1, 2],
     next: null,
+  })
+})
+
+await test('a Feed item about a Lista opens the public Listas of whoever made it (#2110)', () => {
+  const list: PersonalFeedItem = {
+    kind: 'list',
+    at: '2026-11-20',
+    person: ana,
+    list: {
+      title: 'Faroles',
+      description: null,
+      ranked: false,
+      created: true,
+      films: 0,
+      preview: [],
+    },
+  }
+  assert.deepEqual(listsOwner(list), {
+    handle: 'ana',
+    name: 'Ana',
+    action: 'Ver as Listas de Ana',
+  })
+  assert.equal(
+    listsOwner({ kind: 'watch', at: '', person: ana, watch: feedWatch }),
+    null,
+  )
+  assert.deepEqual(listsWords(null), {
+    heading: 'Listas',
+    empty: 'Você ainda não tem nenhuma Lista. Crie as suas no site.',
+  })
+  assert.deepEqual(listsWords('Ana'), {
+    heading: 'Listas de Ana',
+    empty: 'Ana não tem nenhuma Lista que você possa ver.',
   })
 })

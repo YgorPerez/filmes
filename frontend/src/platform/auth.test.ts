@@ -2129,7 +2129,9 @@ describe('oauth-server', () => {
     )
     const html = await page!.text()
     expect(html).toContain('Finder no celular')
-    expect(html).toContain('ver o seu Perfil e o seu Histórico')
+    expect(html).toContain(
+      'ver o seu Perfil, o seu Histórico, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.',
+    )
     expect(html).not.toContain('Sessões e o gosto das Pessoas')
     await deviceLogin(server, device.user_code!)
     server.clock += 5_000

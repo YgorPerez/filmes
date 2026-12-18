@@ -15,7 +15,8 @@ const TEXT = {
   lead: 'Celulares em que você entrou com a sua Conta e apps ligados ao Finder pelo MCP. Desconectar um deles tira o acesso na hora; para voltar, é preciso entrar de novo nele.',
   empty: 'Nenhum celular nem app conectado à sua Conta.',
   scope: {
-    phone: 'Celular: vê o seu Perfil e o seu Histórico',
+    phone:
+      'Celular: vê o seu Perfil, o seu Histórico, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas',
     connector:
       'Conector MCP: abre Sessões, lê e grava o seu gosto e o das Pessoas que você cuida',
   },

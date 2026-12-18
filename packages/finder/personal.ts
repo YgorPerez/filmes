@@ -366,6 +366,26 @@ export function listDetails(list: PersonalListSummary) {
     .join(', ')
 }
 
+/** Whose public Listas a Feed item opens: the one who made or changed the Lista; null for any other item. */
+export function listsOwner(item: PersonalFeedItem) {
+  if (item.kind !== 'list') return null
+  const { handle, name } = item.person
+  return { handle, name, action: `Ver as Listas de ${name}` }
+}
+
+/** The heading and the empty line of Listas: hers (`null`), or the ones she sees of another Perfil. */
+export function listsWords(owner: string | null) {
+  return owner === null
+    ? {
+        heading: 'Listas',
+        empty: 'Você ainda não tem nenhuma Lista. Crie as suas no site.',
+      }
+    : {
+        heading: `Listas de ${owner}`,
+        empty: `${owner} não tem nenhuma Lista que você possa ver.`,
+      }
+}
+
 /** The pages read so far, with the next one appended: its `next` and the rest of it (a history's `total`). */
 export function appendPage<P extends { items: unknown[]; next: string | null }>(
   shown: P | null,
