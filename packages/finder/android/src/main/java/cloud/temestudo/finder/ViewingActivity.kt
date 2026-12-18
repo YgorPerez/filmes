@@ -416,14 +416,11 @@ open class ViewingActivity : Activity() {
         val back = Button(this).apply { setOnClickListener { seek(-10000) } }
         val forward = Button(this).apply { setOnClickListener { seek(10000) } }
         overlay.attachTransport(back, toggle, forward)
-        // The right of the bar, in the web's order (#2053); Velocidade only on TV, as on a touch screen on the web.
+        // The right of the bar, in the shared order (PlayerOptions.bar, #2098): Velocidade is in Opções, as on a touch screen on the web.
         if (!offline) nextButton = overlay.action("Próximo episódio", R.drawable.player_next) {
             if (!replacing && controls.player != null) play(titleId, successor ?: return@action)
         }.apply { visibility = View.GONE }
         overlay.action("Áudio e legendas", R.drawable.player_tracks) { openPanel("audio") }
-        if (television) overlay.action("Velocidade", R.drawable.player_speed) {
-            if (!ended && !replacing) overlay.openPanel("Velocidade", { listOf(speedPanel()) }, "speed")
-        }
         overlay.action("Opções", R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu("Opções", rows = ::optionMenu)
         }
@@ -517,7 +514,7 @@ open class ViewingActivity : Activity() {
     private val qualityLimit get() = qualityCap.takeIf { it >= 0 }
         ?: session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
 
-    /** Opções (#2053), as the web's: Fonte, Velocidade, Qualidade, Janela flutuante, Você › Reprodução. */
+    /** Opções (#2053), in the order the web shares (PlayerOptions, #2098). */
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
         val details = prepared?.data?.optJSONArray("sourceDetails")
@@ -544,16 +541,8 @@ open class ViewingActivity : Activity() {
             finish()
         } }
         return optionRows(source, sourceSummary(details, active),
-            speedPanel(), quality, appearanceMenu(), float, settings, remoteRows())
-    }
-
-    /** On a TV that receives from phones: the phones connected to it, each one to disconnect. */
-    private fun remoteRows(): List<MenuRow> {
-        val code = receiverCode ?: return emptyList()
-        val list = PanelSection("remote", "Controles conectados · TV $code",
-            controllers.toList().map { (id, label) -> PanelChoice("Desconectar $label", false) { decision(id, false) } },
-            note = if (controllers.isEmpty()) "Nenhum controle conectado." else null)
-        return listOf(MenuRow("Controles conectados", R.drawable.player_tracks, "TV $code", list = list))
+            speedPanel(), quality, appearanceMenu(), float, settings,
+            receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } })
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */

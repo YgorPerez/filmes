@@ -1,24 +1,31 @@
 // The Entrada pessoal of the Android phone (#2102, map #2090): what a phone signed in with her own Conta reads under
-// `/api/pessoal/<action>`: her Perfil, Histórico and Listas (#2110). The token comes from the MCP connector's OAuth server (`owners.ts`) through its device flow,
+// `/api/pessoal/<action>`: her Perfil, Histórico and Listas (#2110), and Amigos (her Feed and the Resenhas, #2111). The token comes from the MCP connector's OAuth server (`owners.ts`) through its device flow,
 // with the `finder` scope only, so it never opens the MCP, and an MCP token never opens these. Only the bearer counts:
 // no cookie, so no other site can make a browser ask. Each read runs as her Conta, as the web's, and the engine's
 // `canSee` rules stay the engine's. A TV never holds such a token: it pairs with a Casa (ADR 0014).
 
 import {
+  feed,
   history,
   listGet,
   listsOf,
   publicProfile,
+  publicWriteups,
   type Engine,
+  type FeedItem,
   type FilmListJson,
 } from '@filmes/engine'
 import type {
+  PersonalFeed,
+  PersonalFeedItem,
+  PersonalFeedWatch,
   PersonalHistory,
   PersonalList,
   PersonalListSummary,
   PersonalLists,
   PersonalProfile,
   PersonalWatch,
+  PersonalWriteups,
 } from '@filmes/finder/personal'
 import type { AuthInfo } from '@modelcontextprotocol/server'
 import {
@@ -221,12 +228,137 @@ async function readList(url: URL, engine: Engine, { account, owner }: Signed) {
   return reply(listOf(done.output))
 }
 
+type FeedWatch = Extract<FeedItem, { kind: 'watch' }>['watch']
+
+/** A watch of someone she follows, without its Fato id nor its Alvo. */
+const feedWatchOf = (watch: FeedWatch): PersonalFeedWatch => ({
+  film: watch.film,
+  title: watch.title,
+  year: watch.year,
+  kind: watch.kind,
+  day: watch.day,
+  rating: watch.rating,
+  text: watch.text,
+  spoiler: watch.spoiler,
+  rewatch: watch.rewatch,
+  source: watch.source.kind,
+})
+
+/** A Feed item as the phone reads it: the engine's, without ids, Alvos nor the Lista's id. */
+function feedItemOf(item: FeedItem): PersonalFeedItem {
+  const person = { handle: item.person.handle, name: item.person.name }
+  switch (item.kind) {
+    case 'watch':
+      return {
+        kind: 'watch',
+        at: item.at,
+        person,
+        watch: feedWatchOf(item.watch),
+      }
+    case 'imports':
+      return {
+        kind: 'imports',
+        at: item.at,
+        person,
+        source: item.source.kind,
+        day: item.day,
+        watches: item.watches.map(feedWatchOf),
+      }
+    case 'list': {
+      const { title, description, ranked, created, films, preview } = item.list
+      return {
+        kind: 'list',
+        at: item.at,
+        person,
+        list: {
+          title,
+          description,
+          ranked,
+          created,
+          films,
+          preview: [...preview],
+        },
+      }
+    }
+    case 'session':
+      return {
+        kind: 'session',
+        at: item.at,
+        person,
+        watch: feedWatchOf(item.watch),
+        with: {
+          named: item.with.named.map((p) => p.name),
+          you: item.with.you,
+          others: item.with.others,
+        },
+      }
+  }
+}
+
+/** Her Feed (Seguindo), as the engine lets her see it: who she follows, Bloqueio and Oculto out. */
+async function readFeed(url: URL, engine: Engine, { account, owner }: Signed) {
+  const before = cursorOf(url)
+  if (before === null) return reply({ error: 'invalid_request' }, 400)
+  const me = owner.person
+  const done = await engine.run(
+    feed({ viewer: me, ...(before && { before }) }),
+    {
+      owner: me,
+      account,
+    },
+  )
+  if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
+  const page: PersonalFeed = {
+    items: done.output.items.map(feedItemOf),
+    next: done.output.next,
+  }
+  return reply(page)
+}
+
+/** The Resenhas tab of Amigos, as the engine lets her see it. */
+async function readWriteups(
+  url: URL,
+  engine: Engine,
+  { account, owner }: Signed,
+) {
+  const cursor = cursorOf(url)
+  if (cursor === null) return reply({ error: 'invalid_request' }, 400)
+  const me = owner.person
+  const done = await engine.run(
+    publicWriteups({ viewer: me, ...(cursor && { cursor }) }),
+    { owner: me, account },
+  )
+  if (done.exitCode !== 0) return reply({ error: 'unavailable' }, 503)
+  const page: PersonalWriteups = {
+    items: done.output.items.map(({ at, person, entry, ...counts }) => ({
+      at,
+      person: { handle: person.handle, name: person.name },
+      film: entry.film,
+      title: entry.title,
+      year: entry.year,
+      kind: entry.kind,
+      day: entry.watched,
+      rating: entry.rating,
+      rewatch: entry.rewatched,
+      text: entry.writeup,
+      spoiler: entry.spoiler,
+      popular: counts.popular,
+      hearts: counts.hearts,
+      comments: counts.comments,
+    })),
+    next: done.output.next,
+  }
+  return reply(page)
+}
+
 const READERS = {
   perfil: (_url: URL, engine: Engine, signed: Signed) =>
     readProfile(engine, signed),
   historico: readHistory,
   listas: readLists,
   lista: readList,
+  feed: readFeed,
+  resenhas: readWriteups,
 } satisfies Record<
   string,
   (url: URL, engine: Engine, signed: Signed) => Promise<Response>

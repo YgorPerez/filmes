@@ -72,6 +72,77 @@ export type PersonalListItem = {
 /** One Lista, opened. */
 export type PersonalList = PersonalListSummary & { items: PersonalListItem[] }
 
+/** Someone she follows, or who wrote a Resenha: the handle and the name, nothing else. */
+export type PersonalPerson = { handle: string; name: string }
+
+/** One time someone she follows watched a title, as the Feed shows it. */
+export type PersonalFeedWatch = Omit<PersonalWatch, 'private'>
+
+/** One item of her Feed (Seguindo, #2111), as the site's Feed has it. */
+export type PersonalFeedItem =
+  | {
+      kind: 'watch'
+      at: string
+      person: PersonalPerson
+      watch: PersonalFeedWatch
+    }
+  | {
+      kind: 'imports'
+      at: string
+      person: PersonalPerson
+      /** `letterboxd`, `trakt`… */
+      source: string
+      /** `null` for "não lembro". */
+      day: string | null
+      watches: PersonalFeedWatch[]
+    }
+  | {
+      kind: 'list'
+      at: string
+      person: PersonalPerson
+      list: {
+        title: string
+        description: string | null
+        ranked: boolean
+        /** Not changed since the day it was made. */
+        created: boolean
+        films: number
+        preview: { film: string; title: string; year: number | null }[]
+      }
+    }
+  | {
+      kind: 'session'
+      at: string
+      person: PersonalPerson
+      watch: PersonalFeedWatch
+      /** Who watched it with her, as the engine lets the viewer know. */
+      with: { named: string[]; you: boolean; others: number }
+    }
+
+export type PersonalFeed = { items: PersonalFeedItem[]; next: string | null }
+
+/** A public Resenha, as the Resenhas tab of Amigos shows it. */
+export type PersonalWriteup = {
+  at: string
+  person: PersonalPerson
+  film: string
+  title: string
+  year: number | null
+  kind: 'film' | 'show'
+  /** The day watched; `null` for "não lembro". */
+  day: string | null
+  rating: number | null
+  rewatch: boolean
+  text: string
+  spoiler: boolean
+  /** Among "Populares da semana". */
+  popular: boolean
+  hearts: number
+  comments: number
+}
+
+export type PersonalWriteups = { items: PersonalWriteup[]; next: string | null }
+
 export type PersonalPairing = { code: string; url: string }
 
 /** Where the sign-in stands after the browser: `done` once she confirmed. */
@@ -113,6 +184,21 @@ function listOf(value: unknown): PersonalList {
   )
     throw new Error('Invalid list response')
   return list
+}
+
+/** A page with `items` and `next`, or the error. */
+function pageOf<T extends { items: unknown[]; next: string | null }>(
+  value: unknown,
+  what: string,
+): T {
+  const page = value as T
+  if (
+    !page ||
+    !Array.isArray(page.items) ||
+    (page.next !== null && typeof page.next !== 'string')
+  )
+    throw new Error(`Invalid ${what} response`)
+  return page
 }
 
 function profileOf(value: unknown): PersonalProfile {
@@ -175,6 +261,26 @@ export function personalClient(request: Request) {
     async list(this: void, id: string) {
       return listOf(
         await request('conta', { op: 'ler', path: 'lista', query: { id } }),
+      )
+    },
+    async feed(this: void, before?: string | null) {
+      return pageOf<PersonalFeed>(
+        await request('conta', {
+          op: 'ler',
+          path: 'feed',
+          ...(before && { query: { antes: before } }),
+        }),
+        'feed',
+      )
+    },
+    async writeups(this: void, before?: string | null) {
+      return pageOf<PersonalWriteups>(
+        await request('conta', {
+          op: 'ler',
+          path: 'resenhas',
+          ...(before && { query: { antes: before } }),
+        }),
+        'writeups',
       )
     },
     async signOut(this: void) {
@@ -275,4 +381,93 @@ export function appendHistory(
         next: page.next,
       }
     : page
+}
+
+/** The pages of a list read so far, with the next one appended. */
+export function appendPage<T>(
+  shown: { items: T[]; next: string | null } | null,
+  page: { items: T[]; next: string | null },
+) {
+  return shown
+    ? { items: [...shown.items, ...page.items], next: page.next }
+    : page
+}
+
+const count = (n: number, one: string, many: string) =>
+  `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
+
+/** "com você, Caio e mais 2 pessoas", as the site's Feed says who watched with her; `null` for nobody. */
+export function companyText({
+  named,
+  you,
+  others,
+}: Extract<PersonalFeedItem, { kind: 'session' }>['with']) {
+  const all = [
+    ...(you ? ['você'] : []),
+    ...named,
+    ...(others > 0 ? [`mais ${count(others, 'pessoa', 'pessoas')}`] : []),
+  ]
+  const last = all.at(-1)
+  if (last === undefined) return null
+  return `com ${all.length === 1 ? last : `${all.slice(0, -1).join(', ')} e ${last}`}`
+}
+
+/** The line that opens a Feed item, in the site's words: "Ana viu", "Ana reviu", "Ana viu 3 filmes", "Ana criou uma
+ * Lista", "Ana mudou uma Lista". */
+export function feedHeadline(item: PersonalFeedItem) {
+  const name = item.person.name
+  switch (item.kind) {
+    case 'imports':
+      return `${name} viu ${count(item.watches.length, 'filme', 'filmes')}`
+    case 'list':
+      return `${name} ${item.list.created ? 'criou' : 'mudou'} uma Lista`
+    default:
+      return `${name} ${item.watch.rewatch ? 'reviu' : 'viu'}`
+  }
+}
+
+/** The line under a Feed item's headline: the day, where from, with whom, or what the Lista has. */
+export function feedDetails(item: PersonalFeedItem) {
+  switch (item.kind) {
+    case 'imports':
+      return [
+        item.day ? dayText(item.day) : 'Não lembra quando',
+        `pelo ${SOURCES[item.source] ?? 'import'}`,
+      ].join(' · ')
+    case 'list':
+      return [
+        item.list.title,
+        count(item.list.films, 'filme', 'filmes'),
+        item.list.ranked && 'numerada',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    case 'session':
+      return [
+        item.watch.day
+          ? `Numa Sessão em ${dayText(item.watch.day)}`
+          : 'Numa Sessão',
+        companyText(item.with),
+        item.watch.rating !== null && `Nota ${item.watch.rating}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    case 'watch':
+      return watchDetails({ ...item.watch, private: false })
+  }
+}
+
+/** The line under a Resenha's title: who, the day, the Nota, Reprise and the Curtidas and comments. */
+export function writeupDetails(writeup: PersonalWriteup) {
+  return [
+    writeup.person.name,
+    writeup.day ? dayText(writeup.day) : 'Não lembra quando',
+    writeup.rating !== null && `Nota ${writeup.rating}`,
+    writeup.rewatch && 'Reprise',
+    writeup.hearts > 0 && count(writeup.hearts, 'Curtida', 'Curtidas'),
+    writeup.comments > 0 &&
+      count(writeup.comments, 'comentário', 'comentários'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }

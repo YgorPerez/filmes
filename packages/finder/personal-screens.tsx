@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { accent, body, codeStyle, heading, surface } from './cinema'
+import { EntryCard, FriendsSection } from './friends-screens'
 import { PersonalListsSection } from './personal-lists'
-import { theme } from './theme'
 import {
   appendHistory,
   memberSince,
@@ -38,30 +38,50 @@ const NOTICES = {
 }
 
 function Watch({ watch }: { watch: PersonalWatch }) {
-  const [spoiler, setSpoiler] = useState(false)
   return (
-    <View
-      style={{
-        gap: 4,
-        padding: 12,
-        borderRadius: theme.radius.md,
-        backgroundColor: surface,
-      }}
-    >
-      <Text style={label}>
-        {watch.title}
-        {watch.year ? ` (${watch.year})` : ''}
+    <EntryCard
+      title={`${watch.title}${watch.year ? ` (${watch.year})` : ''}`}
+      details={watchDetails(watch)}
+      text={watch.text}
+      spoiler={watch.spoiler}
+    />
+  )
+}
+
+/** Her Histórico, the pages read so far, with "Mais do Histórico". */
+function HistorySection({
+  history,
+  more,
+  nextPage,
+}: {
+  history: PersonalHistory
+  more: 'idle' | 'busy' | 'failed'
+  nextPage: () => void
+}) {
+  return (
+    <>
+      <Text accessibilityRole="header" style={heading}>
+        Histórico
       </Text>
-      <Text style={body}>{watchDetails(watch)}</Text>
-      {watch.text && (!watch.spoiler || spoiler) && (
-        <Text style={body}>{watch.text}</Text>
+      {history.items.length === 0 && (
+        <Text style={body}>
+          O que você vir aparece aqui, do mais novo para o mais antigo.
+        </Text>
       )}
-      {watch.text && watch.spoiler && !spoiler && (
-        <Choice quiet onPress={() => setSpoiler(true)}>
-          <Text style={label}>Mostrar spoiler</Text>
+      {history.items.map((watch, index) => (
+        <Watch key={`${watch.film}-${watch.day}-${index}`} watch={watch} />
+      ))}
+      {more === 'failed' && (
+        <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
+          Não foi possível ler mais. Tente de novo.
+        </Text>
+      )}
+      {history.next && more !== 'busy' && (
+        <Choice onPress={nextPage}>
+          <Text style={label}>Mais do Histórico</Text>
         </Choice>
       )}
-    </View>
+    </>
   )
 }
 
@@ -94,8 +114,8 @@ function Profile({ profile }: { profile: PersonalProfile }) {
   )
 }
 
-/** Where she stands: out, or in with her Perfil, the first page of her
- * Histórico and her Listas. A refused sign-in (`pair`) is out. */
+/** Where she stands: out, or in with her Perfil, the first page of
+ * her Histórico and her Listas. A refused sign-in (`pair`) is out. */
 async function signedInState(account: PersonalClient): Promise<State> {
   try {
     if (!(await account.signedIn())) return { kind: 'out' }
@@ -112,8 +132,8 @@ async function signedInState(account: PersonalClient): Promise<State> {
   }
 }
 
-/** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil,
- * Listas (#2110) and Histórico, as the site shows them to her. The Casa pairing stays apart. */
+/** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
+ * Histórico, as the site shows them to her. The Casa pairing stays apart. */
 export function PersonalArea({
   account,
   openUrl,
@@ -125,6 +145,7 @@ export function PersonalArea({
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [tab, setTab] = useState<'you' | 'friends'>('you')
   const load = useCallback(() => {
     setState({ kind: 'loading' })
     void signedInState(account).then(setState)
@@ -240,8 +261,8 @@ export function PersonalArea({
           )}
           <Text style={body}>
             Entre com a sua Conta do Google para ver o seu Perfil, o seu
-            Histórico e as suas Listas neste celular, como no site. O acesso da
-            Casa continua como está.
+            Histórico, as suas Listas e os seus Amigos neste celular, como no
+            site. O acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
             <Text style={label}>Entrar com Google</Text>
@@ -280,28 +301,32 @@ export function PersonalArea({
       return (
         <>
           {backButton}
-          <Profile profile={state.profile} />
-          <PersonalListsSection account={account} lists={state.lists} />
-          <Text accessibilityRole="header" style={heading}>
-            Histórico
-          </Text>
-          {state.history.items.length === 0 && (
-            <Text style={body}>
-              O que você vir aparece aqui, do mais novo para o mais antigo.
-            </Text>
-          )}
-          {state.history.items.map((watch, index) => (
-            <Watch key={`${watch.film}-${watch.day}-${index}`} watch={watch} />
-          ))}
-          {more === 'failed' && (
-            <Text accessibilityRole="alert" style={{ ...body, color: accent }}>
-              Não foi possível ler mais. Tente de novo.
-            </Text>
-          )}
-          {state.history.next && more !== 'busy' && (
-            <Choice onPress={() => void nextPage(state)}>
-              <Text style={label}>Mais do Histórico</Text>
+          <View
+            accessibilityRole="tablist"
+            style={{ flexDirection: 'row', gap: 8 }}
+          >
+            <Choice selected={tab === 'you'} onPress={() => setTab('you')}>
+              <Text style={label}>Você</Text>
             </Choice>
+            <Choice
+              selected={tab === 'friends'}
+              onPress={() => setTab('friends')}
+            >
+              <Text style={label}>Amigos</Text>
+            </Choice>
+          </View>
+          {tab === 'friends' ? (
+            <FriendsSection account={account} />
+          ) : (
+            <>
+              <Profile profile={state.profile} />
+              <PersonalListsSection account={account} lists={state.lists} />
+              <HistorySection
+                history={state.history}
+                more={more}
+                nextPage={() => void nextPage(state)}
+              />
+            </>
           )}
           <Choice quiet onPress={signOut}>
             <Text style={{ ...label, color: accent }}>Sair da sua Conta</Text>

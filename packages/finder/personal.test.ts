@@ -3,6 +3,13 @@ import assert from 'node:assert/strict'
 import {
   appendHistory,
   listDetails,
+  appendPage,
+  companyText,
+  feedDetails,
+  feedHeadline,
+  writeupDetails,
+  type PersonalFeedItem,
+  type PersonalFeedWatch,
   memberSince,
   personalClient,
   profileCounts,
@@ -138,4 +145,98 @@ await test('her Listas and one Lista go through the native module with their que
     ['conta', { op: 'ler', path: 'listas', query: { de: 'ana' } }],
     ['conta', { op: 'ler', path: 'lista', query: { id: 'a1b2c3d4e5' } }],
   ])
+})
+
+const ana = { handle: 'ana', name: 'Ana' }
+const feedWatch: PersonalFeedWatch = {
+  film: 'tt0000001',
+  title: 'Filme',
+  year: 2020,
+  kind: 'film',
+  day: '2026-11-20',
+  rating: 8,
+  text: null,
+  spoiler: false,
+  rewatch: true,
+  source: 'app',
+}
+
+await test('a Feed item opens with what the site says of it (#2111)', () => {
+  const imports: PersonalFeedItem = {
+    kind: 'imports',
+    at: '2023-03-12',
+    person: ana,
+    source: 'letterboxd',
+    day: '2023-03-12',
+    watches: [feedWatch, feedWatch, feedWatch],
+  }
+  const list: PersonalFeedItem = {
+    kind: 'list',
+    at: '2026-11-20',
+    person: ana,
+    list: {
+      title: 'Faroles',
+      description: null,
+      ranked: true,
+      created: false,
+      films: 1,
+      preview: [],
+    },
+  }
+  const session: PersonalFeedItem = {
+    kind: 'session',
+    at: '2026-11-15',
+    person: ana,
+    watch: { ...feedWatch, rewatch: false, day: '2026-11-15' },
+    with: { named: ['Caio'], you: true, others: 2 },
+  }
+  assert.equal(
+    feedHeadline({ kind: 'watch', at: '', person: ana, watch: feedWatch }),
+    'Ana reviu',
+  )
+  assert.equal(feedHeadline(imports), 'Ana viu 3 filmes')
+  assert.equal(feedDetails(imports), '12/03/2023 · pelo Letterboxd')
+  assert.equal(feedHeadline(list), 'Ana mudou uma Lista')
+  assert.equal(feedDetails(list), 'Faroles · 1 filme · numerada')
+  assert.equal(feedHeadline(session), 'Ana viu')
+  assert.equal(
+    feedDetails(session),
+    'Numa Sessão em 15/11/2026 · com você, Caio e mais 2 pessoas · Nota 8',
+  )
+  assert.equal(companyText({ named: [], you: false, others: 0 }), null)
+  assert.equal(
+    companyText({ named: [], you: false, others: 1 }),
+    'com mais 1 pessoa',
+  )
+})
+
+await test('a Resenha says who, when, the Nota and its Curtidas (#2111)', () => {
+  assert.equal(
+    writeupDetails({
+      at: '2026-11-20',
+      person: ana,
+      film: 'tt0000001',
+      title: 'Filme',
+      year: 2020,
+      kind: 'film',
+      day: null,
+      rating: 9,
+      rewatch: false,
+      text: 'O farol no fim.',
+      spoiler: true,
+      popular: true,
+      hearts: 1,
+      comments: 2,
+    }),
+    'Ana · Não lembra quando · Nota 9 · 1 Curtida · 2 comentários',
+  )
+})
+
+await test('a page of the Feed appends to the ones read (#2111)', () => {
+  const first = { items: [1], next: 'a' }
+  assert.deepEqual(appendPage(null, first), first)
+  assert.deepEqual(appendPage(first, { items: [2], next: null }), {
+    items: [1, 2],
+    next: null,
+  })
 })

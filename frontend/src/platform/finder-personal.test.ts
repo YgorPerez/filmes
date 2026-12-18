@@ -1,8 +1,12 @@
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
+  block,
+  feed,
+  follow,
   history,
   listCreate,
   makeEngine,
+  personSeen,
   signIn,
   type Engine,
 } from '@filmes/engine'
@@ -70,7 +74,7 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   expect(
     (await ask('perfil', { ...bearer('phone'), method: 'POST' })).status,
   ).toBe(405)
-  expect((await ask('feed', bearer('phone'))).status).toBe(404)
+  expect((await ask('seguir', bearer('phone'))).status).toBe(404)
 })
 
 test('Entrada pessoal: her Perfil and her Histórico, as she sees them, never cached', async () => {
@@ -198,4 +202,95 @@ test('Entrada pessoal: her Listas and the public ones of another Perfil, each op
   expect((await ask('lista?id=../x', bearer('phone'))).status).toBe(400)
   expect((await ask('lista', bearer('phone'))).status).toBe(400)
   expect((await ask('listas?de=a%2Fb', bearer('phone'))).status).toBe(400)
+})
+
+/** Ana, with her own Conta and a public Resenha, whom Bruno follows. */
+async function anaFollowed(
+  engine: ReturnType<typeof makeEngine>,
+  account: string,
+) {
+  const signed = await engine.run(
+    signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
+  )
+  if (signed.exitCode !== 0 || signed.output?.kind !== 'account')
+    throw new Error('no account')
+  const ana = {
+    account: signed.output.account,
+    owner: signed.output.login.person,
+  }
+  const seen = await engine.run(
+    personSeen({
+      person: ana.owner,
+      film: 'tt9000101',
+      source: 'página do filme',
+      watched: '2026-11-18',
+      rating: '9/10',
+      text: 'O farol no fim.',
+      spoiler: true,
+    }),
+    ana,
+  )
+  if (seen.exitCode !== 0) throw new Error('no watch')
+  const followed = await engine.run(follow({ handle: ana.owner }), {
+    owner: 'bruno',
+    account,
+  })
+  if (followed.exitCode !== 0) throw new Error('no follow')
+  return ana
+}
+
+type Page = { items: Record<string, unknown>[]; next: string | null }
+
+test('Entrada pessoal: her Feed and the Resenhas, as the engine lets her see them, without ids; a Bloqueio takes them away (#2111)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const ana = await anaFollowed(engine, account)
+  const read = async (path: string) => {
+    const response = await ask(path, bearer('phone'))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('private, no-store')
+    return (await response.json()) as Page
+  }
+
+  const mine = await engine.run(feed({ viewer: 'bruno' }), {
+    owner: 'bruno',
+    account,
+  })
+  if (mine.exitCode !== 0) throw new Error('no feed')
+  const page = await read('feed')
+  expect(page.items).toHaveLength(mine.output.items.length)
+  expect(page.next).toBe(mine.output.next)
+  const watch = page.items.find((item) => item['kind'] === 'watch')
+  expect(watch).toMatchObject({
+    person: { handle: ana.owner, name: 'Ana' },
+    watch: {
+      film: 'tt9000101',
+      day: '2026-11-18',
+      rating: 9,
+      text: 'O farol no fim.',
+      spoiler: true,
+      source: 'app',
+    },
+  })
+  expect(watch?.['watch']).not.toHaveProperty('id')
+  expect(watch?.['watch']).not.toHaveProperty('target')
+
+  const writeups = await read('resenhas')
+  expect(writeups.items).toContainEqual(
+    expect.objectContaining({
+      person: { handle: ana.owner, name: 'Ana' },
+      film: 'tt9000101',
+      text: 'O farol no fim.',
+      spoiler: true,
+    }),
+  )
+  expect(writeups.items[0]).not.toHaveProperty('target')
+  expect((await ask('feed?antes=', bearer('phone'))).status).toBe(400)
+  expect((await ask('resenhas?antes=', bearer('phone'))).status).toBe(400)
+
+  const blocked = await engine.run(block({ handle: 'bruno' }), ana)
+  if (blocked.exitCode !== 0) throw new Error('no block')
+  expect((await read('feed')).items).toEqual([])
+  expect(
+    (await read('resenhas')).items.some((item) => item['film'] === 'tt9000101'),
+  ).toBe(false)
 })

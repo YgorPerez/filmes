@@ -68,6 +68,12 @@ class PersonalAccountTest {
         site.routes["/api/pessoal/perfil"] = mutableListOf(200 to """{"person":"bruno"}""")
         assertEquals(200 to """{"person":"bruno"}""", account.read("perfil"))
         assertEquals("Bearer access-1", site.seen.last().second)
+
+        site.routes["/api/pessoal/feed"] = mutableListOf(200 to """{"items":[],"next":null}""")
+        site.routes["/api/pessoal/resenhas"] = mutableListOf(200 to """{"items":[],"next":null}""")
+        assertEquals(200, account.read("feed").first)
+        assertEquals(200, account.read("resenhas").first)
+        assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
     }
 
     @Test fun refreshesOnARefusalAndSignsOutWhenTheGrantIsGone() {
@@ -103,7 +109,6 @@ class PersonalAccountTest {
         assertEquals(404, account.read("lista", mapOf("id" to "a1b2c3d4e5")).first)
         assertEquals("a1b2c3d4e5", site.urls.last().queryParameter("id"))
         assertThrows(IllegalArgumentException::class.java) { account.read("lista", mapOf("token" to "x")) }
-        assertThrows(IllegalArgumentException::class.java) { account.read("feed") }
     }
 
     @Test fun signingOutRevokesTheGrantAndLeavingTheCasaKeepsIt() {
