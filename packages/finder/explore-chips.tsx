@@ -100,35 +100,13 @@ export function ExploreChips({
           {menu.foot && <Text className={muted}>{menu.foot}</Text>}
         </View>
       )}
-      {chrome.active.length > 0 && (
-        <View className="flex-row flex-wrap gap-2">
-          {chrome.active.map((chip) => (
-            <Choice
-              key={chip.key}
-              selected={chip.state !== 'exclude'}
-              excluded={chip.state === 'exclude'}
-              accessibilityLabel={
-                (chip.state === 'exclude' ? 'Tirar sem ' : 'Tirar ') +
-                chip.label
-              }
-              onPress={() => {
-                setSaid(chip.removed)
-                go(chip.without)
-              }}
-            >
-              <Text
-                className={
-                  chip.state === 'exclude'
-                    ? 'text-title-s text-on-excluded line-through'
-                    : link
-                }
-              >
-                {chip.label} ✕
-              </Text>
-            </Choice>
-          ))}
-        </View>
-      )}
+      <ActiveChips
+        chrome={chrome}
+        take={(chip) => {
+          setSaid(chip.removed)
+          go(chip.without)
+        }}
+      />
       {said !== '' && (
         <Text accessibilityLiveRegion="polite" className={muted}>
           {said}
@@ -167,5 +145,41 @@ function MenuChoice({
         </Text>
       </View>
     </Choice>
+  )
+}
+
+/** What is on, each a chip a tap takes out. */
+function ActiveChips({
+  chrome,
+  take,
+}: {
+  chrome: ExploreChrome
+  take: (chip: ExploreChrome['active'][number]) => void
+}) {
+  if (chrome.active.length === 0) return null
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {chrome.active.map((chip) => (
+        <Choice
+          key={chip.key}
+          selected={chip.state !== 'exclude'}
+          excluded={chip.state === 'exclude'}
+          accessibilityLabel={
+            (chip.state === 'exclude' ? 'Tirar sem ' : 'Tirar ') + chip.label
+          }
+          onPress={() => take(chip)}
+        >
+          <Text
+            className={
+              chip.state === 'exclude'
+                ? 'text-title-s text-on-excluded line-through'
+                : link
+            }
+          >
+            {chip.label} ✕
+          </Text>
+        </Choice>
+      ))}
+    </View>
   )
 }

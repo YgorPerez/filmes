@@ -969,11 +969,7 @@ export function browseRequestOf(
   }
 }
 
-export {
-  OTHER_FILTERS,
-  filtersOn,
-  type OtherFilter,
-} from '@filmes/finder/explore-chrome'
+export { filtersOn } from '@filmes/finder/explore-chrome'
 
 /** The query with only its kind and its title search: "buscar sem os
  * filtros" (#1478). */
