@@ -423,3 +423,29 @@ export function discoverySearch(filters: Record<string, unknown>) {
   delete shared.visto
   return gallerySearch(shared)
 }
+
+/** The orders a visitor has: all but the Nota prevista. */
+export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
+
+/** The filters that are not a list, each one value (#1102: each has a
+ * chip in the band). */
+export const OTHER_FILTERS = [
+  'nota',
+  'votos',
+  'classificacao',
+  'oferta',
+  'ano',
+  'lista_id',
+  'visto',
+  'lista',
+  'maior_nota',
+] as const satisfies ReadonlyArray<keyof GallerySearch>
+export type OtherFilter = (typeof OTHER_FILTERS)[number]
+
+/** How many filters the query turns on: each list value, and each other
+ * filter; not the kind, the title search nor the order. */
+export const filtersOn = (search: GallerySearch) =>
+  Object.values(galleryListState(search)).reduce(
+    (n, values) => n + Object.keys(values).length,
+    0,
+  ) + OTHER_FILTERS.filter((key) => search[key] !== undefined).length

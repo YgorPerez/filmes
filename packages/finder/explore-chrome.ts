@@ -13,6 +13,21 @@ import {
   type GallerySearch,
   type GallerySort,
 } from './filter-query.ts'
+import {
+  OTHER_FILTERS,
+  VISITOR_SORTS,
+  filtersOn,
+  type OtherFilter,
+} from './filter-query.ts'
+import { EXPLORE_WORDS } from './explore-words.ts'
+
+export {
+  EXPLORE_WORDS,
+  OTHER_FILTERS,
+  VISITOR_SORTS,
+  filtersOn,
+  type OtherFilter,
+}
 
 // Explorar's chrome (#2154, map #2146): the sort chip, the quick chips, the
 // row of service logos and the removable chips of what is on, from the query
@@ -20,65 +35,6 @@ import {
 // beside the cards; the web draws its own chips from the same functions, so
 // the three say the same. Every choice carries the query it leads to.
 // Client-safe.
-
-const thousands = (n: number) => n.toLocaleString('pt-BR')
-
-const andList = (items: readonly string[]) =>
-  items.length <= 1
-    ? items.join('')
-    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
-
-/** An offer in a chip's few words (#1177). */
-const OFFER_WORDS = {
-  assinatura: 'assinatura',
-  gratis: 'grátis',
-  aluguel: 'aluguel',
-  compra: 'compra',
-} as const
-
-/** The words of Explorar's chips, the same on the web, the phone and the TV. */
-export const EXPLORE_WORDS = {
-  /** A filter off, the same word as in Pedir filme (#1556). */
-  any: 'Qualquer',
-  genre: 'Gênero',
-  decade: 'Década',
-  /** The quick bar's chip (#1478). */
-  quickRating: 'Nota mínima',
-  ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
-  topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
-  /** The chips of the filters that are not a list (#1102). */
-  chips: {
-    nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
-    votos: (n: number) =>
-      n >= 1000
-        ? `${thousands(n / 1000)} mil+ votos`
-        : `${thousands(n)}+ votos`,
-    classificacao: (rating: string | number) =>
-      rating === 'L' ? 'Livre' : `Até ${rating} anos`,
-    /** The offers that count, when not the default (#1177). */
-    oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
-      `Conta: ${andList(offers.map((offer) => OFFER_WORDS[offer]))}`,
-    /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
-    ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
-  },
-  seenAny: 'Tanto faz',
-  /** Gênero's and Década's quick menus, first: the group off (#1556). */
-  listAny: 'Tanto faz',
-  seenYes: 'Já vi',
-  seenNo: 'Não vi',
-  /** The removable chip of "Já vi?" (#1977): Dar notas starts at "Não". */
-  seenChip: (seen: boolean) => (seen ? 'Já vi? Sim' : 'Já vi? Não'),
-  watchlist: 'Na minha lista',
-  filmList: 'Lista de filmes',
-  services: 'Onde assistir',
-  justWatch: 'dados: JustWatch',
-  sort: 'Ordem',
-  /** The button in the filter row (#1543): the order on. */
-  sortBy: (order: string) => `Ordenar: ${order}`,
-  sorts: SORT_LABELS,
-  /** Explorar's sheet of what the quick chips do not hold (#1478). */
-  moreFilters: 'Mais filtros',
-} as const
 
 /** The options the chips read: the first page's (`GalleryOptions`). */
 export type ExploreOptions = Parameters<typeof offered>[0] & {
@@ -291,9 +247,6 @@ export function chipWords<S>(
   return `${name} · ${on.length}`
 }
 
-/** The orders a visitor has: all but the Nota prevista. */
-export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
-
 /** The order's choices: the default one is never written. */
 export function sortChoices(
   search: GallerySearch,
@@ -308,29 +261,6 @@ export function sortChoices(
     next: sort === 'votos' ? rest : { ...rest, ordem: sort },
   }))
 }
-
-/** The filters that are not a list, each one value (#1102: each has a
- * chip in the band). */
-export const OTHER_FILTERS = [
-  'nota',
-  'votos',
-  'classificacao',
-  'oferta',
-  'ano',
-  'lista_id',
-  'visto',
-  'lista',
-  'maior_nota',
-] as const satisfies ReadonlyArray<keyof GallerySearch>
-export type OtherFilter = (typeof OTHER_FILTERS)[number]
-
-/** How many filters the query turns on: each list value, and each other
- * filter; not the kind, the title search nor the order. */
-export const filtersOn = (search: GallerySearch) =>
-  Object.values(galleryListState(search)).reduce(
-    (n, values) => n + Object.keys(values).length,
-    0,
-  ) + OTHER_FILTERS.filter((key) => search[key] !== undefined).length
 
 /** A chip's words for a filter that is no list's value (#1102). */
 export function chipLabel(

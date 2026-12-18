@@ -5,7 +5,7 @@ import {
 } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { ratingText } from './ds/nota'
-import { EXPLORE_WORDS } from '@filmes/finder/explore-chrome'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { seenStamp } from '@filmes/finder/title-card'
 import {
   nominateFromGallerySubmit,

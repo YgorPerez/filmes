@@ -896,7 +896,7 @@ const OFFER_TYPE: Readonly<Record<GalleryOffer, OfferType>> = {
 // a Lista, the Nota prevista order) and what asks TMDB of each film (Onde assistir and its offers) are dropped, so the
 // read is the same for every visitor and nothing of a Pessoa goes in. Client-safe.
 
-export { VISITOR_SORTS } from '@filmes/finder/explore-chrome'
+export { VISITOR_SORTS } from '@filmes/finder/filter-query'
 
 /** Whether the query asks for what a visitor has not: a Pessoa's marks,
  * Lista, Serviços or Nota prevista (`visitorSearch` drops them). */
@@ -969,7 +969,7 @@ export function browseRequestOf(
   }
 }
 
-export { filtersOn } from '@filmes/finder/explore-chrome'
+export { filtersOn } from '@filmes/finder/filter-query'
 
 /** The query with only its kind and its title search: "buscar sem os
  * filtros" (#1478). */
