@@ -42,6 +42,14 @@ import {
   type SocialActions,
   type WriteupsView,
 } from '@filmes/finder/social-views'
+import {
+  LIST_ID,
+  invalid,
+  missing,
+  reply,
+  unavailable,
+  viewRefusal,
+} from './app-reply'
 
 /** Who asks: her Conta and Pessoa, and the sealing of the Amigos cursors (`finder-personal.ts`). */
 export type SocialCaller = {
@@ -52,22 +60,11 @@ export type SocialCaller = {
   sealCursor: (read: string, next: string | null) => string | null
 }
 
-const reply = (body: unknown, status = 200) =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'private, no-store' },
-  })
-
-const invalid = () => reply({ error: 'invalid_request' }, 400)
-const missing = () => reply({ error: 'not_found' }, 404)
-const unavailable = () => reply({ error: 'unavailable' }, 503)
-
 /** What a builder gave: the view, the 404 of what she may not see, or the 503 of an engine that could not run. */
 const answer = <T>(view: T | 'unknown' | null) =>
-  view === 'unknown' ? missing() : view === null ? unavailable() : reply(view)
+  viewRefusal(view) ?? reply(view)
 
 const HANDLE = /^[\w.-]{1,64}$/
-const LIST_ID = /^[0-9a-f]{10}$/
 const TARGET = /^[a-z]+:[\w.:-]{1,200}$/
 /** The `next` of a history page (the day, the day it entered and the Fato's id), only compared by the engine. */
 const CURSOR_MAX = 300

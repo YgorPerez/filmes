@@ -73,7 +73,7 @@ export function TitleSections({
       () => setShown({ key, page, notice: TITLE_PAGE.failed }),
     )
   return (
-    <View style={{ gap: 24 }}>
+    <View className="gap-6">
       <About page={page} />
       {page.you && <Actions you={page.you} run={run} notice={notice} />}
       {page.watch && <Watch page={page} television={television} />}
@@ -84,10 +84,10 @@ export function TitleSections({
       <Cast page={page} television={television} />
       {page.about.related?.map((group) => (
         <Section key={group.heading} title={group.heading}>
-          <ScrollView horizontal contentContainerStyle={{ gap: 12 }}>
+          <ScrollView horizontal contentContainerClassName="gap-3">
             {group.films.map((card) => (
               <Choice key={card.id} card onPress={() => open(card)}>
-                <View style={{ width: television ? 150 : 110 }}>
+                <View className={television ? 'w-37.5' : 'w-27.5'}>
                   <Poster film={card} tv={television} />
                 </View>
               </Choice>
@@ -114,7 +114,7 @@ export function TitleSections({
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={{ gap: 8 }}>
+    <View className="gap-2">
       <Text accessibilityRole="header" className={heading}>
         {title}
       </Text>
@@ -154,8 +154,8 @@ function Actions({
 }) {
   const [busy, setBusy] = useState(false)
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    <View className="gap-2">
+      <View className="flex-row flex-wrap gap-2">
         {you.actions.map((action) => (
           <Choice
             key={action.kind + ('id' in action ? action.id : '')}
@@ -193,21 +193,21 @@ function Watch({ page, television }: { page: TitlePage; television: boolean }) {
         <Text className={quiet}>{TITLE_PAGE.noOffer}</Text>
       )}
       {groups.map((group) => (
-        <View key={group.label} style={{ gap: 6 }}>
+        <View key={group.label} className="gap-1.5">
           <Text className={small}>{group.label}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          <View className="flex-row flex-wrap gap-3">
             {group.offers.map((offer) => (
               <View
                 key={offer.id}
                 accessible
                 accessibilityLabel={offer.name}
                 focusable={television}
-                style={{ alignItems: 'center', gap: 4, width: 72 }}
+                className="items-center gap-1 w-18"
               >
                 {offer.logo && (
                   <Image
                     source={{ uri: offer.logo }}
-                    style={{ width: 48, height: 48, borderRadius: 10 }}
+                    className="h-12 w-12 rounded-[10px]"
                   />
                 )}
                 <Text numberOfLines={2} className={small}>
@@ -246,12 +246,12 @@ function Why({ you, television }: { you: TitleYou; television: boolean }) {
           key={line.text}
           focusable={television}
           accessible
-          style={{ flexDirection: 'row', gap: 8 }}
+          className="flex-row gap-2"
         >
           <Text className={line.against ? 'text-body-m text-brand-ink' : text}>
             {line.against ? '−' : '+'}
           </Text>
-          <Text className={text} style={{ flexShrink: 1 }}>
+          <Text className={`${text} shrink`}>
             {line.text}
             {line.source && <Text className={small}> · {line.source}</Text>}
           </Text>
@@ -267,7 +267,7 @@ function Friends({ page }: { page: TitlePage }) {
   return (
     <Section title={TITLE_PAGE.friends}>
       {friends.map(({ person, entry }) => (
-        <View key={entry.id} style={{ gap: 2 }}>
+        <View key={entry.id} className="gap-0.5">
           <Text className={text}>
             {TITLE_PAGE.friendSaw(person.name, entry.rewatched)}
             {entry.rating !== null && ` · ${entry.rating}/10`}
@@ -292,24 +292,21 @@ function Cast({ page, television }: { page: TitlePage; television: boolean }) {
   if (!cast?.length) return null
   return (
     <Section title={TITLE_PAGE.cast}>
-      <ScrollView horizontal contentContainerStyle={{ gap: 16 }}>
+      <ScrollView horizontal contentContainerClassName="gap-4">
         {cast.map((member) => (
           <View
             key={member.id ?? member.name}
             focusable={television}
             accessible
-            style={{ width: 96, alignItems: 'center', gap: 4 }}
+            className="w-24 items-center gap-1"
           >
             {member.photo ? (
               <Image
                 source={{ uri: member.photo }}
-                style={{ width: 64, height: 64, borderRadius: 32 }}
+                className="h-16 w-16 rounded-full"
               />
             ) : (
-              <View
-                className="bg-sunken"
-                style={{ width: 64, height: 64, borderRadius: 32 }}
-              />
+              <View className="h-16 w-16 rounded-full bg-sunken" />
             )}
             <Text numberOfLines={2} className={small}>
               {member.name}

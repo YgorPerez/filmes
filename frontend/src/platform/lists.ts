@@ -1,3 +1,4 @@
+import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import { playbackFractions } from './playback-fractions'
 import {
   type Result,
@@ -114,7 +115,6 @@ import type { Owner } from './owners'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import {
   BLOCKED_PATH,
-  FLAG_REASON_LABELS,
   moderationBack,
   parseModeration,
   type ModerationAction,

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Alert, Text, TextInput, View } from 'react-native'
 import { Choice, label, link } from './access'
-import { Artwork, accent, alert, body, heading, surface } from './cinema'
-import { theme } from './theme'
+import { Artwork, alert, body, heading } from './cinema'
 import type { PersonalClient } from './personal'
 import {
   FLAG_REASON_LABELS,
@@ -34,12 +33,8 @@ export type SocialNav = {
   go: (route: SocialRoute) => void
 }
 
-export const cardStyle = {
-  gap: 4,
-  padding: 12,
-  borderRadius: theme.radius.md,
-  backgroundColor: surface,
-} as const
+/** A card of the Entrada pessoal: its poster beside its words. */
+export const card = 'flex-row gap-3 rounded-md bg-sunken p-3'
 
 /** A title's poster, small, beside its card. */
 export function Cover({
@@ -52,7 +47,7 @@ export function Cover({
   poster: string | null | undefined
 }) {
   return (
-    <View style={{ width: 64 }}>
+    <View className="w-16">
       <Artwork film={{ id: film, title, poster: poster ?? null }} />
     </View>
   )
@@ -79,9 +74,9 @@ export function EntryCard({
 }) {
   const [shown, setShown] = useState(false)
   return (
-    <View style={{ ...cardStyle, flexDirection: 'row', gap: 12 }}>
+    <View className={card}>
       {cover}
-      <View style={{ flex: 1, gap: 4 }}>
+      <View className="flex-1 gap-1">
         {headline}
         <Text className={label}>{title}</Text>
         {details !== '' && <Text className={body}>{details}</Text>}
@@ -104,7 +99,7 @@ export const titled = (film: { title: string; year: number | null }) =>
 export const Busy = () => (
   <View
     accessibilityState={{ busy: true }}
-    style={{ height: 96, backgroundColor: surface, borderRadius: 8 }}
+    className="h-24 rounded-sm bg-sunken"
   />
 )
 
@@ -132,22 +127,13 @@ export function Field({
     <TextInput
       accessibilityLabel={title}
       placeholder={title}
-      placeholderTextColor={theme.color.fg2}
-      selectionColor={accent}
+      placeholderTextColorClassName="accent-fg-2"
+      selectionColorClassName="accent-brand-ink"
       maxLength={limit}
       multiline={multiline}
       value={value}
       onChangeText={change}
-      className={label}
-      style={{
-        minHeight: 52,
-        padding: 12,
-        backgroundColor: surface,
-        borderWidth: 1,
-        borderColor: theme.color.lineStrong,
-        borderRadius: theme.radius.md,
-        alignSelf: 'stretch',
-      }}
+      className={`${label} min-h-13 self-stretch rounded-md border border-line-strong bg-sunken p-3`}
     />
   )
 }
@@ -234,7 +220,7 @@ export function ReactLine({
   comments: number
 }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    <View className="flex-row flex-wrap gap-2">
       <Choice
         quiet
         onPress={() => nav.go({ kind: 'reactions', target, title })}
@@ -276,9 +262,9 @@ export function FlagChoices({
     }
   }
   return (
-    <View style={{ gap: 8 }}>
+    <View className="gap-2">
       <Text className={label}>Por que denunciar?</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View className="flex-row flex-wrap gap-2">
         {REASONS.map(([key, words]) => (
           <Choice
             key={key}

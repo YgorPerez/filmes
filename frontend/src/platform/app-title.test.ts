@@ -87,6 +87,11 @@ test('the title page is only for a profile of the Casa, and a child sees only wh
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
   expect(await status('teo', 'tt9000401')).toBe(404)
+  const hidden = await api('titulo', deviceToken, {
+    person: 'teo',
+    film: 'tt9000401',
+  })
+  expect(await hidden.json()).toEqual({ error: 'not_found' })
   expect(await status('teo', 'tt9000104')).toBe(200)
 })
 

@@ -1,3 +1,4 @@
+import { FEED_ITEM } from '@filmes/finder/feed-words'
 import type { ReactionAnswer } from '#/content/person-action'
 import { ratingText } from './ds/nota'
 import { FOLLOWER_VIEW } from './came-from'
@@ -173,53 +174,30 @@ export const FEED = {
     title: 'Seu Feed está vazio',
     body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O que quem você segue viu e as Listas públicas dela aparecem aqui.',
   },
-  watched: (name: string) => `${name} viu`,
-  rewatched: (name: string) => `${name} reviu`,
+  watched: (name: string) => FEED_ITEM.watched(name),
+  rewatched: (name: string) => FEED_ITEM.watched(name, true),
   /** The day she watched, after "viu" (#1108). */
   on: (date: string) => `em ${date}`,
   forgot: 'não lembra quando',
-  /** An import day (#1746): "Ana viu 3 filmes". */
-  watchedMany: (name: string, n: number) =>
-    `${name} viu ${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
+  watchedMany: FEED_ITEM.watchedMany,
   /** Where an import day came from, after its day. */
   via: (source: string) => `pelo ${source}`,
-  sources: {
-    letterboxd: 'Letterboxd',
-    trakt: 'Trakt',
-    imdb: 'IMDb',
-    simkl: 'Simkl',
-    tvtime: 'TV Time',
-    csv: 'CSV',
-    netflix: 'Netflix',
-  } as Readonly<Record<string, string>>,
-  otherSource: 'import',
+  sources: FEED_ITEM.sources,
+  otherSource: FEED_ITEM.otherSource,
   /** The title of an import day: its first films. */
   importTitle: (titles: readonly string[]) =>
     titles.length <= 2
       ? titles.join(' e ')
       : `${titles.slice(0, 2).join(', ')} e mais ${titles.length - 2}`,
   seeFilms: (n: number) => `Ver os ${n.toLocaleString('pt-BR')} filmes`,
-  /** Who watched a Sessão's film with her (#1746): "com você, Caio e mais 2 pessoas". */
-  with: (names: readonly string[], you: boolean, others: number) => {
-    const all = [
-      ...(you ? ['você'] : []),
-      ...names,
-      ...(others > 0
-        ? [`mais ${others} ${others === 1 ? 'pessoa' : 'pessoas'}`]
-        : []),
-    ]
-    if (all.length === 0) return null
-    const last = all.at(-1)!
-    return `com ${all.length === 1 ? last : `${all.slice(0, -1).join(', ')} e ${last}`}`
-  },
-  newList: (name: string) => `${name} criou uma Lista`,
-  changedList: (name: string) => `${name} mudou uma Lista`,
+  with: FEED_ITEM.with,
+  newList: (name: string) => FEED_ITEM.list(name, true),
+  changedList: (name: string) => FEED_ITEM.list(name, false),
   rating: ratingText,
   ratingLabel: (n: number) => `nota ${ratingText(n)}`,
   spoiler: SPOILER.show,
-  films: (n: number) =>
-    `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
-  ranked: 'numerada',
+  films: FEED_ITEM.films,
+  ranked: FEED_ITEM.ranked,
   seeEntry: 'Curtir e comentar',
   seeList: 'Ver a Lista',
   more: 'Carregar mais',
@@ -411,15 +389,7 @@ const watches = (n: number) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? 'vez' : 'vezes'}`
 
 /** Where each import comes from, by its source kind. */
-const IMPORTS: Readonly<Record<string, string>> = {
-  letterboxd: 'Letterboxd',
-  trakt: 'Trakt',
-  imdb: 'IMDb',
-  simkl: 'Simkl',
-  tvtime: 'TV Time',
-  csv: 'CSV',
-  netflix: 'Netflix',
-}
+const IMPORTS = FEED_ITEM.sources
 
 export const WATCH_HISTORY = {
   title: 'Histórico',

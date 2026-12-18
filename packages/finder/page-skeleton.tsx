@@ -60,7 +60,7 @@ const repeat = (count: number, piece: () => ReactNode) =>
 
 function Poster({ width }: { width: number }) {
   return (
-    <View style={{ width, gap: 6 }}>
+    <View className="gap-1.5" style={{ width }}>
       <Cover ratio={2 / 3} />
       <Line width="85%" height={12} />
     </View>
@@ -69,7 +69,7 @@ function Poster({ width }: { width: number }) {
 
 function Posters({ count, width }: { count: number; width: number }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+    <View className="flex-row flex-wrap gap-3">
       {repeat(count, () => (
         <Poster width={width} />
       ))}
@@ -79,9 +79,9 @@ function Posters({ count, width }: { count: number; width: number }) {
 
 function Row() {
   return (
-    <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 8 }}>
+    <View className="flex-row gap-3 py-2">
       <Block width={56} height={84} />
-      <View style={{ flex: 1, gap: 8 }}>
+      <View className="flex-1 gap-2">
         <Line width="70%" />
         <Line width="45%" height={12} />
         <Line width="90%" />
@@ -92,7 +92,7 @@ function Row() {
 
 function Paragraphs() {
   return (
-    <View style={{ gap: 8 }}>
+    <View className="gap-2">
       <Line width="100%" />
       <Line width="94%" />
       <Line width="62%" />
@@ -114,9 +114,9 @@ const SHAPES: Record<PageShape, (poster: number) => ReactNode> = {
     <>
       <Cover ratio={16 / 10} round="md" maxHeight={360} />
       {repeat(2, () => (
-        <View style={{ gap: 10 }}>
+        <View className="gap-2.5">
           <Line width="40%" height={20} />
-          <View style={{ flexDirection: 'row', gap: 6, overflow: 'hidden' }}>
+          <View className="flex-row gap-1.5 overflow-hidden">
             {repeat(5, () => (
               <Poster width={poster} />
             ))}
@@ -134,11 +134,11 @@ const SHAPES: Record<PageShape, (poster: number) => ReactNode> = {
   ),
   film: (poster) => (
     <>
-      <View style={{ flexDirection: 'row', gap: 16 }}>
+      <View className="flex-row gap-4">
         <View style={{ width: poster }}>
           <Cover ratio={2 / 3} />
         </View>
-        <View style={{ flex: 1, gap: 10 }}>
+        <View className="flex-1 gap-2.5">
           <Title width="90%" />
           <Line width="70%" height={12} />
           <Block width="80%" height={48} />
@@ -187,7 +187,7 @@ export function PageSkeleton({
       accessibilityLabel={OPENING}
       accessibilityLiveRegion="polite"
       accessibilityState={{ busy: true }}
-      style={{ gap: 16 }}
+      className="gap-4"
     >
       {SHAPES[shape](poster)}
     </View>

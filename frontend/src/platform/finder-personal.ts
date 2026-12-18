@@ -21,6 +21,7 @@ import {
   type Owner,
   type RequestLimit,
 } from './owners'
+import { reply } from './app-reply'
 import { readPersonalStats, yearOf } from './finder-personal-stats'
 import {
   isSocialAction,
@@ -103,12 +104,6 @@ function openCursor(key: Uint8Array, bound: string, sealed: string) {
     return null
   }
 }
-
-const reply = (body: unknown, status = 200) =>
-  Response.json(body, {
-    status,
-    headers: { 'Cache-Control': 'private, no-store' },
-  })
 
 const bearerToken = (request: Request) =>
   /^Bearer ([\w.~+/-]+=*)$/i.exec(

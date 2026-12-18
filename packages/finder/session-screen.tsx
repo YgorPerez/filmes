@@ -78,7 +78,7 @@ export function SessionScreen(props: SessionScreenProps) {
     }
   }, [id, read, tv, show])
   return (
-    <ScrollView contentContainerStyle={{ padding: tv ? 28 : 18, gap: 16 }}>
+    <ScrollView contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}>
       <Choice quiet onPress={back}>
         <Text className={link}>{backLabel}</Text>
       </Choice>
@@ -127,9 +127,9 @@ function SessionBody({
       <Members view={view} />
       {missing !== '' && <Text className={body}>{missing}</Text>}
       {view.invite && <Invite invite={view.invite} tv={tv} />}
-      <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+      <ScrollView horizontal contentContainerClassName="gap-2">
         {view.cards.map((card, index) => (
-          <View key={card.id} style={{ width: posterWidth, gap: 4 }}>
+          <View key={card.id} className="gap-1" style={{ width: posterWidth }}>
             <Choice
               card
               preferred={index === 0 && !view.tonight}
@@ -163,7 +163,7 @@ function Tonight({
 }) {
   const [saving, save] = useState(false)
   return (
-    <View style={{ gap: 6 }}>
+    <View className="gap-1.5">
       <Text className={label}>{tonightCaption(tonight)}</Text>
       <Text className={heading}>{tonight.title}</Text>
       {view.canConfirm && (
@@ -193,7 +193,7 @@ function Tonight({
 /** The Presentes, each with whether she sent her Votos. */
 function Members({ view }: { view: SessionView }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+    <View className="flex-row flex-wrap gap-3">
       {view.members.map((member) => (
         <Text key={member.person} className={body}>
           {member.name} · {member.voted ? 'votou' : 'falta votar'}
@@ -207,15 +207,15 @@ function Members({ view }: { view: SessionView }) {
  * and the link to share. */
 function Invite({ invite, tv }: { invite: DeviceInvite; tv: boolean }) {
   return (
-    <View style={{ flexDirection: tv ? 'row' : 'column', gap: 16 }}>
+    <View className={tv ? 'flex-row gap-4' : 'gap-4'}>
       {tv && invite.qr && (
         <Image
           source={{ uri: invite.qr }}
           accessibilityLabel={'QR para entrar na Sessão: ' + invite.url}
-          style={{ width: 200, height: 200 }}
+          className="w-50 h-50"
         />
       )}
-      <View style={{ flex: tv ? 1 : undefined, gap: 8 }}>
+      <View className={tv ? 'flex-1 gap-2' : 'gap-2'}>
         <Text className={codeStyle}>{invite.code}</Text>
         <Text className={body}>{inviteWords(invite)}</Text>
         {!tv && (
@@ -257,7 +257,7 @@ function CardVote({ card, vote }: { card: SessionCard; vote: Vote }) {
     </Choice>
   )
   return (
-    <View style={{ gap: 4 }}>
+    <View className="gap-1">
       {option('yes', 'Sim')}
       {option('no', 'Não')}
       {failed && (

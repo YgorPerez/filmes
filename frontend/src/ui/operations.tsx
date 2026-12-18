@@ -1,3 +1,4 @@
+import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
 import { shortDate, YOU_BACK } from './dates'
 import { QUICK_REACTION } from './social-labels'
@@ -23,11 +24,7 @@ import type {
   PushStatus,
   SessionsReplay,
 } from '@filmes/engine'
-import {
-  FLAG_REASON_LABELS,
-  MODERATION_ACTION,
-  profilePath,
-} from '#/content/person-action'
+import { MODERATION_ACTION, profilePath } from '#/content/person-action'
 import { buttonClass, FIELD } from './ds/button-class'
 import { ValidatedForm, useHydrated } from './post-form'
 import {

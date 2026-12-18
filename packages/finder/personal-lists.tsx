@@ -11,7 +11,7 @@ import {
   Heading,
   ReactLine,
   backChoice,
-  cardStyle,
+  card,
   titled,
   useAct,
   useRead,
@@ -45,7 +45,7 @@ export function ListRows({
             nav.go({ kind: 'list', id: list.id, owner: list.owner })
           }
         >
-          <View style={{ gap: 2 }}>
+          <View className="gap-0.5">
             <Text className={label}>{list.title}</Text>
             <Text className={body}>{listDetails(list)}</Text>
           </View>
@@ -73,7 +73,7 @@ export function NewList({ nav }: { nav: SocialNav }) {
       </Choice>
     )
   return (
-    <View style={{ gap: 8 }}>
+    <View className="gap-2">
       <Field title="Título" value={title} change={setTitle} limit={100} />
       <Choice primary onPress={() => void create()}>
         <Text className={label}>Criar Lista</Text>
@@ -117,7 +117,7 @@ function useListControls({
   return {
     act,
     bar: (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View className="flex-row flex-wrap gap-2">
         <Choice
           selected={list.visibility === 'public'}
           onPress={() =>
@@ -142,7 +142,7 @@ function useListControls({
       </View>
     ),
     item: (index: number) => (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <View className="flex-row flex-wrap gap-2">
         <Choice
           quiet
           onPress={() => void save({ items: moveItem(items, index, -1) })}
@@ -224,16 +224,13 @@ function OpenList({
         <Text className={body}>Esta Lista ainda não tem filmes.</Text>
       )}
       {list.items.map((item, index) => (
-        <View
-          key={item.film}
-          style={{ ...cardStyle, flexDirection: 'row', gap: 12 }}
-        >
+        <View key={item.film} className={card}>
           <Cover
             film={item.film}
             title={item.title}
             poster={view.covers[item.film]}
           />
-          <View style={{ flex: 1, gap: 4 }}>
+          <View className="flex-1 gap-1">
             <Text className={label}>
               {list.ranked ? `${index + 1}. ` : ''}
               {titled(item)}

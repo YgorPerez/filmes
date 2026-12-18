@@ -2,6 +2,7 @@
 // through, and do what they offer (#2155), and the words they say. What `/api/pessoal/*` answers are the site's own
 // view models (`social-views.ts`). The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
+import { FEED_ITEM } from './feed-words.ts'
 import { statsOf } from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
 import type { SessionView } from './session-view.ts'
@@ -234,13 +235,7 @@ export type PersonalClient = ReturnType<typeof personalClient>
 const SOURCES: Readonly<Record<string, string>> = {
   app: 'Finder',
   session: 'Sessão',
-  letterboxd: 'Letterboxd',
-  trakt: 'Trakt',
-  imdb: 'IMDb',
-  simkl: 'Simkl',
-  tvtime: 'TV Time',
-  csv: 'CSV',
-  netflix: 'Netflix',
+  ...FEED_ITEM.sources,
 }
 
 /** "20/11/2026", as the site writes a day. */
@@ -363,14 +358,11 @@ export function companyText({
   you,
   others,
 }: Extract<FeedItemView, { kind: 'session' }>['with']) {
-  const all = [
-    ...(you ? ['você'] : []),
-    ...named.map((person) => person.name),
-    ...(others > 0 ? [`mais ${plural(others, 'pessoa', 'pessoas')}`] : []),
-  ]
-  const last = all.at(-1)
-  if (last === undefined) return null
-  return `com ${all.length === 1 ? last : `${all.slice(0, -1).join(', ')} e ${last}`}`
+  return FEED_ITEM.with(
+    named.map((person) => person.name),
+    you,
+    others,
+  )
 }
 
 /** The line that opens a Feed item, in the site's words: "Ana viu", "Ana reviu", "Ana viu 3 filmes", "Ana criou uma
@@ -379,11 +371,11 @@ export function feedHeadline(item: FeedItemView) {
   const name = item.person.name
   switch (item.kind) {
     case 'imports':
-      return `${name} viu ${plural(item.watches.length, 'filme', 'filmes')}`
+      return FEED_ITEM.watchedMany(name, item.watches.length)
     case 'list':
-      return `${name} ${item.list.created ? 'criou' : 'mudou'} uma Lista`
+      return FEED_ITEM.list(name, item.list.created)
     default:
-      return `${name} ${item.watch.rewatch ? 'reviu' : 'viu'}`
+      return FEED_ITEM.watched(name, item.watch.rewatch)
   }
 }
 
@@ -393,13 +385,13 @@ export function feedDetails(item: FeedItemView) {
     case 'imports':
       return [
         item.day ? dayText(item.day) : 'Não lembra quando',
-        `pelo ${SOURCES[item.source.kind] ?? 'import'}`,
+        FEED_ITEM.via(item.source.kind),
       ].join(' · ')
     case 'list':
       return [
         item.list.title,
-        plural(item.list.films, 'filme', 'filmes'),
-        item.list.ranked && 'numerada',
+        FEED_ITEM.films(item.list.films),
+        item.list.ranked && FEED_ITEM.ranked,
       ]
         .filter(Boolean)
         .join(' · ')
