@@ -1,5 +1,6 @@
 import { createElement, useSyncExternalStore, useEffect } from 'react'
-import { PageSkeleton, type PageShape } from './page-skeleton'
+import type { PageShape } from '@filmes/finder/page-shape'
+import { PageSkeleton } from './page-skeleton'
 import { weekdayDate } from './dates'
 
 /** `pendingComponent` of a route that looks like `shape`. */

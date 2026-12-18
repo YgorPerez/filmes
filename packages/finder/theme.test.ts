@@ -99,6 +99,7 @@ const MORE_SCREENS = [
   'personal-stats-screen.tsx',
   'settings-screens.tsx',
   'visibility.native.tsx',
+  'page-skeleton.tsx',
 ]
 const KOTLIN = 'android/src/main/java/cloud/temestudo/finder/'
 const CHROME = readdirSync(new URL(KOTLIN, here)).filter((f) =>
@@ -116,6 +117,7 @@ await test('the shared text styles and choices are the site classes', () => {
   assert.deepEqual(found, [])
   const choice = read('access.tsx').split('export function Choice')[1]!
   assert.doesNotMatch(choice.split('export ')[0]!, /theme\./)
+  assert.doesNotMatch(read('page-skeleton.tsx'), /theme\./)
 })
 
 await test('the playback chrome names only the fonts the APK carries', () => {
