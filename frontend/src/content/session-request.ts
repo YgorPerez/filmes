@@ -1320,6 +1320,9 @@ const HOUSEHOLD_REFUSALS = [
   'login-opensubtitles',
   'opensubtitles-recusado',
   'opensubtitles-fora',
+  // The DeepL key the Free API refused, and DeepL not answering (#2133).
+  'deepl-recusado',
+  'deepl-fora',
   // A form with no action the page has.
   'acao',
   // The engine cannot run here, or failed in a way that passes.

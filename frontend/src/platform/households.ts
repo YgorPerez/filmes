@@ -19,6 +19,7 @@ import {
   serviceStatuses,
 } from './household-services'
 import { moreLanguages } from '../../server/subtitles'
+import { deeplStatus } from '../../server/subtitles/deepl'
 import { subtitleAnswer } from '../../server/subtitles/sync'
 import { subtitlesWithTranslation } from '../../server/subtitles/translate'
 import { episodeMarkers } from '../../server/introdb'
@@ -1052,7 +1053,7 @@ function memberAction(
 
 /** The Casa's Serviços and keys: the debrid one, DeepL's (#1944) and the
  * OpenSubtitles login (#1956). */
-async function keyAction(
+function keyAction(
   engine: Engine,
   household: string,
   action: KeyAction,
@@ -1076,16 +1077,32 @@ async function keyAction(
     case 'debrid-remove':
       return engine.run(removeHouseholdDebrid({ household }), as)
     case 'deepl':
-      return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
     case 'deepl-remove':
-      return engine.run(removeHouseholdDeepl({ household }), as)
+      return forgetting(
+        household,
+        'deepl',
+        deeplAct(engine, household, action, as),
+      )
     case 'opensubtitles':
-    case 'opensubtitles-remove': {
-      const done = await openSubtitlesAct(engine, household, action, as)
-      if (done.exitCode === 0) forgetServiceStatus(household, 'opensubtitles')
-      return done
-    }
+    case 'opensubtitles-remove':
+      return forgetting(
+        household,
+        'opensubtitles',
+        openSubtitlesAct(engine, household, action, as),
+      )
   }
+}
+
+/** The change of a service's login or key; once it went through, the
+ * Casa's cached status of that service is forgotten (#2132). */
+async function forgetting(
+  household: string,
+  service: 'deepl' | 'opensubtitles',
+  change: Promise<Outcome<unknown>>,
+) {
+  const done = await change
+  if (done.exitCode === 0) forgetServiceStatus(household, service)
+  return done
 }
 
 export function householdsFromEngine(engine: Engine): Households {
@@ -1152,11 +1169,36 @@ async function openSubtitlesAct(
   const checked = await checkService((signal) =>
     openSubtitlesStatus({ username, password }, signal),
   )
-  if (checked.state !== 'active') return loginRefused(checked.state)
+  if (checked.state !== 'active')
+    return refused(
+      'o OpenSubtitles não aceitou o login',
+      'opensubtitles',
+      checked.state,
+    )
   return engine.run(
     setHouseholdOpenSubtitles({ household, username, password }),
     as,
   )
+}
+
+/** Saves or removes the Casa's DeepL key (#1944): a new key is checked
+ * against DeepL's Free API first (#2133), for a Dono of the Casa only. */
+async function deeplAct(
+  engine: Engine,
+  household: string,
+  action: Extract<HouseholdAction, { kind: 'deepl' | 'deepl-remove' }>,
+  as: { owner: string },
+): Promise<Outcome<unknown>> {
+  if (action.kind === 'deepl-remove')
+    return engine.run(removeHouseholdDeepl({ household }), as)
+  const read = await engine.run(readHousehold({ household }), as)
+  if (read.exitCode !== 0) return read
+  const checked = await checkService((signal) =>
+    deeplStatus(action.key.trim(), signal),
+  )
+  if (checked.state !== 'active')
+    return refused('o DeepL não aceitou a chave', 'deepl', checked.state)
+  return engine.run(setHouseholdDeepl({ household, key: action.key }), as)
 }
 
 /** The value of an outcome that went through; null otherwise (the page
@@ -1164,18 +1206,19 @@ async function openSubtitlesAct(
 const succeeded = <A>(outcome: Outcome<A>): A | null =>
   outcome.exitCode === 0 ? outcome.output : null
 
-/** OpenSubtitles refused the login, or could not be asked (#1956): the
- * form goes back saying which, and the login is not kept. */
-const loginRefused = (why: 'refused' | 'unavailable'): Outcome<never> => ({
+/** The service refused the login or key, or could not be asked (#1956,
+ * #2133): the form goes back saying which, and nothing is kept. */
+const refused = (
+  message: string,
+  service: 'opensubtitles' | 'deepl',
+  why: 'refused' | 'unavailable',
+): Outcome<never> => ({
   exitCode: 2,
   output: {
     error: {
       code: 'invalid_usage',
-      message: 'o OpenSubtitles não aceitou o login',
-      reason:
-        why === 'refused'
-          ? 'opensubtitles_refused'
-          : 'opensubtitles_unavailable',
+      message,
+      reason: `${service}_${why}` as const,
     },
   },
 })
@@ -1352,6 +1395,8 @@ const REFUSALS: Partial<Record<ErrorReason, HouseholdRefusal>> = {
   opensubtitles_login: 'login-opensubtitles',
   opensubtitles_refused: 'opensubtitles-recusado',
   opensubtitles_unavailable: 'opensubtitles-fora',
+  deepl_refused: 'deepl-recusado',
+  deepl_unavailable: 'deepl-fora',
 }
 
 function refusalOf(outcome: { output: ErrorOutput }): HouseholdRefusal {

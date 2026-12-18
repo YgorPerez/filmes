@@ -6,6 +6,7 @@ import {
   AccountAdministration,
   type AccountPage,
   MemberList,
+  DEEPL_STATUS,
   HOUSEHOLDS,
   type AdminPage,
   OPEN_SUBTITLES,
@@ -388,6 +389,11 @@ function Settings({
         <>
           {site(SERVICE_SITES.deepl.signUp)}
           {site(SERVICE_SITES.deepl.key)}
+          {data.status?.deepl && (
+            <Text style={body}>
+              {statusLine(data.status.deepl, DEEPL_STATUS)}
+            </Text>
+          )}
           {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
           {button(page.deeplSave, () => {
             save({ action: 'deepl', key: deeplKey })

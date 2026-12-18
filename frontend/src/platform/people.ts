@@ -1727,6 +1727,8 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   opensubtitles_login: 'indisponivel',
   opensubtitles_refused: 'indisponivel',
   opensubtitles_unavailable: 'indisponivel',
+  deepl_refused: 'indisponivel',
+  deepl_unavailable: 'indisponivel',
 }
 
 /** Why the engine refused a new Pessoa, by its reason; without one, it failed, and the log says how. */
