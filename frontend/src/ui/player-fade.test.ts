@@ -9,7 +9,10 @@ afterEach(() => {
 test('a key starts a fresh five seconds before the controls fade', () => {
   vi.useFakeTimers()
   const frame = document.createElement('div')
-  const store = { requestControlsLock: () => () => {}, toggleControls: vi.fn() }
+  const store = {
+    requestControlsLock: () => () => {},
+    toggleControls: vi.fn<() => void>(),
+  }
   let idle = false
   const dispose = fadeControls(frame, store, (hidden) => {
     idle = hidden
