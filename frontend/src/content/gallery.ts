@@ -1,9 +1,20 @@
 import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
-import { ratingModeSearch, gallerySearch, isSagaId } from './gallery-search'
+import {
+  asksForAPessoa,
+  ratingModeSearch,
+  gallerySearch,
+  isSagaId,
+} from './gallery-search'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 import type { TagAnswer } from '#/platform/people'
-import { GRID_PAGE, ROW_PAGE, releasesSearch } from './paths'
+import {
+  GRID_PAGE,
+  ROW_PAGE,
+  releasesAskForAPessoa,
+  releasesSearch,
+  type ReleasesSearch,
+} from './paths'
 import { input, type Command, submit, segment } from './form-fields'
 import { requestContext, parameter } from '#/platform/form-post'
 
@@ -23,26 +34,43 @@ function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
   }
 }
 
+// With no Dono, the Galeria's and the Lançamentos' reads below answer as a visitor reads them, but a query that asks
+// for a Pessoa (`asksForAPessoa`, `releasesAskForAPessoa`) is refused as every Dono's server function refuses
+// (`requireOwner`): a Dono whose login ran out mid-visit gets that error, not a list without her filters under the
+// same query key. A visitor's own address never asks: her routes drop it.
+
 /** A page of the Galeria the query asks for, as the logged-in Dono sees it
  * (`galleryPage`): her Já vistos and her Watchlist are the ones "Já vi"
- * and "Na minha lista" read. */
+ * and "Na minha lista" read. With no Dono, as a visitor reads it (#2061):
+ * the Catálogo alone, the same for every visitor. */
 export const readGallery = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(pageQuery(gallerySearch))
   .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appGallery } = await import('#/platform/people')
-    return appGallery(context.owner.person, data.search, data.cursor)
+    const { appGallery, appVisitorGallery } = await import('#/platform/people')
+    if (context.owner)
+      return appGallery(context.owner.person, data.search, data.cursor)
+    if (asksForAPessoa(data.search)) requireOwner(context.owner)
+    return appVisitorGallery(data.search, data.cursor)
   })
 
-// The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone.
+// The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone. A
+// visitor (#2061) gets the grid alone: Chegou and the Indicação are a Dono's.
 export const readExploreLanding = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) =>
     gallerySearch((value ?? {}) as Record<string, unknown>),
   )
   .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
+    if (!context.owner) {
+      if (asksForAPessoa(data)) requireOwner(context.owner)
+      const { appVisitorGallery } = await import('#/platform/people')
+      return {
+        gallery: await appVisitorGallery(data),
+        arrivals: null,
+        sessions: [],
+      }
+    }
     const viewer = context.owner.person
     const [{ appGallery }, { appArrivalsPage }, { appNominationSessions }] =
       await Promise.all([
@@ -71,7 +99,7 @@ export const readPosterMark = createServerFn({ method: 'GET' })
 
 /** How many films the Galeria's filters leave (#989), for the filter
  * sheet's button as she taps: about `pessoa` in the rating mode, the
- * logged-in Dono otherwise. */
+ * logged-in Dono otherwise, and with no Dono as a visitor (#2061). */
 export const readGalleryCount = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
@@ -86,8 +114,12 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
     }
   })
   .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appGalleryCount } = await import('#/platform/people')
+    const { appGalleryCount, appVisitorGalleryCount } =
+      await import('#/platform/people')
+    if (!context.owner) {
+      if (asksForAPessoa(data.search)) requireOwner(context.owner)
+      return appVisitorGalleryCount(data.search)
+    }
     return appGalleryCount(context.owner.person, data.search, data.pessoa)
   })
 
@@ -113,9 +145,9 @@ export const readRatingMode = createServerFn({ method: 'GET' })
     return appRatingMode(context.owner, data.search, data.cursor)
   })
 
-/** The Galeria's saga and credit searches (#1692). */
+/** The Galeria's saga and credit searches (#1692): the Catálogo's, so a
+ * visitor's filter sheet has them too (#2061). */
 export const readFilterItems = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const { field, query } = (value ?? {}) as Record<string, unknown>
     const text = searchParam(query)
@@ -126,23 +158,21 @@ export const readFilterItems = createServerFn({ method: 'GET' })
       throw new Error('invalid filter search')
     return { field, query: text } as const
   })
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
+  .handler(async ({ data }) => {
     const { appFilterItems } = await import('#/platform/people')
     return appFilterItems(data.field, data.query)
   })
 
-// The tag picker's search as the Dono types (#588): a server function over the engine's `searchTags`.
+// The tag picker's search as the Dono types (#588): a server function over the engine's `searchTags`. It reads the
+// tag vocabulary alone, nothing of a Pessoa, so a visitor's filter sheet has it too (map #2059).
 
 const readTagSearch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const text = searchParam(value)
     if (text === undefined) throw new Error('query required')
     return text
   })
-  .handler(async ({ context, data }): Promise<TagAnswer> => {
-    requireOwner(context.owner)
+  .handler(async ({ data }): Promise<TagAnswer> => {
     const { appTagSearch } = await import('#/platform/people')
     return appTagSearch(data)
   })
@@ -229,8 +259,8 @@ export const readOwnerSagaFilms = createServerFn({ method: 'GET' })
   })
 
 /** What `/lancamentos` shows (`appReleases`), for the logged-in Dono, with
- * the order and the filters of the address. A request with no Dono is
- * refused: the page gate does not protect a server function. */
+ * the order and the filters of the address. With no Dono, as a visitor
+ * reads it (#2062): the Catálogo's part alone, the same for every visitor. */
 export const readReleases = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) =>
@@ -240,10 +270,52 @@ export const readReleases = createServerFn({ method: 'GET' })
         : {},
     ),
   )
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appReleases } = await import('#/platform/operations')
-    return appReleases(context.owner.person, data)
+  .handler(({ context, data }) => {
+    if (!context.owner && releasesAskForAPessoa(data))
+      requireOwner(context.owner)
+    return releasesPage(context.owner?.person ?? null, data)
+  })
+
+/** The Lançamentos for `viewer`, or as a visitor reads them with none
+ * (`platform/open-releases.ts`, kept 10 minutes). Server only: the imports
+ * are inside, so the browser bundle never sees the engine. */
+export async function releasesPage(
+  viewer: string | null,
+  search: ReleasesSearch,
+) {
+  const [{ appEngine, logEngineError }, { readReleasesPage }] =
+    await Promise.all([
+      import('#/platform/engine'),
+      import('#/platform/open-releases'),
+    ])
+  return readReleasesPage(appEngine(), logEngineError, viewer, search)
+}
+
+// The Lançamentos' link preview (#2065, map #2059): the page's loader reads its tags here, as a visitor reads the
+// page (Nos cinemas by popularity or by date, with the query's genres), whoever is logged in. When the engine cannot
+// run, no tag: the site's defaults stay.
+
+/** The tags of `/lancamentos` with the query `data`. */
+export const readReleasesPreview = createServerFn({ method: 'GET' })
+  .validator((data: unknown) =>
+    releasesSearch((data ?? {}) as Record<string, unknown>),
+  )
+  .handler(async ({ data }) => {
+    const [{ releasesPath, releasesPreview }, { previewTags }, { siteOrigin }] =
+      await Promise.all([
+        import('#/platform/releases-card'),
+        import('#/platform/title-card'),
+        import('./site-origin'),
+      ])
+    const [page, origin] = await Promise.all([
+      releasesPage(null, data),
+      siteOrigin(),
+    ])
+    return previewTags(
+      origin,
+      releasesPath(data),
+      page === null ? null : releasesPreview(data, page),
+    )
   })
 
 const filmActionInput = input({

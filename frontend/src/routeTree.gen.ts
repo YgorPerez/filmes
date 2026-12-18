@@ -9,23 +9,23 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
+import { Route as BuscarRouteImport } from './routes/buscar'
 import { Route as CreditosRouteImport } from './routes/creditos'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as ExemploRouteImport } from './routes/exemplo'
+import { Route as ExplorarRouteImport } from './routes/explorar'
+import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
 import { Route as ParticiparRouteImport } from './routes/participar'
 import { Route as PerfisRouteImport } from './routes/perfis'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
 import { Route as TraktRouteImport } from './routes/trakt'
-import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
-import { Route as OwnerBuscarRouteImport } from './routes/_owner/buscar'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
-import { Route as OwnerExplorarRouteImport } from './routes/_owner/explorar'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
-import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamentos'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
@@ -33,8 +33,10 @@ import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
 import { Route as CartaoComoFoiDotjpgRouteImport } from './routes/cartao/como-foi[.]jpg'
+import { Route as CartaoExplorarDotjpgRouteImport } from './routes/cartao/explorar[.]jpg'
 import { Route as CartaoFinderDotjpgRouteImport } from './routes/cartao/finder[.]jpg'
 import { Route as CartaoHistoricoDotjpgRouteImport } from './routes/cartao/historico[.]jpg'
+import { Route as CartaoLancamentosDotjpgRouteImport } from './routes/cartao/lancamentos[.]jpg'
 import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
@@ -43,6 +45,7 @@ import { Route as ExportarLetterboxdWatchlistDotcsvRouteImport } from './routes/
 import { Route as ExportarLetterboxdDotcsvRouteImport } from './routes/exportar/letterboxd[.]csv'
 import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
 import { Route as FilaIndexRouteImport } from './routes/fila/index'
+import { Route as GaleriaIndexRouteImport } from './routes/galeria/index'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
 import { Route as NomeIdRouteImport } from './routes/nome/$id'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
@@ -58,7 +61,6 @@ import { Route as OwnerCasasNovaRouteImport } from './routes/_owner/casas/nova'
 import { Route as OwnerDiarioIndexRouteImport } from './routes/_owner/diario/index'
 import { Route as OwnerEstatisticasIndexRouteImport } from './routes/_owner/estatisticas/index'
 import { Route as OwnerEstatisticasGrupoRouteImport } from './routes/_owner/estatisticas/grupo'
-import { Route as OwnerGaleriaIndexRouteImport } from './routes/_owner/galeria/index'
 import { Route as OwnerGaleriaAvaliarRouteImport } from './routes/_owner/galeria/avaliar'
 import { Route as OwnerHistoricoIndexRouteImport } from './routes/_owner/historico/index'
 import { Route as OwnerListasIndexRouteImport } from './routes/_owner/listas/index'
@@ -119,8 +121,18 @@ import { Route as ComoFoiSessaoPessoaGostoIndexRouteImport } from './routes/como
 import { Route as UHandleRetrospectivaAnoIndexRouteImport } from './routes/u/$handle/retrospectiva/$ano/index'
 import { Route as UHandleRetrospectivaAnoImagemDotpngRouteImport } from './routes/u/$handle/retrospectiva/$ano/imagem[.]png'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BuscarRoute = BuscarRouteImport.update({
+  id: '/buscar',
+  path: '/buscar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreditosRoute = CreditosRouteImport.update({
@@ -136,6 +148,16 @@ const EntrarRoute = EntrarRouteImport.update({
 const ExemploRoute = ExemploRouteImport.update({
   id: '/exemplo',
   path: '/exemplo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExplorarRoute = ExplorarRouteImport.update({
+  id: '/explorar',
+  path: '/explorar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LancamentosRoute = LancamentosRouteImport.update({
+  id: '/lancamentos',
+  path: '/lancamentos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
@@ -168,16 +190,6 @@ const TraktRoute = TraktRouteImport.update({
   path: '/trakt',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OwnerIndexRoute = OwnerIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerBuscarRoute = OwnerBuscarRouteImport.update({
-  id: '/buscar',
-  path: '/buscar',
-  getParentRoute: () => OwnerRoute,
-} as any)
 const OwnerChegouRoute = OwnerChegouRouteImport.update({
   id: '/chegou',
   path: '/chegou',
@@ -188,19 +200,9 @@ const OwnerDicaRoute = OwnerDicaRouteImport.update({
   path: '/dica',
   getParentRoute: () => OwnerRoute,
 } as any)
-const OwnerExplorarRoute = OwnerExplorarRouteImport.update({
-  id: '/explorar',
-  path: '/explorar',
-  getParentRoute: () => OwnerRoute,
-} as any)
 const OwnerFeedRoute = OwnerFeedRouteImport.update({
   id: '/feed',
   path: '/feed',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerLancamentosRoute = OwnerLancamentosRouteImport.update({
-  id: '/lancamentos',
-  path: '/lancamentos',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
@@ -238,6 +240,11 @@ const CartaoComoFoiDotjpgRoute = CartaoComoFoiDotjpgRouteImport.update({
   path: '/cartao/como-foi.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CartaoExplorarDotjpgRoute = CartaoExplorarDotjpgRouteImport.update({
+  id: '/cartao/explorar.jpg',
+  path: '/cartao/explorar.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
   id: '/cartao/finder.jpg',
   path: '/cartao/finder.jpg',
@@ -246,6 +253,11 @@ const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
 const CartaoHistoricoDotjpgRoute = CartaoHistoricoDotjpgRouteImport.update({
   id: '/cartao/historico.jpg',
   path: '/cartao/historico.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoLancamentosDotjpgRoute = CartaoLancamentosDotjpgRouteImport.update({
+  id: '/cartao/lancamentos.jpg',
+  path: '/cartao/lancamentos.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CartaoSessaoDotjpgRoute = CartaoSessaoDotjpgRouteImport.update({
@@ -289,6 +301,11 @@ const FeedbackIndexRoute = FeedbackIndexRouteImport.update({
 const FilaIndexRoute = FilaIndexRouteImport.update({
   id: '/fila/',
   path: '/fila/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GaleriaIndexRoute = GaleriaIndexRouteImport.update({
+  id: '/galeria/',
+  path: '/galeria/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImportarIndexRoute = ImportarIndexRouteImport.update({
@@ -364,11 +381,6 @@ const OwnerEstatisticasIndexRoute = OwnerEstatisticasIndexRouteImport.update({
 const OwnerEstatisticasGrupoRoute = OwnerEstatisticasGrupoRouteImport.update({
   id: '/estatisticas/grupo',
   path: '/estatisticas/grupo',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerGaleriaIndexRoute = OwnerGaleriaIndexRouteImport.update({
-  id: '/galeria/',
-  path: '/galeria/',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerGaleriaAvaliarRoute = OwnerGaleriaAvaliarRouteImport.update({
@@ -689,22 +701,22 @@ const UHandleRetrospectivaAnoImagemDotpngRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof OwnerIndexRoute
+  '/': typeof IndexRoute
+  '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
+  '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
-  '/buscar': typeof OwnerBuscarRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
-  '/explorar': typeof OwnerExplorarRoute
   '/feed': typeof OwnerFeedRoute
-  '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
@@ -712,8 +724,10 @@ export interface FileRoutesByFullPath {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -727,6 +741,7 @@ export interface FileRoutesByFullPath {
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
+  '/galeria/': typeof GaleriaIndexRoute
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
@@ -762,7 +777,6 @@ export interface FileRoutesByFullPath {
   '/casas/': typeof OwnerCasasIndexRoute
   '/diario/': typeof OwnerDiarioIndexRoute
   '/estatisticas/': typeof OwnerEstatisticasIndexRoute
-  '/galeria/': typeof OwnerGaleriaIndexRoute
   '/historico/': typeof OwnerHistoricoIndexRoute
   '/listas/': typeof OwnerListasIndexRoute
   '/meu-gosto/': typeof OwnerMeuGostoIndexRoute
@@ -799,20 +813,21 @@ export interface FileRoutesByFullPath {
   '/u/$handle/retrospectiva/$ano/': typeof UHandleRetrospectivaAnoIndexRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
+  '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
+  '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/perfis': typeof PerfisRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
-  '/buscar': typeof OwnerBuscarRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
-  '/explorar': typeof OwnerExplorarRoute
   '/feed': typeof OwnerFeedRoute
-  '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
@@ -820,8 +835,10 @@ export interface FileRoutesByTo {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -832,10 +849,10 @@ export interface FileRoutesByTo {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
-  '/': typeof OwnerIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
   '/fila': typeof FilaIndexRoute
+  '/galeria': typeof GaleriaIndexRoute
   '/importar': typeof ImportarIndexRoute
   '/notas': typeof NotasIndexRoute
   '/participar': typeof ParticiparIndexRoute
@@ -871,7 +888,6 @@ export interface FileRoutesByTo {
   '/casas': typeof OwnerCasasIndexRoute
   '/diario': typeof OwnerDiarioIndexRoute
   '/estatisticas': typeof OwnerEstatisticasIndexRoute
-  '/galeria': typeof OwnerGaleriaIndexRoute
   '/historico': typeof OwnerHistoricoIndexRoute
   '/listas': typeof OwnerListasIndexRoute
   '/meu-gosto': typeof OwnerMeuGostoIndexRoute
@@ -909,22 +925,23 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_owner': typeof OwnerRouteWithChildren
+  '/buscar': typeof BuscarRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
+  '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
   '/perfis': typeof PerfisRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
   '/trakt': typeof TraktRoute
-  '/_owner/buscar': typeof OwnerBuscarRoute
   '/_owner/chegou': typeof OwnerChegouRoute
   '/_owner/dica': typeof OwnerDicaRoute
-  '/_owner/explorar': typeof OwnerExplorarRoute
   '/_owner/feed': typeof OwnerFeedRoute
-  '/_owner/lancamentos': typeof OwnerLancamentosRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
@@ -932,8 +949,10 @@ export interface FileRoutesById {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
   '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
   '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
   '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
@@ -944,10 +963,10 @@ export interface FileRoutesById {
   '/participar/avisos': typeof ParticiparAvisosRoute
   '/participar/votar': typeof ParticiparVotarRoute
   '/serie/$id': typeof SerieIdRoute
-  '/_owner/': typeof OwnerIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
+  '/galeria/': typeof GaleriaIndexRoute
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
@@ -983,7 +1002,6 @@ export interface FileRoutesById {
   '/_owner/casas/': typeof OwnerCasasIndexRoute
   '/_owner/diario/': typeof OwnerDiarioIndexRoute
   '/_owner/estatisticas/': typeof OwnerEstatisticasIndexRoute
-  '/_owner/galeria/': typeof OwnerGaleriaIndexRoute
   '/_owner/historico/': typeof OwnerHistoricoIndexRoute
   '/_owner/listas/': typeof OwnerListasIndexRoute
   '/_owner/meu-gosto/': typeof OwnerMeuGostoIndexRoute
@@ -1023,21 +1041,21 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/buscar'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
+    | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
     | '/participar'
     | '/perfis'
     | '/reivindicar'
     | '/saude'
     | '/trakt'
-    | '/buscar'
     | '/chegou'
     | '/dica'
-    | '/explorar'
     | '/feed'
-    | '/lancamentos'
     | '/operacoes'
     | '/tv'
     | '/voce'
@@ -1045,8 +1063,10 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1060,6 +1080,7 @@ export interface FileRouteTypes {
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
+    | '/galeria/'
     | '/importar/'
     | '/notas/'
     | '/participar/'
@@ -1095,7 +1116,6 @@ export interface FileRouteTypes {
     | '/casas/'
     | '/diario/'
     | '/estatisticas/'
-    | '/galeria/'
     | '/historico/'
     | '/listas/'
     | '/meu-gosto/'
@@ -1132,20 +1152,21 @@ export interface FileRouteTypes {
     | '/u/$handle/retrospectiva/$ano/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
+    | '/buscar'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
+    | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
     | '/perfis'
     | '/reivindicar'
     | '/saude'
     | '/trakt'
-    | '/buscar'
     | '/chegou'
     | '/dica'
-    | '/explorar'
     | '/feed'
-    | '/lancamentos'
     | '/operacoes'
     | '/tv'
     | '/voce'
@@ -1153,8 +1174,10 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1165,10 +1188,10 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
-    | '/'
     | '/exportar'
     | '/feedback'
     | '/fila'
+    | '/galeria'
     | '/importar'
     | '/notas'
     | '/participar'
@@ -1204,7 +1227,6 @@ export interface FileRouteTypes {
     | '/casas'
     | '/diario'
     | '/estatisticas'
-    | '/galeria'
     | '/historico'
     | '/listas'
     | '/meu-gosto'
@@ -1241,22 +1263,23 @@ export interface FileRouteTypes {
     | '/u/$handle/retrospectiva/$ano'
   id:
     | '__root__'
+    | '/'
     | '/_owner'
+    | '/buscar'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
+    | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
     | '/participar'
     | '/perfis'
     | '/reivindicar'
     | '/saude'
     | '/trakt'
-    | '/_owner/buscar'
     | '/_owner/chegou'
     | '/_owner/dica'
-    | '/_owner/explorar'
     | '/_owner/feed'
-    | '/_owner/lancamentos'
     | '/_owner/operacoes'
     | '/_owner/tv'
     | '/_owner/voce'
@@ -1264,8 +1287,10 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
     | '/cartao/finder.jpg'
     | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
     | '/cartao/sessao.jpg'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
@@ -1276,10 +1301,10 @@ export interface FileRouteTypes {
     | '/participar/avisos'
     | '/participar/votar'
     | '/serie/$id'
-    | '/_owner/'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
+    | '/galeria/'
     | '/importar/'
     | '/notas/'
     | '/participar/'
@@ -1315,7 +1340,6 @@ export interface FileRouteTypes {
     | '/_owner/casas/'
     | '/_owner/diario/'
     | '/_owner/estatisticas/'
-    | '/_owner/galeria/'
     | '/_owner/historico/'
     | '/_owner/listas/'
     | '/_owner/meu-gosto/'
@@ -1353,10 +1377,14 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   OwnerRoute: typeof OwnerRouteWithChildren
+  BuscarRoute: typeof BuscarRoute
   CreditosRoute: typeof CreditosRoute
   EntrarRoute: typeof EntrarRoute
   ExemploRoute: typeof ExemploRoute
+  ExplorarRoute: typeof ExplorarRoute
+  LancamentosRoute: typeof LancamentosRoute
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
   PerfisRoute: typeof PerfisRoute
@@ -1367,8 +1395,10 @@ export interface RootRouteChildren {
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
   CartaoComoFoiDotjpgRoute: typeof CartaoComoFoiDotjpgRoute
+  CartaoExplorarDotjpgRoute: typeof CartaoExplorarDotjpgRoute
   CartaoFinderDotjpgRoute: typeof CartaoFinderDotjpgRoute
   CartaoHistoricoDotjpgRoute: typeof CartaoHistoricoDotjpgRoute
+  CartaoLancamentosDotjpgRoute: typeof CartaoLancamentosDotjpgRoute
   CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
@@ -1380,6 +1410,7 @@ export interface RootRouteChildren {
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
+  GaleriaIndexRoute: typeof GaleriaIndexRoute
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
   ApiCasaActionRoute: typeof ApiCasaActionRoute
@@ -1411,11 +1442,25 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_owner': {
       id: '/_owner'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof OwnerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/buscar': {
+      id: '/buscar'
+      path: '/buscar'
+      fullPath: '/buscar'
+      preLoaderRoute: typeof BuscarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/creditos': {
@@ -1437,6 +1482,20 @@ declare module '@tanstack/react-router' {
       path: '/exemplo'
       fullPath: '/exemplo'
       preLoaderRoute: typeof ExemploRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/explorar': {
+      id: '/explorar'
+      path: '/explorar'
+      fullPath: '/explorar'
+      preLoaderRoute: typeof ExplorarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lancamentos': {
+      id: '/lancamentos'
+      path: '/lancamentos'
+      fullPath: '/lancamentos'
+      preLoaderRoute: typeof LancamentosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/meus-dados.zip': {
@@ -1481,20 +1540,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TraktRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_owner/': {
-      id: '/_owner/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof OwnerIndexRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/buscar': {
-      id: '/_owner/buscar'
-      path: '/buscar'
-      fullPath: '/buscar'
-      preLoaderRoute: typeof OwnerBuscarRouteImport
-      parentRoute: typeof OwnerRoute
-    }
     '/_owner/chegou': {
       id: '/_owner/chegou'
       path: '/chegou'
@@ -1509,25 +1554,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerDicaRouteImport
       parentRoute: typeof OwnerRoute
     }
-    '/_owner/explorar': {
-      id: '/_owner/explorar'
-      path: '/explorar'
-      fullPath: '/explorar'
-      preLoaderRoute: typeof OwnerExplorarRouteImport
-      parentRoute: typeof OwnerRoute
-    }
     '/_owner/feed': {
       id: '/_owner/feed'
       path: '/feed'
       fullPath: '/feed'
       preLoaderRoute: typeof OwnerFeedRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/lancamentos': {
-      id: '/_owner/lancamentos'
-      path: '/lancamentos'
-      fullPath: '/lancamentos'
-      preLoaderRoute: typeof OwnerLancamentosRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/operacoes': {
@@ -1579,6 +1610,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CartaoComoFoiDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cartao/explorar.jpg': {
+      id: '/cartao/explorar.jpg'
+      path: '/cartao/explorar.jpg'
+      fullPath: '/cartao/explorar.jpg'
+      preLoaderRoute: typeof CartaoExplorarDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cartao/finder.jpg': {
       id: '/cartao/finder.jpg'
       path: '/cartao/finder.jpg'
@@ -1591,6 +1629,13 @@ declare module '@tanstack/react-router' {
       path: '/cartao/historico.jpg'
       fullPath: '/cartao/historico.jpg'
       preLoaderRoute: typeof CartaoHistoricoDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/lancamentos.jpg': {
+      id: '/cartao/lancamentos.jpg'
+      path: '/cartao/lancamentos.jpg'
+      fullPath: '/cartao/lancamentos.jpg'
+      preLoaderRoute: typeof CartaoLancamentosDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cartao/sessao.jpg': {
@@ -1647,6 +1692,13 @@ declare module '@tanstack/react-router' {
       path: '/fila'
       fullPath: '/fila/'
       preLoaderRoute: typeof FilaIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/galeria/': {
+      id: '/galeria/'
+      path: '/galeria'
+      fullPath: '/galeria/'
+      preLoaderRoute: typeof GaleriaIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/importar/': {
@@ -1752,13 +1804,6 @@ declare module '@tanstack/react-router' {
       path: '/estatisticas/grupo'
       fullPath: '/estatisticas/grupo'
       preLoaderRoute: typeof OwnerEstatisticasGrupoRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/galeria/': {
-      id: '/_owner/galeria/'
-      path: '/galeria'
-      fullPath: '/galeria/'
-      preLoaderRoute: typeof OwnerGaleriaIndexRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/galeria/avaliar': {
@@ -2178,16 +2223,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface OwnerRouteChildren {
-  OwnerBuscarRoute: typeof OwnerBuscarRoute
   OwnerChegouRoute: typeof OwnerChegouRoute
   OwnerDicaRoute: typeof OwnerDicaRoute
-  OwnerExplorarRoute: typeof OwnerExplorarRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
-  OwnerLancamentosRoute: typeof OwnerLancamentosRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
-  OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerAmigosBloqueadosRoute: typeof OwnerAmigosBloqueadosRoute
   OwnerCasasNovaRoute: typeof OwnerCasasNovaRoute
   OwnerEstatisticasGrupoRoute: typeof OwnerEstatisticasGrupoRoute
@@ -2208,7 +2249,6 @@ interface OwnerRouteChildren {
   OwnerCasasIndexRoute: typeof OwnerCasasIndexRoute
   OwnerDiarioIndexRoute: typeof OwnerDiarioIndexRoute
   OwnerEstatisticasIndexRoute: typeof OwnerEstatisticasIndexRoute
-  OwnerGaleriaIndexRoute: typeof OwnerGaleriaIndexRoute
   OwnerHistoricoIndexRoute: typeof OwnerHistoricoIndexRoute
   OwnerListasIndexRoute: typeof OwnerListasIndexRoute
   OwnerMeuGostoIndexRoute: typeof OwnerMeuGostoIndexRoute
@@ -2230,16 +2270,12 @@ interface OwnerRouteChildren {
 }
 
 const OwnerRouteChildren: OwnerRouteChildren = {
-  OwnerBuscarRoute: OwnerBuscarRoute,
   OwnerChegouRoute: OwnerChegouRoute,
   OwnerDicaRoute: OwnerDicaRoute,
-  OwnerExplorarRoute: OwnerExplorarRoute,
   OwnerFeedRoute: OwnerFeedRoute,
-  OwnerLancamentosRoute: OwnerLancamentosRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
-  OwnerIndexRoute: OwnerIndexRoute,
   OwnerAmigosBloqueadosRoute: OwnerAmigosBloqueadosRoute,
   OwnerCasasNovaRoute: OwnerCasasNovaRoute,
   OwnerEstatisticasGrupoRoute: OwnerEstatisticasGrupoRoute,
@@ -2260,7 +2296,6 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerCasasIndexRoute: OwnerCasasIndexRoute,
   OwnerDiarioIndexRoute: OwnerDiarioIndexRoute,
   OwnerEstatisticasIndexRoute: OwnerEstatisticasIndexRoute,
-  OwnerGaleriaIndexRoute: OwnerGaleriaIndexRoute,
   OwnerHistoricoIndexRoute: OwnerHistoricoIndexRoute,
   OwnerListasIndexRoute: OwnerListasIndexRoute,
   OwnerMeuGostoIndexRoute: OwnerMeuGostoIndexRoute,
@@ -2308,10 +2343,14 @@ const ParticiparRouteWithChildren = ParticiparRoute._addFileChildren(
 )
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
+  BuscarRoute: BuscarRoute,
   CreditosRoute: CreditosRoute,
   EntrarRoute: EntrarRoute,
   ExemploRoute: ExemploRoute,
+  ExplorarRoute: ExplorarRoute,
+  LancamentosRoute: LancamentosRoute,
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
   PerfisRoute: PerfisRoute,
@@ -2322,8 +2361,10 @@ const rootRouteChildren: RootRouteChildren = {
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
   CartaoComoFoiDotjpgRoute: CartaoComoFoiDotjpgRoute,
+  CartaoExplorarDotjpgRoute: CartaoExplorarDotjpgRoute,
   CartaoFinderDotjpgRoute: CartaoFinderDotjpgRoute,
   CartaoHistoricoDotjpgRoute: CartaoHistoricoDotjpgRoute,
+  CartaoLancamentosDotjpgRoute: CartaoLancamentosDotjpgRoute,
   CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
@@ -2336,6 +2377,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,
+  GaleriaIndexRoute: GaleriaIndexRoute,
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
   ApiCasaActionRoute: ApiCasaActionRoute,

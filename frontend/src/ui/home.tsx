@@ -1078,8 +1078,9 @@ type ShelfLoader = (
   cursor: number,
 ) => Promise<ShelfPageView | 'unknown' | null>
 
-/** Her shelves, one row each; why there is none when hidden or empty. */
-function Shelves({
+/** Her shelves, one row each; why there is none when hidden or empty. A
+ * visitor's Hoje (#2063) draws its Catálogo rows with them too. */
+export function Shelves({
   shelves,
   goal = null,
   load,
@@ -1192,7 +1193,7 @@ function GrowingRow({
       aside={
         hasMore && (
           <AppLink
-            href={shelfPath(shelf.slug)}
+            href={shelf.href ?? shelfPath(shelf.slug)}
             aria-label={SHELVES.seeAllLabel(shelf.title)}
             className="inline-flex min-h-11 items-center px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
           >
@@ -1259,7 +1260,7 @@ export function FilmCard({
 function SeeAllCard({ shelf }: { shelf: ShelfView }) {
   return (
     <AppLink
-      href={shelfPath(shelf.slug)}
+      href={shelf.href ?? shelfPath(shelf.slug)}
       aria-label={SHELVES.seeAllLabel(shelf.title)}
       className="group flex aspect-[2/3] flex-col items-center justify-center gap-1 rounded-md border border-line bg-raised p-3 text-center font-ui text-fg no-underline hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
     >

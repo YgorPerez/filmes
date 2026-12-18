@@ -13,8 +13,13 @@ test(
   'a Dono logs in with Google, sees her name in Você and logs out',
   { tag: '@layout' },
   async ({ page }) => {
+    // Hoje is open (#2063): its Entrar comes back to it.
     await page.goto('/')
-    await expect(page).toHaveURL(/\/entrar$/)
+    await page
+      .getByRole('banner')
+      .getByRole('link', { name: 'Entrar', exact: true })
+      .click()
+    await expect(page).toHaveURL(/\/entrar\?voltar=%2F$/)
     await loginAs(page, 'bruno@example.org')
     await expect(page).toHaveURL(/\/$/)
     await expect(
@@ -32,7 +37,12 @@ test(
     await you.getByRole('button', { name: 'Sair' }).click()
     await expect(page).toHaveURL(/\/entrar$/)
     await page.goto('/')
-    await expect(page).toHaveURL(/\/entrar$/)
+    await expect(page).toHaveURL(/\/$/)
+    await expect(
+      page.getByRole('heading', {
+        name: 'Entre e o Finder escolhe o filme da noite para o seu grupo',
+      }),
+    ).toBeVisible()
   },
 )
 
@@ -72,7 +82,7 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   // desktop one would sign in to her.
   const handle = `nina.souza.${info.project.name}`
   const full = `Nina Souza ${info.project.name}`
-  await page.goto('/')
+  await page.goto('/entrar')
   await loginAs(page, `${handle}@example.org`)
   await expect(page).toHaveURL(/\/$/)
   await expect(

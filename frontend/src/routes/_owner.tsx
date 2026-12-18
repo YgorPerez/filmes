@@ -5,11 +5,12 @@ import {
   useLocation,
 } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/film-page'
-import { pushAlertQuery, readPushAlert } from '#/content/operations'
+import { adminPushAlert } from '#/content/push-alert'
 import { loginBack, tabPath } from '#/content/paths'
 import { NotFound } from '#/ui/outside-shell'
 import { SearchCoversProvider } from '#/ui/film-search'
 import { AppShell } from '#/ui/shell'
+import { OpenPageOnItsWay } from '#/ui/open-page'
 
 // The Dono gate for the pages: every route under `_owner/` needs a Dono
 // logged in, and the others go to `/entrar`. Server functions check again on
@@ -17,7 +18,9 @@ import { AppShell } from '#/ui/shell'
 // page sits in the app shell (`ui/shell.tsx`); an admin also sees there the
 // strip of a push that keeps failing; Você's landing reads it too. An address under it that leads
 // nowhere (or a page only an admin opens) is the 404 inside the shell.
-// Each Catálogo search under it reads its films' posters here (#924).
+// Each Catálogo search under it reads its films' posters here (#924). On the
+// way to an open page (Explorar, #2061), out of this layout, it stays on the
+// screen until that page arrives, with the page's skeleton in its shell.
 
 const loadCovers = (films: readonly string[]) =>
   readSearchCovers({ data: films })
@@ -37,12 +40,7 @@ export const Route = createFileRoute('/_owner')({
       })
     return { owner }
   },
-  loader: ({ context }) =>
-    context.owner.admin
-      ? context.queryClient
-        ? context.queryClient.ensureQueryData(pushAlertQuery)
-        : readPushAlert()
-      : null,
+  loader: ({ context }) => adminPushAlert(context.owner, context.queryClient),
   component: OwnerLayout,
   notFoundComponent: OwnerNotFound,
 })
@@ -70,7 +68,9 @@ function OwnerLayout() {
         path={tabPath(pathname, search, owner.person)}
         alert={Route.useLoaderData()}
       >
-        <Outlet />
+        <OpenPageOnItsWay pathname={pathname}>
+          <Outlet />
+        </OpenPageOnItsWay>
       </AppShell>
     </SearchCoversProvider>
   )
