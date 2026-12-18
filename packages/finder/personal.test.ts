@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   appendHistory,
+  listDetails,
   memberSince,
   personalClient,
   profileCounts,
@@ -95,7 +96,46 @@ await test('the client asks the native module for each step, and refuses a broke
     ['conta', { op: 'entrar' }],
     ['conta', { op: 'confirmar' }],
     ['conta', { op: 'confirmar' }],
-    ['conta', { op: 'ler', path: 'historico', before: 'cursor' }],
+    ['conta', { op: 'ler', path: 'historico', query: { antes: 'cursor' } }],
     ['conta', { op: 'ler', path: 'historico' }],
+  ])
+})
+
+await test('her Listas and one Lista go through the native module with their query, and a Lista line says what the site says (#2110)', async () => {
+  const summary = {
+    id: 'a1b2c3d4e5',
+    owner: 'bruno',
+    title: 'Faróis',
+    description: null,
+    ranked: true,
+    private: true,
+    hidden: false,
+    editedOn: '2026-11-20',
+    films: 1,
+  }
+  assert.equal(listDetails(summary), '1 filme, numerada, privada')
+  assert.equal(
+    listDetails({ ...summary, ranked: false, private: false, films: 3 }),
+    '3 filmes',
+  )
+  const asked: unknown[] = []
+  const answers: unknown[] = [
+    { person: 'bruno', lists: [summary] },
+    { person: 'ana', lists: [] },
+    { ...summary, items: [] },
+    { lists: 'no' },
+  ]
+  const account = personalClient(async (action, body) => {
+    asked.push([action, body])
+    return answers.shift()
+  })
+  assert.equal((await account.lists()).lists.length, 1)
+  assert.equal((await account.lists('ana')).person, 'ana')
+  assert.equal((await account.list('a1b2c3d4e5')).title, 'Faróis')
+  await assert.rejects(account.lists())
+  assert.deepEqual(asked.slice(0, 3), [
+    ['conta', { op: 'ler', path: 'listas' }],
+    ['conta', { op: 'ler', path: 'listas', query: { de: 'ana' } }],
+    ['conta', { op: 'ler', path: 'lista', query: { id: 'a1b2c3d4e5' } }],
   ])
 })

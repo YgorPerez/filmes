@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, AppState, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { accent, body, codeStyle, heading, surface } from './cinema'
+import { PersonalListsSection } from './personal-lists'
 import { theme } from './theme'
 import {
   appendHistory,
@@ -10,6 +11,7 @@ import {
   watchDetails,
   type PersonalClient,
   type PersonalHistory,
+  type PersonalLists,
   type PersonalPairing,
   type PersonalProfile,
   type PersonalWatch,
@@ -19,7 +21,12 @@ type State =
   | { kind: 'loading' }
   | { kind: 'out'; notice?: string }
   | { kind: 'pair'; pairing: PersonalPairing; notice?: string }
-  | { kind: 'in'; profile: PersonalProfile; history: PersonalHistory }
+  | {
+      kind: 'in'
+      profile: PersonalProfile
+      history: PersonalHistory
+      lists: PersonalLists
+    }
   | { kind: 'error' }
 
 const NOTICES = {
@@ -87,16 +94,17 @@ function Profile({ profile }: { profile: PersonalProfile }) {
   )
 }
 
-/** Where she stands: out, or in with her Perfil and the first page of
- * her Histórico. A refused sign-in (`pair`) is out. */
+/** Where she stands: out, or in with her Perfil, the first page of her
+ * Histórico and her Listas. A refused sign-in (`pair`) is out. */
 async function signedInState(account: PersonalClient): Promise<State> {
   try {
     if (!(await account.signedIn())) return { kind: 'out' }
-    const [profile, history] = await Promise.all([
+    const [profile, history, lists] = await Promise.all([
       account.profile(),
       account.history(),
+      account.lists(),
     ])
-    return { kind: 'in', profile, history }
+    return { kind: 'in', profile, history, lists }
   } catch (error) {
     const code =
       error instanceof Object && 'code' in error ? error.code : undefined
@@ -104,8 +112,8 @@ async function signedInState(account: PersonalClient): Promise<State> {
   }
 }
 
-/** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil and
- * Histórico, as the site shows them to her. The Casa pairing stays apart. */
+/** "Sua Conta" on a phone (#2102): the Entrada pessoal, then her Perfil,
+ * Listas (#2110) and Histórico, as the site shows them to her. The Casa pairing stays apart. */
 export function PersonalArea({
   account,
   openUrl,
@@ -231,9 +239,9 @@ export function PersonalArea({
             </Text>
           )}
           <Text style={body}>
-            Entre com a sua Conta do Google para ver o seu Perfil e o seu
-            Histórico neste celular, como no site. O acesso da Casa continua
-            como está.
+            Entre com a sua Conta do Google para ver o seu Perfil, o seu
+            Histórico e as suas Listas neste celular, como no site. O acesso da
+            Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
             <Text style={label}>Entrar com Google</Text>
@@ -273,6 +281,7 @@ export function PersonalArea({
         <>
           {backButton}
           <Profile profile={state.profile} />
+          <PersonalListsSection account={account} lists={state.lists} />
           <Text accessibilityRole="header" style={heading}>
             Histórico
           </Text>
