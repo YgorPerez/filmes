@@ -2168,6 +2168,28 @@ describe('oauth-server', () => {
     ).toBe('invalid_scope')
   })
 
+  it('a ChatGPT pilot client never gets the finder scope, by redirect or device code (ADR 0007)', async () => {
+    const server = new Server()
+    const registered = await server.register({
+      redirect_uris: [CHATGPT],
+      grant_types: ['authorization_code', DEVICE, 'refresh_token'],
+    })
+    const clientId = (await json(registered)).client_id!
+    const refused = location(
+      await server.authorize(clientId, { redirect_uri: CHATGPT, scope: 'finder' }),
+    )
+    expect(refused.searchParams.get('error')).toBe('invalid_scope')
+    const device = await server.post('/oauth/device_authorization', {
+      client_id: clientId,
+      scope: 'finder',
+    })
+    expect(await error(device)).toBe('invalid_scope')
+    const mcp = location(
+      await server.authorize(clientId, { redirect_uri: CHATGPT, scope: 'mcp' }),
+    )
+    expect(mcp.searchParams.get('error')).toBeNull()
+  })
+
   it('Entrada pessoal: one network gets ten device codes, then a minute of waiting', async () => {
     const server = new Server()
     for (let i = 0; i < 10; i++)

@@ -47,6 +47,7 @@ async function signedIn(
     phone: ['finder', 'offline_access'],
     mcp: ['mcp', 'offline_access'],
     orphan: ['finder'],
+    pilot: ['finder'],
   }
   const verify = async (token: string) => {
     const scopes = tokens[token]
@@ -55,7 +56,10 @@ async function signedIn(
       token,
       clientId: 'client',
       scopes,
-      extra: token === 'orphan' ? {} : { account, owner: tvOwner },
+      extra:
+        token === 'orphan'
+          ? {}
+          : { account, owner: tvOwner, chatgpt: token === 'pilot' },
     }
   }
   const cursorKey = randomBytes(32)
@@ -85,6 +89,11 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   const mcp = await ask('perfil', bearer('mcp'))
   expect(mcp.status).toBe(403)
   expect(await mcp.json()).toEqual({ error: 'insufficient_scope' })
+  // A ChatGPT pilot client gets the Sessions tools only (ADR 0007), even
+  // with a finder token.
+  const pilot = await ask('perfil', bearer('pilot'))
+  expect(pilot.status).toBe(403)
+  expect(await pilot.json()).toEqual({ error: 'insufficient_scope' })
   expect(
     (await ask('perfil', { ...bearer('phone'), method: 'POST' })).status,
   ).toBe(405)
