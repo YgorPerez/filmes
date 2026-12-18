@@ -271,7 +271,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 val (status, data) = when (action) {
                     "codigo", "token" -> login(action)
                     "entrar" -> login(action, requireNotNull(body))
-                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao" ->
+                    "nome", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "sessoes", "sessao-ler", "hoje" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
@@ -296,6 +297,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     pages.clear("")
                 }
                 when (action) {
+                    "sessao-ler" -> {
+                        val view = sessionScreen(result, reactApplicationContext.isTelevision(), reactApplicationContext)
+                        promise.resolve(view.toString())
+                        return@execute
+                    }
                     "codigo" -> {
                         val screen = pairingScreen(result, reactApplicationContext.isTelevision(), reactApplicationContext)
                         pending = result.getString("pollToken")

@@ -10,6 +10,7 @@ import {
   pairingWatch,
   childRating,
   childDescription,
+  sessionFollow,
 } from './client.ts'
 import {
   appLink,
@@ -1388,4 +1389,46 @@ await test('the TV asks for her Perfil and a Lista with her person, and refuses 
   const broken = finderClient(async () => ({ profile: null }))
   await assert.rejects(broken.socialProfile('bruno'))
   await assert.rejects(broken.socialList('bruno', '0123456789'))
+})
+
+await test('a group keeps the Sessão the TV opened, to show it as the Sessão de hoje (#2156)', async () => {
+  const client = finderClient(async () => ({ session: 's1', films: [] }))
+  assert.equal((await client.group(['iara', 'teo'])).session, 's1')
+})
+
+await test('the device reads the Casa’s Sessões, a Sessão as its view, and only what changed (#2156)', async () => {
+  const calls: unknown[] = []
+  const view = { id: 's1', revision: 'r1' }
+  const client = finderClient(async (action, body) => {
+    calls.push([action, body])
+    if (action === 'sessoes') return { sessions: [{ id: 's1', date: 'd' }] }
+    if (action === 'sessao-ler') return body?.revision ? { same: true } : view
+    return { session: 's1', film: 'tt1' }
+  })
+  assert.deepEqual(await client.sessions(), [{ id: 's1', date: 'd' }])
+  assert.deepEqual(await client.session('s1'), view)
+  assert.equal(await client.session('s1', 'r1'), null)
+  await client.confirmTonight('s1', 'tt1')
+  assert.deepEqual(calls.at(-1), ['hoje', { session: 's1', film: 'tt1' }])
+})
+
+await test('following a Sessão asks one question at a time and stops once tonight is confirmed (#2156)', async () => {
+  const shown: string[] = []
+  const answers = [
+    { open: true, revision: 'a' },
+    null,
+    { open: true, revision: 'b', tonight: { confirmed: true } },
+  ]
+  let asked = 0
+  const follow = sessionFollow(
+    async () => answers[asked++] as never,
+    (view) => shown.push(view.revision),
+  )
+  await Promise.all([follow.check(), follow.check()])
+  await follow.check()
+  await follow.check()
+  await follow.check()
+  assert.deepEqual(shown, ['a', 'b'])
+  assert.equal(asked, 3)
+  assert.equal(follow.following(), false)
 })
