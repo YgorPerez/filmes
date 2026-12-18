@@ -213,15 +213,6 @@ test('Casa administration writes as the approving member, with no profile or acc
     key: 'fixture-only-key',
   })
   expect(JSON.stringify(debrid)).not.toContain('fixture-only-key')
-  // The key was checked with Premiumize, and its badge reads live (#2134).
-  expect(debrid).toMatchObject({
-    status: {
-      debrid: {
-        state: 'active',
-        detail: { service: 'premiumize', account: '424242' },
-      },
-    },
-  })
   await change({ action: 'login', ...adminCredentials })
   const shared = (await (
     await api('entrar', undefined, adminCredentials)
@@ -518,6 +509,30 @@ test('Casa administration shows the live status of the OpenSubtitles account it 
         level: 'Sub leecher',
         remaining: 17,
         allowed: 20,
+      },
+    },
+  })
+})
+
+test('Casa administration checks a debrid key with its service and shows its status (#2134)', async () => {
+  premiumizeAccount()
+  const device = await approvedDevice(withRecordings(useFixture(), RECORDINGS))
+  const saved = (await (
+    await device.send({
+      action: 'debrid',
+      service: 'premiumize',
+      key: 'fixture-only-key',
+      proof: device.proof,
+    })
+  ).json()) as { saved: boolean; status?: unknown }
+  expect(saved.saved).toBe(true)
+  expect(saved.status).toEqual({
+    debrid: {
+      state: 'active',
+      detail: {
+        service: 'premiumize',
+        account: '424242',
+        premiumUntil: '2027-02-20',
       },
     },
   })
