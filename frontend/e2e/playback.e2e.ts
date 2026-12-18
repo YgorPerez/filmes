@@ -142,8 +142,12 @@ test('a search link opens the ficha and a failed source advances to the next aut
   await expect(film).toHaveAttribute('href', '/filme/tt9000101')
   await reactHydrated(film)
   await film.click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-  const start = page.getByRole('button', { name: 'Assistir filme' })
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  // The phone layout test may already have paused this film for Bruno.
+  const start = dialog.getByRole('button', {
+    name: /^(Assistir filme|Continuar de \d+:\d{2})$/,
+  })
   await reactHydrated(start)
   await page.route('**/fixture.webm', (route) =>
     route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
