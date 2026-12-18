@@ -5,6 +5,7 @@
 import { statsOf } from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
 import type { SessionView } from './session-view.ts'
+import type { SitePath } from './site-pages.ts'
 import type {
   FeedItemView,
   FeedView,
@@ -216,6 +217,11 @@ export function personalClient(request: Request) {
       })) as { ok?: true; id?: string; error?: string }
       if (!done?.ok) throw new Error(done?.error ?? 'Invalid action response')
       return done
+    },
+    /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
+     * one-use link with her token and opens it, so the link never reaches JS. */
+    async openSite(this: void, path: SitePath) {
+      await request('conta', { op: 'site', path })
     },
     async signOut(this: void) {
       await request('conta', { op: 'sair' })

@@ -35,7 +35,8 @@ export const Route = createFileRoute('/_owner')({
           voltar:
             location.pathname === '/tv'
               ? (loginBack(location.pathname + location.searchStr) ?? '/tv')
-              : loginBack(location.pathname + '#membros'),
+              : (loginBack(location.pathname) ??
+                loginBack(location.pathname + '#membros')),
         },
       })
     return { owner }

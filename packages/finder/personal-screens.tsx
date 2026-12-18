@@ -6,6 +6,7 @@ import { FriendsSection } from './friends-screens'
 import { ListRows, ListScreen, NewList } from './personal-lists'
 import type { PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
+import { SiteLinks } from './site-links'
 import {
   appendPage,
   type PersonalClient,
@@ -141,7 +142,7 @@ function RouteScreen({
   }
 }
 
-/** Você: her Perfil, as the others see it too, her Estatísticas, her Listas (Nova Lista) and her Histórico. */
+/** Você: her Perfil, as the others see it too, her Estatísticas, the site's admin pages (#2173), her Listas (Nova Lista) and her Histórico. */
 function YouTab({
   state,
   nav,
@@ -172,6 +173,7 @@ function YouTab({
           <Text className={label}>Como os outros me veem</Text>
         </Choice>
       </View>
+      <SiteLinks open={nav.account.openSite} />
       <ListRows nav={nav} lists={profile.lists} />
       <NewList nav={nav} />
       <HistorySection
